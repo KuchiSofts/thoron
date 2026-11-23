@@ -47,6 +47,21 @@ the tool, 25 resolved by hand, 1 ported by hand, and 1 deferred.
 | `thoriumos-sample-system-web-app`, `android-disable-signin-without-account-manager` | resolved | ChromeOS and Android only (not built); the patch's intent on 159's new arguments. |
 | `ks-native-adblock-hook` (Thoron's own) | resolved | its world ID after 159's two new ones; the import dialog's checkboxes and prefs on 159's template; the AI page's switch on 159's new condition; the address bar shield takes 159's resolved icon color; the settings menu item moved to `settings_menu.html.ts` (159 turned the menu into a Lit template); the on-device model list's gate (S.15) moved into 159's `ManifestProviderImpl`. |
 
+## Found on the way to the build
+
+- The identity step expects the Linux installer names that the deferred patch brings, and stops when they are
+  missing. `thoron_identity.py --without-linux-installer` leaves `chrome/installer/linux` as Chromium has it
+  and still requires every other change; a tree made this way builds no Linux package.
+- Chromium 159 has its own `[patch.crates-io]` section (harfrust 0.15, sfv 0.15), so the one Thoron's crate
+  patch added on 158 (harfrust 0.14) made a duplicate key, and Cargo refused the list. It is gone.
+- The text merge of `Cargo.lock` had dropped the `source` line of itertools. The lock is now the one Cargo
+  writes for the list, without checksums, as Chromium keeps it: base64 0.22.1 and thiserror 1.0.69 stay for
+  adblock-rust alone, next to Chromium's base64 0.23 and thiserror 2.
+- Thoron adblock and the IMAP reader of Thoron M-Notifier use base64 0.23, Chromium's own. They use only
+  `Engine` and `general_purpose::STANDARD`, which 0.23 keeps (it only adds engines and constants).
+- `rebase_merge.py` wrote its copy of the series list at the top of its output; it now writes it to
+  `patch_scripts/series/series`, where the tree keeps it.
+
 ## Open
 
 The Linux installer patch (deferred, above), the build of the whole series on Windows and its checks, and then

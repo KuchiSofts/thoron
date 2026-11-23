@@ -204,6 +204,11 @@ pages, the first start, the address bar) and the dark-mode mark of the settings 
 carries Thorium's name on purpose, and how to check a finished build for the rest, is in
 [`IDENTITY_LEFT.md`](IDENTITY_LEFT.md).
 
+On the Chromium 159 series (`ks/M159`, ROADMAP **P2.28**) the Linux installer patch is deferred, so add
+`--without-linux-installer`: the step leaves `chrome/installer/linux` as Chromium has it and still requires
+every other change. Such a tree builds the Windows browser and installer; it builds no Linux package
+([`M159_REBASE.md`](M159_REBASE.md)).
+
 ## 8. Build
 
 The release configuration is upstream's `other\AVX2\win_AVX2_args.gn` with Thoron's privacy

@@ -687,7 +687,7 @@ def find_string_files(src: Path) -> list[str]:
 
 
 def apply(src: Path, repo: Path, string_files: list[str] | None = None, dry_run: bool = False,
-          translations: bool = True) -> dict:
+          translations: bool = True, without_linux_installer: bool = False) -> dict:
     """Plan every change in memory, stop on any problem, then write. Returns a summary."""
     src, repo = Path(src), Path(repo)
     planned: dict[Path, bytes] = {}
@@ -743,6 +743,8 @@ def apply(src: Path, repo: Path, string_files: list[str] | None = None, dry_run:
         if new != text:
             planned[path] = new.encode("utf-8")
     for rel in dict.fromkeys([*EXE_EDITS, *LINUX_EDITS, *OVERLAY_EDITS, *SURFACE_EDITS, *COM_EDITS]):
+        if without_linux_installer and rel.startswith(_L):
+            continue        # the Linux installer patch is deferred (ROADMAP P2.28): Chromium's own files stay
         path = src / rel
         if not path.is_file():
             problems.append(f"missing {rel}")
@@ -784,9 +786,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--src", required=True, type=Path, help="Chromium src with the Thorium overlay applied")
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--without-linux-installer", action="store_true",
+                        help="leave chrome/installer/linux as Chromium has it: for a tree whose Linux installer "
+                             "patch is deferred (ROADMAP P2.28); such a tree builds no Linux package")
     a = parser.parse_args(argv)
     try:
-        summary = apply(a.src, a.repo, dry_run=a.dry_run)
+        summary = apply(a.src, a.repo, dry_run=a.dry_run, without_linux_installer=a.without_linux_installer)
     except IdentityError as exc:
         print(exc)
         return 1

@@ -402,6 +402,19 @@ class ApplyTests(unittest.TestCase):
         colour = (REPO / "branding/thoron/thoron-logo-mono.svg").read_text(encoding="utf-8")
         self.assertEqual(shapes, re.findall(r"<(?:path|circle)[^>]*>", colour))   # the same mark, in white
 
+    def test_a_tree_without_the_linux_installer_patch_needs_the_option(self):
+        # ROADMAP P2.28: Chromium's own Linux installer files, as when that patch is deferred
+        installer = [rel for rel in ti.LINUX_EDITS if rel.startswith(ti._L)]
+        for rel in installer:
+            (self.src / rel).write_text("chromium's own file\n", encoding="utf-8")
+        with self.assertRaises(ti.IdentityError):
+            ti.apply(self.src, REPO, string_files=["chrome/app/chromium_strings.grd"], translations=False)
+        ti.apply(self.src, REPO, string_files=["chrome/app/chromium_strings.grd"], translations=False,
+                 without_linux_installer=True)
+        for rel in installer:
+            self.assertEqual((self.src / rel).read_text(encoding="utf-8"), "chromium's own file\n")
+        self.assertIn("Thoron", self.strings.read_text(encoding="utf-8"))
+
     def test_apply_is_all_or_nothing(self):
         broken = re.sub(r".*\.app_guid = .*\n", "", INSTALL_MODES)
         (self.src / ti.INSTALL_MODES_PATH).write_text(broken, encoding="utf-8")

@@ -76,7 +76,9 @@ the tool, 26 resolved by hand and 1 ported by hand.
   (`SetBgColorOverride`) and the new folder of the advanced protection headers (`restore_download_shelf`);
   the tab 159 now passes to a tab menu command (`new-tab-to-left-context-menu`); and the sharing hub's
   title string, which 159 removed: the label is 159's own "Share" (`IDS_SAVE_AND_SHARE_MENU_SHARE`), so it
-  stays translated.
+  stays translated; and the two tab group tooltips of Thorium's hover card flag (`--tab-hover-cards=tooltip`),
+  which 159 removed with their translations: back in `add-flag-for-tab-hover-cards`, with Chromium 158's
+  translations in all 81 languages (a long dash some of them used is the English text's `-`).
 - `rebase_merge.py` also wrote every merged or resolved file as a plain file, so the refreshed patches turned off
   the run permission of nine scripts (the Linux package's `wrapper`, `postinst`, `postrm` and `prerm`, the deb
   and rpm builders, two build scripts and the Windows installer's archive script). A file now keeps its mode, and

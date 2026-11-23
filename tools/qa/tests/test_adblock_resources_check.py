@@ -13,6 +13,19 @@ SHIPPED = json.dumps([{"name": "noop.js", "aliases": [], "kind": {"mime": "appli
                        "content": base64.b64encode(b"(function() {})();").decode("ascii")}])
 
 
+class BuiltInKeyTests(unittest.TestCase):
+    def test_the_key_comes_from_the_builds_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            browser = Path(d) / "thoron.exe"
+            self.assertIsNone(rc.built_in_key(browser))            # no settings next to the program
+            (Path(d) / "args.gn").write_text('thoron_adblock_resources_public_key = ""\n', encoding="utf-8")
+            self.assertIsNone(rc.built_in_key(browser))
+            (Path(d) / "args.gn").write_text('is_official_build = true\n'
+                                              'thoron_adblock_resources_public_key = "lGdv/94S9QTJ9YSGaw0="\n',
+                                              encoding="utf-8")
+            self.assertEqual(rc.built_in_key(browser), "lGdv/94S9QTJ9YSGaw0=")
+
+
 class StepTests(unittest.TestCase):
     def test_the_marking_scriptlet_is_added(self):
         items = json.loads(rc.with_mark(SHIPPED, "A"))

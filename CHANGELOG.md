@@ -335,6 +335,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Thoron adblock:** the Settings note on restoring uBlock Origin's own backup is translated (Spanish, French, German, Portuguese, Russian).
 - **From Thorium:** the extensions menu's scrollbar, and HEVC video whose color space Chromium cannot manage is refused instead of played wrongly.
 - **Sessions:** a damaged session file could keep Thoron busy for minutes while it read the tabs to restore (Chromium's reader went on after its reads had failed); it now stops at the first one.
 - **Linux:** an update of a portable copy did not start the new version's updater: files the updater writes (its own copy, files made from a delta, files unpacked from a package) were made without the right to run them. Programs among them now keep it.

@@ -14,8 +14,10 @@ update adds a scriptlet that marks the page; "My filters" ask for it on a test p
     older       a signed update older than the one in use: refused, the page keeps "A"
     restart     the browser starts again: the stored copy is checked again and used, the page is marked "A"
     other-key   started with another key: the stored copy does not verify, the shipped copy is used
-    no-key      started without a key (as every browser is until Thoron's key exists): the shipped copy is
-                used, and the update is not even asked for
+    no-key      started without the switch, on a build that holds no key: the shipped copy is used, and the
+                update is not even asked for
+    built-in    the same on a build that holds Thoron's key (a release build, since the key ceremony): it asks
+                for the update, which is signed with this run's key and so refused; the shipped copy is used
 
     py -3 -I tools/qa/adblock_resources_check.py --browser <out>\\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
@@ -24,6 +26,7 @@ import argparse
 import base64
 import http.server
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -122,6 +125,16 @@ def stored_serial(profile: Path) -> str | None:
         return None
     lines = found.read_text(encoding="utf-8").split("\n", 2)
     return lines[1].removeprefix("serial: ") if len(lines) > 1 else None
+
+
+def built_in_key(browser: Path) -> str | None:
+    """The key the build holds for these updates (its args.gn next to the program), or None."""
+    args = browser.parent / "args.gn"
+    if not args.is_file():
+        return None
+    m = re.search(r'^\s*thoron_adblock_resources_public_key\s*=\s*"([^"]*)"', args.read_text(encoding="utf-8"),
+                  re.M)
+    return (m.group(1) or None) if m else None
 
 
 def step_problems(step: str, mark: str | None, want_mark: str | None, stored: str | None,
@@ -248,10 +261,13 @@ def run(browser: Path, work: Path) -> list[str]:
             session = Session(browser, profile, server.port, None)
             session.call("updateNow")
             mark = session.mark()
-            found = step_problems("no-key", mark, None, stored_serial(profile), NEW)
-            if server.resource_requests != asked:
+            step = "built-in" if built_in_key(browser) else "no-key"
+            found = step_problems(step, mark, None, stored_serial(profile), NEW)
+            if step == "no-key" and server.resource_requests != asked:
                 found.append("no-key: the update was asked for without a key")
-            report("no-key", found, f"mark {mark!r}, asked {server.resource_requests - asked} time(s)")
+            if step == "built-in" and server.resource_requests == asked:
+                found.append("built-in: a build with a key did not ask for the update")
+            report(step, found, f"mark {mark!r}, asked {server.resource_requests - asked} time(s)")
             session.close()
             session = None
         except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:

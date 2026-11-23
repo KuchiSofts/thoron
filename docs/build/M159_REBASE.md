@@ -64,6 +64,12 @@ the tool, 26 resolved by hand and 1 ported by hand.
   `Engine` and `general_purpose::STANDARD`, which 0.23 keeps (it only adds engines and constants).
 - `rebase_merge.py` wrote its copy of the series list at the top of its output; it now writes it to
   `patch_scripts/series/series`, where the tree keeps it.
+- A review of every merged, resolved and ported patch (the lines each adds on 158 against those it adds on 159)
+  found one change of meaning: Thorium's search engines patch sets the engine data version one above
+  Chromium's (215 to 216 on 158), so that a profile takes Thorium's list. Chromium 159 is at 216 itself, so the
+  merge left the line alone, and a profile from Thoron on 158 (already 216) would never take 159's list. On 159
+  the patch sets 217. Every other lost line is a metrics number moved, code 159 moved or now has itself, or a
+  file 159 removed (as in the table above).
 - `rebase_merge.py` also wrote every merged or resolved file as a plain file, so the refreshed patches turned off
   the run permission of nine scripts (the Linux package's `wrapper`, `postinst`, `postrm` and `prerm`, the deb
   and rpm builders, two build scripts and the Windows installer's archive script). A file now keeps its mode, and

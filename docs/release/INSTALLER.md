@@ -127,6 +127,14 @@ date! Relaunch Thoron to finish updating"; meanwhile the installer had run while
 `new_thoron.exe` was gone and the About page said "Thoron is up to date"; a file put into the profile was
 still there and `tools/qa/profile_check.py` found the profile 1:1.
 
+**The same behind a proxy that asks for a Windows sign-in** (`--through-ntlm-proxy`, P4.3; 2026-11-24): the
+browser had no route but a proxy on the Sandbox's loopback, which answered every request with "407, sign in
+with NTLM", sent an NTLM challenge for a made-up domain and opened the tunnel to the stand-in for github.com
+only after the third NTLM message. Thoron signed in with the Windows account by itself, with no question
+asked, for the update and again after the relaunch; the update to 159.0.8154.1301 passed as above. The proxy
+notes only which message came, never what was in it (an NTLM answer holds the account's name). A Kerberos
+sign-in needs a Windows domain and is not part of it.
+
 Found on the way: the Sandbox takes this PC's display language, so the check starts Thoron with
 `--lang=en-US` to read the line; and PowerShell's own sockets hung on a DevTools answer that did not
 come, so the browser is driven by a small Python script inside the Sandbox with real time limits.

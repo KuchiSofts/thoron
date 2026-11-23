@@ -7,7 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
-- **QA tools:** `sandbox_browser_update_check.py` checks, in a clean Windows, that an installed Thoron updates itself from its About page to the next build, relaunches into it and keeps its profile 1:1.
+- **QA tools:** `sandbox_browser_update_check.py` checks, in a clean Windows, that an installed Thoron updates itself from its About page to the next build, relaunches into it and keeps its profile 1:1; with `--through-ntlm-proxy` behind a proxy that asks for a Windows sign-in.
 - **Release:** the APT repository is checked with Thoron's own signing key: apt on Ubuntu 26.04 accepts it and refuses a changed, expired or foreign index.
 - **QA:** the Windows SSE4 build is checked under Intel SDE emulating a processor without AVX: no process of it uses an instruction such a processor lacks.
 - **From Thorium:** the context menu searches a selected text with another of your search engines, and bookmark menus can show several columns (a flag, off by default).

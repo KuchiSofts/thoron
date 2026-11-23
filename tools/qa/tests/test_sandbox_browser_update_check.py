@@ -45,7 +45,56 @@ class ProblemTests(unittest.TestCase):
         self.assertTrue(any("Chromium" in f for f in bu.problems(r, OLDER, NEWER)))
 
 
+class NtlmProxyTests(unittest.TestCase):
+    """ROADMAP P4.3: the stand-in proxy that asks for a Windows (NTLM) sign-in."""
+
+    def challenge(self) -> bytes:
+        import base64, os, re, struct, time  # noqa: F401  (the function's own imports)
+        source = re.search(r"\ndef challenge\(\):.*?\n(?=\n\nclass )", bu.SERVE, re.S).group(0)
+        space = {"struct": struct, "time": time, "os": os}
+        exec(source, space)
+        return space["challenge"]()
+
+    def test_the_challenge_is_a_well_formed_ntlm_type_2(self):
+        import struct
+        msg = self.challenge()
+        self.assertEqual(msg[:8], b"NTLMSSP\0")
+        self.assertEqual(struct.unpack("<I", msg[8:12])[0], 2)
+        name_len, _, name_off = struct.unpack("<HHI", msg[12:20])
+        info_len, _, info_off = struct.unpack("<HHI", msg[40:48])
+        self.assertEqual(msg[name_off:name_off + name_len].decode("utf-16-le"), "THORONTEST")
+        self.assertEqual(info_off + info_len, len(msg))
+        flags = struct.unpack("<I", msg[20:24])[0]
+        self.assertTrue(flags & 0x00800000 and flags & 0x00000200)       # target info, NTLM
+        # the target info ends with MsvAvEOL
+        self.assertEqual(msg[-4:], b"\0\0\0\0")
+
+    def test_the_proxy_findings(self):
+        good = dict(GOOD, proxy=["10:00:00 asked for an NTLM sign-in", "10:00:00 NTLM message 1",
+                                 "10:00:00 NTLM message 3", "10:00:00 tunnel to github.com:443"])
+        self.assertEqual(bu.problems(good, OLDER, NEWER, ntlm_proxy=True), [])
+        no_sign_in = dict(GOOD, proxy=["10:00:00 tunnel to github.com:443"])
+        self.assertTrue(any("NTLM message 3" in f for f in bu.problems(no_sign_in, OLDER, NEWER, ntlm_proxy=True)))
+
+    def test_the_log_never_holds_what_the_sign_in_sent(self):
+        # the NTLM answer carries the account's name: the proxy notes only which message came
+        self.assertNotIn("proxy_note(message", bu.SERVE)
+        self.assertNotIn("proxy_note(auth", bu.SERVE)
+
+
 class PrepareTests(unittest.TestCase):
+    def test_through_the_sign_in_proxy_there_is_no_direct_route(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            older, newer = d / "older.exe", d / "newer.exe"
+            older.write_bytes(b"o")
+            newer.write_bytes(b"n")
+            bu.prepare(older, newer, d / "work", st.TEST_KEY, OLDER, NEWER, with_python=False, ntlm_proxy=True)
+            run = (d / "work/in/run.ps1").read_text(encoding="utf-8-sig")
+            self.assertIn("--proxy-server=http://127.0.0.1:3128", run)
+            self.assertNotIn("MAP github.com", run)
+            self.assertIn("'ntlm'", run)
+
     def test_the_manifest_names_the_newer_installer_for_an_installed_copy(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)

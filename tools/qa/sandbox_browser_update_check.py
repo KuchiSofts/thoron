@@ -91,7 +91,101 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
 
 
-httpd = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)
+import base64, os, select, socket, socketserver, struct, threading
+PROXY_LOG = Path(r"C:\ThoronTest\out\proxy.txt")
+UPSTREAM = int(sys.argv[1])
+
+
+def proxy_note(text):
+    # what happened, never what was in it: an NTLM answer holds the account's name and a hash of its password
+    with PROXY_LOG.open("a", encoding="utf-8") as log:
+        log.write(time.strftime("%H:%M:%S") + " " + text + "\n")
+
+
+def challenge():
+    """An NTLM challenge (MS-NLMP 2.2.1.2) for a made-up domain, so that Windows answers with its account."""
+    def av(av_id, value):
+        return struct.pack("<HH", av_id, len(value)) + value
+    name = "THORONTEST".encode("utf-16-le")
+    stamp = struct.pack("<Q", int((time.time() + 11644473600) * 10000000))
+    info = (av(2, name) + av(1, "PROXY".encode("utf-16-le")) + av(4, "thoron.test".encode("utf-16-le"))
+            + av(3, "proxy.thoron.test".encode("utf-16-le")) + av(7, stamp) + av(0, b""))
+    flags = 0xE2898205
+    head = 56
+    return (b"NTLMSSP\0" + struct.pack("<I", 2) + struct.pack("<HHI", len(name), len(name), head)
+            + struct.pack("<I", flags) + os.urandom(8) + b"\0" * 8
+            + struct.pack("<HHI", len(info), len(info), head + len(name))
+            + bytes([10, 0, 0x61, 0x4A, 0, 0, 0, 15]) + name + info)
+
+
+class Proxy(socketserver.BaseRequestHandler):
+    """CONNECT github.com:443 only, and only after an NTLM sign-in on the same connection."""
+
+    def handle(self):
+        conn = self.request
+        conn.settimeout(60)
+        buffered = b""
+        while True:
+            while b"\r\n\r\n" not in buffered:
+                block = conn.recv(4096)
+                if not block:
+                    return
+                buffered += block
+            head, buffered = buffered.split(b"\r\n\r\n", 1)
+            lines = head.decode("latin-1").split("\r\n")
+            parts = lines[0].split()
+            if len(parts) != 3 or parts[0] != "CONNECT" or parts[1] != "github.com:443":
+                proxy_note(f"refused {parts[:2]}")
+                conn.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                return
+            auth = next((l.split(":", 1)[1].strip() for l in lines[1:] if l.lower().startswith("proxy-authorization:")), "")
+            if not auth.startswith("NTLM "):
+                proxy_note("asked for an NTLM sign-in")
+                conn.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM\r\n"
+                             b"Content-Length: 0\r\nProxy-Connection: keep-alive\r\n\r\n")
+                continue
+            message = base64.b64decode(auth[5:])
+            kind = struct.unpack("<I", message[8:12])[0] if message[:8] == b"NTLMSSP\0" else 0
+            proxy_note(f"NTLM message {kind}")
+            if kind == 1:
+                conn.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM "
+                             + base64.b64encode(challenge()) + b"\r\nContent-Length: 0\r\nProxy-Connection: keep-alive\r\n\r\n")
+                continue
+            if kind != 3:
+                conn.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n")
+                return
+            break
+        proxy_note("tunnel to github.com:443")
+        upstream = socket.create_connection(("127.0.0.1", UPSTREAM))
+        conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        if buffered:
+            upstream.sendall(buffered)
+        try:
+            while True:
+                ready, _, _ = select.select([conn, upstream], [], [], 120)
+                if not ready:
+                    return
+                for s in ready:
+                    data = s.recv(65536)
+                    if not data:
+                        return
+                    (upstream if s is conn else conn).sendall(data)
+        except OSError:
+            return
+        finally:
+            upstream.close()
+
+
+class ThreadedProxy(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+if len(sys.argv) > 2 and sys.argv[2] == "ntlm":
+    proxy = ThreadedProxy(("127.0.0.1", 3128), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", UPSTREAM), Handler)
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.load_cert_chain(r"C:\ThoronTest\in\tls\server.crt", r"C:\ThoronTest\in\tls\server.key")
 httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
@@ -219,7 +313,7 @@ $data = Join-Path $env:LOCALAPPDATA 'Thoron\User Data'
 $read = Get-Content 'C:\ThoronTest\in\read_status.js' -Raw
 # --lang: the Sandbox takes this PC's display language, and the update line is read in English
 $flags = @('--no-first-run', '--no-default-browser-check', '--lang=en-US', "--remote-debugging-port=$port",
-           '"--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"',
+           @ROUTE@,
            '--ignore-certificate-errors-spki-list=@SPKI@')
 function Tabs { try { @((Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 10) | Where-Object { $_.type -eq 'page' }) } catch { @() } }
 function Cdp($target, $method, $params) {
@@ -302,7 +396,7 @@ try {
   $r.installed_version = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.FileVersion } else { '' }
 
   Mark 'server'
-  $server = Start-Process $python -ArgumentList '-I', 'C:\ThoronTest\in\serve.py', '@PORT@' -PassThru -WindowStyle Hidden
+  $server = Start-Process $python -ArgumentList '-I', 'C:\ThoronTest\in\serve.py', '@PORT@', '@MODE@' -PassThru -WindowStyle Hidden
   Start-Sleep -Seconds 3
   $r.server_running = -not $server.HasExited
 
@@ -341,6 +435,7 @@ try {
   if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force }
   $r.compare_exit = $p.ExitCode
   $r.compare = "$(Get-Content $o -Raw -ErrorAction SilentlyContinue)"
+  $r.proxy = @(Get-Content (Join-Path $out 'proxy.txt') -ErrorAction SilentlyContinue | ForEach-Object { [string]$_ })
 } catch {
   $r.error = "$_"
 }
@@ -357,8 +452,14 @@ def file_version(path: Path) -> str:
     return done.stdout.strip()
 
 
-def problems(r: dict, older: str, newer: str) -> list[str]:
+def problems(r: dict, older: str, newer: str, ntlm_proxy: bool = False) -> list[str]:
     out = []
+    if ntlm_proxy:
+        # plain lines, or the objects PowerShell makes of Get-Content lines ({"value": ...})
+        log = " | ".join(str(x.get("value", "")) if isinstance(x, dict) else str(x) for x in sb._folders(r.get("proxy")))
+        for step in ("asked for an NTLM sign-in", "NTLM message 1", "NTLM message 3", "tunnel to github.com:443"):
+            if step not in log:
+                out.append(f"proxy: no '{step}' ({log[:300]})")
     if r.get("error"):
         out.append(f"the script stopped: {r['error']}")
     if r.get("installed_version") != older:
@@ -399,7 +500,7 @@ def problems(r: dict, older: str, newer: str) -> list[str]:
 
 
 def prepare(installer: Path, newer_installer: Path, work: Path, key: bytes, older: str, newer: str,
-            with_python: bool = True) -> str:
+            with_python: bool = True, ntlm_proxy: bool = False) -> str:
     """The Sandbox's folders: the older installer, the stand-in's files (the newer installer, the signed manifest,
     the certificate), Python and the repository's tools, the script. Returns the certificate's SPKI hash."""
     if work.exists():
@@ -420,17 +521,22 @@ def prepare(installer: Path, newer_installer: Path, work: Path, key: bytes, olde
     if with_python:
         copy_python(work / "in/python")
     shutil.copytree(REPO / "tools", work / "in/thoron-main/tools", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    script = RUN.replace("@DEVTOOLS@", str(DEVTOOLS)).replace("@PORT@", str(PORT)).replace("@SPKI@", spki)
+    # github.com is the stand-in: mapped to it, or reached only through the sign-in proxy (no direct route)
+    route = ("'--proxy-server=http://127.0.0.1:3128', '\"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"'"
+             if ntlm_proxy else "'\"--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"'")
+    script = (RUN.replace("@ROUTE@", route).replace("@MODE@", "ntlm" if ntlm_proxy else "direct")
+              .replace("@DEVTOOLS@", str(DEVTOOLS)).replace("@PORT@", str(PORT)).replace("@SPKI@", spki))
     (work / "in/run.ps1").write_text(script, encoding="utf-8-sig", newline="\r\n")
     (work / "thoron-test.wsb").write_text(sb.wsb(work), encoding="utf-8")
     return spki
 
 
-def run(installer: Path, newer_installer: Path, work: Path, key: bytes, timeout: float) -> tuple[dict, str, str]:
+def run(installer: Path, newer_installer: Path, work: Path, key: bytes, timeout: float,
+        ntlm_proxy: bool = False) -> tuple[dict, str, str]:
     older, newer = file_version(installer), file_version(newer_installer)
     if not older or not newer or older == newer:
         raise ValueError(f"the two installers must be two builds ({older!r}, {newer!r})")
-    prepare(installer, newer_installer, work, key, older, newer)
+    prepare(installer, newer_installer, work, key, older, newer, ntlm_proxy=ntlm_proxy)
     subprocess.Popen([sb.SANDBOX, str(work / "thoron-test.wsb")])
     results = work / "out/results.json"
     end = time.monotonic() + timeout
@@ -450,6 +556,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--newer", type=Path, required=True, help="the newer build's installer, offered as the update")
     p.add_argument("--work", type=Path, required=True, help="a scratch folder; shared with the Sandbox")
     p.add_argument("--manifest-key", type=Path, help="sign with this private key (a release build trusts Thoron's)")
+    p.add_argument("--through-ntlm-proxy", action="store_true",
+                   help="every request through a proxy that asks for a Windows (NTLM) sign-in (ROADMAP P4.3)")
     p.add_argument("--timeout", type=float, default=1800)
     a = p.parse_args(argv)
     if sys.platform != "win32":
@@ -463,11 +571,12 @@ def main(argv: list[str]) -> int:
             print(f"SANDBOX BROWSER UPDATE CHECK: the key could not be read ({type(exc).__name__})")
             return 1
     try:
-        r, older, newer = run(a.installer.resolve(), a.newer.resolve(), a.work.resolve(), key, a.timeout)
+        r, older, newer = run(a.installer.resolve(), a.newer.resolve(), a.work.resolve(), key, a.timeout,
+                              a.through_ntlm_proxy)
     except (OSError, ValueError) as exc:
         print(f"SANDBOX BROWSER UPDATE CHECK: FAILED ({exc})")
         return 1
-    found = problems(r, older, newer)
+    found = problems(r, older, newer, a.through_ntlm_proxy)
     print(json.dumps({k: v for k, v in r.items() if k not in ("compare",)}, indent=1)[:3000])
     for problem in found:
         print(f"FAIL  {problem}")

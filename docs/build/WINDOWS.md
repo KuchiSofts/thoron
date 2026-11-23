@@ -363,6 +363,23 @@ py -3 -I tools\build\smoke.py --browser <out dir>\thoron.exe --work $env:THORON_
 
 Expected: `SMOKE: PASSED`.
 
+**The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\args_SSE4.2.gn` composed the
+same way into its own out folder. `tools\qa\sandbox_sse4_sde_check.py` runs it in Windows Sandbox with no
+network under Intel SDE emulating a Westmere (SSE4.2, no AVX). SDE follows every child process and logs each
+instruction the emulated processor lacks, one file per process; the AVX2 build is the control and must log some.
+SDE is free for any use under the Intel Simplified Software License: download it from Intel's page, check its
+SHA-256 there, and unpack it as data; it only runs inside the Sandbox.
+
+```powershell
+py -3 -I tools\qa\sandbox_sse4_sde_check.py --sde <sde-external-...-win folder> `
+    --sse4 <SSE4 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin `
+    --avx2 <AVX2 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin
+```
+
+Expected: `WINDOWS SSE4 SDE CHECK: PASSED`. The SSE4 browser does not get to draw its page under SDE: SDE reports
+an access fault outside the browser's modules in every child process, under a Haswell's emulation too, so the
+fault is the emulator's. On Linux, QEMU's Westmere draws the page ([LINUX.md](LINUX.md)).
+
 ## Tool versions of the reference build
 
 | Tool | Version |

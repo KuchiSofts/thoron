@@ -78,13 +78,13 @@ changed in each version is in the [changelog](CHANGELOG.md), one line per change
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always current.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 171 of 214 tasks done (80%) · roadmap updated 2026-11-19
+**Overall:** `████████████████░░░░` 173 of 215 tasks done (80%) · roadmap updated 2026-11-19
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
 | [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | ✅ Done |
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | 🔄 In progress |
-| [P2 - First release](ROADMAP.md#p2---first-release) | `██████████████░░░░░░` | 19/27 | 🔄 In progress |
+| [P2 - First release](ROADMAP.md#p2---first-release) | `███████████████░░░░░` | 21/28 | 🔄 In progress |
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████░░░░░░░░░░░░` | 2/5 | 🔄 In progress · ⛔ blocked item |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` | 18/23 | 🔄 In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `████████████████░░░░` | 9/11 | 🔄 In progress |
@@ -98,11 +98,11 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 **What's next**
 
 - 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
-- 🔄 **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
 - 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - 🔄 **P2.10** Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
 - 🔄 **P2.12** Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
 - 🔄 **P2.13** `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
+- 🔄 **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
@@ -142,7 +142,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 - [x] **P2.4** Identity patch, Linux: package `thoron-browser`, `.desktop` file, `~/.config/thoron`; the keyring entry stays `Chromium Safe Storage` (shared with Thorium, so imported passwords stay readable)
 - [x] **P2.5** About page: Thoron version, Chromium version, verbatim disclaimer, links to credits and changelog
 - [x] **P2.6** Widevine not bundled; fetched by Chromium's component updater at runtime
-- [ ] **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
+- [x] **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
 - [ ] **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - [x] **P2.9** Linux packaging: `.deb` with an AppArmor profile for user namespaces, plus portable `.tar.xz`
 - [ ] **P2.10** Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
@@ -162,7 +162,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 - [x] **P2.24** Thoron's own version: `0.MINOR.PATCH`, starting at 0.1.1, shown on the About page, in `chrome://version`, in the installer and as the release tag (`v0.1.1`); the release script gives every release the next number by itself; the four-part build version stays Chromium-based (`158.0.8127.<n>`), because websites, extensions, Chromium's component updates and the installer's upgrade order rely on it
 - [ ] **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
 - [x] **P2.26** Repository hygiene and protection
-- [ ] **P2.27** Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
+- [x] **P2.27** Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
+- [ ] **P2.28** Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
 
 **P2b - ARM64**
 

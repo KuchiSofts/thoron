@@ -678,7 +678,7 @@ index 7ea42cc7c8da0a3a91c0ed93e8e5c6189812a16d..3feae7d09c9db177fc82007604ab7b63
          base::BindOnce(&ExternalRegistryLoader::OnRegistryKeyChanged,
                         base::Unretained(this), base::Unretained(&hkcu_key_));
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 02dbc0a2c2cf70d2bb15307f15f4b35ccd488b04..d5cf9f7efb61475b2673f3a843bc9ce2b0079a91 100644
+index 7d5ae010d8503eecc98bc44dd965bbda866b5db8..3b206a47f577fc1d840761c31480f0773569677e 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
 @@ -288,6 +288,7 @@ are declared in tools/grit/grit_args.gni.
@@ -689,7 +689,7 @@ index 02dbc0a2c2cf70d2bb15307f15f4b35ccd488b04..d5cf9f7efb61475b2673f3a843bc9ce2
  
        <!-- Glic specific strings -->
        <part file="glic_strings.grdp" />
-@@ -11983,6 +11984,14 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google
+@@ -11989,6 +11990,14 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google
        <message name="IDS_IMPORTER_LOCK_TEXT" desc="The message to be displayed in the importer-lock dialog">
          To finish importing, close all Firefox windows.
        </message>
@@ -1680,7 +1680,7 @@ index a1a37ae476db8cfafbe6947ba77064b3f4eb25cf..eac99c995ef10b4ebc27306a5028e090
  #if !BUILDFLAG(IS_ANDROID)
        kChromeUIAppServiceInternalsHost,
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 2ffedc1aad1f2c0145bbfbd1e4a24d06ffd8f474..786b481c4596e9b68d9b8e8283453e10c9879e46 100644
+index f1e23858b6520e71b76a699d904e7a62c1fdba4a..ad27f5e85fbf2457a463d6c4a478fb7e7aba5680 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -394,6 +394,13 @@
@@ -1698,10 +1698,10 @@ index 2ffedc1aad1f2c0145bbfbd1e4a24d06ffd8f474..786b481c4596e9b68d9b8e8283453e10
  #define IDC_CONTENT_CONTEXT_OPEN_WITH1 50200
  // Context menu items that provide fast access to input methods.
 diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
-index fe5a6b11df6f45e6f3044cdce3da805c1412c1ac..661cb793341e740e7c089de1ba00db7b3e006c60 100644
+index 0b5dd023f0d565cc9a875a94d7df95e52a252b8e..b03e3ba60ed69ec456b88a51a1828dca9938ecab 100644
 --- a/chrome/browser/renderer_context_menu/BUILD.gn
 +++ b/chrome/browser/renderer_context_menu/BUILD.gn
-@@ -187,6 +187,8 @@ source_set("impl") {
+@@ -188,6 +188,8 @@ source_set("impl") {
        "//components/sessions",
        "//components/shared_highlighting/core/common",
        "//components/spellcheck/browser",
@@ -1711,10 +1711,10 @@ index fe5a6b11df6f45e6f3044cdce3da805c1412c1ac..661cb793341e740e7c089de1ba00db7b
        "//mojo/public/cpp/bindings",
        "//pdf:features",
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a13dfd048d 100644
+index 82b483dad3231e5a730c962be3542339963fe602..01a9444548f03af3bf9a1fb6cd66e4b536cc2197 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -226,6 +226,11 @@
+@@ -230,6 +230,11 @@
  #include "components/strings/grit/components_strings.h"
  #include "components/supervised_user/core/browser/supervised_user_preferences.h"
  #include "components/supervised_user/core/browser/supervised_user_url_filtering_service.h"
@@ -1726,7 +1726,7 @@ index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a1
  #include "components/translate/core/browser/translate_download_manager.h"
  #include "components/translate/core/browser/translate_manager.h"
  #include "components/translate/core/browser/translate_prefs.h"
-@@ -237,6 +242,7 @@
+@@ -241,6 +246,7 @@
  #include "content/public/browser/browser_context.h"
  #include "content/public/browser/child_process_security_policy.h"
  #include "content/public/browser/download_manager.h"
@@ -1734,7 +1734,7 @@ index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a1
  #include "content/public/browser/navigation_controller.h"
  #include "content/public/browser/navigation_details.h"
  #include "content/public/browser/navigation_entry.h"
-@@ -270,6 +276,7 @@
+@@ -275,6 +281,7 @@
  #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
  #include "third_party/blink/public/common/features.h"
  #include "third_party/blink/public/common/loader/network_utils.h"
@@ -1742,26 +1742,26 @@ index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a1
  #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
  #include "third_party/blink/public/mojom/devtools/console_message.mojom.h"
  #include "third_party/blink/public/mojom/forms/form_control_type.mojom-shared.h"
-@@ -687,13 +694,17 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
-        {IDC_CONTENT_CONTEXT_GLIC_SMART_SUGGESTION, 172},
-        {IDC_CONTENT_CONTEXT_INDIGO, 173},
+@@ -694,13 +701,17 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
         {IDC_CONTENT_CONTEXT_OPENLINKSAMETAB, 174},
-+       {IDC_CONTENT_CONTEXT_THORON_BLOCK_ELEMENT, 175},
-+       {IDC_CONTENT_CONTEXT_THORON_BLOCK_IN_FRAME, 176},
-+       {IDC_CONTENT_CONTEXT_THORON_SUBSCRIBE, 177},
-+       {IDC_CONTENT_CONTEXT_THORON_LARGE_MEDIA, 178},
+        {IDC_CONTENT_CONTEXT_SEARCH_WITH, 175},
+        {IDC_CONTENT_CONTEXT_SEARCH_ENGINE_FIRST, 176},
++       {IDC_CONTENT_CONTEXT_THORON_BLOCK_ELEMENT, 177},
++       {IDC_CONTENT_CONTEXT_THORON_BLOCK_IN_FRAME, 178},
++       {IDC_CONTENT_CONTEXT_THORON_SUBSCRIBE, 179},
++       {IDC_CONTENT_CONTEXT_THORON_LARGE_MEDIA, 180},
         // To add new items:
         //   - Add one more line above this comment block, using the UMA value
         //     from the line below this comment block.
         //   - Increment the UMA value in that latter line.
         //   - Add the new item to the RenderViewContextMenuItem enum in
         //     tools/metrics/histograms/metadata/ui/enums.xml.
--       {kUmaMaxValueKey, 175}});
-+       {kUmaMaxValueKey, 179}});
+-       {kUmaMaxValueKey, 177}});
++       {kUmaMaxValueKey, 181}});
    // LINT.ThenChange(//tools/metrics/histograms/metadata/ui/enums.xml:RenderViewContextMenuItem)
  
    // LINT.IfChange(ContextMenuOptionDesktop)
-@@ -1925,6 +1936,38 @@ void RenderViewContextMenu::AppendDeveloperItems() {
+@@ -1961,6 +1972,38 @@ void RenderViewContextMenu::AppendDeveloperItems() {
      }
    }
  
@@ -1800,7 +1800,7 @@ index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a1
    menu_model_.AddItemWithStringId(IDC_CONTENT_CONTEXT_INSPECTELEMENT,
                                    IDS_CONTENT_CONTEXT_INSPECTELEMENT);
  }
-@@ -3605,6 +3648,14 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+@@ -3887,6 +3930,14 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
      case IDC_CONTENT_CONTEXT_RESTART_PACKAGED_APP:
        return IsDevCommandEnabled(id);
  
@@ -1815,7 +1815,7 @@ index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a1
      case IDC_CONTENT_CONTEXT_TRANSLATE:
        return navigation_allowed && IsTranslateEnabled();
  
-@@ -4315,6 +4366,38 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4605,6 +4656,38 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        ExecInspectElement();
        break;
  
@@ -1855,17 +1855,17 @@ index 9e77b77b2ca2f3a3d5461ce10fde1cea3cad0d05..f10ed32fb2c92960e9444dcc013788a1
        ExecInspectBackgroundPage();
        break;
 diff --git a/tools/metrics/histograms/metadata/ui/enums.xml b/tools/metrics/histograms/metadata/ui/enums.xml
-index 8fd509761c46c149bba8fd2bd80606ab65927c32..9ed0a91be1cfcad610f58521e9d6355962b5dc6b 100644
+index 5a9c0365c5464684db78114c046d82534e039a5b..fbbc3a473092a4f8b5d3dd67d5ad4908b96886e9 100644
 --- a/tools/metrics/histograms/metadata/ui/enums.xml
 +++ b/tools/metrics/histograms/metadata/ui/enums.xml
-@@ -454,6 +454,10 @@ chromium-metrics-reviews@google.com.
-   <int value="172" label="IDC_CONTENT_CONTEXT_GLIC_SMART_SUGGESTION"/>
-   <int value="173" label="IDC_CONTENT_CONTEXT_INDIGO"/>
+@@ -457,6 +457,10 @@ chromium-metrics-reviews@google.com.
    <int value="174" label="IDC_CONTENT_CONTEXT_OPENLINKSAMETAB"/>
-+  <int value="175" label="IDC_CONTENT_CONTEXT_THORON_BLOCK_ELEMENT"/>
-+  <int value="176" label="IDC_CONTENT_CONTEXT_THORON_BLOCK_IN_FRAME"/>
-+  <int value="177" label="IDC_CONTENT_CONTEXT_THORON_SUBSCRIBE"/>
-+  <int value="178" label="IDC_CONTENT_CONTEXT_THORON_LARGE_MEDIA"/>
+   <int value="175" label="IDC_CONTENT_CONTEXT_SEARCH_WITH"/>
+   <int value="176" label="IDC_CONTENT_CONTEXT_SEARCH_ENGINE_FIRST"/>
++  <int value="177" label="IDC_CONTENT_CONTEXT_THORON_BLOCK_ELEMENT"/>
++  <int value="178" label="IDC_CONTENT_CONTEXT_THORON_BLOCK_IN_FRAME"/>
++  <int value="179" label="IDC_CONTENT_CONTEXT_THORON_SUBSCRIBE"/>
++  <int value="180" label="IDC_CONTENT_CONTEXT_THORON_LARGE_MEDIA"/>
  </enum>
  
  <!-- LINT.ThenChange(//chrome/browser/renderer_context_menu/render_view_context_menu.cc:RenderViewContextMenuItem) -->
@@ -2798,10 +2798,10 @@ index 7763bae3c566545562debf4c5cfeedc396ec277c..52677308df233122a12125298d8a2f2c
    return false;
  #endif
 diff --git a/media/base/supported_types.cc b/media/base/supported_types.cc
-index 49f9e7b3fcba1c999c14cdcf6ecd0c6b1981e017..f3f211ac6860abf4b94576c8d7e95c8bee78c017 100644
+index 51734902ee029b03fe82746e530d2f2f8f6b690c..f786a5cee48c946eba9fb33a440ed4b81c420406 100644
 --- a/media/base/supported_types.cc
 +++ b/media/base/supported_types.cc
-@@ -305,7 +305,11 @@ bool IsDecoderDolbyVisionProfileSupported(const VideoType& type) {
+@@ -312,7 +312,11 @@ bool IsDecoderDolbyVisionProfileSupported(const VideoType& type) {
  
  bool IsDecoderDolbyAc3Eac3Supported(const AudioType& type) {
  #if BUILDFLAG(ENABLE_PLATFORM_AC3_EAC3_AUDIO)

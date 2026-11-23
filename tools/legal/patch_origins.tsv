@@ -117,3 +117,6 @@ windows-thorium-flags-conf.patch	Thorium (Alex313031, gz83)	BSD-3-Clause	no code
 zstd-clang-cl-bmi2-detection.patch	Thorium (Alex313031, gz83)	BSD-3-Clause	no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md)
 developer-crx-installation.patch	Thorium (gz83)	BSD-3-Clause	written in the Thorium repo (312d9b5, 2026-10-27); the only lines it shares with the 13 reference projects are common Chromium code (includes, file dialog and feature checks)
 thorium-first-run-branding.patch	Thorium (gz83)	BSD-3-Clause	written in the Thorium repo (2782b07, 2026-10-27); none of its distinctive lines appear in the 13 reference projects
+context-menu-other-search-engines.patch	Thorium (gz83)	BSD-3-Clause	added by Ho Cheung in upstream Thorium (gz83) commit f036683 on 2026-11-17; part of the BSD-3-Clause Thorium tree (LICENSE.md)
+multi-column-bookmarks.patch	Thorium (gz83)	BSD-3-Clause	added by Ho Cheung in upstream Thorium (gz83) commit 56b2486 on 2026-11-17; part of the BSD-3-Clause Thorium tree (LICENSE.md)
+fix-extensions-menu-scrollbar.patch	Thorium (gz83)	BSD-3-Clause	added by Ho Cheung in upstream Thorium (gz83) commit 2429905 on 2026-11-16; part of the BSD-3-Clause Thorium tree (LICENSE.md)

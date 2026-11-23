@@ -6,7 +6,7 @@ the upstream `docs/PATCHES.md`, matched against the project licences in `CREDITS
 **UNKNOWN** need research and rows marked **NOT STATED** need the author's permission (or a rewrite)
 before the first release (ROADMAP **L.1**).
 
-Summary: BSD-3-Clause: 146, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1, NOT STATED: 1 (total 154)
+Summary: BSD-3-Clause: 149, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1, NOT STATED: 1 (total 157)
 
 | Patch | Origin | Licence | Evidence |
 |---|---|---|---|
@@ -41,6 +41,7 @@ Summary: BSD-3-Clause: 146, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `bookmark-dialog-default-folder.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `classic-omnibox.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `content-gpu-vaapi-libva-config.patch` | chromium-ubuntu-build (saiarcot895) | BSD-3-Clause | research: 3 of 4 distinctive lines identical to enable-vaapi-on-linux.diff; its debian/copyright licenses debian/patches as the patched sources (Chromium, BSD-3-Clause) |
+| `context-menu-other-search-engines.patch` | Thorium (gz83) | BSD-3-Clause | research: added by Ho Cheung in upstream Thorium (gz83) commit f036683 on 2026-11-17; part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `custom-tab-width.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `developer-crx-installation.patch` | Thorium (gz83) | BSD-3-Clause | research: written in the Thorium repo (312d9b5, 2026-10-27); the only lines it shares with the 13 reference projects are common Chromium code (includes, file dialog and feature checks) |
 | `disable-aero.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
@@ -68,6 +69,7 @@ Summary: BSD-3-Clause: 146, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `enable-xnnpack-arm-fp16-vector.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `expand-chrome-color-choices.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `ffmpeg-branding.patch` | Thorium | BSD-3-Clause | Thorium FFmpeg branding/config patch; relevant to bundled codec/license review |
+| `fix-extensions-menu-scrollbar.patch` | Thorium (gz83) | BSD-3-Clause | research: added by Ho Cheung in upstream Thorium (gz83) commit 2429905 on 2026-11-16; part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `fix-ffmpeg-android-x86-disable-hevc-nasm.patch` | enable-chromium-hevc-hardware-decoding (StaZhu), Thorium | MIT AND BSD-3-Clause | research: 8 of 12 distinctive lines identical to StaZhu add-hevc-ffmpeg-decoder-parser.patch (MIT) |
 | `fix-policy-templates.patch` | Thorium (Alex313031, gz83), Thoron | BSD-3-Clause | research: rewritten for Chromium 158: only the policy names change; the 8 lines it shares with Hibbiki 0004-Fix-Grit-branding-args-for-policy_templates.patch are all Chromium's own writer_configuration.py lines |
 | `force-disable-tab-outlines.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
@@ -95,6 +97,7 @@ Summary: BSD-3-Clause: 146, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `linux-shell-integration-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `linux-widevine-cdm-locations.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `mini_installer.patch` | Thorium | BSD-3-Clause | Thorium Windows mini_installer GUI, SIMD-aware naming and packaging manifest; baseline installer targets disable shared C++ modules to avoid ISA mismatches |
+| `multi-column-bookmarks.patch` | Thorium (gz83) | BSD-3-Clause | research: added by Ho Cheung in upstream Thorium (gz83) commit 56b2486 on 2026-11-17; part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `new-tab-to-left-context-menu.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `notify-shell-after-download-complete.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `omnibox-search-engine-icon-branding.patch` | Thorium (Alex313031, gz83); idea from ungoogled-software contrib | BSD-3-Clause | research: credited to contrib default-search-icon.patch, whose README makes unlicensed files public domain; the code differs |

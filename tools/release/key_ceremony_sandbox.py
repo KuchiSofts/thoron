@@ -16,6 +16,11 @@ manager, or paper). --copy-to copies the backup to more places (a cloud folder i
 checks each copy byte for byte.
 Needs Windows Sandbox, this Python with the cryptography package, and Git for Windows (for its GnuPG); the
 Sandbox sees them in folders it may only read, and can write only to <out>.
+
+    py -3 -I tools/release/key_ceremony_sandbox.py --restore-test <backup> --public <public folder>
+        [--passphrase-file <file>]
+
+runs only the restore test, in the same offline Sandbox: the backup is decrypted there, never on this computer.
 """
 from __future__ import annotations
 
@@ -51,6 +56,7 @@ sys.path[:0] = [str(HERE / "site"), str(HERE)]
 os.environ["PATH"] = str(HERE.parent / "git" / "usr" / "bin") + os.pathsep + os.environ.get("PATH", "")
 result = {"done": False, "steps": []}
 GIVEN = (HERE / "passphrase.txt").is_file()
+RESTORE = HERE / "restore"
 
 
 def save():
@@ -82,6 +88,11 @@ try:
     step("no network")
     if kc.network_route():
         raise SystemExit("this Sandbox has a network route; nothing was made")
+    if RESTORE.is_dir():
+        backup = next(RESTORE.glob("*.thoronkeys"))
+        step("restore-test", "restore-test", "--backup", str(backup), "--public", str(RESTORE / "public"))
+        result.update(done=True, ok=True, backup=backup.name)
+        raise StopIteration
     backup = OUT / f"thoron-keys-{time.strftime('%Y-%m-%d', time.gmtime())}.thoronkeys"
     step("make", "make", "--out", str(keys))
     step("backup", "backup", "--keys", str(keys), "--out", str(backup))
@@ -92,6 +103,8 @@ try:
         print("\nThe restore test reads the backup back: type the passphrase once more.")
     step("restore-test", "restore-test", "--backup", str(backup), "--public", str(OUT / "public"))
     result.update(done=True, ok=True, backup=backup.name)
+except StopIteration:
+    pass
 except BaseException as exc:
     result.update(done=True, ok=False, error=f"{type(exc).__name__}: {exc}")
     traceback.print_exc()
@@ -116,7 +129,7 @@ def git_folder() -> Path:
     raise kc.CeremonyError("Git for Windows is needed (its GnuPG makes the APT key): https://git-scm.com")
 
 
-def stage(work: Path, passphrase: str | None) -> dict[str, Path]:
+def stage(work: Path, passphrase: str | None, restore: tuple[Path, Path] | None = None) -> dict[str, Path]:
     """The Sandbox's folders: what it reads (the ceremony, cryptography, Python, Git) and what it writes."""
     import cryptography
     inside = work / "in"
@@ -128,6 +141,11 @@ def stage(work: Path, passphrase: str | None) -> dict[str, Path]:
     (inside / "ceremony.py").write_text(CEREMONY, encoding="utf-8", newline="\r\n")
     if passphrase is not None:
         (inside / "passphrase.txt").write_text(passphrase, encoding="utf-8")
+    if restore is not None:
+        backup, public = restore
+        (inside / "restore").mkdir()
+        shutil.copyfile(backup, inside / "restore" / backup.name)
+        shutil.copytree(public, inside / "restore" / "public")
     return {"in": inside, "python": Path(sys.base_prefix), "git": git_folder()}
 
 
@@ -195,7 +213,17 @@ def copy_backup(backup: Path, folders: list[Path]) -> list[Path]:
     return copies
 
 
-def run(out: Path, timeout: float, passphrase: str | None = None) -> dict:
+def remove_staging(work: Path) -> None:
+    """Every staged file overwritten and deleted; the folders too, once the closed Sandbox lets them go."""
+    kc.wipe(work)
+    for _ in range(12):
+        if not work.exists():
+            return
+        time.sleep(5)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def run(out: Path, timeout: float, passphrase: str | None = None, restore: tuple[Path, Path] | None = None) -> dict:
     if not SANDBOX.is_file():
         raise kc.CeremonyError("Windows Sandbox is not turned on (Windows features: Windows Sandbox)")
     if sandbox_running():
@@ -206,7 +234,7 @@ def run(out: Path, timeout: float, passphrase: str | None = None) -> dict:
     work = Path(tempfile.mkdtemp(prefix="thoron-ceremony-"))
     try:
         config = work / "ceremony.wsb"
-        config.write_text(wsb(stage(work, passphrase), out.resolve()), encoding="utf-8")
+        config.write_text(wsb(stage(work, passphrase, restore), out.resolve()), encoding="utf-8")
         subprocess.Popen([str(SANDBOX), str(config)])
         end = time.monotonic() + timeout
         found = read_result(out)
@@ -222,8 +250,8 @@ def run(out: Path, timeout: float, passphrase: str | None = None) -> dict:
             for name in ("WindowsSandboxClient.exe", "WindowsSandbox.exe"):
                 subprocess.run(["taskkill", "/IM", name, "/F"], capture_output=True)
     finally:
-        kc.wipe(work)             # the staged passphrase too
-    if found.get("ok"):
+        remove_staging(work)      # the staged passphrase too
+    if found.get("ok") and restore is None:
         info = kc.read_public(out / kc.PUBLIC)
         backup = out / found["backup"]
         if not backup.is_file() or not backup.read_bytes().startswith(kc.MAGIC):
@@ -234,11 +262,18 @@ def run(out: Path, timeout: float, passphrase: str | None = None) -> dict:
 
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--out", type=Path, required=True, help="a new folder: the encrypted backup and public/")
+    p.add_argument("--out", type=Path, help="a new folder: the encrypted backup and public/")
+    p.add_argument("--restore-test", type=Path, help="only the restore test of this backup, in the Sandbox")
+    p.add_argument("--public", type=Path, help="with --restore-test: the public halves as published")
+    p.add_argument("--passphrase-file", type=Path, help="with --restore-test: the file the passphrase is in")
     p.add_argument("--make-passphrase", type=Path, help="a new file: a random passphrase is made and kept there")
     p.add_argument("--copy-to", type=Path, action="append", default=[], help="another folder for the backup")
     p.add_argument("--timeout", type=float, default=7200, help="seconds to wait for the ceremony")
     a = p.parse_args(argv)
+    if a.restore_test:
+        return restore_main(a)
+    if a.out is None:
+        p.error("--out is needed (or --restore-test)")
     try:
         passphrase = make_passphrase(a.make_passphrase) if a.make_passphrase else None
         found = run(a.out, a.timeout, passphrase)
@@ -256,6 +291,28 @@ def main(argv: list[str]) -> int:
     elif not copies:
         print("Copy the backup to a second place.")
     print("\n".join(kc.where_they_go(found["public"])))
+    return 0
+
+
+def restore_main(a) -> int:
+    """The restore test of a backup in the offline Sandbox; nothing but its result comes out."""
+    if a.public is None:
+        print("key ceremony: --restore-test needs --public", file=sys.stderr)
+        return 1
+    passphrase = a.passphrase_file.read_text(encoding="utf-8").strip() if a.passphrase_file else None
+    out = Path(tempfile.mkdtemp(prefix="thoron-restore-"))
+    try:
+        found = run(out / "result", a.timeout, passphrase, (a.restore_test.resolve(), a.public.resolve()))
+    except kc.CeremonyError as exc:
+        print(f"key ceremony: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    if not found.get("ok"):
+        print(f"key ceremony: the restore test did not pass: {found.get('error', 'no reason given')}", file=sys.stderr)
+        return 1
+    print(f"key ceremony: {a.restore_test.name} restores in the offline Sandbox, and every key signs what the "
+          "published public halves verify")
     return 0
 
 

@@ -5,8 +5,7 @@ Thoron's Chromium 158 series is built on upstream Thorium's commit `efc0fff` (au
 2026-11-06 to 2026-11-20, 164 files. This is their audit (ROADMAP **S.1**), done 2026-11-23 with
 [`tools/audit`](../../tools/audit/README.md) and then read by a person, and the decision for each change.
 
-Status: audited. No finding needs the owner. The changes Thoron takes are listed in section 4; taking them into
-the series, building and testing it is the rest of P2.27.
+Status: audited, and the changes Thoron takes are in the series (section 5). No finding needs the owner.
 
 ## 1. Range and method
 
@@ -43,11 +42,11 @@ Thoron's series is on Chromium 158.0.8127.65; upstream refreshed its patches for
 |---|---|---|
 | Chromium API refreshes for .41 (`WindowOpenDisposition::kNewForegroundTab` and the like, a `CHECK` with `NotFatalUntil`, an include, tab sizes from `GetBottomExtensionWidth`) | incognito themes, open bookmarks and omnibox URLs in a new tab, quick extension toggle, classic omnibox, custom tab width, default browser prompt, restore download shelf, open in same tab, startup logging, tab strip combo button, 2024 UI core, browser resource branding, chrome build targets, content shell branding | nothing to take: Thoron's .65 series already builds; any of these Chromium .65 also needs is in it |
 | Moved code (Android extension UI from `developer-crx-installation.patch` to the Android patches; ChromeOS-only icons) | developer CRX installation, disable Thorium icons | nothing to take: Thoron ships neither Android nor ChromeOS |
-| Policy templates' names and an installer key's blank lines | fix policy templates | take: wording only |
+| The removed lines of Chromium's policy template writer, reindented as Chromium reformatted that file | fix policy templates | nothing to take: a refresh, like the ones above |
 | HEVC: HDR color spaces (BT.2020 with PQ or HLG) pass the color-space gate | enable HEVC ffmpeg decoding | take: a fix to which videos play |
-| Rust's float contraction flag removed ("Clang-only; keep Rust's default semantics") | build config and SIMD | take: Rust code then has upstream Rust's own semantics; the L.1 variant (`source/alternatives/`) gets the same change |
-| The installer closes the running browser through Windows' Restart Manager: only processes whose program is exactly the installed browser's own file, the ones without a running parent first | mini installer (285 lines gained) | to compare with Thoron's own handling of a running Thoron ([INSTALLER.md](../release/INSTALLER.md), section 1) before taking either; the scope is safe |
-| `keyboard_shortcuts.patch` withdrawn ("for redesign") | keyboard shortcuts | to decide with the patch's own history: keep Thoron's copy if it still builds and works |
+| Rust's float contraction flag removed ("Clang-only; keep Rust's default semantics") | build config and SIMD | nothing to take: Thoron's .65 refresh had already emptied it (Chromium 158's Rust toolchain has no such option), so Rust code has its default semantics in both |
+| The installer closes the running browser through Windows' Restart Manager: only processes whose program is exactly the installed browser's own file, the ones without a running parent first | mini installer (285 lines gained) | left: Thoron's installer already does this ([INSTALLER.md](../release/INSTALLER.md), section 1): it asks the running browser to end its session the way Windows does at sign-out and ends what still runs after 15 s (upstream: 5 s), and that path passed the Sandbox check of an update while Thoron ran; upstream's Restart Manager code is safe in scope but new and untested here |
+| `keyboard_shortcuts.patch` withdrawn ("for redesign") | keyboard shortcuts | kept: Thoron's copy builds and works on .65; upstream withdrew it to redesign it, and its new form will be audited when it comes |
 
 The 11 changes outside Thoron's series are Android, macOS, Arch, the AC3/E-AC3 decoders and GPC: nothing to take.
 
@@ -61,7 +60,15 @@ The 11 changes outside Thoron's series are Android, macOS, Arch, the AC3/E-AC3 d
 | `windows-gdi-font-rendering.patch`, `windows-gdi-font-rendering-skia.patch` | text drawn with GDI so that hooks such as MacType can draw web content, behind a flag | **leave out**: with the flag on, renderers get win32k, may load non-system fonts and no longer require Microsoft-signed code, so that unsigned DLLs can be injected into them. That opt-in weakens the renderer sandbox too far for Thoron |
 | (withdrawn) `enable-ctrl-tab-mru.patch` | not in Thoron's series | nothing to do |
 
-## 5. Open
+## 5. Taken into the series
 
-Taking section 3's and 4's changes into the series on Chromium .65 (the generator, the rebase report), then a
-build and the smoke test. Each taken patch keeps its upstream authorship (CREDITS.md, `docs/legal`).
+- The HEVC color-space check, in Thoron's copy of `enable-hevc-ffmpeg-decoding.patch` (the same lines as
+  upstream's).
+- `context-menu-other-search-engines.patch`, `multi-column-bookmarks.patch` and `fix-extensions-menu-scrollbar.patch`,
+  each with its author in its header (Ho Cheung, upstream Thorium, BSD-3-Clause) and in the licence inventory
+  (`docs/legal/PATCH_LICENSES.md`).
+- The context menu's metrics numbers: upstream's two new commands take 175 and 176, which Thoron adblock's four
+  menu items had; those move to 177 to 180 (they only have to be unique, and Thoron sends no metrics).
+
+The series applies to Chromium 158.0.8127.65 (154 of 154, `tools/build/rebase_report.py`). The Windows build
+passed the smoke test and the context-menu check of Thoron adblock (2026-11-23).

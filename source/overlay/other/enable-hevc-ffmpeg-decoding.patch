@@ -13,14 +13,17 @@ index efc7246c8cd3eb05e245c2ee97f616bb1b630c55..49f9e7b3fcba1c999c14cdcf6ecd0c6b
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -229,25 +229,12 @@ bool IsAudioCodecProprietary(AudioCodec codec) {
+@@ -229,25 +229,19 @@ bool IsAudioCodecProprietary(AudioCodec codec) {
  #endif  // !BUILDFLAG(USE_PROPRIETARY_CODECS)
  
  bool IsDecoderHevcProfileSupported(const VideoType& type) {
--  if (!IsColorSpaceSupported(type.color_space)) {
--    return false;
--  }
--
++  // Every other codec decoded in software here gates on the color space, and
++  // HEVC is the one most likely to arrive as HDR. BT.2020 with PQ or HLG passes
++  // this; only a color space Chromium cannot manage at all is rejected.
+   if (!IsColorSpaceSupported(type.color_space)) {
+     return false;
+   }
+ 
 -#if BUILDFLAG(ENABLE_PLATFORM_HEVC)
 -#if BUILDFLAG(PLATFORM_HAS_OPTIONAL_HEVC_DECODE_SUPPORT)
 -#if BUILDFLAG(IS_CHROMEOS)
@@ -43,7 +46,7 @@ index efc7246c8cd3eb05e245c2ee97f616bb1b630c55..49f9e7b3fcba1c999c14cdcf6ecd0c6b
  }
  
  bool IsDecoderVp9ProfileSupported(const VideoType& type) {
-@@ -580,7 +567,7 @@ bool IsEncoderOptionalVideoType(const media::VideoType& type) {
+@@ -580,7 +574,7 @@ bool IsEncoderOptionalVideoType(const media::VideoType& type) {
  
  bool IsDecoderBuiltInVideoCodec(VideoCodec codec) {
  #if BUILDFLAG(ENABLE_FFMPEG_VIDEO_DECODERS) && BUILDFLAG(USE_PROPRIETARY_CODECS)

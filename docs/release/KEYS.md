@@ -105,6 +105,15 @@ signature must verify under the public halves as published, the APT one under a 
 published keyring, and made by the subkey. The test also checks that the root's secret and its revocation
 certificate are there, then deletes the folder. Run it after every copy to a new medium, and once a year.
 
+On Windows it runs best in the same offline Sandbox, so the keys are decrypted there and never on this computer:
+
+```powershell
+py -3 -I tools/release/key_ceremony_sandbox.py --restore-test <the backup> --public docs/release/keys `
+    [--passphrase-file <the passphrase's file>]
+```
+
+On 2026-11-23 the backup passed this way, checked against the repository's own `docs/release/keys`.
+
 The ceremony of 2026-11-22: the restore test passed in the Sandbox, and both copies of the backup are the
 same bytes. On 2026-11-23 the real keys were unlocked and locked again for a signing drill:
 an update manifest signed with the update key verified under the published key, and none of its bytes or

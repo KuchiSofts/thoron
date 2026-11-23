@@ -7,6 +7,8 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **QA:** the Windows SSE4 build is checked under Intel SDE emulating a processor without AVX: no process of it uses an instruction such a processor lacks.
+- **From Thorium:** the context menu searches a selected text with another of your search engines, and bookmark menus can show several columns (a flag, off by default).
 - **Docs:** the install guides show how to check a download with Thoron's minisign key and `SHA256SUMS`, on Windows and on Linux.
 - **Release:** Thoron's release keys are made. The public keys are in the README and `docs/release/keys`; release builds hold the update and ad blocker keys, and a release is refused when a key it signs with is not the one the build holds.
 - **Release:** the key ceremony is ready: the four release keys made with no network (in a Windows Sandbox, or on an offline computer), kept in one encrypted backup, checked by a restore test that signs with each key, and unlocked only while a release is signed (`docs/release/KEYS.md`).
@@ -331,6 +333,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **From Thorium:** the extensions menu's scrollbar, and HEVC video whose color space Chromium cannot manage is refused instead of played wrongly.
 - **Sessions:** a damaged session file could keep Thoron busy for minutes while it read the tabs to restore (Chromium's reader went on after its reads had failed); it now stops at the first one.
 - **Linux:** an update of a portable copy did not start the new version's updater: files the updater writes (its own copy, files made from a delta, files unpacked from a package) were made without the right to run them. Programs among them now keep it.
 - **Linux:** the updater's command line built on Windows only (it set a Windows-only launch option everywhere); the `.deb` lacked the copyright file Debian asks for and named its changelog wrongly; copying a Thorium profile into Thoron on Linux stopped at the browser's own lock links.

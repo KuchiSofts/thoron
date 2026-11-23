@@ -405,7 +405,9 @@ that only they used (GN refuses an unused one) and the comment's words about the
 them. What stays: O3, link-time optimization at level 2 (Chromium's line), Thorium's SLP exception for AVX-512
 and the whole profile. Checked: the whole series applies with it in that patch's place (151 of 151, the rebase
 report), and GN generates the Windows release build with it (37,109 targets); not built or measured yet. Taking
-it means putting it in the series in place of the patch, then step 5 below. Then measure as above. If the
+it means putting it in the series in place of the patch, then step 5 below. Then measure as above. On
+Chromium 159 (ROADMAP P2.28, 2026-11-23) the variant was carried over the same way as the series: it changes
+the same 71 lines there, and all 154 patches apply with it in that patch's place. If the
 loss matters, choose options anew, from LLVM's own list, by this specification:
 
 1. Scope: official x86 and x64 builds for Windows and Linux, the link step of ThinLTO, both configs.

@@ -82,7 +82,9 @@ proxy (2026-11-23).
   title string, which 159 removed: the label is 159's own "Share" (`IDS_SAVE_AND_SHARE_MENU_SHARE`), so it
   stays translated; and the two tab group tooltips of Thorium's hover card flag (`--tab-hover-cards=tooltip`),
   which 159 removed with their translations: back in `add-flag-for-tab-hover-cards`, with Chromium 158's
-  translations in all 81 languages (a long dash some of them used is the English text's `-`).
+  translations in the languages Thoron translates into (Spanish, French, German, Portuguese and Russian,
+  with their regional variants; a long dash some used is the English text's `-`); the others show the
+  English text.
   Thoron adblock's menu bubble takes 159's `views::BubbleAnchor`, as 159's own WebUI bubbles do. And a
   warning, not an error, that would have been a bug: 159's new switch over the tab menu commands did not
   know "new tab to the left", so its function could end without a value; that command now brings the

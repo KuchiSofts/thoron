@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/browser_features.cc b/chrome/browser/browser_features.cc
-index a69dbb8784aabf1f6d0cee94f0bf49dfe436f14d..29ea3f2fe16d13b0667889e7b5de11e7000a0ad4 100644
+index 9eb92261f2189f7242c8323b41220bc3ffb4cd4e..c870282b74e671e0acbd5602a4de340a7bca76a6 100644
 --- a/chrome/browser/browser_features.cc
 +++ b/chrome/browser/browser_features.cc
 @@ -63,6 +63,9 @@ BASE_FEATURE(kCertVerificationNetworkTime, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -18,7 +18,7 @@ index a69dbb8784aabf1f6d0cee94f0bf49dfe436f14d..29ea3f2fe16d13b0667889e7b5de11e7
  // Enables usage of os_crypt_async::SecretPortalKeyProvider.  Once
  // `kSecretPortalKeyProviderUseForEncryption` is enabled, this flag cannot be
 diff --git a/chrome/browser/browser_features.h b/chrome/browser/browser_features.h
-index 62894e09a6812e92b6a9b995612cf46782f47c2f..de32d40589c399c5f7fca53480bbc84c4c067bb8 100644
+index 6689a6034bc84ce87fb52210ac60f81c7c1cb844..2e5b5fa27f4151d8d549dc40acdbb8f03a048d5a 100644
 --- a/chrome/browser/browser_features.h
 +++ b/chrome/browser/browser_features.h
 @@ -39,6 +39,7 @@ BASE_DECLARE_FEATURE(kBookmarkTriggerForPrefetch);
@@ -30,7 +30,7 @@ index 62894e09a6812e92b6a9b995612cf46782f47c2f..de32d40589c399c5f7fca53480bbc84c
  #if BUILDFLAG(IS_LINUX)
  BASE_DECLARE_FEATURE(kDbusSecretPortal);
 diff --git a/chrome/browser/browsing_data/chrome_browsing_data_lifetime_manager.cc b/chrome/browser/browsing_data/chrome_browsing_data_lifetime_manager.cc
-index 2594391ee96a8933ae9b3cabe1e94ee627591fb9..cddd906307bbaf0c1c0471704248c36ed280b62d 100644
+index 965f23939bda059055b677e50c53adbcb69b19ae..e1994a34616e82ed1f643ca3220b3bb75c7fc6b2 100644
 --- a/chrome/browser/browsing_data/chrome_browsing_data_lifetime_manager.cc
 +++ b/chrome/browser/browsing_data/chrome_browsing_data_lifetime_manager.cc
 @@ -19,6 +19,7 @@
@@ -63,7 +63,7 @@ index 2594391ee96a8933ae9b3cabe1e94ee627591fb9..cddd906307bbaf0c1c0471704248c36e
  uint64_t GetOriginTypeMask(const base::ListValue& data_types) {
    uint64_t result = 0;
    for (const auto& data_type : data_types) {
-@@ -332,9 +348,11 @@ void ChromeBrowsingDataLifetimeManager::ClearBrowsingDataForOnExitPolicy(
+@@ -334,9 +350,11 @@ void ChromeBrowsingDataLifetimeManager::ClearBrowsingDataForOnExitPolicy(
    const base::ListValue& data_types = profile_->GetPrefs()->GetList(
        browsing_data::prefs::kClearBrowsingDataOnExitList);
  
@@ -77,7 +77,7 @@ index 2594391ee96a8933ae9b3cabe1e94ee627591fb9..cddd906307bbaf0c1c0471704248c36e
      profile_->GetPrefs()->SetBoolean(
          browsing_data::prefs::kClearBrowsingDataOnExitDeletionPending, true);
      auto* remover = profile_->GetBrowsingDataRemover();
-@@ -345,8 +363,10 @@ void ChromeBrowsingDataLifetimeManager::ClearBrowsingDataForOnExitPolicy(
+@@ -347,8 +365,10 @@ void ChromeBrowsingDataLifetimeManager::ClearBrowsingDataForOnExitPolicy(
        CHECK(keep_browser_alive, base::NotFatalUntil::M161);
  #endif
      remover->RemoveAndReply(base::Time(), base::Time::Max(),

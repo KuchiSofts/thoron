@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
-index dea90cda0be32f0d6c94ce7950a00970aded6299..6fd24a64b589e78b557aacd4b13f04b2d93e44a1 100644
+index 1cbf3e728d7482c6474207250892e3a55d6c7c2d..d0bd617818e2cbec690b92c6f5ce8de1f1b5d194 100644
 --- a/chrome/app/chromium_strings.grd
 +++ b/chrome/app/chromium_strings.grd
-@@ -739,6 +739,21 @@ Chromium is unable to recover your settings.
+@@ -751,6 +751,21 @@ Chromium is unable to recover your settings.
          <message name="IDS_INSTALL_OS_NOT_SUPPORTED" desc="Error displayed if OS is not supported">
            Chromium requires Windows 10 version 1809 or higher.
          </message>
@@ -1830,7 +1830,7 @@ index 858eb502f635d6460f17c4e5a23f2c86255e2aeb..9e66bedad55665b77e05c83bf617565b
    }
    DCHECK_NE(ret, static_cast<int>(STILL_ACTIVE));
 diff --git a/chrome/installer/setup/setup_util.cc b/chrome/installer/setup/setup_util.cc
-index c1d710de17d404ec6c7ce8c249b970ab64cffb55..41024406b4483d5a4463e3d86a3910e1c041f8d7 100644
+index 13b692a1605605fa1c12558603d4a2bf16546374..dccce0e1fd55d243e5a0227f1713778464adce53 100644
 --- a/chrome/installer/setup/setup_util.cc
 +++ b/chrome/installer/setup/setup_util.cc
 @@ -1,4 +1,4 @@
@@ -1856,7 +1856,7 @@ index c1d710de17d404ec6c7ce8c249b970ab64cffb55..41024406b4483d5a4463e3d86a3910e1
  #include "chrome/installer/util/util_constants.h"
  #include "chrome/installer/util/work_item.h"
  #include "chrome/installer/util/work_item_list.h"
-@@ -252,7 +255,43 @@ bool ContainsUnsupportedSwitch(const base::CommandLine& cmd_line) {
+@@ -267,7 +270,43 @@ bool ContainsUnsupportedSwitch(const base::CommandLine& cmd_line) {
  
  bool IsProcessorSupported() {
  #if defined(ARCH_CPU_X86_FAMILY)

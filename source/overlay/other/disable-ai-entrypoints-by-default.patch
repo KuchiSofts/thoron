@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/glic/glic_pref_names.cc b/chrome/browser/glic/glic_pref_names.cc
-index cb380d73a07df895b67a437380cf69d95fe9ea69..9b847e4b569f12a79ec56954e449a4f1eb0893c9 100644
+index fc660c854fed3bcf828a3692bb5be23a0120530d..7c8928b8b83b752ffa6abee35223c9ae4bb64f66 100644
 --- a/chrome/browser/glic/glic_pref_names.cc
 +++ b/chrome/browser/glic/glic_pref_names.cc
 @@ -68,7 +68,7 @@ GlicActuationOnWebPolicyState GetGlicActuationOnWebPolicyState() {
@@ -17,7 +17,7 @@ index cb380d73a07df895b67a437380cf69d95fe9ea69..9b847e4b569f12a79ec56954e449a4f1
    registry->RegisterBooleanPref(kGlicGeolocationEnabled, false);
    registry->RegisterBooleanPref(kGlicTabContextEnabled, false);
 diff --git a/chrome/browser/ui/omnibox/omnibox_next_features.cc b/chrome/browser/ui/omnibox/omnibox_next_features.cc
-index 72af2d4c1e337fcea3ce4b1abdce2c90de4244ae..d535940bc1db891923bfc71e9b3536cea6f8689e 100644
+index 6a59aed2a08459f8f646167a7fa05dc820316f1a..a9276321eca184d123881d82065359f843c1a198 100644
 --- a/chrome/browser/ui/omnibox/omnibox_next_features.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_next_features.cc
 @@ -25,6 +25,7 @@
@@ -28,7 +28,7 @@ index 72af2d4c1e337fcea3ce4b1abdce2c90de4244ae..d535940bc1db891923bfc71e9b3536ce
  #include "components/omnibox/common/omnibox_features.h"
  #include "components/prefs/pref_service.h"
  #include "components/search/search.h"
-@@ -307,6 +308,14 @@ omnibox::NTPComposeboxConfig GetNTPComposeboxConfig() {
+@@ -312,6 +313,14 @@ omnibox::NTPComposeboxConfig GetNTPComposeboxConfig() {
  }
  
  bool ShouldShowAimContextMenuOption(Profile* profile) {
@@ -44,7 +44,7 @@ index 72af2d4c1e337fcea3ce4b1abdce2c90de4244ae..d535940bc1db891923bfc71e9b3536ce
        AimEligibilityServiceFactory::GetForProfile(profile);
    const auto* ai_mode_button_service =
 diff --git a/components/lens/lens_features.cc b/components/lens/lens_features.cc
-index 417012736c0b923c3ce14d1c41e50710e4ca1e59..7fff7b341b056deb5b3e53b7b7e7e017f367f35d 100644
+index 16f3e102ffb975e809781e7e3d0bdfb56340881a..a5a3dac5a68e92f07c9933117c06a58188e5f81a 100644
 --- a/components/lens/lens_features.cc
 +++ b/components/lens/lens_features.cc
 @@ -24,7 +24,7 @@ BASE_FEATURE(kLensOverlay,

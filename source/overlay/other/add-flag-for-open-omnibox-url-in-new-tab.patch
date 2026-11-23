@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/omnibox/omnibox_edit_model.cc b/chrome/browser/ui/omnibox/omnibox_edit_model.cc
-index d33b2f1ded1b1656c7ae5428be6285119925ca42..183cf0c9c68ef2bf6615675a397c8d1fb8bbff6a 100644
+index d77c4a15eeb271b0adb2acc762de944b381859c8..83d8f36ba127c62899a948327f63ee6bd13f6b0d 100644
 --- a/chrome/browser/ui/omnibox/omnibox_edit_model.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_edit_model.cc
 @@ -42,6 +42,7 @@
@@ -38,8 +38,8 @@ index d33b2f1ded1b1656c7ae5428be6285119925ca42..183cf0c9c68ef2bf6615675a397c8d1f
  void EmitEnteredKeywordModeHistogram(
      OmniboxEventProto::KeywordModeEntryMethod entry_method,
      const TemplateURL* turl,
-@@ -928,6 +945,8 @@ void OmniboxEditModel::OpenSelection(
-     WindowOpenDisposition disposition,
+@@ -957,6 +974,8 @@ void OmniboxEditModel::OpenSelection(
+     ui::mojom::WindowOpenDisposition disposition,
      bool via_keyboard,
      const searchbox::AutocompleteSnapshot* snapshot) {
 +  disposition = MaybeOverrideOmniboxCurrentTabDisposition(disposition);
@@ -47,8 +47,8 @@ index d33b2f1ded1b1656c7ae5428be6285119925ca42..183cf0c9c68ef2bf6615675a397c8d1f
    controller_->StopAutocomplete(/*clear_result=*/false);
  
    base::UmaHistogramMicrosecondsTimes("Omnibox.InputToOpenSelection",
-@@ -2459,6 +2478,8 @@ void OmniboxEditModel::StepPopupSelection(
- void OmniboxEditModel::AcceptInput(WindowOpenDisposition disposition,
+@@ -2505,6 +2524,8 @@ void OmniboxEditModel::StepPopupSelection(
+ void OmniboxEditModel::AcceptInput(ui::mojom::WindowOpenDisposition disposition,
                                     base::TimeTicks match_selection_timestamp) {
    TRACE_EVENT("omnibox", "OmniboxEditModel::AcceptInput");
 +  disposition = MaybeOverrideOmniboxCurrentTabDisposition(disposition);
@@ -57,10 +57,10 @@ index d33b2f1ded1b1656c7ae5428be6285119925ca42..183cf0c9c68ef2bf6615675a397c8d1f
    GURL alternate_nav_url;
    AutocompleteMatch match = CurrentMatchAndAlternateNavUrl(&alternate_nav_url);
 diff --git a/chrome/browser/ui/ui_features.cc b/chrome/browser/ui/ui_features.cc
-index e781d7a9088b4c463dece132728b05ed18a3e797..c37f9748684a4f1fe1ac39f210013c134a08c772 100644
+index 0a826beb5e0b53d136a240428cbf72e3ef9e915b..65f95917359f97d5ee91328a93ea89ec379bee60 100644
 --- a/chrome/browser/ui/ui_features.cc
 +++ b/chrome/browser/ui/ui_features.cc
-@@ -276,6 +276,16 @@ BASE_FEATURE_PARAM(std::string,
+@@ -323,6 +323,16 @@ BASE_FEATURE_PARAM(std::string,
                     "mode",
                     "foreground");
  
@@ -78,10 +78,10 @@ index e781d7a9088b4c463dece132728b05ed18a3e797..c37f9748684a4f1fe1ac39f210013c13
  // Enables the UI for Process Isolation in chrome://settings/system.
  BASE_FEATURE(kProcessIsolationSettings, base::FEATURE_DISABLED_BY_DEFAULT);
 diff --git a/chrome/browser/ui/ui_features.h b/chrome/browser/ui/ui_features.h
-index 69ecae1ef2df4b8c968f078a744835e29e020896..da1678b0e195e4faa45e2ec69182b88721de9eea 100644
+index 5bbeb15c3dc4e466679f1d2bb3299d9c06797d95..c404073e3fb4de1a5811b638084ecb3f050a05f8 100644
 --- a/chrome/browser/ui/ui_features.h
 +++ b/chrome/browser/ui/ui_features.h
-@@ -417,6 +417,9 @@ BASE_DECLARE_FEATURE_PARAM(int, kHoverActivateTabDelayMs);
+@@ -428,6 +428,9 @@ BASE_DECLARE_FEATURE_PARAM(int, kHoverActivateTabDelayMs);
  BASE_DECLARE_FEATURE(kOpenBookmarksInNewTab);
  BASE_DECLARE_FEATURE_PARAM(std::string, kOpenBookmarksInNewTabMode);
  

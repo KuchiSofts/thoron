@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/omnibox/browser/BUILD.gn b/components/omnibox/browser/BUILD.gn
-index f7aaba4a989da2663c8ef1692e5ad7fbb9ff3f3c..1946a91076f790209f765a58991286ed9319b9d6 100644
+index e47e1694fda0eb961ddb64079aa2d98a12a85133..4e78fadca4c8cd9ff353acc377da8d0637a85b87 100644
 --- a/components/omnibox/browser/BUILD.gn
 +++ b/components/omnibox/browser/BUILD.gn
-@@ -114,6 +114,22 @@ aggregate_vector_icons("omnibox_vector_icons") {
+@@ -119,6 +119,22 @@ aggregate_vector_icons("omnibox_vector_icons") {
      "wb_sunny_filled.icon",
    ]
  
@@ -31,7 +31,7 @@ index f7aaba4a989da2663c8ef1692e5ad7fbb9ff3f3c..1946a91076f790209f765a58991286ed
      sources += [
        "ios_share.icon",
 diff --git a/components/vector_icons/BUILD.gn b/components/vector_icons/BUILD.gn
-index 23cdbe1d87b4e33761b4ac5a79a76a317ba2f140..d968b46b317dab7083086b7092878d57d2d6c34d 100644
+index a560db41870567ef0897b5fb67ffcc47a2f77131..555d7c5dc3549e89dfddaebae27f319c678c0c2b 100644
 --- a/components/vector_icons/BUILD.gn
 +++ b/components/vector_icons/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -40,7 +40,7 @@ index 23cdbe1d87b4e33761b4ac5a79a76a317ba2f140..d968b46b317dab7083086b7092878d57
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -528,6 +528,46 @@ if (current_toolchain == default_toolchain) {
+@@ -529,6 +529,46 @@ if (current_toolchain == default_toolchain) {
        "work_old.icon",
      ]
  

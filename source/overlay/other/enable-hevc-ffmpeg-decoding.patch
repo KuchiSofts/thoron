@@ -4,7 +4,7 @@ License: MIT
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/media/base/supported_types.cc b/media/base/supported_types.cc
-index efc7246c8cd3eb05e245c2ee97f616bb1b630c55..49f9e7b3fcba1c999c14cdcf6ecd0c6b1981e017 100644
+index c68f663fb60d03b9f85f2ff1b92d49f273a2e3e1..23942f3693c05000f4bc2e223925d0215f2897c0 100644
 --- a/media/base/supported_types.cc
 +++ b/media/base/supported_types.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index efc7246c8cd3eb05e245c2ee97f616bb1b630c55..49f9e7b3fcba1c999c14cdcf6ecd0c6b
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -229,25 +229,19 @@ bool IsAudioCodecProprietary(AudioCodec codec) {
+@@ -230,25 +230,19 @@ bool IsAudioCodecProprietary(AudioCodec codec) {
  #endif  // !BUILDFLAG(USE_PROPRIETARY_CODECS)
  
  bool IsDecoderHevcProfileSupported(const VideoType& type) {
@@ -46,7 +46,7 @@ index efc7246c8cd3eb05e245c2ee97f616bb1b630c55..49f9e7b3fcba1c999c14cdcf6ecd0c6b
  }
  
  bool IsDecoderVp9ProfileSupported(const VideoType& type) {
-@@ -580,7 +574,7 @@ bool IsEncoderOptionalVideoType(const media::VideoType& type) {
+@@ -611,7 +605,7 @@ bool IsEncoderOptionalVideoType(const media::VideoType& type) {
  
  bool IsDecoderBuiltInVideoCodec(VideoCodec codec) {
  #if BUILDFLAG(ENABLE_FFMPEG_VIDEO_DECODERS) && BUILDFLAG(USE_PROPRIETARY_CODECS)
@@ -75,7 +75,7 @@ index e4c443001dba3beafeb64d88a492ea52bf39679c..21b7cd434219d5538dcd29bcfa18c15d
    return "";
  #endif
 diff --git a/media/filters/ffmpeg_video_decoder.cc b/media/filters/ffmpeg_video_decoder.cc
-index 3e351538d12f075224fa840d24a75ca99f117faf..d1feb70cab3625d759bdb8720296c589a80a51e5 100644
+index 07a4be8b49482310c632e06ba144386c07cf13a4..da0b48e1513714474146154c9e0241ef22b3fa6a 100644
 --- a/media/filters/ffmpeg_video_decoder.cc
 +++ b/media/filters/ffmpeg_video_decoder.cc
 @@ -1,4 +1,4 @@
@@ -84,7 +84,7 @@ index 3e351538d12f075224fa840d24a75ca99f117faf..d1feb70cab3625d759bdb8720296c589
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  #include "media/filters/ffmpeg_video_decoder.h"
-@@ -71,19 +71,19 @@ static int GetFFmpegVideoDecoderThreadCount(const VideoDecoderConfig& config) {
+@@ -71,9 +71,13 @@ static int GetFFmpegVideoDecoderThreadCount(const VideoDecoderConfig& config) {
    // Only add more threads for those codecs that we know will benefit.
    switch (config.codec()) {
      case VideoCodec::kUnknown:
@@ -98,7 +98,8 @@ index 3e351538d12f075224fa840d24a75ca99f117faf..d1feb70cab3625d759bdb8720296c589
 -    case VideoCodec::kHEVC:
      case VideoCodec::kVP9:
      case VideoCodec::kAV1:
-     case VideoCodec::kDolbyVision:
+     case VideoCodec::kAV2:
+@@ -81,10 +85,6 @@ static int GetFFmpegVideoDecoderThreadCount(const VideoDecoderConfig& config) {
      case VideoCodec::kTheora:
      case VideoCodec::kMPEG4:
      case VideoCodec::kVP8:
@@ -109,7 +110,7 @@ index 3e351538d12f075224fa840d24a75ca99f117faf..d1feb70cab3625d759bdb8720296c589
        // Normalize to three threads for 1080p content, then scale linearly
        // with number of pixels.
        // Examples:
-@@ -117,8 +117,9 @@ static void ReleaseVideoBufferImpl(void* opaque, uint8_t* data) {
+@@ -118,8 +118,9 @@ static void ReleaseVideoBufferImpl(void* opaque, uint8_t* data) {
  
  // static
  bool FFmpegVideoDecoder::IsCodecSupported(VideoCodec codec) {

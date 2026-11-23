@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 9a38b1cddac852e481494c8a03dc0578eca1e730..f83b4e6aef22e7ac317cd39f5e0021cf9f110770 100644
+index ebe9d88b3d4a9c24302549261843afedfb241013..b3679c7611e2e3a018b76060554fbbbf1d345f85 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -1458,6 +1458,25 @@ void CloseTab(BrowserWindowInterface* browser) {
+@@ -1460,6 +1460,25 @@ void CloseTab(BrowserWindowInterface* browser) {
      return;
    }
  
@@ -34,7 +34,7 @@ index 9a38b1cddac852e481494c8a03dc0578eca1e730..f83b4e6aef22e7ac317cd39f5e0021cf
    // decide if just the active tab in the split is closed instead of all tabs in
    // the split.
 diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
-index 6c5dd383ed745b74ffba6f9535cbcdc74ad01ff5..86f7efb5d844bca9f5507fd33be91930d62d5f5e 100644
+index ae804b0a582c05e61e802b6a0e146adf0c79a964..b7d3956827425a030d54a26914945f05555cbe3f 100644
 --- a/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
 @@ -19,6 +19,7 @@
@@ -45,7 +45,7 @@ index 6c5dd383ed745b74ffba6f9535cbcdc74ad01ff5..86f7efb5d844bca9f5507fd33be91930
  #include "base/containers/flat_map.h"
  #include "base/containers/span.h"
  #include "base/dcheck_is_on.h"
-@@ -4110,6 +4111,13 @@ void TabStripModel::CloseTabs(base::span<content::WebContents* const> items,
+@@ -4397,6 +4398,13 @@ void TabStripModel::CloseTabs(base::span<content::WebContents* const> items,
    }
  
    const bool closing_all = static_cast<int>(filtered_items.size()) == count();

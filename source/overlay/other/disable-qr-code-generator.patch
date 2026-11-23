@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/qrcode_generator/qrcode_generator_bubble_controller.cc b/chrome/browser/ui/qrcode_generator/qrcode_generator_bubble_controller.cc
-index 535739f80be02cb6b645964af96d8fd8a814ee2c..01d87646f1b7a78c970a6688037eba8b0bbb9e78 100644
+index 9565c3a6411dfba7b9c070acd322a94b69384035..790ba3c3bbb14ae16d865d98a487e7b2cd2a0713 100644
 --- a/chrome/browser/ui/qrcode_generator/qrcode_generator_bubble_controller.cc
 +++ b/chrome/browser/ui/qrcode_generator/qrcode_generator_bubble_controller.cc
 @@ -11,6 +11,7 @@
@@ -12,10 +12,10 @@ index 535739f80be02cb6b645964af96d8fd8a814ee2c..01d87646f1b7a78c970a6688037eba8b
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 +#include "chrome/browser/ui/ui_features.h"
- #include "chrome/browser/ui/sharing_hub/sharing_hub_bubble_controller.h"
  #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
  #include "chrome/browser/ui/views/qrcode_generator/qrcode_generator_bubble.h"
-@@ -27,10 +28,15 @@ PrefService* GetPrefService() {
+ #include "chrome/common/pref_names.h"
+@@ -26,10 +27,15 @@ PrefService* GetPrefService() {
    return g_browser_process ? g_browser_process->local_state() : nullptr;
  }
  
@@ -34,7 +34,7 @@ index 535739f80be02cb6b645964af96d8fd8a814ee2c..01d87646f1b7a78c970a6688037eba8b
  }
  
  }  // namespace
-@@ -47,8 +53,8 @@ bool QRCodeGeneratorBubbleController::IsGeneratorAvailable(const GURL& url) {
+@@ -46,8 +52,8 @@ bool QRCodeGeneratorBubbleController::IsGeneratorAvailable(const GURL& url) {
      return false;
    }
  
@@ -45,7 +45,7 @@ index 535739f80be02cb6b645964af96d8fd8a814ee2c..01d87646f1b7a78c970a6688037eba8b
      return false;
    }
  
-@@ -71,8 +77,8 @@ void QRCodeGeneratorBubbleController::ShowBubble(const GURL& url,
+@@ -69,8 +75,8 @@ void QRCodeGeneratorBubbleController::ShowBubble(const GURL& url) {
      return;
    }
  
@@ -56,7 +56,7 @@ index 535739f80be02cb6b645964af96d8fd8a814ee2c..01d87646f1b7a78c970a6688037eba8b
      return;
    }
  
-@@ -150,7 +156,7 @@ void QRCodeGeneratorBubbleController::OnBackButtonPressed() {
+@@ -130,7 +136,7 @@ void QRCodeGeneratorBubbleController::OnBubbleClosed() {
  }
  
  void QRCodeGeneratorBubbleController::OnPolicyPrefChanged() {
@@ -66,10 +66,10 @@ index 535739f80be02cb6b645964af96d8fd8a814ee2c..01d87646f1b7a78c970a6688037eba8b
    }
  }
 diff --git a/chrome/browser/ui/ui_features.cc b/chrome/browser/ui/ui_features.cc
-index c37f9748684a4f1fe1ac39f210013c134a08c772..49cac7015e4ae3b47463893c8514756619c6df23 100644
+index 65f95917359f97d5ee91328a93ea89ec379bee60..2b7ab8ba7fb7db34cabf1d2532d5141ea07ed7cb 100644
 --- a/chrome/browser/ui/ui_features.cc
 +++ b/chrome/browser/ui/ui_features.cc
-@@ -286,6 +286,10 @@ BASE_FEATURE_PARAM(std::string,
+@@ -333,6 +333,10 @@ BASE_FEATURE_PARAM(std::string,
                     "mode",
                     "foreground");
  
@@ -81,10 +81,10 @@ index c37f9748684a4f1fe1ac39f210013c134a08c772..49cac7015e4ae3b47463893c85147566
  // Enables the UI for Process Isolation in chrome://settings/system.
  BASE_FEATURE(kProcessIsolationSettings, base::FEATURE_DISABLED_BY_DEFAULT);
 diff --git a/chrome/browser/ui/ui_features.h b/chrome/browser/ui/ui_features.h
-index da1678b0e195e4faa45e2ec69182b88721de9eea..a9912285eb84ab770a3e787d46ce6fd55601c9dd 100644
+index c404073e3fb4de1a5811b638084ecb3f050a05f8..dab9459a065ff504dd5f6c05ccd790f8bf9db995 100644
 --- a/chrome/browser/ui/ui_features.h
 +++ b/chrome/browser/ui/ui_features.h
-@@ -420,6 +420,9 @@ BASE_DECLARE_FEATURE_PARAM(std::string, kOpenBookmarksInNewTabMode);
+@@ -431,6 +431,9 @@ BASE_DECLARE_FEATURE_PARAM(std::string, kOpenBookmarksInNewTabMode);
  BASE_DECLARE_FEATURE(kOpenOmniboxUrlInNewTab);
  BASE_DECLARE_FEATURE_PARAM(std::string, kOpenOmniboxUrlInNewTabMode);
  

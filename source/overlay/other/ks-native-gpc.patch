@@ -9,10 +9,10 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/webui/settings/settings_ui.cc
-index 1437a643e275ba752f482464c3a24a2e83cd6026..1a4256e4edcdceddb389e530dfbb019428db31c9 100644
+index 8b71e2d226ad15ef150497b3b90981f65b3177fd..5401d7fd3259a0dbb163562a8b91b893c9456ea5 100644
 --- a/chrome/browser/ui/webui/settings/settings_ui.cc
 +++ b/chrome/browser/ui/webui/settings/settings_ui.cc
-@@ -737,18 +737,12 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
+@@ -740,18 +740,12 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
        "webuiRefresh2026",
        features::IsWebuiRefresh2026Enabled() ? "webui-refresh-2026" : "");
  
@@ -33,7 +33,7 @@ index 1437a643e275ba752f482464c3a24a2e83cd6026..1a4256e4edcdceddb389e530dfbb0194
    ui::TrackedElementHandlerDocumentSingleton::Register(
        this, std::vector<ui::ElementIdentifier>{
 diff --git a/components/universal_optout/features.cc b/components/universal_optout/features.cc
-index 45aa2b278c0c483b4e0213deb944c09079bbc9e0..667383da5cebf5b5c3d27868b72292145c144ea3 100644
+index a31476e8b60a32c64c1c318496015f153143e539..0636edfd9c54af35b077edb2eb0f03b9740f33c2 100644
 --- a/components/universal_optout/features.cc
 +++ b/components/universal_optout/features.cc
 @@ -26,7 +26,7 @@ BASE_FEATURE(kUniversalOptOutExtension, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -44,7 +44,7 @@ index 45aa2b278c0c483b4e0213deb944c09079bbc9e0..667383da5cebf5b5c3d27868b7229214
 +BASE_FEATURE(kUniversalOptOutSettings, base::FEATURE_ENABLED_BY_DEFAULT);
  
  BASE_FEATURE(kUniversalOptOutUpdateOnGeoLocationChanged,
-              base::FEATURE_DISABLED_BY_DEFAULT);
+              base::FEATURE_ENABLED_BY_DEFAULT);
 diff --git a/components/universal_optout/prefs.cc b/components/universal_optout/prefs.cc
 index 035643c77bc22f994808a0321f2a742c6debd071..5a1c652a9d0480d3efa47edac18a4cfb23a642da 100644
 --- a/components/universal_optout/prefs.cc
@@ -59,10 +59,10 @@ index 035643c77bc22f994808a0321f2a742c6debd071..5a1c652a9d0480d3efa47edac18a4cfb
  
  }  // namespace universal_optout::prefs
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 7fa945d18afb39b258b04f85703592266ecf1ef4..63e62ca88860bb51aa6dac28c2dec18c372fb610 100644
+index 62c811fd9675eda3821c2d46eacece2cbda9ebe1..b841bac870425ed76c1db5d784c65b3f043c84ae 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -3665,7 +3665,7 @@
+@@ -3674,7 +3674,7 @@
      {
        // Gates the navigator.globalPrivacyControl JavaScript API.
        name: "GlobalPrivacyControlApi",

@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/extensions_strings.grdp b/chrome/app/extensions_strings.grdp
-index 91b797435269da3b819e3cf3fbd22255d6dff8bd..5af4b249e8153ede3688ffe487b1870425eb67f2 100644
+index f5623ca5a116beae8385ffa9b663c6a6250daa46..dadfabf147feabc85f565922b815a09525db2311 100644
 --- a/chrome/app/extensions_strings.grdp
 +++ b/chrome/app/extensions_strings.grdp
-@@ -562,6 +562,9 @@
+@@ -568,6 +568,9 @@
    <message name="IDS_EXTENSIONS_SIDEBAR_KEYBOARD_SHORTCUTS" desc="The text for the link to manage keyboard shortcuts for extensions.">
      Keyboard shortcuts
    </message>
@@ -55,10 +55,10 @@ index fb0af44caf1260c5c92024ccb2de32c435444ffa..8131123a505370a6084a390eb699c3c4
      return;
  
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index 668614c93d6ca7135748014fdf0df2b75e051a58..2512da6de44d7d188628d6b04fc2454007b0bd5f 100644
+index 4d71fd2964dde719c964b65a9a298e079b90fa74..5f6984146225a0a464f2a0e84bab932a78a15a94 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
-@@ -1204,17 +1204,25 @@ bool ChromeDownloadManagerDelegate::ShouldOpenDownload(
+@@ -1205,17 +1205,25 @@ bool ChromeDownloadManagerDelegate::ShouldOpenDownload(
      DownloadItem* item,
      content::DownloadOpenDelayedCallback callback) {
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -86,7 +86,7 @@ index 668614c93d6ca7135748014fdf0df2b75e051a58..2512da6de44d7d188628d6b04fc24540
      auto token = base::UnguessableToken::Create();
      running_crx_installs_[token] = installer;
  
-@@ -1484,6 +1492,14 @@ void ChromeDownloadManagerDelegate::OpenDownload(DownloadItem* download) {
+@@ -1485,6 +1493,14 @@ void ChromeDownloadManagerDelegate::OpenDownload(DownloadItem* download) {
    MaybeSendDangerousDownloadOpenedReport(download,
                                           false /* show_download_in_folder */);
  
@@ -183,7 +183,7 @@ index aed7efd0ce10aa3f25edf9e93eb5ee81fed71858..32b80225e9ecf058a056ecdbccfc688a
  // Takes into consideration what's set in
  // OverrideOffstoreInstallAllowedForTesting
 diff --git a/chrome/browser/extensions/api/developer_private/developer_private_api_unittest.cc b/chrome/browser/extensions/api/developer_private/developer_private_api_unittest.cc
-index 20f4a88f3a325513f93a934cd503bcec89c8485f..5de2b91f3cffc3764d51f89c0fe03c6c9cc04290 100644
+index c0183684950b0e0ad520d46da91f6f80d5344dd7..23a5dca8fd491e82a409eb46302c811cfec890b4 100644
 --- a/chrome/browser/extensions/api/developer_private/developer_private_api_unittest.cc
 +++ b/chrome/browser/extensions/api/developer_private/developer_private_api_unittest.cc
 @@ -466,7 +466,12 @@ class DeveloperPrivateApiUnitTest : public ExtensionServiceTestWithInstall {
@@ -201,7 +201,7 @@ index 20f4a88f3a325513f93a934cd503bcec89c8485f..5de2b91f3cffc3764d51f89c0fe03c6c
  
    // ExtensionServiceTestBase:
 diff --git a/chrome/browser/extensions/api/developer_private/developer_private_functions.cc b/chrome/browser/extensions/api/developer_private/developer_private_functions.cc
-index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033c28eca7e 100644
+index 163b6cc69e7c32501cd40a15f29bfef07e48a0e5..2758d1e351420a9cefe80c5dfb9a45c1d1660567 100644
 --- a/chrome/browser/extensions/api/developer_private/developer_private_functions.cc
 +++ b/chrome/browser/extensions/api/developer_private/developer_private_functions.cc
 @@ -15,7 +15,9 @@
@@ -214,7 +214,7 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
  #include "base/memory/ref_counted.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/strings/strcat.h"
-@@ -64,6 +66,7 @@
+@@ -63,6 +65,7 @@
  #include "extensions/browser/extension_registry.h"
  #include "extensions/browser/extension_system.h"
  #include "extensions/browser/file_highlighter.h"
@@ -222,7 +222,7 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
  #include "extensions/browser/install_verifier.h"
  #include "extensions/browser/management_policy.h"
  #include "extensions/browser/manifest_v2_handler.h"
-@@ -76,6 +79,7 @@
+@@ -75,6 +78,7 @@
  #include "extensions/browser/unpacked_installer.h"
  #include "extensions/browser/user_script_manager.h"
  #include "extensions/buildflags/buildflags.h"
@@ -230,7 +230,7 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
  #include "extensions/common/manifest_constants.h"
  #include "extensions/common/manifest_handlers/background_info.h"
  #include "extensions/common/manifest_handlers/options_page_info.h"
-@@ -92,7 +96,6 @@
+@@ -91,7 +95,6 @@
  #include "extensions/browser/extension_function.h"
  #else  // BUILDFLAG(IS_ANDROID)
  #include "base/check_is_test.h"
@@ -238,7 +238,7 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
  #include "base/functional/callback.h"
  #include "base/functional/callback_helpers.h"
  #include "base/lazy_instance.h"
-@@ -329,6 +332,23 @@ void UpdateSiteGroupCountsForExtensionHosts(
+@@ -328,6 +331,23 @@ void UpdateSiteGroupCountsForExtensionHosts(
    }
  }
  
@@ -355,7 +355,8 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
 +      base::FilePath(), &types, 1, base::FilePath::StringType(),
 +      platform_util::GetTopLevel(web_contents->GetNativeView()));
 +}
-+
+ 
+-  if (MatchesExtension(file, FILE_PATH_LITERAL(".zip"))) {
 +void DeveloperPrivateInstallDroppedFileFunction::FileSelected(
 +    const ui::SelectedFileInfo& file,
 +    int index) {
@@ -368,8 +369,7 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
 +  select_file_dialog_.reset();
 +  Finish(Error(kFileSelectionCanceled));
 +}
- 
--  if (MatchesExtension(file, FILE_PATH_LITERAL(".zip"))) {
++
 +void DeveloperPrivateInstallDroppedFileFunction::StartInstall(
 +    ui::FileInfo file,
 +    bool from_picker) {
@@ -450,7 +450,7 @@ index 2589f42e81815c3493d637bf30cb93b4c5b2b690..86dde51799aee4737922e33248495033
  
  DeveloperPrivateNotifyDragInstallInProgressFunction::
 diff --git a/chrome/browser/extensions/api/developer_private/developer_private_functions.h b/chrome/browser/extensions/api/developer_private/developer_private_functions.h
-index 187c9cf3cf737201375286e65c57619495aace6f..40110acc330f91690bab2f91dd5061d826ac3751 100644
+index a8d9dbd8745eaf6675a69a8caf210c24d5346494..3d31e55e7ddc52f08ab523a32e00f6feffa1220b 100644
 --- a/chrome/browser/extensions/api/developer_private/developer_private_functions.h
 +++ b/chrome/browser/extensions/api/developer_private/developer_private_functions.h
 @@ -374,12 +374,16 @@ class DeveloperPrivateLoadUnpackedFunction
@@ -698,10 +698,10 @@ index 178a09a2e5a81510b548a2d01930d3b3d473a4f0..01c4091aaa46d36cdfeb7760a9634c0a
      chrome.metricsPrivate.recordUserAction('Options_PackExtension');
      this.showPackDialog_ = true;
 diff --git a/chrome/browser/ui/webui/extensions/extensions_ui.cc b/chrome/browser/ui/webui/extensions/extensions_ui.cc
-index 0e5ee2897ccdaa08a31ed60ad5216f80f7c196d0..3a43e3792f0a920e0b12efa99359861dffe4b495 100644
+index 0e4c10a6a29803b46f08523494d830c08effea90..1e7b3e1e63aabf5d411e0f5291868fce8295f43f 100644
 --- a/chrome/browser/ui/webui/extensions/extensions_ui.cc
 +++ b/chrome/browser/ui/webui/extensions/extensions_ui.cc
-@@ -395,6 +395,7 @@ content::WebUIDataSource* CreateAndAddExtensionsSource(Profile* profile,
+@@ -398,6 +398,7 @@ content::WebUIDataSource* CreateAndAddExtensionsSource(Profile* profile,
        {"itemSuspiciousInstallLearnMore",
         IDS_EXTENSIONS_ADDED_WITHOUT_KNOWLEDGE_LEARN_MORE},
        {"toolbarDevMode", IDS_EXTENSIONS_DEVELOPER_MODE},
@@ -710,7 +710,7 @@ index 0e5ee2897ccdaa08a31ed60ad5216f80f7c196d0..3a43e3792f0a920e0b12efa99359861d
        {"toolbarLoadUnpackedDone", IDS_EXTENSIONS_TOOLBAR_LOAD_UNPACKED_DONE},
        {"toolbarPack", IDS_EXTENSIONS_TOOLBAR_PACK},
 diff --git a/chrome/common/extensions/api/developer_private.webidl b/chrome/common/extensions/api/developer_private.webidl
-index 7969e26c3bf7057fecf18ac87d29ed5254ec849c..992be4b1d568b5b1318ec3bd35434d27cbe8f63b 100644
+index d9b76df4959c1a27c5db2849df024e602f39dcdb..3eb80dc4b1f9b93de1951f45f20b35947ec990dd 100644
 --- a/chrome/common/extensions/api/developer_private.webidl
 +++ b/chrome/common/extensions/api/developer_private.webidl
 @@ -670,9 +670,9 @@ interface DeveloperPrivate {
@@ -752,7 +752,7 @@ index dc3cc188a72a57bf56c8dae7c0f947234eba9139..6e89e5ee4112a4cf5b47512aeeeaf639
  
    getUserSiteSettings() {
 diff --git a/extensions/browser/sandboxed_unpacker.cc b/extensions/browser/sandboxed_unpacker.cc
-index 5ff3bbc676057a854be1316da9cd94427bf766eb..238f01f8d7f15cb02d85f5bf63afe63f93e31d1c 100644
+index 0639cbab1bd30f0092c257811d1d1d4a32b0ef86..6314fd96ecbb0240c8951da7e1509d57d3733242 100644
 --- a/extensions/browser/sandboxed_unpacker.cc
 +++ b/extensions/browser/sandboxed_unpacker.cc
 @@ -311,8 +311,10 @@ void SandboxedUnpacker::StartWithCrx(const CRXFileInfo& crx_info) {

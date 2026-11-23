@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
-index f68ce47e601c074e87a397eb9f1a158af201c425..f7e6892b1cd375e4bde79df35f275b58007dda59 100644
+index aa4b33f80c5401a80ce680c9149bed24654fb1d7..cb7cb13a5c4e487f127be4748613f347ca792ad4 100644
 --- a/chrome/browser/net/profile_network_context_service.cc
 +++ b/chrome/browser/net/profile_network_context_service.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index f68ce47e601c074e87a397eb9f1a158af201c425..f7e6892b1cd375e4bde79df35f275b58
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -647,7 +647,7 @@ void ProfileNetworkContextService::ConfigureNetworkContextParams(
+@@ -646,7 +646,7 @@ void ProfileNetworkContextService::ConfigureNetworkContextParams(
  void ProfileNetworkContextService::RegisterProfilePrefs(
      user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterBooleanPref(embedder_support::kAlternateErrorPagesEnabled,

@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/webui/BUILD.gn b/chrome/browser/ui/webui/BUILD.gn
-index 867d0cee383f40bd25250333374a6db70b72f625..2e86cbe5385850937a25695dbee994c8fe846f4d 100644
+index c56b156d64f18081477e74b125b588b836665295..cf6e996832a397b28e643385b8c58902a71ea77e 100644
 --- a/chrome/browser/ui/webui/BUILD.gn
 +++ b/chrome/browser/ui/webui/BUILD.gn
-@@ -38,6 +38,7 @@ source_set("configs") {
+@@ -39,6 +39,7 @@ source_set("configs") {
    sources = [
      "chrome_untrusted_web_ui_configs.cc",
      "chrome_web_ui_configs.cc",
@@ -16,7 +16,7 @@ index 867d0cee383f40bd25250333374a6db70b72f625..2e86cbe5385850937a25695dbee994c8
  
    deps = [
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 105d9e9726a92518871a049ff44d8c8e0f488656..e373abe2961dcd5dc18a5e584c743384ea3ad64d 100644
+index 4503ab6e3466f8ef43bbc21c151d2724cdb19ace..3b71747598eaa3956d5d7aca8e73fb3215a32e1b 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 @@ -56,6 +56,7 @@
@@ -38,10 +38,10 @@ index 105d9e9726a92518871a049ff44d8c8e0f488656..e373abe2961dcd5dc18a5e584c743384
    map.AddWebUIConfig(std::make_unique<UsbInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<user_actions_ui::UserActionsUIConfig>());
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc b/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
-index 524089c3d41b132324ba4dace7d86388eed4d0d0..aa9b95a30bcc3157a1cb15e7c0ba78bc02b7c6fa 100644
+index 07fcf83b08c4d5ceeec59a562d499396c15d7752..a90bd52e3478d83f6d531cc63f9e86668414671c 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
-@@ -352,6 +352,9 @@ bool ChromeWebUIControllerFactory::IsWebUIAllowedToMakeNetworkRequests(
+@@ -350,6 +350,9 @@ bool ChromeWebUIControllerFactory::IsWebUIAllowedToMakeNetworkRequests(
        origin.host() == chrome::kChromeUIDownloadsHost ||
        // https://crbug.com/376417346
        origin.host() == chrome::kChromeUIExtensionsHost ||
@@ -297,10 +297,10 @@ index 0000000000000000000000000000000000000000..e183c1f64b82a3b1466d7995af825196
 +
 +#endif  // THORIUM_EASTER_EGGS_H_
 diff --git a/chrome/common/webui_url_constants.cc b/chrome/common/webui_url_constants.cc
-index 6c6f8ffdf781850cb15b038d2e780147527392a9..5f0c42e3deb7422a055133784a449225a82b8ebd 100644
+index 9a196abd0adea59380ea0ef52146a146410fc829..7b49e470486f440b31fcb285c9d5a5b2452ecd19 100644
 --- a/chrome/common/webui_url_constants.cc
 +++ b/chrome/common/webui_url_constants.cc
-@@ -122,6 +122,9 @@ base::span<const base::cstring_view> ChromeURLHosts() {
+@@ -85,6 +85,9 @@ base::span<const base::cstring_view> ChromeURLHosts() {
        kChromeUIAboutHost,
        kChromeUIAccessibilityHost,
        kChromeUIActorInternalsHost,
@@ -311,10 +311,10 @@ index 6c6f8ffdf781850cb15b038d2e780147527392a9..5f0c42e3deb7422a055133784a449225
        kChromeUIAppServiceInternalsHost,
  #endif
 diff --git a/chrome/common/webui_url_constants.h b/chrome/common/webui_url_constants.h
-index 889032faeef0b4a8c6d92b4f4e085505dbffc127..cd00ece5885721b36c25276644e52809b154f5c6 100644
+index 0ef7979f77d8c6ceaece4810aa3a3c4762a54836..2167a1253fa0815a65f1a8ab3039ab93781f029c 100644
 --- a/chrome/common/webui_url_constants.h
 +++ b/chrome/common/webui_url_constants.h
-@@ -33,6 +33,12 @@ namespace chrome {
+@@ -31,6 +31,12 @@ namespace chrome {
  // Not all components have corresponding URLs and vice versa. Only add as
  // needed.
  // Please keep in alphabetical order, with OS/feature specific sections below.
@@ -339,10 +339,10 @@ index 5096175e285c18ade4418fbc9da791c93f442de1..6d4a41ab2815f64c1043a3d5d2c49e10
 +    <a href="{{thorium_link}}">here</a>. Chromium source code is available <a href="{{opensource_link}}">here</a>.
  </div>
 diff --git a/tools/licenses/licenses.py b/tools/licenses/licenses.py
-index 2abab0dc554360fc7c95f256ee74cb59b8851be5..cfb08140cae1212952929d0dcf4c992b5e8ebc26 100755
+index 52c002fa7c87304c006164a1ff2ff73e0fdf82b9..d679c637cfe414df76b4ad247de7855d34ae85b0 100755
 --- a/tools/licenses/licenses.py
 +++ b/tools/licenses/licenses.py
-@@ -1122,6 +1122,8 @@ def GenerateCredits(args, metadatas):
+@@ -1149,6 +1149,8 @@ def GenerateCredits(args, metadatas):
    reciprocal_contents = EvaluateTemplate(
      reciprocal_template,
      {
@@ -352,7 +352,7 @@ index 2abab0dc554360fc7c95f256ee74cb59b8851be5..cfb08140cae1212952929d0dcf4c992b
        'opensource_link': 'https://source.chromium.org/chromium',
      },
 diff --git a/ui/webui/resources/BUILD.gn b/ui/webui/resources/BUILD.gn
-index ebebce61a325e6a967d198167c5152d54564c208..38715c53f34bdf30e79b12af332ae7947220b729 100644
+index b3b536fe869a24169a2ff03e4920711d5ae329da..e7525fa2ae2be6d778c70a42a80ce72c03ce31de 100644
 --- a/ui/webui/resources/BUILD.gn
 +++ b/ui/webui/resources/BUILD.gn
 @@ -39,6 +39,7 @@ generate_grd("build_grd") {
@@ -370,7 +370,7 @@ index ebebce61a325e6a967d198167c5152d54564c208..38715c53f34bdf30e79b12af332ae794
 +    "$target_gen_dir/text/resources.grdp",
    ]
  
-   if ((!is_android && !is_ios) || is_desktop_android) {
+   if (!is_android && !is_ios) {
 diff --git a/ui/webui/resources/text/BUILD.gn b/ui/webui/resources/text/BUILD.gn
 new file mode 100644
 index 0000000000000000000000000000000000000000..21045cee4be9004da1f98dc5645dba8106fe304b

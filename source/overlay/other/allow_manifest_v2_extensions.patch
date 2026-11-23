@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
-index d4ef0e322ba66bede49ebc4ece75bcd39ea71928..d9411184eb2d661c651d14fc95d6f3fcf28b2423 100644
+index 71a1a3e558502b59b9a4438ac2eeac72e2c2f332..09848f887ef011eda7cf90e68fa28bc5c2d9f3d5 100644
 --- a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
 +++ b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
-@@ -49,7 +49,6 @@
+@@ -48,7 +48,6 @@
  #include "extensions/browser/icon_util.h"
  #include "extensions/browser/image_loader.h"
  #include "extensions/browser/managed_installation_mode.h"
@@ -15,7 +15,7 @@ index d4ef0e322ba66bede49ebc4ece75bcd39ea71928..d9411184eb2d661c651d14fc95d6f3fc
  #include "extensions/browser/path_util.h"
  #include "extensions/browser/permissions/site_permissions_helper.h"
  #include "extensions/browser/shared_module_service.h"
-@@ -60,7 +59,6 @@
+@@ -59,7 +58,6 @@
  #include "extensions/common/command.h"
  #include "extensions/common/extension_features.h"
  #include "extensions/common/extension_set.h"
@@ -23,7 +23,7 @@ index d4ef0e322ba66bede49ebc4ece75bcd39ea71928..d9411184eb2d661c651d14fc95d6f3fc
  #include "extensions/common/install_warning.h"
  #include "extensions/common/manifest.h"
  #include "extensions/common/manifest_handlers/background_info.h"
-@@ -897,17 +895,6 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
+@@ -896,17 +894,6 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
          toolbar_actions_model->IsActionPinned(extension.id());
    }
  
@@ -40,12 +40,12 @@ index d4ef0e322ba66bede49ebc4ece75bcd39ea71928..d9411184eb2d661c651d14fc95d6f3fc
 -
    info.can_upload_as_account_extension =
        AccountExtensionTracker::Get(profile)->CanUploadAsAccountExtension(
-           extension)
+           extension);
 diff --git a/chrome/browser/ui/webui/extensions/extensions_ui.cc b/chrome/browser/ui/webui/extensions/extensions_ui.cc
-index 453c88c973eeed6b3b0da09010e4f0210334addb..0e5ee2897ccdaa08a31ed60ad5216f80f7c196d0 100644
+index 94c66bc85e205ca14e282acaf66fb54745f6d9f9..0e4c10a6a29803b46f08523494d830c08effea90 100644
 --- a/chrome/browser/ui/webui/extensions/extensions_ui.cc
 +++ b/chrome/browser/ui/webui/extensions/extensions_ui.cc
-@@ -515,9 +515,7 @@ content::WebUIDataSource* CreateAndAddExtensionsSource(Profile* profile,
+@@ -519,9 +519,7 @@ content::WebUIDataSource* CreateAndAddExtensionsSource(Profile* profile,
        "enableUserPermittedSites",
        base::FeatureList::IsEnabled(
            extensions_features::kExtensionsMenuAccessControlWithPermittedSites));
@@ -54,8 +54,8 @@ index 453c88c973eeed6b3b0da09010e4f0210334addb..0e5ee2897ccdaa08a31ed60ad5216f80
 -      base::FeatureList::IsEnabled(features::kSafetyHubThreeDotDetails));
 +  source->AddBoolean("safetyHubThreeDotDetails", false);
    source->AddBoolean("enableGlobalScopedShortcuts", IsGlobalShortcutEnabled());
- 
-   // MV2 deprecation.
+   source->AddBoolean(
+       "isolatedModeEnabled",
 diff --git a/extensions/browser/manifest_v2_handler.cc b/extensions/browser/manifest_v2_handler.cc
 index 5841d3dfbc88884916629485c70b7c2671a6bc6b..e0fb4e06b97bcb9ea4cd886ea95a22cce919d279 100644
 --- a/extensions/browser/manifest_v2_handler.cc

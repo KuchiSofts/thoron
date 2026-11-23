@@ -1,19 +1,23 @@
 Thoron: vendor adblock-rust and the crates it needs (native ad blocking).
 
 Adds adblock 0.13.3 (MPL-2.0) and its dependencies to Chromium's Rust crates: Cargo.toml, the
-pinned and checksummed Cargo.lock, gnrt_config.toml entries and two crate patches (the MIT text that
+pinned Cargo.lock (Chromium's carries no checksums: Cargo checks each crate against the
+registry when gnrt downloads it), gnrt_config.toml entries and two crate patches (the MIT text that
 seahash does not ship; FlatBuffers never enabling nightly-only features). regex and aho-corasick are
 allowed outside tests: memory-safe Rust with linear-time matching. regex is also named as a direct
 dependency, so that the engine's own code may use it (the expressions of `$urlskip` rules). The crate
 sources and their
 BUILD.gn files are produced by tools/build/rust_crates.py in the Thoron repository (gnrt vendor and gen).
 
+On Chromium 159 (ROADMAP P2.28) Chromium's base64 is 0.23, which Thoron's own code uses too; 0.22.1 and
+thiserror 1.0.69 are kept for adblock-rust alone. Chromium 159 has its own [patch.crates-io] section.
+
 Origin: Thoron
 Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/third_party/rust/chromium_crates_io/Cargo.lock b/third_party/rust/chromium_crates_io/Cargo.lock
-index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d87702043f56a34 100644
+index 2077e2fc0842379b8483f376c2e8efef52476853..9b59b4d92bc7e07f91ee2bcf2ec3274866533409 100644
 --- a/third_party/rust/chromium_crates_io/Cargo.lock
 +++ b/third_party/rust/chromium_crates_io/Cargo.lock
 @@ -2,6 +2,39 @@
@@ -27,7 +31,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
 +dependencies = [
 + "addr",
 + "arrayvec",
-+ "base64",
++ "base64 0.22.1",
 + "bitflags",
 + "flatbuffers",
 + "idna",
@@ -68,7 +72,19 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "autocfg"
  version = "1.5.1"
-@@ -152,6 +190,9 @@ dependencies = [
+@@ -97,6 +135,11 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "base64"
++version = "0.22.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++
+ [[package]]
+ name = "base64"
+ version = "0.23.1"
+@@ -152,6 +195,9 @@ dependencies = [
  name = "bitflags"
  version = "2.13.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -78,15 +94,19 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  
  [[package]]
  name = "build_id2"
-@@ -234,6 +275,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -234,9 +280,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  name = "chromium"
  version = "0.1.0"
  dependencies = [
 + "adblock",
   "antlr4rust",
   "anyhow",
-  "base64",
-@@ -279,6 +321,7 @@ dependencies = [
+- "base64",
++ "base64 0.23.1",
+  "bitflags",
+  "bytemuck",
+  "bytes",
+@@ -280,6 +327,7 @@ dependencies = [
   "qr_code",
   "quote",
   "read-fonts",
@@ -94,7 +114,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
   "rustc-demangle-capi",
   "rustfft",
   "serde",
-@@ -344,7 +387,7 @@ name = "cobs"
+@@ -345,7 +393,7 @@ name = "cobs"
  version = "0.3.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  dependencies = [
@@ -103,7 +123,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  ]
  
  [[package]]
-@@ -659,6 +702,15 @@ dependencies = [
+@@ -660,6 +708,15 @@ dependencies = [
   "writeable",
  ]
  
@@ -119,7 +139,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "flate2"
  version = "1.1.10"
-@@ -682,6 +734,14 @@ dependencies = [
+@@ -683,6 +740,14 @@ dependencies = [
   "bytemuck",
  ]
  
@@ -134,15 +154,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "fs2"
  version = "0.4.3"
-@@ -730,7 +790,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
- [[package]]
- name = "harfrust"
- version = "0.14.0"
--source = "registry+https://github.com/rust-lang/crates.io-index"
- dependencies = [
-  "bitflags",
-  "bytemuck",
-@@ -1207,6 +1266,25 @@ name = "icu_time_data"
+@@ -1208,6 +1273,25 @@ name = "icu_time_data"
  version = "2.4.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  
@@ -168,7 +180,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "image"
  version = "0.25.10"
-@@ -1286,7 +1364,7 @@ dependencies = [
+@@ -1287,7 +1371,7 @@ dependencies = [
   "jxl_transforms",
   "num-derive",
   "num-traits",
@@ -177,7 +189,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  ]
  
  [[package]]
-@@ -1755,6 +1833,11 @@ dependencies = [
+@@ -1764,6 +1848,11 @@ dependencies = [
   "windows-link",
  ]
  
@@ -189,7 +201,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "pin-project-lite"
  version = "0.2.17"
-@@ -1798,6 +1881,11 @@ dependencies = [
+@@ -1807,6 +1896,11 @@ dependencies = [
   "zerovec",
  ]
  
@@ -201,7 +213,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "primal-check"
  version = "0.3.4"
-@@ -1835,6 +1923,19 @@ dependencies = [
+@@ -1844,6 +1938,19 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -221,7 +233,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "pxfm"
  version = "0.1.30"
-@@ -1953,6 +2054,19 @@ dependencies = [
+@@ -1964,6 +2071,19 @@ dependencies = [
   "rustc-demangle",
  ]
  
@@ -241,7 +253,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "rustfft"
  version = "6.4.1"
-@@ -1994,6 +2108,16 @@ name = "scratch"
+@@ -2005,6 +2125,16 @@ name = "scratch"
  version = "1.0.9"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  
@@ -258,16 +270,25 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  [[package]]
  name = "serde"
  version = "1.0.229"
-@@ -2141,7 +2265,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2097,7 +2227,7 @@ dependencies = [
+ name = "sfv"
+ version = "0.15.0"
  dependencies = [
+- "base64",
++ "base64 0.23.1",
+  "ref-cast",
+ ]
+ 
+@@ -2154,7 +2284,7 @@ dependencies = [
   "hashbrown",
+  "read-fonts",
   "skrifa",
 - "thiserror",
 + "thiserror 2.0.21",
   "write-fonts",
  ]
  
-@@ -2429,12 +2553,30 @@ dependencies = [
+@@ -2445,12 +2575,30 @@ dependencies = [
   "winapi-util",
  ]
  
@@ -299,7 +320,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  ]
  
  [[package]]
-@@ -2578,6 +2720,17 @@ name = "unty"
+@@ -2594,6 +2742,17 @@ name = "unty"
  version = "0.0.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  
@@ -318,7 +339,7 @@ index 8ffa69240c99221246258731d2782a8f210d2d63..a04a39011729eb22fb8497e37d877020
  name = "utf16_iter"
  version = "1.0.5"
 diff --git a/third_party/rust/chromium_crates_io/Cargo.toml b/third_party/rust/chromium_crates_io/Cargo.toml
-index 42902d62b6d2305ecf799950961de8449402ff42..cae4f4d9b6a2025f1887a80ddf807c3394fb1358 100644
+index 20ecc730eccbc2f3fe17991fe6c33e7d03cf4fae..9ffc73401d7c6446bc3eccbf6230a2cb7417f017 100644
 --- a/third_party/rust/chromium_crates_io/Cargo.toml
 +++ b/third_party/rust/chromium_crates_io/Cargo.toml
 @@ -16,6 +16,7 @@ version = "0.1.0"
@@ -328,7 +349,7 @@ index 42902d62b6d2305ecf799950961de8449402ff42..cae4f4d9b6a2025f1887a80ddf807c33
 +adblock = { version = "0.13.3", default-features = false, features = ["full-regex-handling", "embedded-domain-resolver"] }
  antlr4rust = "0.5.2"
  anyhow = "1.0.98"
- base64 = "0.22"
+ base64 = "0.23"
 @@ -43,6 +44,7 @@ proc-macro2 = "1"
  prost = "0.14.1"
  qr_code = "2"
@@ -337,15 +358,8 @@ index 42902d62b6d2305ecf799950961de8449402ff42..cae4f4d9b6a2025f1887a80ddf807c33
  rustc-demangle-capi = "0.1"
  serde = "1.0.219"
  serde_json = "1.0.149"
-@@ -219,3 +221,6 @@ features = ["std"]
- [dependencies.zune-jpeg]
- version = "=0.5.16-rc2"
- features = ["arith"]
-+
-+[patch.crates-io]
-+harfrust = { path = "vendor/harfrust-v0_14" }
 diff --git a/third_party/rust/chromium_crates_io/gnrt_config.toml b/third_party/rust/chromium_crates_io/gnrt_config.toml
-index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5ed62f5365 100644
+index c5eac842867669973b612cb8f048766449937196..709f41ef66ad814b0e04a82b5640f2f53f3807bc 100644
 --- a/third_party/rust/chromium_crates_io/gnrt_config.toml
 +++ b/third_party/rust/chromium_crates_io/gnrt_config.toml
 @@ -121,6 +121,12 @@ removed_librs_template = "removed_lib.rs.hbs"
@@ -404,7 +418,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.fs2]
  group = 'test'
  allow_first_party_usage = false
-@@ -569,6 +588,12 @@ group = 'safe'
+@@ -555,6 +574,12 @@ group = 'safe'
  allow_first_party_usage = true
  extra_kv = { allow_unsafe = false }
  
@@ -417,7 +431,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.image]
  extra_input_roots = ['../README.md']
  extra_kv = { allow_unsafe = true }
-@@ -792,6 +817,9 @@ extra_kv = { allow_unsafe = true }
+@@ -781,6 +806,9 @@ extra_kv = { allow_unsafe = true }
  [crate.parking_lot_core]
  extra_kv = { allow_unsafe = true }
  
@@ -427,7 +441,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.png.extra_kv]
  allow_unsafe = false
  # Web tests (aka WPT tests, also formerly known as Layout Tests) require fast
-@@ -813,6 +841,9 @@ extra_kv = { allow_unsafe = true }
+@@ -802,6 +830,9 @@ extra_kv = { allow_unsafe = true }
  [crate.potential_utf.extra_kv]
  allow_unsafe = true
  
@@ -437,7 +451,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.primal-check]
  extra_kv = { allow_unsafe = false }
  
-@@ -828,6 +859,12 @@ group = 'test'
+@@ -817,6 +848,12 @@ group = 'test'
  extra_kv = { allow_unsafe = false }
  group = 'test'
  
@@ -450,7 +464,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.pxfm]
  extra_kv = { allow_unsafe = true }
  
-@@ -853,8 +890,11 @@ extra_kv = { allow_unsafe = true }
+@@ -842,8 +879,11 @@ extra_kv = { allow_unsafe = true }
  extra_kv = { allow_unsafe = false }
  
  [crate.regex]
@@ -464,7 +478,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  extra_kv = { allow_unsafe = true }
  
  [crate.regex-automata.extra_kv]
-@@ -876,6 +916,12 @@ allow_unsafe = false
+@@ -865,6 +905,12 @@ allow_unsafe = false
  extra_kv = { allow_unsafe = true }
  shipped = false
  
@@ -477,7 +491,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.rustfft]
  extra_kv = { allow_unsafe = true }
  
-@@ -895,6 +941,14 @@ extra_kv = { allow_unsafe = true }
+@@ -884,6 +930,14 @@ extra_kv = { allow_unsafe = true }
  [crate.scopeguard]
  extra_kv = { allow_unsafe = true }
  
@@ -492,7 +506,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.serde]
  build_script_outputs = [ "private.rs" ]
  extra_kv = { allow_unsafe = false }
-@@ -1047,10 +1101,14 @@ allow_unsafe = false
+@@ -1036,10 +1090,14 @@ allow_unsafe = false
  [crate.termcolor.extra_kv]
  allow_unsafe = false
  
@@ -508,7 +522,7 @@ index 836ffbe1524ec8f6bb44d6e5898b4ef296e00430..45bd3bcc1172a953faa47635afab9f5e
  [crate.thiserror-impl]
  extra_kv = { allow_unsafe = false }
  
-@@ -1115,6 +1173,9 @@ extra_kv = { allow_unsafe = false }
+@@ -1104,6 +1162,9 @@ extra_kv = { allow_unsafe = false }
  allow_first_party_usage = false
  extra_kv = { allow_unsafe = true }
  

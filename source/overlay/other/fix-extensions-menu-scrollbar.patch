@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: upstream Thorium commit 2429905 (2026-11-16), docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/extensions/BUILD.gn b/chrome/browser/ui/views/extensions/BUILD.gn
-index e26e7dc48bf38..64aad3dd1bebb 100644
+index 2b7d71281a31934b890c933ea94aa0eb7cbbe2b2..e447cbd25227dbc787d093c9fe55a0b7cbf4c03d 100644
 --- a/chrome/browser/ui/views/extensions/BUILD.gn
 +++ b/chrome/browser/ui/views/extensions/BUILD.gn
 @@ -108,6 +108,22 @@ source_set("extensions_menu_entry_view") {
@@ -38,7 +38,7 @@ index e26e7dc48bf38..64aad3dd1bebb 100644
      "//chrome/app:generated_resources",
      "//chrome/browser/ui:browser_element_identifiers",
      "//chrome/browser/ui:chrome_pages",
-@@ -683,6 +700,7 @@ source_set("extensions_menu_view") {
+@@ -681,6 +698,7 @@ source_set("extensions_menu_view") {
      ":extension_action_delegate_desktop",
      ":extensions_container_views",
      ":extensions_menu_item_view",
@@ -47,7 +47,7 @@ index e26e7dc48bf38..64aad3dd1bebb 100644
      "//chrome/browser/ui:chrome_pages",
      "//chrome/browser/ui/browser_window",
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
-index 7a87e5399382d..4335d28a6dfde 100644
+index feaa2254527c8ea7b4f9551e2d2b9cd65ce6f1e2..344aa0b5c0449c864a0dc0772d9b19433fc01537 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
 @@ -25,6 +25,7 @@
@@ -70,7 +70,7 @@ index 7a87e5399382d..4335d28a6dfde 100644
        .SetHorizontalScrollBarMode(views::ScrollView::ScrollBarMode::kDisabled)
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.cc
 new file mode 100644
-index 0000000000000..53f67fd3568e2
+index 0000000000000000000000000000000000000000..53f67fd3568e25f25237c404c8658a3a002bc7e7
 --- /dev/null
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.cc
 @@ -0,0 +1,109 @@
@@ -185,7 +185,7 @@ index 0000000000000..53f67fd3568e2
 +END_METADATA
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.h b/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.h
 new file mode 100644
-index 0000000000000..ff26012b8559b
+index 0000000000000000000000000000000000000000..ff26012b8559b184655ea47f78cfcff5764e5ae3
 --- /dev/null
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.h
 @@ -0,0 +1,38 @@
@@ -228,7 +228,7 @@ index 0000000000000..ff26012b8559b
 +
 +#endif  // CHROME_BROWSER_UI_VIEWS_EXTENSIONS_EXTENSIONS_MENU_SCROLL_VIEW_H_
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_view.cc
-index b4a17dc70aadf..61f1639f44cd7 100644
+index b4a17dc70aadfc6cc75d92d82ac13186862c24d8..61f1639f44cd7382ad70f4e7eb02fa4725d8d665 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_view.cc
 @@ -25,6 +25,7 @@

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/profiles/profile_shortcut_manager_win.cc b/chrome/browser/profiles/profile_shortcut_manager_win.cc
-index df3db71c00dbee1738718d3a434039919ddd7979..374c164adc789c518afa5c5f6ab93fc6336e0c4b 100644
+index 8e51af1cf8c5cb44e2b4ad37e0b8a2f25a6cc24c..7a933552b139b9f9600ca6e6ace424032460a45c 100644
 --- a/chrome/browser/profiles/profile_shortcut_manager_win.cc
 +++ b/chrome/browser/profiles/profile_shortcut_manager_win.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index df3db71c00dbee1738718d3a434039919ddd7979..374c164adc789c518afa5c5f6ab93fc6
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -78,7 +78,7 @@ const int kMaxProfileShortcutFileNameLength = 64;
+@@ -77,7 +77,7 @@ const int kMaxProfileShortcutFileNameLength = 64;
  // Incrementing this number will cause profile icons to be regenerated on
  // profile startup (it should be incremented whenever the product/avatar icons
  // change, etc).

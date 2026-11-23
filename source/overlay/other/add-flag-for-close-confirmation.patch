@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index ce1fe9ecfe9a37ac700b0279a226b4d5f8b22dae..6c3c8c0c86c761947c12a92e64761f3773d75e33 100644
+index c1d4e6d6005b8e4a908ead1561920a477d855bcb..6c349934e404348675395293cad0281948c0a96c 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -15635,6 +15635,10 @@ Please help our engineers fix this problem. Tell us what happened right before y
+@@ -14217,6 +14217,10 @@ Please help our engineers fix this problem. Tell us what happened right before y
          </message>
        </if>
  
@@ -19,7 +19,7 @@ index ce1fe9ecfe9a37ac700b0279a226b4d5f8b22dae..6c3c8c0c86c761947c12a92e64761f37
          <message name="IDS_RESTORE_WINDOW_MENU_WIN" desc="The Windows browser window menu item text for restoring the window.">
            &amp;Restore
 diff --git a/chrome/browser/ui/unload_controller.cc b/chrome/browser/ui/unload_controller.cc
-index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb8b742fe8 100644
+index e359e9cc62b7ed934bb44b4c7fe7aeec0b799e12..a60ef69fe87ceb51c4355db5ba9a90357f6e0819 100644
 --- a/chrome/browser/ui/unload_controller.cc
 +++ b/chrome/browser/ui/unload_controller.cc
 @@ -5,7 +5,9 @@
@@ -32,7 +32,7 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
  #include "base/functional/bind.h"
  #include "base/location.h"
  #include "base/task/single_thread_task_runner.h"
-@@ -32,11 +34,13 @@
+@@ -33,12 +35,14 @@
  #include "chrome/browser/ui/tabs/tab_group_model.h"
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
@@ -41,12 +41,13 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
  #include "chrome/browser/ui/web_applications/web_app_tabbed_utils.h"
  #include "chrome/browser/web_applications/policy/web_app_policy_manager.h"
  #include "chrome/browser/web_applications/web_app_provider.h"
+ #include "chrome/browser/web_applications/web_app_tab_helper.h"
  #include "chrome/common/chrome_features.h"
 +#include "chrome/grit/generated_resources.h"
  #include "components/keep_alive_registry/keep_alive_registry.h"
  #include "components/performance_manager/public/priority/priority.h"
  #include "components/sessions/core/session_id.h"
-@@ -48,6 +52,8 @@
+@@ -50,6 +54,8 @@
  #include "content/public/browser/render_view_host.h"
  #include "content/public/browser/web_contents.h"
  #include "extensions/buildflags/buildflags.h"
@@ -55,7 +56,7 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
  
  #if BUILDFLAG(ENABLE_EXTENSIONS)
  #include "chrome/browser/profiles/profile.h"
-@@ -540,6 +546,8 @@ bool UnloadController::RunBeforeUnloadForShutdown(
+@@ -556,6 +562,8 @@ bool UnloadController::RunBeforeUnloadForShutdown(
  void UnloadController::ResetBeforeUnloadForShutdown() {
    cancel_download_confirmation_state_ =
        CancelDownloadConfirmationState::kNotPrompted;
@@ -64,7 +65,7 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
    if (state_ != State::kRunningBeforeUnloadForShutdown &&
        state_ != State::kBeforeUnloadConfirmed) {
      return;
-@@ -979,10 +987,12 @@ UnloadController::MaybeWarnBeforeClosing(
+@@ -1056,10 +1064,12 @@ UnloadController::MaybeWarnBeforeClosing(
      return WarnBeforeClosingResult::kOkToClose;
    }
  
@@ -81,7 +82,7 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
    }
  
    DCHECK(!warn_before_closing_callback_)
-@@ -1080,6 +1090,67 @@ bool UnloadController::CanCloseWithInProgressDownloads() {
+@@ -1157,6 +1167,67 @@ bool UnloadController::CanCloseWithInProgressDownloads() {
    return false;
  }
  
@@ -149,7 +150,7 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
  base::WeakPtr<UnloadController> UnloadController::GetWeakPtr() {
    return weak_factory_.GetWeakPtr();
  }
-@@ -1111,6 +1182,21 @@ void UnloadController::InProgressDownloadResponse(bool cancel_downloads) {
+@@ -1188,6 +1259,21 @@ void UnloadController::InProgressDownloadResponse(bool cancel_downloads) {
    chrome::ShowDownloads(browser_);
  }
  
@@ -172,7 +173,7 @@ index 9cefffb0e2bf7c7e1f8a9b3d539b18e1a0114b34..9dc17f961b3a54105674b4f51e1d1aeb
    switch (result) {
      case WarnBeforeClosingResult::kOkToClose:
 diff --git a/chrome/browser/ui/unload_controller.h b/chrome/browser/ui/unload_controller.h
-index 05bde7e64ff3894255dab7aac2e496ee3e860ef6..0299f34fdc834609b6bb11188d262a87469b897c 100644
+index e8dac602beb8c5b4887298eb0c6bb5590d7f753e..b661e0767b72f335f1dfb6e837163430274e7698 100644
 --- a/chrome/browser/ui/unload_controller.h
 +++ b/chrome/browser/ui/unload_controller.h
 @@ -16,6 +16,7 @@
@@ -183,7 +184,7 @@ index 05bde7e64ff3894255dab7aac2e496ee3e860ef6..0299f34fdc834609b6bb11188d262a87
  #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
  #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
  
-@@ -267,6 +268,9 @@ class UnloadController : public WebContentsCollection::Observer,
+@@ -275,6 +276,9 @@ class UnloadController : public WebContentsCollection::Observer,
    // Returns true if the window can close, false otherwise.
    bool CanCloseWithInProgressDownloads();
  
@@ -193,7 +194,7 @@ index 05bde7e64ff3894255dab7aac2e496ee3e860ef6..0299f34fdc834609b6bb11188d262a87
    base::WeakPtr<UnloadController> GetWeakPtr();
  
   private:
-@@ -286,6 +290,8 @@ class UnloadController : public WebContentsCollection::Observer,
+@@ -294,6 +298,8 @@ class UnloadController : public WebContentsCollection::Observer,
    // downloads running.
    void InProgressDownloadResponse(bool cancel_downloads);
  
@@ -202,7 +203,7 @@ index 05bde7e64ff3894255dab7aac2e496ee3e860ef6..0299f34fdc834609b6bb11188d262a87
   private:
    void RenderProcessGone(content::WebContents* web_contents,
                           base::TerminationStatus status) override;
-@@ -440,6 +446,9 @@ class UnloadController : public WebContentsCollection::Observer,
+@@ -448,6 +454,9 @@ class UnloadController : public WebContentsCollection::Observer,
    CancelDownloadConfirmationState cancel_download_confirmation_state_ =
        CancelDownloadConfirmationState::kNotPrompted;
  

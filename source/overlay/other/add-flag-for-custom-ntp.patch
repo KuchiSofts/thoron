@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index ca7c40c17bb3b9cc80c7d081a48faf9a1d5333ad..e5002d5996a0c1061eb8ff7985c256079ccac343 100644
+index 4d60e5a8e347c39ed32f1723f5c1acf45d2e4a82..4b7c33c52936ec2bb94de1d4a3b260d6e33d019c 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -952,11 +952,22 @@ bool HandleNewTabPageLocationOverride(
+@@ -959,11 +959,22 @@ bool HandleNewTabPageLocationOverride(
  
    // Don't change the URL when incognito mode.
    if (profile->IsOffTheRecord()) {

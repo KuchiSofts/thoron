@@ -43,7 +43,7 @@ index 1f049eb708cd2ee3cecdab87e37adc4b0ece21b3..32184d34ccb6c13a65382895dbba2188
    request_->set_isolation_info(GetDohIsolationInfo());
  }
 diff --git a/net/url_request/url_request_http_job.cc b/net/url_request/url_request_http_job.cc
-index c909310d202002b724941bd4e2b4fede56b69d45..126c54eab6dbe1c57edf86bc0da2e7823f1430d6 100644
+index 3c8bd18bb51758d5ae7a2efa6f4c2a4b953650b3..2ea94a1d50898e57a400169af1ae49387539ed0f 100644
 --- a/net/url_request/url_request_http_job.cc
 +++ b/net/url_request/url_request_http_job.cc
 @@ -1,4 +1,4 @@
@@ -52,7 +52,7 @@ index c909310d202002b724941bd4e2b4fede56b69d45..126c54eab6dbe1c57edf86bc0da2e782
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -472,18 +472,22 @@ void URLRequestHttpJob::Start() {
+@@ -483,18 +483,22 @@ void URLRequestHttpJob::Start() {
    // fields in the referrer.
    GURL referrer(request_->referrer());
  
@@ -85,7 +85,7 @@ index c909310d202002b724941bd4e2b4fede56b69d45..126c54eab6dbe1c57edf86bc0da2e782
  
    AddExtraHeaders();
  
-@@ -743,10 +747,13 @@ void URLRequestHttpJob::StartTransactionInternal() {
+@@ -763,10 +767,13 @@ void URLRequestHttpJob::StartTransactionInternal() {
  void URLRequestHttpJob::AddExtraHeaders() {
    request_info_.extra_headers.SetAcceptEncodingIfMissing(
        request()->url(), request()->accepted_stream_types(),

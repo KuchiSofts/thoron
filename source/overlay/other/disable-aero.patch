@@ -26,10 +26,10 @@ index b80fd78c52babe64bf6148fe66481e5da5f33dd5..68372419ad4698c53ee3f43bbdbcef44
 +  return !base::CommandLine::ForCurrentProcess()->HasSwitch("disable-aero");
  }
 diff --git a/ui/views/win/hwnd_message_handler.cc b/ui/views/win/hwnd_message_handler.cc
-index 42fd0087319f0ce9a15b327b52403607e08d092a..1c51b40618b1597cec266b85ae201572ae07054d 100644
+index 4a5681b9124e0f2a96d93ab0a6fcaf4460778541..aff7446614c692990e41ef30107b8f58e3d5d8aa 100644
 --- a/ui/views/win/hwnd_message_handler.cc
 +++ b/ui/views/win/hwnd_message_handler.cc
-@@ -1057,7 +1057,7 @@ void HWNDMessageHandler::FrameTypeChanged() {
+@@ -1132,7 +1132,7 @@ void HWNDMessageHandler::FrameTypeChanged() {
    if (!custom_window_region_.is_valid() && IsFrameSystemDrawn()) {
      dwm_transition_desired_ = true;
    }

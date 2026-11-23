@@ -4,20 +4,18 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/startup/google_api_keys_infobar_delegate.cc b/chrome/browser/ui/startup/google_api_keys_infobar_delegate.cc
-index 78ba37b9401375ada35af171fac156b74dd93257..0733416f0981c2f71a80b2f2f1b73ad584d36853 100644
+index d8145525f2c92b899a858fd98871667fd05959c1..33f414a2d4d3adff34f75ca045fa28d498a6e358 100644
 --- a/chrome/browser/ui/startup/google_api_keys_infobar_delegate.cc
 +++ b/chrome/browser/ui/startup/google_api_keys_infobar_delegate.cc
-@@ -1,26 +1,17 @@
+@@ -1,4 +1,4 @@
 -// Copyright 2013 The Chromium Authors
 +// Copyright 2026 The Chromium Authors and Alex313031
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
- #include "chrome/browser/ui/startup/google_api_keys_infobar_delegate.h"
- 
--#include <memory>
--
--#include "chrome/browser/infobars/confirm_infobar_creator.h"
+@@ -9,20 +9,13 @@
+ #include "base/memory/ptr_util.h"
+ #include "chrome/browser/infobars/confirm_infobar_creator.h"
  #include "chrome/grit/branded_strings.h"
 -#include "components/infobars/content/content_infobar_manager.h"
 -#include "components/infobars/core/infobar.h"
@@ -28,8 +26,9 @@ index 78ba37b9401375ada35af171fac156b74dd93257..0733416f0981c2f71a80b2f2f1b73ad5
  // static
  void GoogleApiKeysInfoBarDelegate::Create(
 -    infobars::ContentInfoBarManager* infobar_manager) {
--  infobar_manager->AddInfoBar(
--      CreateConfirmInfoBar(std::unique_ptr<ConfirmInfoBarDelegate>(
+-  infobar_manager->AddInfoBar(CreateConfirmInfoBar(
+-      ConfirmInfoBarCreationAllowlist::GetPassKeyForMigration(),
+-      base::WrapUnique<ConfirmInfoBarDelegate>(
 -          new GoogleApiKeysInfoBarDelegate())));
 -}
 +    infobars::ContentInfoBarManager*) {}

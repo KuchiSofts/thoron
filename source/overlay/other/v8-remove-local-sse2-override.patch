@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/BUILD.gn b/BUILD.gn
-index d0531ca88958cabd830c45dd8ee4248c7d3ffbac..f931de0187817a89fe776683d7b091c1d367af6b 100644
+index 091e894a4742a1a69c4eb3ceaff72524d6041545..e983ca350283919adcb513839533d04768aad297 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
-@@ -1891,10 +1891,6 @@ config("toolchain") {
+@@ -1909,10 +1909,6 @@ config("toolchain") {
  
    if (v8_current_cpu == "x86") {
      defines += [ "V8_TARGET_ARCH_IA32" ]

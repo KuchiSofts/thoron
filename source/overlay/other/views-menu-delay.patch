@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ui/base/ui_base_features.cc b/ui/base/ui_base_features.cc
-index 34c3d92ea8678953dd40ec9e0554677626b88b81..c36c3187b441e5b8e0736980d845ca9f6ca476d4 100644
+index 56e04899202c088c082cfda396af067ace038ae5..5e5579c18f35afe312f285e95be72d457159b753 100644
 --- a/ui/base/ui_base_features.cc
 +++ b/ui/base/ui_base_features.cc
 @@ -25,6 +25,9 @@
@@ -18,7 +18,7 @@ index 34c3d92ea8678953dd40ec9e0554677626b88b81..c36c3187b441e5b8e0736980d845ca9f
  // event had no gestures and sends both events together.
  BASE_FEATURE(kSendEmptyGestureScrollUpdate, base::FEATURE_ENABLED_BY_DEFAULT);
 diff --git a/ui/base/ui_base_features.h b/ui/base/ui_base_features.h
-index 4a3dae96be1f06e5bd195e6438f62302f8f53efc..af6e6b0d9273cef519126526c244de9e2f2c4973 100644
+index a5c4ecc0ea0dbf2428239856e6c1ab212f26ba10..f592bd2f106fe384032a09b314c996b805cb02fd 100644
 --- a/ui/base/ui_base_features.h
 +++ b/ui/base/ui_base_features.h
 @@ -13,6 +13,9 @@

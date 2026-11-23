@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/layout_constants.cc b/chrome/browser/ui/layout_constants.cc
-index 6d06067921deac430bb681183092c8be4375732d..5cd2302ac6403fc0425a5558eedf06a4f76f5bfe 100644
+index 1f11a6623473935af4023eaea9540ab360fecf30..abe0195c6e1549ba1a3299a6f2cafd17557671b6 100644
 --- a/chrome/browser/ui/layout_constants.cc
 +++ b/chrome/browser/ui/layout_constants.cc
 @@ -4,6 +4,7 @@
@@ -33,8 +33,35 @@ index 6d06067921deac430bb681183092c8be4375732d..5cd2302ac6403fc0425a5558eedf06a4
      case LayoutConstant::kLocationBarChipIconSize:
        return 16;
      case LayoutConstant::kLocationBarChipPadding:
+diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
+index e44838c5ba515c14896ca54cb51e77e5552c966f..0b110a71142047512c88f22d324e5ba0fba6ffea 100644
+--- a/chrome/browser/ui/views/chrome_layout_provider.cc
++++ b/chrome/browser/ui/views/chrome_layout_provider.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ 
++#include "base/command_line.h"
+ #include "base/containers/fixed_flat_map.h"
+ #include "base/feature_list.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -370,8 +371,12 @@ int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
+       case kExtensionsMenuButtonRadius:
+       case kFindBarViewRadius:
+         return GetCornerRadiusMetric(views::Emphasis::kMedium, size);
+-      case kOmniboxExpandedRadius:
+-        return 16;
++      case kOmniboxExpandedRadius: {
++        static const bool classic_omnibox =
++            base::CommandLine::ForCurrentProcess()->HasSwitch(
++                "classic-omnibox");
++        return classic_omnibox ? 8 : 16;
++      }
+       default:
+         break;
+     }
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index ee01c5f27340a372ec60ce0ad142b8a40385500e..30148bd818916bbb78cea41c4a6f42bb0733eaab 100644
+index ef8698d2263bd7a75505a9eb4da94b42c4e64984..f697324f51154c579ed26462f8d0c29c6232ed2f 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -11,6 +11,7 @@
@@ -45,7 +72,7 @@ index ee01c5f27340a372ec60ce0ad142b8a40385500e..30148bd818916bbb78cea41c4a6f42bb
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "base/functional/callback_helpers.h"
-@@ -265,7 +266,11 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
+@@ -279,7 +280,11 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
            }));
        views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
      }
@@ -58,7 +85,7 @@ index ee01c5f27340a372ec60ce0ad142b8a40385500e..30148bd818916bbb78cea41c4a6f42bb
  
  #if BUILDFLAG(OS_LEVEL_GEOLOCATION_PERMISSION_SUPPORTED)
      if (features::IsOsLevelGeolocationPermissionSupportEnabled()) {
-@@ -542,6 +547,11 @@ bool LocationBarView::IsInitialized() const {
+@@ -576,6 +581,11 @@ bool LocationBarView::IsInitialized() const {
  }
  
  int LocationBarView::GetBorderRadius() const {
@@ -70,7 +97,7 @@ index ee01c5f27340a372ec60ce0ad142b8a40385500e..30148bd818916bbb78cea41c4a6f42bb
    return ComputeBorderRadius(size());
  }
  
-@@ -1459,6 +1469,12 @@ void LocationBarView::RefreshBackground() {
+@@ -1524,6 +1534,12 @@ void LocationBarView::RefreshBackground() {
    }
  
    SkColor border_color = SK_ColorTRANSPARENT;
@@ -84,7 +111,7 @@ index ee01c5f27340a372ec60ce0ad142b8a40385500e..30148bd818916bbb78cea41c4a6f42bb
    // The custom focus border is disabled on macOS to avoid conflicting with
    // native omnibox rendering.
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
-index 295a5d18fa4b4749ca85d0266426c3aeb94856fa..d8936a48a6f8e7258821ca29dc6cfdef5af1a54b 100644
+index 6d00e9634bec9ffe86f543055979b1cd83715ded..230ea34dc2af9cff259698a35541ef91a3da36a2 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
 @@ -6,6 +6,7 @@
@@ -107,30 +134,3 @@ index 295a5d18fa4b4749ca85d0266426c3aeb94856fa..d8936a48a6f8e7258821ca29dc6cfdef
  
      auto* const ink_drop = views::InkDrop::Get(this);
      SetAnimationDuration(base::TimeDelta());
-diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
-index 277870e4f72c38383455f60ad83e0a44229a5293..292e7287613dfdc3fc56fec718cd3492a44fa04c 100644
---- a/chrome/browser/ui/views/chrome_layout_provider.cc
-+++ b/chrome/browser/ui/views/chrome_layout_provider.cc
-@@ -6,6 +6,7 @@
- 
- #include <algorithm>
- 
-+#include "base/command_line.h"
- #include "base/containers/fixed_flat_map.h"
- #include "base/feature_list.h"
- #include "chrome/browser/ui/ui_features.h"
-@@ -367,8 +368,12 @@ int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
-       case kExtensionsMenuButtonRadius:
-       case kFindBarViewRadius:
-         return GetCornerRadiusMetric(views::Emphasis::kMedium, size);
--      case kOmniboxExpandedRadius:
--        return 16;
-+      case kOmniboxExpandedRadius: {
-+        static const bool classic_omnibox =
-+            base::CommandLine::ForCurrentProcess()->HasSwitch(
-+                "classic-omnibox");
-+        return classic_omnibox ? 8 : 16;
-+      }
-       default:
-         break;
-     }

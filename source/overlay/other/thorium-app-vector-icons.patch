@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/vector_icons/BUILD.gn b/chrome/app/vector_icons/BUILD.gn
-index d08b8c017e08294a27b1614aa22fe5427d5fa46d..fdef100a88d4602caa8fc0ec7eeea42f11a83547 100644
+index edbe5e5bedb18ae333ee5e97d6e0fc7bf0c39aed..1eb26e1d9c589d2f639381bb692d37b670fdf65b 100644
 --- a/chrome/app/vector_icons/BUILD.gn
 +++ b/chrome/app/vector_icons/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index d08b8c017e08294a27b1614aa22fe5427d5fa46d..fdef100a88d4602caa8fc0ec7eeea42f
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -354,6 +354,7 @@ aggregate_vector_icons("chrome_vector_icons") {
+@@ -357,6 +357,7 @@ aggregate_vector_icons("chrome_vector_icons") {
      "translate_old.icon",
      "trash_can_old.icon",
      "trash_can_refresh_old.icon",
@@ -21,7 +21,7 @@ index d08b8c017e08294a27b1614aa22fe5427d5fa46d..fdef100a88d4602caa8fc0ec7eeea42f
      "travel_explore.icon",
      "travel_explore_old.icon",
      "tv.icon",
-@@ -410,6 +411,34 @@ aggregate_vector_icons("chrome_vector_icons") {
+@@ -412,6 +413,34 @@ aggregate_vector_icons("chrome_vector_icons") {
      # go/keep-sorted end
    ]
  

@@ -4,7 +4,7 @@ License: MIT
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/README.chromium b/README.chromium
-index 640b7f9df12ec..693240aefa530 100644
+index 640b7f9df12ecdcb476760c5ef1815639af12641..693240aefa530232dc24b560c3468ae8a0034af5 100644
 --- a/README.chromium
 +++ b/README.chromium
 @@ -1,10 +1,11 @@
@@ -40,7 +40,7 @@ index 640b7f9df12ec..693240aefa530 100644
 +a5473a7f65a3aabb419d2b63b51de3c21aedf8d2. ChromeOS payload provenance is
 +documented in cdm/chromeos/README.chromium.
 diff --git a/cdm/BUILD.gn b/cdm/BUILD.gn
-index c55f6a97871c2..ff0f1678c3742 100644
+index c55f6a97871c2b4cb46de0eee35c24b0f215ce4c..ff0f1678c3742d3488f741bc9f5a40ab3f1b19e5 100644
 --- a/cdm/BUILD.gn
 +++ b/cdm/BUILD.gn
 @@ -25,6 +25,12 @@ buildflag_header("buildflags") {
@@ -69,7 +69,7 @@ index c55f6a97871c2..ff0f1678c3742 100644
      widevine_cdm_binary_files += [ "${widevine_cdm_root}/${cdm_file_name}.sig" ]
    }
 diff --git a/cdm/widevine.gni b/cdm/widevine.gni
-index e8427c4843230..d09e8876112c7 100644
+index e8427c48432305af2baa5685b8788118339b17ae..d09e8876112c72e76bc7b5fe1e0cb00ef1132919 100644
 --- a/cdm/widevine.gni
 +++ b/cdm/widevine.gni
 @@ -1,4 +1,4 @@

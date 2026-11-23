@@ -10,10 +10,10 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc b/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
-index 830136b6456f62ca1be5a6defa8d0b068f5be4c6..524089c3d41b132324ba4dace7d86388eed4d0d0 100644
+index 4f027d7f7c4c1f456ea3d558a5b34bb47eba2a2a..07fcf83b08c4d5ceeec59a562d499396c15d7752 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
-@@ -352,7 +352,6 @@ bool ChromeWebUIControllerFactory::IsWebUIAllowedToMakeNetworkRequests(
+@@ -350,7 +350,6 @@ bool ChromeWebUIControllerFactory::IsWebUIAllowedToMakeNetworkRequests(
        origin.host() == chrome::kChromeUIDownloadsHost ||
        // https://crbug.com/376417346
        origin.host() == chrome::kChromeUIExtensionsHost ||

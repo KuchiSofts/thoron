@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/base/version_info/nix/version_extra_utils.cc b/base/version_info/nix/version_extra_utils.cc
-index e48fbf29760fb0b6d759a82132a6693db4d09929..0cb25d08d5f6cf1f0a5daa508f0f7c580610bd7a 100644
+index bbdbe3a74ca688aa2273cf2094adae5f68721d87..4d8d2f2e086a3ccee53a2cee603b4a298d5d3710 100644
 --- a/base/version_info/nix/version_extra_utils.cc
 +++ b/base/version_info/nix/version_extra_utils.cc
-@@ -39,7 +39,7 @@ std::string GetAppName(base::Environment& env) {
+@@ -40,7 +40,7 @@ std::string GetAppName(base::Environment& env) {
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    static constexpr std::string_view kAppName = "com.google.Chrome";
  #else
@@ -16,7 +16,7 @@ index e48fbf29760fb0b6d759a82132a6693db4d09929..0cb25d08d5f6cf1f0a5daa508f0f7c58
  #endif
  
    std::string_view suffix;
-@@ -64,7 +64,7 @@ std::string GetSessionNamePrefix(base::Environment& env) {
+@@ -65,7 +65,7 @@ std::string GetSessionNamePrefix(base::Environment& env) {
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    static constexpr std::string_view kSessionNamePrefix = "chrome";
  #else
@@ -39,7 +39,7 @@ index bde1be53e4cc246c55c7a036ad6c84edb520fe0a..ccf07f56e3d45e57fa7eecdf1a4d57fd
    // Try to read the path using the Chromium-specific registry for Chromium.
    // If that fails, fallback to Chrome-specific registry key below.
 diff --git a/chrome/common/channel_info_posix.cc b/chrome/common/channel_info_posix.cc
-index f6bcb3cc8e8d620db3c5a0459a8e9220c20923b2..b0bc8c2a0db93bff71a0845a8f862f2236c4b8a5 100644
+index ab5771c48fe3ae5870e01446f8463ffda8e8a66a..4126fffd357c1ae7d83e2257c3bc86ea1f0534bb 100644
 --- a/chrome/common/channel_info_posix.cc
 +++ b/chrome/common/channel_info_posix.cc
 @@ -1,4 +1,4 @@
@@ -48,15 +48,25 @@ index f6bcb3cc8e8d620db3c5a0459a8e9220c20923b2..b0bc8c2a0db93bff71a0845a8f862f22
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -148,7 +148,7 @@ std::string GetDesktopName(base::Environment* env) {
-   if (name.has_value() && !name.value().empty()) {
-     return name.value();
-   }
--  return "chromium-browser.desktop";
+@@ -121,7 +121,18 @@ std::string GetChannelSuffixForExtraFlagsEnvVarName() {
+ 
+ #if BUILDFLAG(IS_LINUX)
+ std::string GetDesktopName(base::Environment* env) {
++#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   return version_info::nix::GetDesktopName(*env);
++#else  // BUILDFLAG(CHROMIUM_BRANDING)
++  // Allow $CHROME_DESKTOP to override the built-in value, so that development
++  // versions can set themselves as the default without interfering with
++  // non-official, packaged versions using the built-in value.
++  std::optional<std::string> name = env->GetVar("CHROME_DESKTOP");
++  if (name.has_value() && !name.value().empty()) {
++    return name.value();
++  }
 +  return "thorium-browser.desktop";
- #endif
++#endif
  }
  #endif  // BUILDFLAG(IS_LINUX)
+ 
 diff --git a/chrome/common/chrome_constants.cc b/chrome/common/chrome_constants.cc
 index 1a6b899b4bc3a35a53ca99d9b8b6d8cf25e7ea6a..1b5159d3fec1976b73ecd514345c805007874b29 100644
 --- a/chrome/common/chrome_constants.cc
@@ -128,10 +138,10 @@ index 1a6b899b4bc3a35a53ca99d9b8b6d8cf25e7ea6a..1b5159d3fec1976b73ecd514345c8050
  
  #if BUILDFLAG(IS_MAC)
 diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
-index 4448f86df86f764874539303e1c002e3c85f7e66..c524811340bc0b96f796331e555d94780affefd4 100644
+index b2e5bf21e15c4ba9fb62825c8c0347aff7e0b35f..8e401621f6e7ecb5c56eba40029bc867e5d49e86 100644
 --- a/chrome/common/chrome_paths.cc
 +++ b/chrome/common/chrome_paths.cc
-@@ -56,7 +56,7 @@ const base::FilePath::CharType kFilepathSinglePrefExtensions[] =
+@@ -59,7 +59,7 @@ const base::FilePath::CharType kFilepathSinglePrefExtensions[] =
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
      FILE_PATH_LITERAL("/usr/share/google-chrome/extensions");
  #else
@@ -140,7 +150,7 @@ index 4448f86df86f764874539303e1c002e3c85f7e66..c524811340bc0b96f796331e555d9478
  #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
  
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-@@ -440,8 +440,7 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -443,8 +443,7 @@ bool PathProvider(int key, base::FilePath* result) {
          return false;
        }
  
@@ -150,7 +160,7 @@ index 4448f86df86f764874539303e1c002e3c85f7e66..c524811340bc0b96f796331e555d9478
                  .Append(FILE_PATH_LITERAL("External Extensions"));
  #else
        if (!base::PathService::Get(base::DIR_MODULE, &cur)) {
-@@ -466,7 +465,7 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -469,7 +468,7 @@ bool PathProvider(int key, base::FilePath* result) {
            "/Library/Google/ChromeForTesting/NativeMessagingHosts"));
  #else
        cur = base::FilePath(FILE_PATH_LITERAL(
@@ -159,7 +169,7 @@ index 4448f86df86f764874539303e1c002e3c85f7e66..c524811340bc0b96f796331e555d9478
  #endif
  #else  // BUILDFLAG(IS_MAC)
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
-@@ -477,7 +476,7 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -480,7 +479,7 @@ bool PathProvider(int key, base::FilePath* result) {
            "/etc/opt/chrome_for_testing/native-messaging-hosts"));
  #else
        cur = base::FilePath(
@@ -169,7 +179,7 @@ index 4448f86df86f764874539303e1c002e3c85f7e66..c524811340bc0b96f796331e555d9478
  #endif  // !BUILDFLAG(IS_MAC)
        break;
 diff --git a/chrome/common/chrome_paths_linux.cc b/chrome/common/chrome_paths_linux.cc
-index 5575c049b222f52b529ded1a6e7f739eba68e33b..998c3f3bb2b05afdb47b7b0ea6881adcba5a4a16 100644
+index e8dd5145349295d18019186deb8b8448c711f539..13f9ab4811aac750fe44bcb9013351e38acdbb02 100644
 --- a/chrome/common/chrome_paths_linux.cc
 +++ b/chrome/common/chrome_paths_linux.cc
 @@ -1,4 +1,4 @@
@@ -178,15 +188,15 @@ index 5575c049b222f52b529ded1a6e7f739eba68e33b..998c3f3bb2b05afdb47b7b0ea6881adc
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -95,7 +95,7 @@ bool GetDefaultUserDataDirectory(base::FilePath* result) {
+@@ -96,7 +96,7 @@ bool GetDefaultUserDataDirectory(base::FilePath* result) {
  #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
    std::string data_dir_basename = "google-chrome";
  #else
 -  std::string data_dir_basename = "chromium";
 +  std::string data_dir_basename = "thorium";
  #endif
+   // LINT.ThenChange(//chrome/installer/linux/snap/build.py:ConfigDirName)
    *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
-   return true;
 diff --git a/chrome/common/chrome_paths_mac.mm b/chrome/common/chrome_paths_mac.mm
 index 6829c9cb92c228dd19d44c9f739bf4595720cc2d..b351e495f9e282512bd8a0bb1948a646504f3cea 100644
 --- a/chrome/common/chrome_paths_mac.mm

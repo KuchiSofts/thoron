@@ -23,6 +23,21 @@ Each package is made for one kind of processor, named in its file name:
 To see whether yours has AVX2, run `grep -m1 -o avx2 /proc/cpuinfo`: it prints `avx2` when it has. The
 portable launcher checks this too and starts nothing on a processor its package cannot run.
 
+## 1a. Check a download
+
+Each release holds `SHA256SUMS`, the SHA-256 of every file in it, and `SHA256SUMS.minisig`, its signature
+with Thoron's key. In the folder of your download, with both files beside it:
+
+```bash
+sudo apt install minisign                                   # once
+minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+minisign must answer `Signature and comment signature verified`, and `sha256sum` must print `OK` after
+your file's name. Anything else: delete the files and do not install them. (An update through apt is
+checked by apt itself, section 2a.)
+
 ## 2. The `.deb` package
 
 ```bash

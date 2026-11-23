@@ -40,8 +40,7 @@ The file is called `thoron-<version>-<variant>-portable.zip`, for example
 
 1. Download the `.zip` for your processor from the
    [releases page](https://github.com/KuchiSofts/thoron/releases).
-2. Check the download as the README shows in
-   [Verifying downloads](../../README.md#verifying-downloads).
+2. Check the download (section 5).
 3. Right-click the `.zip`, choose **Extract All...** and pick a folder your account can write to: your
    Documents, the Desktop or a USB drive. Not `C:\Program Files`: the launcher must be able to make the
    profile folder there.
@@ -104,7 +103,7 @@ On a USB drive:
 
 1. Download the installer for your processor from the
    [releases page](https://github.com/KuchiSofts/thoron/releases).
-2. Check the download ([Verifying downloads](../../README.md#verifying-downloads)).
+2. Check the download (section 5).
 3. Run it from a folder your account can write to, such as Downloads (it unpacks its files beside itself;
    from a read-only folder it stops and shows the code 109). Windows may warn about an unknown publisher, as in
    section 2, step 5.
@@ -137,7 +136,6 @@ Thorium profile over, see [Import](IMPORT.md).
 | `ThoronSetup.exe`: one small installer that always installs the newest release | P3.19 |
 | The import offer in the installer and in Settings | P3.13 |
 | Updates by itself ([Updates](UPDATES.md)) | P3.20 |
-| Signed checksums of a release | P2.11 |
 | Signed programs, so Windows does not warn | S.8 |
 
 ## 4. Remove Thoron
@@ -158,6 +156,38 @@ Nothing of it stays in the registry.
    choose **Uninstall**.
 4. Leave the box that also deletes your browsing data unticked: then your profile stays in
    `%LOCALAPPDATA%\Thoron\User Data`. Tick it only if you want your profile gone.
+
+
+## 5. Check a download
+
+Each release holds `SHA256SUMS`, the SHA-256 of every file in it, and `SHA256SUMS.minisig`, its signature
+with Thoron's key. The two checks below show that your file is the one Thoron published. The first time
+takes about five minutes; later ones take one.
+
+1. From the same release, download `SHA256SUMS` and `SHA256SUMS.minisig` into the folder that holds your
+   download (usually Downloads).
+2. Once: download `minisign-0.12-win64.zip` from
+   [minisign's releases](https://github.com/jedisct1/minisign/releases), open it, and copy
+   `minisign.exe` from its `minisign-win64\x86_64` folder into the same folder (on an ARM64 PC, from
+   `aarch64`).
+3. Open that folder in File Explorer, right-click an empty spot and choose **Open in Terminal**. Run:
+
+   ```powershell
+   .\minisign.exe -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf
+   ```
+
+   It must answer `Signature and comment signature verified`. If it says anything else, delete the files
+   and do not run them.
+4. Then compare your file with the list. Put its name in the first line and run the four lines:
+
+   ```powershell
+   $file = "thoron-<version>-win-x64-avx2-portable.zip"
+   $line = Select-String -Path SHA256SUMS -Pattern ("  " + [regex]::Escape($file) + "$") | Select-Object -First 1
+   $have = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
+   if ($line -and $line.Line.Split(" ")[0] -eq $have) { "OK: $file is the published file" } else { "NOT the published file: do not run it" }
+   ```
+
+   `OK` means the file is the one in the signed list.
 
 Keeping the profile by default is Thoron's rule, and it is checked on a clean Windows for every build
 (install, first start, update and uninstall: [the installer page](../release/INSTALLER.md)). Step 2 is a

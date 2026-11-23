@@ -78,7 +78,7 @@ changed in each version is in the [changelog](CHANGELOG.md), one line per change
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always current.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 170 of 213 tasks done (80%) · roadmap updated 2026-11-19
+**Overall:** `████████████████░░░░` 171 of 213 tasks done (80%) · roadmap updated 2026-11-19
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -86,7 +86,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | 🔄 In progress |
 | [P2 - First release](ROADMAP.md#p2---first-release) | `███████████████░░░░░` | 19/26 | 🔄 In progress |
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████░░░░░░░░░░░░` | 2/5 | 🔄 In progress · ⛔ blocked item |
-| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` | 17/23 | 🔄 In progress |
+| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` | 18/23 | 🔄 In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `████████████████░░░░` | 9/11 | 🔄 In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/82 | 🔄 In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 13/16 | 🔄 In progress |
@@ -174,7 +174,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 **P3 - Updater v1 + Import**
 
 - [x] **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
-- [ ] **P3.2** Manifest signing in the release script (Ed25519, detached signature)
+- [x] **P3.2** Manifest signing in the release script (Ed25519, detached signature)
 - [x] **P3.3** Updater core (C++, in-tree, BoringSSL): fetch over HTTPS, **verify the signature before parsing**, anti-downgrade, expiry handling
 - [x] **P3.4** Download and verify (size plus SHA-256) for full packages
 - [x] **P3.5** Staging and atomic swap: `<new>.staging` → verify every file → rename; keep N-1

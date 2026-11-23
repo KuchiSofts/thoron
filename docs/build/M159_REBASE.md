@@ -96,7 +96,11 @@ proxy (2026-11-23).
 
 ## Open
 
-The Linux build on 159, with the next Linux release.
+The Linux build on 159 (2026-11-23, in WSL): all 154 patches apply, the identity step needs no option, the
+browser, its `.deb` and the updater built in 208 minutes, and the smoke test passed. One change of Chromium 159
+showed there: without a GPU it no longer falls back to software rendering for WebGL (SwiftShader compiles code
+at run time, which is attack surface); Thoron keeps that, and the smoke test checks WebGL once more with
+`--enable-unsafe-swiftshader` on such a machine. Open: the Linux checks on clean Ubuntu machines.
 
 ## Changing a patch on 159
 

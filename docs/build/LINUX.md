@@ -122,17 +122,24 @@ python3 -I tools/build/smoke.py --browser out/thoron-m156-avx2/thorium --work ~/
     --jxl-sample third_party/blink/web_tests/external/wpt/jpegxl/resources/3x3_srgb_lossless.jxl
 ```
 
-Expected: `SMOKE: PASSED`. On the reference build the renderer ran with `Seccomp: 2` in its own PID
+Expected: `SMOKE: PASSED`. Without a GPU for WebGL (headless in WSL), Chromium 159 does not fall back to
+software rendering by itself, and Thoron keeps that: the smoke test then opens its page once more with
+`--enable-unsafe-swiftshader` and reports `webgl_software_only`. On the reference build the renderer ran with `Seccomp: 2` in its own PID
 namespace. The build also starts in a normal window under WSLg.
 
 Never start a test build with `--no-sandbox`. (The exceptions are the emulated smoke tests below, ARM64 and SSE4, which run under QEMU's
 user-mode emulation, where the sandbox cannot work, headless, on a throwaway profile and a local page.)
 
-## 6. Thoron 158: the package, the other processors, fuzzing
+## 6. Thoron on Chromium 159: the package, the other processors, fuzzing
 
-The 158 tree is `~/thoron-build/chromium158/src`, made from the patch series of this repository's `source/`
-(`tools/build/source_tree.py materialize`) with LF line endings: archives for WSL are made with
-`git -c core.autocrlf=false -c core.eol=lf archive`. The program is `out/<dir>/thoron`.
+The 159 tree is `~/thoron-build/chromium159/src` (the 158 one, `~/thoron-build/chromium158/src`, is kept). It is
+Chromium 159.0.8154.13 synced without history, with the patch series of this repository's `source/` and the
+repository's tools put in from archives with LF line endings (`git -c core.autocrlf=false -c core.eol=lf
+archive`), then the same steps as on Windows: the series, the identity step, the version, the Rust crates and
+the release settings. On a shared WSL machine the build's own copy of `build/config/compiler/BUILD.gn` links
+ThinLTO with `--thinlto-jobs=4` instead of `all` (the same output, less memory). The build with 6 jobs took
+208 minutes. The program is `out/<dir>/thoron`; the commands below name the 158 out folders, the 159 ones are
+`out/thoron-m159-<variant>`.
 
 **The package.** After `chrome`, `autoninja -C out/thoron-m158-avx2 chrome/installer/linux:stable_deb` makes
 `thoron-browser_<version>_<variant>.deb` (`AVX2`, `SSE4.2` or `arm64`). Build with `-k 0` so that one failing

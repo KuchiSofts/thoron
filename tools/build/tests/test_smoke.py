@@ -128,6 +128,22 @@ class SmokeTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertTrue(any("jxl" in f for f in result["failures"]))
 
+    def test_webgl_without_a_gpu_passes_when_software_rendering_works(self):
+        # Chromium 159 no longer falls back to software WebGL by itself; the smoke test asks once more with it
+        result = self.run_mode("nogpu")
+        self.assertTrue(result["passed"], result["failures"])
+        self.assertTrue(result["results"]["webgl_software_only"])
+        self.assertTrue(any(smoke.SOFTWARE_WEBGL in e["argv"] for e in self.logged()))
+
+    def test_webgl_that_fails_with_software_rendering_too_fails(self):
+        result = self.run_mode("nowebgl")
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("webgl" in f for f in result["failures"]))
+
+    def test_a_working_webgl_needs_no_second_run(self):
+        self.run_mode("ok")
+        self.assertFalse(any(smoke.SOFTWARE_WEBGL in e["argv"] for e in self.logged()))
+
     def test_page_that_never_ran_fails(self):
         # the page script did not run (e.g. JavaScript broken): the result stays empty or is not an object
         for mode in ("empty", "null", "list"):

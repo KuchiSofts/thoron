@@ -1,6 +1,6 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 """Stand-in browser for smoke-test unit tests. Behaviour is chosen with FAKE_MODE:
-ok | crash | exit1 | missing | nosandbox. Writes its argv and the profile's initial contents to
+ok | crash | exit1 | missing | nosandbox | nogpu | nowebgl. Writes its argv and the profile's initial contents to
 FAKE_ARGV_LOG (JSON lines) when set."""
 import json
 import os
@@ -20,6 +20,10 @@ if mode == "exit1":
 results = {"js": True, "webgl": True, "h264": True, "hevc": True, "av1": True, "jxl": True, "ua": "Fake/1.0"}
 if mode == "missing":
     results.pop("jxl")
+if mode == "nogpu" and "--enable-unsafe-swiftshader" not in argv:   # Chromium 159 on a machine without a GPU
+    results["webgl"] = False
+if mode == "nowebgl":                   # WebGL broken: not even with software rendering
+    results["webgl"] = False
 if mode == "empty":                     # the page script never ran: the DOM keeps its initial {}
     results = {}
 if mode == "null":

@@ -365,7 +365,7 @@ py -3 -I tools\build\smoke.py --browser <out dir>\thoron.exe --work $env:THORON_
     --jxl-sample $env:THORON_BUILD_ROOT\chromium\src\third_party\blink\web_tests\external\wpt\jpegxl\resources\3x3_srgb_lossless.jxl
 ```
 
-Expected: `SMOKE: PASSED`.
+Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
 
 **The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\args_SSE4.2.gn` composed the
 same way into its own out folder. `tools\qa\sandbox_sse4_sde_check.py` runs it in Windows Sandbox with no

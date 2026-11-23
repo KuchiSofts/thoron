@@ -1,0 +1,53 @@
+# Rebase to Chromium 159 (ROADMAP P2.28)
+
+Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 gets no security fixes once a newer major is
+out, so Thoron's first release is built on 159. Upstream Thorium (gz83) was still on M158 (its last commit
+2026-11-20), so Thoron moved the series itself, as it did for 158 ([M158_REBASE.md](M158_REBASE.md)). When
+upstream publishes its own M159 series, it is audited like every upstream change and compared with this one
+patch by patch (`tools/audit/patch_delta.py`).
+
+## Method
+
+`tools/build/rebase_merge.py` applies the series, in order, to Chromium 158.0.8127.65 (where it applies exactly)
+and to Chromium 159.0.8154.13, each on a temporary git index, so neither checkout is touched. A patch that does not
+apply to 159 exactly or with less context is merged file by file: the file in 158 before the patch, after it,
+and in 159 so far (git merge-file). A merge that leaves conflicts stops the run; each conflict was resolved by
+hand, keeping Chromium 159's code and putting the patch's change on it, and the run went on. Every patch is then
+written again from 159's index before and after it, with its header (origin, author, licence) kept.
+
+Measured first (`M159_REBASE_REPORT.md`): 101 of 154 applied, 19 only with less context, 34 rejected.
+
+## Result
+
+The series on `ks/M159` (local, as `ks/M158`): 153 patches, all applying exactly to 159.0.8154.13
+(`tools/build/rebase_report.py`); 106 applied as they were, 16 with less context (written again), 5 merged by
+the tool, 25 resolved by hand, 1 ported by hand, and 1 deferred.
+
+## Decisions
+
+| Patch | Decision | Why |
+|---|---|---|
+| `thorium-linux-installer-packaging` | deferred | Chromium 159 rewrote its Linux installer (`installer.py`, the rpm and deb builders, Flatpak and Snap). The patch is 4,410 lines; it is ported before a Linux release. Thoron adblock's piece in the Debian builder (the copyright file, P2.9) waits with it. |
+| `dom-distiller-reader-mode` | ported | 159 renamed `components/dom_distiller` to `components/web_distiller` (and `IsDomDistillerEnabled` to `IsWebDistillerEnabled`): the same changes on the new files. |
+| `thorium-content-shell-branding` | resolved | 159 added a dependency beside the renamed shell target; both kept. |
+| `thorium-common-branding-paths` | resolved | 159 moved the desktop file name into `version_info::nix::GetDesktopName`; Chrome builds call it, Thoron keeps `$CHROME_DESKTOP` and its own name. |
+| `tab-strip-combo-button-position` | resolved | 159 removed its horizontal split view and a Tab Search setting next to the patch's feature; only the patch's feature and helper kept. |
+| `omnibox-search-engine-icon-branding` | resolved | 159 added an include where the patch removes `search.h`. |
+| `disable-startup-warning-infobars` | resolved | 159 changed how the API key bar is made; the patch's empty function kept. |
+| `ftp-support-thorium` | resolved | 159's new auth cache loop for isolated sessions is HTTP only: inside the patch's `else`. Its new `<object>` comment kept after the patch's FTP listing. |
+| `disable-middle-click-paste-with-autoscroll`, `toolbar-avatar-button-visibility` | resolved to 159's code | 159 does the same itself now. |
+| `new-tab-to-left-context-menu`, `add-flag-for-right-click-close-tab`, `add-flag-for-tab-hover-cards`, `add-flag-to-hide-extensions-menu`, `disable-qr-code-generator`, `disable-background-mode-by-default` | resolved | the patch's line on 159's renamed or rewritten code (`IsSplit()`, `HoverCardUpdateType`, new includes, a new Linux autostart pref). |
+| `add-flag-for-open-bookmarks-in-new-tab` | resolved | 159 added a callback, an early return and the `ui::mojom::WindowOpenDisposition` names. |
+| `thorium-2024-ui-core` | resolved | the omnibox focus ring, installed outside the Thorium 2024 look only, keeps 159's new rule for the WebUI popup; the input indents keep Thorium's values for the 2024 look and 159's layout constants otherwise. |
+| `restore_download_shelf` | resolved | 159 moved the password reuse dialog into `password_protection/`; the restored scanning dialogs added beside it. |
+| `open_in_same_tab`, `context-menu-other-search-engines`, `ks-native-adblock-hook` | context menu metrics renumbered | 159 took the value 174; "open link in this tab" 175, the search commands 176 and 177, Thoron adblock's items 178 to 181 (they only have to be unique; Thoron sends no metrics). Two strings the search patch had beside its own are gone from 159 and unused, so not added back. |
+| `multi-column-bookmarks` | resolved | 159 delays favicon updates and keeps a focused text field while scrolling; the columns' behaviour put on that code. |
+| `disable-thorium-icons` | resolved | includes; the find bar's icons are set by 159's `SetCommonButtonAttributes`, the close button keeps Thorium's icon; the flags warning takes 159's pass key; the sharing hub's back arrow is gone in 159, so that file is not changed. |
+| `disable-privacy-sandbox` | resolved to 159's code | 159 removed the Android feature it switched off. |
+| `thoriumos-sample-system-web-app`, `android-disable-signin-without-account-manager` | resolved | ChromeOS and Android only (not built); the patch's intent on 159's new arguments. |
+| `ks-native-adblock-hook` (Thoron's own) | resolved | its world ID after 159's two new ones; the import dialog's checkboxes and prefs on 159's template; the AI page's switch on 159's new condition; the address bar shield takes 159's resolved icon color; the settings menu item moved to `settings_menu.html.ts` (159 turned the menu into a Lit template); the on-device model list's gate (S.15) moved into 159's `ManifestProviderImpl`. |
+
+## Open
+
+The Linux installer patch (deferred, above), the build of the whole series on Windows and its checks, and then
+Linux; Thoron's own patch generator follows the new tree.

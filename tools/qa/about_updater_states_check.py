@@ -27,6 +27,9 @@ upstream's string step had not run):
 
     py -3 -I tools/qa/about_updater_states_check.py --chrome-bin <test key build's Chrome-bin>
         --launcher <out>\\thoron_launcher.exe --updater <out>\\thoron_update.exe --work <scratch dir>
+With `--through-proxy` (ROADMAP P4.3) every case goes through a local HTTP proxy (CONNECT, as a company's):
+the browser is given it as its proxy and every direct connection fails, so an update arrives only through it;
+the proxy must have carried the tunnel to github.com. A proxy that asks for a sign-in is not part of it.
 With `--manifest-key <file>` (ROADMAP P3.20) the build is a release build, which trusts Thoron's real key, and
 the manifests are signed with that key's private half, read from the file the key ceremony unlocked
 (docs/release/KEYS.md; never printed, never copied). The "cannot verify" case is then signed with the test key.
@@ -35,13 +38,17 @@ Exit status 0 only when every case shows its state.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import base64
 import datetime
 import hashlib
 import http.server
 import json
 import re
+import select
 import shutil
+import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -238,13 +245,83 @@ def close(devtools: int | None, folder: Path) -> None:
         subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
 
 
-def watch(copy: Path, port: int, spki: str, seconds: float, done) -> list[tuple[float, str]]:
+class ConnectProxy:
+    """An HTTP proxy on 127.0.0.1 that tunnels CONNECT github.com:443 to the local github.com and refuses every
+    other request; `tunnels` lists each CONNECT it was asked for."""
+
+    def __init__(self, github_port: int):
+        self.tunnels: list[str] = []
+        outer = self
+
+        class Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                head = b""
+                while b"\r\n\r\n" not in head and len(head) < 16384:
+                    block = self.request.recv(4096)
+                    if not block:
+                        return
+                    head += block
+                line = head.split(b"\r\n", 1)[0].decode("latin-1")
+                parts = line.split()
+                if len(parts) != 3 or parts[0] != "CONNECT":
+                    self.request.sendall(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n")
+                    return
+                outer.tunnels.append(parts[1])
+                if parts[1] != "github.com:443":
+                    self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                    return
+                upstream = socket.create_connection(("127.0.0.1", github_port))
+                self.request.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                rest = head.split(b"\r\n\r\n", 1)[1]
+                if rest:
+                    upstream.sendall(rest)
+                sockets = [self.request, upstream]
+                try:
+                    while True:
+                        readable, _, _ = select.select(sockets, [], [], 60)
+                        if not readable:
+                            return
+                        for s in readable:
+                            data = s.recv(65536)
+                            if not data:
+                                return
+                            (upstream if s is self.request else self.request).sendall(data)
+                except OSError:
+                    return
+                finally:
+                    upstream.close()
+
+        class Threading(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+            def handle_error(self, request, client_address):
+                pass
+
+        self.server = Threading(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def browser_args(copy: Path, port: int, spki: str, proxy_port: int | None) -> list[str]:
+    """github.com is the local server: mapped to it, or reached only through the proxy (no direct route at all)."""
+    route = ([f"--proxy-server=http://127.0.0.1:{proxy_port}", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]
+             if proxy_port else [f"--host-resolver-rules=MAP github.com 127.0.0.1:{port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"])
+    return [str(copy / "Thoron.exe"), "--headless=new", "--no-first-run", "--no-default-browser-check",
+            "--disable-background-networking", *route, f"--ignore-certificate-errors-spki-list={spki}",
+            "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "about:blank"]
+
+
+def watch(copy: Path, port: int, spki: str, seconds: float, done, proxy_port: int | None = None) -> list[tuple[float, str]]:
     """Start the copy, open the About page, and read its update line until `done(text)` or `seconds`."""
-    args = [str(copy / "Thoron.exe"), "--headless=new", "--no-first-run", "--no-default-browser-check",
-            "--disable-background-networking",
-            f"--host-resolver-rules=MAP github.com 127.0.0.1:{port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-            f"--ignore-certificate-errors-spki-list={spki}", "--remote-debugging-address=127.0.0.1",
-            "--remote-debugging-port=0", "about:blank"]
+    args = browser_args(copy, port, spki, proxy_port)
     subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     seen: list[tuple[float, str]] = []
     devtools = None
@@ -270,7 +347,8 @@ def watch(copy: Path, port: int, spki: str, seconds: float, done) -> list[tuple[
     return seen
 
 
-def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path, key: bytes = TEST_KEY) -> list[str]:
+def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path, key: bytes = TEST_KEY,
+        through_proxy: bool = False) -> list[str]:
     other = OTHER_KEY if key == TEST_KEY else TEST_KEY
     work.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="about-states-", dir=work))
@@ -287,11 +365,13 @@ def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path, key: bytes 
     newer_package = renamed_package(package, version, newer, root / f"thoron-{newer}-{VARIANT}-portable.zip")
     key_file, cert_file, spki = certificate(root)
     problems: list[str] = []
-    with Server(key_file, cert_file) as server:
+    with Server(key_file, cert_file) as server, contextlib.ExitStack() as stack:
+        proxy = stack.enter_context(ConnectProxy(server.port)) if through_proxy else None
+        proxy_port = proxy.port if proxy else None
         def case(name: str, manifest: tuple[bytes, bytes] | None, pattern, seconds: float = 40):
             server.files = {} if manifest is None else {"update.json": manifest[0], "update.json.sig": manifest[1]}
             copy = copy_portable(base, root / name.replace(" ", "-"))
-            seen = watch(copy, server.port, spki, seconds, lambda text: bool(pattern.search(text)))
+            seen = watch(copy, server.port, spki, seconds, lambda text: bool(pattern.search(text)), proxy_port)
             print(f"{name}: {seen}")
             if not seen or not pattern.search(seen[-1][1]):
                 problems.append(f"{name}: the line never said {pattern.pattern!r} (it said {seen})")
@@ -313,7 +393,7 @@ def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path, key: bytes 
         manifest = signed(newer, newer_entry, min_updater=version, thoron_version="0.1.2", key=key)
         server.files = {"update.json": manifest[0], "update.json.sig": manifest[1], newer_package.name: newer_package}
         copy = copy_portable(base, root / "update")
-        seen = watch(copy, server.port, spki, 180, lambda text: bool(RELAUNCH.search(text)))
+        seen = watch(copy, server.port, spki, 180, lambda text: bool(RELAUNCH.search(text)), proxy_port)
         print(f"update: {seen}")
         texts = [t for _, t in seen]
         percents = [int(m.group(1)) for t in texts for m in [UPDATING.search(t)] if m]
@@ -332,6 +412,12 @@ def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path, key: bytes 
         if current != newer or not (copy / "Application" / newer).is_dir():
             problems.append(f"update: the copy's current version is {current!r}, not {newer}")
         print(f"update: percentages shown {percents}; the copy's current version: {current}")
+        if proxy:
+            others = sorted(set(proxy.tunnels) - {"github.com:443"})
+            print(f"proxy: {proxy.tunnels.count('github.com:443')} tunnel(s) to github.com"
+                  + (f"; refused {others}" if others else ""))
+            if "github.com:443" not in proxy.tunnels:
+                problems.append("proxy: the browser never asked it for github.com")
     if not problems:
         shutil.rmtree(root, ignore_errors=True)
     return problems
@@ -343,6 +429,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--launcher", type=Path, required=True)
     p.add_argument("--updater", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
+    p.add_argument("--through-proxy", action="store_true",
+                   help="every case through a local HTTP proxy, with no direct route (ROADMAP P4.3)")
     p.add_argument("--manifest-key", type=Path,
                    help="sign with this private key (a release build, which trusts the real key); "
                         "by default the published test key")
@@ -357,7 +445,8 @@ def main(argv: list[str]) -> int:
         except (OSError, ValueError) as exc:
             print(f"ABOUT UPDATER STATES CHECK: the key could not be read ({type(exc).__name__})")
             return 1
-    problems = run(a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(), a.work.resolve(), key)
+    problems = run(a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(), a.work.resolve(), key,
+                   a.through_proxy)
     for problem in problems:
         print(f"FAIL  {problem}")
     print(f"ABOUT UPDATER STATES CHECK: {'PASSED' if not problems else f'FAILED ({len(problems)} problem(s))'}")

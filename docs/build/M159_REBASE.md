@@ -79,6 +79,10 @@ the tool, 26 resolved by hand and 1 ported by hand.
   stays translated; and the two tab group tooltips of Thorium's hover card flag (`--tab-hover-cards=tooltip`),
   which 159 removed with their translations: back in `add-flag-for-tab-hover-cards`, with Chromium 158's
   translations in all 81 languages (a long dash some of them used is the English text's `-`).
+  Thoron adblock's menu bubble takes 159's `views::BubbleAnchor`, as 159's own WebUI bubbles do. And a
+  warning, not an error, that would have been a bug: 159's new switch over the tab menu commands did not
+  know "new tab to the left", so its function could end without a value; that command now brings the
+  window forward like "new tab to the right".
 - `rebase_merge.py` also wrote every merged or resolved file as a plain file, so the refreshed patches turned off
   the run permission of nine scripts (the Linux package's `wrapper`, `postinst`, `postrm` and `prerm`, the deb
   and rpm builders, two build scripts and the Windows installer's archive script). A file now keeps its mode, and

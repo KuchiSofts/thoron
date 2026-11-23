@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Release:** the APT repository is checked with Thoron's own signing key: apt on Ubuntu 26.04 accepts it and refuses a changed, expired or foreign index.
 - **QA:** the Windows SSE4 build is checked under Intel SDE emulating a processor without AVX: no process of it uses an instruction such a processor lacks.
 - **From Thorium:** the context menu searches a selected text with another of your search engines, and bookmark menus can show several columns (a flag, off by default).
 - **Docs:** the install guides show how to check a download with Thoron's minisign key and `SHA256SUMS`, on Windows and on Linux.

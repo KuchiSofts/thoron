@@ -53,6 +53,8 @@ one in the repository are the same file.
 and a local server that redirects the way GitHub does: the update, an install of `thoron-browser-sse4`, an
 upgrade that brings the newer SSE4.2 build and never the AVX2 one, and four refusals (a changed `InRelease`, an
 index signed with another key, an expired index, a package list that is not the one `InRelease` names).
+With `--gnupg-home` and `--key` it signs with a key of `key_ceremony.py unlock` instead: on 2026-11-23, with
+Thoron's own APT signing subkey on Ubuntu 26.04, whose apt verifies with Sequoia's `sqv`, all seven steps passed.
 
 ## 4. For the release
 

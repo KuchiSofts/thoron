@@ -19,6 +19,11 @@ server answers as GitHub does: the release's download address redirects to a fil
 
     py -3 -I tools/qa/linux_apt_repo_check.py --deb avx2=<.deb> --deb sse4=<.deb> --deb arm64=<.deb>
         --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
+        [--gnupg-home <a GnuPG home of key_ceremony.py unlock> --key <its fingerprint>]
+
+With --gnupg-home and --key the repository is signed with that key instead of a throwaway one: Thoron's own APT
+signing subkey, unlocked for the check (docs/release/KEYS.md). Its copy in the test machine and in the scratch
+folder is deleted at the end, and the test machine is restored from its clean state before each check.
 Exit status 0 only when every step passes.
 """
 from __future__ import annotations
@@ -122,7 +127,8 @@ def _bumped(deb: Path, work: Path) -> Path:
     return out
 
 
-def probe(tools: Path, out: Path, debs: dict[str, Path]) -> int:
+def probe(tools: Path, out: Path, debs: dict[str, Path], real_home: Path | None = None,
+          real_key: str | None = None) -> int:
     sys.path.insert(0, str(tools.parent))
     from tools.release import apt_repo as ar
     work = Path("/var/tmp/apt-work")  # the machine's own disk: dpkg-deb refuses the Windows drive's permissions
@@ -134,7 +140,13 @@ def probe(tools: Path, out: Path, debs: dict[str, Path]) -> int:
     server = None
     try:
         home, other = work / "gnupg", work / "gnupg-other"
-        key = _key(home, "Thoron APT test <apt-test@example.org>")
+        if real_home is not None:
+            shutil.copytree(real_home, home, ignore=shutil.ignore_patterns("S.*", "*.lock", ".#lk*"))
+            for path in (home, *home.rglob("*")):
+                path.chmod(0o700 if path.is_dir() else 0o600)
+            key = real_key
+        else:
+            key = _key(home, "Thoron APT test <apt-test@example.org>")
         other_key = _key(other, "Someone else <other@example.org>")
         pairs = [(debs[v], VARIANTS[v]) for v in ("avx2", "sse4", "arm64") if v in debs]
 
@@ -241,6 +253,9 @@ def probe(tools: Path, out: Path, debs: dict[str, Path]) -> int:
     finally:
         if server:
             server.shutdown()
+        if real_home is not None:
+            subprocess.run(["gpgconf", "--homedir", str(work / "gnupg"), "--kill", "all"], capture_output=True)
+            shutil.rmtree(work, ignore_errors=True)
     out.write_text(json.dumps({"problems": found, "notes": notes}), encoding="utf-8")
     return 0
 
@@ -254,7 +269,8 @@ def _first(done: subprocess.CompletedProcess, words) -> str:
 
 # ----- on Windows ----------------------------------------------------------------------------------------------
 
-def run_machine(name: str, root: Path, work: Path, debs: dict[str, Path]) -> dict:
+def run_machine(name: str, root: Path, work: Path, debs: dict[str, Path], gnupg_home: Path | None = None,
+                key: str | None = None) -> dict:
     from tools.qa import linux_package_check as lp
     from tools.qa import wsl_test_vm as vm
     vm.restore(root, name)
@@ -266,10 +282,16 @@ def run_machine(name: str, root: Path, work: Path, debs: dict[str, Path]) -> dic
     tools = folder / "tools"
     shutil.copytree(REPO / "tools", tools, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     args = [f"--deb={v}={lp.wsl_path(p)}" for v, p in debs.items()]
+    if gnupg_home is not None:
+        shutil.copytree(gnupg_home, folder / "gnupg-real", ignore=shutil.ignore_patterns("S.*", "*.lock", ".#lk*"))
+        args += [f"--real-home={lp.wsl_path(folder / 'gnupg-real')}", f"--real-key={key}"]
     done = subprocess.run(["wsl.exe", "-d", vm.checked_name(name), "-u", "root", "--", "bash",
                            lp.wsl_path(folder / "check.sh"), lp.wsl_path(folder), lp.wsl_path(tools), *args],
                           capture_output=True, timeout=5400)
     (folder / "run-output.txt").write_bytes(done.stdout + done.stderr)
+    if gnupg_home is not None:
+        from tools.release import key_ceremony as kc
+        kc.wipe(folder / "gnupg-real")
     try:
         return json.loads(lp.read(folder / "out", "probe.json") or "{}") or \
             {"problems": {"probe": [lp.read(folder / "out", "probe.txt")[-400:]]}}
@@ -291,16 +313,23 @@ def main(argv: list[str]) -> int:
     pr.add_argument("--tools", type=Path, required=True)
     pr.add_argument("--out", type=Path, required=True)
     pr.add_argument("--deb", type=_deb_arg, action="append", required=True)
+    pr.add_argument("--real-home", type=Path)
+    pr.add_argument("--real-key")
     p.add_argument("--deb", type=_deb_arg, action="append")
     p.add_argument("--root", type=Path)
     p.add_argument("--work", type=Path)
     p.add_argument("--machine", default="thoron-test-2604")
+    p.add_argument("--gnupg-home", type=Path, help="sign with this unlocked key instead of a throwaway one")
+    p.add_argument("--key", help="with --gnupg-home: the key's fingerprint")
     a = p.parse_args(argv)
     if a.command == "probe":
-        return probe(a.tools, a.out, dict(a.deb))
+        return probe(a.tools, a.out, dict(a.deb), a.real_home, a.real_key)
     if not (a.deb and a.root and a.work):
         p.error("--deb, --root and --work are needed")
-    found = run_machine(a.machine, a.root, a.work.resolve(), {v: path.resolve() for v, path in a.deb})
+    if (a.gnupg_home is None) != (a.key is None):
+        p.error("--gnupg-home and --key go together")
+    found = run_machine(a.machine, a.root, a.work.resolve(), {v: path.resolve() for v, path in a.deb},
+                        a.gnupg_home.resolve() if a.gnupg_home else None, a.key)
     failed = 0
     notes = found.get("notes", {})
     for step, issues in found.get("problems", {}).items():

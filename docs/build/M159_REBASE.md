@@ -71,6 +71,13 @@ the tool, 26 resolved by hand and 1 ported by hand.
 
 ## Open
 
-The build of the whole series on Windows and its checks, then Linux. Thoron's own patch generator
-(`make_ks_adblock_hook.py`, on the build machine) still takes its pieces from the 158 tree; until it follows
-159, Thoron's patches on `ks/M159` are changed in place.
+The build of the whole series on Windows and its checks, then Linux.
+
+## Changing a patch on 159
+
+The generator that made Thoron's patches from the 158 tree (`make_ks_adblock_hook.py`, on the build machine)
+removed Thoron's known pieces from each file, so it does not fit the 159 text. `tools/build/patch_edit.py` takes
+its place, for any patch of the series: `snapshot` records the built tree (`refs/thoron/built`, HEAD and the
+index untouched); after a change, `push --patch <series path>` merges only that change into the file as the
+series has it right after that patch, checks that every later patch still applies, and writes the patch again.
+The tree's identity step and the other patches' changes stay out of it.

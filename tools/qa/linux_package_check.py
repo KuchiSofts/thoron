@@ -25,6 +25,9 @@ the plain user `tester`:
     network      (--netlog) tools/qa/netlog_hosts.py on the installed browser: the hosts a fresh profile
                  contacts on its own, written next to the results (hosts.md) for docs/security/NETWORK.md
 
+With `--ozone x11` the browsers use WSLg's X11 display instead of its Wayland one: after WSLg restarted, its
+Wayland can stall every Chromium-based browser at the start (158 and 159 alike) until WSL starts again.
+
 What WSL is not: it has no AppArmor (so chrome://sandbox runs without the AppArmor profile a desktop Ubuntu
 needs for user namespaces; the .deb's profile is installed but not loaded) and no GNOME or KDE session.
 
@@ -55,7 +58,7 @@ echo 1000 > /proc/self/oom_score_adj 2>/dev/null
 # Run as root inside a clean test machine: $1 work folder, $2 Thoron's .deb, $3 upstream's .deb, $4 tools, $5 online,
 # $6 network log
 set -u
-W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"; ONLINE="$5"; NETLOG="$6"
+W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"; ONLINE="$5"; NETLOG="$6"; OZONE="${7:-wayland}"
 out="$W/out"; rm -rf "$out"; mkdir -p "$out"
 export DEBIAN_FRONTEND=noninteractive
 step() { echo "$1" > "$out/reached"; }
@@ -64,7 +67,7 @@ as_tester() { runuser -u tester -- env HOME=/home/tester DISPLAY=:0 WAYLAND_DISP
 opens() {  # $1 program, $2 name for the files: opens on the display for 20 s, then closes
   # WSLg's display sometimes is not there at all: then the browser starts without one (headless), which still
   # shows it starts and runs; the file "$2-mode" says which
-  local how="--ozone-platform=wayland"
+  local how="--ozone-platform=$OZONE"
   [ -S /mnt/wslg/runtime-dir/wayland-0 ] || how="--headless=new --remote-debugging-port=0"
   echo "$how" > "$out/$2-mode"
   as_tester bash -c "'$1' --no-first-run --no-default-browser-check $how about:blank > '$out/$2-run.txt' 2>&1 & p=\$!; sleep 20; \
@@ -101,6 +104,7 @@ apt-get install -y -qq lintian > "$out/apt-lintian.txt" 2>&1
 lintian --tag-display-limit 0 --suppress-tags dir-or-file-in-opt,embedded-library,setuid-binary \
   /tmp/thoron.deb > "$out/lintian.txt" 2>&1; echo $? > "$out/lintian_exit"
 step upgrade
+[ -d /home/tester/.config/thoron/Default ] && echo yes > "$out/profile-made"
 before=$(cd /home/tester/.config/thoron && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
 rm -rf /tmp/up && dpkg-deb -R /tmp/thoron.deb /tmp/up
 sed -i "s/^Version: \(.*\)$/Version: \1+upgradetest1/" /tmp/up/DEBIAN/control
@@ -212,7 +216,11 @@ def problems(found: Path, online: bool) -> dict[str, list[str]]:
         out["upgrade"].append(f"the higher version did not install: {read(found, 'apt-upgrade.txt')[-400:]}")
     if not read(found, "version-after.txt").endswith("+upgradetest1"):
         out["upgrade"].append(f"the version after the upgrade is {read(found, 'version-after.txt')!r}")
-    if read(found, "profile-kept") != "same":
+    made = read(found, "profile-made") == "yes"
+    if not made:
+        out["upgrade"].append("no profile was there to compare: Thoron never got as far as making one (on WSL, a "
+                              "display that does not answer stops it before that; see --ozone)")
+    elif read(found, "profile-kept") != "same":
         out["upgrade"].append("the upgrade changed the profile")
     if read(found, "thoron-again-ran") != "running":
         out["upgrade"].append("Thoron did not open again after the upgrade")
@@ -223,12 +231,15 @@ def problems(found: Path, online: bool) -> dict[str, list[str]]:
         out["remove"].append(f"apt could not remove the package: {read(found, 'apt-remove.txt')[-300:]}")
     if "program" in left or "command" in left:
         out["remove"].append(f"the removal left Thoron's {' and '.join(x for x in left if x != 'profile')}")
-    if "profile" not in left:
+    if "profile" not in left and made:
         out["remove"].append("the removal took the profile with it")
+    elif "profile" not in left:
+        out["remove"].append("no profile was there to keep, so the removal could not be checked for it")
     return out
 
 
-def run_machine(name: str, root: Path, work: Path, deb: Path, upstream: Path, online: bool, netlog: bool) -> dict:
+def run_machine(name: str, root: Path, work: Path, deb: Path, upstream: Path, online: bool, netlog: bool,
+                ozone: str = "wayland") -> dict:
     vm.restore(root, name)
     folder = work / name
     shutil.rmtree(folder, ignore_errors=True)
@@ -238,7 +249,7 @@ def run_machine(name: str, root: Path, work: Path, deb: Path, upstream: Path, on
     tools = folder / "tools"
     shutil.copytree(REPO / "tools", tools, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     done = subprocess.run(["wsl.exe", "-d", vm.checked_name(name), "-u", "root", "--", "bash", wsl_path(script),
-                           wsl_path(folder), wsl_path(deb), wsl_path(upstream), wsl_path(tools), "1" if online else "0", "1" if netlog else "0"],
+                           wsl_path(folder), wsl_path(deb), wsl_path(upstream), wsl_path(tools), "1" if online else "0", "1" if netlog else "0", ozone],
                           capture_output=True, timeout=3600)
     (folder / "run-output.txt").write_bytes(done.stdout + done.stderr)
     found = problems(folder / "out", online)
@@ -256,10 +267,13 @@ def main(argv: list[str]) -> int:
     p.add_argument("--machine", action="append", choices=vm.MACHINES)
     p.add_argument("--online", action="store_true")
     p.add_argument("--netlog", action="store_true", help="also log the hosts a fresh profile contacts (S.10)")
+    p.add_argument("--ozone", choices=("wayland", "x11"), default="wayland",
+                   help="how the browser reaches WSLg's display; x11 when its Wayland stalls every browser (it can, after WSLg restarted, until WSL does)")
     p.add_argument("--json", type=Path)
     a = p.parse_args(argv)
     sys.stdout.reconfigure(errors="backslashreplace")
-    results = [run_machine(m, a.root, a.work.resolve(), a.deb.resolve(), a.upstream.resolve(), a.online, a.netlog)
+    results = [run_machine(m, a.root, a.work.resolve(), a.deb.resolve(), a.upstream.resolve(), a.online, a.netlog,
+                           a.ozone)
                for m in (a.machine or vm.MACHINES)]
     failed = 0
     for r in results:

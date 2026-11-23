@@ -100,7 +100,11 @@ The Linux build on 159 (2026-11-23, in WSL): all 154 patches apply, the identity
 browser, its `.deb` and the updater built in 208 minutes, and the smoke test passed. One change of Chromium 159
 showed there: without a GPU it no longer falls back to software rendering for WebGL (SwiftShader compiles code
 at run time, which is attack surface); Thoron keeps that, and the smoke test checks WebGL once more with
-`--enable-unsafe-swiftshader` on such a machine. Open: the Linux checks on clean Ubuntu machines.
+`--enable-unsafe-swiftshader` on such a machine. On a clean Ubuntu 26.04 test machine the `.deb` passed the
+package check's install, names, coexistence with upstream's package, sandbox, lintian and upgrade steps.
+Open: that the profile survives `apt remove`, which needs a profile first: after WSLg restarted that day its
+display stalled every Chromium-based browser at the start (Thoron 158 alike), so none was made; the check
+now says so instead of reporting a lost profile, and it runs again after the next WSL start.
 
 ## Changing a patch on 159
 

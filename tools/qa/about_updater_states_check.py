@@ -27,6 +27,9 @@ upstream's string step had not run):
 
     py -3 -I tools/qa/about_updater_states_check.py --chrome-bin <test key build's Chrome-bin>
         --launcher <out>\\thoron_launcher.exe --updater <out>\\thoron_update.exe --work <scratch dir>
+With `--manifest-key <file>` (ROADMAP P3.20) the build is a release build, which trusts Thoron's real key, and
+the manifests are signed with that key's private half, read from the file the key ceremony unlocked
+(docs/release/KEYS.md; never printed, never copied). The "cannot verify" case is then signed with the test key.
 Exit status 0 only when every case shows its state.
 """
 from __future__ import annotations
@@ -267,7 +270,8 @@ def watch(copy: Path, port: int, spki: str, seconds: float, done) -> list[tuple[
     return seen
 
 
-def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path) -> list[str]:
+def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path, key: bytes = TEST_KEY) -> list[str]:
+    other = OTHER_KEY if key == TEST_KEY else TEST_KEY
     work.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="about-states-", dir=work))
     version = next(p.name for p in chrome_bin.iterdir() if p.is_dir() and re.fullmatch(r"\d+(\.\d+){3}", p.name))
@@ -295,18 +299,18 @@ def run(chrome_bin: Path, launcher: Path, updater: Path, work: Path) -> list[str
             return copy, seen
 
         avx2 = {VARIANT: {"portable": {"full": entry(package, f"v{THORON_VERSION}")}}}
-        case("up to date", signed(version, avx2), CASES["up to date"])
+        case("up to date", signed(version, avx2, key=key), CASES["up to date"])
         case("error", None, CASES["error"])
-        case("cannot verify", signed(version, avx2, key=OTHER_KEY), CASES["cannot verify"])
+        case("cannot verify", signed(version, avx2, key=other), CASES["cannot verify"])
         sse4 = {"win-x64-sse4": {"portable": {"full": entry(newer_package, "v0.1.2")}}}
-        case("no package", signed(newer, sse4, min_updater=version, thoron_version="0.1.2"), CASES["no package"])
+        case("no package", signed(newer, sse4, min_updater=version, thoron_version="0.1.2", key=key), CASES["no package"])
         installer_only = {VARIANT: {"installed": {"full": entry(newer_package, "v0.1.3")}}}
-        case("needs installer", signed(newest, installer_only, min_updater=newer, thoron_version="0.1.3"),
+        case("needs installer", signed(newest, installer_only, min_updater=newer, thoron_version="0.1.3", key=key),
              CASES["needs installer"])
         # the update: the manifest after 3 s ("checking"), the package at about 40 MB a second ("updating")
         server.manifest_delay, server.package_rate = 3.0, 40 * 1024 * 1024
         newer_entry = {VARIANT: {"portable": {"full": entry(newer_package, "v0.1.2")}}}
-        manifest = signed(newer, newer_entry, min_updater=version, thoron_version="0.1.2")
+        manifest = signed(newer, newer_entry, min_updater=version, thoron_version="0.1.2", key=key)
         server.files = {"update.json": manifest[0], "update.json.sig": manifest[1], newer_package.name: newer_package}
         copy = copy_portable(base, root / "update")
         seen = watch(copy, server.port, spki, 180, lambda text: bool(RELAUNCH.search(text)))
@@ -339,11 +343,21 @@ def main(argv: list[str]) -> int:
     p.add_argument("--launcher", type=Path, required=True)
     p.add_argument("--updater", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
+    p.add_argument("--manifest-key", type=Path,
+                   help="sign with this private key (a release build, which trusts the real key); "
+                        "by default the published test key")
     a = p.parse_args(argv)
     if sys.platform != "win32":
         print("ABOUT UPDATER STATES CHECK: not on Windows, nothing to check")
         return 0
-    problems = run(a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(), a.work.resolve())
+    key = TEST_KEY
+    if a.manifest_key is not None:
+        try:
+            key = mf.read_private_key(a.manifest_key)
+        except (OSError, ValueError) as exc:
+            print(f"ABOUT UPDATER STATES CHECK: the key could not be read ({type(exc).__name__})")
+            return 1
+    problems = run(a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(), a.work.resolve(), key)
     for problem in problems:
         print(f"FAIL  {problem}")
     print(f"ABOUT UPDATER STATES CHECK: {'PASSED' if not problems else f'FAILED ({len(problems)} problem(s))'}")

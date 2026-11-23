@@ -44,6 +44,24 @@ class StatesCheckTests(unittest.TestCase):
         self.assertEqual(mf.verify(raw, sig, TEST_PUBLIC, allowed_hosts=mf.DEFAULT_HOSTS)["min_updater_version"],
                          "158.0.8127.6501")
 
+    def test_a_key_file_signs_the_cases_in_place_of_the_test_key(self):
+        # ROADMAP P3.20: a release build trusts the real key; a throwaway key stands in for it here
+        key = hashlib.sha256(b"a throwaway key for this test").digest()
+        key_file = self.root / "update-manifest.key"
+        key_file.write_text(base64.b64encode(key).decode() + "\n", encoding="ascii")
+        seen = {}
+        real_run, real_platform = st.run, st.sys.platform
+        st.run = lambda chrome_bin, launcher, updater, work, key=st.TEST_KEY: seen.setdefault("key", key) and []
+        st.sys.platform = "win32"
+        try:
+            args = ["--chrome-bin", str(self.root), "--launcher", "l.exe", "--updater", "u.exe", "--work", str(self.root)]
+            self.assertEqual(st.main(args + ["--manifest-key", str(key_file)]), 0)
+            self.assertEqual(seen["key"], key)
+            key_file.write_text("not a key\n", encoding="ascii")
+            self.assertEqual(st.main(args + ["--manifest-key", str(key_file)]), 1)
+        finally:
+            st.run, st.sys.platform = real_run, real_platform
+
     def test_the_newer_package_is_the_same_files_under_the_newer_folder(self):
         source = self.root / "old.zip"
         with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as z:

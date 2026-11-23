@@ -10,7 +10,8 @@ again from the tree alone: a file can hold the changes of several patches and of
     push       takes what changed in the tree since the snapshot (or only the --file paths), merges that change
                into each file as the series has it right after --patch (three ways: the file in the snapshot,
                in the tree now, and after the patch), checks that every later patch of the series still applies,
-               then writes the patch again (its header kept) and moves the snapshot to the tree as it is now
+               then writes the patch again (its header kept) and moves the snapshot on for those files only
+               (another edit, not pushed yet, stays one)
 
 Only a patch that applies in the Chromium checkout itself is handled (not one for v8 or ffmpeg), and the series
 state is made as `rebase_merge.py` makes it (upstream's overlay files, then the patches in order), on temporary
@@ -73,14 +74,31 @@ def tree_state(src: Path, tmp: Path) -> str:
     return _git(src, ["write-tree"], env).decode().strip()
 
 
-def snapshot(src: Path, name: str) -> str:
-    with tempfile.TemporaryDirectory(prefix="thoron-patch-edit-") as t:
-        tree = tree_state(src, Path(t))
+def record(src: Path, name: str, tree: str) -> str:
     commit = _git(src, ["commit-tree", tree, "-p", "HEAD", "-m", f"Thoron patch_edit snapshot {name}"],
                   dict(os.environ, GIT_AUTHOR_NAME="thoron", GIT_AUTHOR_EMAIL="thoron@example.org",
                        GIT_COMMITTER_NAME="thoron", GIT_COMMITTER_EMAIL="thoron@example.org")).decode().strip()
     _git(src, ["update-ref", ref_of(name), commit])
     return commit
+
+
+def snapshot(src: Path, name: str) -> str:
+    with tempfile.TemporaryDirectory(prefix="thoron-patch-edit-") as t:
+        tree = tree_state(src, Path(t))
+    return record(src, name, tree)
+
+
+def moved_snapshot(src: Path, before: str, now: str, paths: list[str], tmp: Path) -> str:
+    """The snapshot with only `paths` as they are now: an edit that was not pushed stays an edit."""
+    env = dict(os.environ, GIT_INDEX_FILE=str(tmp / "index-moved"))
+    _git(src, ["read-tree", before], env)
+    for path in paths:
+        listed = _git(src, ["ls-tree", now, "--", path]).decode().split()
+        if listed:
+            _git(src, ["update-index", "--add", "--cacheinfo", f"{listed[0]},{listed[2]},{path}"], env)
+        else:
+            _git(src, ["update-index", "--force-remove", "--", path], env)
+    return _git(src, ["write-tree"], env).decode().strip()
 
 
 def blob_at(src: Path, tree: str, path: str) -> bytes | None:
@@ -182,7 +200,7 @@ def push(src: Path, tree: Path, patch: str, name: str, only: list[str], conditio
         new_text = rm.header(text).encode("utf-8") + diff
         if not dry_run:
             (tree / patch).write_bytes(new_text)
-            snapshot(src, name)
+            record(src, name, moved_snapshot(src, before, now, paths, tmp))
         return {"patch": patch, "files": paths, "sections": new_text.count(b"\ndiff --git ") +
                 new_text.startswith(b"diff --git "), "written": not dry_run}
 

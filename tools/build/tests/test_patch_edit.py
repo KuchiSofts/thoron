@@ -61,6 +61,17 @@ class PatchEditTests(unittest.TestCase):
         with self.assertRaises(pe.EditError):
             pe.push(self.src, self.tree, "other/1.patch", "built", [], set())
 
+    def test_an_edit_not_pushed_stays_an_edit(self):
+        # two files edited, one pushed with --file: the other is still there to push, into another patch
+        self.edit("four\n", "FOUR\n")
+        self.edit("b\n", "b, edited\n", "b.txt")
+        pe.push(self.src, self.tree, "other/1.patch", "built", ["a.txt"], set())
+        self.assertNotIn("b, edited", self.patch1())
+        r = pe.push(self.src, self.tree, "other/1.patch", "built", ["b.txt"], set())
+        self.assertEqual(r["files"], ["b.txt"])
+        self.assertIn("+b, edited", self.patch1())
+        self.assertIn("+FOUR", self.patch1())
+
     def test_a_dry_run_writes_nothing(self):
         self.edit("four\n", "FOUR\n")
         before = self.patch1()

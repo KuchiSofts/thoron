@@ -70,6 +70,13 @@ the tool, 26 resolved by hand and 1 ported by hand.
   merge left the line alone, and a profile from Thoron on 158 (already 216) would never take 159's list. On 159
   the patch sets 217. Every other lost line is a metrics number moved, code 159 moved or now has itself, or a
   file 159 removed (as in the table above).
+- The first build on 159 found what the patches name that 159 renamed (each fixed in the tree and carried into
+  its patch with `patch_edit.py`): the page action priority categories (`enable-sharing-hub-page-action`: the
+  sharing hub is a quiet utility, as 159 made the other site utilities); the button background setter
+  (`SetBgColorOverride`) and the new folder of the advanced protection headers (`restore_download_shelf`);
+  the tab 159 now passes to a tab menu command (`new-tab-to-left-context-menu`); and the sharing hub's
+  title string, which 159 removed: the label is 159's own "Share" (`IDS_SAVE_AND_SHARE_MENU_SHARE`), so it
+  stays translated.
 - `rebase_merge.py` also wrote every merged or resolved file as a plain file, so the refreshed patches turned off
   the run permission of nine scripts (the Linux package's `wrapper`, `postinst`, `postrm` and `prerm`, the deb
   and rpm builders, two build scripts and the Windows installer's archive script). A file now keeps its mode, and

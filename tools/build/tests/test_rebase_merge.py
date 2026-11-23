@@ -83,6 +83,20 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(rows[-1]["status"], "resolved")
         self.assertIn("+FOUR (newer)", (self.out / "series" / "other" / "1.patch").read_text(encoding="utf-8"))
 
+    def test_new_content_keeps_the_file_mode(self):
+        # a merged or resolved script stays runnable (a Linux package's wrapper and maintainer scripts)
+        tmp = self.root / "scratch"
+        tmp.mkdir()
+        scratch = rm.Scratch(self.old, tmp, "t", None)
+        self.assertEqual(scratch.mode("a.txt"), "100644")
+        scratch.git(["update-index", "--chmod=+x", "a.txt"])
+        scratch.put("a.txt", b"changed\n")
+        self.assertEqual(scratch.mode("a.txt"), "100755")
+        scratch.put("new.txt", b"new\n")
+        self.assertEqual(scratch.mode("new.txt"), "100644")
+        scratch.put("tool.sh", b"#!/bin/sh\n", mode="100755")
+        self.assertEqual(scratch.mode("tool.sh"), "100755")
+
     def test_a_deferred_patch_is_left_out_and_the_rest_goes_on(self):
         self.series({"1.patch": patch_of(OLD["a.txt"], OLD["a.txt"].replace("two", "TWO"), "a.txt"),
                      "2.patch": patch_of(OLD["a.txt"], OLD["a.txt"].replace("six", "SIX"), "a.txt")})

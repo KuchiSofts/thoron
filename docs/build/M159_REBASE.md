@@ -64,6 +64,10 @@ the tool, 26 resolved by hand and 1 ported by hand.
   `Engine` and `general_purpose::STANDARD`, which 0.23 keeps (it only adds engines and constants).
 - `rebase_merge.py` wrote its copy of the series list at the top of its output; it now writes it to
   `patch_scripts/series/series`, where the tree keeps it.
+- `rebase_merge.py` also wrote every merged or resolved file as a plain file, so the refreshed patches turned off
+  the run permission of nine scripts (the Linux package's `wrapper`, `postinst`, `postrm` and `prerm`, the deb
+  and rpm builders, two build scripts and the Windows installer's archive script). A file now keeps its mode, and
+  the nine sections lost their mode lines; on Windows the permission does not count, so the build was not affected.
 
 ## Open
 

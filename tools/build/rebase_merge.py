@@ -76,12 +76,19 @@ class Scratch:
         sha = self.git(["rev-parse", "--verify", "--quiet", f":{path}"]).stdout.decode().strip()
         return self.git(["cat-file", "blob", sha]).stdout if sha else None
 
-    def put(self, path: str, content: bytes | None) -> None:
+    def mode(self, path: str) -> str | None:
+        """The file's mode in the index (100644, or 100755 for a program), or None when it is not there."""
+        listed = self.git(["ls-files", "-s", "--", path]).stdout.decode().split()
+        return listed[0] if listed else None
+
+    def put(self, path: str, content: bytes | None, mode: str | None = None) -> None:
+        """A file's new content; it keeps its mode (a script stays runnable) unless one is given."""
         if content is None:
             self.git(["update-index", "--force-remove", "--", path])
             return
+        mode = mode or self.mode(path) or "100644"
         sha = self.git(["hash-object", "-w", "--no-filters", "--stdin"], content).stdout.decode().strip()
-        self.git(["update-index", "--add", "--cacheinfo", f"100644,{sha},{path}"])
+        self.git(["update-index", "--add", "--cacheinfo", f"{mode},{sha},{path}"])
 
     def write_tree(self) -> str:
         return self.git(["write-tree"]).stdout.decode().strip()

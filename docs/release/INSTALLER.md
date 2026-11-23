@@ -117,6 +117,20 @@ Found on the way:
   `HKLM\Software\Thoron` inside the Sandbox; the check reads the registry with `reg.exe` and a time
   limit instead, and saves its findings before each step so a hang says where it is.
 
+**Updated by its own updater, with Thoron's release key** (`tools/qa/sandbox_browser_update_check.py`,
+P3.20, P3.6; 2026-11-24). In the Sandbox, without a network, the installed 159.0.8154.1300 (Thoron 0.1.1, the
+build of the first release) found the next build, 159.0.8154.1301, in a manifest signed with Thoron's real
+key on a stand-in for github.com on the Sandbox's own loopback, which served the installer at about 30 MB a
+second. The About page said "Checking for updates", "Updating Thoron" from 11 % to 100 %, then "Nearly up to
+date! Relaunch Thoron to finish updating"; meanwhile the installer had run while Thoron ran
+(`new_thoron.exe` beside `thoron.exe`). Closed and started again, Thoron was 159.0.8154.1301,
+`new_thoron.exe` was gone and the About page said "Thoron is up to date"; a file put into the profile was
+still there and `tools/qa/profile_check.py` found the profile 1:1.
+
+Found on the way: the Sandbox takes this PC's display language, so the check starts Thoron with
+`--lang=en-US` to read the line; and PowerShell's own sockets hung on a DevTools answer that did not
+come, so the browser is driven by a small Python script inside the Sandbox with real time limits.
+
 ## 4. Open
 
 - The message for code 109 could say what to do (run it from Downloads). It is Chromium's message.

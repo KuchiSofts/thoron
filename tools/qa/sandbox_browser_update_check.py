@@ -50,7 +50,7 @@ DEVTOOLS = 9335
 NEWER_THORON = "0.1.2"
 
 # the stand-in for github.com, inside the Sandbox: the files of in\www by their names, under the release paths
-SERVE = r'''import http.server, ssl, sys
+SERVE = r'''import http.server, ssl, sys, time
 from pathlib import Path
 WWW = Path(r"C:\ThoronTest\in\www")
 LOG = Path(r"C:\ThoronTest\out\served.txt")
@@ -74,13 +74,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         data = f.read_bytes()
+        # slower than a loopback, as in the portable check: "checking" and the percentages get time to be seen
+        if name == "update.json":
+            time.sleep(4)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         try:
-            self.wfile.write(data)
+            for i in range(0, len(data), 1 << 20):
+                self.wfile.write(data[i:i + (1 << 20)])
+                if name.endswith(".exe"):
+                    time.sleep(1 / 30)          # about 30 MB a second
         except OSError:
             pass
 
@@ -90,6 +96,111 @@ context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.load_cert_chain(r"C:\ThoronTest\in\tls\server.crt", r"C:\ThoronTest\in\tls\server.key")
 httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
 httpd.serve_forever()
+'''
+
+# inside the Sandbox: the browser's About page through DevTools, with real socket time limits (PowerShell's own
+# sockets hung there twice); `update` waits for the relaunch request, `after` for "up to date", `close` ends the
+# browser as from its menu. Each writes what it saw to the JSON file it is given.
+DRIVE = r'''import json, sys, time, urllib.request
+from pathlib import Path
+sys.path.insert(0, r"C:\ThoronTest\in\thoron-main")
+from tools.qa.cdp import WebSocket
+
+what, port, out = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3])
+READ = Path(r"C:\ThoronTest\in\read_status.js").read_text(encoding="utf-8")
+APP = Path.home() / "AppData/Local/Thoron/Application"
+TRACE = Path(r"C:\ThoronTest\out\trace.txt")
+found = {"texts": [], "beats": [], "errors": []}
+
+
+def save():
+    out.write_text(json.dumps(found, indent=1), encoding="utf-8")
+
+
+def trace(text):
+    with TRACE.open("a", encoding="utf-8") as f:
+        f.write(time.strftime("%H:%M:%S") + " drive: " + text + "\n")
+
+
+def targets(kind="page"):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10) as r:
+        return [t for t in json.load(r) if t.get("type") == kind]
+
+
+def settings_tab():
+    for t in targets():
+        if t.get("url", "").startswith("chrome://settings"):
+            return t
+    return None
+
+
+def line():
+    tab = settings_tab()
+    if not tab:
+        return ""
+    ws = WebSocket(tab["webSocketDebuggerUrl"], timeout=20)
+    try:
+        value = ws.call("Runtime.evaluate", expression=READ, returnByValue=True)["result"].get("value") or "{}"
+    finally:
+        ws.close()
+    status = json.loads(value)
+    if not status.get("shown") and len(found["errors"]) < 3:
+        found["errors"].append(f"line not shown: {value[:300]}")
+    return status.get("text", "") if status.get("shown") else ""
+
+
+def open_about():
+    tab = targets()[0]
+    ws = WebSocket(tab["webSocketDebuggerUrl"], timeout=20)
+    try:
+        ws.call("Page.navigate", url="chrome://settings/help")
+    finally:
+        ws.close()
+    time.sleep(0.5)
+
+
+def wait(seconds, done):
+    end, beat = time.time() + seconds, 0
+    while time.time() < end:
+        try:
+            text = line()
+        except Exception as e:  # a page that is reloading or a browser that is restarting
+            text = ""
+            if len(found["errors"]) < 10:
+                found["errors"].append(f"{type(e).__name__}: {e}")
+        if text and (not found["texts"] or found["texts"][-1] != text):
+            found["texts"].append(text)
+            trace(f"line: {text}")
+            save()
+        if time.time() >= beat:
+            folders = sorted(p.name for p in APP.iterdir() if p.is_dir()) if APP.is_dir() else []
+            found["beats"].append({"at": time.strftime("%H:%M:%S"), "line": text, "folders": folders,
+                                   "new_exe": (APP / "new_thoron.exe").is_file()})
+            save()
+            beat = time.time() + 30
+        if text and done(text):
+            return text
+        time.sleep(0.7)
+    return ""
+
+
+try:
+    if what == "update":
+        open_about()
+        found["last"] = wait(900, lambda t: "relaunch" in t.lower())
+    elif what == "after":
+        open_about()
+        found["last"] = wait(90, lambda t: "up to date" in t.lower())
+    elif what == "close":
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=10) as r:
+            ws = WebSocket(json.load(r)["webSocketDebuggerUrl"], timeout=20)
+        try:
+            ws.call("Browser.close")
+        except Exception as e:
+            found["errors"].append(f"close: {type(e).__name__}: {e}")
+except Exception as e:
+    found["errors"].append(f"{what}: {type(e).__name__}: {e}")
+save()
 '''
 
 RUN = r"""$ErrorActionPreference = 'Continue'
@@ -106,7 +217,8 @@ $app = Join-Path $env:LOCALAPPDATA 'Thoron\Application'
 $exe = Join-Path $app 'thoron.exe'
 $data = Join-Path $env:LOCALAPPDATA 'Thoron\User Data'
 $read = Get-Content 'C:\ThoronTest\in\read_status.js' -Raw
-$flags = @('--no-first-run', '--no-default-browser-check', "--remote-debugging-port=$port",
+# --lang: the Sandbox takes this PC's display language, and the update line is read in English
+$flags = @('--no-first-run', '--no-default-browser-check', '--lang=en-US', "--remote-debugging-port=$port",
            '"--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"',
            '--ignore-certificate-errors-spki-list=@SPKI@')
 function Tabs { try { @((Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 10) | Where-Object { $_.type -eq 'page' }) } catch { @() } }
@@ -119,10 +231,17 @@ function Cdp($target, $method, $params) {
   [void]$ws.SendAsync((New-Object 'ArraySegment[byte]' (,$bytes)), 'Text', $true, $none).Wait(10000)
   $buffer = New-Object byte[] 1048576
   $got = $ws.ReceiveAsync((New-Object 'ArraySegment[byte]' (,$buffer)), $none)
-  [void]$got.Wait(30000)
+  # an answer that does not come in time is no answer: reading .Result of an unfinished receive waits for ever
+  if (-not $got.Wait(30000)) { Trace "no answer to $method"; try { $ws.Abort() } catch {}; $ws.Dispose(); return '' }
   $text = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Result.Count)
   $ws.Dispose()
   return $text
+}
+function Beat($text) {
+  # every 30 s while waiting: what the line says, which programs run, which version folders there are
+  $names = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'thoron|setup|installer' } | ForEach-Object { $_.Name }) | Sort-Object -Unique
+  $folders = @(Get-ChildItem $app -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+  Trace "waiting: line '$text'; running $($names -join ','); folders $($folders -join ','); new_thoron.exe $(Test-Path (Join-Path $app 'new_thoron.exe'))"
 }
 function Evaluate($tab, $expression) {
   $text = Cdp $tab 'Runtime.evaluate' @{ expression = $expression; returnByValue = $true }
@@ -136,18 +255,33 @@ function Start-Thoron {
   while (-not (Tabs) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 2 }
   return [bool](Tabs)
 }
+function Drive($what, $seconds) {
+  # drive.py with a hard limit: whatever it saw is in its JSON file, also when it had to be stopped
+  $file = Join-Path $out "drive-$what.json"
+  Trace "drive $what"
+  $p = Start-Process $python -ArgumentList '-I', 'C:\ThoronTest\in\drive.py', $what, "$port", ('"' + $file + '"') `
+         -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out "drive-$what-err.txt")
+  $null = $p.Handle
+  if (-not $p.WaitForExit(($seconds + 60) * 1000)) { Trace "drive $what stopped after $($seconds + 60) s"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  try { return (Get-Content $file -Raw -Encoding utf8 | ConvertFrom-Json) } catch { return $null }
+}
 function Stop-Thoron {
   # a normal exit of the whole browser through DevTools, as from its menu
-  try { $browser = Invoke-RestMethod "http://127.0.0.1:$port/json/version" -TimeoutSec 10; [void](Cdp $browser 'Browser.close' @{}) } catch {}
+  $null = Drive 'close' 30
   $end = (Get-Date).AddSeconds(90)
   while ((Running) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
   $left = Running
   Start-Sleep -Seconds 5
   return -not $left
 }
+$script:told = 0
 function Line($tab) {
-  $v = Evaluate $tab $read
+  $raw = Cdp $tab 'Runtime.evaluate' @{ expression = $read; returnByValue = $true }
+  $v = $null
+  try { $v = ($raw | ConvertFrom-Json).result.result.value } catch {}
   try { $s = $v | ConvertFrom-Json; if ($s.shown) { return [string]$s.text } } catch {}
+  # the first few empty readings are kept as they came, so a reader that does not fit the page shows why
+  if ($script:told -lt 3) { $script:told++; Trace "line not read: $($raw.Substring(0, [Math]::Min(600, $raw.Length)))" }
   return ''
 }
 function Snapshot($name) {
@@ -181,19 +315,9 @@ try {
 
   Mark 'update'
   $r.second_start = Start-Thoron
-  $tab = Tabs | Select-Object -First 1
-  [void](Cdp $tab 'Page.navigate' @{ url = 'chrome://settings/help' })
-  $texts = New-Object System.Collections.ArrayList
-  $end = (Get-Date).AddSeconds(900)
-  while ((Get-Date) -lt $end) {
-    Start-Sleep -Milliseconds 700
-    $tab = Tabs | Where-Object { $_.url -like 'chrome://settings*' } | Select-Object -First 1
-    if (-not $tab) { continue }
-    $text = Line $tab
-    if ($text -and ($texts.Count -eq 0 -or $texts[$texts.Count - 1] -ne $text)) { [void]$texts.Add($text); $r.texts = @($texts); Save }
-    if ($text -match 'relaunch') { break }
-  }
-  $r.texts = @($texts)
+  $d = Drive 'update' 900
+  $r.texts = @($d.texts)
+  $r.update_errors = @($d.errors)
   $r.new_exe_waiting = Test-Path (Join-Path $app 'new_thoron.exe')
   $r.folders_after_update = @(Get-ChildItem $app -Directory | ForEach-Object { $_.Name })
 
@@ -202,16 +326,9 @@ try {
   $r.third_start = Start-Thoron
   $r.running_version = (Get-Item $exe).VersionInfo.FileVersion
   $r.new_exe_left = Test-Path (Join-Path $app 'new_thoron.exe')
-  $tab = Tabs | Select-Object -First 1
-  [void](Cdp $tab 'Page.navigate' @{ url = 'chrome://settings/help' })
-  $after = ''
-  $end = (Get-Date).AddSeconds(60)
-  while ((Get-Date) -lt $end -and $after -notmatch 'up to date') {
-    Start-Sleep -Seconds 1
-    $tab = Tabs | Where-Object { $_.url -like 'chrome://settings*' } | Select-Object -First 1
-    if ($tab) { $after = Line $tab }
-  }
-  $r.text_after = $after
+  $d = Drive 'after' 90
+  $r.text_after = if ($d -and $d.texts) { [string]@($d.texts)[-1] } else { '' }
+  $r.after_errors = @($d.errors)
   $r.third_closed = Stop-Thoron
 
   Mark 'profile'
@@ -298,6 +415,7 @@ def prepare(installer: Path, newer_installer: Path, work: Path, key: bytes, olde
     (work / "in/www/update.json.sig").write_bytes(sig)
     _, _, spki = st.certificate(work / "in/tls")          # server.key and server.crt, which serve.py reads
     (work / "in/serve.py").write_text(SERVE, encoding="utf-8")
+    (work / "in/drive.py").write_text(DRIVE, encoding="utf-8")
     (work / "in/read_status.js").write_text(READ_STATUS, encoding="utf-8")
     if with_python:
         copy_python(work / "in/python")

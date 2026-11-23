@@ -23,6 +23,10 @@ The series on `ks/M159` (local, as `ks/M158`): all 154 patches, each applying ex
 (`tools/build/rebase_report.py`); 106 applied as they were, 16 with less context (written again), 5 merged by
 the tool, 26 resolved by hand and 1 ported by hand.
 
+The Windows build (159.0.8154.1300, Thoron 0.1.1, AVX2) passed the smoke test, all 55 checks of the full
+verification, and the About page's updater check with Thoron's release key, directly and through a
+proxy (2026-11-23).
+
 ## Decisions
 
 | Patch | Decision | Why |
@@ -90,7 +94,7 @@ the tool, 26 resolved by hand and 1 ported by hand.
 
 ## Open
 
-The build of the whole series on Windows and its checks, then Linux.
+The Linux build on 159, with the next Linux release.
 
 ## Changing a patch on 159
 

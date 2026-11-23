@@ -550,6 +550,17 @@ def run(installer: Path, newer_installer: Path, work: Path, key: bytes, timeout:
     return found, older, newer
 
 
+def report_text(installer_name: str, older: str, newer: str, ntlm_proxy: bool, found: list[str]) -> str:
+    """For release.py prepare --installed-update-check (THREAT_MODEL U14): which build the installed copy of
+    which release updated itself to, and whether every step passed."""
+    lines = ["Installed update check (tools/qa/sandbox_browser_update_check.py)", f"Build: {newer}", f"From: {older}",
+             f"Previous installer: {installer_name}",
+             "Route: " + ("a proxy that asks for a Windows (NTLM) sign-in" if ntlm_proxy else "direct")]
+    lines += [f"Problem: {f}" for f in found]
+    lines.append(f"SANDBOX BROWSER UPDATE CHECK: {'PASSED' if not found else 'FAILED'}")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--installer", type=Path, required=True, help="the older build's installer, installed first")
@@ -558,6 +569,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--manifest-key", type=Path, help="sign with this private key (a release build trusts Thoron's)")
     p.add_argument("--through-ntlm-proxy", action="store_true",
                    help="every request through a proxy that asks for a Windows (NTLM) sign-in (ROADMAP P4.3)")
+    p.add_argument("--report", type=Path, help="write the result for release.py prepare --installed-update-check")
     p.add_argument("--timeout", type=float, default=1800)
     a = p.parse_args(argv)
     if sys.platform != "win32":
@@ -580,8 +592,10 @@ def main(argv: list[str]) -> int:
     print(json.dumps({k: v for k, v in r.items() if k not in ("compare",)}, indent=1)[:3000])
     for problem in found:
         print(f"FAIL  {problem}")
-    print(f"SANDBOX BROWSER UPDATE CHECK ({older} to {newer}): "
-          f"{'PASSED' if not found else f'FAILED ({len(found)} problem(s))'}")
+    verdict = "PASSED" if not found else f"FAILED ({len(found)} problem(s))"
+    print(f"SANDBOX BROWSER UPDATE CHECK ({older} to {newer}): {verdict}")
+    if a.report:
+        a.report.write_text(report_text(a.installer.name, older, newer, a.through_ntlm_proxy, found), encoding="utf-8")
     return 1 if found else 0
 
 

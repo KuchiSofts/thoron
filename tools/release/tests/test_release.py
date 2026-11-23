@@ -9,6 +9,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -68,6 +69,10 @@ NETWORK_REPORT = json.dumps({"label": "Thoron", "build": BUILD, "seconds": 240, 
 LAST_RELEASE = "156.0.8078.28"
 UPDATE_REPORT = (f"Portable update check (tools/qa/portable_update_check.py)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n"
                  f"Previous package: thoron-{LAST_RELEASE}-win-x64-avx2-portable.zip\nPORTABLE UPDATE CHECK: PASSED\n")
+INSTALLED_REPORT = ("Installed update check (tools/qa/sandbox_browser_update_check.py)\n"
+                    f"Build: {BUILD}\nFrom: {LAST_RELEASE}\n"
+                    f"Previous installer: thoron_{LAST_RELEASE}_AVX2_mini_installer.exe\nRoute: direct\n"
+                    "SANDBOX BROWSER UPDATE CHECK: PASSED\n")
 BENCH = {"browser": "Thoron", "startup_ms": {"median": 400.0, "spread_pct": 1.0},
          "memory_1_tab_mb": {"median": 180.0, "spread_pct": 1.0},
          "memory_20_tabs_mb": {"median": 900.0, "spread_pct": 1.0},
@@ -474,10 +479,15 @@ class ReleaseFixture(Fixture):
         update_file = self.repo.parent / "update-check.txt"
         update_file.write_text((update if update is not None else UPDATE_REPORT).replace(
             f"From: {LAST_RELEASE}", f"From: {previous}"), encoding="utf-8")
+        installed_file = self.repo.parent / "installed-update-check.txt"
+        build = re.search(r"^Build: (\S+)$", (update if update is not None else UPDATE_REPORT), re.M).group(1)
+        installed_file.write_text(INSTALLED_REPORT.replace(f"From: {LAST_RELEASE}", f"From: {previous}")
+                                  .replace(f"Build: {BUILD}", f"Build: {build}"), encoding="utf-8")
         return self.main("prepare", "--src", self.src, "--out", self.out, "--platform", "win", "--variant", variant,
                          "--previous", previous, "--buildinfo", self.buildinfo, "--dist", dist or self.dist,
                          "--repo", self.repo, "--since", "v0.1.1", "--chromium-old", "156.0.8078.80",
                          "--bench", bench_file, "--soak", soak_file, "--update-check", update_file,
+                         "--installed-update-check", installed_file,
                          "--sandbox-evidence", sandbox_file, "--network-report", network_file, *more, **kw)
 
     def with_manifest(self, *more) -> tuple:
@@ -1963,6 +1973,33 @@ class UpdateCheckGateTests(unittest.TestCase):
             report = Path(d) / "update-check.txt"
             report.write_text(UPDATE_REPORT.replace("PASSED", "FAILED"), encoding="utf-8")
             self.assertTrue(rel.update_check_problems(report, BUILD, LAST_RELEASE, first=False))
+
+
+class InstalledUpdateCheckGateTests(unittest.TestCase):
+    """THREAT_MODEL U14 for installed copies: the last release, installed, updated itself to this build."""
+
+    def problems(self, text, first=False, platform="win"):
+        with tempfile.TemporaryDirectory() as d:
+            report = Path(d) / "installed-update-check.txt"
+            report.write_text(text, encoding="utf-8")
+            return rel.installed_update_check_problems(report, BUILD, LAST_RELEASE, first, platform)
+
+    def test_a_passing_check_from_the_last_release(self):
+        self.assertEqual(self.problems(INSTALLED_REPORT), [])
+
+    def test_the_first_release_and_linux_need_none(self):
+        self.assertEqual(rel.installed_update_check_problems(None, BUILD, LAST_RELEASE, True, "win"), [])
+        self.assertEqual(rel.installed_update_check_problems(None, BUILD, LAST_RELEASE, False, "linux"), [])
+
+    def test_what_is_refused(self):
+        self.assertIn("--installed-update-check",
+                      rel.installed_update_check_problems(None, BUILD, LAST_RELEASE, False, "win")[0])
+        self.assertIn("not " + BUILD, self.problems(INSTALLED_REPORT.replace(f"Build: {BUILD}", "Build: 1.2.3.4"))[0])
+        self.assertIn("not the last release",
+                      self.problems(INSTALLED_REPORT.replace(f"From: {LAST_RELEASE}", "From: 158.0.8127.3000"))[0])
+        self.assertIn("own installer", self.problems(INSTALLED_REPORT.replace(".exe\n", "\n"))[0])
+        self.assertIn("did not pass", self.problems(INSTALLED_REPORT.replace("CHECK: PASSED", "CHECK: FAILED"))[0])
+        self.assertEqual(len(self.problems("nothing")), 4)
 
 
 class SandboxGateTests(unittest.TestCase):

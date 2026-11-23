@@ -859,6 +859,38 @@ def update_check_problems(report: Path | None, version: str, previous: str, firs
     return out
 
 
+def installed_update_check_problems(report: Path | None, version: str, previous: str, first: bool,
+                                    platform: str) -> list[str]:
+    """THREAT_MODEL U14 for installed copies: the last release, installed in a clean Windows, updated itself
+    from its About page to this build (Chromium's installer, run by the last release's browser), relaunched
+    into it and kept its profile (tools/qa/sandbox_browser_update_check.py --report, run on this build). The
+    first release has no last release; a Linux installed copy updates through apt."""
+    if first or platform != "win":
+        return []
+    if report is None:
+        return ["no check that the last release, installed, updates itself to this build: run "
+                "tools/qa/sandbox_browser_update_check.py --installer <its installer> --newer <this build's> "
+                "--report on it and give --installed-update-check"]
+    try:
+        text = report.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [f"the installed update check could not be read ({type(exc).__name__})"]
+    out = []
+    build = re.search(r"^Build: (\S+)$", text, re.M)
+    if not build or build.group(1) != version:
+        out.append(f"the installed update check updated to {build.group(1) if build else 'an unknown build'}, "
+                   f"not {version}")
+    source = re.search(r"^From: (\S+)$", text, re.M)
+    if not source or source.group(1) != previous:
+        out.append(f"the installed update check started from {source.group(1) if source else 'an unknown build'}, "
+                   f"not the last release {previous}")
+    if not re.search(r"^Previous installer: \S+\.exe$", text, re.M):
+        out.append("the installed update check did not start from the last release's own installer")
+    if not re.search(r"^SANDBOX BROWSER UPDATE CHECK: PASSED$", text, re.M):
+        out.append("the installed update check did not pass")
+    return out
+
+
 # --- the wiki (ROADMAP D.9) --------------------------------------------------------------------------------
 
 def wiki_problems(repo: Path, thoron: str | None) -> list[str]:
@@ -1567,6 +1599,8 @@ def _prepare(a) -> int:
     if chrome_bin is not None:
         first = ver.latest_thoron(tags) is None
         problems += [f"update: {p}" for p in update_check_problems(a.update_check, version, a.previous, first)]
+        problems += [f"update: {p}" for p in installed_update_check_problems(a.installed_update_check, version,
+                                                                             a.previous, first, a.platform)]
     audit_doc, audit_lines = changelog.audit_lines(a.repo)
     if not audit_lines:
         problems.append("upstream audit: no docs/security/UPSTREAM_AUDIT_*.md with lines \"For the release notes\" "
@@ -1724,6 +1758,8 @@ def main(argv: list[str], run=None) -> int:
                     "build (ROADMAP Q.4)")
     a_.add_argument("--update-check", type=Path, help="tools/qa/portable_update_check.py's --report: the last "
                     "release's own portable package updated to this build (THREAT_MODEL U14)")
+    a_.add_argument("--installed-update-check", type=Path, help="tools/qa/sandbox_browser_update_check.py's "
+                    "--report: the last release, installed, updated itself to this build (THREAT_MODEL U14)")
     a_.add_argument("--bench", type=Path, help="tools/qa/bench.py's result for this build; it is compared "
                     "with docs/perf/baseline.json (ROADMAP Q.3)")
     a_.add_argument("--manifest-key", type=Path, help="the private key file that signs the update manifest")

@@ -45,6 +45,18 @@ class ProblemTests(unittest.TestCase):
         self.assertTrue(any("Chromium" in f for f in bu.problems(r, OLDER, NEWER)))
 
 
+class ReportTests(unittest.TestCase):
+    def test_the_report_passes_release_prepares_gate(self):
+        from tools.release import release as rel
+        text = bu.report_text(f"thoron_{OLDER}_AVX2_mini_installer.exe", OLDER, NEWER, False, [])
+        with tempfile.TemporaryDirectory() as d:
+            report = Path(d) / "r.txt"
+            report.write_text(text, encoding="utf-8")
+            self.assertEqual(rel.installed_update_check_problems(report, NEWER, OLDER, False, "win"), [])
+            report.write_text(bu.report_text("x.exe", OLDER, NEWER, True, ["update: no relaunch"]), encoding="utf-8")
+            self.assertTrue(rel.installed_update_check_problems(report, NEWER, OLDER, False, "win"))
+
+
 class NtlmProxyTests(unittest.TestCase):
     """ROADMAP P4.3: the stand-in proxy that asks for a Windows (NTLM) sign-in."""
 

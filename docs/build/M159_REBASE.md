@@ -19,15 +19,15 @@ Measured first (`M159_REBASE_REPORT.md`): 101 of 154 applied, 19 only with less 
 
 ## Result
 
-The series on `ks/M159` (local, as `ks/M158`): 153 patches, all applying exactly to 159.0.8154.13
+The series on `ks/M159` (local, as `ks/M158`): all 154 patches, each applying exactly to 159.0.8154.13
 (`tools/build/rebase_report.py`); 106 applied as they were, 16 with less context (written again), 5 merged by
-the tool, 25 resolved by hand, 1 ported by hand, and 1 deferred.
+the tool, 26 resolved by hand and 1 ported by hand.
 
 ## Decisions
 
 | Patch | Decision | Why |
 |---|---|---|
-| `thorium-linux-installer-packaging` | deferred | Chromium 159 rewrote its Linux installer (`installer.py`, the rpm and deb builders, Flatpak and Snap). The patch is 4,410 lines; it is ported before a Linux release. Thoron adblock's piece in the Debian builder (the copyright file, P2.9) waits with it. |
+| `thorium-linux-installer-packaging` | resolved to the patch's side | The patch replaces Chromium's Linux installer code (`installer.py`, the rpm and deb builders, the beta, unstable and canary packages) with Thorium's own. Chromium 159 changed that code only for Snap packages, which Thorium does not build (`enable_snap_package` stays false), and dropped `fakeroot` from its own rpm command, which Thorium's replaces. First deferred on the wrong belief that 159 had rewritten its installer; measured against 158.0.8127.65 it changed 61 lines of `BUILD.gn`, 11 of `installer.py` and 1 of the rpm builder. Thoron adblock's pieces in `installer.py` and the Debian builder (the copyright file, P2.9) are on Thorium's code again, as on 158. |
 | `dom-distiller-reader-mode` | ported | 159 renamed `components/dom_distiller` to `components/web_distiller` (and `IsDomDistillerEnabled` to `IsWebDistillerEnabled`): the same changes on the new files. |
 | `thorium-content-shell-branding` | resolved | 159 added a dependency beside the renamed shell target; both kept. |
 | `thorium-common-branding-paths` | resolved | 159 moved the desktop file name into `version_info::nix::GetDesktopName`; Chrome builds call it, Thoron keeps `$CHROME_DESKTOP` and its own name. |
@@ -49,9 +49,12 @@ the tool, 25 resolved by hand, 1 ported by hand, and 1 deferred.
 
 ## Found on the way to the build
 
-- The identity step expects the Linux installer names that the deferred patch brings, and stops when they are
-  missing. `thoron_identity.py --without-linux-installer` leaves `chrome/installer/linux` as Chromium has it
-  and still requires every other change; a tree made this way builds no Linux package.
+- While the Linux installer patch was deferred, the identity step stopped, as it expects the names that patch
+  brings. `thoron_identity.py --without-linux-installer` leaves `chrome/installer/linux` as Chromium has it and
+  still requires every other change; the first 159 tree was made this way, for the Windows build. A tree with
+  the whole series needs no option.
+- On `ks/M159` the hook patch's resolution of the Debian builder had also turned off the file's run permission
+  (mode 755 to 644); the port put it back.
 - Chromium 159 has its own `[patch.crates-io]` section (harfrust 0.15, sfv 0.15), so the one Thoron's crate
   patch added on 158 (harfrust 0.14) made a duplicate key, and Cargo refused the list. It is gone.
 - The text merge of `Cargo.lock` had dropped the `source` line of itertools. The lock is now the one Cargo
@@ -64,5 +67,6 @@ the tool, 25 resolved by hand, 1 ported by hand, and 1 deferred.
 
 ## Open
 
-The Linux installer patch (deferred, above), the build of the whole series on Windows and its checks, and then
-Linux; Thoron's own patch generator follows the new tree.
+The build of the whole series on Windows and its checks, then Linux. Thoron's own patch generator
+(`make_ks_adblock_hook.py`, on the build machine) still takes its pieces from the 158 tree; until it follows
+159, Thoron's patches on `ks/M159` are changed in place.

@@ -17,7 +17,8 @@ the plain user `tester`:
                  Seccomp-BPF layer and the namespace layer; the page's text is kept as the release's evidence
     lintian      lintian finds no error in the package, with the tags Chromium's own lint step accepts for its
                  packages (installed into /opt, libraries linked in, a set-user-id sandbox helper)
-    upgrade      the same package with a higher version installs over it and leaves the profile byte for
+    upgrade      (the profile made by a headless start into ~/.config/thoron when no window could make it)
+                 the same package with a higher version installs over it and leaves the profile byte for
                  byte as it was; Thoron opens it again afterwards
     remove       `apt remove` takes the program and its command away and leaves the person's profile
     widevine     (--online) tools/qa/widevine_check.py on the installed browser: the module is fetched when
@@ -104,6 +105,15 @@ apt-get install -y -qq lintian > "$out/apt-lintian.txt" 2>&1
 lintian --tag-display-limit 0 --suppress-tags dir-or-file-in-opt,embedded-library,setuid-binary \
   /tmp/thoron.deb > "$out/lintian.txt" 2>&1; echo $? > "$out/lintian_exit"
 step upgrade
+# the profile the upgrade and the removal must keep: when the display let no window make it, a headless start
+# pointed at the person's own profile folder makes it (headless otherwise keeps a folder of its own)
+if [ ! -d /home/tester/.config/thoron/Default ]; then
+  as_tester timeout 90 /usr/bin/thoron-browser --headless=new --no-first-run --no-default-browser-check \
+    --user-data-dir=/home/tester/.config/thoron --dump-dom about:blank > "$out/headless-profile.txt" 2>&1
+  echo headless > "$out/profile-by"
+  # the launcher script can return before the browser has written the profile
+  for i in $(seq 30); do [ -d /home/tester/.config/thoron/Default ] && break; sleep 1; done
+fi
 [ -d /home/tester/.config/thoron/Default ] && echo yes > "$out/profile-made"
 before=$(cd /home/tester/.config/thoron && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
 rm -rf /tmp/up && dpkg-deb -R /tmp/thoron.deb /tmp/up

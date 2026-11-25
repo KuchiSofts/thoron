@@ -183,9 +183,14 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in files),
                          ["BUILDINFO-158.0.8127.3000-linux-x64-avx2.json", "SHA256SUMS",
                           "thoron-158.0.8127.3000-linux-x64-avx2-portable.tar.xz",
+                          "thoron-158.0.8127.3000-linux-x64-avx2-update.zip",
                           "thoron-158.0.8127.3000-linux-x64-avx2.deb"])
         sums = (self.f.dist / "SHA256SUMS").read_text(encoding="utf-8")
         self.assertIn("thoron-158.0.8127.3000-linux-x64-avx2-portable.tar.xz", sums)
+        self.assertIn("thoron-158.0.8127.3000-linux-x64-avx2-update.zip", sums)
+        # a Linux copy that updates itself takes the .zip: the browser's updater opens no .tar.xz (P3.23)
+        self.assertEqual(rel.package_files(self.f.dist, "158.0.8127.3000", "linux-x64-avx2")["portable"].name,
+                         "thoron-158.0.8127.3000-linux-x64-avx2-update.zip")
         self.assertFalse([p for p in self.f.dist.parent.iterdir() if p.name.startswith("linux-portable-")])
 
     def test_the_sse4_release_deb_is_a_package_of_its_own(self):
@@ -686,8 +691,7 @@ class ManifestPartsTests(ReleaseTestCase):
 
         self.assertIn("--manifest-key does not belong to the public key", problems(public=ar.keygen()[1])[0])
         self.assertIn("win-x64-avx10 is not a variant a manifest can name", problems(variant="win-x64-avx10")[0])
-        self.assertIn("linux-x64-avx2 does not update itself from a manifest yet",
-                      problems(variant="linux-x64-avx2")[0])
+        self.assertEqual(problems(variant="linux-x64-avx2"), [])       # P3.23: Linux copies update themselves
         self.assertIn("min_updater_version: must not be higher than version",
                       problems(self.f.plan(min_updater_version=NEXT_BUILD)))
         self.assertIn("expires: must be at most 90 days after published", problems(self.f.plan(valid_days=91)))
@@ -1533,7 +1537,8 @@ class PortableStepTests(GateTestCase):
                              self.f.out / rel.CHROME_BIN)
         self.assertEqual(sorted(p.name for p in files),
                          [f"BUILDINFO-{BUILD}-linux-x64-avx2.json", "SHA256SUMS",
-                          f"thoron-{BUILD}-linux-x64-avx2-portable.tar.xz", f"thoron-{BUILD}-linux-x64-avx2.deb"])
+                          f"thoron-{BUILD}-linux-x64-avx2-portable.tar.xz",
+                          f"thoron-{BUILD}-linux-x64-avx2-update.zip", f"thoron-{BUILD}-linux-x64-avx2.deb"])
 
 
 class CreditsTests(GateTestCase):

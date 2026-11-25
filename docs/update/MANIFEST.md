@@ -137,10 +137,13 @@ chose it, and an AVX-512 copy whose release has no AVX-512 package gets `no_pack
 
 | Kind | Windows | Linux |
 |---|---|---|
-| `installed` | The installer (`.exe`) for an installed copy | The package for the per-user copy that updates itself |
-| `portable` | The portable archive (`.zip`) | The portable archive (`.tar.xz`) |
+| `installed` | The installer (`.exe`) for an installed copy | The `.deb` (named only: APT updates such a copy) |
+| `portable` | The portable archive (`.zip`) | The update `.zip` (`thoron-<version>-<variant>-update.zip`) |
 
-A Linux copy installed from the `.deb` is updated by APT alone and never reads this manifest.
+On Linux both copies that update themselves, a portable copy and the per-user install, take `portable`. Its file
+is the version folder of the portable package as a `.zip` (`tools/release/portable_linux.py update-zip`), not
+the `.tar.xz` people download: the updater opens `.zip` packages only, the same code on Windows and Linux. A
+copy installed from the `.deb` is updated by APT; its About page reads this manifest only to say what is out.
 
 - A variant holds `installed`, `portable` or both, and nothing else. An empty variant is refused.
 - A package holds `full` and, only when there are deltas, `deltas`. An empty `deltas` is refused.

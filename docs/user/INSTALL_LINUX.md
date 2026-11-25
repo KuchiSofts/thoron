@@ -106,9 +106,11 @@ tar -xf thoron-<version>-linux-x64-avx2-portable.tar.xz
 - `chrome://thoron-portable` locks the copy's saved passwords and cookies with a passphrase; from then on the
   `thoron` file asks for it at each start ([Portable passphrase](PORTABLE_PASSPHRASE.md#5-on-linux)).
 
-**A newer version:** a Linux portable copy looks for updates from inside Thoron, but there is no signed
-release for it to find yet (ROADMAP P2.12). Until then, unpack the newer package and move your old
-folder's `User Data` into it (with Thoron closed).
+**A newer version:** a Linux portable copy updates itself. Thoron looks for a release while it runs (and when
+you open **Settings > About Thoron**), downloads it beside the old version and asks you to relaunch; your
+profile stays as it is, and nothing asks for `sudo`. Until the first release is published (ROADMAP P2.12) there
+is nothing to find; you can also unpack a newer package and move your old folder's `User Data` into it (with
+Thoron closed).
 
 ## 4. For this user only
 
@@ -121,8 +123,9 @@ The portable folder can also install Thoron for you alone, without administrator
 - The program goes to `~/.local/share/thoron`, with a menu entry (**Thoron**). Its profile is
   `~/.config/thoron`, as the `.deb`'s, never in the program's folder.
 - A systemd user timer (`thoron-update.timer`) starts Thoron once a day, with no window and a profile folder
-  of its own, to look for an update while Thoron is closed; the look ends by itself. Without a published
-  release key (there is none yet) it finds nothing to install.
+  of its own, to look for an update while Thoron is closed; the look ends by itself. It puts a newer release
+  in place, and the next start runs it, your profile as it was. While Thoron runs, it looks and updates as
+  the portable copy does.
 - On Ubuntu 23.10 and later, as for the portable copy, an administrator must allow the sandbox once with an
   AppArmor profile (the folder's `README.txt`, "The sandbox"); Thoron itself never asks for `sudo`.
 

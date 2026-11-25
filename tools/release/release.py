@@ -647,9 +647,10 @@ def add_portable(chrome_bin: Path, dist: Path, version: str, variant: str, launc
 
 # --- credits (ROADMAP L.3) ---------------------------------------------------------------------------------
 
-def add_linux_portable(deb: Path, dist: Path, version: str, variant: str, updater: Path) -> Path:
+def add_linux_portable(deb: Path, dist: Path, version: str, variant: str, updater: Path) -> list[Path]:
     """The Linux portable package, made from the release's own .deb with tools/release/portable_linux.py, the
-    build's updater beside the program (ROADMAP P2.9, P3.12). The .deb must be of the release's version."""
+    build's updater beside the program (ROADMAP P2.9, P3.12), and the same version folder as the .zip the
+    browser's updater takes (P3.23). The .deb must be of the release's version."""
     found, _ = portable_linux.read_deb(deb)
     if found != version:
         raise ReleaseError(f"{deb.name} is version {found}, the release {version}")
@@ -662,7 +663,7 @@ def add_linux_portable(deb: Path, dist: Path, version: str, variant: str, update
         shutil.move(str(made), target)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    return target
+    return [target, portable_linux.update_zip(target, dist)]
 
 
 def read_contributors(path: Path) -> list[dict]:
@@ -1030,7 +1031,7 @@ def assemble(out: Path, dist: Path, version: str, variant: str, buildinfo: Path,
                 signer([target])
         files.append(target)
     if installer and platform == "linux":
-        files.append(add_linux_portable(installer, dist, version, variant, updater or out / LINUX_UPDATER))
+        files += add_linux_portable(installer, dist, version, variant, updater or out / LINUX_UPDATER)
     signed_dir = Path(tempfile.mkdtemp(prefix="signed-", dir=work)) if signer is not None else None
     try:
         if chrome_bin is not None and platform == "win":
@@ -1318,7 +1319,11 @@ def manifest_plan(src: Path, *, channel: str, critical: bool, min_updater_versio
 
 
 def package_names(version: str, variant: str) -> dict[str, str]:
-    """The packages a release of `variant` is made of, by the kind of package a manifest knows."""
+    """The packages a release of `variant` is made of, by the kind of package a manifest knows. A Linux copy
+    that updates itself takes the .zip of the version folder: the browser's updater opens no .tar.xz (P3.23)."""
+    if variant.startswith("linux-"):
+        return {"installed": installer_name(version, variant),
+                "portable": portable_linux.update_zip_name(version, variant)}
     return {"installed": installer_name(version, variant), "portable": portable_name(version, variant)}
 
 
@@ -1364,9 +1369,6 @@ def manifest_problems(plan: ManifestPlan, version: str, variant: str, private_ke
                    "(--manifest-public-key)")
     if variant not in mf.VARIANTS:
         return out + [f"{variant} is not a variant a manifest can name (known: {', '.join(mf.VARIANTS)})"]
-    if variant.split("-")[0] != "win":
-        return out + [f"a copy of {variant} does not update itself from a manifest yet (ROADMAP P3.23), so a "
-                      "manifest has nothing to name"]
     stand_ins = {kind: {"full": {"url": download_url(plan.gh_repo, plan.tag, name), "size": 1, "sha256": "0" * 64}}
                  for kind, name in package_names(version, variant).items()}
     try:

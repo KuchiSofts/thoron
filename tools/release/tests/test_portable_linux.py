@@ -117,6 +117,70 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(any("profile" in p for p in problems), problems)
 
 
+class UpdateZipTests(unittest.TestCase):
+    """The .zip the browser's updater takes (ROADMAP P3.23): the .tar.xz's version folder, byte for byte."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        path = self.dir / "thoron.deb"
+        path.write_bytes(deb(the_deb()))
+        self.archive = pl.build(path, self.dir / "dist", "linux-x64-avx2", updater=self.updater())
+
+    def updater(self) -> Path:
+        path = self.dir / "thoron_update"
+        path.write_bytes(elf(62))
+        return path
+
+    def test_it_holds_the_version_folder_with_its_modes(self):
+        import zipfile
+        made = pl.update_zip(self.archive, self.dir / "out")
+        self.assertEqual(made.name, f"thoron-{VERSION}-linux-x64-avx2-update.zip")
+        prefix = f"ThoronPortable/Application/{VERSION}/"
+        with zipfile.ZipFile(made) as z:
+            names = [i.filename for i in z.infolist() if not i.is_dir()]
+            self.assertTrue(names and all(n.startswith(prefix) for n in names), names)
+            self.assertIn(prefix + "thoron", names)
+            self.assertIn(prefix + "thoron_update", names)
+            self.assertEqual((z.getinfo(prefix + "thoron").external_attr >> 16) & 0o777, 0o755)
+            self.assertEqual((z.getinfo(prefix + "resources.pak").external_attr >> 16) & 0o777, 0o644)
+            self.assertTrue(all(i.date_time == (1980, 1, 1, 0, 0, 0) for i in z.infolist()))
+        self.assertEqual(pl.update_zip_problems(made, self.archive), [])
+        again = pl.update_zip(self.archive, self.dir / "again")
+        self.assertEqual(again.read_bytes(), made.read_bytes())
+
+    def test_a_zip_with_other_bytes_or_files_is_found(self):
+        import zipfile
+        made = pl.update_zip(self.archive, self.dir / "out")
+        bad = self.dir / "bad" / made.name
+        bad.parent.mkdir()
+        prefix = f"ThoronPortable/Application/{VERSION}/"
+        with zipfile.ZipFile(made) as z, zipfile.ZipFile(bad, "w") as out:
+            for info in z.infolist():
+                data = z.read(info)
+                out.writestr(info, b"changed" if info.filename == prefix + "resources.pak" else data)
+            out.writestr(prefix + "extra.so", b"x")
+        problems = pl.update_zip_problems(bad, self.archive)
+        self.assertTrue(any("not the same bytes" in p and "resources.pak" in p for p in problems), problems)
+        self.assertTrue(any("not in the .tar.xz" in p and "extra.so" in p for p in problems), problems)
+
+    def test_a_package_with_a_link_gets_no_update_zip(self):
+        linked = self.dir / "linked"
+        linked.mkdir()
+        target = linked / self.archive.name
+        with tarfile.open(self.archive, "r:xz") as tin, lzma.open(target, "wb") as xz, \
+                tarfile.open(fileobj=xz, mode="w") as tout:
+            for m in tin.getmembers():
+                tout.addfile(m, tin.extractfile(m) if m.isfile() else None)
+            link = tarfile.TarInfo(f"ThoronPortable/Application/{VERSION}/libalias.so")
+            link.type, link.linkname = tarfile.SYMTYPE, "libEGL.so"
+            tout.addfile(link)
+        with self.assertRaisesRegex(pl.PackageError, "no links"):
+            pl.update_zip(target, self.dir / "out")
+        with self.assertRaises(pl.PackageError):
+            pl.update_zip(self.dir / "wrong-name.tar.xz", self.dir / "out")
+
+
 @unittest.skipUnless(shutil.which("sh") and os.name != "nt", "the launcher runs on Linux")
 class LauncherTests(unittest.TestCase):
     def test_it_starts_the_current_version_with_the_profile_in_the_folder(self):

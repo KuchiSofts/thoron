@@ -155,6 +155,13 @@ python3 -I tools/release/portable_linux.py build --deb out/thoron-m158-avx2/thor
     --variant linux-x64-avx2 --dist <folder> --updater out/thoron-m158-avx2/thoron_update
 ```
 
+A release also gets `thoron-<version>-<variant>-update.zip`, the same version folder as a `.zip`, because the
+browser's updater opens no `.tar.xz` (`portable_linux.py update-zip --archive <the .tar.xz> --dist <folder>`, which
+`release.py` runs and which checks the `.zip` holds the `.tar.xz`'s files byte for byte); the update manifest
+names it. `tools/qa/linux_browser_update_check.py` updates a portable copy from its About page, and a per-user
+install from its About page or through its daily timer's own command, on a clean Ubuntu machine as a user without
+sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
+
 The launcher sets `BREAKPAD_DUMP_LOCATION`, because Chromium on Linux otherwise keeps crash reports beside the
 default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `tools/qa/linux_portable_check.py` checks the
 package on a clean Ubuntu machine, the update of a moved copy to a newer version and back included.

@@ -38843,10 +38843,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1bcf72f9def75d215d15b6f8b33aaa2a8733627c
+index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab91e5630d3
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,678 @@
+@@ -0,0 +1,691 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39141,6 +39141,7 @@ index 0000000000000000000000000000000000000000..1bcf72f9def75d215d15b6f8b33aaa2a
 +void UpdateClient::Fetch(const GURL& url,
 +                         size_t most_bytes,
 +                         base::OnceCallback<void(std::optional<std::string>)> done) {
++  last_response_code_ = 0;
 +  std::unique_ptr<network::ResourceRequest> request = UpdateRequest(url);
 +  loader_ = network::SimpleURLLoader::Create(std::move(request), kTrafficAnnotation);
 +  loader_->SetOnRedirectCallback(base::BindRepeating(
@@ -39171,14 +39172,26 @@ index 0000000000000000000000000000000000000000..1bcf72f9def75d215d15b6f8b33aaa2a
 +                             std::optional<std::string> body) {
 +  const network::mojom::URLResponseHead* head = loader_ ? loader_->ResponseInfo() : nullptr;
 +  const int code = head && head->headers ? head->headers->response_code() : 0;
++  last_response_code_ = code;
 +  std::move(done).Run(code == 200 ? std::move(body) : std::nullopt);
 +}
 +
 +void UpdateClient::OnManifest(std::optional<std::string> body) {
 +  if (!body) {
-+    const int error = loader_ ? loader_->NetError() : net::ERR_FAILED;
-+    Fail(State::kError, "the update manifest could not be fetched (" +
-+                            net::ErrorToShortString(error) + ")");
++    // Still an error, never "up to date": a missing manifest may also be one
++    // that is kept from this copy. The words say what the server answered.
++    if (last_response_code_ == 404) {
++      Fail(State::kError,
++           "no release has been published at the update address yet "
++           "(the server answered 404)");
++    } else if (last_response_code_ > 0) {
++      Fail(State::kError, "the update server answered " +
++                              base::NumberToString(last_response_code_));
++    } else {
++      const int error = loader_ ? loader_->NetError() : net::ERR_FAILED;
++      Fail(State::kError, "the update manifest could not be fetched (" +
++                              net::ErrorToShortString(error) + ")");
++    }
 +    return;
 +  }
 +  manifest_ = std::move(*body);
@@ -39527,10 +39540,10 @@ index 0000000000000000000000000000000000000000..1bcf72f9def75d215d15b6f8b33aaa2a
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..17efb371271376d9761bc40548244a765fd5a67e
+index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a177ae627b
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,247 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39761,6 +39774,9 @@ index 0000000000000000000000000000000000000000..17efb371271376d9761bc40548244a76
 +  std::vector<StatusCallback> callbacks_;
 +
 +  std::unique_ptr<network::SimpleURLLoader> loader_;
++  // The HTTP status of the last fetch (0 when no answer came): a 404 for the
++  // manifest means no release has been published there.
++  int last_response_code_ = 0;
 +  std::string manifest_;
 +  std::string signature_;
 +  std::vector<std::string> fetched_statements_;
@@ -40067,10 +40083,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a17177b4d30369835f1ede2d7501f9dca1898aa3
+index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9441770cf
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,619 @@
+@@ -0,0 +1,634 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -40546,6 +40562,21 @@ index 0000000000000000000000000000000000000000..a17177b4d30369835f1ede2d7501f9dc
 +  network_.ClearResponses();
 +  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
 +  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kError);
++}
++
++TEST_F(ThoronUpdateClientTest, NoPublishedReleaseIsSaidPlainlyAndIsStillAnError) {
++  // GitHub answers 404 for releases/latest/download/update.json until a release
++  // is published: an error (never "up to date"), in words a person can act on.
++  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
++  UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  EXPECT_EQ(status.state, State::kError);
++  EXPECT_NE(status.detail.find("no release has been published"), std::string::npos);
++  EXPECT_NE(status.detail.find("404"), std::string::npos);
++  network_.ClearResponses();
++  network_.AddResponse(data::kManifestUrl, "", net::HTTP_SERVICE_UNAVAILABLE);
++  status = Look(*Client(), /*install=*/true);
++  EXPECT_EQ(status.state, State::kError);
++  EXPECT_NE(status.detail.find("answered 503"), std::string::npos);
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AFailingInstallerIsAnError) {
@@ -49287,7 +49318,7 @@ index 0000000000000000000000000000000000000000..49d88367b4f686ad183b9a4ec3b0a870
 +#endif /* ARGON2_NO_THREADS */
 +#endif
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index f7f41a4bd1b8214cd715324ce2b4ad43b0faf64d..73d6b9170ead70e0c4a4a310c78c3400cf6bed93 100644
+index 123fad052c1e1414b03824dc0138f110fae6f3b3..b64b5fd7841d437dce04f5fbfead8eafad67a952 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
 @@ -5901,6 +5901,9 @@ shown properly on the user-facing crash UI.

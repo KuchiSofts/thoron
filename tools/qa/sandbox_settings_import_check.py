@@ -24,6 +24,8 @@ pressing it by its element ids, never by its words:
     the start        the home page and startup pages Thorium was given in its own Settings (a web page as the
                      home page, its button shown, a startup page of its own) are Thoron's, read back from
                      Thoron's Settings
+    named            the dialog, once the import has succeeded, names the two settings it changed, each with
+                     its address (I5 of docs/security/THREAT_MODEL.md)
     the report       the profile holds `Thoron import report.json`: from Thorium, at least the bookmark, the
                      history entry and the cookie counted, what was left out counted, and no address or other
                      value
@@ -205,8 +207,24 @@ try {
     Start-Sleep -Milliseconds 500
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
     $end = (Get-Date).AddSeconds(90)
-    do { Start-Sleep -Seconds 3; $status = Evaluate $tab "(() => { $dialog return String(d.importStatus_); })()" } while ($status -notmatch 'succeeded|failed' -and (Get-Date) -lt $end)
+    $again = (Get-Date).AddSeconds(20)
+    $r.presses = 1
+    do {
+      Start-Sleep -Seconds 3
+      $status = Evaluate $tab "(() => { $dialog return String(d.importStatus_); })()"
+      # a press the request did not get (it was not in front yet) is made again, at most twice more
+      if ($status -notmatch 'succeeded|failed' -and (Get-Date) -gt $again -and $r.presses -lt 3) {
+        try { $request.SetFocus() } catch {}
+        Start-Sleep -Milliseconds 500
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        $r.presses++
+        $again = (Get-Date).AddSeconds(20)
+      }
+    } while ($status -notmatch 'succeeded|failed' -and (Get-Date) -lt $end)
     $r.status = $status
+    # the settings the import changed, named in the dialog (they show once the changed settings reach the page)
+    $end = (Get-Date).AddSeconds(15)
+    do { Start-Sleep -Seconds 1; $r.named = Evaluate $tab "(() => { $dialog const box = d.shadowRoot.getElementById('changedSettings'); if (!box) return 'no list'; return JSON.stringify({hidden: box.hidden, items: Array.from(box.querySelectorAll('.changed-setting')).map(e => e.textContent.trim().replace(/\s+/g, ' '))}); })()" } while ($r.named -notmatch 'thoron-start' -and (Get-Date) -lt $end)
   }
   Mark 'the data'
   if ($tab) {
@@ -289,6 +307,12 @@ def problems(r: dict) -> dict[str, list[str]]:
           and start.get("button") is True and start.get("startup") == 4
           and start.get("pages") == ["https://example.org/thoron-start"],
           f"Thoron's home page and startup pages are not Thorium's: {r.get('thoron_settings')!r}")
+    named = _flags(r.get("named"))
+    items = [str(i) for i in named.get("items") or []]
+    check("named", named.get("hidden") is False and len(items) == 2
+          and any("https://example.org/thoron-home" in i for i in items)
+          and any("https://example.org/thoron-start" in i for i in items),
+          f"the dialog does not name the home page and the startup page it set: {r.get('named')!r}")
     if imported:                              # a missing report is the report's own finding
         check("the cookie", imported.get("cookies", 0) >= 1, "the report counts no cookie")
     return out

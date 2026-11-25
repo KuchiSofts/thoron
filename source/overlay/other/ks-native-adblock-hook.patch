@@ -145,7 +145,7 @@ index 1b3a568e2b761609a566e3a32bffc88b7050a367..a349a75e1c8f0954a3d06092cd915568
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 1348d0bff5d4fb78c6818c702fbc67614fd79553..626dc77e57223ba8cfb3945f5178a31b67d141b8 100644
+index 1348d0bff5d4fb78c6818c702fbc67614fd79553..ae8e43c002e1342343830fdd8f1a4b36e0cd5ccd 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -3739,6 +3739,22 @@
@@ -171,6 +171,29 @@ index 1348d0bff5d4fb78c6818c702fbc67614fd79553..626dc77e57223ba8cfb3945f5178a31b
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
+@@ -3749,6 +3765,22 @@
+       <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
+         Your bookmarks and settings are ready
+       </message>
++      <!-- Thoron (I5 of the threat model): the settings the import changed, named after it. -->
++      <message name="IDS_SETTINGS_IMPORT_CHANGED_SETTINGS" desc="Shown after an import from another browser, above the list of the home page and startup settings the import changed.">
++        The import changed these settings. You can change them in Settings, under On startup and Appearance:
++      </message>
++      <message name="IDS_SETTINGS_IMPORT_CHANGED_HOME_PAGE" desc="Label before the home page an import from another browser set (an address, or 'the New Tab page').">
++        Home page:
++      </message>
++      <message name="IDS_SETTINGS_IMPORT_CHANGED_STARTUP" desc="Label before what Thoron opens at its start after an import from another browser set it (addresses, 'the New Tab page', or 'the pages that were open').">
++        At its start, Thoron opens:
++      </message>
++      <message name="IDS_SETTINGS_IMPORT_CHANGED_NEW_TAB_PAGE" desc="Value of the home page or of what opens at the start: the New Tab page.">
++        the New Tab page
++      </message>
++      <message name="IDS_SETTINGS_IMPORT_CHANGED_CONTINUE" desc="Value of what opens at the start: the pages that were open when Thoron was last closed.">
++        the pages that were open when it was last closed
++      </message>
+       <message name="IDS_SETTINGS_IMPORT_NO_PROFILE_FOUND" desc="Message displayed when we do not find any supported browser to import from.">
+         No supported browser found
+       </message>
 diff --git a/chrome/app/thoron_welcome_strings.grdp b/chrome/app/thoron_welcome_strings.grdp
 new file mode 100644
 index 0000000000000000000000000000000000000000..b6eb09dc754d5fb775a343c383e29f919620d3ec
@@ -2162,11 +2185,46 @@ index ca628e702953f73b9fbebcdc716b845c7978f1ba..fb89e8fa174f91fe425077cb58c11296
  }
  
  /**
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.css b/chrome/browser/resources/settings/people_page/import_data_dialog.css
+index 35085c9fdf56643df7aa027baf06519b52cb95d7..4c0f89d7cd5e7a76118d7ff9d15b9d071c8a68b3 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.css
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.css
+@@ -31,3 +31,13 @@
+ .md-select {
+   margin-top: 2px;
+ }
++
++/* Thoron (I5 of the threat model): the settings the import changed. */
++.changed-setting {
++  margin-top: 8px;
++}
++
++.changed-value {
++  font-weight: 500;
++  overflow-wrap: anywhere;
++}
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
-index a368f7d22dab9635a5a9eba5b65f0b18ea381227..e619c54fc37e5adb5b1b7cc76a5dbad242c566cf 100644
+index a368f7d22dab9635a5a9eba5b65f0b18ea381227..70348212ca7d2efcd865fe2cb086de1d7f478087 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
-@@ -67,6 +67,30 @@ export function getHtml(this: SettingsImportDataDialogElement) {
+@@ -20,6 +20,16 @@ export function getHtml(this: SettingsImportDataDialogElement) {
+             pref-key="bookmark_bar.show_on_all_tabs">
+         </settings-toggle-button>
+       </div>
++      <!-- Thoron (I5 of the threat model): the settings the import changed,
++           each named; an address is text of its own, never a translation's
++           argument. -->
++      <div id="changedSettings" ?hidden="${!this.changedSettings_().length}">
++        <div class="description">$i18n{importChangedSettings}</div>
++        ${this.changedSettings_().map(item => html`
++          <div class="changed-setting">
++            ${item.label} <span class="changed-value">${item.value}</span>
++          </div>`)}
++      </div>
+     </div>
+ 
+     <div ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
+@@ -67,6 +77,30 @@ export function getHtml(this: SettingsImportDataDialogElement) {
              pref-key="import_dialog_autofill_form_data"
              label="$i18n{importAutofillFormData}" no-set-pref>
          </settings-checkbox>
@@ -2198,10 +2256,38 @@ index a368f7d22dab9635a5a9eba5b65f0b18ea381227..e619c54fc37e5adb5b1b7cc76a5dbad2
      </div>
    </div>
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 0f80d7668c70f24e91bc9e1ff5f6e80ffe3f44fd..1d7c9e71ee9a2e6e8bf144665ecc7a1e8f535c87 100644
+index 0f80d7668c70f24e91bc9e1ff5f6e80ffe3f44fd..ab706e9fec20f49cc3bb51e69dcf60d733a3ec7e 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-@@ -78,6 +78,14 @@ export class SettingsImportDataDialogElement extends
+@@ -63,9 +63,27 @@ export class SettingsImportDataDialogElement extends
+       selected_: {type: Object},
+       noImportDataTypeSelected_: {type: Boolean},
+       importStatus_: {type: String},
++      // Thoron (I5 of the threat model): the home page and startup pages.
++      homePagePref_: {type: Object},
++      homeIsNewTabPagePref_: {type: Object},
++      startupTypePref_: {type: Object},
++      startupPagesPref_: {type: Object},
+     };
+   }
+ 
++  // Thoron (I5 of the threat model): the home page and the pages opened at
++  // the start as they were when Import was pressed; once the import has
++  // succeeded, those it changed are named in the dialog.
++  protected accessor homePagePref_:
++      chrome.settingsPrivate.PrefObject<string>|undefined;
++  protected accessor homeIsNewTabPagePref_:
++      chrome.settingsPrivate.PrefObject<boolean>|undefined;
++  protected accessor startupTypePref_:
++      chrome.settingsPrivate.PrefObject<number>|undefined;
++  protected accessor startupPagesPref_:
++      chrome.settingsPrivate.PrefObject<string[]>|undefined;
++  private startSettingsBefore_: string|null = null;
++
+   protected accessor browserProfiles_: BrowserProfile[] = [];
+   protected accessor importDialogBookmarksPref_:
+       chrome.settingsPrivate.PrefObject<boolean>|undefined;
+@@ -78,6 +96,14 @@ export class SettingsImportDataDialogElement extends
      passwords: false,
      search: false,
      autofillFormData: false,
@@ -2216,6 +2302,66 @@ index 0f80d7668c70f24e91bc9e1ff5f6e80ffe3f44fd..1d7c9e71ee9a2e6e8bf144665ecc7a1e
    };
    private accessor noImportDataTypeSelected_: boolean = false;
    private accessor importStatus_: ImportDataStatus = ImportDataStatus.INITIAL;
+@@ -88,6 +114,10 @@ export class SettingsImportDataDialogElement extends
+     super.connectedCallback();
+ 
+     this.mirrorPref('import_dialog_bookmarks', 'importDialogBookmarksPref_');
++    this.mirrorPref('homepage', 'homePagePref_');
++    this.mirrorPref('homepage_is_newtabpage', 'homeIsNewTabPagePref_');
++    this.mirrorPref('session.restore_on_startup', 'startupTypePref_');
++    this.mirrorPref('session.startup_urls', 'startupPagesPref_');
+ 
+     PrefService.getInstance().whenInitialized().then(async () => {
+       if (!this.isConnected) {
+@@ -175,7 +205,48 @@ export class SettingsImportDataDialogElement extends
+     this.selected_ = this.browserProfiles_[this.$.browserSelect.selectedIndex];
+   }
+ 
++  // Thoron (I5 of the threat model): the home page and what opens at the
++  // start, each as a label and its value (an address stays text of its own).
++  private startSettings_(): Array<{label: string, value: string}> {
++    const newTab = this.i18n('importChangedNewTabPage');
++    const homePage = this.homePagePref_?.value || '';
++    const home =
++        this.homeIsNewTabPagePref_?.value || !homePage ? newTab : homePage;
++    const pages = (this.startupPagesPref_?.value || []).join(', ');
++    const continueWhereLeft = this.i18n('importChangedContinue');
++    // session.restore_on_startup: 1 the last session, 4 these pages, 5 the
++    // New Tab page, 6 the last session and these pages.
++    let start = newTab;
++    switch (this.startupTypePref_?.value) {
++      case 1:
++        start = continueWhereLeft;
++        break;
++      case 4:
++        start = pages || newTab;
++        break;
++      case 6:
++        start = pages ? `${continueWhereLeft}, ${pages}` : continueWhereLeft;
++        break;
++    }
++    return [
++      {label: this.i18n('importChangedHomePage'), value: home},
++      {label: this.i18n('importChangedStartup'), value: start},
++    ];
++  }
++
++  protected changedSettings_(): Array<{label: string, value: string}> {
++    if (!this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++        this.startSettingsBefore_ === null) {
++      return [];
++    }
++    const before = JSON.parse(this.startSettingsBefore_) as
++        Array<{label: string, value: string}>;
++    return this.startSettings_().filter(
++        (item, i) => !before[i] || before[i].value !== item.value);
++  }
++
+   protected onActionButtonClick_() {
++    this.startSettingsBefore_ = JSON.stringify(this.startSettings_());
+     const checkboxes = this.shadowRoot.querySelectorAll('settings-checkbox');
+     if (this.isImportFromFileSelected_()) {
+       this.browserProxy_.importFromBookmarksFile();
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.css b/chrome/browser/resources/settings/settings_menu/settings_menu.css
 index 6e6a63e1ef51a27ce73e6f5abe9c5a450deae2bb..901fb528c8326533ab34931c9381d7bdd37edafc 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.css
@@ -7352,7 +7498,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
      browser_profiles.Append(std::move(browser_profile));
    }
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 3d612ce536c658a58774134380e8cb160fabefb7..f07a2605cca19754234f5469c99a48d63923bf61 100644
+index 3d612ce536c658a58774134380e8cb160fabefb7..84869b6898e9e282883328eedf4498c2a958a0d9 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -116,6 +116,7 @@
@@ -7363,7 +7509,7 @@ index 3d612ce536c658a58774134380e8cb160fabefb7..f07a2605cca19754234f5469c99a48d6
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1306,6 +1307,14 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -1306,10 +1307,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -7378,7 +7524,17 @@ index 3d612ce536c658a58774134380e8cb160fabefb7..f07a2605cca19754234f5469c99a48d6
        {"importChooseFile", IDS_SETTINGS_IMPORT_CHOOSE_FILE},
        {"importCommit", IDS_SETTINGS_IMPORT_COMMIT},
        {"noProfileFound", IDS_SETTINGS_IMPORT_NO_PROFILE_FOUND},
-@@ -4343,6 +4352,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+       {"importSuccess", IDS_SETTINGS_IMPORT_SUCCESS},
++      // Thoron (I5 of the threat model): the settings the import changed.
++      {"importChangedSettings", IDS_SETTINGS_IMPORT_CHANGED_SETTINGS},
++      {"importChangedHomePage", IDS_SETTINGS_IMPORT_CHANGED_HOME_PAGE},
++      {"importChangedStartup", IDS_SETTINGS_IMPORT_CHANGED_STARTUP},
++      {"importChangedNewTabPage", IDS_SETTINGS_IMPORT_CHANGED_NEW_TAB_PAGE},
++      {"importChangedContinue", IDS_SETTINGS_IMPORT_CHANGED_CONTINUE},
+   };
+   html_source->AddLocalizedStrings(kLocalizedStrings);
+ }
+@@ -4343,6 +4358,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");

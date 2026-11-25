@@ -52,8 +52,10 @@ and path is replaced by the imported one. **Home page and startup pages** brings
 whether the home button shows) and what the browser opens at its start: its last session, the New Tab
 page, or pages of its own, which then become Thoron's startup pages. Only web pages come over, never a
 script or a browser's internal page, and a setting that your organization's policy decides stays as the
-policy says. Check them afterwards in Thoron's Settings, **On startup** and **Appearance**: they are set
-exactly as the other browser had them. **Extensions (installed again from the Chrome Web Store)**
+policy says. When the import is done, its window names each of the two it changed, with the address
+("Home page: https://...", "At its start, Thoron opens: https://..."), so a page you did not expect is
+seen at once; change them in Thoron's Settings, **On startup** and **Appearance**. They are set exactly
+as the other browser had them. **Extensions (installed again from the Chrome Web Store)**
 is off until you tick it: Thoron reads which extensions you installed from the Chrome Web Store (only
 their IDs) and downloads each one again from the store, as a fresh install would, never a copy of the
 other browser's extension files. They arrive within a few minutes, each one off: Thoron's menu names it

@@ -12,6 +12,9 @@ The About page (chrome://settings/help) is opened, as a person opening it asks f
     with --expect-key: the page shows a line, and the updater asked github.com (offline here, so the
     line is the error that the manifest could not be fetched)
 
+    based on   when the page shows the line under the version ("Based on Chromium <version>", in builds with a
+               Thoron rebuild number), it names Chromium: on 2026-11-25 every 159 build read "Based on Thoron"
+
     py -3 -I tools/qa/about_updater_check.py --browser <Chrome-bin>\\thoron.exe --work <scratch dir> [--expect-key]
 Exit status 0 only when every step passes.
 """
@@ -44,12 +47,14 @@ READ_STATUS = r"""
     }
   };
   walk(document);
+  const leaf = all.find(el => el.children.length === 0 && /^Based on /.test((el.textContent || '').trim()));
+  const based = leaf ? leaf.textContent.trim().slice(0, 80) : '';
   const line = all.find(el => el.id === 'updateStatusMessage');
-  if (!line) return JSON.stringify({found: false});
+  if (!line) return JSON.stringify({found: false, based});
   const box = line.getBoundingClientRect();
   const shown = !line.hidden && box.width > 0 && box.height > 0 &&
       getComputedStyle(line).display !== 'none' && getComputedStyle(line).visibility !== 'hidden';
-  return JSON.stringify({found: true, shown, text: (line.innerText || '').trim().slice(0, 300)});
+  return JSON.stringify({found: true, shown, text: (line.innerText || '').trim().slice(0, 300), based});
 })()
 """
 
@@ -61,6 +66,9 @@ def github_lines(net_log: str) -> list[str]:
 
 def judge(status: dict, asked: list[str], expect_key: bool) -> list[str]:
     problems = []
+    based = status.get("based") or ""
+    if based and not based.startswith("Based on Chromium"):
+        problems.append(f"page: the line under the version says {based!r}, not 'Based on Chromium'")
     if not status.get("found"):
         problems.append("page: the About page's update line was not found")
     elif expect_key:

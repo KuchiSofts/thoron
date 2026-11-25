@@ -25,6 +25,13 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(au.judge({"found": True, "shown": True}, ["github.com"], True), [])
         self.assertEqual(len(au.judge({"found": True, "shown": False}, [], True)), 2)
 
+    def test_the_line_under_the_version_names_chromium(self):
+        ok = {"found": True, "shown": True, "based": "Based on Chromium 159.0.8154.34"}
+        self.assertEqual(au.judge(ok, ["github.com"], True), [])
+        self.assertEqual(au.judge({**ok, "based": ""}, ["github.com"], True), [])     # a build without the line
+        found = au.judge({**ok, "based": "Based on Thoron 159.0.8154.34"}, ["github.com"], True)
+        self.assertTrue(any("not 'Based on Chromium'" in p for p in found), found)
+
 
 if __name__ == "__main__":
     unittest.main()

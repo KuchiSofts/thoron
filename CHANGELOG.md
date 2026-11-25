@@ -7,6 +7,8 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Import:** each extension Settings' import brings from the Chrome Web Store now arrives off, and Thoron's menu names it ("... was added remotely"): Enable shows the access it asks for, Remove takes it away. Before, one that asked for no special access was on at once.
+- **QA tools:** `sandbox_import_extensions_check.py` imports a store extension on a clean Windows and checks that it arrives off and named.
 - **Updates on Linux:** a portable copy and a copy installed for one user update themselves from inside Thoron (and the per-user copy also through its daily timer): the next release is downloaded, one relaunch runs it, the profile stays as it was and nothing asks for `sudo`. Checked on a clean Ubuntu 26.04 with Thoron's own release key.
 - **QA tools:** `linux_browser_update_check.py` checks that update on a clean Ubuntu machine, as a user without `sudo`; the Linux package check now also works without a display.
 - **QA tools:** `sandbox_browser_update_check.py` checks, in a clean Windows, that an installed Thoron updates itself from its About page to the next build, relaunches into it and keeps its profile 1:1; with `--through-ntlm-proxy` behind a proxy that asks for a Windows sign-in.

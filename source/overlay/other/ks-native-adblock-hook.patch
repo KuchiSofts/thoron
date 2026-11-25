@@ -1553,7 +1553,7 @@ index 61190844025f04ef83bcfe2c056f9f61661ca132..be662fa1873a4c27f6d2170ab5b166b6
    void NotifyItemStarted(user_data_importer::ImportItem item) override;
    void NotifyItemEnded(user_data_importer::ImportItem item) override;
 diff --git a/chrome/browser/importer/profile_writer.cc b/chrome/browser/importer/profile_writer.cc
-index a29027ec2b250d2214cc0742d018a6bec414dae0..390f10b47ed3dd90e0d7b269311062257bd73108 100644
+index a29027ec2b250d2214cc0742d018a6bec414dae0..491799507c7006da56acc12bb820fe467221c7a5 100644
 --- a/chrome/browser/importer/profile_writer.cc
 +++ b/chrome/browser/importer/profile_writer.cc
 @@ -11,6 +11,7 @@
@@ -1564,7 +1564,7 @@ index a29027ec2b250d2214cc0742d018a6bec414dae0..390f10b47ed3dd90e0d7b26931106225
  #include "base/strings/string_number_conversions.h"
  #include "base/strings/string_util.h"
  #include "base/strings/utf_string_conversions.h"
-@@ -24,12 +25,29 @@
+@@ -24,12 +25,31 @@
  #include "chrome/browser/search_engines/template_url_service_factory.h"
  #include "chrome/browser/webdata_services/web_data_service_factory.h"
  #include "chrome/common/pref_names.h"
@@ -1587,6 +1587,8 @@ index a29027ec2b250d2214cc0742d018a6bec414dae0..390f10b47ed3dd90e0d7b26931106225
 +#include "components/user_data_importer/chromium_family/open_tabs.h"
 +#include "chrome/browser/extensions/updater/extension_updater.h"
 +#include "components/crx_file/id_util.h"
++#include "extensions/browser/disable_reason.h"
++#include "extensions/browser/extension_prefs.h"
 +#include "extensions/browser/extension_registry.h"
 +#include "extensions/browser/pending_extension_manager.h"
 +#include "extensions/common/extension.h"
@@ -1594,7 +1596,7 @@ index a29027ec2b250d2214cc0742d018a6bec414dae0..390f10b47ed3dd90e0d7b26931106225
  #include "components/password_manager/core/browser/password_form.h"
  #include "components/password_manager/core/browser/password_store/password_form_converters.h"
  #include "components/password_manager/core/browser/password_store/password_store_interface.h"
-@@ -338,4 +356,130 @@ void ProfileWriter::AddAutocompleteFormDataEntries(
+@@ -338,4 +358,141 @@ void ProfileWriter::AddAutocompleteFormDataEntries(
      web_data_service->UpdateAutocompleteEntries(autocomplete_entries);
  }
  
@@ -1681,7 +1683,9 @@ index a29027ec2b250d2214cc0742d018a6bec414dae0..390f10b47ed3dd90e0d7b26931106225
 +      extensions::PendingExtensionManager::Get(profile_);
 +  extensions::ExtensionRegistry* registry =
 +      extensions::ExtensionRegistry::Get(profile_);
-+  if (!pending || !registry) {
++  extensions::ExtensionPrefs* extension_prefs =
++      extensions::ExtensionPrefs::Get(profile_);
++  if (!pending || !registry || !extension_prefs) {
 +    return;
 +  }
 +  bool queued = false;
@@ -1693,12 +1697,21 @@ index a29027ec2b250d2214cc0742d018a6bec414dae0..390f10b47ed3dd90e0d7b26931106225
 +    // As a store install from another device is queued: from the store's own
 +    // address, as an "internal" install (one queued as an external install is
 +    // removed at the next start, since no external provider lists it), with its
-+    // permissions not granted, so one that asks for access Chromium warns about
-+    // stays off until the person accepts that access. Only extensions; an app
-+    // or a theme is not installed.
-+    queued |= pending->AddFromSync(
-+        id, extension_urls::GetWebstoreUpdateUrl(), base::Version(),
-+        &IsAThoronImportableExtension, /*remote_install=*/true);
++    // permissions not granted. Only extensions; an app or a theme is not
++    // installed.
++    if (!pending->AddFromSync(id, extension_urls::GetWebstoreUpdateUrl(),
++                              base::Version(), &IsAThoronImportableExtension,
++                              /*remote_install=*/true)) {
++      continue;
++    }
++    // Each one stays off until the person turns it on (I5 of the threat
++    // model): installed with this reason already set, Chromium keeps it
++    // disabled and names it in the menu ("... was added remotely"), where
++    // Enable shows the access it asks for and Remove takes it away, as for an
++    // extension another device installed through sync.
++    extension_prefs->AddDisableReason(
++        id, extensions::disable_reason::DISABLE_REMOTE_INSTALL);
++    queued = true;
 +  }
 +  if (queued) {
 +    if (extensions::ExtensionUpdater* updater =

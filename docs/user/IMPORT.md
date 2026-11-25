@@ -56,9 +56,10 @@ policy says. Check them afterwards in Thoron's Settings, **On startup** and **Ap
 exactly as the other browser had them. **Extensions (installed again from the Chrome Web Store)**
 is off until you tick it: Thoron reads which extensions you installed from the Chrome Web Store (only
 their IDs) and downloads each one again from the store, as a fresh install would, never a copy of the
-other browser's extension files. They arrive within a few minutes, with the access they ask for not
-granted: one that wants to read your sites, tabs or similar stays off, and Thoron's menu offers to turn
-it on, showing what it asks for; one that asks for none of that is on at once. Extensions that came
+other browser's extension files. They arrive within a few minutes, each one off: Thoron's menu names it
+("Dark Reader was added remotely", for example), and **Enable** there shows the access it asks for before
+it is turned on, while **Remove** takes it away. So no extension the other browser had runs in Thoron
+until you have seen its name and said yes. Extensions that came
 with the browser, that a policy or another program put there, or that were loaded unpacked are left out
 (the unpacked and other-program ones are counted in the report; add those yourself if you trust them).
 The extensions' own settings and data stay

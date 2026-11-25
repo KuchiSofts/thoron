@@ -355,6 +355,7 @@ the days.
 
 | Date | Drill or real | Chromium from, to | Class | Day the draft was ready | Day published | What slowed it |
 |---|---|---|---|---|---|---|
+| 2026-11-25 | Real (no release published yet, so the owner's browser) | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock; the early-stable posts named no fixes | Not made: L.1 (the owner's) and the push of the source commit (the owner's); every step before it done on day 0, the build in the owner's browser after 5 h 27 min | Not yet (no release has been published) | The build (3 h 58 min); one identity rule for the 159 packaging patch's launcher comment |
 | 2026-11-17 | Drill | 158.0.8127.30 to 158.0.8127.65 | A (taken as A for the clock; the early-stable post named no fixes) | Not made: it needs the release keys (P2.11) and the licence of one patch (L.1), both the owner's; every step before it was done on day 0 | Never (a drill) | Refreshing the patch series (two patches no longer applied, Git for Windows' line ends, a newer `gnrt`) and the build itself (4 h 17 min in a new checkout) |
 
 ### The drill of 2026-11-17
@@ -388,6 +389,26 @@ What the drill showed:
   clean Windows. The hang was the check's own registry read; the update itself took 16 s and works as
   Thorium's installer patch intends: it ends the running Thoron and updates in place
   ([INSTALLER.md](../release/INSTALLER.md), section 1).
+
+### The update of 2026-11-25
+
+A real fast track: Chromium 159.0.8154.34 was Chrome's newest stable build on 2026-11-25, with Thoron on
+159.0.8154.13. Day 0 was that morning; the early-stable posts named no fixes, so it went without
+`security.json` (step 1). What each step took, from the start (09:58):
+
+| Step | Took | What happened |
+|---|---|---|
+| A new checkout at the tag (step 3) | 10 min | `gclient sync --no-history` and the hooks; `chrome/VERSION` read 159.0.8154.34 |
+| How the series fits (step 4) | 1 min | `rebase_report.py`: all 154 patches apply as they are; nothing to refresh (step 5) |
+| Apply, identity, crates, versions (steps 7, 8) | 10 min | `0 rejects`. The identity step stopped once: the series' Linux packaging patch (since 159) brings a launcher comment naming Thorium, which its rules did not know; one rule added and tested, the step run again. `rust_crates.py` was missed at first, which `gn gen` caught. Versions: 159.0.8154.3400, Thoron 0.1.1 |
+| Release build, AVX2 (step 10) | 3 h 58 min | A clean build in the new checkout at `-j 9`, beside other work on the PC |
+| Checks (section 4.1) | about 1 h | The smoke test; the full verification (55 of 55); the updater's 120 unit tests; `sandbox_check.py` and `netlog_hosts.py` (every host named in NETWORK.md), both as `prepare` reads them; in a clean Windows the installed 159.0.8154.1301 updated itself to this build from its About page with manifests signed with the release key (`sandbox_browser_update_check.py`, one relaunch, profile 1:1); the import checks of extensions and start settings; the passphrase memory check (3 of 3) |
+| Into the owner's daily browser | 15 min | Frozen, pinned, the pre-flight on a copy of the newest backup kept everything; installed with a verified backup and a rehearsal, reopened with every tab. The check of the earlier install first stopped on a tab group that had gained a tab; `profile_check.py` now counts only losses there |
+
+From day 0 to the owner's browser: 5 h 27 min. The draft was not made, for the same two reasons as on
+2026-11-17 less one: the release keys exist now, but `prepare` refuses the build configuration patch
+without a licence (L.1, the owner's question or the variant without those 36 lines), and step 14 needs the
+source commit on GitHub, which only the owner's "push" puts there.
 
 S.9 stays open until a drill makes the draft.
 

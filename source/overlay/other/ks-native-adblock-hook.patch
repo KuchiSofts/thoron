@@ -2486,10 +2486,10 @@ index 19ae6a092132e0b8239bc30c631c369ef69daf46..5d6547c56d67da1f4a342f14ed4344fa
       {syncable_prefs_ids::kAppLanguagePromptShown, syncer::PREFERENCES,
 diff --git a/chrome/browser/thoron_portable/BUILD.gn b/chrome/browser/thoron_portable/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..440edcedaca570591c119ac4548a83b867fe0c41
+index 0000000000000000000000000000000000000000..69eb00ecd843905719d1838d8ed6df9ca7b52f11
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/BUILD.gn
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,37 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -2505,6 +2505,7 @@ index 0000000000000000000000000000000000000000..440edcedaca570591c119ac4548a83b8
 +      "unlock_win.cc",
 +      "unlock_win.h",
 +    ]
++    libs = [ "imm32.lib" ]  # ImmAssociateContextEx for the unlock field
 +    deps = [
 +      "//base",
 +      "//components/os_crypt/async/browser",
@@ -2528,16 +2529,18 @@ index 0000000000000000000000000000000000000000..440edcedaca570591c119ac4548a83b8
 +}
 diff --git a/chrome/browser/thoron_portable/unlock_dialog_win.cc b/chrome/browser/thoron_portable/unlock_dialog_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6aa4d09af0bfab19dbda0dc3861352ef6d91125b
+index 0000000000000000000000000000000000000000..3dad4d93c995931fa92a1506ccd03db2bb3e71b3
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_dialog_win.cc
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,279 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/thoron_portable/unlock_dialog_win.h"
 +
 +#include <windows.h>
++
++#include <imm.h>
 +
 +#include <algorithm>
 +#include <string_view>
@@ -2681,7 +2684,14 @@ index 0000000000000000000000000000000000000000..6aa4d09af0bfab19dbda0dc3861352ef
 +  thoron_portable_key::Wipe(base::as_writable_byte_span(out).subspan(
 +      static_cast<size_t>(std::max(got, 0)) * sizeof(char16_t)));
 +  out.resize(static_cast<size_t>(std::max(got, 0)));
++  // The field's own copy is overwritten in place first (a text of the same
++  // length keeps the field's buffer), then the field is emptied.
++  if (length > 0) {
++    const std::wstring filler(static_cast<size_t>(length), L'0');
++    ::SetWindowTextW(edit, filler.c_str());
++  }
 +  ::SetWindowTextW(edit, L"");
++  ::SendMessageW(edit, EM_EMPTYUNDOBUFFER, 0, 0);
 +}
 +
 +INT_PTR CALLBACK DialogProc(HWND dialog,
@@ -2697,6 +2707,10 @@ index 0000000000000000000000000000000000000000..6aa4d09af0bfab19dbda0dc3861352ef
 +      if (!state->can_remember) {
 +        ::ShowWindow(::GetDlgItem(dialog, kRememberId), SW_HIDE);
 +      }
++      // No input method and no text service sees the field: Windows keeps
++      // them from a password field on its own, and the recovery key, which
++      // the field shows as typed, is plain letters and digits.
++      ::ImmAssociateContextEx(::GetDlgItem(dialog, kEditId), nullptr, 0);
 +      ShowMode(dialog, *state);
 +      ::SetForegroundWindow(dialog);
 +      return FALSE;  // the focus is set
@@ -3344,10 +3358,10 @@ index 0000000000000000000000000000000000000000..2c3cfc70d223ce352e2e1e562b5f83be
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_LINUX_H_
 diff --git a/chrome/browser/thoron_portable/unlock_win.cc b/chrome/browser/thoron_portable/unlock_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..68a73b6f75a783b6afaa481a5f7066049909686a
+index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55fb1c26c69
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.cc
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,186 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3356,6 +3370,7 @@ index 0000000000000000000000000000000000000000..68a73b6f75a783b6afaa481a5f706604
 +#include <memory>
 +#include <optional>
 +#include <string>
++#include <string_view>
 +#include <utility>
 +
 +#include "base/functional/bind.h"
@@ -3421,8 +3436,21 @@ index 0000000000000000000000000000000000000000..68a73b6f75a783b6afaa481a5f706604
 +  tpk::OpenProblem problem = tpk::OpenProblem::kWrongSecret;
 +  std::optional<tpk::SecretBytes> key;
 +  if (attempt.recovery) {
-+    const std::string typed = base::UTF16ToUTF8(attempt.secret);
-+    std::optional<tpk::SecretBytes> recovery = tpk::ParseRecoveryKey(typed);
++    // The typed key as ASCII in memory that is wiped when it goes (a recovery
++    // key has no other letters; any other letter makes it no recovery key).
++    tpk::SecretBytes typed(attempt.secret.size());
++    bool ascii = true;
++    for (size_t i = 0; i < attempt.secret.size(); ++i) {
++      const char16_t c = attempt.secret[i];
++      ascii = ascii && c < 0x80;
++      typed.span()[i] = static_cast<uint8_t>(c < 0x80 ? c : 0);
++    }
++    std::optional<tpk::SecretBytes> recovery;
++    if (ascii) {
++      recovery = tpk::ParseRecoveryKey(std::string_view(
++          reinterpret_cast<const char*>(typed.span().data()),
++          typed.span().size()));
++    }
 +    if (!recovery) {
 +      return u"That is not this copy's recovery key: check each group of four "
 +             u"characters.";

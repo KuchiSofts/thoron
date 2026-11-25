@@ -342,6 +342,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Portable passphrase (Windows):** a recovery key typed into the unlock window was left in memory as an unwiped copy; it is now read from memory that is wiped, and the field is overwritten and kept from input methods and text services. A new check searches the whole browser process for the passphrase and the recovery key after unlocking: nowhere.
 - **Updates on Linux:** a release lists, for Linux copies that update themselves, a `.zip` of the new version (`-update.zip`). It listed the `.tar.xz`, which the browser's updater cannot open, so every Linux update would have stopped with "the installer of the release failed".
 - **Thoron adblock:** the Settings note on restoring uBlock Origin's own backup is translated (Spanish, French, German, Portuguese, Russian).
 - **From Thorium:** the extensions menu's scrollbar, and HEVC video whose color space Chromium cannot manage is refused instead of played wrongly.

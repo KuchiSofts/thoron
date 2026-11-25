@@ -342,6 +342,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **About page:** it read "Based on Thoron 159.0.8154.34"; it says "Based on Chromium" again (upstream's string step and the renaming to Thoron had both reached that line), and a release is refused when it does not.
+- **Updates:** before the first release, the About page said the manifest "could not be fetched (ERR_HTTP_RESPONSE_CODE_FAILURE)"; it now says that no release has been published at the update address yet. Still an error, never "up to date".
 - **Portable passphrase (Windows):** a recovery key typed into the unlock window was left in memory as an unwiped copy; it is now read from memory that is wiped, and the field is overwritten and kept from input methods and text services. A new check searches the whole browser process for the passphrase and the recovery key after unlocking: nowhere.
 - **Updates on Linux:** a release lists, for Linux copies that update themselves, a `.zip` of the new version (`-update.zip`). It listed the `.tar.xz`, which the browser's updater cannot open, so every Linux update would have stopped with "the installer of the release failed".
 - **Thoron adblock:** the Settings note on restoring uBlock Origin's own backup is translated (Spanish, French, German, Portuguese, Russian).

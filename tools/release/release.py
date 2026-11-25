@@ -442,6 +442,8 @@ def portable_problems(chrome_bin: Path, version: str, variant: str, launcher: Pa
 # itself Chromium), and none of the About page's lines name Chromium.
 BRANDED_STRINGS = (b"About Thoron", b"Thoron is up to date", b"Relaunch Thoron to finish updating")
 UNBRANDED_STRINGS = (b"About Chromium", b"Chromium is up to date", b"Updating Chromium")
+# The About page names the Chromium the build is based on; renamed, it would claim a "Thoron 159" that is not.
+MISNAMED_BASE = (b"Based on Thoron", b"Based on Thorium")
 # The public half of the published test key of the updater (make_test_vectors.py): only builds for tests trust it.
 TEST_UPDATE_KEY = b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM="
 
@@ -461,6 +463,8 @@ def browser_problems(chrome_bin: Path, version: str) -> list[str]:
     else:
         out += [f"en-US.pak lacks {s.decode()!r}: the product is not named Thoron (run upstream's string step "
                 "and tools/build/thoron_identity.py)" for s in BRANDED_STRINGS if s not in strings]
+        out += [f"en-US.pak holds {s.decode()!r}: the About page must say 'Based on Chromium'"
+                for s in MISNAMED_BASE if s in strings]
         out += [f"en-US.pak holds {s.decode()!r}: the product is still named Chromium" for s in UNBRANDED_STRINGS
                 if s in strings]
     for name in ("chrome.dll", "thoron.exe"):

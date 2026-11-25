@@ -673,6 +673,24 @@ def edit_branding(text: str) -> str:
     return "\n".join(lines)
 
 
+# The About page names the Chromium a build is based on (ks-about-page.patch: "Based on Chromium <version>").
+# Upstream's string step renames every "Chromium" of the string files, and this step's renaming then turns its
+# "Thorium" into "Thoron", so the line came out "Based on Thoron 159.0.8154.34": it is put back here, anchored.
+BASED_ON_PATH = "chrome/app/settings_strings.grdp"
+BASED_ON_RE = re.compile(r'(<message name="IDS_SETTINGS_ABOUT_THORON_BASED_ON"[^>]*>\s*Based on )(?:Thoron|Thorium|Chromium)'
+                         r'( <ph name="VERSION">)')
+
+
+def edit_based_on(text: str) -> str:
+    """The About page's "Based on Chromium <version>" line, whatever the renaming made of its "Chromium"."""
+    if "IDS_SETTINGS_ABOUT_THORON_BASED_ON" not in text:
+        return text
+    new, n = BASED_ON_RE.subn(r"\1Chromium\2", text)
+    if n != 1:
+        raise IdentityError(f"{BASED_ON_PATH}: the About page's 'Based on' line is not where it was expected")
+    return new
+
+
 def find_translated_grds(src: Path) -> list[str]:
     out = subprocess.run(["git", "-C", str(src), "grep", "-l", "-I", "-e", ".xtb", "--", "*.grd"],
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -699,6 +717,11 @@ def apply(src: Path, repo: Path, string_files: list[str] | None = None, dry_run:
         path = src / rel
         text = path.read_bytes().decode("utf-8")
         new, n = rename_product(text, translated=rel.endswith(".xtb"))
+        if rel == BASED_ON_PATH:
+            try:
+                new = edit_based_on(new)
+            except IdentityError as exc:
+                problems.append(str(exc))
         if rel == CHROMIUM_STRINGS_PATH:
             try:
                 new = edit_chromium_strings(new)

@@ -92,8 +92,10 @@ The `<reason>` in "cannot verify" is one of:
 | `expired` | The manifest is too old to tell what the newest release is |
 | `downgrade` | The manifest names a version older than yours |
 
-What went wrong, in "could not update", is one of: "the update manifest could not be fetched" (with the
-network error), "an update address led away from https", "a download led away from https", "the download
+What went wrong, in "could not update", is one of: "no release has been published at the update address yet
+(the server answered 404)" (so it reads until Thoron's first release is out), "the update server answered
+`<code>`", "the update manifest could not be fetched" (with the network error, when no answer came), "an
+update address led away from https", "a download led away from https", "the download
 folder could not be made", "no download of the release verified", "the installer of the release failed".
 
 ## 4. The update modes

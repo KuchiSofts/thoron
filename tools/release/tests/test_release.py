@@ -1483,6 +1483,12 @@ class PortableStepTests(GateTestCase):
         self.f.browser({"thoron.exe": b"program", f"{BUILD}/chrome.dll": b"dll"}, strings=b"About Thoron")
         self.refused("browser: en-US.pak lacks 'Thoron is up to date': the product is not named Thoron")
 
+    def test_the_about_page_must_name_the_chromium_it_is_based_on(self):
+        # upstream's string step and the identity step once made it "Based on Thoron 159.0.8154.34"
+        self.f.browser({"thoron.exe": b"program", f"{BUILD}/chrome.dll": b"dll"},
+                       strings=b"About Thoron\0Thoron is up to date\0Updating Thoron\0Based on Thoron $1")
+        self.refused("browser: en-US.pak holds 'Based on Thoron': the About page must say 'Based on Chromium'")
+
     def test_a_program_for_another_processor_is_refused(self):
         self.f.browser({"thoron.exe": make_pe(0xAA64), f"{BUILD}/chrome.dll": b"dll"})
         self.refused("programs: thoron.exe: built for arm64, not x64")

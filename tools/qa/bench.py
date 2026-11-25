@@ -11,8 +11,15 @@ value repeatable when the spread is within 3 %. Idle CPU is a value near 0, and 
 processor is less than one timer of the browser adds, so it counts as repeatable when its runs are within
 0.1 points of the whole processor (REPEATABLE_FLOOR). The online suites (Speedometer 3, JetStream 2,
 MotionMark) are `tools/qa/online_bench.py`.
+
+With --series N the whole measurement is made N times, one series after the other, and each measure also gets
+the median of each series and their spread ((max - min) / median of the medians): the suite is repeatable when
+the medians of its series agree within 3 % (or within the floor), whatever single runs did. The release gate
+(tools/qa/perf_gate.py) compares medians, so that is the repeatability it needs; a single run on a PC in use can
+still be thrown off by other work, and the per-run spread stays in the report beside it. The overall median and
+per-run spread are then those of every run of every series.
     py -3 -I tools/qa/bench.py --browser <out>\\thoron.exe --work C:\\thoron-build\\bench --runs 5 --warmup 1
-        --out docs/perf/<name>.json --md docs/perf/<name>.md
+        [--series 3] --out docs/perf/<name>.json --md docs/perf/<name>.md
 """
 import argparse
 import http.server
@@ -424,11 +431,34 @@ def run_idle_cpu(browser: Path, work: Path, runs: int, seconds: float = 30, sett
     return values
 
 
+def summarise_series(series: list[list[float]], floor: float = 0.0) -> dict:
+    """The summary of every run of every series, with each series' median and how far those medians spread;
+    the series agree when that spread is within 3 %, or when the medians are within `floor` of each other."""
+    out = summarise([v for values in series for v in values], floor)
+    medians = [statistics.median(values) for values in series]
+    mid = statistics.median(medians)
+    rng = max(medians) - min(medians)
+    spread = rng / mid * 100 if mid else 0.0
+    out.update({"series": len(series), "series_medians": [round(float(m), 1) for m in medians],
+                "series_spread_pct": round(spread, 1),
+                "series_repeatable": spread <= REPEATABLE_PCT or rng <= floor})
+    return out
+
+
 def to_markdown(results: dict) -> str:
-    out = [f"# Benchmark: {results.get('browser', '')} {results.get('version', '')}".rstrip(), "",
-           "| Measure | Median | Spread | Runs | Repeatable |", "|---|---|---|---|---|"]
+    series = any(isinstance(s, dict) and "series_medians" in s for s in results.values())
+    out = [f"# Benchmark: {results.get('browser', '')} {results.get('version', '')}".rstrip(), ""]
+    if series:
+        out += ["| Measure | Median | Per-run spread | Runs | Medians of the series | Their spread | "
+                "Series agree |", "|---|---|---|---|---|---|---|"]
+    else:
+        out += ["| Measure | Median | Spread | Runs | Repeatable |", "|---|---|---|---|---|"]
     for key, s in results.items():
-        if isinstance(s, dict) and "median" in s:
+        if isinstance(s, dict) and "median" in s and series:
+            out.append(f"| {key} | {s['median']} | {s['spread_pct']} % | {s['runs']} | "
+                       f"{', '.join(str(m) for m in s['series_medians'])} | {s['series_spread_pct']} % | "
+                       f"{'yes' if s['series_repeatable'] else 'no'} |")
+        elif isinstance(s, dict) and "median" in s:
             out.append(f"| {key} | {s['median']} | {s['spread_pct']} % | {s['runs']} | "
                        f"{'yes' if s['repeatable'] else 'no'} |")
     for key, floor in REPEATABLE_FLOOR.items():
@@ -448,6 +478,8 @@ def main(argv: list[str]) -> int:
                    "picker such a start shows has loaded")
     p.add_argument("--profile-windows", action="store_true", help="only start-up with 4 profiles that open their "
                    "windows at once: until the four windows' pages are there (real, minimized windows)")
+    p.add_argument("--series", type=int, default=1, help="make the whole measurement this many times and "
+                   "report how far the medians of the series spread (default 1)")
     p.add_argument("--label", default="")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--md", type=Path)
@@ -466,19 +498,20 @@ def main(argv: list[str]) -> int:
         print(json.dumps(results["startup_4_profile_windows_ms"]))
         return 0
     try:
-        results = {"browser": a.label or a.browser.name, "version": "",
-                   "warmup": a.warmup,
-                   "startup_ms": summarise(without_warmup(run_startup(a.browser, a.work, a.runs + a.warmup),
-                                                          a.warmup)),
-                   "memory_1_tab_mb": summarise(without_warmup(run_memory(a.browser, a.work, a.runs + a.warmup,
-                                                                          1), a.warmup)),
-                   "memory_20_tabs_mb": summarise(without_warmup(run_memory(a.browser, a.work,
-                                                                            a.runs + a.warmup, 20), a.warmup)),
-                   "idle_cpu_pct": summarise(without_warmup(run_idle_cpu(a.browser, a.work, a.runs + a.warmup),
-                                                            a.warmup), REPEATABLE_FLOOR["idle_cpu_pct"])}
+        measures = {"startup_ms": lambda: run_startup(a.browser, a.work, a.runs + a.warmup),
+                    "memory_1_tab_mb": lambda: run_memory(a.browser, a.work, a.runs + a.warmup, 1),
+                    "memory_20_tabs_mb": lambda: run_memory(a.browser, a.work, a.runs + a.warmup, 20),
+                    "idle_cpu_pct": lambda: run_idle_cpu(a.browser, a.work, a.runs + a.warmup)}
         if a.profiles:
-            results["startup_4_profiles_ms"] = summarise(without_warmup(
-                run_startup_profiles(a.browser, a.work, a.runs + a.warmup), a.warmup))
+            measures["startup_4_profiles_ms"] = lambda: run_startup_profiles(a.browser, a.work, a.runs + a.warmup)
+        runs: dict[str, list[list[float]]] = {key: [] for key in measures}
+        for _ in range(max(a.series, 1)):              # one whole series after the other
+            for key, measure in measures.items():
+                runs[key].append(without_warmup(measure(), a.warmup))
+        results = {"browser": a.label or a.browser.name, "version": "", "warmup": a.warmup}
+        for key, series in runs.items():
+            floor = REPEATABLE_FLOOR.get(key, 0.0)
+            results[key] = summarise_series(series, floor) if a.series > 1 else summarise(series[0], floor)
     except BenchError as exc:
         print(f"bench: {exc}", file=sys.stderr)
         return 1

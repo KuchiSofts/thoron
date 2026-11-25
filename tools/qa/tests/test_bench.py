@@ -67,6 +67,33 @@ class StatsTests(unittest.TestCase):
             bench.summarise([1.0, 2.0])
 
 
+class SeriesTests(unittest.TestCase):
+    def test_series_agree_although_a_single_run_was_thrown_off(self):
+        # one slow run in the second series (another program's work) makes the per-run spread large; the
+        # medians of the three series still agree within 3 %
+        s = bench.summarise_series([[250, 252, 255, 251, 253], [251, 297, 254, 250, 252], [249, 253, 252, 251, 254]])
+        self.assertEqual(s["series_medians"], [252.0, 252.0, 252.0])
+        self.assertTrue(s["series_repeatable"])
+        self.assertFalse(s["repeatable"])               # the per-run spread is still reported, and above 3 %
+        self.assertEqual(s["runs"], 15)
+
+    def test_series_that_disagree_are_not_repeatable(self):
+        s = bench.summarise_series([[100, 101, 102], [110, 111, 112]])
+        self.assertEqual(s["series_spread_pct"], round(10 / 106 * 100, 1))
+        self.assertFalse(s["series_repeatable"])
+
+    def test_a_measure_near_zero_uses_its_floor_across_series(self):
+        s = bench.summarise_series([[0.0, 0.1, 0.0], [0.1, 0.1, 0.0]], floor=0.1)
+        self.assertTrue(s["series_repeatable"])
+
+    def test_the_report_shows_both_spreads(self):
+        results = {"browser": "thoron.exe", "version": "",
+                   "startup_ms": bench.summarise_series([[250, 252, 255], [251, 297, 254], [249, 253, 252]])}
+        md = bench.to_markdown(results)
+        self.assertIn("Medians of the series", md)
+        self.assertIn("252.0, 254.0, 252.0", md)
+
+
 class PingServerTests(unittest.TestCase):
     def test_records_the_first_ping_and_serves_the_page(self):
         with bench.PingServer() as server:

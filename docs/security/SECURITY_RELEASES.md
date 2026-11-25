@@ -405,7 +405,15 @@ A real fast track: Chromium 159.0.8154.34 was Chrome's newest stable build on 20
 | Checks (section 4.1) | about 1 h | The smoke test; the full verification (55 of 55); the updater's 120 unit tests; `sandbox_check.py` and `netlog_hosts.py` (every host named in NETWORK.md), both as `prepare` reads them; in a clean Windows the installed 159.0.8154.1301 updated itself to this build from its About page with manifests signed with the release key (`sandbox_browser_update_check.py`, one relaunch, profile 1:1); the import checks of extensions and start settings; the passphrase memory check (3 of 3) |
 | Into the owner's daily browser | 15 min | Frozen, pinned, the pre-flight on a copy of the newest backup kept everything; installed with a verified backup and a rehearsal, reopened with every tab. The check of the earlier install first stopped on a tab group that had gained a tab; `profile_check.py` now counts only losses there |
 
-From day 0 to the owner's browser: 5 h 27 min. The draft was not made, for the same two reasons as on
+From day 0 to the owner's browser: 5 h 27 min.
+
+The owner then saw two things on the About page, and a second build followed the same evening (159.0.8154.3401,
+about 3 hours, the build 110 minutes): the line under the version read "Based on Thoron 159.0.8154.34"
+(upstream's string step and Thoron's renaming had both reached that string, on every 159 build; the identity step
+now puts "Based on Chromium" back, and `prepare` refuses a build without it), and before any release exists the
+update line said the manifest "could not be fetched (ERR_HTTP_RESPONSE_CODE_FAILURE)" (GitHub answers 404 until a
+release is published; the line now says that no release has been published at the update address yet, still as
+an error). No check of the day looked at the words of the About page's second line; the release gate does now. The draft was not made, for the same two reasons as on
 2026-11-17 less one: the release keys exist now, but `prepare` refuses the build configuration patch
 without a licence (L.1, the owner's question or the variant without those 36 lines), and step 14 needs the
 source commit on GitHub, which only the owner's "push" puts there.

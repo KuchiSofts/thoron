@@ -268,6 +268,25 @@ class ProfileTests(unittest.TestCase):
         before["profiles"]["Default"]["session"]["groups"].append(dict(g))   # two identical groups
         self.assertTrue(any(g["title"] in p for p in pc.compare(before, after)))
 
+    def test_a_group_that_gained_a_tab_lost_nothing(self):
+        # after days of use (-Verify of the daily update) the person may have added tabs to a group
+        before = pc.snapshot(self.ud)
+        after = json.loads(json.dumps(before))
+        session = after["profiles"]["Default"]["session"]
+        session["groups"][0]["tabs"] += 1
+        session["tabs"] += 1
+        self.assertEqual(pc.compare(before, after), [])
+
+    def test_a_group_with_fewer_tabs_or_another_colour_is_a_problem(self):
+        before = pc.snapshot(self.ud)
+        g = before["profiles"]["Default"]["session"]["groups"][0]
+        fewer = json.loads(json.dumps(before))
+        fewer["profiles"]["Default"]["session"]["groups"][0]["tabs"] = g["tabs"] - 1
+        self.assertTrue(any("fewer tabs" in p and g["title"] in p for p in pc.compare(before, fewer)))
+        recoloured = json.loads(json.dumps(before))
+        recoloured["profiles"]["Default"]["session"]["groups"][0]["color"] = g["color"] + 1
+        self.assertTrue(any("missing" in p and g["title"] in p for p in pc.compare(before, recoloured)))
+
     def test_stale_session_of_an_active_profile_is_a_problem(self):
         before = pc.snapshot(self.ud)
         same = json.loads(json.dumps(before))

@@ -26,7 +26,6 @@ Exit status 1 when compare finds a problem.
 """
 import argparse
 import json
-from collections import Counter
 import re
 import sqlite3
 import struct
@@ -274,12 +273,22 @@ def _compare_sessions(name: str, b: dict, a: dict, was_open: bool) -> list[str]:
     for key in ("windows", "tabs", "pinned"):
         if as_[key] < bs[key]:
             problems.append(f"{name}: open {key} {bs[key]} -> {as_[key]}")
-    key = lambda g: (g["title"], g["color"], g["tabs"])
-    after_groups = Counter(key(g) for g in as_["groups"])
-    for (title, color, tabs), count in Counter(key(g) for g in bs["groups"]).items():
-        if after_groups[(title, color, tabs)] < count:
-            problems.append(f"{name}: tab group '{title}' (colour {color}, {tabs} tabs) missing or changed "
-                            f"({count} before, {after_groups[(title, color, tabs)]} after)")
+    # A group is kept when a group of the same name and colour is there with at least as many tabs: one the
+    # person added a tab to lost nothing (a check after days of use sees that); groups of one name and colour
+    # are paired largest with largest.
+    def by_name(groups):
+        out: dict[tuple, list[int]] = {}
+        for g in groups:
+            out.setdefault((g["title"], g["color"]), []).append(g["tabs"])
+        return {k: sorted(v, reverse=True) for k, v in out.items()}
+    after_groups = by_name(as_["groups"])
+    for (title, color), counts in by_name(bs["groups"]).items():
+        kept = after_groups.get((title, color), [])
+        for i, tabs in enumerate(counts):
+            now = kept[i] if i < len(kept) else None
+            if now is None or now < tabs:
+                problems.append(f"{name}: tab group '{title}' (colour {color}, {tabs} tabs) "
+                                + ("missing" if now is None else f"has fewer tabs ({now})"))
     return problems
 
 

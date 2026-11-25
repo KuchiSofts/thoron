@@ -31,8 +31,9 @@
              build's tree and out dir): the package is the .deb chrome/installer/linux:stable_deb wrote
              (thoron-<version>-<variant>.deb), and the portable .tar.xz is made from it with
              tools/release/portable_linux.py, the updater (--updater, default thoron_update in the out dir)
-             beside the program; the .deb must be of the release's version. No update manifest is made for
-             Linux yet: its copies do not update themselves from one (ROADMAP P3.23).
+             beside the program; the .deb must be of the release's version. Beside it goes
+             thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
+             takes; a Linux manifest names it as the variant's portable package (ROADMAP P3.23).
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.

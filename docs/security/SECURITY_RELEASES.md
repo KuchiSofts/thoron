@@ -355,6 +355,7 @@ the days.
 
 | Date | Drill or real | Chromium from, to | Class | Day the draft was ready | Day published | What slowed it |
 |---|---|---|---|---|---|---|
+| 2026-11-25 to 26 | Drill to the release folder: Thoron 0.1.1 from the update of 2026-11-25, with L.1 switched in a local clone | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock | Day 1 (2026-11-26, 18:40): the whole signed release folder; the draft on GitHub itself (step 14) needs the source commit pushed, the owner's | Never (a drill) | The two 8-hour soak tests (the first one's report named no build); the variant's own build (3 h 16 min) |
 | 2026-11-25 | Real (no release published yet, so the owner's browser) | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock; the early-stable posts named no fixes | Not made: L.1 (the owner's) and the push of the source commit (the owner's); every step before it done on day 0, the build in the owner's browser after 5 h 27 min | Not yet (no release has been published) | The build (3 h 58 min); one identity rule for the 159 packaging patch's launcher comment |
 | 2026-11-17 | Drill | 158.0.8127.30 to 158.0.8127.65 | A (taken as A for the clock; the early-stable post named no fixes) | Not made: it needs the release keys (P2.11) and the licence of one patch (L.1), both the owner's; every step before it was done on day 0 | Never (a drill) | Refreshing the patch series (two patches no longer applied, Git for Windows' line ends, a newer `gnrt`) and the build itself (4 h 17 min in a new checkout) |
 
@@ -418,7 +419,27 @@ an error). No check of the day looked at the words of the About page's second li
 without a licence (L.1, the owner's question or the variant without those 36 lines), and step 14 needs the
 source commit on GitHub, which only the owner's "push" puts there.
 
-S.9 stays open until a drill makes the draft.
+### The drill of 2026-11-26: the release folder
+
+The update of 2026-11-25 was carried on as a drill, to everything `publish` takes. L.1 is the owner's decision, so
+the drill took the documented way without the author's answer in a local clone of the repository only (no remote,
+never pushed): the build configuration patch without the 36 lines in the series, its research row Thorium and
+BSD-3-Clause, the licence inventory made again (157 patches, none without a licence), and NOTICE without the
+component of authors who publish no licence; `unlicensed_patches.py check --release` then found nothing.
+
+| Step | Took | What happened |
+|---|---|---|
+| The variant built | 3 h 16 min | In an out folder of its own on the 159.0.8154.34 tree; the smoke test passed; measured against the build with the original patch ([docs/perf/2026-11-26-l1-variant.md](../perf/2026-11-26-l1-variant.md)) |
+| Evidence | 15 min | `sandbox_check.py` and `netlog_hosts.py` of the variant, both as `prepare` reads them; the offline benchmark |
+| A first `prepare` without the soak | minutes | Refused for three things: upstream's contributor list in `CREDITS.md` had grown (two counts), the newest upstream audit had no lines for the notes, and no soak. The first two were fixed in the repository itself |
+| The soak, 8 hours | 16 h | The first run passed (+2.5 MB an hour), but its report said "Build: unknown": it had run the program in the out folder, which has no version folder beside it. `soak.py` now reads the program's own file version too, and the second run, on the unpacked package, passed and named the build |
+| `prepare` with the release keys | minutes | The keys unlocked for the run and locked again. 10 files: the installer, the small installer, the portable `.zip`, the licence bundle, the build record, the notes, `SHA256SUMS` and its minisign signature (now made by the repository's own minisign code, checked with the published key before it is written; this PC has no minisign program), and the first update manifest with its signature; Thoron adblock's signed resources beside them. Both signatures were checked afterwards. Not signed with Authenticode: Thoron's certificate is the owner's (S.8) |
+
+What it showed: from the Chrome update to a complete, signed release folder took a day and a half, most of it the
+soak (twice). The draft on GitHub is one command from there (`publish`), once the owner has chosen for L.1 and
+pushed the source commit the build record names.
+
+S.9 stays open until a drill makes the draft on GitHub, which needs the owner's push.
 
 ## 9. Open items for the owner
 

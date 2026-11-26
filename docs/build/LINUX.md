@@ -141,6 +141,17 @@ ThinLTO with `--thinlto-jobs=4` instead of `all` (the same output, less memory).
 208 minutes. The program is `out/<dir>/thoron`; the commands below name the 158 out folders, the 159 ones are
 `out/thoron-m159-<variant>`.
 
+**Chromium 159.0.8154.34** (2026-11-26, Thoron 0.1.1, build 159.0.8154.3401) is `~/thoron-build/chromium159-34/src`,
+made the same way: all 154 patches applied as they were, the build 210 minutes with 6 jobs, the smoke test passed.
+Both archive options are needed: with `core.autocrlf=false` alone, the series worktree's own settings still
+wrote CRLF into the archive, and the identity step then stopped on the launcher wrapper. A Linux tree takes that
+wrapper from the processor profile (`other/thor_ver_linux/wrapper-avx2`), not from the packaging patch as the
+Windows tree does. On clean Ubuntu 24.04 and 26.04 the `.deb` passed the package check (24.04's upgrade step
+once failed to see the window and passed when run again); the About page shows its update line, asks github.com
+and says "Based on Chromium" (`linux_about_updater_check.py --expect-key`); and with manifests signed with the
+release key a portable copy updated itself from its About page, and a per-user install through its daily timer,
+to the next build with one relaunch and the profile 1:1 (`linux_browser_update_check.py`).
+
 **The package.** After `chrome`, `autoninja -C out/thoron-m158-avx2 chrome/installer/linux:stable_deb` makes
 `thoron-browser_<version>_<variant>.deb` (`AVX2`, `SSE4.2` or `arm64`). Build with `-k 0` so that one failing
 file does not hide the next.

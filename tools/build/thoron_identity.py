@@ -425,7 +425,9 @@ LINUX_EDITS = {
                     ('RDN="org.chromium.Thorium"', 'RDN="org.kuchisofts.Thoron"', 1)],
         "forbid": [r"thorium-browser|/thorium\b|org\.chromium\.Thorium|alex313031@|thorium\.rocks"]},
     _L + "common/wrapper": {
-        "replace": [("# Prefer Thorium's bundled libraries.", "# Prefer Thoron's bundled libraries.", 1),
+        # the packaging patch's comment (Windows' tree); a Linux tree has the processor profile's wrapper instead
+        # (other/thor_ver_linux/wrapper-<profile>), with Chromium's older comment, so it may be absent
+        "replace": [("# Prefer Thorium's bundled libraries.", "# Prefer Thoron's bundled libraries.", None),
                     ("$HOME/.config/thorium/Crash Reports", "$HOME/.config/thoron/Crash Reports", 1),
                     ("APPNAME=thorium\n", "APPNAME=thoron\n", 1),
                     ('# DESKTOP="thorium-browser"', '# DESKTOP="thoron-browser"', 1),
@@ -585,7 +587,7 @@ def _edit_names(rel: str, text: str, spec: dict, always_forbid: list[str]) -> st
     problems = []
     for old, new, count in spec.get("replace", []):
         found = text.count(old) + text.count(new)
-        if found != count:
+        if count is not None and found != count:        # None: where the text is there, it is renamed
             problems.append(f"{old!r} found {found} times, expected {count}")
         text = text.replace(old, new)
     for pattern in spec.get("remove", []):

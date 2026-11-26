@@ -316,6 +316,17 @@ class LinuxNameTests(unittest.TestCase):
         self.assertNotIn("thorium_shell", out)
         self.assertNotIn("\n", out.replace("\r\n", ""))
 
+    def test_the_profile_wrapper_of_a_linux_tree_is_renamed_too(self):
+        # a Linux tree has other/thor_ver_linux/wrapper-<profile>, with Chromium's older comment, not the
+        # packaging patch's "Prefer Thorium's bundled libraries."
+        rel = L + "common/wrapper"
+        profile = LINUX_FIXTURES[rel].replace("# Prefer Thorium's bundled libraries.\n",
+                                              "# Always use our versions of ffmpeg libs.\n")
+        out = ti.edit_linux_names(rel, profile)
+        self.assertNotIn("thorium", out.lower())
+        self.assertIn("# Always use our versions of ffmpeg libs.", out)
+        self.assertIn("# Prefer Thoron's bundled libraries.", ti.edit_linux_names(rel, LINUX_FIXTURES[rel]))
+
     def test_missing_anchor_raises_and_names_the_file(self):
         text = LINUX_FIXTURES["chrome/common/chrome_paths_linux.cc"].replace('"thorium"', '"other"')
         with self.assertRaisesRegex(ti.IdentityError, "chrome_paths_linux.cc"):

@@ -221,7 +221,31 @@ def build_of(browser: Path) -> str:
     158.0.8127.3010; empty when there is not exactly one."""
     found = [p.name for p in browser.parent.iterdir()
              if p.is_dir() and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", p.name)] if browser.parent.is_dir() else []
-    return found[0] if len(found) == 1 else ""
+    if len(found) == 1:
+        return found[0]
+    # a build's out folder has no version folder: on Windows the program names its own build in its file version
+    return file_version(browser) if not found else ""
+
+
+def file_version(program: Path) -> str:
+    """The file version of a Windows program (158.0.8127.3010); empty elsewhere or when it has none."""
+    if os.name != "nt" or not program.is_file():
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    api = ctypes.WinDLL("version")
+    size = api.GetFileVersionInfoSizeW(str(program), None)
+    if not size:
+        return ""
+    data = ctypes.create_string_buffer(size)
+    if not api.GetFileVersionInfoW(str(program), 0, size, data):
+        return ""
+    fixed, length = ctypes.c_void_p(), wintypes.UINT()
+    if not api.VerQueryValueW(data, "\\", ctypes.byref(fixed), ctypes.byref(length)) or length.value < 52:
+        return ""
+    words = ctypes.cast(fixed, ctypes.POINTER(wintypes.DWORD))
+    ms, ls = words[2], words[3]          # VS_FIXEDFILEINFO: signature, struct version, file version MS, LS
+    return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
 
 
 def report(result: dict) -> str:

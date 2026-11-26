@@ -385,6 +385,19 @@ class BuildTests(unittest.TestCase):
             (folder / "158.0.8127.3000").mkdir()
             self.assertEqual(soak.build_of(folder / "thoron.exe"), "")       # two: which one ran is not known
 
+    @unittest.skipUnless(os.name == "nt", "a Windows program's file version")
+    def test_a_build_out_folder_names_its_build_by_the_program_s_file_version(self):
+        # a build's out folder has no version folder beside the program; the program says which build it is
+        import shutil
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            program = Path(d) / "thoron.exe"
+            shutil.copy2(sys.executable, program)
+            found = soak.build_of(program)
+            self.assertRegex(found, r"^\d+\.\d+\.\d+\.\d+$")
+            self.assertEqual(found, soak.file_version(Path(sys.executable)))
+            self.assertEqual(soak.file_version(Path(d) / "missing.exe"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

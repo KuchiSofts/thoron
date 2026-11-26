@@ -1055,9 +1055,26 @@ def assemble(out: Path, dist: Path, version: str, variant: str, buildinfo: Path,
     return files + [sums]
 
 
-def sign(dist: Path, key: Path, run=subprocess.run) -> Path:
+MINISIGN_PUBLIC = "docs/release/keys/minisign.pub"
+
+
+def sign(dist: Path, key: Path, repo: Path | None = None, now: int | None = None) -> Path:
+    """SHA256SUMS.minisig, as `minisign -S` writes it (prehashed, a trusted comment naming the file), made with this
+    repository's minisign code (tools/release/key_ceremony.py; no minisign program needed). It is checked with the
+    published minisign key (docs/release/keys/minisign.pub) before it is written: a signature that does not verify,
+    with a key other than Thoron's, is never left in the folder."""
+    from tools.release import key_ceremony as kc
+    sums = (dist / "SHA256SUMS").read_bytes()
+    comment = f"timestamp:{int(now if now is not None else time.time())}\tfile:SHA256SUMS\thashed"
+    try:
+        signature = kc.minisign_sign(key.read_text(encoding="ascii"), sums, comment)
+    except (OSError, ValueError) as exc:
+        raise ReleaseError(f"--minisign-key could not sign ({type(exc).__name__})") from None
+    public = ((repo or Path(__file__).resolve().parents[2]) / MINISIGN_PUBLIC).read_text(encoding="ascii")
+    if not kc.minisign_verifies(public, sums, signature):
+        raise ReleaseError(f"--minisign-key is not the key {MINISIGN_PUBLIC} publishes: nothing was signed")
     sig = dist / "SHA256SUMS.minisig"
-    run(["minisign", "-S", "-s", str(key), "-m", str(dist / "SHA256SUMS"), "-x", str(sig)], check=True)
+    sig.write_text(signature, encoding="ascii", newline="\n")
     return sig
 
 
@@ -1679,7 +1696,7 @@ def _prepare(a) -> int:
         (a.dist / "NOTES.md").write_text(notes, encoding="utf-8", newline="\n")
         print(f"release: the notes list the changes under [{section}] of CHANGELOG.md")
         if a.minisign_key:
-            files.append(sign(a.dist, a.minisign_key))
+            files.append(sign(a.dist, a.minisign_key, a.repo))
         else:
             print("release: SHA256SUMS is not signed (no --minisign-key); publish will refuse it")
         if plan:

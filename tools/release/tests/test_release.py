@@ -335,6 +335,38 @@ class AssembleTests(unittest.TestCase):
             rel.assemble(self.f.out, self.f.dist, "158.0.8127.3000", "win x64; rm -rf", self.f.buildinfo)
 
 
+class SignTests(unittest.TestCase):
+    """SHA256SUMS signed with the repository's own minisign code, checked with the published key first."""
+
+    def setUp(self):
+        from tools.release import key_ceremony as kc
+        self.kc = kc
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.secret, public = kc.minisign_new()
+        (self.tmp / "repo" / Path(rel.MINISIGN_PUBLIC).parent).mkdir(parents=True)
+        (self.tmp / "repo" / rel.MINISIGN_PUBLIC).write_text(public, encoding="ascii")
+        self.dist = self.tmp / "dist"
+        self.dist.mkdir()
+        (self.dist / "SHA256SUMS").write_text("00  thoron.zip\n", encoding="utf-8")
+        self.key = self.tmp / "minisign.key"
+        self.key.write_text(self.secret, encoding="ascii")
+
+    def test_the_signature_verifies_with_the_published_key(self):
+        sig = rel.sign(self.dist, self.key, self.tmp / "repo", now=1800000000)
+        text = sig.read_text(encoding="ascii")
+        public = (self.tmp / "repo" / rel.MINISIGN_PUBLIC).read_text(encoding="ascii")
+        self.assertTrue(self.kc.minisign_verifies(public, (self.dist / "SHA256SUMS").read_bytes(), text))
+        self.assertIn("trusted comment: timestamp:1800000000\tfile:SHA256SUMS\thashed", text)
+
+    def test_another_key_signs_nothing(self):
+        other, _ = self.kc.minisign_new()
+        self.key.write_text(other, encoding="ascii")
+        with self.assertRaisesRegex(rel.ReleaseError, "is not the key"):
+            rel.sign(self.dist, self.key, self.tmp / "repo")
+        self.assertFalse((self.dist / "SHA256SUMS.minisig").exists())
+
+
 class PublishTests(unittest.TestCase):
     def test_always_a_draft_and_never_unsigned(self):
         calls = []

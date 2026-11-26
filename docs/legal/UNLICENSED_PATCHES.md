@@ -404,7 +404,10 @@ step's code generation level and the eleven options, with the blocks that held o
 that only they used (GN refuses an unused one) and the comment's words about the GVN exception, which went with
 them. What stays: O3, link-time optimization at level 2 (Chromium's line), Thorium's SLP exception for AVX-512
 and the whole profile. Checked: the whole series applies with it in that patch's place (151 of 151, the rebase
-report), and GN generates the Windows release build with it (37,109 targets); not built or measured yet. Taking
+report), and GN generates the Windows release build with it (37,109 targets). Built and measured on 2026-11-26
+(Chromium 159.0.8154.34, [docs/perf/2026-11-26-l1-variant.md](../perf/2026-11-26-l1-variant.md)): start-up, memory
+and idle CPU the same, JetStream and MotionMark within the spread of single runs, Speedometer at most a few per
+cent lower on a PC in use. Taking
 it means putting it in the series in place of the patch, then step 5 below. Then measure as above. On
 Chromium 159 (ROADMAP P2.28, 2026-11-23) the variant was carried over the same way as the series: it changes
 the same 71 lines there, and all 154 patches apply with it in that patch's place. If the

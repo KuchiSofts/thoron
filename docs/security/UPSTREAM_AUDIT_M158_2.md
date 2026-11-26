@@ -72,3 +72,16 @@ The 11 changes outside Thoron's series are Android, macOS, Arch, the AC3/E-AC3 d
 
 The series applies to Chromium 158.0.8127.65 (154 of 154, `tools/build/rebase_report.py`). The Windows build
 passed the smoke test and the context-menu check of Thoron adblock (2026-11-23).
+
+## 6. For the release notes
+
+Lines a person can read; `release.py prepare` puts them into the notes.
+
+- Built on Thorium's patch series as of 2026-11-20. Every change Thorium made after the version audited before
+  (37 commits, 164 files) was checked by Thoron's audit tools and read by a person.
+- Nothing hidden came in: no program files, no new update or tracking addresses, no keys or passwords.
+- Taken from Thorium: HDR videos in HEVC (BT.2020 with PQ or HLG) play; a selected text can be searched with another
+  of your search engines from the context menu; bookmark menus can show several columns (a flag, off by default);
+  a scrollbar fix in the extensions menu.
+- Left out: Thorium's GDI font rendering (text drawn by Windows' GDI, for tools such as MacType), because with it on,
+  web pages run with a weaker sandbox.

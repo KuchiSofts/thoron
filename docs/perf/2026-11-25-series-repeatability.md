@@ -97,3 +97,22 @@ The harness's pages are all on 127.0.0.1 and need no proxy, so its browsers now 
 With it, 96 starts across two such windows took 275 to 352 ms (median 292 ms, the middle half 284 to 301 ms).
 A person's Thoron follows the system setting as Chrome does, so on a network like this one its first page can
 wait for the same proxy detection; that is the setting's cost, not the browser's, and Thoron does not change it.
+
+## 2026-11-27, the fourth quiet run: no slow series, but 5 starts are too few
+
+With no proxy detection, after 15 quiet minutes (5 runs a series):
+
+| Measure | Median | Per-run spread | Medians of the series | Their spread | Series agree |
+|---|---|---|---|---|---|
+| Start-up (ms) | 312.3 | 21.3 % | 289.5, 330.5, 316.2 | 12.9 % | no |
+| Memory, 1 tab (MB) | 296.4 | 9.0 % | 297.6, 301.9, 293.3 | 2.9 % | yes |
+| Memory, 20 tabs (MB) | 667.8 | 362.9 % | 668.6, 680.4, 664.4 | 2.4 % | yes |
+| Idle CPU (%) | 0.1 | 77.8 % | 0.1, 0.1, 0.1 | 10.8 % | yes (within 0.1 points) |
+
+- No series was slowed any more; the starts were 284 to 351 ms. What is left is the spread of single starts
+  (standard deviation 14.5 ms in the 96 starts above, 5 % of a start), and the median of 5 starts moves with it.
+- Drawn from those 96 starts, three series of 5 starts had medians within 3 % in 43 % of 2000 trials; of 10 in
+  68 %, of 20 in 90 %, of 30 in 98 %. Cut into runs of 30 in their order, the 96 gave medians 292.3, 290.6 and
+  295.0 ms (1.5 %). So start-up now takes 30 runs (`--startup-runs`); memory and idle CPU keep 5.
+- One run of 20 tabs went to 3070 MB and the next to 1326 MB (a page kept more memory once): the median of the
+  series (680 MB) held, so the gate, which compares medians, was not misled.

@@ -5,7 +5,7 @@
 Every run uses a throwaway profile of its own in --work (for start-up, a copy of a profile that one earlier start
 made, as a returning person's is), the sandbox stays on, and every page comes from a
 local server on 127.0.0.1, so nothing leaves the machine and no real profile is touched. Each value is
-measured --runs times, after --warmup runs that are measured and dropped (the first start of a series
+measured --runs times (start-up --startup-runs times, 30 unless given), after --warmup runs that are measured and dropped (the first start of a series
 reads the program from disk and is much slower than the rest; on a PC in use it doubled the start-up time
 and the memory of 20 tabs); the report gives the median and the spread ((max - min) / median), and marks a
 value repeatable when the spread is within 3 %. Idle CPU is a value near 0, and 3 % of 0.1 % of the
@@ -45,6 +45,11 @@ PAGE = ("<!doctype html><html><head><meta charset='utf-8'><title>bench</title></
         "<h1>Thoron bench</h1><p>" + "Lorem ipsum dolor sit amet. " * 200 + "</p>"
         "<script>addEventListener('load', () => fetch('/ping').catch(() => {}));</script></body></html>")
 
+
+# Start-up varies most from one run to the next: on this PC, quiet, single starts spread with a standard deviation
+# of 14.5 ms (5 % of a start). Three series of 5 starts had medians within 3 % in 43 % of 2000 trials drawn from 96
+# real starts, of 30 starts in 98 % (2026-11-27), so start-up takes 30 runs; the others keep --runs.
+STARTUP_RUNS = 30
 
 # Every page of the harness is on 127.0.0.1. With Windows' "Automatically detect settings" on (its default), a
 # browser first looks for a proxy (WPAD), and every first page waits for that: on this PC Windows asked DHCP for it
@@ -513,6 +518,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--browser", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--runs", type=int, default=5)
+    p.add_argument("--startup-runs", type=int, default=STARTUP_RUNS,
+                   help=f"runs of the start-up (default {STARTUP_RUNS}: it varies most from one run to the next)")
     p.add_argument("--warmup", type=int, default=1, help="runs measured first and dropped (default 1)")
     p.add_argument("--profiles", action="store_true", help="also start-up with 4 profiles: until the profile "
                    "picker such a start shows has loaded")
@@ -538,7 +545,7 @@ def main(argv: list[str]) -> int:
         print(json.dumps(results["startup_4_profile_windows_ms"]))
         return 0
     try:
-        measures = {"startup_ms": lambda: run_startup(a.browser, a.work, a.runs + a.warmup),
+        measures = {"startup_ms": lambda: run_startup(a.browser, a.work, a.startup_runs + a.warmup),
                     "memory_1_tab_mb": lambda: run_memory(a.browser, a.work, a.runs + a.warmup, 1),
                     "memory_20_tabs_mb": lambda: run_memory(a.browser, a.work, a.runs + a.warmup, 20),
                     "idle_cpu_pct": lambda: run_idle_cpu(a.browser, a.work, a.runs + a.warmup)}

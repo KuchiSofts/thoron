@@ -161,6 +161,30 @@ class ReportTests(unittest.TestCase):
 
 
 class WarmupTests(unittest.TestCase):
+    def test_start_up_takes_its_own_number_of_runs(self):
+        import tempfile
+        from pathlib import Path
+        asked = {}
+
+        def fake(name):
+            def measure(browser, work, runs, *rest):
+                asked[name] = runs
+                return [100.0] * runs
+            return measure
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(bench, "run_startup", fake("startup")), \
+                mock.patch.object(bench, "run_memory", fake("memory")), \
+                mock.patch.object(bench, "run_idle_cpu", fake("idle")), \
+                mock.patch("builtins.print"):
+            out = Path(tmp) / "r.json"
+            self.assertEqual(bench.main(["--browser", "b.exe", "--work", tmp, "--runs", "5", "--warmup", "2",
+                                         "--out", str(out)]), 0)
+            self.assertEqual(asked, {"startup": bench.STARTUP_RUNS + 2, "memory": 7, "idle": 7})
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["startup_ms"]["runs"], bench.STARTUP_RUNS)
+            bench.main(["--browser", "b.exe", "--work", tmp, "--startup-runs", "9", "--warmup", "1", "--out", str(out)])
+            self.assertEqual(asked["startup"], 10)
+
     def test_the_warmup_runs_are_dropped(self):
         self.assertEqual(bench.without_warmup([1469.0, 515.0, 563.0, 719.0, 672.0, 600.0], 1),
                          [515.0, 563.0, 719.0, 672.0, 600.0])

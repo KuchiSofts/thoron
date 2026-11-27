@@ -23,18 +23,18 @@
 Thoron keeps everything that makes Thorium fast and adds a strict set of commitments. They apply
 from the first release; the tooling that delivers them is being built now.
 
-- **Traceable builds.** Every release is built from a tagged commit, and the tag points to exactly
-  what was built. Build details (Chromium version, toolchain, our commit) ship in `BUILDINFO.json`.
-- **Signed updates.** Update manifests and checksum files are signed. The updater refuses anything
-  unsigned, altered or older than what you have.
-- **Fast security fixes.** Our target is 7 days after a Chrome release that fixes an actively
-  exploited bug, and 14 days after each new Chrome major version.
-- **Your data stays yours.** Updates and imports never delete, move or modify your profile, and major
-  updates snapshot it first so they can be rolled back. No telemetry.
-- **Clean and audited.** Every upstream change passes an automatic audit (binaries, network
-  endpoints, download-and-run code, content standards) and a human review before it lands.
-- **Full credit.** Everyone whose work Thoron builds on is credited in [`CREDITS.md`](CREDITS.md),
-  with every licence listed in [`NOTICE`](NOTICE).
+- Every release is built from a tagged commit, and the tag points to exactly what was built. Build
+  details (Chromium version, toolchain, our commit) ship in `BUILDINFO.json`.
+- Update manifests and checksum files are signed, and the updater refuses anything unsigned, altered or
+  older than what you have.
+- A security fix ships within 7 days of a Chrome release that fixes an actively exploited bug, and each
+  new Chrome major version within 14 days (our targets).
+- Updates and imports never delete, move or modify your profile, and major updates snapshot it first so
+  they can be rolled back. There is no telemetry.
+- Every upstream change passes an automatic audit (binaries, network endpoints, download-and-run code,
+  content standards) and a human review before it lands.
+- Everyone whose work Thoron builds on is credited in [`CREDITS.md`](CREDITS.md), with every licence
+  listed in [`NOTICE`](NOTICE).
 
 ## Features
 
@@ -59,13 +59,13 @@ is listed at the top of the [roadmap](ROADMAP.md#now-the-road-to-thoron-011-wind
 
 From that release on:
 
-- **Install:** download `ThoronSetup.exe` from the newest
+- To install, download `ThoronSetup.exe` from the newest
   [release](https://github.com/KuchiSofts/thoron/releases) and run it. It installs for your user account,
   without administrator rights, and offers to import from your other browser.
-- **Update:** nothing to do. Thoron updates itself and asks for one relaunch. You can also look for an
+- Updates need nothing from you: Thoron updates itself and asks for one relaunch. You can also look for an
   update on the About page, or turn automatic updates off.
-- **Your data:** an update only replaces the program. Bookmarks, passwords, history, tabs and extensions
-  are never deleted, moved or changed by it.
+- An update only replaces the program. Bookmarks, passwords, history, tabs and extensions are never
+  deleted, moved or changed by it.
 
 ## Versions
 

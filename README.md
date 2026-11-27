@@ -21,7 +21,8 @@
 ## Why Thoron
 
 Thoron keeps everything that makes Thorium fast and adds a strict set of commitments. They apply
-from the first release; the tooling that delivers them is being built now.
+from the first release; the tools that deliver them are built and tested, and the roadmap says what is
+still open.
 
 - Every release is built from a tagged commit, and the tag points to exactly what was built. Build
   details (Chromium version, toolchain, our commit) ship in `BUILDINFO.json`.

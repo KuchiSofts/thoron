@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **QA tools:** a portable copy on a write-protected drive, and a drive pulled out while Thoron runs, checked in Windows Sandbox.
 - **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
 - **QA tools:** a Windows Sandbox check that follows the import guide's Chrome passwords section from Chrome's export to Thoron's import, Windows' password question included.
 - **QA tools:** a Windows Sandbox check that ThoronSetup installs a real release and then the next one over it, and refuses a changed installer and a forged manifest.
@@ -349,6 +350,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Portable:** on a write-protected or full USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word.
 - **QA tools:** the benchmark's browsers no longer wait for Windows' automatic proxy detection, which added about 400 ms to every start in 2 minutes of every 7.
 - **QA tools:** the start-up benchmark timed starts with a clock that moves only every 15.6 ms on Windows (5 % of a start); it now uses the fine one.
 - **Import:** the Chrome passwords guide opened Chrome and Thoron on their New Tab page, because a browser opens no `chrome://` page for another program; it now opens them and says which address to type.

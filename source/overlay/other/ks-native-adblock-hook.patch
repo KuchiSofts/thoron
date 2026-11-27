@@ -28837,10 +28837,10 @@ index 0000000000000000000000000000000000000000..3fffaffeb1eaab12dc19948108a23131
 +}
 diff --git a/components/thoron_update/launcher/thoron_launcher_win.cc b/components/thoron_update/launcher/thoron_launcher_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b3b7107ba9827c584d73104ea6f6be381b130f4
+index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a37e727b9
 --- /dev/null
 +++ b/components/thoron_update/launcher/thoron_launcher_win.cc
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,344 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -29125,10 +29125,25 @@ index 0000000000000000000000000000000000000000..1b3b7107ba9827c584d73104ea6f6be3
 +  // own: so what is there must be a folder.
 +  const bool made = CreateDirectoryW(profile, nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
 +  const DWORD kind = GetFileAttributesW(profile);
-+  if (!made || kind == INVALID_FILE_ATTRIBUTES || !(kind & FILE_ATTRIBUTE_DIRECTORY)) {
-+    Tell(L"Thoron cannot use the \"User Data\" folder beside it: the drive is write-protected, or "
-+         L"a file has that name. Nothing was started, so that nothing is written to this computer "
-+         L"instead.");
++  // A folder that is already there on a write-protected drive passes the test
++  // above, so the folder must also take a file: a browser on a profile it
++  // cannot write ends at once, and with a window Chromium offers to choose
++  // another profile folder, on this computer.
++  bool writable = false;
++  wchar_t probe[kPath] = {};
++  if (Append(probe, kPath, profile) && Append(probe, kPath, L"\\.thoron-write-check")) {
++    HANDLE file = CreateFileW(probe, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
++                              FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE,
++                              nullptr);
++    writable = file != INVALID_HANDLE_VALUE;
++    if (writable) {
++      CloseHandle(file);  // deleted as it is closed
++    }
++  }
++  if (!made || kind == INVALID_FILE_ATTRIBUTES || !(kind & FILE_ATTRIBUTE_DIRECTORY) || !writable) {
++    Tell(L"Thoron cannot use the \"User Data\" folder beside it: the drive is write-protected or "
++         L"full, or a file has that name. Nothing was started, so that nothing is written to this "
++         L"computer instead.");
 +    return kStartFailed;
 +  }
 +

@@ -15,8 +15,10 @@ that drive:
                 release's package, the setting kept, the status, the refusals and the rollback with the profile
                 put back byte for byte
 
-What a virtual disk does not show of a real USB drive: its speed, pulling it out while Thoron runs, and a write
-protection switch (docs/release/PORTABLE.md, section 4.2).
+and then tools/qa/portable_drive_events.py on a FAT32 disk of its own: the drive write-protected, and the drive
+pulled out while Thoron runs.
+
+What a virtual disk does not show of a real USB drive: its speed (docs/release/PORTABLE.md, section 4.2).
 
     py -3 -I tools/qa/sandbox_portable_drive_check.py --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
         --updater <thoron_update.exe> --work <scratch dir>
@@ -73,6 +75,14 @@ try {
       Trace "$name on $fs exit $code"
     }
   }
+  # write protection and pulling the drive out, on a disk of their own (portable_drive_events.py)
+  $log = Join-Path $out 'events.txt'
+  $p = Start-Process $python -ArgumentList '-I', (Join-Path $in 'thoron-main\tools\qa\portable_drive_events.py'), '--chrome-bin', (Join-Path $in 'Chrome-bin'), '--launcher', (Join-Path $in 'thoron_launcher.exe'), '--updater', (Join-Path $in 'thoron_update.exe'), '--work', 'C:\events' -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError (Join-Path $out 'events-err.txt')
+  $null = $p.Handle
+  if (-not $p.WaitForExit(2400000)) { $p.Kill(); $code = 'timeout' } else { $code = $p.ExitCode }
+  $r.events = "$code"
+  Save
+  Trace "events exit $code"
 } catch {
   $r.error = "$_"
 }
@@ -114,6 +124,9 @@ def problems(r: dict, logs: dict[str, str]) -> list[str]:
             if code != "0" or passed not in said:
                 last = [line for line in said.splitlines() if line.strip()][-3:]
                 out.append(f"{name} on {fs}: exit {code}; " + " | ".join(last))
+    said = logs.get("events", "")
+    if str(r.get("events")) != "0" or "PORTABLE DRIVE EVENTS: PASSED" not in said:
+        out += [f"events: {line[6:]}" for line in said.splitlines() if line.startswith("FAIL  ")] or                [f"events: exit {r.get('events')!r}"]
     return out
 
 
@@ -148,6 +161,8 @@ def main(argv: list[str]) -> int:
         for name, _, _ in CHECKS:
             f = work / "out" / f"{name}-{fs}.txt"
             logs[f"{name}-{fs}"] = f.read_text(encoding="utf-8", errors="replace") if f.exists() else ""
+    events = work / "out" / "events.txt"
+    logs["events"] = events.read_text(encoding="utf-8", errors="replace") if events.exists() else ""
     print(json.dumps({k: v for k, v in found.items()}, indent=1))
     if not found.get("done"):
         print("PORTABLE DRIVE CHECK: NOT FINISHED")

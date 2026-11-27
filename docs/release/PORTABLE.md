@@ -107,10 +107,14 @@ every x64 processor (P4.4). What it does, in this order:
 3. It reads the first line of `Application\current` and starts `Application\<that version>\thoron.exe`. A
    package made before versions side by side had `Application\thoron.exe`, which it starts when the version
    is not there; `portable.py` never makes one.
-4. It makes `User Data` before the start, and starts nothing when it cannot. Chromium's start-up code uses
-   the PC's own profile folder when it cannot make the folder it was given, so on a write-protected drive the
-   browser would quietly work in `%LOCALAPPDATA%\Thoron\User Data`. (This is read in Chromium's source. It
-   was not tried with the real browser, because trying it would open the real profile of the test PC.)
+4. It makes `User Data` before the start and writes a file into it (made hidden and deleted as it is
+   closed), and starts nothing when it cannot. Chromium's start-up code uses the PC's own profile folder when
+   it cannot make the folder it was given, so on a write-protected drive the browser would quietly work in
+   `%LOCALAPPDATA%\Thoron\User Data`. (This is read in Chromium's source. It was not tried with the real
+   browser, because trying it would open the real profile of the test PC.) A `User Data` that is already there
+   on a write-protected drive is a folder Windows does not let it change: the browser started on it ended
+   within seconds, with no word to the person (2026-11-27, Windows Sandbox), so since then the launcher tries
+   the file too.
 5. It starts the browser with `--user-data-dir="<package>\User Data"` and the rest of its own command line,
    exactly as it got it, and ends at once. It adds no other switch. The `--no-default-browser-check` that
    the `.cmd` added is not needed: Thoron's build removes the default browser prompt and the check behind
@@ -241,9 +245,13 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
   (`tools/qa/sandbox_portable_drive_check.py`): in Windows Sandbox, on a virtual disk formatted exFAT and on one
   formatted FAT32, each with a drive letter of its own, `portable_check.py` passed all 14 steps and
   `portable_update_check.py` all 6 (the update by the copy's own updater, the setting kept, the rollback with
-  the profile put back byte for byte), with build 159.0.8154.3401. Still not measured: a real drive's speed,
-  pulling it out while Thoron runs, and its write protection. The launcher's answer to a folder it cannot write is tested with the
-  stand-in program only.
+  the profile put back byte for byte), with build 159.0.8154.3401. On a FAT32 disk of its own
+  (`tools/qa/portable_drive_events.py`, in the same run), after a first start: attached write-protected, the
+  launcher said "the drive is write-protected or full" and started nothing (exit 4), and nothing new was in the
+  PC's own Thoron folders (before the launcher's write test it ended with 0 and the browser it started was gone
+  within 10 s, without a word); detached while Thoron ran, Thoron ended, and attached again it started on the
+  same profile, whole, with the setting from before (a change made seconds before the pull was lost). Still not
+  measured: a real drive's speed.
 - **A start with windows.** Only headless starts were measured. With windows the browser also keeps a
   list for the taskbar's jump list, which Windows stores in the user's own folder, and a person can leave
   more: downloads in the PC's Downloads folder, a web app's shortcut on the desktop (it holds a full path).

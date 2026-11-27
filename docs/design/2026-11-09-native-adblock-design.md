@@ -13,11 +13,11 @@ smarter than an extension. Today Thoron ships the genuine uBlock Origin built in
 installs it from a signed, SHA-256-pinned copy inside the browser. That works, but an extension has
 limits:
 
-- **Speed.** Every request is handed to the extension's background page and the network waits for
+- Speed. Every request is handed to the extension's background page and the network waits for
   its answer.
-- **Fragility.** uBlock Origin needs Manifest V2, which Chromium keeps removing; each Chromium
+- Fragility. uBlock Origin needs Manifest V2, which Chromium keeps removing; each Chromium
   version needs patches to keep it alive (design 10.1 shows how one 158 change silently broke it).
-- **Removable.** A user can disable or remove it, by accident too.
+- Removable. A user can disable or remove it, by accident too.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -116,7 +116,7 @@ a real page (it becomes P5.14's first step).
   0.13.5 waits.
 - Crates come from Chromium's own `gnrt` (vendor, then gen), pinned and checksummed in `Cargo.lock`;
   `tools/build/rust_crates.py` repeats it on Windows (where `gnrt` passes paths git and `gn` reject).
-- **`regex` outside tests:** Chromium lists the Rust `regex` crate for tests only and uses RE2 in C++.
+- `regex` outside tests: Chromium lists the Rust `regex` crate for tests only and uses RE2 in C++.
   `adblock` always needs it. Thoron allows it (with `aho-corasick`): memory-safe Rust with guaranteed
   linear-time matching, so a hostile list cannot cause catastrophic backtracking. Recorded in
   `gnrt_config.toml` next to the setting.
@@ -265,33 +265,33 @@ the previous engine and stays up (8 scenarios pass). Not done: a fuzz run of the
 
 ## 5. Where it plugs in
 
-- **Engine host:** one engine per browser (not per profile), built from the compiled lists, shared
+- Engine host: one engine per browser (not per profile), built from the compiled lists, shared
   read-only, so 10 profiles do not cost 10 engines.
-- **Request check:** a `URLLoaderThrottle` (or the network service's request hook) asks the engine
+- Request check: a `URLLoaderThrottle` (or the network service's request hook) asks the engine
   for each subresource request: URL, top-level site, resource type, third-party flag. Blocked
   requests are cancelled with `ERR_BLOCKED_BY_CLIENT`, as extensions do today. As built, a proxying
   URLLoaderFactory sits in front of each page's, worker's and service worker's subresource factory, and
   in front of the navigation factory of frames inside a page (only the frame's document is checked; a
   top-level navigation never is).
-- **Redirect resources** (`$redirect=noop.js` and similar) come from a small bundled set of neutral
+- Redirect resources (`$redirect=noop.js` and similar) come from a small bundled set of neutral
   stand-ins, the same idea uBlock Origin uses.
-- **CNAME uncloaking:** use Chromium's DNS results to also match the real host behind a tracker's
+- CNAME uncloaking: use Chromium's DNS results to also match the real host behind a tracker's
   CNAME (extensions cannot do this on Chromium).
-- **Per-site switch:** Chromium's own per-site "Ads" content setting (section 4.7), in the page info
+- Per-site switch: Chromium's own per-site "Ads" content setting (section 4.7), in the page info
   bubble and in Settings; stored in the profile like other site settings.
 
 ## 6. Filter lists and updates
 
-- **Default lists:** EasyList, EasyPrivacy, uBlock filters, uBlock privacy, Peter Lowe's list and a
+- Default lists: EasyList, EasyPrivacy, uBlock filters, uBlock privacy, Peter Lowe's list and a
   malware domain list. Each has its own licence (EasyList: CC BY-SA 3.0 or GPL-3.0; uBlock filters:
   GPL-3.0); all are credited in `CREDITS.md` and `chrome://credits`.
-- **Updates:** downloaded from their published URLs like uBlock Origin does today, at most every 4
+- Updates: downloaded from their published URLs like uBlock Origin does today, at most every 4
   days, over HTTPS only. A compiled copy of known-good lists ships with each release, so a fresh
   install blocks from the first page with no download at all.
-- **Validation:** a downloaded list is checked and compiled in a background step; if it is too large,
+- Validation: a downloaded list is checked and compiled in a background step; if it is too large,
   not a list, empty, shrinks by more than half or allows every request, its previous copy stays, and a
   new engine that stops blocking known ads is refused whole (no "everything allowed" state; section 4.6).
-- **Privacy:** list downloads send no identifiers or cookies, and the hosts are listed in
+- Privacy: list downloads send no identifiers or cookies, and the hosts are listed in
   `docs/security/NETWORK.md`.
 
 ## 7. Settings and people's data
@@ -344,12 +344,12 @@ run must receive every request, or the whole measurement is invalid. Results:
 | native alone | 0 | 345.7 | 0.317 | 356.7 / 753.7 |
 | native + uBlock Origin | 0 | 434.9 | 0.383 | 395.1 / 837.4 |
 
-- **Native alone** meets every target but one: it blocks as much as uBlock Origin (everything) with no
+- Native alone meets every target but one: it blocks as much as uBlock Origin (everything) with no
   needed resource blocked, uses less CPU and less memory (29 MB less with 1 tab, 86 MB less with 20), and
   loads 5.7 % faster, short of the 10 % target. Offline, both blockers stop the same requests before they
   leave the browser, so the load difference is only each blocker's own overhead; whether the 10 % shows up
   on a real connection is not measured yet.
-- **Native + uBlock Origin**, the planned shipping set-up (section 3), misses load time, CPU and 1-tab memory:
+- Native + uBlock Origin, the planned shipping set-up (section 3), misses load time, CPU and 1-tab memory:
   with both running, uBlock Origin still does its own network filtering (section 3: it "still sees requests
   the native engine allowed"), so its cost stays and the native engine's is added. Its load times also varied the most (worst spread 118 %). The gain the design expects
   needs uBlock Origin's network filtering turned off when the native engine is on, or uBlock Origin's role
@@ -473,15 +473,15 @@ survive any text.
 
 ## 10. Steps (roadmap P5.13-P5.29)
 
-1. **P5.13 Spike (throwaway):** link `adblock-rust` into a 158 build, block with a hard-coded EasyList,
+1. P5.13 Spike (throwaway): link `adblock-rust` into a 158 build, block with a hard-coded EasyList,
    measure. Decides go or no-go.
-2. **P5.14 Engine:** vendored crates (licence-checked, credited), C++ bridge, request
+2. P5.14 Engine: vendored crates (licence-checked, credited), C++ bridge, request
    throttle, `ERR_BLOCKED_BY_CLIENT`, redirect resources, tests.
-3. **P5.15 Lists:** bundled compiled lists in each release, safe background updates, validation.
-4. **P5.16 UI:** per-site switch in page info and Settings; a blocked-count badge (local only).
-5. **P5.17 Proof:** the measurements of section 9; fuzzing; on by default only when all targets pass.
-6. **P5.18 Later:** CNAME uncloaking.
-7. **P5.19-P5.29:** the native blocker takes over the rest of uBlock Origin's work (section 12.8).
+3. P5.15 Lists: bundled compiled lists in each release, safe background updates, validation.
+4. P5.16 UI: per-site switch in page info and Settings; a blocked-count badge (local only).
+5. P5.17 Proof: the measurements of section 9; fuzzing; on by default only when all targets pass.
+6. P5.18 Later: CNAME uncloaking.
+7. P5.19-P5.29: the native blocker takes over the rest of uBlock Origin's work (section 12.8).
 
 ## 11. Decisions (approved 2026-11-09)
 
@@ -728,18 +728,18 @@ Added with P5.27 (worker scripts):
 
 ### 12.8 Steps
 
-- **P5.19** resources and stand-ins.
-- **P5.20** scriptlets and site-specific cosmetic filtering.
-- **P5.21** generic cosmetic filtering.
-- **P5.22** procedural filters, `$removeparam`, `$csp`.
-- **P5.23** signed resource updates (with the updater, P3).
-- **P5.24** the hand-over from uBlock Origin (new profiles; the notice when both run).
-- **P5.25** a redirected request is checked again at each hop (found while building P5.22; done, 12.10).
-- **P5.27** the kinds of request that did not pass the request proxy at all (done, 12.11).
-- **P5.28** preloads announced by early hints, which Chromium offers to nobody (12.11).
-- **P5.29** WebSocket connections (done, 12.12).
-- **P5.26** the filter syntax still missing after P5.22 (section 12.9).
-- **P5.18** stays CNAME uncloaking. **P5.17**'s targets now compare the native blocker alone with
+- P5.19 resources and stand-ins.
+- P5.20 scriptlets and site-specific cosmetic filtering.
+- P5.21 generic cosmetic filtering.
+- P5.22 procedural filters, `$removeparam`, `$csp`.
+- P5.23 signed resource updates (with the updater, P3).
+- P5.24 the hand-over from uBlock Origin (new profiles; the notice when both run).
+- P5.25 a redirected request is checked again at each hop (found while building P5.22; done, 12.10).
+- P5.27 the kinds of request that did not pass the request proxy at all (done, 12.11).
+- P5.28 preloads announced by early hints, which Chromium offers to nobody (12.11).
+- P5.29 WebSocket connections (done, 12.12).
+- P5.26 the filter syntax still missing after P5.22 (section 12.9).
+- P5.18 stays CNAME uncloaking. **P5.17**'s targets now compare the native blocker alone with
   uBlock Origin alone.
 
 ### 12.9 The rest of the syntax (P5.22, 2026-11-11)
@@ -968,14 +968,14 @@ Checked (2026-11-11):
 The owner asked that people can add and edit, as they can in uBlock Origin. `chrome://adblock` is the
 blocker's settings page:
 
-- **Filter lists:** the eight built-in lists with their names, rule counts and a checkbox each. A list that
+- Filter lists: the eight built-in lists with their names, rule counts and a checkbox each. A list that
   is switched off is neither used nor downloaded. "Update now" looks for newer lists at once.
-- **Add a list:** by its address. The list is downloaded the way every list is (HTTPS only, redirects
+- Add a list: by its address. The list is downloaded the way every list is (HTTPS only, redirects
   included, no cookies, no cache, 20 MB at most) and passes the checks of an updated list before it is
   used; a web page or a list with a rule that allows every request is refused, with the reason in plain
   words. Up to 30 lists.
-- **My filters:** the person's own rules in the syntax of the lists, up to 1 MB.
-- **On, off and allowed sites** stay where they are: the page links to the "Ads and trackers" site setting.
+- My filters: the person's own rules in the syntax of the lists, up to 1 MB.
+- On, off and allowed sites stay where they are: the page links to the "Ads and trackers" site setting.
 
 Where it is kept. For the whole browser, like the lists themselves, in the store folder next to them
 (`settings.json`, `my-filters.txt`, a stored copy of each added list), never in a profile. What is
@@ -1222,11 +1222,11 @@ it keeps the count: nothing is stored or sent.
 The owner asked for the blocker to work like uBlock Origin from the toolbar: "1:1 same options", a smart
 menu, the count on the icon, and blocking of elements.
 
-- **The shield** (`thoron_adblock_button.cc`) sits in the toolbar where an ad blocker's icon sits, while
+- The shield (`thoron_adblock_button.cc`) sits in the toolbar where an ad blocker's icon sits, while
   the blocker is on. Its badge shows what was blocked on the active tab's page ("12", "1k"), as uBlock
   Origin's does; it is greyed out on a site where ads are allowed and on pages that are not web pages. It
   follows the active tab and every blocked request (BlockedCount tells it).
-- **The menu** (`chrome://adblock-menu.top-chrome`, a top-chrome WebUI in a bubble, like Chromium's tab
+- The menu (`chrome://adblock-menu.top-chrome`, a top-chrome WebUI in a bubble, like Chromium's tab
   search): the big switch for the site (the "Ads and trackers" site setting, which the blocker already
   follows; the tab reloads), the counts (this page, the sites, the total so far), the tools (Block element,
   Zapper, Logger, Settings) and the per-site switches: pop-ups and JavaScript (Chrome's own site settings),
@@ -1234,14 +1234,14 @@ menu, the count on the icon, and blocking of elements.
   rules, no scriptlets) and remote fonts (no font is loaded). The three switches of the blocker are kept
   in `<user data>/Thoron Adblock/site-switches.json`, by host, and count for the hosts below it too; the
   total in `stats.json`, written at most every 30 seconds. Nothing leaves the computer.
-- **The element picker** (`picker.js`, P5.32) runs in the isolated world of the procedural runner: the page
+- The element picker (`picker.js`, P5.32) runs in the isolated world of the procedural runner: the page
   cannot reach it. Hovering shows an element, a click picks it, and a panel offers rules for it, from the
   element itself to the elements around it and the address of an image or frame; the rule can be edited,
   previewed, and created (Enter or "Create"). The browser takes a rule only from a page it started a picker
   in during the last ten minutes, once per opening, only one line of at most 2,000 characters, and only a
   hide rule for that page's own site or a rule that blocks an address (`picker.cc`); it then adds it to "My
   filters", where it is in use at once. **The zapper** removes elements until the page is loaded again.
-- **The dashboard** (`chrome://adblock`, P5.33) gets a top bar (Filter lists, My filters, Sites, Logger),
+- The dashboard (`chrome://adblock`, P5.33) gets a top bar (Filter lists, My filters, Sites, Logger),
   the total, a **Sites** section (the sites where ads are allowed, each removable, a box to allow a site;
   the menu's switches by host, each removable) and a live **Logger**: every request blocked on the open
   tabs of the profile, the newest first, per tab, with a filter (kept in memory with each page; nothing is
@@ -1255,12 +1255,12 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.22 More lists, and no empty boxes (P5.34, P5.35, 2026-11-12)
 
-- **More lists.** `chrome://adblock` offers the 62 lists uBlock Origin offers besides its defaults (its
+- More lists. `chrome://adblock` offers the 62 lists uBlock Origin offers besides its defaults (its
   `assets.json`): cookie notices and other annoyances, more privacy, phishing, and the lists for regions and
   languages, grouped as uBlock Origin groups them, each with a checkbox. A list switched on is added like any
   list a person adds (12.13): fetched over HTTPS without cookies, checked, in use at once, and without trust
   (the few trusted scriptlets of uBlock Origin's own optional lists are left out, as for any added list).
-- **No empty boxes.** A blocked image, frame or embedded object used to leave an empty box (a broken image,
+- No empty boxes. A blocked image, frame or embedded object used to leave an empty box (a broken image,
   an error page in a frame). The blocker now ends such a request with Chromium's flag for it
   (`should_collapse_initiator`, which Chromium's own ad filter uses), so the element is collapsed and the page
   closes up, as uBlock Origin's "hide placeholders of blocked elements" does. It applies to the request
@@ -1269,7 +1269,7 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.23 Pop-ups (P5.36, 2026-11-12)
 
-- **`$popup` rules.** adblock-rust does not read the option and leaves such rules out, so the 3,112 pop-up
+- `$popup` rules. adblock-rust does not read the option and leaves such rules out, so the 3,112 pop-up
   rules of the bundled lists (nearly all EasyList's) did nothing, and neither did the pop-up part of the
   8,970 `$all` rules (uBlock Origin's badware list uses `$all`, which covers pop-ups). `popup.rs` reads them:
   each becomes a `$document` rule in a small engine of its own, keeping `domain=`, `from=`, `denyallow=`,
@@ -1278,15 +1278,15 @@ reload; the zapper removes one element and keeps the rest.
   in uBlock Origin, a rule without `$popup` or `$all` never blocks a window, and `domain=` and first or third
   party are read against the page of the tab that opens it. The rules are saved with the engine (layout 6);
   an engine saved in the old layout is built again from the stored lists.
-- **Where.** In `ChromeContentBrowserClient::CanCreateWindow`, before Chromium's own pop-up blocker: a window
+- Where. In `ChromeContentBrowserClient::CanCreateWindow`, before Chromium's own pop-up blocker: a window
   the rules block is never created (`window.open()` returns null, a link with a target opens nothing). A page
   can also open a blank window and send it to the ad afterwards; the first navigation of a window that has
   an opener and holds only its first blank document is checked too, and the window is closed. Each is
   counted on the page, so the shield and the logger show it. Nothing happens on a site where ads are allowed.
-- **"No pop-ups".** The menu's switch was Chromium's pop-up setting, which still lets a click open a window.
+- "No pop-ups". The menu's switch was Chromium's pop-up setting, which still lets a click open a window.
   It is now the blocker's own, as in uBlock Origin: every window the site opens is stopped, also one a click
   opens. It is kept with the other switches (site-switches.json) and listed under Sites on `chrome://adblock`.
-- **Checked** by `tools/qa/adblock_popup_check.py`: with blocking off the ad window opens; with it on,
+- Checked by `tools/qa/adblock_popup_check.py`: with blocking off the ad window opens; with it on,
   `window.open()` of the ad address returns null and the ad host is never asked, a link to it opens nothing,
   a blank window sent to it is closed, a plain window opens, the menu counts the three, and with "no pop-ups"
   on neither a window nor a link to the plain host opens; with ads allowed on the site the ad window opens.
@@ -1294,11 +1294,11 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.24 Strict blocking: pages the lists block are not opened (P5.37, 2026-11-12)
 
-- **What was missing.** A page's own address was never blocked, so the lists that exist to keep people
+- What was missing. A page's own address was never blocked, so the lists that exist to keep people
   away from harmful pages did little: uBlock Origin's badware list (2,542 `$doc` and 1,308 `$all` rules),
   the 7,563 `$all` addresses of the malware list (URLhaus) and the phishing list of "More lists" only
   blocked what such a page loaded, not the page.
-- **What happens now**, as in uBlock Origin: a page is not opened when a rule for whole pages matches it
+- What happens now, as in uBlock Origin: a page is not opened when a rule for whole pages matches it
   (`$doc`, `$document`, `$all`), or a rule that names its whole host and nothing more (`||ads.example^`,
   about 90,000 in the bundled lists), never by a rule for a part of an address (`/ads/*`). A page that says
   why is shown in its place: the address, its site, and how to open it anyway (the shield's big button
@@ -1306,7 +1306,7 @@ reload; the zapper removes one element and keeps the rest.
   page is a redirector that names where it sends on to (`?url=https%3A...`) and that address is not
   blocked itself, the page offers it as a link, as uBlock Origin does. A redirector a `$urlskip` rule goes
   past is not stopped: the navigation goes straight on. Redirects are checked too.
-- **How.** adblock-rust already reads a page's own request the way uBlock Origin does: a rule for whole
+- How. adblock-rust already reads a page's own request the way uBlock Origin does: a rule for whole
   pages, and a rule for a whole host (also with `$important`) match it, a rule for a part of an address or
   for other sites only (`$third-party`) does not, and an exception for the host, `$badfilter` or an
   exception for the page (`@@...$document`) keeps it open (engine test). What was missing was asking it.
@@ -1314,7 +1314,7 @@ reload; the zapper removes one element and keeps the rest.
   made, so the server is never reached; the page is Chromium's error page with Thoron's own text (plain
   HTML, no scripts, every address escaped). Nothing happens on a site where ads are allowed. No new data:
   the saved engine stays as it was.
-- **Checked** by `tools/qa/adblock_strict_check.py`: with blocking off every page opens; with it on, pages
+- Checked by `tools/qa/adblock_strict_check.py`: with blocking off every page opens; with it on, pages
   on a host rule of EasyList, a `$doc` and an `$all` host of the badware list are not opened (the server is
   never asked) and the page names the site, a plain page opens, a redirect to a blocked host ends on the
   blocked page, a blocked redirector offers where it sends on to and the link opens it; with ads allowed on
@@ -1322,25 +1322,25 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.25 Settings, as uBlock Origin's (P5.38, 2026-11-12)
 
-- **What.** `chrome://adblock` has a Settings section with the options of uBlock Origin's settings page:
+- What. `chrome://adblock` has a Settings section with the options of uBlock Origin's settings page:
   - *Appearance:* show the number of blocked requests on the shield (on by default).
   - *Privacy:* disable pre-fetching, disable hyperlink auditing, prevent WebRTC from leaking local IP
     addresses, block CSP reports.
   - *Default behavior:* disable cosmetic filtering, block media elements larger than 50 KB, block remote
     fonts, disable JavaScript, for every site.
   - *Filtering:* ignore generic cosmetic filters.
-- **How.** The blocker's own options are kept in `<store>/options.json` (`badge`, `block-csp-reports`,
+- How. The blocker's own options are kept in `<store>/options.json` (`badge`, `block-csp-reports`,
   `ignore-generic`, `default-media`, `default-cosmetic`, `default-fonts`; only known names with true or
   false are read). The pre-fetching, hyperlink-auditing and WebRTC options are the browser's own settings
   (`net.network_prediction_options`, `enable_a_ping`, `webrtc.ip_handling_policy`), which uBlock Origin
   also changes; "disable JavaScript" is the browser's default for JavaScript. They show the same in
   Chromium's settings, and the page reads back what is in force. A CSP report is a request of the kind
   "report"; with the option it is blocked like any blocked request.
-- **Defaults and sites.** As in uBlock Origin, a default is the menu's switch for every site, and the
+- Defaults and sites. As in uBlock Origin, a default is the menu's switch for every site, and the
   menu changes it for one site: a site where the default is on can be kept out (stored as `-fonts` and so
   on, listed under Sites as "remote fonts allowed"). A switch is stored for a site only when it differs
   from what the site would have without it.
-- **Checked** by `tools/qa/adblock_options_check.py`: the defaults read as uBlock Origin's; with every
+- Checked by `tools/qa/adblock_options_check.py`: the defaults read as uBlock Origin's; with every
   setting on, the CSP report is not sent, the element of a generic rule is shown, the font is not asked
   for; the menu's switch keeps one site out of the font default and chrome://adblock lists it; "disable
   JavaScript" stops the page's script; off again, every setting reads off.
@@ -1358,73 +1358,73 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.27 Back up, restore, reset (P5.40, 2026-11-12)
 
-- **What.** As in uBlock Origin's Settings: "Back up to file" saves a JSON file (`format`
+- What. As in uBlock Origin's Settings: "Back up to file" saves a JSON file (`format`
   `thoron-adblock-backup`, `version` 1) with the built-in lists that are off, the lists the person added
   (their addresses), their own rules, the allowed sites (as the site settings write them), the menu's
   switches by host, and the Settings. "Restore from file" makes everything as the file has it;
   "Reset to default settings" does the same with the defaults, after the person confirms it.
-- **How.** The page makes the file from what it already asks the browser for (nothing new is read), and
+- How. The page makes the file from what it already asks the browser for (nothing new is read), and
   the browser saves it like any download: nothing leaves the computer. A restore reads the file in the
   page (at most 4 MB, the format and version checked, every part type checked, only known setting names,
   added lists only with `https://`), then makes each change through the page's usual messages, so every
   check those messages do still applies (an added list is downloaded and checked like any; own rules at
   most 1 MB). Two messages are new: one allows a site by the pattern the site settings wrote (never every
   site at once), one sets a host's switches (only known names, at most 16).
-- **Checked** by `tools/qa/adblock_backup_check.py`: settings, own rules, an allowed site, switches and a
+- Checked by `tools/qa/adblock_backup_check.py`: settings, own rules, an allowed site, switches and a
   list switched off are all in the saved file; after a reset each is at its default; after restoring the
   file each is as it was.
 
 ### 12.28 "Block element..." in the page's context menu (P5.41, 2026-11-12)
 
-- **What.** As uBlock Origin adds it: a right-click on a page has "Block element...", which starts the
+- What. As uBlock Origin adds it: a right-click on a page has "Block element...", which starts the
   element picker with its panel already open on what was clicked; the rule is chosen, edited and created
   as from the shield's menu (12.21).
-- **How.** A context menu item of Chromium's own (`IDC_CONTENT_CONTEXT_THORON_BLOCK_ELEMENT`, above
+- How. A context menu item of Chromium's own (`IDC_CONTENT_CONTEXT_THORON_BLOCK_ELEMENT`, above
   "Inspect"), shown only while native ad blocking is on and the page is a web page. The point of the click
   is turned into the page's own pixels (divided by its zoom) and given to the picker, which takes the
   element there the way a click in the picker does. The picker is the one of the menu, with the same
   limits on what it may add to My filters. The item is counted in Chromium's context-menu histogram like
   every item (a value of its own).
-- **Checked** by `tools/qa/adblock_context_check.py` (Windows): a browser with a window, off the screen,
+- Checked by `tools/qa/adblock_context_check.py` (Windows): a browser with a window, off the screen,
   is right-clicked on an element of a test page, the item is chosen with UI Automation, Enter creates the
   rule, and after a reload the element is hidden.
 
 ### 12.29 The logger, as uBlock Origin's (P5.42, 2026-11-12)
 
-- **What.** The logger on `chrome://adblock` listed the blocked requests of the open tabs. Now, while it is
+- What. The logger on `chrome://adblock` listed the blocked requests of the open tabs. Now, while it is
   open, it also lists the requests let through, marked as such, with a choice to show all, the blocked or
   the let-through ones. Each row has a button that makes a rule, as uBlock Origin's logger does: "Block" on
   a request let through adds `||host^` to My filters; "Allow" on a blocked one adds
   `@@||host^$domain=<the tab's site>`, which lets that host through on that site only.
-- **How.** Requests let through are kept with their page only while the logger asks: every two seconds,
+- How. Requests let through are kept with their page only while the logger asks: every two seconds,
   also from a tab in the background, where Chromium may slow it to about once a minute; 90 seconds after
   the last question nothing more is kept, so pages carry no extra memory once the logger is closed. A rule from a button goes into My filters the way the element picker's does: one
   line, at most 2,000 characters, and it is in use at once.
-- **Checked** by `tools/qa/adblock_logger_check.py`: an ad image is listed as blocked and a plain one as let
+- Checked by `tools/qa/adblock_logger_check.py`: an ad image is listed as blocked and a plain one as let
   through, the filter shows one kind, "Allow" makes the ad host asked again, and "Block" stops the plain one.
 
 ### 12.30 Third-party scripts and frames: uBlock Origin's "medium mode" (P5.43, 2026-11-12)
 
-- **What.** Two more switches in the menu, "3rd-party scripts" and "3rd-party frames": on a site, no script
+- What. Two more switches in the menu, "3rd-party scripts" and "3rd-party frames": on a site, no script
   and no frame is loaded from another site than the page's. Both can be on for every site (Settings,
   Default behavior), which is what uBlock Origin's "medium mode" does with its dynamic rules
   `* * 3p-script block` and `* * 3p-frame block`; a site that needs them is then let through from the
   menu, as uBlock Origin's `noop` rules do.
-- **How.** They are switches like the others (12.25): stored by host, with defaults in `options.json`
+- How. They are switches like the others (12.25): stored by host, with defaults in `options.json`
   (`default-3p-script`, `default-3p-frame`). "Another site" means another registered name (`example.co.uk`),
   or another host where there is none. A script is checked in the request proxy, a frame where its
   document is asked for; either ends like any blocked request (a frame leaves no empty box).
-- **Checked** by the menu check: with each switch on, the script or the frame of another site on the test
+- Checked by the menu check: with each switch on, the script or the frame of another site on the test
   page is never asked for; off again, it is. The options check reads the two defaults back.
 
 ### 12.31 "My rules": uBlock Origin's dynamic filtering (P5.44, 2026-11-12)
 
-- **What.** A section "My rules" on `chrome://adblock` takes rules as uBlock Origin writes them:
+- What. A section "My rules" on `chrome://adblock` takes rules as uBlock Origin writes them:
   `source destination type action`. `source` is the page's site or `*`, `destination` a host or `*` (a
   host covers the hosts under it), `type` one of `*`, `3p`, `1p-script`, `3p-script`, `3p-frame`, `image`,
   `inline-script` (with a named destination only `*`), `action` one of `block`, `allow`, `noop`. `block`
   blocks whatever the lists say, `allow` lets through whatever they say, `noop` leaves it to them.
-- **Precedence, as in uBlock Origin.** A named destination first (its own host before the broader ones);
+- Precedence, as in uBlock Origin. A named destination first (its own host before the broader ones);
   then, for any destination, the request's party and type: a third-party script `3p-script`, a frame
   `3p-frame`, then `3p`; a first-party script `1p-script`; then `image` for an image; then `*`. At each of
   these the page's own host is asked before the hosts above it and `*`. `<site> * inline-script block` adds
@@ -1432,11 +1432,11 @@ reload; the zapper removes one element and keeps the rest.
   runs. The rules apply to subresources and frames, never to a page's own navigation (strict blocking does).
   In uBlock Origin the menu's switches for third-party scripts and frames are rules too, so a rule that
   allows a host on a site beats them; here the switches are their own layer, and an `allow` skips them.
-- **How.** `dynamic.rs` reads the text (at most 20,000 rules; a line that is not a rule is named on the
+- How. `dynamic.rs` reads the text (at most 20,000 rules; a line that is not a rule is named on the
   page and left out); the browser keeps it in `<store>/my-rules.txt` (at most 1 MB, UTF-8 only) and asks it
   before the lists for every request the blocker sees. A backup holds the rules too. Eight engine tests
   cover reading and precedence.
-- **Checked** by `tools/qa/adblock_rules_check.py`: without rules the lists decide; with
+- Checked by `tools/qa/adblock_rules_check.py`: without rules the lists decide; with
   `* * 3p-script block`, `<page> <ad host> * allow` and `<page> * inline-script block`, the other site's
   script is not asked for, the ad image is (the rule beats EasyList), the page's script does not run, and a
   line that is not a rule is named; `<page> * 3p-script noop` gives the other site's script back to the
@@ -1445,29 +1445,29 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.32 The menu's grid of rules: uBlock Origin's dynamic filtering pane (P5.45, 2026-11-13)
 
-- **What.** "Rules for this page" in the toolbar menu, as uBlock Origin's popup has it for advanced users:
+- What. "Rules for this page" in the toolbar menu, as uBlock Origin's popup has it for advanced users:
   a row for every request, images, third-party requests, inline scripts, first-party scripts, third-party
   scripts and third-party frames, then a row for each domain the page asked (the page's own first), with
   the hosts under it it asked, and how many requests each got and how many were blocked. Each row has a
   cell for every site and one for this site, each with allow, noop and block. A rule set in that cell
   is shown strong; one that comes from a broader rule (a broader source or a host above) light, as
   uBlock Origin shows it. A click on the rule that is set takes it out.
-- **For now, until saved.** As in uBlock Origin, what the grid changes is in force at once (after a
+- For now, until saved. As in uBlock Origin, what the grid changes is in force at once (after a
   reload) but only for now: the menu says "not saved". **Save** (uBlock Origin's padlock) keeps the cells
   of this page in "My rules": every type for `* *` and `<site> *`, and `* <host>` and `<site> <host>` for
   each host the page asked, the cells uBlock Origin copies. **Revert** (the eraser) sets them back to the
   saved ones. Rules of other sites and hosts the page did not ask stay as they are. Saving "My rules" on
   `chrome://adblock` replaces what the grid changed for now. **Reload** reloads the page.
-- **How.** `dynamic.rs` gains `cell_state` (the cell and whether it is set there), `with_cell` (one line
+- How. `dynamic.rs` gains `cell_state` (the cell and whether it is set there), `with_cell` (one line
   of the text set or taken out, comments and every other line kept) and `copy_cells`; the browser keeps
   the saved text and the text in force side by side. `BlockedCount` counts every host a page asked. The
   menu takes only a type it knows or a host the page asked, so a message cannot write any other rule; the
   grid is at most 200 rows. Nothing is changed before the saved rules are read at start, so Save cannot
   write over them.
-- **Fixed on the way.** The blocker's folder in the profile is made when a setting is written: on a new
+- Fixed on the way. The blocker's folder in the profile is made when a setting is written: on a new
   profile nothing had made it yet, so switches, settings, the counter and My rules set before the first
   list update were not kept.
-- **Checked** by `tools/qa/adblock_grid_check.py`: the rows; "Block" for another site's host on this site
+- Checked by `tools/qa/adblock_grid_check.py`: the rows; "Block" for another site's host on this site
   stops its script after a reload but is not on disk; Save puts it on disk; "Allow" for the ad host lets
   the ad through; Revert takes that back and keeps the saved block; a block for every site shows light
   in the cell for this site; with the saved rule taken out and saved, the script is asked for again.
@@ -1475,145 +1475,145 @@ reload; the zapper removes one element and keeps the rest.
 
 ### 12.33 The last of uBlock Origin's settings (P5.46, 2026-11-13)
 
-- **What.** Four settings of uBlock Origin that `chrome://adblock` did not have yet, in the places uBlock
+- What. Four settings of uBlock Origin that `chrome://adblock` did not have yet, in the places uBlock
   Origin has them: "Auto-update filter lists" (under the lists, on), "Make use of the context menu"
   ("Block element..." on a right-click, on), "I am an advanced user" (the menu's grid of rules; on here,
   off in uBlock Origin, as the grid is what this browser offers instead of a separate advanced mode), and
   the size in "Block media elements larger than N kB" (50 unless changed, 1 to 1,048,576). A backup holds
   them; a reset takes them back.
-- **How.** The three switches are options in `options.json`; the size is `media-kb` there, written only when
+- How. The three switches are options in `options.json`; the size is `media-kb` there, written only when
   it is not 50. With auto-update off the updater looks again every hour whether it was switched back on,
   and "Update now" still downloads every list. The updater does not decide before the saved settings are
   read. The proxy takes the size from the setting instead of a fixed 50 kB; the menu's "Large media"
   button names it.
-- **Not taken over.** "Purge all caches": "Update now" already downloads every list in use, checks each and
+- Not taken over. "Purge all caches": "Update now" already downloads every list in use, checks each and
   keeps the previous copy of one that fails, which is what uBlock Origin's purge and update do together.
   Color-blind colors, a theme of its own and an accent color: the pages follow the browser's theme.
-- **Checked** by `tools/qa/adblock_advanced_check.py` (with auto-update off no list is downloaded on its
+- Checked by `tools/qa/adblock_advanced_check.py` (with auto-update off no list is downloaded on its
   own and "Update now" downloads them; the grid hides and shows with its setting; an 86 kB sound is
   blocked at 50 kB and loads at 200 kB; `options.json` has both) and by `adblock_context_check.py` (with
   the setting off, a right-click opens the menu without "Block element...").
 
 ### 12.34 The logger's "Why?" (P5.47, 2026-11-13)
 
-- **What.** As uBlock Origin's logger names the filter of each request, a "Why?" button on every row of the
+- What. As uBlock Origin's logger names the filter of each request, a "Why?" button on every row of the
   logger says which rule blocked the request or let it through, and from which list: "Blocked by
   `||ads.example^` (EasyList)", "Let through by `@@||ads.example^$domain=site.example` (My filters), which
   wins over `||ads.example^` (EasyList)", "Blocked by My rules: `* * 3p-script block`", or "Blocked by the
   switch ... in the menu for this site". Each row also shows the request's type.
-- **How.** The engine in use does not keep the text of its rules (that would cost memory all the time). The
+- How. The engine in use does not keep the text of its rules (that would cost memory all the time). The
   first "Why?" reads the lists in use once more, as the engine was built from them (`RulesInUse`), into a
   second engine that keeps each rule's text and list (`Explainer`, adblock-rust's debug mode); it is
   dropped 5 minutes after the last question, and when the lists or own filters change (one being built
   then is built again). The rule of "My rules" that decides comes from `deciding_rule` (the same walk as
   for every request, with nothing allocated on the way); the menu's switches are asked as the blocker
   asks them. The logger records the type of each request for it.
-- **Bounds.** Only web and WebSocket addresses are explained; a type is lower-case letters and "_" (else
+- Bounds. Only web and WebSocket addresses are explained; a type is lower-case letters and "_" (else
   "other"); at most 200 answers are kept on the page. A request blocked by something that is not a rule of
   the lists (strict blocking, a pop-up rule) is named as such.
-- **Checked** by `tools/qa/adblock_logger_check.py`: "Why?" on the blocked ad image names the EasyList rule;
+- Checked by `tools/qa/adblock_logger_check.py`: "Why?" on the blocked ad image names the EasyList rule;
   after "Allow", on the ad image let through, the exception from My filters and the rule it wins over. Two
   new engine tests (118 in all).
 
 ### 12.35 My filters as uBlock Origin's: trust, import and export (P5.48, 2026-11-13)
 
-- **What.** Under "My filters": uBlock Origin's "Allow custom filters requiring trust" (off), and its
+- What. Under "My filters": uBlock Origin's "Allow custom filters requiring trust" (off), and its
   "Import and append" and "Export" buttons. With trust on, the person's own filters may use what only
   uBlock Origin's lists may use otherwise: the scriptlets that need trust (`trusted-set-cookie`,
   `trusted-click-element`...) and the options that send a request elsewhere or change what a page may use
   (`$urlskip`, `$uritransform`, `$permissions`). Import adds the lines of a text file (at most 1 MB) below
   the filters, to be saved like typed ones; Export saves them as a text file.
-- **How.** Trust is given by a list's id, never by what a list says: own filters are built in under
+- How. Trust is given by a list's id, never by what a list says: own filters are built in under
   `my-filters`, or `my-filters-trusted` when the setting is on (`is_trusted`). The setting is saved with the
   list settings, so changing it builds the filters again (it is part of the fingerprint of a saved engine).
-- **Security.** Off unless the person turns it on, with a note what it allows. A backup never turns it on:
+- Security. Off unless the person turns it on, with a note what it allows. A backup never turns it on:
   it is not in the backup file, and only the switch on the page changes it. A downloaded list never gets
   it (its id is always worked out from its address).
-- **Checked** by `tools/qa/adblock_trust_check.py`: My filters hold a plain scriptlet and one that needs
+- Checked by `tools/qa/adblock_trust_check.py`: My filters hold a plain scriptlet and one that needs
   trust; off, only the plain one works; on, both; off again, only the plain one.
 
 ### 12.36 Opening a page strict blocking stopped (P5.49, 2026-11-13)
 
-- **What.** uBlock Origin's blocked page has "Proceed" and "Don't warn me again about this site". Here the
+- What. uBlock Origin's blocked page has "Proceed" and "Don't warn me again about this site". Here the
   same two choices are in the menu of the shield, which shows them while the tab holds the blocked page:
   "Open it now" (strict blocking off for that site until the browser closes) and "Always on this site"
   (the site switch `no-strict`, listed with the other switches on `chrome://adblock` and removable there,
   kept in a backup). The page reloads and opens; requests in it are still filtered as on any page.
-- **Why in the menu.** The blocked page is a web page of the blocked site's address. A button on it would
+- Why in the menu. The blocked page is a web page of the blocked site's address. A button on it would
   need a secret the page itself, or the site once opened, could read and use to open other blocked pages.
   The menu is the browser's own page, which no web page can press. The blocked page says where the
   choices are.
-- **How.** `EngineService::StrictOff` (hosts opened for now, kept only in memory, and the switch), asked by
+- How. `EngineService::StrictOff` (hosts opened for now, kept only in memory, and the switch), asked by
   `PageBlockThrottle` before it blocks. The menu acts only when the tab shows an error page for an address
   the lists block as a whole.
-- **Checked** by `tools/qa/adblock_proceed_check.py` with the first `$doc` and `$all` hosts of uBlock
+- Checked by `tools/qa/adblock_proceed_check.py` with the first `$doc` and `$all` hosts of uBlock
   Origin's badware list: blocked and offered; "Open it now" opens it and saves no switch; another blocked
   site stays blocked; "Always on this site" opens it and saves `no-strict` for it.
 
 ### 12.37 Keyboard shortcuts (P5.50, 2026-11-13)
 
-- **What.** uBlock Origin's commands as keyboard shortcuts, set under "Shortcuts" on `chrome://adblock` (an
+- What. uBlock Origin's commands as keyboard shortcuts, set under "Shortcuts" on `chrome://adblock` (an
   extension sets them on Chromium's shortcuts page, which a built-in blocker has no part in): the element
   picker, the zapper, the logger, the settings, blocking off or on for the site (as the menu's big button),
   hiding off or on for the site, JavaScript off or on for the site. None is set unless the person sets it,
   as in uBlock Origin. A box takes the keys pressed in it: Ctrl or Alt (and Shift) with a letter, a digit or
   F1 to F12, so typing is never taken; keys another command had move to the new one; Clear takes one out.
-- **How.** The browser asks first, before the page and before its own shortcuts, while a page has the focus
+- How. The browser asks first, before the page and before its own shortcuts, while a page has the focus
   (`BrowserWebContentsDelegate::PreHandleKeyboardEvent` calls `HandleShortcut`); a key press that is a
   shortcut does not reach the page, any other does. The keys are written the same way in the page and in
   the browser ("Ctrl+Alt+Z") and kept in `options.json`; what the file holds is checked as when it is set.
-- **Checked** by `tools/qa/adblock_shortcuts_check.py`: two shortcuts set by pressing keys in their boxes;
+- Checked by `tools/qa/adblock_shortcuts_check.py`: two shortcuts set by pressing keys in their boxes;
   the zapper's starts the zapper (an element clicked is gone); JavaScript's reloads the page without its
   script and, again, with it; a key press that is no shortcut reaches the page, and so does a cleared one.
 
 ### 12.38 The pages in the browser's language (P5.51, 2026-11-13)
 
-- **What.** As uBlock Origin's pages follow the browser's language, `chrome://adblock` and the menu of the
+- What. As uBlock Origin's pages follow the browser's language, `chrome://adblock` and the menu of the
   shield do: English as written, and Spanish, French, German, Portuguese and Russian. Rules, addresses,
   host names, the names of lists, request types and what a person types stay as they are.
-- **How.** The browser writes its language and direction into `<html lang dir>` when it serves a page
+- How. The browser writes its language and direction into `<html lang dir>` when it serves a page
   (`LocalizedPage`, from the application locale). `i18n.js`, which both pages load first, translates every
   text the page shows from a table with a column per language: the texts there at the start, every text
   shown later (a MutationObserver), and titles, labels and placeholders; sentences with a changing part (a
   number, a name, a rule) by patterns. So the pages' own code stays in English, and a text with no
   translation stays in English rather than breaking anything. Another language is one more column; for a
   language written right to left, rules and addresses stay left to right.
-- **Safe to serve.** Like the page's own script, `i18n.js` makes no HTML from text (it only changes text
+- Safe to serve. Like the page's own script, `i18n.js` makes no HTML from text (it only changes text
   nodes and attributes), and the pages still run no inline script (an engine test checks both).
-- **Checked** by `tools/qa/adblock_i18n_check.py`: with the browser in English the pages are as written;
+- Checked by `tools/qa/adblock_i18n_check.py`: with the browser in English the pages are as written;
   in each of the five languages both pages say so and no text they show is still one of the English texts,
   beyond names, rules and addresses (the menu with its counts and grid included).
 
 ### 12.39 The address bar icon, the picker and the zapper as uBlock Origin's (P5.52, 2026-11-14)
 
-- **The address bar icon.** When the blocker stops something, the address bar shows "Ads and trackers
+- The address bar icon. When the blocker stops something, the address bar shows "Ads and trackers
   blocked". A click on it now opens the blocker's own menu, as a click on uBlock Origin's icon does, the
   same menu as the shield in the toolbar (a second click closes it). Each window's shield registers as the
   one that opens the menu for its tabs (`menu_opener`), so the address bar asks it without knowing it.
-- **The picker** offers, besides the rules for the element and the elements around it, a rule for every
+- The picker offers, besides the rules for the element and the elements around it, a rule for every
   address the element loads, as uBlock Origin's: its source (an image, a frame, a video or sound and their
   `<source>` children, a plugin's data, a video's poster) and its background image. "Pick again" goes back
   to picking another element without closing.
-- **The zapper**, after taking out an element, lets the page scroll again when something had locked it (a
+- The zapper, after taking out an element, lets the page scroll again when something had locked it (a
   cookie wall or a sign-up box sets `overflow: hidden` on the page), as uBlock Origin's zapper does.
-- **Checked** by `tools/qa/adblock_icon_check.py` (a real window, off the screen: the icon shows after an ad
+- Checked by `tools/qa/adblock_icon_check.py` (a real window, off the screen: the icon shows after an ad
   host was stopped; a click on it with Windows UI Automation opens the menu) and by a new step of
   `adblock_menu_check.py` (a page locked as a cookie wall locks it can scroll after the zapper).
 
 ### 12.40 Subscribe links and the frame picker (P5.53, 2026-11-14)
 
-- **Subscribe links.** Filter list sites offer "subscribe" links: `abp:subscribe?location=<list>&title=<name>`,
+- Subscribe links. Filter list sites offer "subscribe" links: `abp:subscribe?location=<list>&title=<name>`,
   or the same at `https://subscribe.adblockplus.org/`. As in uBlock Origin, a click on one opens
   `chrome://adblock`, which asks "Add the filter list ...?" and adds it only when the person says so (through
   the same checks as any list one adds). An `abp:` link is never handed to a program of the system. Only a
   click opens the page: a page that goes to such a link on its own opens nothing. The link must name a web
   address (no user name or password), at most 2,048 characters, with a title of at most 200.
-- **Context menu.** "Subscribe to filter list..." on such a link, and "Block element in frame..." in a frame:
+- Context menu. "Subscribe to filter list..." on such a link, and "Block element in frame..." in a frame:
   the picker opens in that frame, and its rules are for the frame's site (the browser checks the rule
   against the frame's address, as for a page). Both follow "Make use of the context menu".
-- **The picker in a small frame.** Its hint lets clicks through to the page (only its button takes them),
+- The picker in a small frame. Its hint lets clicks through to the page (only its button takes them),
   and its panel is never taller than the frame (it scrolls).
-- **Checked** by `tools/qa/adblock_subscribe_check.py` (a click on each kind of link opens the question;
+- Checked by `tools/qa/adblock_subscribe_check.py` (a click on each kind of link opens the question;
   "Add the list" adds it; without a click nothing opens) and by `adblock_context_check.py` (the item on a
   subscribe link opens the question; in a frame of another site the picker makes a rule for that site).
 
@@ -1621,86 +1621,86 @@ reload; the zapper removes one element and keeps the rest.
 
 What uBlock Origin's dashboard and logger have, and the settings page had not yet:
 
-- **Logger.** A filter by type (the types of the tab's requests), **Pause** (what is shown stays as it is
+- Logger. A filter by type (the types of the tab's requests), **Pause** (what is shown stays as it is
   until **Resume**; the page still asks, as the browser keeps the requests let through only while the logger
   asks), **Clear** (only what comes after is shown; nothing is deleted in the browser) and **Export** (what
   is shown, as a text file: time, blocked or let through, type and address, one request a line).
-- **My filters are checked.** After Save, the page names the lines that are not filters this blocker can
+- My filters are checked. After Save, the page names the lines that are not filters this blocker can
   use, each with why, as uBlock Origin's editor marks them. The engine parses each line on its own
   (`filter_problems`, at most 50 named, comments and headers skipped); the lines are saved as typed.
-- **Import and export.** For My rules ("Import and append" adds a file's lines below, "Export" saves the box)
+- Import and export. For My rules ("Import and append" adds a file's lines below, "Export" saves the box)
   and for the allowed sites (a site, an address or a pattern as exported, one a line, at most 1,000; "Export"
   saves the patterns). Files are read and saved by the page only: at most 1 MB, nothing is sent anywhere.
-- **Troubleshooting info**, as uBlock Origin's support page: the browser's version, the lists in use with
+- Troubleshooting info, as uBlock Origin's support page: the browser's version, the lists in use with
   their rule counts, how many filters, rules, allowed sites and switches there are (not what they say), the
   settings that differ from the defaults and when lists were last looked for. No address of a page visited
   or of a site allowed is in it. It goes to the clipboard, or to a file when the clipboard is not offered.
-- **Color-blind friendly**, as uBlock Origin's: the menu's grid of rules in blue and orange instead of green
+- Color-blind friendly, as uBlock Origin's: the menu's grid of rules in blue and orange instead of green
   and red (also in the dark theme). Off by default; a backup keeps it.
-- **Checked** by `tools/qa/adblock_tools_check.py`: each tool on a test page, with the saved files read back,
+- Checked by `tools/qa/adblock_tools_check.py`: each tool on a test page, with the saved files read back,
   and the troubleshooting info checked for addresses it must not hold.
 
 ### 12.42 The list viewer (P5.55, 2026-11-14)
 
-- **What.** As uBlock Origin shows a list when its name is clicked: "View" next to each list in use (also
+- What. As uBlock Origin shows a list when its name is clicked: "View" next to each list in use (also
   the lists added under "More lists") opens its rules, read only, exactly as the engine uses them: the
   update when there is one, else the shipped copy; for a list one added, its stored copy. Above them, what
   the list says about itself near its top (version, last change, "Expires", homepage, license), as it says
   it. "Show only lines with" narrows the lines to those with some words, and says how many of all. Up
   to 200,000 lines are shown at once (all of every shipped list); for a longer list the page says so.
-- **How.** `ListInUse` (list_store.cc) picks the copy the same way the engine and the logger's "Why?" do
+- How. `ListInUse` (list_store.cc) picks the copy the same way the engine and the logger's "Why?" do
   (one helper, `CopyInUse`), on the background sequence. The page asks with a list id only (lowercase
   letters, digits and `-`, at most 64): no path or address comes from the page. A list switched off, or
   an id of no list, gives nothing; only valid UTF-8 text reaches the page, which shows it as text.
-- **Checked** by `tools/qa/adblock_viewer_check.py`: EasyList's rules and its own "Expires" line, the
+- Checked by `tools/qa/adblock_viewer_check.py`: EasyList's rules and its own "Expires" line, the
   find box, a list added from a local server shown exactly, no "View" for a list switched off, and
   nothing for an unknown id or a path.
 
 ### 12.43 Each list on its own schedule (P5.56, 2026-11-14)
 
-- **What.** As uBlock Origin does it, each list is looked for when its own time has come: its
+- What. As uBlock Origin does it, each list is looked for when its own time has come: its
   "! Expires: <n> days" (or "hours") line near its top says how often, read as uBlock Origin reads it,
   from 12 hours to 14 days; 4 days without one. EasyList, which says 6 days, is looked for every 6 days; a
   list of quick fixes that says 1 day, daily. The settings page shows each list's "Next check".
-- **How.** After an update the state file holds, per list, when it is looked for next (`next`): as the
+- How. After an update the state file holds, per list, when it is looked for next (`next`): as the
   list says after a download (also when the download was refused, so a bad update is not fetched again
   within the hour); 6 hours after a failed download (when other lists came); as before for a list that was
   not due. The hourly check downloads only the lists that are due (`DueLists`); "Update now" all of them.
   A list with no time on record (a state of an older version, or none yet) is due as before, 4 days after
   the last check; a time more than 14 days ahead (a clock that went back) counts as due.
-- **Safety kept.** Before any list is read, the lists being looked for are put on record as not due for
+- Safety kept. Before any list is read, the lists being looked for are put on record as not due for
   4 days: a list that stopped the browser while it was read is not fetched again at every start. Every
   check an update must pass (size, shrinking, allow-all, probes) is unchanged.
-- **Checked** by `tools/qa/adblock_update_check.py`: after the "good" update each list's next time is what
+- Checked by `tools/qa/adblock_update_check.py`: after the "good" update each list's next time is what
   its Expires line says; with only EasyList's time passed, only EasyList is downloaded (new "due-one"
   step); every earlier scenario still passes. The reading of the Expires line has engine tests.
 
 ### 12.44 The logger's filter and party (P5.57, 2026-11-14)
 
-- **Filter expressions**, as uBlock Origin's logger takes them: words that must all be in a request's
+- Filter expressions, as uBlock Origin's logger takes them: words that must all be in a request's
   address (or its type), `-word` for one that must not be, `/.../` for a regular expression (one that is
   not valid is taken as text). Each word is tested on the address and on the type apart, so a regular
   expression may anchor at the end of the address. Matching is done in the page, on what is shown.
-- **First or third party.** The browser marks each request to another site than the tab's ("3p"), by
+- First or third party. The browser marks each request to another site than the tab's ("3p"), by
   registrable domain as uBlock Origin does; the logger shows the mark, filters by it and exports it.
-- **Checked** by `tools/qa/adblock_logger_check.py` (new steps "party" and "words", with an image of the
+- Checked by `tools/qa/adblock_logger_check.py` (new steps "party" and "words", with an image of the
   page's own site on the test page) and `adblock_tools_check.py` (the export's party column).
 
 ### 12.45 uBlock Origin's switch lines in My rules (P5.58, 2026-11-14)
 
-- **What.** My rules as uBlock Origin exports them hold switch lines too: `no-popups`, `no-large-media`,
+- What. My rules as uBlock Origin exports them hold switch lines too: `no-popups`, `no-large-media`,
   `no-cosmetic-filtering`, `no-remote-fonts`, `no-scripting`, `no-strict-blocking` and `no-csp-reports`, each
   as `<switch>: <host> true|false`. Saved here, each is applied where this browser keeps it: a host's line
   to the switches of that site (`false` takes back a switch that is on for every site), a `*` line to the
   setting for every site. uBlock Origin's lines for `behind-the-scene` (requests of no page) are taken and
   change nothing. A line with no meaning here (`no-popups: * true`, a host's `no-csp-reports`) is named
   and not used. The lines leave the box: the page shows the switches under the sites and the settings.
-- **Export** of My rules writes the rules and every switch now set, as uBlock Origin writes them, so the
+- Export of My rules writes the rules and every switch now set, as uBlock Origin writes them, so the
   file works in uBlock Origin too.
-- **JavaScript of a site.** The menu's JavaScript switch and `no-scripting: <host> true` are the same
+- JavaScript of a site. The menu's JavaScript switch and `no-scripting: <host> true` are the same
   site setting, now for the host and the hosts under it, whatever the scheme, as uBlock Origin's switch
   (before, only the one address). Off takes back both forms. `thoron_adblock_site_javascript.cc`.
-- **Checked** by `tools/qa/adblock_switchlines_check.py`: uBlock Origin's text applied, the sites'
+- Checked by `tools/qa/adblock_switchlines_check.py`: uBlock Origin's text applied, the sites'
   switches and settings, the lines without meaning named, scripts stopped on the host and a host under
   it, the export, and the menu's switch letting the scripts run again.
 
@@ -1710,7 +1710,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   choice is kept with the options (`theme` in options.json: none, `light` or `dark`). Both pages are served
   with it in `<html data-theme>`, so they open in its colours; the menu follows a change the next time it
   opens. The colours: the system's (`prefers-color-scheme`) unless `data-theme` says otherwise.
-- **Checked** by `tools/qa/adblock_theme_check.py`: as the system with a light and a dark system (emulated),
+- Checked by `tools/qa/adblock_theme_check.py`: as the system with a light and a dark system (emulated),
   "Light" with a dark system, "Dark" with a light one, for both pages, and the choice after a restart.
 
 ### 12.47 Address rules in My rules (P5.60, 2026-11-14)
@@ -1721,7 +1721,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   the longest address decides, then the most specific source (a host covers the hosts under it), then a
   named type; `noop` leaves the request to the lists. At most 5,000; the last line for the same source,
   address and type wins. The logger's "Why?" names the address rule that decided.
-- **Checked** by `tools/qa/adblock_urlrules_check.py` (block, allow over a host's block, noop, "Why?",
+- Checked by `tools/qa/adblock_urlrules_check.py` (block, allow over a host's block, noop, "Why?",
   lines that are no rule) and by engine tests (precedence, types, the host in lower case).
 
 ### 12.48 Hide rules in the logger (P5.61, 2026-11-14)
@@ -1733,7 +1733,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   and reports each once (`DocumentHost.ReportHidden`). The rows are text in the logger only: nothing is
   counted or changed by them; a report is bounded (200 selectors of at most 1,000 characters) and taken only
   while the logger is open.
-- **Checked** by `tools/qa/adblock_tools_check.py` (new step: a site's and a generic hide rule that hid an
+- Checked by `tools/qa/adblock_tools_check.py` (new step: a site's and a generic hide rule that hid an
   element are listed, one that hid nothing is not).
 
 ### 12.49 Temporarily allow large media (P5.62, 2026-11-14)
@@ -1744,7 +1744,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   in the isolated world, which the browser sends only to documents whose site blocks large media. Its call
   (`thoronAllowMedia`) exists only in that world; the renderer and the browser each take it only with the
   person's click (transient user activation), and the browser only where large media is blocked.
-- **Checked** by `tools/qa/adblock_largemedia_check.py`: the bar after a stopped video, nothing from the
+- Checked by `tools/qa/adblock_largemedia_check.py`: the bar after a stopped video, nothing from the
   page's own world or its own click, a person's click letting the video through, another site still
   stopped.
 
@@ -1754,7 +1754,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   under "Changed in the menu for now" (`+` a rule in force, not saved; `-` a saved rule taken out for now),
   with "Save them" (the rules in force become My rules) and "Revert them" (My rules as saved are in force
   again). The section shows only when there is a change.
-- **Checked** by `tools/qa/adblock_grid_check.py` (new step: a block made in the grid shows on the settings
+- Checked by `tools/qa/adblock_grid_check.py` (new step: a block made in the grid shows on the settings
   page, "Save them" saves it and the section goes).
 
 ### 12.51 Temporarily allow large media elements, in the context menu (P5.64, 2026-11-14)
@@ -1764,7 +1764,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   browser closes, and every frame of the page loads the media its bar was put after again (media.js,
   `thoronReloadMedia`, run in the isolated world by the browser's message). The browser's own menu is the
   person's choice, so no click on the page is needed.
-- **Checked** by `tools/qa/adblock_context_check.py` (new step: the item is in the menu, the bar goes and the
+- Checked by `tools/qa/adblock_context_check.py` (new step: the item is in the menu, the bar goes and the
   video is let through).
 
 ### 12.52 Scriptlets and procedural rules in the logger (P5.65, 2026-11-14)
@@ -1772,15 +1772,15 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
 - As uBlock Origin's logger: while it is open, a page loaded since lists the scriptlets it got, as
   "injected" rows written as uBlock Origin writes them (`##+js(set-constant, a, 1)`), and the procedural
   rules that acted on it (`##p:has-text(Ad)`, `:remove()`, `:style()`...), as "hidden" rows.
-- **Scriptlets.** adblock-rust hands over a page's scriptlets as one script, each call in its own `try`
+- Scriptlets. adblock-rust hands over a page's scriptlets as one script, each call in its own `try`
   (`setConstant("a", "1")`). When the scriptlet resources load, the engine notes the function each one
   defines and its uBlock Origin name; the calls of a page's script are read back into rules
   (`cosmetics::scriptlet_labels`, at most 200). The browser logs them on the page once its navigation
   commits.
-- **Procedural rules.** Each rule the runner gets carries its text (`"r"`); the runner names a rule to
+- Procedural rules. Each rule the runner gets carries its text (`"r"`); the runner names a rule to
   the browser the first time it finds an element, through `thoronReportHit`, which its isolated world has
   only while the logger is open. The runner's own random marks are not reported as hide rules.
-- **Checked** by `tools/qa/adblock_tools_check.py` (the scriptlet listed, and it ran; the procedural rule
+- Checked by `tools/qa/adblock_tools_check.py` (the scriptlet listed, and it ran; the procedural rule
   listed) and engine tests.
 
 ### 12.53 HTML filtering, response headers and `$replace`, in every page (P5.66, 2026-11-14)
@@ -1788,7 +1788,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
 uBlock Origin can change an answer before the page reads it only in Firefox, whose extensions may read a
 response's body. Thoron is the browser, so it does it for every page:
 
-- **HTML filtering** (`site##^script:has-text(adblock)`): the elements a rule names are taken out of a
+- HTML filtering (`site##^script:has-text(adblock)`): the elements a rule names are taken out of a
   page's or a frame's HTML before it is parsed, so such a script never runs. A rule names one element by
   its tag (one whose content is text, as `script` or `style`, or that has none, as `meta`), its attributes
   (`[src*="ads"]`, `[http-equiv="refresh"]`), its id and classes, `:has-text(text)` or
@@ -1796,17 +1796,17 @@ response's body. Thoron is the browser, so it does it for every page:
   needs the page's structure goes to the page runner (12.55): the other 29. `#@#^` takes a rule back on
   the sites it names. Not where the menu's "no hiding" switch is on, nor where ads are allowed. From any
   list.
-- **`##^responseheader(name)`**: the header is taken out of a document's answer; only the headers uBlock
+- `##^responseheader(name)`: the header is taken out of a document's answer; only the headers uBlock
   Origin allows (`location`, `refresh`, `report-to`, `set-cookie`), from trusted lists only.
-- **`$replace=/pattern/text/flags`**: the text is replaced in an answer where the rule's address and
+- `$replace=/pattern/text/flags`: the text is replaced in an answer where the rule's address and
   options apply (pages, frames and other requests whose answer is text), from trusted lists only;
   `@@...$replace` takes it back.
-- **How.** The rules are read in `html.rs` and saved with the engine. A page's or a frame's answer is
+- How. The rules are read in `html.rs` and saved with the engine. A page's or a frame's answer is
   taken over by its navigation throttle (`URLLoaderThrottle::Delegate::InterceptResponse`), another
   request's by its response watcher; a transformer reads the whole body (up to 16 MB; a larger one
   passes unchanged), applies the rules and writes the result, and the end of the answer follows the
   rewritten text. The logger lists the rules that changed an answer.
-- **Checked** by `tools/qa/adblock_htmlfilter_check.py` (a script taken out, a meta refresh and a Refresh
+- Checked by `tools/qa/adblock_htmlfilter_check.py` (a script taken out, a meta refresh and a Refresh
   header gone, a text replaced in a page and its script, the logger rows, another site untouched, an
   exception) and engine tests.
 
@@ -1817,7 +1817,7 @@ response's body. Thoron is the browser, so it does it for every page:
   profile (`thoron_adblock.cloud_backup`, in the browser's list of syncable preferences). The browser's own
   sync carries it to the person's other computers when it is on for settings; without sync it stays on
   this computer. It is written only when the person chooses "Send to cloud storage".
-- **Checked** by `tools/qa/adblock_backup_check.py` (new step: send, reset, restore from cloud storage).
+- Checked by `tools/qa/adblock_backup_check.py` (new step: send, reset, restore from cloud storage).
 
 ### 12.55 HTML filters on the page's structure (P5.68, 2026-11-14)
 
@@ -1827,56 +1827,56 @@ response's body. Thoron is the browser, so it does it for every page:
   document from its start and takes out what they find as soon as the parser adds it: the parser lets
   pending observers run before it runs a script it added, and a script taken out by then never runs. With
   12.53, every HTML filter of the bundled lists is applied (357 on the text, 29 by the runner).
-- **Checked** by `tools/qa/adblock_htmlfilter_check.py` (new step: two such rules keep their scripts from
+- Checked by `tools/qa/adblock_htmlfilter_check.py` (new step: two such rules keep their scripts from
   running where their conditions hold, and let them run where they do not) and engine tests.
 
 ### 12.56 The last of uBlock Origin's settings (P5.69, 2026-11-14)
 
-- **Accent color**, as uBlock Origin's "Custom accent color": a colour (`#rrggbb`, nothing else is taken) for
+- Accent color, as uBlock Origin's "Custom accent color": a colour (`#rrggbb`, nothing else is taken) for
   the settings page and the menu, kept with the options; "As it was" takes it back.
-- **Disable tooltips**, as uBlock Origin's: no tooltip on either page while it is on.
-- **Storage used**, as uBlock Origin shows it: what the blocker's store takes on disk (lists, engine,
+- Disable tooltips, as uBlock Origin's: no tooltip on either page while it is on.
+- Storage used, as uBlock Origin shows it: what the blocker's store takes on disk (lists, engine,
   settings), measured on the background sequence.
-- **The logger's "Reload"**: reloads the tab the logger shows, as uBlock Origin's logger.
-- **"Update now"** downloads every list again, with no saved copy reused: uBlock Origin's "Purge all caches"
+- The logger's "Reload": reloads the tab the logger shows, as uBlock Origin's logger.
+- "Update now" downloads every list again, with no saved copy reused: uBlock Origin's "Purge all caches"
   and "Update now" in one; the page says so.
-- **Checked** by `tools/qa/adblock_tools_check.py` (new step "look") and `adblock_backup_check.py` (the
+- Checked by `tools/qa/adblock_tools_check.py` (new step "look") and `adblock_backup_check.py` (the
   accent colour is taken back by a reset).
 
 ### 12.57 Off and on at any time, for every site (P5.70, 2026-11-15)
 
-- **The blocker's own switch**, as switching uBlock Origin off and on: once "Built-in ad blocking" is on,
+- The blocker's own switch, as switching uBlock Origin off and on: once "Built-in ad blocking" is on,
   blocking is switched off and on for every site while the browser runs, with no relaunch. Off, nothing is
   blocked, hidden, changed or counted in any profile: every decision of the lists answers "nothing"
   (`EngineService::Active`), the loader factory passes requests through untouched, and the menu's site
   switches, "My rules" and large media are not applied. The lists are still kept current.
-- **For good or for a while:** off for good is kept (the option `blocking`); off for 5 minutes, an hour or
+- For good or for a while: off for good is kept (the option `blocking`); off for 5 minutes, an hour or
   until the browser closes is kept in memory only and ends by itself (a timer, and the time itself is
   checked too, for a computer that slept). On also sets the browser's own "Ads and trackers" back to its
   default where it let every site show ads, so on means on.
-- **Where:** the menu (a switch in its header asks for how long; while off, its big button turns blocking
+- Where: the menu (a switch in its header asks for how long; while off, its big button turns blocking
   on again; the tab is loaded again), `chrome://adblock` ("Block ads and trackers on every site" and the
   "for a while" choices, with when it comes back), the shortcut "Blocking off or on for every site", and
   the shield, which is grey and says "off for every site". A backup does not carry the switch.
-- **The lists, smarter:** a check that could download no list (no network) is made again 20 seconds after
+- The lists, smarter: a check that could download no list (no network) is made again 20 seconds after
   the network is back instead of an hour later, and one is made a minute after the computer wakes up, so
   a list that fell due while it slept is not late.
-- **Checked** by `tools/qa/adblock_power_check.py` (on, off, back, menu, shortcut, while, kept), and the
+- Checked by `tools/qa/adblock_power_check.py` (on, off, back, menu, shortcut, while, kept), and the
   updates by `tools/qa/adblock_live_update_check.py`: online, unlike the other checks, it has a
   throwaway profile ask for "Update now" from the lists' real servers (the requests the browser makes by
   itself every few days) and wants every list in use downloaded, checked and taken in.
 
 ### 12.58 On by default, and the hand-over from uBlock Origin (P5.17, P5.24, 2026-11-15)
 
-- **The last proofs** that section 9 and 8 asked for before the default changes:
-  - **Load times on the real network** (`docs/perf/2026-11-15-native-adblock-realnet.md`): 186 pages (the
+- The last proofs that section 9 and 8 asked for before the default changes:
+  - Load times on the real network (`docs/perf/2026-11-15-native-adblock-realnet.md`): 186 pages (the
     99 home pages and 87 pages beyond them), uBlock Origin alone and the native engine alone taking turns
     page by page, two rounds: the native engine is about 5 % faster per page (median ratio 0.950 with empty
     caches, 0.947 with warm ones) and faster on 61 % of the pages, as offline (6.1 %).
-  - **Pages beyond the home page** (`docs/perf/2026-11-15-native-adblock-breakage-inner.md`): 2 of 87
+  - Pages beyond the home page (`docs/perf/2026-11-15-native-adblock-breakage-inner.md`): 2 of 87
     flagged, neither broken (the same or more text, no script error; the extra blocks are a security-policy
     report beacon and an ad-blocker detection script).
-  - **Coverage-guided fuzzing** with Chromium's libFuzzer setup and AddressSanitizer
+  - Coverage-guided fuzzing with Chromium's libFuzzer setup and AddressSanitizer
     (`thoron_adblock_engine_fuzzer`, `engine_fuzzer.cc`): the input is list text and a request; the engine
     is built from it, saved and read back, and asked about the request every way the browser asks, and the
     list is read as the settings page and the updater read it. Chromium's setup instruments C and C++ only,
@@ -1889,45 +1889,45 @@ response's body. Thoron is the browser, so it does it for every page:
     an engine test keeps it so. Then, on the fixed engine: 750,486 inputs in 60 minutes (3 workers), 5,558 covered edges of the engine's own code, no crash, no panic, no sanitizer report. On Windows, AddressSanitizer's checks
     of global variables are off for the run: they report libFuzzer's own printf of an empty string, a
     false alarm in the C runtime.
-- **On by default:** `ThoronNativeAdblock` is enabled by default. "Disabled" on `chrome://flags` takes the
+- On by default: `ThoronNativeAdblock` is enabled by default. "Disabled" on `chrome://flags` takes the
   blocker out entirely; its own switch (12.57) turns blocking off and on while the browser runs.
-- **The hand-over** (section 11, decision 5): a new profile gets no built-in uBlock Origin while the
+- The hand-over (section 11, decision 5): a new profile gets no built-in uBlock Origin while the
   built-in blocker is on (`preinstalled_extensions.cc`); a profile that has it keeps it, with its settings.
   When both are on, the menu says so, with "Open extensions" (the extensions page at uBlock Origin) and
   "Keep both" (not shown again).
-- **The QA tools** that compare with uBlock Origin alone or with no blocker now turn the native engine off
+- The QA tools that compare with uBlock Origin alone or with no blocker now turn the native engine off
   themselves (`adblock_breakage.py`, `adblock_proof.py`, `adblock_cosmetic_check.py`,
   `adblock_syntax_check.py`).
-- **Checked** by `tools/qa/adblock_handover_check.py` (default, off, kept, both) with the browser started as
+- Checked by `tools/qa/adblock_handover_check.py` (default, off, kept, both) with the browser started as
   a person starts it.
 
 ### 12.60 Rules nested too deeply (P5.17, 2026-11-15)
 
-- **Found by the fuzzer** in a longer run (three hours planned): a hide rule with about a thousand `:has(` or
+- Found by the fuzzer in a longer run (three hours planned): a hide rule with about a thousand `:has(` or
   `:not(` inside each other ran the parsers out of stack (adblock-rust's selector parser reads every rule of a
   list, when the engine is built and when a list is checked), which ends the browser. Any list, or My
   filters, could hold such a line.
-- **Fixed:** a line nested deeper than 32 levels of parentheses, brackets and braces is left out before any
+- Fixed: a line nested deeper than 32 levels of parentheses, brackets and braces is left out before any
   parser sees it (`engine_core::without_deep_lines`, `MAX_NESTING`), as a line that is not understood is;
   uBlock Origin's own rules nest a few levels. The check of My filters names it "nested too deeply", and the
   page runner's parser refuses such a selector as well. An engine test keeps it so, and inputs nested 1,500,
   5,000 and 9,000 levels deep (each place a rule can nest, and pages nested as deep) run clean.
-- **Fuzzing on the fixed engine:** 702,946 more inputs in two hours (3 workers), 6,105 covered edges,
+- Fuzzing on the fixed engine: 702,946 more inputs in two hours (3 workers), 6,105 covered edges,
   no crash, no panic, no sanitizer report.
 
 ### 12.59 The shield in the address bar, and the filter lists in the menu (P5.71, 2026-11-15)
 
-- **The address bar's shield:** the icon Chromium shows there for blocked ads ("Ads and trackers blocked",
+- The address bar's shield: the icon Chromium shows there for blocked ads ("Ads and trackers blocked",
   only once something was blocked) is now the blocker's own shield, on every web page: Thoron's teal while
   it blocks, grey where it is off (for the site or for every site), and the count of what it blocked on the
   page as a badge (`ThoronAdblockShield`, drawn for `ContentSettingImageView`); it says the same as a
   tooltip. It is drawn again while a page blocks (at most every 150 ms) and when the switch or an option
   changes. A click opens the menu from the shield itself, and a click again closes it.
-- **Opening and closing:** the menu opened from the address bar was anchored to the toolbar's shield; it
+- Opening and closing: the menu opened from the address bar was anchored to the toolbar's shield; it
   now opens from the shield that was clicked. A press that closes the menu (it closes when anything else is
   pressed) no longer opens it again a moment later. The menu's page is kept between openings, and brought
   up to date the moment it shows.
-- **The menu that did not open (reported by the owner):** Chromium keeps a menu's page for 30 seconds
+- The menu that did not open (reported by the owner): Chromium keeps a menu's page for 30 seconds
   after the menu closes, and a menu's bubble waits until its page says it is ready to show. A kept page
   said so only when it first loaded, so a menu opened again within those 30 seconds stayed hidden, and
   every click after it only closed and opened that hidden bubble. Now a menu with a kept page is shown at
@@ -1936,19 +1936,19 @@ response's body. Thoron is the browser, so it does it for every page:
   icon check had missed it because the page reports itself visible as soon as the bubble is made, before
   its window shows; it now looks for the menu's own window, and fails when a click leaves a closed menu
   closed.
-- **The toolbar's shield** stays, with the same look: "Show the shield in the toolbar too (it is always in
+- The toolbar's shield stays, with the same look: "Show the shield in the toolbar too (it is always in
   the address bar)" on `chrome://adblock` takes it away; the menu then opens from the address bar.
-- **The filter lists in the menu**, as on `chrome://adblock`: each list with its rule count, a switch for
+- The filter lists in the menu, as on `chrome://adblock`: each list with its rule count, a switch for
   each built-in list, a way to remove a list that was added, "Update now", and a list added by its address;
   every change is in use at once, and the section says what it did and when the lists were last looked for.
-- **Checked** by `tools/qa/adblock_icon_check.py` (the shield before anything is blocked, its count, the
+- Checked by `tools/qa/adblock_icon_check.py` (the shield before anything is blocked, its count, the
   menu from it, six clicks in a row with the mouse messages a click sends) and the new
   `adblock_menulists_check.py` (shown, off, update, add); online, `adblock_live_update_check.py` does the
   same in the menu with the real servers (switch, add: a list of the catalog by its address, and removed).
 
 ### 12.61 Google Docs, the start, the name, where the shield is, a faster menu (P5.72, 2026-11-15)
 
-- **Google Docs kept disconnecting and reconnecting (reported by the owner).** EasyPrivacy blocks Docs'
+- Google Docs kept disconnecting and reconnecting (reported by the owner). EasyPrivacy blocks Docs'
   `/logImpressions` calls, and uBlock Origin's own list answers them inside the page instead
   (`docs.google.com##+js(no-xhr-if, method:POST url:/logImpressions)`): the page gets an empty success and
   never learns they were blocked. A page that meets the network's refusal takes it for being offline and
@@ -1960,7 +1960,7 @@ response's body. Thoron is the browser, so it does it for every page:
   that starts without its scriptlets met the refusal: the tabs the browser opens again at start (the engine
   started loading only when the first page arrived, after that page had asked for its scriptlets), and
   pages opened while blocking was off for a while and switched on again later.
-- **Fixed, at the network:** a blocked XMLHttpRequest or fetch request that one of the requesting page's own
+- Fixed, at the network: a blocked XMLHttpRequest or fetch request that one of the requesting page's own
   `prevent-xhr` or `prevent-fetch` calls (`no-xhr-if`, `no-fetch-if`, the trusted ones) matches gets the very
   answer the scriptlet would give, as a stand-in: an empty success, or `{}` and `[]` where the call says so
   (`fakes.rs`). The calls' arguments are read as uBlock Origin reads them (`parsePropertiesToMatchFn`,
@@ -1969,59 +1969,59 @@ response's body. Thoron is the browser, so it does it for every page:
   test of the body or headers, an opaque answer, a literal body) leaves the request refused, as before. Each
   site's calls are worked out once (at most 256 sites kept, reset with new scriptlets); a page with its
   scriptlets never sends such a request, so nothing changes for it.
-- **Fixed, at the start:** the engine starts loading when the first page starts (`PageBlockThrottle`, which
+- Fixed, at the start: the engine starts loading when the first page starts (`PageBlockThrottle`, which
   tells it first where its lists are kept), and a page that starts while it loads waits for it, four
   seconds at most, as uBlock Origin's "Suspend network activity until all filter lists are loaded" (on by
   default there). The engine loads in a few milliseconds from its saved form, so the wait is short. Such a
   page now gets its hiding rules and scriptlets, and strict blocking applies to it. The wait is not a
   setting: whether it is wanted would only be known once the saved settings are read, which is when the
   engine is ready anyway.
-- **The name:** the built-in blocker is called Thoron adblock in the browser (the menu, `chrome://adblock`,
+- The name: the built-in blocker is called Thoron adblock in the browser (the menu, `chrome://adblock`,
   the shields' tooltips, the flag, the page strict blocking shows, the task manager) and in the docs.
   uBlock Origin stays the name of the extension it is compared with and credited to.
-- **Where the shield is:** `chrome://adblock` sets it: in the address bar and in the toolbar (the default),
+- Where the shield is: `chrome://adblock` sets it: in the address bar and in the toolbar (the default),
   in the address bar only, or in the toolbar only, next to the address bar where extensions' icons sit
   (`address-shield`, `toolbar-shield`). Never neither: with both off, the address bar's is shown. The menu
   opens from whichever shield was clicked.
-- **A faster menu:** the menu's page is loaded ahead of the click, when the address bar's shield is drawn
+- A faster menu: the menu's page is loaded ahead of the click, when the address bar's shield is drawn
   and when the pointer comes over the toolbar's (`ThoronMenuBubbleManager`, the bubble manager Chromium
   uses with a `WarmUp`). Shown with such a page, or with one kept since the menu closed, the page is told
   so: it brings itself up to date for the tab in front, then asks to be shown, a moment later (shown as it
   is after 250 ms if it does not). The bubble's page is told where it is (`?bubble=warm` or `open`) and when
   the menu closes: loaded ahead, or kept after the menu closed, it asks the browser nothing until it is shown
   again; open, and as a tab, it is brought up to date every second as before.
-- **Checked** by `tools/qa/adblock_fakes_check.py` (page, worker, plain), by the icon check's new steps (where
+- Checked by `tools/qa/adblock_fakes_check.py` (page, worker, plain), by the icon check's new steps (where
   the shield is; how long each opening of the menu took, more than a second fails) and an engine test.
 
 ### 12.62 The shield's size and position, flags, finding a list or a setting (P5.73, 2026-11-15)
 
-- **The shield was off its place (reported by the owner: "not the right size like all the other icons").**
+- The shield was off its place (reported by the owner: "not the right size like all the other icons").
   Measured on a picture of the window: the shields were drawn 2 px right of and below the icons next to them.
   The count's badge is drawn by the image extensions use (`IconWithBadgeImageSource`), which places an icon as
   if it were an extension's (16 px); the shield is as large as the icons next to it (20 px). Now the shield is
   drawn on its own, in the middle of its place, and the badge is laid over it (`DrawShield`). Measured again:
   14 x 16 px, as the bookmark star beside it, on their line.
-- **Where it sits:** `chrome://adblock` sets, besides the place (P5.72), the position: in the toolbar right
+- Where it sits: `chrome://adblock` sets, besides the place (P5.72), the position: in the toolbar right
   after the address bar, after the extensions (the default) or next to the menu (`toolbar-position`; the
   toolbar's buttons are reordered, `ThoronAdblockButton::ApplyPosition`), and in the address bar with the
   other icons (the default), before them or at the far end (`address-position`; `LocationBarView::Layout`
   lays the shield out first or last of the right-hand icons). A preview of the toolbar on the page shows the
   choice. Both are named choices kept with the options (`EngineService::Choice`), in backups, and in use at once.
-- **Flags for the regional lists:** uBlock Origin's catalog names the countries by flag emoji, which Windows has
+- Flags for the regional lists: uBlock Origin's catalog names the countries by flag emoji, which Windows has
   no pictures for, so they showed as letters. The page draws the 59 flags itself, simplified to the size of a
   line of text (shapes on a 30 x 20 field, built with DOM calls; Thoron's own drawings), names the countries
   in the page's language (`Intl.DisplayNames`) and sorts the lists by them.
-- **Smarter:** "Suggested for your languages" lists the regional lists for the countries of the browser's
+- Smarter: "Suggested for your languages" lists the regional lists for the countries of the browser's
   languages (`Intl.Locale(...).maximize()`; nothing is added by itself, nothing leaves the browser). "Find a
   list, a country or a language" and "Find a setting" keep only what holds the words typed, under their
   headings, in the page's language.
-- **Checked** by `tools/qa/adblock_catalog_check.py` (flags, suggest, find, setting, preview; the browser in
+- Checked by `tools/qa/adblock_catalog_check.py` (flags, suggest, find, setting, preview; the browser in
   German) and the icon check's new steps (size: each shield on the line of its neighbours within 1 px and as
   tall within 2 px, measured on a picture; position: each of the six positions by the order of the buttons).
 
 ### 12.63 Thoron adblock's own shield, and Windows Security in front (P5.74, 2026-11-15)
 
-- **The icon (the owner: "make a super professional and smart icon").** Chromium's generic shield is replaced by
+- The icon (the owner: "make a super professional and smart icon"). Chromium's generic shield is replaced by
   Thoron adblock's own, drawn for the place it is in (`ShieldSource`, a 20 x 20 grid as large as the icons next
   to it): Thoron's T in a shield filled with Thoron's teal (`#0D9488`, where white reads well) while it blocks;
   an outline in the toolbar's own colour where it does not: with the T where there is nothing to block (not a web
@@ -2037,16 +2037,16 @@ response's body. Thoron is the browser, so it does it for every page:
   prompt's own thread (`SWP_ASYNCWINDOWPOS`), so the browser never waits on it. Other windows are never moved.
   One watch covers every case: the browser's own requests and a password manager's (whose desktop program asks
   Windows).
-- **Checked** by `tools/qa/windows_security_check.py`, which opens a stand-in window of that class behind an
+- Checked by `tools/qa/windows_security_check.py`, which opens a stand-in window of that class behind an
   off-screen test browser and an ordinary window the same way: the first is brought in front, the second stays.
   No real prompt is opened. The icon check measures the new shield on a picture of the window.
 
 ### 12.64 Thoron's mail notifier, Gmail first (P5.75, 2026-11-16)
 
-- **Why (the owner):** "add our own X-notifier, super smart, that we can add all our emails"; the X-notifier
+- Why (the owner): "add our own X-notifier, super smart, that we can add all our emails"; the X-notifier
   extension the owner runs signs in to the accounts itself, with stored passwords, in the same browser, and is
   the strongest suspect for the Google sign-outs the owner sees. Thoron's own needs no password at all.
-- **How it reads mail:** Gmail's feed of unread mail (`mail.google.com/mail/u/N/feed/atom`, Atom 0.3) of each
+- How it reads mail: Gmail's feed of unread mail (`mail.google.com/mail/u/N/feed/atom`, Atom 0.3) of each
   Google account the profile is signed in to, with the profile's own sign-in, as Gmail's page is sent it
   (`thoron_mail::MailService`, a browser-process loader with the profile's cookies for mail.google.com). Accounts
   are found by asking u/0, u/1, ... until one is not there (401, a page to sign in, or the first account again),
@@ -2054,49 +2054,49 @@ response's body. Thoron is the browser, so it does it for every page:
   browser; texts are cut at 400 characters; a message's link is kept only if it leads to mail.google.com (made
   https). It looks 15 s after the browser starts, then every 2 minutes (1, 2, 5, 10, 15 or 30), and when its menu
   opens; a failed look keeps what the last one found.
-- **New mail:** a message not seen at the last look (Gmail's id) is new; the first look only learns what is
+- New mail: a message not seen at the last look (Gmail's id) is new; the first look only learns what is
   there. Up to three new messages make a notice each (sender, subject, the account), more make one notice that
   counts them (`ThoronMailCenter::OnNewMail`, the browser's own notifications). A click opens the message in the
   Gmail tab of that account when one is open, else in a new tab.
-- **The toolbar:** an envelope next to the shield (`ThoronMailButton`): teal with the count as a badge while there
+- The toolbar: an envelope next to the shield (`ThoronMailButton`): teal with the count as a badge while there
   is unread mail; not in an off-the-record window. Its menu (`chrome://mail-notifier.top-chrome`) lists each
   account with its count and newest five messages, "Open inbox", "Check now", "Add an account" (Google's own
   page), "Tell me of new mail" and "Look every"; in es/fr/de/pt/ru as well, times in the browser's language.
-- **Settings:** `thoron_mail.notify` and `thoron_mail.interval_minutes`, the profile's. The flag
+- Settings: `thoron_mail.notify` and `thoron_mail.interval_minutes`, the profile's. The flag
   `thoron-mail-notifier` turns it off.
-- **Checked** by `tools/qa/mail_check.py`: a local server stands in for Gmail (a switch only a local server is
+- Checked by `tools/qa/mail_check.py`: a local server stands in for Gmail (a switch only a local server is
   accepted for) with made-up accounts: two accounts found, a new message, a link off Gmail dropped, no sign-in,
   and a feed that is not XML. Outlook/Hotmail, Yahoo and Proton Mail come next.
 
 ### 12.65 Thoron M-Notifier: where it is, new mail since you looked, its settings (P5.76, 2026-11-16)
 
-- **Why (the owner):** call it "Thoron M-Notifier"; the same settings as X-notifier; next to the address bar or
+- Why (the owner): call it "Thoron M-Notifier"; the same settings as X-notifier; next to the address bar or
   in it, with a position, as Thoron adblock's shield; opening an account's mailbox resets its new-mail counter;
   spam is not counted; smooth, with no memory leak. The owner also asked to add a Gmail address with its
   password: Thoron does not take or keep Google passwords (Google signs a person in only on its own page, and a
   password kept by the browser is one more thing to steal). **Add an account** opens Google's own sign-in, and
   the account is found from then on.
-- **New mail since you looked:** each account remembers when its inbox was last opened from the M-Notifier (its
+- New mail since you looked: each account remembers when its inbox was last opened from the M-Notifier (its
   address, **Open inbox**, or a notice; `thoron_mail.looked`, by address, at most 50). A message is new when it
   came after that; an account seen for the first time starts from that moment, so what was there before is not
   new, and mail that comes while Thoron is closed is new at the next start. Opening the inbox counts from then:
   the account shows 0 new and still its unread count. The icon counts the new mail (or all unread mail, a
   setting); new messages have a red dot in the menu.
-- **Spam:** the count is Gmail's feed of the inbox, so spam, trash and archived mail are never counted.
-- **Settings** (the menu's gear; one pref each, `thoron_mail.<name>`, a value it does not know is the default):
+- Spam: the count is Gmail's feed of the inbox, so spam, trash and archived mail are never counted.
+- Settings (the menu's gear; one pref each, `thoron_mail.<name>`, a value it does not know is the default):
   where (next to the address bar, in it, or both), where in the toolbar (right after the address bar, after the
   extensions, next to the menu), where in the address bar (with the other icons, before them, at the far end),
   what the icon counts (new or unread), how often it looks (1 to 30 minutes), notices of new mail and their
   sound, where mail opens (the account's open Gmail tab or a new tab), and which accounts are watched (one not
   watched is listed, but not counted and not told of; `thoron_mail.ignored`).
-- **Two envelopes, one menu code:** `ThoronMailButton` (the toolbar, moved where its position says as the
+- Two envelopes, one menu code: `ThoronMailButton` (the toolbar, moved where its position says as the
   shield is) and `ThoronMailAddressIcon` (the address bar, laid out by `LocationBarView::Layout`, as large as its
   other icons) draw the same envelope and open the same menu (`ThoronMailMenu`, a kept page shown at once).
   Both follow the settings as soon as they change.
-- **No leak, smooth:** each envelope observes the service with a scoped observation (it ends with the view);
+- No leak, smooth: each envelope observes the service with a scoped observation (it ends with the view);
   timers are one-shot and stop with their owner; the remembered times keep only the accounts there are (50 at
   most); a look is one request at a time; the menu draws with the browser's own elements, no HTML strings.
-- **Checked** by `tools/qa/mail_check.py`: also that what was there at the first look is not new, a new
+- Checked by `tools/qa/mail_check.py`: also that what was there at the first look is not new, a new
   message counts and is marked, opening the inbox resets the count, a setting changes and an unknown value is
   refused, and an account not watched is not counted; `tools/qa/mail_place_check.py` (a window off the
   screen, Windows UI Automation): the envelope in the toolbar, the address bar or both, what it says as mail
@@ -2104,68 +2104,68 @@ response's body. Thoron is the browser, so it does it for every page:
 
 ### 12.66 CNAME uncloaking (P5.18, 2026-11-16)
 
-- **Why:** a tracker can hide under a site's own name: `metrics.news.example` is, in DNS, a name for the
+- Why: a tracker can hide under a site's own name: `metrics.news.example` is, in DNS, a name for the
   tracker's host, so a rule for the tracker never sees the request. uBlock Origin finds these only in Firefox
   (which lets an extension ask DNS); in Chromium no extension can. Brave does it in its own engine.
-- **How, at no extra cost:** the network service tells the browser a host's canonical names with each answer
+- How, at no extra cost: the network service tells the browser a host's canonical names with each answer
   (`URLResponseHead::dns_aliases`, from the lookup it made anyway). The watcher between a request and the page
   (`RedirectWatcher`) holds an answer that came with such a name until the engine has looked at it: the
   alias's origin (`https://<alias>/`, as uBlock Origin replays it) is checked against the lists for the same
   page and type (`EngineService::BlocksAlias`, `engine_core::blocks_alias`). Blocked: the page never gets the
   answer, and the request is on the shield's count. No DNS lookup of Thoron's own: nothing more leaves the
   PC, and with a proxy (where the proxy looks names up) nothing changes.
-- **Learned:** the host found hiding a tracker is remembered (in memory, two hours as uBlock Origin's
+- Learned: the host found hiding a tracker is remembered (in memory, two hours as uBlock Origin's
   `cnameMaxTTL`, 500 hosts at most, forgotten when the lists or "My filters" change), and its next requests
   are blocked before they leave (`EngineService::IsCloak` in the request proxy). Only the first request to
   such a host reaches it.
-- **Not checked** (as uBlock Origin's defaults): a canonical name of the site's own (`cnameIgnore1stParty`:
+- Not checked (as uBlock Origin's defaults): a canonical name of the site's own (`cnameIgnore1stParty`:
   `www.example.com` at `example.com`'s servers), a request an exception rule of the lists allows
   (`cnameIgnoreExceptions`: a list that keeps a site's own address working wins), a request "My rules"
   allow, and pages and frames themselves (`cnameIgnoreRootDocument`). Eight names per answer at most.
-- **Cost:** most answers carry no canonical name of another site and go on at once; one that does waits for
+- Cost: most answers carry no canonical name of another site and go on at once; one that does waits for
   one look-up of the engine on the UI thread, as a redirect already does. The setting "Uncloak canonical
   names" (Privacy, on by default, as uBlock Origin's on Firefox) turns it off. Measured (the check's cost
   step, 30 images of each host in turns): 0.9 ms in the middle for an answer with a canonical name that is
   looked at and let through, 0.8 ms for one without.
-- **Checked** by `tools/qa/adblock_cname_check.py`: a switch the browser accepts only for answers from
+- Checked by `tools/qa/adblock_cname_check.py`: a switch the browser accepts only for answers from
   127.0.0.1 gives the canonical names DNS would; the hidden tracker is blocked, its next request never leaves,
   a name no list names, one of the site's own and an excepted host load, and the setting turns it off and on.
   The engine's part is unit-tested (`a_tracker_under_a_site_s_own_name_is_found_by_its_canonical_name`).
 
 ### 12.67 Thoron adblock in the side menu of Settings (P5.30, 2026-11-16)
 
-- **Why:** the browser's own Settings should lead to the blocker's page, as they lead to the extensions.
-- **How:** an entry "Thoron adblock" with a shield, below "Extensions" in the side menu of `chrome://settings`,
+- Why: the browser's own Settings should lead to the blocker's page, as they lead to the extensions.
+- How: an entry "Thoron adblock" with a shield, below "Extensions" in the side menu of `chrome://settings`,
   opens `chrome://adblock` in a new tab (the same kind of link as "Extensions": not a page of Settings, so
   the menu neither selects it nor stops its click). It is shown while the built-in blocker is on
   (`thoronAdblock`, given by the strings of Settings); its name is a name and is not translated.
-- **Checked** by `tools/qa/adblock_settings_link_check.py`: the entry shown with its name and address, a click
+- Checked by `tools/qa/adblock_settings_link_check.py`: the entry shown with its name and address, a click
   of the mouse opens the page in a new tab, and with the blocker off the entry is hidden. The check found that
   the menu stopped every click but the one on "Extensions"; Thoron's is let through as well.
 
 ### 12.68 The browser's own strings of Thoron adblock, translated (P5.16, 2026-11-16)
 
-- **What:** the strings Thoron adds to the browser's own pages (page info and site settings: "Ads and
+- What: the strings Thoron adds to the browser's own pages (page info and site settings: "Ads and
   trackers" and what it does; the shield's bubble; "Block element...", "Subscribe to filter list..." and
   "Temporarily allow large media elements" in the context menu; the menus' names) in es, fr, de, pt-BR, pt-PT
   and ru, as the pages of the blocker already are (`i18n.js`). Other languages show the English.
-- **How:** in the browser's translation files (`components/strings/components_strings_<lang>.xtb`), each under
+- How: in the browser's translation files (`components/strings/components_strings_<lang>.xtb`), each under
   the id grit gives the English text (computed with grit itself from the messages, so a changed English text
   needs its translations again). Plurals in ICU form, with Russian's four forms. "ads.example (3)" reads the
   same in every language and is not translated.
-- **Checked** by `tools/qa/adblock_strings_check.py`: the browser started in each language shows the
+- Checked by `tools/qa/adblock_strings_check.py`: the browser started in each language shows the
   translated heading and description of the setting in Settings, not the English (a translation whose id
   does not match is silently left out).
 
 ### 12.69 Signed updates of the scriptlets and stand-ins (P5.23, 2026-11-16)
 
-- **Why (the owner, 2026-11-11):** the built-in blocker must "still be able to update the scripts and
+- Why (the owner, 2026-11-11): the built-in blocker must "still be able to update the scripts and
   blocklists". The lists update by themselves; the scriptlets and stand-ins were fixed at build time (P5.19).
   They run inside every page, so a copy is only taken in when Thoron signed it.
-- **The file:** `thoron-adblock-resources 1`, `serial: YYYYMMDDNN`, `signature: <base64>`, an empty line, then
+- The file: `thoron-adblock-resources 1`, `serial: YYYYMMDDNN`, `signature: <base64>`, an empty line, then
   the resources as the shipped `thoron_adblock_resources.json`. The Ed25519 signature is over the file without
   its signature line (the header names the kind of file, so a signature over something else never fits).
-- **In the browser** (`list_store.cc`, `list_updater.cc`): after each check of the lists the updater asks for
+- In the browser (`list_store.cc`, `list_updater.cc`): after each check of the lists the updater asks for
   `thoron_adblock_resources.signed` (a release asset of the Thoron repository, over HTTPS, as a list is
   fetched: no cookies, no cache, 20 MB at most). It is taken in only when the signature holds with Thoron's
   public key (BoringSSL's `ED25519_verify`), its serial is higher than the copy in use
@@ -2173,52 +2173,52 @@ response's body. Thoron is the browser, so it does it for every page:
   atomically to `<user data>/Thoron Adblock/resources.signed`, and the engine is rebuilt with it at once.
   Every time the engine is built the stored copy is verified again; anything that does not hold leaves the
   shipped copy in use. A newer browser with newer shipped resources (a higher serial) uses its own.
-- **No key, no update:** the key is GN's `thoron_adblock_resources_public_key`, which release builds set
+- No key, no update: the key is GN's `thoron_adblock_resources_public_key`, which release builds set
   (ROADMAP P2.11, `docs/release/KEYS.md`); a build without it asks for no update.
   Until then nothing is asked for and only the shipped copy is used. For the offline check a switch gives a
   key made for that run, honoured only while the lists come from a local server.
-- **Making one:** `tools/release/adblock_resources.py keygen` makes the key (offline; the private key goes to a
+- Making one: `tools/release/adblock_resources.py keygen` makes the key (offline; the private key goes to a
   file outside the repository, the public key is printed as the C++ array), `sign` signs a resource list with
   a serial, `verify` checks a file as the browser does.
-- **With a release:** `tools/release/release.py prepare --adblock-key <private key file> --adblock-public-key
+- With a release: `tools/release/release.py prepare --adblock-key <private key file> --adblock-public-key
   <base64> --adblock-serial <YYYYMMDDNN>` signs the `thoron_adblock_resources.json` of the build it packages
   and writes `thoron_adblock_resources.signed` into the release folder, once it verifies with the key copies
   hold. Without the key the step is left out. The file is not part of the draft: copies ask the release tagged
   `adblock-resources` for it, and the owner uploads it there.
-- **Checked** by `tools/qa/adblock_resources_check.py`: no update, a forged update (changed after signing),
+- Checked by `tools/qa/adblock_resources_check.py`: no update, a forged update (changed after signing),
   a signed newer one (in use at once), an older one (refused), a restart (the stored copy is checked again
   and used), another key and no key (the shipped copy; with no key nothing is asked for).
 
 ### 12.70 Thoron's icons the browser's way: colours, counts, order, alerts (P5.78, 2026-11-16)
 
-- **Why (the owner):** the M-Notifier should only count, like X-notifier, with a sound and without pop-ups
+- Why (the owner): the M-Notifier should only count, like X-notifier, with a sound and without pop-ups
   unless asked; both icons should fit the browser's colours and design, show their counts the way Chrome shows
   an extension's so the icon is not hidden, and be moved with the mouse, also before or after each other.
-- **Colours** (`thoron::ColorsOf`): the browser theme's. The shield is filled with the theme's primary colour
+- Colours (`thoron::ColorsOf`): the browser theme's. The shield is filled with the theme's primary colour
   while it blocks (its T in the colour that reads on it), the envelope is in it while there is mail to count;
   a count in the toolbar is in the theme's plainest strong pair (on-surface and surface), so it reads on
   both. No fixed colour is left in the icons.
-- **Counts:** in the toolbar the button's image is larger than its icon by 8 px, as an extension's (a 28 px
+- Counts: in the toolbar the button's image is larger than its icon by 8 px, as an extension's (a 28 px
   image around a 20 px icon; the button's insets are smaller by as much, so the button is as large as the
   others), and the count is a 14 px badge in the image's bottom right corner with a ring cleared around it
   (`thoron::WithCountBadge`): it covers a quarter of the icon at most. In the address bar the icons are small,
   so the count is next to the icon (`thoron::WithCountBeside`) and covers nothing.
-- **Order, by mouse** (`thoron::ToolbarDrag`, `thoron::ArrangeToolbar`): a toolbar button that is dragged goes,
+- Order, by mouse (`thoron::ToolbarDrag`, `thoron::ArrangeToolbar`): a toolbar button that is dragged goes,
   while it is dragged, to the nearest of the three places (right after the address bar, after the extensions,
   next to the menu: the button's own setting) and before or after Thoron's other button there, once the
   pointer passes that button's middle. The order is the profile's (`thoron.toolbar_order`, "mail,adblock");
   every window follows it at once. A press that became a drag opens no menu. In the address bar the envelope
   dragged past the shield changes places with it, and the layout puts the two in that order wherever they
   are next to each other (the far end, before the other icons, with the other icons).
-- **The M-Notifier only counts** unless asked for more, three separate settings: "Play a sound for new mail"
+- The M-Notifier only counts unless asked for more, three separate settings: "Play a sound for new mail"
   (on: Windows' own new-mail sound, played by the M-Notifier itself, so it comes with or without a notice),
   "Show a notice for new mail" (off; a notice is silent, the sound being the M-Notifier's) and "List the
   messages in this menu" (off: the menu shows each account with its counts; a click opens its inbox and
   counts its new mail from then).
-- **The pages:** the M-Notifier's menu and Thoron adblock's menu and settings read the browser theme's colours
+- The pages: the M-Notifier's menu and Thoron adblock's menu and settings read the browser theme's colours
   (`chrome://theme/colors.css`) and use them, with their old colours as the fallback; a person's own theme or
   accent on `chrome://adblock` still wins. A kept menu reads the colours again each time it is shown.
-- **Checked** by `mail_check.py` (as it comes: a sound and no notice for new mail; with the notice on and the
+- Checked by `mail_check.py` (as it comes: a sound and no notice for new mail; with the notice on and the
   sound off, a notice and no sound; the checks count the sound and do not make it), `mail_place_check.py` (the
   envelope dragged past the shield and back, and from the menu to the address bar's end; for the time of a
   drag the check tells the test browser's own input thread that the button is held, since the browser asks
@@ -2226,28 +2226,28 @@ response's body. Thoron is the browser, so it does it for every page:
 
 ### 12.71 Mailboxes by address and password, what is counted, a backup (P5.77, 2026-11-16)
 
-- **Why (the owner):** "allow me to add users and passwords, so I am not limited to the Google accounts
+- Why (the owner): "allow me to add users and passwords, so I am not limited to the Google accounts
   signed in"; "change whether it shows only new messages in Primary, or with the others, and with spam"; "save
   and back up the list to Google Drive, export to JSON or to an encrypted file with a password".
-- **A mailbox by address and password** is looked at over IMAP, the protocol mail programs use
+- A mailbox by address and password is looked at over IMAP, the protocol mail programs use
   (`thoron_mail::ImapCheck`). One look: connect over TLS, sign in (SASL PLAIN, or LOGIN where a server has no
   other way), open the inbox read-only, count its unread messages, read the sender and the subject of the
   newest 20 without marking them (`BODY.PEEK`), sign out. Nothing in the mailbox is changed.
-  - **The connection** is the network service's (`ProxyResolvingSocketFactory`, TLS on, the server's
+  - The connection is the network service's (`ProxyResolvingSocketFactory`, TLS on, the server's
     certificate checked as for any site), so the person's proxy settings hold and the browser process parses no
     TLS. A look ends after 30 seconds at the latest.
-  - **What the server sends is read in Rust** (`imap.rs`): a state machine that is given the bytes and says
+  - What the server sends is read in Rust (`imap.rs`): a state machine that is given the bytes and says
     what to send; C++ only carries bytes. A look takes 2 MB at most and 64 KB for one message's headers; a
     server that sends more ends it. Words outside ASCII (RFC 2047) are decoded there and turned into text by
     ICU for the charsets a message names. 13 unit tests: a whole look, both ways to sign in, a refused
     password, a refused inbox, an inbox without unread mail, too much data, a dropped connection, dates, folded
     headers, addresses, encoded words, literals.
-  - **The password** is typed into Thoron's own page, sent once to the browser process, and kept in the
+  - The password is typed into Thoron's own page, sent once to the browser process, and kept in the
     profile encrypted by the system (os_crypt: on Windows a key only this Windows account can use), next to the
     address, the server and the port (`thoron_mail.imap_accounts`). It is never given back to a page, never
     written as it is, never logged; in memory it is overwritten once sent. A mailbox is signed in to once before
     it is kept, so a wrong password is told at once.
-  - **Which services:** any with IMAP over TLS and a password. Known by name (server and mail page filled in):
+  - Which services: any with IMAP over TLS and a password. Known by name (server and mail page filled in):
     Gmail (Google takes only an "app password" here, and says so in its account settings; the page tells the
     person), Yahoo, AOL, iCloud, GMX, Mail.ru, Yandex, Zoho, Fastmail; any other by `imap.<its domain>` or the
     server the person names. **Not possible this way:** Outlook, Hotmail and Live (Microsoft takes no password
@@ -2255,16 +2255,16 @@ response's body. Thoron is the browser, so it does it for every page:
     Microsoft) and Proton Mail (only through its Bridge program). The page says so instead of failing.
   - A mailbox that could not be read keeps the counts of the last look that could, and shows why ("sign-in
     refused", "could not be reached").
-- **What of Gmail is counted** (the browser's Google accounts): the whole inbox (as before), only its Primary
+- What of Gmail is counted (the browser's Google accounts): the whole inbox (as before), only its Primary
   tab (Gmail's feed of the label `^sq_ig_i_personal`; where Gmail does not know it, the inbox), or the inbox
   and spam (the spam's feed is read too, its messages marked "Spam"). A mailbox added by address and password
   counts its whole inbox.
-- **An account that is new to the M-Notifier is only learned:** what it has at its first look is not new mail
+- An account that is new to the M-Notifier is only learned: what it has at its first look is not new mail
   and makes no sound.
-- **The M-Notifier's own page** (`chrome://mail-notifier.top-chrome/#manage`, opened in a tab from the menu):
+- The M-Notifier's own page (`chrome://mail-notifier.top-chrome/#manage`, opened in a tab from the menu):
   the accounts, every setting, the form for a mailbox, and the backup. A menu closes when another window is
   used (a password manager); a tab does not.
-- **The backup** (`thoron_mail::SealBackup`, `OpenBackup`): the mailboxes and the settings as one file. With a
+- The backup (`thoron_mail::SealBackup`, `OpenBackup`): the mailboxes and the settings as one file. With a
   passphrase it is sealed and holds the passwords: scrypt (N 32768, r 8, p 1) makes the key, AES-256-GCM seals
   the backup's JSON, bound to this kind of file, so a wrong passphrase and a changed file both simply do not
   open. Without a passphrase it is plain JSON and holds no password unless the person asks. Read back, it
@@ -2272,7 +2272,7 @@ response's body. Thoron is the browser, so it does it for every page:
   the file keeps the one it has here, or is left out. The file is saved where the person chooses (a folder
   that is synced, Google Drive's for one, keeps it in the cloud). Thoron does not sign in to Google Drive
   itself: it has no Google API keys by design.
-- **Checked** by `tools/qa/mail_imap_check.py` (a local stand-in mail server; a switch that takes only a
+- Checked by `tools/qa/mail_imap_check.py` (a local stand-in mail server; a switch that takes only a
   loopback address sends every look there in plain text): a refused password, a mailbox added and read with
   its words decoded, the password nowhere in the profile's files as it is nor given to the page, new mail and
   its sound, the count reset, a restart, and the backup (sealed, bare, with passwords; the mailbox removed and
@@ -2281,33 +2281,33 @@ response's body. Thoron is the browser, so it does it for every page:
 
 ### 12.72 chrome://adblock as a dashboard with tabs (P5.79, 2026-11-16)
 
-- **Why (the owner):** the settings should match the browser's colours and style, be more professional, "with
+- Why (the owner): the settings should match the browser's colours and style, be more professional, "with
   tabs and a smart UI".
-- **The page:** a header that stays in view (the shield, the state On / Paused / Off, a search box), a bar of
+- The page: a header that stays in view (the shield, the state On / Paused / Off, a search box), a bar of
   eight tabs, one panel at a time:
   Overview (on, off and for how long; five numbers; quick actions; troubleshooting), Settings (a card each
   for appearance, privacy, default behavior, filtering, shortcuts, advanced), Filter lists (the lists in
   use, add a list, the catalog), My filters, My rules, Sites (allowed sites, the menu's switches), Logger,
   Backup (file, cloud storage, starting over).
-- **Addresses:** the tab is in the address (`chrome://adblock/#lists`), so a reload, a link, Back and Forward
+- Addresses: the tab is in the address (`chrome://adblock/#lists`), so a reload, a link, Back and Forward
   keep it. Every address that worked before still does: an old anchor, or the id of anything on the page,
   opens the tab it is on and goes to it (the menu's "Logger" and "Settings", the shortcuts, a subscribe
   link).
-- **Keyboard:** the tabs follow the usual pattern (arrow keys, Home and End); `/` goes to the search; Ctrl+S
+- Keyboard: the tabs follow the usual pattern (arrow keys, Home and End); `/` goes to the search; Ctrl+S
   saves in the two editors.
-- **The look:** the browser theme's colours (twelve of them, from `chrome://theme/colors.css`), each with a
+- The look: the browser theme's colours (twelve of them, from `chrome://theme/colors.css`), each with a
   colour of the page's own behind it. A person's choice of light or dark and their accent colour still win;
   a theme chosen against the browser's uses the page's own colours of that kind. Cards on a quiet
   background, pill buttons, switches for what is on or off, as the browser's own settings have them; from
   480 px wide to three columns on a wide screen.
-- **Smarter:** one search over tabs, settings (also by the choices of a select), buttons, lists in use,
+- Smarter: one search over tabs, settings (also by the choices of a select), buttons, lists in use,
   catalog lists by name, address or country, and sites; counts on four tabs; a mark for unsaved changes in
   both editors and an undo for My rules; empty states that say what to do; a red mark on a list that could
   not be downloaded.
-- **Nothing given up:** every id, every `data-setting`, every control and every message of the page is kept
+- Nothing given up: every id, every `data-setting`, every control and every message of the page is kept
   (97 ids of the settings page, 38 of the menu), no HTML strings, no outside resources; the new strings (21)
   are in es, fr, de, pt and ru. Found on the way and fixed: importing allowed sites always ended in an error.
-- **Checked:** the 32 offline checks that work these pages pass on it. Three were written for the page as one
+- Checked: the 32 offline checks that work these pages pass on it. Three were written for the page as one
   long sheet and follow the tabs now: the catalog check (a setting counts as shown when nothing it is in is
   hidden), the theme check (a light page is told from a dark one by its text, and "as the system" is the
   browser's own), the tools check (the colour-blind colours where a page names its light and dark shade at
@@ -2315,23 +2315,23 @@ response's body. Thoron is the browser, so it does it for every page:
 
 ### 12.73 X-notifier's file of accounts, and a list of Google accounts (P5.80, 2026-11-16)
 
-- **Why (the owner):** "I want to be able to save all the email accounts like in X-notifier, and like this
+- Why (the owner): "I want to be able to save all the email accounts like in X-notifier, and like this
   file from X-notifier": a person who used X-notifier has a file of accounts sealed with a passphrase and
   expects Thoron M-Notifier to take it, keep the accounts and save them again.
-- **The file** (`chrome.xn`): text in sections. `[---<info>---]` and a line holding the file's token
+- The file (`chrome.xn`): text in sections. `[---<info>---]` and a line holding the file's token
   (digits); `[---<preferences>---]` and lines of name, kind and value, among them the name a person gave an
   account; `[---<accounts>---]` and a line for each account with its kind, user, password and the token;
   `[------]`. The info line and the account lines are encrypted with the passphrase: AES in counter mode,
   the first 8 bytes where the counter starts, in base64; the key is the passphrase's first 32 bytes
   encrypted once with themselves. Only the form is used, none of X-notifier's code;
   `tools/qa/xn_file.py` writes and reads it for the checks.
-- **Where it is read:** in the M-Notifier's page, with the browser's own cryptography for pages. The
+- Where it is read: in the M-Notifier's page, with the browser's own cryptography for pages. The
   browser process is given the accounts, never the file: a file from outside is not parsed where a mistake
   would cost most. A wrong passphrase is known by the token (it is not digits), and a line that does not
   end in the file's token is left out.
-- **What is taken:** the entries of the kind "gmail" (a user written without "@" is a Gmail address);
+- What is taken: the entries of the kind "gmail" (a user written without "@" is a Gmail address);
   other kinds (forums, scripts) are not mail and are left out, and the page says how many.
-- **The list:** each account's address, the name it had, and its password encrypted by the system, as the
+- The list: each account's address, the name it had, and its password encrypted by the system, as the
   browser keeps its own passwords (`thoron_mail.google_accounts`). X-notifier signs in to Google by itself
   with these passwords, in the browser's own session, and signs out again when the order of accounts does
   not fit; that is brittle and is the likely cause of Google sign-outs seen with it. Thoron M-Notifier does
@@ -2339,137 +2339,137 @@ response's body. Thoron is the browser, so it does it for every page:
   shows which are: "Sign in" opens Google's own page with the address filled in, and "Copy password" puts
   the kept password on the clipboard for that page (written by the browser, marked as confidential, never
   sent to a page). A sign-in at Google lasts, so this is done once for an account.
-- **App passwords:** a password of 16 letters is the shape of an app password, which opens the mailbox
+- App passwords: a password of 16 letters is the shape of an app password, which opens the mailbox
   itself: such an account is also added as a mailbox (12.71), and stays in the list in case the mail server
   does not take it.
-- **One account, one line:** addresses are compared the way Gmail does (capitals, dots, `googlemail.com`),
+- One account, one line: addresses are compared the way Gmail does (capitals, dots, `googlemail.com`),
   so an account found at Google and the same one as a mailbox or in the list are one.
-- **Thirty accounts:** the M-Notifier asked Gmail for at most 10 accounts; a person with more had the rest
+- Thirty accounts: the M-Notifier asked Gmail for at most 10 accounts; a person with more had the rest
   left out without a word. It is 30 now.
-- **Backup:** the M-Notifier's own backup (12.71) holds the list: without passwords, with them, or sealed.
-- **Checked:** `mail_xn_check.py`, with a made-up file and stand-ins for Gmail and a mail server: a wrong
+- Backup: the M-Notifier's own backup (12.71) holds the list: without passwords, with them, or sealed.
+- Checked: `mail_xn_check.py`, with a made-up file and stand-ins for Gmail and a mail server: a wrong
   passphrase, the reading, no password as text in the profile or in what the page is told, counted or
   not, twelve accounts, the sign-in page only for an address of the list, the list after a restart, and
   the backup.
 
 ### 12.74 Lines that only name a host (S.14, 2026-11-16)
 
-- **Found by measuring:** the optional phishing list was fetched and stopped none of its own hosts, while
+- Found by measuring: the optional phishing list was fetched and stopped none of its own hosts, while
   the malware list stopped all of them. The malware list is written as rules (`||host^$all`); the
   phishing list, like many lists of harmful sites, is plain host names, one a line.
-- **Cause:** the rule parser takes a line that is only a host name for a piece of text to look for in
+- Cause: the rule parser takes a line that is only a host name for a piece of text to look for in
   addresses. That can stop a request inside a page, and never the page itself.
-- **As uBlock Origin:** a line that is nothing but a host name ("ads.example.com"), or a line of a hosts
+- As uBlock Origin: a line that is nothing but a host name ("ads.example.com"), or a line of a hosts
   file ("0.0.0.0 ads.example.com", with or without a comment), is the rule for that whole host, on pages
   and in pages. Thoron adblock rewrites such a line to `||host^$all` before the parser sees it
   (`engine_core.rs`, `plain_hosts_as_rules`), for every list and for "My filters".
-- **What is not such a line:** anything with a path, an option, a wildcard, a cosmetic part or a comment
+- What is not such a line: anything with a path, an option, a wildcard, a cosmetic part or a comment
   mark; a number (an address); one word alone ("localhost"); the names a hosts file gives the machine
   itself. As in uBlock Origin, a pattern that happens to look like a host name ("banner.gif") is read as
   a host; lists write such patterns with a separator.
-- **Checked:** two engine tests (the page, another name of the host, a request in a page; a page that
+- Checked: two engine tests (the page, another name of the host, a request in a page; a page that
   only mentions the host stays open) and `adblock_hosts_check.py` end to end, with the server not asked
   for a stopped page.
 
 ### 12.75 The accounts' order, editing, and a backup the browser writes (P5.81, 2026-11-19)
 
-- **The owner's asks:** reorder the list, edit the addresses and passwords of the list, and "Save a backup..."
+- The owner's asks: reorder the list, edit the addresses and passwords of the list, and "Save a backup..."
   saved an empty file.
-- **The empty file:** the page wrote the file itself (the File System Access API). Its Save picker makes the
+- The empty file: the page wrote the file itself (the File System Access API). Its Save picker makes the
   file at once, empty; the text is written beside it and put in its place only when the page closes the file.
   When that last step failed, the empty file stayed, and the page took the error for the dialog being closed
   and said nothing. Now the browser asks for the file with the system's own Save dialog, writes
   the backup next to it, reads it back, and puts it in its place; where a folder takes no such move, it is
   written in place and read back. Anything short of the whole backup is told to the person, and an empty file
   it made is removed. The file is named with the day and the next save starts in the last folder.
-- **The order:** a list of addresses (as Gmail sees them: no dots, one domain) in the profile. Accounts it
+- The order: a list of addresses (as Gmail sees them: no dots, one domain) in the profile. Accounts it
   does not name come after, as they were found, so a new account never pushes others aside. Dragged, moved with
   arrows, or with Alt and an arrow key; part of the backup.
-- **Editing:** the password is never shown; an empty field keeps it. What a mailbox signs in with (address,
+- Editing: the password is never shown; an empty field keeps it. What a mailbox signs in with (address,
   sign-in name, server, port, password) is signed in to before it is kept, as when it is added, so a typo
   changes nothing; its mail page alone is kept at once. A new address takes the order, the watched setting and
   the last look along. On the list, a new app password makes the account a mailbox, or gives its mailbox the
   password, so the two never disagree.
-- **Security:** no new network use. The file is written by the browser process to the path the person picked in
+- Security: no new network use. The file is written by the browser process to the path the person picked in
   the system's dialog (`ChromeSelectFilePolicy`, so a policy that forbids file dialogs is followed); what it holds
   is what the backup held before (passwords only sealed, or when the person ticks it). The checks' switch
   `--thoron-mail-backup-file-for-testing` names the file instead of the dialog, as `--thoron-mail-feeds-for-testing`
   stands in for Gmail: it changes only where a backup the person asked for goes, and needs the command line,
   which already reaches the profile.
-- **Checked:** `mail_manage_check.py`, offline with a stand-in mail server.
+- Checked: `mail_manage_check.py`, offline with a stand-in mail server.
 
 ### 12.76 The page in tabs, one list of accounts, sounds (P5.82, 2026-11-19)
 
-- **The owner's asks:** the page showed every address three times (the menu's list, "Accounts to watch", the
+- The owner's asks: the page showed every address three times (the menu's list, "Accounts to watch", the
   list of Google accounts); the menu's gear should open the settings page; more sounds and smart sounds, free or
   credited, nothing under copyright.
-- **One list:** the accounts counted and those of the person's list are merged by address (as Gmail reads it)
+- One list: the accounts counted and those of the person's list are merged by address (as Gmail reads it)
   and shown once, in the person's order. A row has what is needed at a glance (name, kind, new and unread mail, a
   switch to count it); the rest is in its opened part (its own sound, its place, edit, remove). The menu's list
   is the menu's alone: the page hides it. Removing takes two presses, without a dialog that would block the
   page.
-- **Tabs:** Accounts, Alerts and sounds, Counting, Display, Backup, in the browser's own settings style (a
+- Tabs: Accounts, Alerts and sounds, Counting, Display, Backup, in the browser's own settings style (a
   column of tabs, cards of settings, switches for on and off); the tab is kept in the address. The menu's gear
   opens the page instead of a panel squeezed into the menu.
-- **Sounds without copyright:** the browser makes each sound from tones when it plays it (`mail_sounds.cc`: a
+- Sounds without copyright: the browser makes each sound from tones when it plays it (`mail_sounds.cc`: a
   note is a pitch with overtones, a short rise, a fall and a fade at its end; bell-like sounds take overtones
   that are not whole multiples, as a struck bell's are). No file is shipped and no recording is used, so there
   is nothing to license or credit beyond our own (CREDITS.md says so). Windows' new-mail sound stays the
   default: it is the person's own sound scheme, played by name. The volume follows the ear (a power curve), and
   the loudest sample never passes the volume's share. A sound plays from memory; the one playing is stopped
   before its memory is reused.
-- **Smart quiet, in order:** an account set to no sound; quiet hours (they hold the notices too, as "do not
+- Smart quiet, in order: an account set to no sound; quiet hours (they hold the notices too, as "do not
   disturb" does); the account's own inbox or mail page as the active tab of the active window (the person is
   looking at it); and Windows' own answer to "may I disturb now" (`SHQueryUserNotificationState`: a full-screen
   program, a Direct3D game, presentation mode, a full-screen app). The offline checks do not ask Windows, so a
   full-screen window on the PC cannot change their result.
-- **Checked:** `mail_settings_check.py` (tabs, the Settings button, one list, every sound, an account's own
+- Checked: `mail_settings_check.py` (tabs, the Settings button, one list, every sound, an account's own
   sound, quiet hours, the backup) and `mail_manage_check.py` again on the new list.
 
 ### 12.77 A backup written by itself into a chosen folder (P5.77, 2026-11-19)
 
-- **When:** a timer of the M-Notifier (every two minutes) builds what a backup would hold and compares it with
+- When: a timer of the M-Notifier (every two minutes) builds what a backup would hold and compares it with
   the last one written; only a change (or the last file gone from the folder) writes a new one. A timer instead
   of a hook in every setting: nothing that changes the backup can be missed, and the look is cheap (a few
   accounts as JSON and a hash). Nothing is written at shutdown.
-- **What it holds:** with a passphrase kept for it, the whole backup sealed as "Save a backup..." seals it
+- What it holds: with a passphrase kept for it, the whole backup sealed as "Save a backup..." seals it
   (`mail_backup.cc`: scrypt, AES-256-GCM), passwords included; without one, everything except the passwords.
   A file with the passwords as they are is never written by itself.
-- **What the profile keeps:** one setting (`thoron_mail.auto_backup`): on or off, the folder, how many to keep,
+- What the profile keeps: one setting (`thoron_mail.auto_backup`): on or off, the folder, how many to keep,
   the passphrase encrypted by the system (os_crypt, as the mailboxes' passwords), and the last file's name and
   time. To know whether anything changed it keeps a hash of the last backup, its passphrase, its folder and how
   many are kept; the hash is encrypted by the system too, so the profile holds no hash of a password that could
   be guessed against outside the browser.
-- **Writing:** off the UI thread, through the same `WriteBackupFile` as the manual backup (a whole file or
+- Writing: off the UI thread, through the same `WriteBackupFile` as the manual backup (a whole file or
   none, read back). Names are `thoron-m-notifier-auto-YYYY-MM-DD-HHMMSS.thoron` (sealed) or `.json`; the
   newest `keep` of exactly those names stay, and no other file of the folder is read, changed or deleted.
-- **Errors:** a folder that is gone, a file that cannot be written or read back, and a passphrase that cannot
+- Errors: a folder that is gone, a file that cannot be written or read back, and a passphrase that cannot
   be decrypted here are kept and shown on the Backup tab; the next look tries again.
-- **Checked:** `mail_auto_backup_check.py` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
+- Checked: `mail_auto_backup_check.py` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
   with the browser told to look every few seconds and given the folder.
 
 ### 12.78 Proton Mail through Proton Mail Bridge (P5.77, 2026-11-20)
 
-- **Why Bridge:** Proton Mail stores mail end-to-end encrypted, so it has no IMAP server on the internet. Its
+- Why Bridge: Proton Mail stores mail end-to-end encrypted, so it has no IMAP server on the internet. Its
   own app, Proton Mail Bridge, decrypts on the person's computer and serves IMAP on `127.0.0.1` (port 1143 by
   default), with a password of its own for each address and a certificate it makes itself.
-- **Only this computer:** a mailbox whose server is `127.0.0.1` or `localhost` is reached directly by the
+- Only this computer: a mailbox whose server is `127.0.0.1` or `localhost` is reached directly by the
   network service (`CreateTCPConnectedSocket` to 127.0.0.1, never a proxy, never another address).
-- **TLS either way:** Bridge greets in plain text and starts TLS on STARTTLS (its default), or waits silently
+- TLS either way: Bridge greets in plain text and starts TLS on STARTTLS (its default), or waits silently
   for TLS ("SSL" in its settings). A greeting gets STARTTLS; 1.5 s of silence starts TLS at once. Nothing the
   server said in plain text is used after TLS (its capabilities are asked for again), and a server here that
   refuses STARTTLS is refused: the password is never sent in plain text.
-- **Its certificate:** no authority signs it, so the authority check is skipped for this connection only
+- Its certificate: no authority signs it, so the authority check is skipped for this connection only
   (`unsafely_skip_cert_verification`, which the network service allows its own callers) and the certificate
   is checked by its SHA-256 instead. The pin is taken when the mailbox is added, and again only when the person
   edits the mailbox and types Bridge's password again (Bridge made a new certificate after being installed
   again). A look with another certificate stops before the password is sent and shows "Certificate changed". A
   look never trusts a certificate on its own. The pin is kept with the mailbox and in the backup (it is not a
   secret); a backup without it keeps the pin there is.
-- **The form:** Proton's addresses (`proton.me`, `protonmail.com`, `protonmail.ch`, `pm.me`) fill in
+- The form: Proton's addresses (`proton.me`, `protonmail.com`, `protonmail.ch`, `pm.me`) fill in
   `127.0.0.1` and `1143` and say to use Bridge's password; Proton's mail page opens from the menu.
-- **What stays open:** a run against the real Bridge with a Proton account (the owner's), and Outlook/Hotmail.
-- **Checked:** `mail_bridge_check.py` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
+- What stays open: a run against the real Bridge with a Proton account (the owner's), and Outlook/Hotmail.
+- Checked: `mail_bridge_check.py` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
   the run): the form, both ways in, a wrong password, a server here without TLS (no password sent), a new
   certificate (shown, no password sent), trusting it again, an edit that keeps the pin, a restart.
 

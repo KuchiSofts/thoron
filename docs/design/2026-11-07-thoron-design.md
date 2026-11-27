@@ -23,20 +23,20 @@ small group of volunteers. Thoron builds on their work. A review of upstream in 
 
 **Observations** (all verifiable from public data on 2026-11-07):
 
-- **Version gap.** Chrome stable was 158.0.8127.18, and the newest Thorium release was
+- Version gap. Chrome stable was 158.0.8127.18, and the newest Thorium release was
   156.0.8078.28. Older Thorium releases lack later Chromium security fixes.
-- **Release traceability.** The `M150.0.7871.47` and `M150.0.7871.101` release tags (in
+- Release traceability. The `M150.0.7871.47` and `M150.0.7871.101` release tags (in
   Alex313031/thorium and gz83/thorium) point to commit `91b29e1`, which is the M138 `main`
   branch. The M150 source branch linked from those release pages is no longer available. The M156
   release commit is reachable only through its tag. This makes it hard for outsiders to match a
   binary to its exact source.
-- **Release process.** Upstream's maintainer has described building, packaging and publishing
+- Release process. Upstream's maintainer has described building, packaging and publishing
   releases as a manual process. Automating it is a stated hope
   ([upstream issue #1313](https://github.com/Alex313031/thorium/issues/1313)). Releases are not
   code-signed.
-- **Windows updates.** Upstream does not currently ship a Windows updater. Users update by
+- Windows updates. Upstream does not currently ship a Windows updater. Users update by
   downloading new installers (about 190-310 MB), or use the community Thorium-WinUpdater.
-- **Code review result.** No telemetry, crypto-mining, remote-execution, persistence or unknown
+- Code review result. No telemetry, crypto-mining, remote-execution, persistence or unknown
   network endpoints were found in the M156 changes. A sample installed M150 build was byte-identical
   to its official release.
 
@@ -51,10 +51,10 @@ without ever touching user data.
 ## 2. Who it is for **[owner]**
 
 Public users on GitHub, specifically:
-1. **Existing Thorium users**, who switch in place and keep everything (bookmarks, passwords,
+1. Existing Thorium users, who switch in place and keep everything (bookmarks, passwords,
    history, extensions, settings).
-2. **New users.**
-3. **The owner**, as a daily driver.
+2. New users.
+3. The owner, as a daily driver.
 
 Platforms **[owner, updated 2026-11-07]**:
 
@@ -69,22 +69,22 @@ Debian/Ubuntu derivatives are best-effort.
 ## 3. Goals, non-goals, anti-goals
 
 ### Goals
-- **G1 Trustworthy builds.** Every release is built from a tagged commit in this repo; the tag
+- G1 Trustworthy builds. Every release is built from a tagged commit in this repo; the tag
   points to exactly what was built. Every artifact has a SHA-256 checksum and an Ed25519
   signature. Binaries are Authenticode-signed once a certificate exists (see §11).
-- **G2 Security currency.** Track Chrome stable. Targets **[call]**: ship within 7 days of a
+- G2 Security currency. Track Chrome stable. Targets **[call]**: ship within 7 days of a
   Chrome release that fixes an in-the-wild exploit, and within 14 days of a new Chrome major
   version.
-- **G3 Smart updater** for installed and portable builds: small delta downloads with a full
+- G3 Smart updater for installed and portable builds: small delta downloads with a full
   package fallback, background staging, swap on relaunch, automatic CPU-variant selection,
   pre-update profile snapshots, one-step rollback, signed manifests. **[owner]**: it must never
   remove user data, and full installers and portable packs stay downloadable.
-- **G4 Full changelog every release [owner]**: Chromium version and security fixes, Thorium
+- G4 Full changelog every release [owner]: Chromium version and security fixes, Thorium
   patch changes, our changes, fixed issues, known issues, checksums, and credits.
-- **G5 Credits and copyright [owner]**: always credit; keep every copyright and license notice;
+- G5 Credits and copyright [owner]: always credit; keep every copyright and license notice;
   never infringe.
-- **G6 Built-in ad blocking** based on uBlock Origin, kept up to date.
-- **G7 Measured performance**: no CPU or memory regressions release over release, tracked with
+- G6 Built-in ad blocking based on uBlock Origin, kept up to date.
+- G7 Measured performance: no CPU or memory regressions release over release, tracked with
   repeatable benchmarks.
 
 ### Non-goals (for now)
@@ -104,33 +104,33 @@ Debian/Ubuntu derivatives are best-effort.
 
 ## 4. Constraints and known facts
 
-- **Build host.** Chromium cannot build on free GitHub-hosted runners (6-hour limit, about 14 GB
+- Build host. Chromium cannot build on free GitHub-hosted runners (6-hour limit, about 14 GB
   of disk). Builds run on a maintainer-owned high-end Windows 11 workstation (16+ cores, AVX2 and
   AVX-512, 64 GB-class RAM, well over 1 TB free), which is enough for Chromium builds. That
   machine may later become a self-hosted runner.
-- **Build hosts per platform [call]:**
-  - **Windows x64 and Windows ARM64:** built on the Windows PC. Chromium supports cross-compiling
+- Build hosts per platform [call]:
+  - Windows x64 and Windows ARM64: built on the Windows PC. Chromium supports cross-compiling
     ARM64 from x64.
-  - **Linux x64 and Linux ARM64:** built in **WSL2 Ubuntu 24.04** on the same PC, with ARM64
+  - Linux x64 and Linux ARM64: built in **WSL2 Ubuntu 24.04** on the same PC, with ARM64
     cross-compiled using the Chromium sysroot. Chromium cannot build Linux targets from Windows.
-  - **Disk:** budget about 150 GB per checkout and output directory.
-- **ARM testing:** ARM builds are cross-compiled. Until the owner has ARM hardware, they get smoke
+  - Disk: budget about 150 GB per checkout and output directory.
+- ARM testing: ARM builds are cross-compiled. Until the owner has ARM hardware, they get smoke
   tests under emulation (QEMU) plus community testers. A real Windows-on-ARM device and an ARM64
   Linux device are recommended before ARM leaves "beta".
-- **Linux sandbox:** Ubuntu 23.10+ restricts unprivileged user namespaces. The `.deb` must install
+- Linux sandbox: Ubuntu 23.10+ restricts unprivileged user namespaces. The `.deb` must install
   an AppArmor profile so Chromium's sandbox works. Builds must never fall back to `--no-sandbox`.
-- **Toolchain.** Visual Studio 2022, Windows 11 SDK 10.0.22621.x, depot_tools, and 100+ GB per
+- Toolchain. Visual Studio 2022, Windows 11 SDK 10.0.22621.x, depot_tools, and 100+ GB per
   checkout (see `docs/build/WINDOWS.md`).
-- **Starting source.** Upstream's newest release source is gz83 tag `M156.0.8078.28`
+- Starting source. Upstream's newest release source is gz83 tag `M156.0.8078.28`
   (commit `de9a1bc6`). Upstream `main` is still M138.
-- **Upstream patch series.** M156 applies an ordered patch series (`patch_scripts/series/series`)
+- Upstream patch series. M156 applies an ordered patch series (`patch_scripts/series/series`)
   plus overlay files under `src/`.
-- **Manifest V2.** Chromium is removing Manifest V2 extension support, which uBlock Origin
+- Manifest V2. Chromium is removing Manifest V2 extension support, which uBlock Origin
   needs. Thorium currently keeps it working with patches, and the cost grows with each Chromium
   version.
-- **Delta tooling.** Chromium ships Zucchini (`//components/zucchini`), Google's binary-diff tool
+- Delta tooling. Chromium ships Zucchini (`//components/zucchini`), Google's binary-diff tool
   for Windows executables.
-- **GitHub API limits.** Unauthenticated GitHub API calls are capped at 60 per hour per IP, so
+- GitHub API limits. Unauthenticated GitHub API calls are capped at 60 per hour per IP, so
   update checks must use static release-asset URLs, not the API.
 
 ## 5. Repository and source strategy [call]
@@ -174,86 +174,86 @@ Debian/Ubuntu derivatives are best-effort.
 | Linux x64 | **AVX2** (primary), **SSE4** (fallback) | `.deb` (signed APT repo), portable `.tar.xz` |
 | Linux ARM64 | **ARM64** | `.deb` (signed APT repo), portable `.tar.xz` |
 
-- **SSE4 fallback** covers PCs without AVX2. Windows 11 still supports some Celeron, Pentium Silver
+- SSE4 fallback covers PCs without AVX2. Windows 11 still supports some Celeron, Pentium Silver
   and Pentium Gold models that lack it.
-- **AVX-512** is not shipped at first, because of upstream crash report #1278. It can be added once
+- AVX-512 is not shipped at first, because of upstream crash report #1278. It can be added once
   stable.
-- **Automatic choice:** the installer and updater pick the variant from the CPU's features (§7.5).
+- Automatic choice: the installer and updater pick the variant from the CPU's features (§7.5).
   Users never have to choose.
-- **One `.deb` per architecture:** Linux packaging cannot choose a variant at install time, so the
+- One `.deb` per architecture: Linux packaging cannot choose a variant at install time, so the
   x64 `.deb` installs both AVX2 and SSE4 binaries, and a tiny launcher picks one at start.
-  - **[call]** The size cost of this (about double the binaries) is accepted for correctness.
+  - [call] The size cost of this (about double the binaries) is accepted for correctness.
   - Alternative for the builder to evaluate: separate packages `-avx2` and `-sse4`, with a meta
     package.
 
 ## 7. Smart update system (installed and portable)
 
 ### 7.1 Architecture [call]
-- **The updater is our own**: a small `thorium_updater.exe` built inside the Chromium tree. It reuses
+- The updater is our own: a small `thorium_updater.exe` built inside the Chromium tree. It reuses
   Chromium's Zucchini, BoringSSL (signature checks) and base libraries.
-- **One engine for both modes.** The same updater serves installed and portable builds.
-- **No server.** It reads a signed static manifest from GitHub Releases.
-- **Why not Chrome's own Omaha updater:** the Chromium updater (`//chrome/updater`) needs a dynamic
+- One engine for both modes. The same updater serves installed and portable builds.
+- No server. It reads a signed static manifest from GitHub Releases.
+- Why not Chrome's own Omaha updater: the Chromium updater (`//chrome/updater`) needs a dynamic
   Omaha server and does not support portable mode.
-- **Reuse Chromium's existing update experience.** The "relaunch to update" badge and the
+- Reuse Chromium's existing update experience. The "relaunch to update" badge and the
   in-use executable swap (`new_thoron.exe` plus rename on next start) are used wherever
   possible, rather than reinventing them.
 
 ### 7.2 Manifest and trust
 - A stable URL serves `update-manifest.json` plus a detached Ed25519 signature:
   `https://github.com/KuchiSofts/thoron/releases/latest/download/update-manifest.json`.
-- **Contents:** channel, version, Chromium version, release date, a `critical` flag (security release),
+- Contents: channel, version, Chromium version, release date, a `critical` flag (security release),
   `min_updater_version`, an `expires` timestamp, and, per variant, the full package and the deltas
   (`from_version`, URL, size, SHA-256).
-- **Verification:** the public key is compiled into the updater. The signature is checked before
+- Verification: the public key is compiled into the updater. The signature is checked before
   anything is parsed. HTTPS only.
-- **Freeze-attack protection** (inspired by The Update Framework): if the only manifest the updater
+- Freeze-attack protection (inspired by The Update Framework): if the only manifest the updater
   can obtain has expired, it warns that it "cannot verify updates" instead of silently reporting
   "up to date".
-- **Downgrade protection:** a manifest older than the installed version is rejected, except through
+- Downgrade protection: a manifest older than the installed version is rejected, except through
   the explicit rollback command.
-- **Key management:** the root signing key is kept offline. A key rotation is valid only if the old
+- Key management: the root signing key is kept offline. A key rotation is valid only if the old
   key signed it.
 
 ### 7.3 Delta packages
-- **Per-file operations** against the installed version directory: `keep`, `patch` (Zucchini),
+- Per-file operations against the installed version directory: `keep`, `patch` (Zucchini),
   `add`, `delete`.
 - Each operation lists the old SHA-256 and the new SHA-256.
-- **Staging:** applied into `Application\<new>.staging\`. Every file's hash is checked, then the
+- Staging: applied into `Application\<new>.staging\`. Every file's hash is checked, then the
   folder is atomically renamed to `Application\<new>\`. Chromium's side-by-side version folders make
   this safe while the browser is running.
-- **Fallback:** if any base file doesn't match (modified or damaged install), the updater
+- Fallback: if any base file doesn't match (modified or damaged install), the updater
   automatically downloads the full package instead. It never patches a file it can't verify.
-- **Cheapest route:** the updater compares the size of chaining deltas with the full package and
+- Cheapest route: the updater compares the size of chaining deltas with the full package and
   downloads whichever is smaller.
 
 ### 7.4 Applying the update
-- **Browser running:** stage the new version, show the relaunch badge, and swap on the next start
+- Browser running: stage the new version, show the relaunch badge, and swap on the next start
   using Chromium's existing mechanism.
-- **Browser closed:** swap immediately.
+- Browser closed: swap immediately.
 - The previous version folder (N-1) is kept for rollback; older ones are removed.
-- **Portable:** the same steps, inside the portable folder.
+- Portable: the same steps, inside the portable folder.
   - The portable launcher performs the swap on its next start.
   - It leaves **no trace** outside its folder: no registry entries, no scheduled task.
-- **Updater self-update:** the updater updates itself through the same manifest
+- Updater self-update: the updater updates itself through the same manifest
   (`min_updater_version`).
 
 ### 7.5 Smart behaviour
-- **Picks the right build:** it chooses the fastest variant the CPU supports.
+- Picks the right build: it chooses the fastest variant the CPU supports.
   - If a portable copy is moved to a PC that can't run its variant, the launcher warns instead of
     crashing, and offers the compatible build.
-- **Downloads politely:** downloads resume after interruptions (HTTP range requests or Windows BITS),
+- Downloads politely: downloads resume after interruptions (HTTP range requests or Windows BITS),
   run at low priority, pause on metered connections, and respect proxy settings.
-- **Checks on a schedule:**
+- Checks on a schedule:
   - Installed builds check 60 seconds after browser start, and daily via a per-user scheduled task
     (no admin rights).
   - Portable builds check only while the browser is running.
-- **Shows its status on the About page** (`chrome://settings/help`): checking, downloading %, ready to
+- Shows its status on the About page (`chrome://settings/help`): checking, downloading %, ready to
   relaunch, or up to date, plus a "What's new" link to the changelog.
-- **Urgent updates stand out:** critical security updates get a more prominent prompt.
-- **User controls:** automatic, notify-only, or off. The command line supports `--check`, `--apply`,
+- Urgent updates stand out: critical security updates get a more prominent prompt.
+- User controls: automatic, notify-only, or off. The command line supports `--check`, `--apply`,
   `--status` and `--rollback`.
-- **Local log only:** it keeps a local log with no personal data. No telemetry.
+- Local log only: it keeps a local log with no personal data. No telemetry.
 
 ### 7.5a Linux update model [call]
 
@@ -268,7 +268,7 @@ Linux has three install types, each with one updater (never both):
   - Upstream's APT repository is unsigned (issues #1164, #1049). Ours never is.
 - `apt` owns these files. Our updater never modifies dpkg-managed files.
 - Downloads are full packages. Delta support via `debdelta` is a later optional improvement.
-- **Before a major version:** the snapshot (§7.6) is taken **per user, by the browser itself**,
+- Before a major version: the snapshot (§7.6) is taken **per user, by the browser itself**,
   before the profile is first opened by the new major version. The root-run package scripts never
   read or copy anyone's profile (least privilege).
 
@@ -289,31 +289,31 @@ Linux has three install types, each with one updater (never both):
 - Profile location: `~/.config/thoron` (Chromium's default), or inside the portable folder.
 
 ### 7.6 Data-safety model **[owner: never remove user data]**
-- **Never touches the profile:** the updater never writes, moves or deletes anything inside
+- Never touches the profile: the updater never writes, moves or deletes anything inside
   `User Data`. Its only write targets are the application folder and the snapshot folder.
-- **Snapshot before every major-version jump** (Chromium profiles cannot be opened by older
+- Snapshot before every major-version jump (Chromium profiles cannot be opened by older
   versions):
-  - **When:** at the swap moment, while the browser is closed.
-  - **What:** a snapshot of every profile's critical files: `Local State`, `Preferences`,
+  - When: at the swap moment, while the browser is closed.
+  - What: a snapshot of every profile's critical files: `Local State`, `Preferences`,
     `Secure Preferences`, `Bookmarks`, `Login Data*`, `Web Data`, `History`, `Cookies`,
     extension settings, and sessions.
-  - **Where:** stored next to `User Data`, never inside it: `Thorium Snapshots\<from>-<to>\`.
-  - **Verified:** SHA-256 hashes plus an SQLite integrity check.
-  - **Kept:** the last 2 snapshots.
+  - Where: stored next to `User Data`, never inside it: `Thorium Snapshots\<from>-<to>\`.
+  - Verified: SHA-256 hashes plus an SQLite integrity check.
+  - Kept: the last 2 snapshots.
   - Optionally, a full snapshot.
-- **Rollback** restores the previous app folder and, if the profile was migrated, the snapshot.
+- Rollback restores the previous app folder and, if the profile was migrated, the snapshot.
   - It warns clearly that changes made since the update (new bookmarks, new passwords) will be
     lost.
   - It needs explicit confirmation.
-- **Uninstall:** keeps user data by default. "Also delete browsing data" stays unchecked.
+- Uninstall: keeps user data by default. "Also delete browsing data" stays unchecked.
 
 ### 7.7 Own identity + import from existing Thorium **[owner: own identity + import]**
 
 The product has its **own identity** and never installs over upstream Thorium. That identity covers:
-- **Windows:** the product name, the install folder `%LOCALAPPDATA%\Thoron\`, the registry key
+- Windows: the product name, the install folder `%LOCALAPPDATA%\Thoron\`, the registry key
   `HKCU\Software\Thoron`, the app GUID in `chromium_install_modes.h`, ProgIDs, and the
   AppUserModelID.
-- **Linux:** the program `thoron`, the package `thoron-browser` in `/opt/kuchisofts/thoron`, the
+- Linux: the program `thoron`, the package `thoron-browser` in `/opt/kuchisofts/thoron`, the
   `.desktop` file, the app ID `org.kuchisofts.Thoron` and the profile directory `~/.config/thoron`.
   The keyring entry is **not** renamed: Chromium 158 and upstream Thorium both store the Linux
   password key as `Chromium Safe Storage` (app `chromium`), so a copied Thorium profile keeps every
@@ -323,25 +323,25 @@ The product has its **own identity** and never installs over upstream Thorium. T
 Upstream and ours can coexist on the same machine. Version numbers are independent of upstream's.
 
 **Importing on first run (or later from Settings)**
-- **Detection:** if an upstream Thorium profile exists, the browser offers to import it. Locations:
+- Detection: if an upstream Thorium profile exists, the browser offers to import it. Locations:
   Windows `%LOCALAPPDATA%\Thorium\User Data`; Linux `~/.config/thorium`; or an upstream portable folder
   chosen by the user.
-- **What happens:**
+- What happens:
   1. Upstream Thorium must be closed.
   2. The whole profile is **copied, never moved**.
   3. The copy is verified: SHA-256 of every file plus SQLite integrity.
   4. Only then does our browser start on the copy.
-- **The original stays untouched**, and so works as a natural backup.
-- **Passwords and cookies must survive the import:**
-  - **Windows:** the DPAPI-wrapped key travels inside the copied `Local State`, which works because it
+- The original stays untouched, and so works as a natural backup.
+- Passwords and cookies must survive the import:
+  - Windows: the DPAPI-wrapped key travels inside the copied `Local State`, which works because it
     is the same Windows user.
-  - **Linux:** upstream's key lives in the system keyring under `Chromium Safe Storage`, which Thoron
+  - Linux: upstream's key lives in the system keyring under `Chromium Safe Storage`, which Thoron
     reads too, so the copied passwords stay readable as they are. This has its own test on GNOME and
     KDE, because a wrong keyring name silently makes every saved password unreadable
     (`tools/qa/linux_keyring_check.py`, GNOME's keyring and, with `--desktop kde`, KWallet 5 and 6).
-- **Extensions:** they come along in the copy. The frozen Chrome Web Store copy of uBlock Origin
+- Extensions: they come along in the copy. The frozen Chrome Web Store copy of uBlock Origin
   triggers the optional migration in §10.
-- **Afterwards:** the import never disables, modifies or uninstalls upstream Thorium or its updater.
+- Afterwards: the import never disables, modifies or uninstalls upstream Thorium or its updater.
   The user can remove upstream themselves once satisfied, and is told how.
 
 ### 7.7a Import from the browser the user selects - including tabs and tab groups **[owner]**
@@ -349,10 +349,10 @@ Upstream and ours can coexist on the same machine. Version numbers are independe
 **The installer step**
 
 The installer, and later Settings, shows **"Import from…"** with:
-- **Every browser profile it detects**, with each profile's name. Supported sources (P2):
-  - **Chromium family:** upstream Thorium, Chrome, Edge, Brave, Chromium, Vivaldi, Opera.
-  - **Firefox:** later (P4).
-- **A checkbox for each data type:**
+- Every browser profile it detects, with each profile's name. Supported sources (P2):
+  - Chromium family: upstream Thorium, Chrome, Edge, Brave, Chromium, Vivaldi, Opera.
+  - Firefox: later (P4).
+- A checkbox for each data type:
   - open windows, **tabs and tab groups** (group name, colour, collapsed state, pinned tabs, and each
     tab's back/forward history where available);
   - bookmarks;
@@ -364,9 +364,9 @@ The installer, and later Settings, shows **"Import from…"** with:
   - autofill.
 
 **Safety**
-- **The source browser must be closed**, because open tabs are only consistent then. The installer
+- The source browser must be closed, because open tabs are only consistent then. The installer
   asks the user to close it and **never** force-closes it.
-- **Read-only:** the source is never modified. Everything is copied, and verified (hash plus SQLite
+- Read-only: the source is never modified. Everything is copied, and verified (hash plus SQLite
   integrity) before use.
 
 **Tabs and tab groups**
@@ -399,30 +399,30 @@ The installer, and later Settings, shows **"Import from…"** with:
 | Firefox (P4) | ✅ | ✅ (Chromium's existing Firefox importer) | ✅ (existing importer) | ❌ |
 
 **Rules**
-- **Never** bypass another browser's protection (for example Chrome's app-bound encryption).
+- Never bypass another browser's protection (for example Chrome's app-bound encryption).
   Techniques for that are what password-stealing malware uses, and contradict "most secure".
 - Every import writes a short local report: what was imported, counts per type, and what was skipped
   and why. The report contains no secrets.
 
 ### 7.8 Portable encryption **[owner: passphrase-encrypted]**
-- **How it works:** portable profiles encrypt saved passwords and cookies with a random profile key.
+- How it works: portable profiles encrypt saved passwords and cookies with a random profile key.
   That key is wrapped by a key derived from a **user passphrase** (Argon2id, with strong parameters
   recorded in the profile).
-- **On any PC:** the profile opens anywhere once the passphrase is entered.
-- **Remember this PC (optional):** stores a second copy of the profile key, wrapped by the OS
+- On any PC: the profile opens anywhere once the passphrase is entered.
+- Remember this PC (optional): stores a second copy of the profile key, wrapped by the OS
   (DPAPI on Windows, libsecret on Linux), so trusted PCs don't prompt.
-- **Changing the passphrase** rewraps only the profile key; the data is never re-encrypted.
-- **Forgotten passphrase:** passwords and cookies cannot be recovered. That is the point of the
+- Changing the passphrase rewraps only the profile key; the data is never re-encrypted.
+- Forgotten passphrase: passwords and cookies cannot be recovered. That is the point of the
   feature. The setup screen says so plainly and offers a printable recovery key, which is a second
   wrap of the profile key.
-- **Importing an upstream portable folder** (upstream keeps it unencrypted, using
+- Importing an upstream portable folder (upstream keeps it unencrypted, using
   `--disable-encryption`):
   1. Copy the folder.
   2. Verify the copy.
   3. Encrypt the copy.
   4. Verify that it decrypts.
   5. Only then use it. The original is left as it was.
-- **Risk control:** this changes Chromium's `os_crypt`, a component that can lose data if it is wrong.
+- Risk control: this changes Chromium's `os_crypt`, a component that can lose data if it is wrong.
   It needs:
   - its own security review;
   - fuzzing of the key-file parser;
@@ -432,42 +432,42 @@ The installer, and later Settings, shows **"Import from…"** with:
 
 #### 7.8.1 As built (ROADMAP P4.9, 2026-11-20, Windows)
 
-- **The key does not change.** Locking takes the key the copy already has (Local State's
+- The key does not change. Locking takes the key the copy already has (Local State's
   `os_crypt.encrypted_key`, protected by Windows) and keeps it locked in the file `Thoron Portable Key` in the
   User Data folder instead; Local State's copy is then removed. Values stay in Chromium's `v10` format, so
   nothing is encrypted again, and removing the lock puts the key back into Local State.
-- **The key file** (format 1, `components/thoron_portable_key/key_file.h`) holds one passphrase lock
+- The key file (format 1, `components/thoron_portable_key/key_file.h`) holds one passphrase lock
   (Argon2id, RFC 9106, with its own cost and salt; at least 64 MiB, 3 passes, 4 lanes, at most 1 GiB, 32
   passes, 16 lanes; setup measures this PC and asks for up to 256 MiB), at most one recovery-key lock
   (HKDF-SHA256 of 128 random bits) and up to six remembered-PC locks (DPAPI for one Windows account on one
   PC, kept in the file, so the drive alone opens nothing). Each lock is AES-256-GCM with its kind, cost and
   salt bound in; the whole file carries an HMAC-SHA256 under a key derived from the profile key, checked
   once any lock opens. Nothing else is read; the reader is fuzzed.
-- **Passphrase:** at least 12 characters, taken as Unicode NFC in UTF-8 so the same characters typed
+- Passphrase: at least 12 characters, taken as Unicode NFC in UTF-8 so the same characters typed
   elsewhere open the copy; the memory that held it is wiped once the key is derived.
-- **Recovery key:** 128 random bits and a 32-bit check, written as eight groups of four characters of
+- Recovery key: 128 random bits and a 32-bit check, written as eight groups of four characters of
   Crockford's base 32 (O read as 0, I and L as 1); setup asks for its last group before it locks.
-- **Writing the file** never leaves a copy that cannot be opened: the new file is written whole and
+- Writing the file never leaves a copy that cannot be opened: the new file is written whole and
   flushed beside the old one, the old one moved aside, the new one put in place, the old one removed; a
   start finishes or undoes whatever a pulled drive left. Every write is read back and opened again before
   it counts; a failed check puts the previous file back.
-- **At start** (`chrome/browser/thoron_portable`): before os_crypt starts, a copy with a key file is opened
+- At start (`chrome/browser/thoron_portable`): before os_crypt starts, a copy with a key file is opened
   with a lock this PC remembers, else Thoron's own Windows dialog asks for the passphrase or the recovery
   key, before any profile or tab exists; Quit stops the browser. A damaged, changed or too weak key file is
   said so and the browser quits; it never carries on with another key. A copy marked as locked in Local
   State whose key file is missing starts only when the person chooses to start without its passwords and
   sign-ins. While locked, the DPAPI key provider gives the unlocked key and App-Bound encryption is not
   used.
-- **Settings:** `chrome://thoron-portable` locks, changes the passphrase, makes a new recovery key,
+- Settings: `chrome://thoron-portable` locks, changes the passphrase, makes a new recovery key,
   remembers or forgets this PC, and removes the lock.
-- **Decided here, as the threat model proposed (questions 5 to 7, the owner may change them):** Windows
+- Decided here, as the threat model proposed (questions 5 to 7, the owner may change them): Windows
   first, with no keyring entry on Linux yet; only passwords and cookies are locked, and the page says so; the
   "new key" action (E6) comes later. The review by someone other than the author stays open; Linux came
   after (7.8.2).
 
 #### 7.8.2 As built on Linux (ROADMAP P4.9, 2026-11-21; the owner's decision of 2026-11-21)
 
-- **A new key, and the values encrypted again.** Chromium on Linux keeps no key per copy (its values are
+- A new key, and the values encrypted again. Chromium on Linux keeps no key per copy (its values are
   `v10`, under a fixed key anyone can use, or `v11`, under a key from the desktop's keyring), so the lock gives
   the copy a new random 32-byte key, kept in the same key file (7.8.1). The first start after the lock
   encrypts every saved password, password note and cookie again with it (`components/thoron_portable_key/
@@ -477,21 +477,21 @@ The installer, and later Settings, shows **"Import from…"** with:
   database is put back from its copy in one step. The copies and SQLite's journal are overwritten with zeros
   before they are deleted, and SQLite in Chromium overwrites what it frees. A value the old keys cannot read
   (a locked keyring) is left, and the next start tries again.
-- **In the browser** a key provider of Thoron's own gives os_crypt the key under the tag `t10` with the
+- In the browser a key provider of Thoron's own gives os_crypt the key under the tag `t10` with the
   highest precedence and is used for every new value; Chromium's own providers stay for reading.
-- **At start** the copy's launcher (`thoron`, `tools/release/portable_linux.py`) first starts the browser
+- At start the copy's launcher (`thoron`, `tools/release/portable_linux.py`) first starts the browser
   without a question: a PC remembered in the desktop's keyring opens the copy. When the browser says it needs
   the passphrase (exit 83), the launcher asks (zenity, kdialog or the terminal) and hands what was typed to
   the browser on its input, never on its command line; 81 means asked again, 82 a key file that cannot be
   used (the reason shown). The browser checks it in `chrome/browser/thoron_portable/unlock_linux.cc` before
   os_crypt and any profile.
-- **Remember this PC** keeps a random key as an item of its own in the desktop's keyring (Secret Service:
+- Remember this PC keeps a random key as an item of its own in the desktop's keyring (Secret Service:
   GNOME's keyring, KWallet, KeePassXC), with the profile key sealed with it in the key file; no prompt is ever
   shown, and with no keyring nothing is kept.
-- **Removing the lock** takes the same path back at the next start, after the passphrase once more: every
+- Removing the lock takes the same path back at the next start, after the passphrase once more: every
   value under Chromium's fixed key (`v10`, which every Linux build reads; not a keyring's, whose secret found
   first need not be the one the browser reads on that PC), each read back, and only then the key file goes.
-- **After a separate read of the code (2026-11-22):**
+- After a separate read of the code (2026-11-22):
   - the removal is asked for in Local State together with a proof only the opened key makes for that very key
     file (an HMAC over the key file's own MAC, `key_file.h`, RemovalProof), so an edited Local State cannot
     remove a lock;
@@ -513,9 +513,9 @@ The installer, and later Settings, shows **"Import from…"** with:
 
 ## 8. Release process and full changelog **[owner]**
 
-- **Draft first:** releases are always created as GitHub **drafts**. A human reviews and publishes
+- Draft first: releases are always created as GitHub **drafts**. A human reviews and publishes
   them; publishing is never automatic.
-- **Release notes** are generated by `tools/release/changelog.py`, and a human then edits the
+- Release notes are generated by `tools/release/changelog.py`, and a human then edits the
   "Highlights". They include:
   1. Highlights (human-written).
   2. Chromium version change, with a link to the Chrome Releases post and the list of security fixes
@@ -526,18 +526,18 @@ The installer, and later Settings, shows **"Import from…"** with:
   6. Fixed issues and known issues.
   7. Artifacts with sizes and SHA-256 checksums, plus how to verify signatures.
   8. Credits.
-- **`CHANGELOG.md`** follows the "Keep a Changelog" format and accumulates every release.
-- **Commit prefixes** (`sec:`, `perf:`, `fix:`, `ui:`, `build:`, `docs:`) let the generator group
+- `CHANGELOG.md` follows the "Keep a Changelog" format and accumulates every release.
+- Commit prefixes (`sec:`, `perf:`, `fix:`, `ui:`, `build:`, `docs:`) let the generator group
   changes reliably.
 
 ## 9. Credits, licensing and copyright **[owner: always credit, never infringe]**
 
-- **Keep every existing notice:** every existing copyright header and license file stays.
+- Keep every existing notice: every existing copyright header and license file stays.
   - `LICENSE.md` (BSD-3-Clause, Alex313031) stays as-is.
   - New files we create carry our own header.
   - Patches taken from other projects keep their original headers, with attribution in the patch
     description.
-- **`CREDITS.md`** credits:
+- `CREDITS.md` credits:
   - The Chromium Authors.
   - Alex313031 (Thorium creator).
   - gz83 / Ho Cheung (current upstream maintainer).
@@ -547,8 +547,8 @@ The installer, and later Settings, shows **"Import from…"** with:
     Vanadium/GrapheneOS, and saiarcot895's chromium-ubuntu-build.
   - myfreeer (pak tool).
   - Raymond Hill and the uBlock Origin contributors.
-- **`NOTICE`** lists each bundled component with its license. `chrome://credits` must remain complete.
-- **GPL-licensed patches [call]: comply, don't strip.** Some Thorium desktop patches come from GPLv3
+- `NOTICE` lists each bundled component with its license. `chrome://credits` must remain complete.
+- GPL-licensed patches [call]: comply, don't strip. Some Thorium desktop patches come from GPLv3
   sources (for example Bromite, as listed in `docs/PATCHES.md`). We keep those features and meet the
   GPLv3 obligations for the Windows binaries:
   - Every release links the exact source: our tag, the Chromium tag, and the patch series.
@@ -560,63 +560,63 @@ The installer, and later Settings, shows **"Import from…"** with:
   - Code whose author publishes no licence counts as not licensed: it needs the author's written
     permission or a clean rewrite before release. GPL-2.0-only code is incompatible with the GPLv3
     patches and is never taken. The 2026-11-08 research is in `docs/legal/PATCH_ORIGINS.md`.
-- **Disclaimer** in the README, installer and About page: "Thoron is an independent browser by
+- Disclaimer in the README, installer and About page: "Thoron is an independent browser by
   KuchiSofts, based on Thorium by Alex313031 and Chromium by The Chromium Authors. It is not affiliated
   with or endorsed by the Thorium project or Google."
-- **Branding:**
+- Branding:
   - Thoron gets its **own logo and icons**. Thorium's logo artwork is not reused as Thoron's brand.
-  - **Icon redesign [owner, approved 2026-11-07]:** a new icon that fits the name Thoron.
-    - **Theme:** radiant gas or energy "born from" an element.
-    - **Original artwork** authored as vector SVG source, so copyright is clearly ours.
-    - **Every size and format Chromium needs:**
+  - Icon redesign [owner, approved 2026-11-07]: a new icon that fits the name Thoron.
+    - Theme: radiant gas or energy "born from" an element.
+    - Original artwork authored as vector SVG source, so copyright is clearly ours.
+    - Every size and format Chromium needs:
       - Windows: a multi-size `.ico` (16-256 px), plus taskbar, Start tiles and installer images.
       - Linux: `.desktop` PNG icons at 16-512 px, plus scalable SVG.
       - In the browser: product logo resources, the About page, and the new-tab logo.
-    - **Readability:** works at 16 px; light and dark variants; meets contrast requirements.
+    - Readability: works at 16 px; light and dark variants; meets contrast requirements.
     - Licensed in `NOTICE` under our terms.
   - Thorium's name appears only as credit and origin.
   - Thorium logo files that remain in the source tree for history keep their attribution.
-- **Widevine [call, follows the owner's copyright rule]:** Widevine is Google's proprietary DRM
+- Widevine [call, follows the owner's copyright rule]: Widevine is Google's proprietary DRM
   module, which Netflix and similar services need.
   - We **do not redistribute** it inside our packages.
   - It is fetched from Google at runtime by Chromium's component updater, as Chromium normally
     does.
   - The builder must verify that DRM streaming sites still work, and document any limits.
-- **uBlock Origin** (GPLv3, see §10):
+- uBlock Origin (GPLv3, see §10):
   - It is shipped as a separate bundled extension, never compiled into the browser's own code.
     This keeps the browser's license intact.
   - Its license and a source link ship with it.
   - If we ever modify it, we give it a different name, credit uBlock Origin, publish our changes
     under GPLv3, and offer good fixes back to its author.
-- **Media codecs:** proprietary codecs (H.264/HEVC/AAC) carry patent, not copyright, questions. We
+- Media codecs: proprietary codecs (H.264/HEVC/AAC) carry patent, not copyright, questions. We
   follow common Chromium-fork practice and state it in the NOTICE.
 
 ## 10. Built-in ad blocking
 
-- **Phase 1 [call]:** for new profiles, bundle the **genuine** uBlock Origin CRX, as upstream M156
+- Phase 1 [call]: for new profiles, bundle the **genuine** uBlock Origin CRX, as upstream M156
   already does.
   - The file comes from gorhill's GitHub release, pinned by SHA-256. Its extension ID is
     `fkgkibajhfbepljeaefdnfnegdcjomkh`, derived from gorhill's own signing key.
   - The builder confirms how that CRX keeps itself updated.
-- **Migration for existing profiles:** existing profiles have the Chrome Web Store copy
+- Migration for existing profiles: existing profiles have the Chrome Web Store copy
   (`cjpalhdlnbpafiamejdnhcphjbkeiagm`), which Google no longer updates.
   - We offer a guided switch to the updatable copy that **keeps their uBlock settings and custom
     filters**, using uBlock's own backup and restore.
   - It is never forced.
-- **Phase 2 (decided 2026-11-09, changed 2026-11-11):** first a native engine for network blocking plus
+- Phase 2 (decided 2026-11-09, changed 2026-11-11): first a native engine for network blocking plus
   uBlock Origin for cosmetic filtering; since 2026-11-11 the native blocker is to do all of it and replace
   uBlock Origin; see `docs/design/2026-11-09-native-adblock-design.md`. The original question was: keep Manifest V2 alive, or a native
   ad-blocking engine in the browser that reads the same filter lists (as Brave does with
   `adblock-rust`, MPL-2.0).
   - That choice is made once Manifest V2 viability in Chromium 158+ is measured.
-- **Priority rule [owner: "always think on security first"]:** security releases (G2) always beat
+- Priority rule [owner: "always think on security first"]: security releases (G2) always beat
   ad blocking (G6). Porting Manifest V2 is never on the critical path of a security release.
-- **If the bundled Manifest V2 uBlock Origin stops working on a new Chromium:**
+- If the bundled Manifest V2 uBlock Origin stops working on a new Chromium:
   - The release ships anyway.
-  - **New profiles** get uBlock Origin Lite (MV3) as a stopgap.
-  - **Existing profiles** keep their current blocker for as long as it runs, and the release notes
+  - New profiles get uBlock Origin Lite (MV3) as a stopgap.
+  - Existing profiles keep their current blocker for as long as it runs, and the release notes
     say so.
-- **Measure early:** Manifest V2 viability is measured in **P1** on Chromium 158, not in P5.
+- Measure early: Manifest V2 viability is measured in **P1** on Chromium 158, not in P5.
 
 ### 10.1 Verdict on Chromium 158 (P1.8, 2026-11-08)
 
@@ -631,52 +631,52 @@ reproduced Thorium M156 build:
 | uBlock Origin 1.75.4 (gorhill CRX, signature verified), network filtering | works (blocks, swaps in its stand-in script) | **does nothing** |
 | `chrome.storage.managed.get` from an extension with a managed schema | answers | **never answers** |
 
-- **Root cause found:** at start-up uBlock Origin first reads its admin settings from managed
+- Root cause found: at start-up uBlock Origin first reads its admin settings from managed
   storage. On the 158 test build that call never answers, so uBlock waits forever without an error:
   its filter engine is never built (no storage written) and nothing is blocked. Every other start-up
   call it makes (`storage.local`, IndexedDB, `tabs.query`) answers normally.
-- **Open question:** the 158 test build is a development configuration (component build, not
+- Open question: the 158 test build is a development configuration (component build, not
   official), while the M156 build is a release build. Whether the managed-storage hang also happens
   in a 158 release build, or only for extensions loaded from the command line, is checked first in
   **P2.1**, where the release configuration is built anyway. The fix is either that answer or a
   small patch in the managed-storage path; tracked as ROADMAP **P2.18**.
-- **Cosmetic filtering** could not be observed in headless runs on either version (no element
+- Cosmetic filtering could not be observed in headless runs on either version (no element
   hiding, even with highly generic EasyList rules); it needs a test with a normally installed
   extension in a visible window (**P2.18**).
-- **Thorium's default apps** install the Web Store copy of uBlock Origin into every new profile;
+- Thorium's default apps install the Web Store copy of uBlock Origin into every new profile;
   Thoron replaces that with the bundled copy (**P2.16**).
 
 ## 11. Security program
 
-- **Before every upstream merge:** run the audit tools, committed under `tools/audit/`:
+- Before every upstream merge: run the audit tools, committed under `tools/audit/`:
   - added binaries;
   - new network endpoints;
   - suspicious patterns;
   - changes to security features.
-- **`SECURITY.md`** explains how to report vulnerabilities privately (GitHub private advisories).
-- **Hardening backlog from the audit:** remove `'unsafe-inline'` from the Thorium authors WebUI page,
+- `SECURITY.md` explains how to report vulnerabilities privately (GitHub private advisories).
+- Hardening backlog from the audit: remove `'unsafe-inline'` from the Thorium authors WebUI page,
   and review every flag that weakens security so that it stays opt-in.
-- **Privacy guard:** the local pre-push privacy guard remains in place. The repository never contains
+- Privacy guard: the local pre-push privacy guard remains in place. The repository never contains
   profile data, keys or personal paths.
-- **Identity:** commits and tags use a GitHub **noreply** email, never a personal email.
-- **Code signing [owner: start unsigned, sign later]:**
-  - **Integrity until then:** Ed25519 signatures on the update manifest and on `SHA256SUMS`.
+- Identity: commits and tags use a GitHub **noreply** email, never a personal email.
+- Code signing [owner: start unsigned, sign later]:
+  - Integrity until then: Ed25519 signatures on the update manifest and on `SHA256SUMS`.
     The updater refuses anything unsigned.
-  - **What users see:** Windows SmartScreen shows a warning on first install, as it does for upstream
+  - What users see: Windows SmartScreen shows a warning on first install, as it does for upstream
     today. The README explains this and how to verify a download.
-  - **Later:** Authenticode signing slots into the release script once a certificate exists. It is
+  - Later: Authenticode signing slots into the release script once a certificate exists. It is
     used on every `.exe` and `.dll` we build, but not on Google's Widevine.
 
 ## 12. Performance and resource health
 
-- **Benchmarks for every release**, compared against the previous release and against Chrome of the
+- Benchmarks for every release, compared against the previous release and against Chrome of the
   same major version:
   - Speedometer 3, JetStream 2 and MotionMark;
   - startup time with 1 and with 4 profiles;
   - idle and 20-tab memory;
   - CPU at idle.
-- **A regression blocks the release** until it is explained.
-- **Windows issues to investigate first:**
+- A regression blocks the release until it is explained.
+- Windows issues to investigate first:
   - #1313 (M156 CPU spike and "Unknown Hard Error");
   - #1230 (crash in SQLite);
   - #1278 (AVX-512 crash with suspended tabs);

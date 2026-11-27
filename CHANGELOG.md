@@ -306,7 +306,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
-- **Docs:** the wiki's ad blocking, mail notifier and home pages and the user guides say things in plain sentences instead of lists of bold headings.
+- **Docs:** the wiki's ad blocking, mail notifier and home pages and the user guides say things in plain sentences instead of lists of bold headings; the design, security, update and QA documents no longer open list items with bold labels.
 - **Release:** the performance gate's baseline is the installed build measured the new way, and the gate takes how far a measure's series medians spread as its noise, which outliers of single runs no longer inflate.
 - **QA tools:** the benchmark measures start-up 30 times a series (`--startup-runs`), because single starts vary by about 5 % and the median of 5 did not hold within 3 %.
 - **QA tools:** start-up is measured on a copy of a profile that one earlier start made, as a returning person's is; a new empty profile added about 280 ms of disk work and most of the spread.

@@ -4,8 +4,8 @@ The runbook for getting a security fix to Thoron's users quickly, written so tha
 follow it from the first notice to the draft release. The targets are those of the
 [release policy](../../ROADMAP.md#release-policy) (G2):
 
-- **7 days** from a Chrome release that fixes a bug exploited in the wild to the Thoron release;
-- **14 days** from a new Chrome major version.
+- 7 days from a Chrome release that fixes a bug exploited in the wild to the Thoron release;
+- 14 days from a new Chrome major version.
 
 Status: written 2026-11-16; first drill 2026-11-17 (section 8). There is no public release yet. The
 release keys exist since 2026-11-22 (ROADMAP **P2.11**, `docs/release/KEYS.md`) and are unlocked only to sign. What a
@@ -42,11 +42,11 @@ Decide on the day the notice arrives, and write the decision down.
 
 Questions that decide the class:
 
-1. **Is the fixed code in Thoron's build?** A fix only for Android, iOS, ChromeOS or macOS, or for a
+1. Is the fixed code in Thoron's build? A fix only for Android, iOS, ChromeOS or macOS, or for a
    part the release configuration leaves out ([`RELEASE_ARGS.md`](../build/RELEASE_ARGS.md)), does not
    apply. In doubt, it applies.
-2. **Does the post say an exploit exists in the wild?** Then it is class A, whatever the severity.
-3. **Will the patch series still apply?** Step 4 answers this in minutes, before any time is planned.
+2. Does the post say an exploit exists in the wild? Then it is class A, whatever the severity.
+3. Will the patch series still apply? Step 4 answers this in minutes, before any time is planned.
 
 Record: one issue per security release ("Security release: Chromium `<new version>`") with the class,
 the CVEs, the date of the Chrome post (day 0) and the decision. Class E and F stay inside the private
@@ -194,7 +194,7 @@ Commands are run from the repository root in the build window of
         --previous-manifest <the last update.json> --critical
     ```
 
-    - **Several variants** (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
+    - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
       the same commit and with the same options, then make the release from them:
       `py -3 -I tools\release\release.py combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
       --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>`. It refuses
@@ -233,7 +233,7 @@ Commands are run from the repository root in the build window of
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
     `v<Thoron version>`, the tag in the manifest's download addresses.
-15. **The owner reads the draft and publishes it.** Nothing else publishes a release.
+15. The owner reads the draft and publishes it. Nothing else publishes a release.
 16. Afterwards: publish the wiki (`py -3 -I tools\docs\publish_wiki.py --repo KuchiSofts/thoron`; step 14
     prints the command and never runs it, and `--dry-run` shows what would change),
     publish the advisory (class E and F), close the issue, and fill in a row of section 8.
@@ -283,29 +283,29 @@ Each thing left out is named in the tracking issue and done within 14 days.
 
 ## 5. How the release notes name the fixes
 
-- **`security.json`** is given to `release.py prepare --security` (and read the same way by
+- `security.json` is given to `release.py prepare --security` (and read the same way by
   `tools/release/changelog.py`): a list of
   `{"cve": "CVE-YYYY-NNNNN", "severity": "High", "title": "..."}`, one entry per fix, copied from the
   Chrome Releases post. The severity is Chrome's own word: `Critical`, `High`, `Medium` or `Low`. The
   tool sorts by severity, then by CVE, and refuses a file that is not such a list: no fix at all, a
   missing `cve`, `severity` or `title`, another severity, or a value of more than one line.
-- **The notes** then read "Chromium `<old>` to `<new>`", a link to Chrome Releases, and under
+- The notes then read "Chromium `<old>` to `<new>`", a link to Chrome Releases, and under
   "Security fixes" one line per fix: `CVE-YYYY-NNNNN (High): <title as in the post>`.
-- **"Exploited in the wild"** has no field in `security.json`. It is said in the first sentence of
+- "Exploited in the wild" has no field in `security.json`. It is said in the first sentence of
   `highlights.md`, the hand-written opening given to `prepare --highlights`, with the CVE: "Security
   release. Chromium `<new>` fixes CVE-YYYY-NNNNN, which is being exploited in the wild." Proposed: an
   optional `"exploited": true` that the tool turns into a mark on the line.
-- **`CHANGELOG.md`** gets one line under `### Security`: the Chromium version, the number of fixes
+- `CHANGELOG.md` gets one line under `### Security`: the Chromium version, the number of fixes
   and the CVE that made it urgent.
-- **Titles and numbers are never reworded**, and nothing in the notes explains how a bug is
+- Titles and numbers are never reworded, and nothing in the notes explains how a bug is
   exploited. Fixes the post lists without a CVE are counted, not described.
-- **Names of the people who found a bug** are in the Chrome Releases post; the notes link to it and
+- Names of the people who found a bug are in the Chrome Releases post; the notes link to it and
   do not copy them.
-- **A vulnerability in Thoron's own code** is named by its advisory ID, and by its CVE when it has
+- A vulnerability in Thoron's own code is named by its advisory ID, and by its CVE when it has
   one, with the severity of the advisory. The reporter is credited unless they prefer not to be
   (`SECURITY.md`). The advisory is published with the release; technical detail follows when people
   have had time to update.
-- **The versions:** the Thoron version is the next `0.MINOR.PATCH`; the build version follows Chromium
+- The versions: the Thoron version is the next `0.MINOR.PATCH`; the build version follows Chromium
   (`tools/release/version.py`).
 
 ## 6. When the target cannot be met
@@ -379,7 +379,7 @@ What the drill showed:
 - Chrome's early-stable post names no fixes (step 1).
 - `prepare` asks for the soak before the draft, where section 4.2 lets a class A release go first
   (open item 7).
-- **The drill's build called itself Chromium** in most of its menus and pages. `setup.py` had stopped at the
+- The drill's build called itself Chromium in most of its menus and pages. `setup.py` had stopped at the
   two patches fixed by hand, so its string step never ran, and Thoron's identity step, which renames
   Thorium, found almost nothing to rename. None of the checks of that day looked at the product's name;
   the About page's update states, checked the same evening (ROADMAP P3.9), showed "Chromium is up to
@@ -443,16 +443,16 @@ S.9 stays open until a drill makes the draft on GitHub, which needs the owner's 
 
 ## 9. Open items for the owner
 
-1. **Class C target.** 14 days for Critical and High fixes that are not known to be exploited is a
+1. Class C target. 14 days for Critical and High fixes that are not known to be exploited is a
    proposal; the release policy names only classes A and B.
-2. **Fast track from the last release, not from `main`,** when `main` holds unverified work (section
+2. Fast track from the last release, not from `main`, when `main` holds unverified work (section
    3). It needs a branch or tag policy for releases.
-3. **Leaving a patch out of a class A release** when it cannot be refreshed in time (step 5).
-4. **A public notice when a target is missed** (section 6).
-5. **The watch:** by hand every day, or the scheduled check proposed in section 1.
-6. **Where the signing key is while it signs** is question 2 of the
+3. Leaving a patch out of a class A release when it cannot be refreshed in time (step 5).
+4. A public notice when a target is missed (section 6).
+5. The watch: by hand every day, or the scheduled check proposed in section 1.
+6. Where the signing key is while it signs is question 2 of the
    [threat model](THREAT_MODEL.md#9-open-questions-for-the-owner).
-7. **The soak test of a class A release.** Section 4.2 lets it follow the release, but
+7. The soak test of a class A release. Section 4.2 lets it follow the release, but
    `release.py prepare` refuses a release without an 8-hour soak report of the same build (found by
    the drill of 2026-11-17). Either the runbook asks for the soak before every release, or `prepare`
    learns to accept a class A release (`--critical`) with the soak named as owed within 14 days.

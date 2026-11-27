@@ -13,9 +13,9 @@ follows the [main design](../design/2026-11-07-thoron-design.md#7-smart-update-s
 
 How to read the tables:
 
-- **Source** says where a mitigation comes from: *design* (the design commits to it, with its section)
+- Source says where a mitigation comes from: *design* (the design commits to it, with its section)
   or *proposed* (the design is silent; this page proposes it, and the reviewer and the owner decide).
-- **Stage and test** names the roadmap stage that builds the mitigation and the check in its "Done
+- Stage and test names the roadmap stage that builds the mitigation and the check in its "Done
   when" that proves it. "No test yet" marks a gap; the gaps are collected in section 8.
 
 ## 1. What is protected
@@ -48,19 +48,19 @@ How to read the tables:
 
 ## 3. Trust boundaries
 
-1. **Network to updater.** Everything fetched is untrusted until the manifest's signature holds, and
+1. Network to updater. Everything fetched is untrusted until the manifest's signature holds, and
    every package until its size and SHA-256 match the signed manifest. HTTPS is transport, not proof.
-2. **Updater to disk.** The updater writes to the application folder and the snapshot folder. It
+2. Updater to disk. The updater writes to the application folder and the snapshot folder. It
    never writes inside `User Data`.
-3. **User rights.** Installer, updater and import run as the user. Nothing asks for administrator
+3. User rights. Installer, updater and import run as the user. Nothing asks for administrator
    rights, so there is no higher right to borrow.
-4. **Foreign profile to import.** Another browser's files are input from outside: read only, copied,
+4. Foreign profile to import. Another browser's files are input from outside: read only, copied,
    verified, then parsed by Thoron's own parsers.
-5. **Portable drive at rest.** Every file on the drive, the key file and the program included, can be
+5. Portable drive at rest. Every file on the drive, the key file and the program included, can be
    read and changed by whoever holds it. Only the passphrase, the recovery key and a remembered PC's
    OS store are outside the attacker's reach.
-6. **Portable drive in use.** The PC it is plugged into is trusted while the profile is unlocked.
-7. **Signing key to the rest.** The private key is outside the repository, GitHub and every log. It is
+6. Portable drive in use. The PC it is plugged into is trusted while the profile is unlocked.
+7. Signing key to the rest. The private key is outside the repository, GitHub and every log. It is
    on the release computer only while a release is signed: unlocked from the encrypted backup, then deleted
    (`key_ceremony.py unlock` and `lock`, `docs/release/KEYS.md`; open question 2).
 
@@ -86,31 +86,31 @@ How to read the tables:
 
 Residual risks, stated plainly:
 
-1. **A stolen key plus control of delivery.** A thief who also controls what GitHub serves, or who
+1. A stolen key plus control of delivery. A thief who also controls what GitHub serves, or who
    breaks TLS to it, can ship anything to every installed copy until a new key reaches it. The rule "a
    rotation counts only when the old key signed it" does not stop a thief, who holds the old key too;
    only the second offline key does. What stands in the way: the key is offline, its file is
    password-protected (minisign's default), and delivery over HTTPS is a second barrier.
-2. **The first install has no trust anchor.** `ThoronSetup.exe` and a first full installer are
+2. The first install has no trust anchor. `ThoronSetup.exe` and a first full installer are
    protected by HTTPS and by the person checking `SHA256SUMS` by hand
    ([README, "Verifying downloads"](../../README.md#verifying-downloads)), with a public key published
    by the same account. Until binaries are code-signed (**S.8**), a taken-over account could replace
    them for new users. Installed copies are not affected (U1, U2).
-3. **The freeze window.** Until `expires` passes, a blocked copy believes it is current. How long that
+3. The freeze window. Until `expires` passes, a blocked copy believes it is current. How long that
    is has not been decided (question 3).
-4. **Same-user malware (L1)** can replace Thoron's files, its scheduled task and its profile. The
+4. Same-user malware (L1) can replace Thoron's files, its scheduled task and its profile. The
    updater does not defend against it, and adds nothing to it: the daily task of a per-user install
    (P3.10) runs with the user's own rights (an interactive token, no stored password, the least
    privilege), so it gives such a program nothing it does not have already.
-5. **A portable folder has no file permissions** on FAT or exFAT media: any program on the host, and
+5. A portable folder has no file permissions on FAT or exFAT media: any program on the host, and
    anyone who holds the drive, can change the program. A folder can be compared byte for byte with the
    release ZIP: `tools/audit/compare_release.py`.
-6. **Snapshots and the N-1 folder are second copies** of what the profile holds. Proposed: they get the
+6. Snapshots and the N-1 folder are second copies of what the profile holds. Proposed: they get the
    profile's permissions, are deleted when they leave the last-2 window, and are deleted by an
    uninstall with "Also delete browsing data" ticked.
-7. **A rollback reinstalls an older version** at the person's request. Proposed: the About page then
+7. A rollback reinstalls an older version at the person's request. Proposed: the About page then
    says the version is outdated and keeps offering the newest.
-8. **System-level installs are not covered.** A program in a user-writable folder that a task with
+8. System-level installs are not covered. A program in a user-writable folder that a task with
    higher rights runs would be a way to gain rights. The per-user model needs a new review before a
    system-level install gets an updater (**P2.19**).
 
@@ -133,19 +133,19 @@ Residual risks, stated plainly:
 
 Residual risks:
 
-1. **"Secure delete" of the CSV is best effort.** On an SSD, on a journaling or copy-on-write file
+1. "Secure delete" of the CSV is best effort. On an SSD, on a journaling or copy-on-write file
    system, with backups, shadow copies or a sync client, an overwritten file can survive. The UI should
    say "deleted", not promise more.
-2. **Thoron's saved passwords are as protected as Chromium's, no better.** On Linux Thoron shares the
+2. Thoron's saved passwords are as protected as Chromium's, no better. On Linux Thoron shares the
    `Chromium Safe Storage` key with Thorium and Chromium, so each can read the others' passwords. On
    Windows a per-user install protects them with DPAPI, as Chromium and Thorium do (the profile check
    of Q.7 watches that no app-bound key appears), so a program running as the user can read them.
    Accepted: it is what makes the import work.
-3. **Two copies of one profile online at once** can sign each other out, and both sync as one device
+3. Two copies of one profile online at once can sign each other out, and both sync as one device
    (`docs/build/WINDOWS.md`). The UI should say to keep the source browser closed as a backup.
-4. **What is imported is trusted as the person's own.** Thoron cannot tell a bookmark or a cookie the
+4. What is imported is trusted as the person's own. Thoron cannot tell a bookmark or a cookie the
    person made from one that was planted.
-5. **Session data Thoron does not understand** (Edge workspaces, Vivaldi stacks) is skipped and
+5. Session data Thoron does not understand (Edge workspaces, Vivaldi stacks) is skipped and
    reported, never guessed.
 
 ## 6. Portable encryption
@@ -166,28 +166,28 @@ Residual risks:
 
 Residual risks:
 
-1. **Only what Chromium encrypts is locked**, as the design says: what it passes through `os_crypt`
+1. Only what Chromium encrypts is locked, as the design says: what it passes through `os_crypt`
    (passwords, cookies, cards, sign-in tokens). History, bookmarks, open tabs, the cache, downloads and what sites keep in their own
    storage stay readable to whoever holds the drive, and some sites keep a login there. Setup and the
    user guide (**D.2**) must say so. A drive that must be private as a whole needs an encrypted volume.
-2. **A hostile PC (P2).** Once a profile is unlocked on a PC that runs malware, everything in it is
+2. A hostile PC (P2). Once a profile is unlocked on a PC that runs malware, everything in it is
    exposed, the passphrase included. Nothing in Thoron prevents that.
-3. **A drive that was out of sight** can come back with a changed Thoron that records the passphrase:
+3. A drive that was out of sight can come back with a changed Thoron that records the passphrase:
    the folder carries its own program, and nothing on the drive can vouch for it. Compare it with the
    release ZIP (`tools/audit/compare_release.py`); code signing (**S.8**) will help on Windows.
-4. **A weak passphrase** falls to offline guessing whatever the parameters are.
-5. **The host's swap and hibernation files** may keep key material after the drive has left.
-6. **The original of an adopted upstream folder** still holds every password unencrypted, often on the
+4. A weak passphrase falls to offline guessing whatever the parameters are.
+5. The host's swap and hibernation files may keep key material after the drive has left.
+6. The original of an adopted upstream folder still holds every password unencrypted, often on the
    same drive. Thoron never deletes it (never remove user data), so the UI must tell the person to
    delete it, and that deleted files on flash media can often be recovered.
-7. **"Remember this PC" on Linux** leaves an entry in that PC's keyring: an exception, chosen by the
+7. "Remember this PC" on Linux leaves an entry in that PC's keyring: an exception, chosen by the
    person, to "no trace outside its folder" (design 7.4). Question 5. Since 2026-11-22 "Forget this PC"
    deletes that entry too; with the keyring locked it cannot, and the page says so.
-8. **Values saved before a Linux lock** were protected only by the desktop's keyring, or by Chromium's
+8. Values saved before a Linux lock were protected only by the desktop's keyring, or by Chromium's
    fixed key, which anyone can use. Thoron overwrites what it can, but a flash drive may keep old blocks of
    its own (wear levelling), and so may a file system's journal or snapshots. The guide says to lock a new
    copy before saving passwords in it, or to change them after the lock.
-9. **A removed Linux lock's key stays in Local State**, readable, for what is still under it, and a later
+9. A removed Linux lock's key stays in Local State, readable, for what is still under it, and a later
    lock takes it again (E6): whoever copied the drive while it was unlocked can read what is saved after
    that lock. A new key, with every store Chromium encrypts turned again, is E6's "new key" action.
 
@@ -245,12 +245,12 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
 
 ## 9. Open questions for the owner
 
-1. **One key scheme.** The design has two rules: a rotation counts only when the old key signed it
+1. One key scheme. The design has two rules: a rotation counts only when the old key signed it
    (design 7.2), and a second offline key can replace a lost or stolen one (release program 9). Only
    the second helps against theft. Proposed: both public keys are compiled in from the first release;
    the first signs releases, the second is kept in another place and only ever signs a replacement of
    the first. To settle in **P2.11** and **P4.7**.
-2. **Where signing happens.** `tools/release/release.py prepare` signs on the build machine
+2. Where signing happens. `tools/release/release.py prepare` signs on the build machine
    (`--minisign-key`, `--manifest-key`, `--adblock-key`), so a key is on that machine while it signs.
    The script reads a key only from the file it is given and refuses a key file inside the repository,
    the build tree or the release folder. Either that is accepted (key on removable, encrypted media,
@@ -258,15 +258,15 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
    never online, or a hardware token signs. Taken for now on 2026-11-22 (P2.11): the first, with the keys
    made in a Windows Sandbox with no network and unlocked from their encrypted backup only for the signing
    (`docs/release/KEYS.md`); the owner can still choose another.
-3. **How long a manifest is valid** (`expires`), and who signs it again when no release is due. A short
+3. How long a manifest is valid (`expires`), and who signs it again when no release is due. A short
    time narrows the freeze window (residual 3 of the updater) but needs the offline key more often.
-4. **Extensions in an import from another browser:** installed again from their store by ID
+4. Extensions in an import from another browser: installed again from their store by ID
    (proposed), or copied as files. Taken as proposed on 2026-11-20 (P3.14); the owner can still change it.
-5. **Portable profiles:** may "remember this PC" leave a keyring entry on a Linux host, and is one
+5. Portable profiles: may "remember this PC" leave a keyring entry on a Linux host, and is one
    portable profile meant to open under both Windows and Linux?
-6. **What portable encryption covers:** passwords and cookies as designed, said plainly in the UI
+6. What portable encryption covers: passwords and cookies as designed, said plainly in the UI
    (proposed), or more, which is a much larger change.
-7. **The "new key" action (E6):** part of **P4.9**, or later.
+7. The "new key" action (E6): part of **P4.9**, or later.
 
    On 2026-11-20 P4.9 was built for Windows with questions 5 to 7 taken as proposed, so that the work
    could go on: no keyring entry on Linux yet (Linux comes later, with one format for both systems: the
@@ -276,7 +276,7 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
    start (the key itself is locked); on Linux the passwords, cookies and Web Data's own values (cards,
    sign-in tokens) are encrypted again, and every value saved while locked uses the copy's key. The page
    and the guide say so.
-8. **Who reviews.** This page needs a review to finish S.2, and **P4.9** needs "its own security
+8. Who reviews. This page needs a review to finish S.2, and **P4.9** needs "its own security
    review". Proposed: someone who did not write the code, for both.
 
 A note for the builder, not a question: the manifest is `update-manifest.json` in the design (7.2) and

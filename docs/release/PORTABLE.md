@@ -172,10 +172,10 @@ there, and is skipped when the account running it passes over such a rule).
   caller's, so a file named by a relative path (`Thoron.exe page.html` at a prompt elsewhere) was looked for
   in the package. The launcher now leaves the working directory as it is
   (`test_started_from_another_working_directory`); a relative path with the real browser was not tried.
-- **`Application\<version>\thoron.exe` started on its own uses the PC's profile**, not the one in the
+- `Application\<version>\thoron.exe` started on its own uses the PC's profile, not the one in the
   folder. Only the launcher sets the profile's place.
-- **Full paths longer than about 250 characters** are not tried.
-- **A network share** is not tried.
+- Full paths longer than about 250 characters are not tried.
+- A network share is not tried.
 
 ## 4. What stays in the folder, and what a portable copy leaves on the PC
 
@@ -207,7 +207,7 @@ About the registry:
   programs' libraries.
 - The keys were there before the run: an installed Thoron makes the same ones, and the check cannot tell
   its writes from those of an installed Thoron in use at the same time.
-- **On a PC that never had Thoron** (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py`:
+- On a PC that never had Thoron (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py`:
   the registry under `HKEY_CURRENT_USER`, the scheduled tasks and the names in `%LOCALAPPDATA%`, `%APPDATA%`
   and `%TEMP%` compared before and after two starts, the second after the folder was moved) the portable
   copy of 158.0.8127.6500 made `HKCU\Software\Thoron` with six values (`usagestats` 0, as usage
@@ -222,7 +222,7 @@ About the registry:
   made no such key. An extension a program registers in a key made later is seen at Thoron's next start.
 - A portable copy and an installed Thoron on one PC write the same values (both profiles are called
   `Default`). It is a trace, and it is shared. Whether the two can disturb each other was not looked into.
-- **Since 2026-11-20 a portable copy writes none of them** (ROADMAP P3.10). The browser tells a portable copy
+- Since 2026-11-20 a portable copy writes none of them (ROADMAP P3.10). The browser tells a portable copy
   by its layout (`Thoron.exe` beside `Application`, which holds `current` and the version folder) and then
   keeps no usage statistics choice or sample, no metrics id backup, no default-browser beacon, no clean-exit
   mark (its own `Local State` keeps that), no third-party DLL beacon or status (it does not set up that
@@ -239,7 +239,7 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 
 ### 4.2 Not measured
 
-- **A real USB drive.** A program cannot test one. A drive letter put on the package's own folder with
+- A real USB drive. A program cannot test one. A drive letter put on the package's own folder with
   `subst` was tested (the launcher and the browser both ran from `<letter>:\`), which proves the path
   handling at a drive root. The file systems of USB drives were tested on 2026-11-27
   (`tools/qa/sandbox_portable_drive_check.py`): in Windows Sandbox, on a virtual disk formatted exFAT and on one
@@ -252,12 +252,12 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
   within 10 s, without a word); detached while Thoron ran, Thoron ended, and attached again it started on the
   same profile, whole, with the setting from before (a change made seconds before the pull was lost). Still not
   measured: a real drive's speed.
-- **A start with windows.** Only headless starts were measured. With windows the browser also keeps a
+- A start with windows. Only headless starts were measured. With windows the browser also keeps a
   list for the taskbar's jump list, which Windows stores in the user's own folder, and a person can leave
   more: downloads in the PC's Downloads folder, a web app's shortcut on the desktop (it holds a full path).
-- **What Windows itself records** about any program that ran (the list of started programs, the virus
+- What Windows itself records about any program that ran (the list of started programs, the virus
   scanner's history and the like). No launcher changes that.
-- **A PC that never had Thoron**, and a second PC or a second Windows account.
+- A PC that never had Thoron, and a second PC or a second Windows account.
 
 ## 5. The real checks
 

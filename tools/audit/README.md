@@ -17,14 +17,14 @@ library only.
 ### Built for hostile input
 
 `audit_diff.py` is designed so a crafted change cannot hide from it:
-- **File list:** taken from `git diff --raw -z`.
-- **File contents:** read by blob ID. They never go through file names, and never through the
+- File list: taken from `git diff --raw -z`.
+- File contents: read by blob ID. They never go through file names, and never through the
   user's diff or `textconv` settings.
-- **Added lines in modified files:** taken from a blob-to-blob diff, parsed by the line counts each
+- Added lines in modified files: taken from a blob-to-blob diff, parsed by the line counts each
   hunk header declares.
-- **Line splitting:** text is split on `\n` only, so form feeds and Unicode line separators cannot
+- Line splitting: text is split on `\n` only, so form feeds and Unicode line separators cannot
   hide code.
-- **Translation files:** `.xtb` files are skipped as non-executable noise.
+- Translation files: `.xtb` files are skipped as non-executable noise.
 
 ### Categories
 
@@ -54,13 +54,13 @@ The last section of the report lists every added line that touches one of these 
 direction of the change:
 - the browser's security features: Safe Browsing, site isolation, HTTPS upgrades, mixed content,
   certificate checks, the sandbox switches, CSP, CORS, cookies, download protection;
-- **extension installs and their proof**: off-store installs, the CRX installer and unpacker, the
+- extension installs and their proof: off-store installs, the CRX installer and unpacker, the
   verifier format, install policies, external and preinstalled extensions;
-- **sandbox policy and hardening build flags**: files under `sandbox/`, seccomp and syscall lists,
+- sandbox policy and hardening build flags: files under `sandbox/`, seccomp and syscall lists,
   control-flow integrity, stack protection;
-- **data at rest and downloaded files**: OS-level encryption of saved data, the password store, the
+- data at rest and downloaded files: OS-level encryption of saved data, the password store, the
   quarantine mark on downloads;
-- **installer and registry**: files under `chrome/installer/`, registry keys.
+- installer and registry: files under `chrome/installer/`, registry keys.
 
 The topics in bold were added after the audit of the upstream changes for Chromium 158
 ([`docs/security/UPSTREAM_AUDIT_M158.md`](../../docs/security/UPSTREAM_AUDIT_M158.md)): a new opt-in

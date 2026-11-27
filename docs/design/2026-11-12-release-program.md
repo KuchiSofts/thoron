@@ -55,15 +55,15 @@ is a purchase the owner decides on; until there is one, Windows shows its "unkno
 Chromium's own installer already knows how to put a new version next to a running browser and swap it in at
 the next start, without touching the profile. Thoron's updater therefore only has to find, check and fetch.
 
-1. **Check:** on a schedule and when the About page is opened, fetch `update.json` and its signature from
+1. Check: on a schedule and when the About page is opened, fetch `update.json` and its signature from
    the newest GitHub release. The request carries no identifier. Nothing is sent but the request itself.
-2. **Verify first:** the signature is checked before a single byte of the manifest is read as data. A
+2. Verify first: the signature is checked before a single byte of the manifest is read as data. A
    manifest that is unsigned, altered, expired or older than the installed build is refused.
-3. **Fetch:** download the full installer into a folder only the user can write to; check its size and
+3. Fetch: download the full installer into a folder only the user can write to; check its size and
    SHA-256 against the signed manifest; keep the file open so it cannot be swapped between check and run.
-4. **Apply:** run the installer for this user (no administrator rights, no prompt). It installs the new
+4. Apply: run the installer for this user (no administrator rights, no prompt). It installs the new
    version beside the running one.
-5. **Relaunch:** the About page says the update is ready; the next start runs the new version.
+5. Relaunch: the About page says the update is ready; the next start runs the new version.
 
 Rules:
 
@@ -85,10 +85,10 @@ The full installer stays available in every release for people who install witho
 
 ## 6. First run
 
-- **Import:** Thoron looks for other browsers on the PC and offers to bring over bookmarks, history,
+- Import: Thoron looks for other browsers on the PC and offers to bring over bookmarks, history,
   passwords, cookies, extensions, settings and open tabs with their groups (P3.13 to P3.15). It copies and
   never moves or changes the other browser's data, and it asks the person to close that browser first.
-- **Default browser:** Thoron registers itself for web links and for the file types a browser opens. Windows
+- Default browser: Thoron registers itself for web links and for the file types a browser opens. Windows
   10 and 11 do not let a program make itself the default silently, so Thoron opens Windows' own page for it.
   Declining leaves everything as it was. Nothing is taken over behind the person's back.
 

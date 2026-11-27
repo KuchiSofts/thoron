@@ -165,13 +165,13 @@ it from the caller, and the command line defaults to `github.com`.
 
 ## 5. The signature
 
-- **Algorithm:** Ed25519 as in RFC 8032, over the message itself (no pre-hash, no context).
-- **Message:** the 26 bytes `thoron-update-manifest-v1` and LF
+- Algorithm: Ed25519 as in RFC 8032, over the message itself (no pre-hash, no context).
+- Message: the 26 bytes `thoron-update-manifest-v1` and LF
   (hex `74 68 6f 72 6f 6e 2d 75 70 64 61 74 65 2d 6d 61 6e 69 66 65 73 74 2d 76 31 0a`),
   followed by every byte of `update.json` as fetched.
-- **`update.json.sig`:** the 64 bytes of the signature (R, then S). No encoding, no line end.
-- **Public key:** 32 bytes, compiled into the updater and into the small installer of a release build (GN `thoron_update_public_key`, [KEYS.md](../release/KEYS.md), section 1a).
-- **Private key:** the release key of the key ceremony (P2.11). It is never in the repository, the
+- `update.json.sig`: the 64 bytes of the signature (R, then S). No encoding, no line end.
+- Public key: 32 bytes, compiled into the updater and into the small installer of a release build (GN `thoron_update_public_key`, [KEYS.md](../release/KEYS.md), section 1a).
+- Private key: the release key of the key ceremony (P2.11). It is never in the repository, the
   build tree or a log. The tool reads it from a file holding the 32 bytes in base64, the form the ad
   blocker's tool ([`tools/release/adblock_resources.py`](../../tools/release/adblock_resources.py)) uses.
 
@@ -453,21 +453,21 @@ py -3 -I tools/update/manifest.py example --out example.json
 
 ## 11. Left for later stages
 
-- **P3.3, P3.19:** the C++ reader. It keeps the highest accepted serial per channel outside the profile,
+- P3.3, P3.19: the C++ reader. It keeps the highest accepted serial per channel outside the profile,
   caps the fetch, and sends no cookies or identifiers.
-- **P3.2, P2.12:** `release.py prepare` packages one variant at a time, so its manifest names one variant.
+- P3.2, P2.12: `release.py prepare` packages one variant at a time, so its manifest names one variant.
   A release of several variants needs the build matrix of P2.12 first. Signing the manifest of the same
   release again before it expires (section 10) has no command of its own yet.
-- **P4.2:** schema 1 lists deltas that lead straight to `version`. A chain over releases in between
+- P4.2: schema 1 lists deltas that lead straight to `version`. A chain over releases in between
   would need their deltas too.
-- **P4.1, 2026-11-16:** `release.py prepare --delta-from <older Chrome-bin>` (up to 3) makes the portable
+- P4.1, 2026-11-16: `release.py prepare --delta-from <older Chrome-bin>` (up to 3) makes the portable
   package's deltas (`thoron-<older>-to-<version>-<variant>-portable.delta`, `tools/release/delta.py`), lists
   them in `SHA256SUMS`, names them in the manifest under the portable package's `deltas`, and writes their
   sizes in the notes. Installed copies get the full installer; a delta for them would be Chromium's
   differential installer, which is not made yet.
-- **P4.4:** the reference looks up one variant. A processor with AVX2 can also run `sse4`; whether the
+- P4.4: the reference looks up one variant. A processor with AVX2 can also run `sse4`; whether the
   updater falls back to it when `avx2` is missing is decided there.
-- **P4.6, decided 2026-11-16:** the release's own updater applies the release. With `updater_too_old`
+- P4.6, decided 2026-11-16: the release's own updater applies the release. With `updater_too_old`
   the decision names the release's full package for the copy, when there is one, and never a delta: the
   old updater fetches it, checks its length and SHA-256 against the signed manifest and unpacks it, and
   `--apply` then copies the `thoron_update.exe` of the staged folder out of it, checks the copy against
@@ -477,7 +477,7 @@ py -3 -I tools/update/manifest.py example --out example.json
   why that part stays the smallest. Every updater from this build on hands off on every apply, and no
   release was published before it. The small installer is an updater too: a `min_updater_version` above
   its own build stops it as well, so it is raised only when old updaters must really not be used.
-- **P4.7, decided 2026-11-16:** the signature file still names no key; an updater that trusts several keys
+- P4.7, decided 2026-11-16: the signature file still names no key; an updater that trusts several keys
   tries each. A release that moves to a new key publishes a key statement beside the manifest,
   `update.key`: 96 bytes, the new public key (32) and the Ed25519 signature (64) of a key the copy already
   trusts over the 21 bytes `thoron-update-key-v1` and LF, then the new key. A copy that trusts the signing
@@ -487,7 +487,7 @@ py -3 -I tools/update/manifest.py example --out example.json
   `manifest.py key-statement` writes one, `check-key-statement` checks it; the drill is
   `tools/update/tests/test_key_rotation.py`, and the updater's own check reads a statement made by the tool
   (`components/thoron_update/key_rotation_unittest.cc`).
-- **`critical`** speaks for this release only. A copy two releases behind does not learn that the release
+- `critical` speaks for this release only. A copy two releases behind does not learn that the release
   it skipped was critical.
-- **One version per manifest:** when a platform ships later than the others, its copies get `no_package`
+- One version per manifest: when a platform ships later than the others, its copies get `no_package`
   until it does.

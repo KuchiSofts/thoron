@@ -22,22 +22,22 @@ name. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `updat
 
 ## 1. What was measured, and what was not
 
-- **Build.** Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30), Windows x64, on 2026-11-16.
-- **Method.** [`tools/qa/netlog_hosts.py`](../../tools/qa/netlog_hosts.py) starts the browser headless
+- Build. Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30), Windows x64, on 2026-11-16.
+- Method. [`tools/qa/netlog_hosts.py`](../../tools/qa/netlog_hosts.py) starts the browser headless
   on a new throwaway profile with one page from 127.0.0.1 and Chromium's network log on, waits, stops
   it and reads the log. Nothing is typed or clicked and nobody is signed in. The measurement is online
   on purpose: the browser really reached the hosts below.
-- **Runs.** 40 in all, one browser at a time, each on its own new profile: 3 runs of 240 s for the
+- Runs. 40 in all, one browser at a time, each on its own new profile: 3 runs of 240 s for the
   tables of section 2; one of 900 s and one with the New Tab page (section 4); 29 of 45 s to 330 s with
   a switch or a starting preference (section 5 and NETWORK_REDUCTION.md); and 6 more without a switch,
   which agree with the tables.
-- **Measured** in the tables: the host, the number of requests, the seconds since the browser was
+- Measured in the tables: the host, the number of requests, the seconds since the browser was
   started, the path asked for, the answer, and who asked. The last is the request's "traffic
   annotation": Chromium makes every caller of the network name itself, and the log holds that name's
   number. The file that defines each annotation is given in NETWORK_REDUCTION.md.
-- **From the source, not from a run:** how often something repeats beyond the length of a run, and the
+- From the source, not from a run: how often something repeats beyond the length of a run, and the
   purpose of a request. Where a statement is inferred, it says so.
-- **Not measured:**
+- Not measured:
   - a visible window with the first-run page: the tool starts headless with `--no-first-run` and
     `--no-default-browser-check` (the New Tab page was measured, section 4);
   - more than the first 15 minutes of a profile, and a profile's later starts;
@@ -46,7 +46,7 @@ name. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `updat
   - policies on this PC: setting one needs the machine's registry, which a test must not touch here;
     they were measured in Windows Sandbox instead (section 5.1);
   - Linux.
-- **One PC, one network.** No proxy was in use and no DNS-over-HTTPS server was contacted; names were
+- One PC, one network. No proxy was in use and no DNS-over-HTTPS server was contacted; names were
   resolved by the system.
 
 ## 2. Hosts of a fresh Thoron 158 profile
@@ -120,11 +120,11 @@ sign-in check, no Google AI or search contact, no time service, no optimization 
 | malware-filter.gitlab.io | 2 | 2 | 121.1 to 121.2 | `thoron_adblock_lists` (4) | the phishing and URLhaus lists | `200` (4) |
 | safebrowsing.googleapis.com | 2 | 1 | 154.2 to 171.2 | `safe_browsing_v4_update` (2) | `GET /v4/threatListUpdates:fetch` (2) | `200` (2) |
 
-- **The spelling dictionary.** On Linux the browser checks spelling with its own Hunspell dictionaries, not the
+- The spelling dictionary. On Linux the browser checks spelling with its own Hunspell dictionaries, not the
   system's, and fetches the one for its language from Google's download servers at the first start (Windows uses
   its own spelling checker, so this request is not made there). Switching spell checking off in Settings
   (Languages) before the first start avoids it; the dictionary is a public file and the request names only it.
-- **Component updates** start 60 s after the start on Linux (the browser makes the downloads itself; there is no
+- Component updates start 60 s after the start on Linux (the browser makes the downloads itself; there is no
   background transfer service), the same hosts and files as on Windows. Widevine is among them only when asked for.
 - What is not measured on Linux yet: a desktop session's own contacts (GNOME or KDE), longer runs, and policies.
 
@@ -132,22 +132,22 @@ sign-in check, no Google AI or search contact, no time service, no optimization 
 
 Read from the request lines and header names of one run (values are not kept):
 
-- **No cookie** went out in any request: a fresh profile has none. The requests to Google's sign-in,
+- No cookie went out in any request: a fresh profile has none. The requests to Google's sign-in,
   search and mail hosts are made with credentials allowed, so they carry the Google cookies once a
   profile has some.
-- **Every request** carries the browser's User-Agent, and most of those to Google's hosts the language
+- Every request carries the browser's User-Agent, and most of those to Google's hosts the language
   (`accept-language`). Thoron adblock's list downloads carry no language and nothing else that tells
   one browser from another.
-- **A Google API key** is in the address of `optimizationguide-pa.googleapis.com/v1:GetModels` and of
+- A Google API key is in the address of `optimizationguide-pa.googleapis.com/v1:GetModels` and of
   `safebrowsing.googleapis.com/v4/threatListUpdates:fetch` (`key=`), and in a header of the model
   downloads (`x-goog-api-key`). These are the keys the upstream key patch compiles in (ROADMAP **L.8**).
-- **`www.google.com/async/folae`** carries the browser's country and language in its address
+- `www.google.com/async/folae` carries the browser's country and language in its address
   (`client_country`, `client_locale`) and the full version list in a header.
-- **`clients2.google.com/service/update2/crx`** carries the operating system, the processor
+- `clients2.google.com/service/update2/crx` carries the operating system, the processor
   architecture, the language, the browser version and the ids of the extensions it asks about.
-- **`update.googleapis.com`** gets the update check as a POST body, which the log does not hold; a
+- `update.googleapis.com` gets the update check as a POST body, which the log does not hold; a
   header names the component asked about (`x-goog-update-appid`).
-- **Plain HTTP** is used for `clients2.google.com/time/1/current` and for the download from
+- Plain HTTP is used for `clients2.google.com/time/1/current` and for the download from
   `edgedl.me.gvt1.com`. Both answers are signed and checked, but anyone on the path sees the request.
 
 ## 4. Longer runs and the New Tab page
@@ -281,18 +281,18 @@ which the tool still prints. The first Thoron 158 build was measured the same da
 
 What changed, and why:
 
-- **New: `mail.google.com`.** The M-Notifier did not exist in 156.
-- **New in the table: `safebrowsing.googleapis.com`.** Its first update came 79 s to 297 s after start,
+- New: `mail.google.com`. The M-Notifier did not exist in 156.
+- New in the table: `safebrowsing.googleapis.com`. Its first update came 79 s to 297 s after start,
   in all but one run later than the 90 s of the first measurement, so 156 very likely had it too.
   `dl.google.com` is the component updater's second download host and was used in one run.
-- **Gone: `cdn.jsdelivr.net`, `ublockorigin.pages.dev`, `pgl.yoyo.org`, `publicsuffix.org`** (and
+- Gone: `cdn.jsdelivr.net`, `ublockorigin.pages.dev`, `pgl.yoyo.org`, `publicsuffix.org` (and
   `curbengh.github.io` of the first 158 build). They were the bundled uBlock Origin fetching its lists.
   A new profile no longer gets that extension while Thoron adblock is on; Thoron adblock fetches fewer
   files from fewer hosts, `ublockorigin.github.io` first. Two of the old hosts remain as fallbacks
   (section 7), and all of them come back when Thoron adblock is switched off by its flag (section 5).
-- **The same: all eight Google hosts** of the first measurement, with about the same number of log
+- The same: all eight Google hosts of the first measurement, with about the same number of log
   entries. Nothing has been switched off yet; that is ROADMAP **S.15**.
-- **Better known:** the first measurement put all of `clients2.google.com` down to extensions. One of
+- Better known: the first measurement put all of `clients2.google.com` down to extensions. One of
   its requests is Google's time service, and `www.google.com` is also connected to ahead of any search.
   `update.googleapis.com` and `edgedl.me.gvt1.com` are contacted in the first seconds for the manifest
   of Google's on-device AI models, a minute before the component updater's regular checks.

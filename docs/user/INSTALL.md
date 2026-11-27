@@ -2,9 +2,9 @@
 
 Thoron for Windows x64 comes in two forms:
 
-- **Portable:** one folder that you unpack and start. Nothing is installed, and your profile stays inside
-  the folder.
-- **Installed:** an installer puts Thoron into your own Windows account.
+- The portable package is one folder that you unpack and start. Nothing is installed, and your profile
+  stays inside the folder.
+- The installer puts Thoron into your own Windows account.
 
 **There is no public release yet.** The first one is Thoron 0.1.1 for Windows x64. Until then these
 packages exist only for people who build Thoron themselves ([build guide](../build/WINDOWS.md)). For Linux
@@ -61,7 +61,7 @@ ThoronPortable\
 
 Good to know:
 
-- **Always start `Thoron.exe`.** The `thoron.exe` inside `Application`, started on its own, uses the PC's
+- Always start `Thoron.exe`. The `thoron.exe` inside `Application`, started on its own, uses the PC's
   own profile and not the one in the folder.
 - Nothing in the folder holds a full path, so the folder can be moved and renamed.
 - No console window opens. The launcher starts the browser and ends.

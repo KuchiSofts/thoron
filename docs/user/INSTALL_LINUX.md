@@ -2,10 +2,10 @@
 
 Thoron for Linux x64 (Ubuntu 24.04 and newer, and other Debian-based systems) comes in two forms:
 
-- **The `.deb` package:** installed for the whole computer, with a menu entry and the command
+- The `.deb` package is installed for the whole computer, with a menu entry and the command
   `thoron-browser`. Installing it needs administrator rights (`sudo`).
-- **Portable:** one folder that you unpack and start. Nothing is installed, and your profile stays inside
-  the folder.
+- The portable package is one folder that you unpack and start. Nothing is installed, and your profile
+  stays inside the folder.
 
 **There is no public release yet.** Until the first one, these packages exist only for people who build
 Thoron themselves ([build guide](../build/LINUX.md)).

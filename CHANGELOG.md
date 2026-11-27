@@ -306,6 +306,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the wiki's ad blocking, mail notifier and home pages and the user guides say things in plain sentences instead of lists of bold headings.
 - **Release:** the performance gate's baseline is the installed build measured the new way, and the gate takes how far a measure's series medians spread as its noise, which outliers of single runs no longer inflate.
 - **QA tools:** the benchmark measures start-up 30 times a series (`--startup-runs`), because single starts vary by about 5 % and the median of 5 did not hold within 3 %.
 - **QA tools:** start-up is measured on a copy of a profile that one earlier start made, as a returning person's is; a new empty profile added about 280 ms of disk work and most of the spread.
@@ -350,6 +351,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Docs:** the update guide said no build had the release key and portable copies did not update themselves; it now says what is true (the key is in every build since 159.0.8154.1300, and both kinds of copies update themselves once releases are out).
 - **Portable:** on a write-protected or full USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word.
 - **QA tools:** the benchmark's browsers no longer wait for Windows' automatic proxy detection, which added about 400 ms to every start in 2 minutes of every 7.
 - **QA tools:** the start-up benchmark timed starts with a clock that moves only every 15.6 ms on Windows (5 % of a start); it now uses the fine one.

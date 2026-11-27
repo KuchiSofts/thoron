@@ -51,8 +51,10 @@ background work kept it near 10 %).
 - The single starts were 313, 344, 296, 312, 312; then 656, 703, 703, 688, 672; then 329, 359, 344, 328, 343 ms.
   The second series is a level shift: all five of its starts took twice as long, while memory and idle CPU in the
   same series were normal, so something outside the browser slowed every start of those minutes.
-- Every start is a whole number of 15.6 ms steps (Windows' default timer tick): the harness polls with a fine
-  timer, so the steps come from the browser's own timers. One step is 5 % of a 312 ms start, so two series
-  of the same build can differ by more than 3 % from that alone (the first and third series here: 10 %).
-- So on this PC, even quiet, start-up does not repeat within 3 %. Memory and idle CPU do, again. The 3 % goal
-  for start-up needs a machine that runs nothing else, or a measure that is not cut into 15.6 ms steps.
+- Every start is a whole number of 15.6 ms steps: the harness timed the start with Python's `time.monotonic()`,
+  which on Windows is `GetTickCount64` and moves only every 15.6 ms. One step is 5 % of a 312 ms start, so two
+  series of the same build could differ by more than 3 % from that alone (the first and third series here:
+  10 %). Fixed the same day: the start is timed with `time.perf_counter()` (0.1 µs steps).
+- So this run cannot show whether start-up repeats within 3 % on a quiet PC: the clock was too coarse, and the
+  second series was slowed from outside. Memory and idle CPU repeat within 3 %, again. The start-up run is
+  repeated with the fine clock on the next quiet stretch.

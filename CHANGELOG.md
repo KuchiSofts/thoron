@@ -345,6 +345,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the start-up benchmark timed starts with a clock that moves only every 15.6 ms on Windows (5 % of a start); it now uses the fine one.
 - **Import:** the Chrome passwords guide opened Chrome and Thoron on their New Tab page, because a browser opens no `chrome://` page for another program; it now opens them and says which address to type.
 - **About page:** it read "Based on Thoron 159.0.8154.34"; it says "Based on Chromium" again (upstream's string step and the renaming to Thoron had both reached that line), and a release is refused when it does not.
 - **Updates:** before the first release, the About page said the manifest "could not be fetched (ERR_HTTP_RESPONSE_CODE_FAILURE)"; it now says that no release has been published at the update address yet. Still an error, never "up to date".

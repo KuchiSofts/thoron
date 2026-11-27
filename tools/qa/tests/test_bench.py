@@ -3,6 +3,7 @@
 import json
 import time
 import unittest
+from unittest import mock
 import urllib.request
 
 from tools.qa import bench
@@ -100,10 +101,18 @@ class PingServerTests(unittest.TestCase):
             page = urllib.request.urlopen(server.url("page"), timeout=5).read().decode("utf-8")
             self.assertIn("/ping", page)
             self.assertNotIn("http://", page.replace(server.base, ""))   # nothing outside the local server
-            t0 = time.monotonic()
+            t0 = time.perf_counter()
             urllib.request.urlopen(server.url("ping"), timeout=5).read()
             self.assertTrue(server.wait(5))
             self.assertGreaterEqual(server.first_ping, t0)
+
+
+    def test_the_first_ping_is_timed_with_the_fine_clock(self):
+        # monotonic() ticks only every 15.6 ms on Windows, 5 % of a start; perf_counter() does not
+        with bench.PingServer() as server, mock.patch.object(bench.time, "perf_counter", return_value=1234.5):
+            urllib.request.urlopen(server.url("ping"), timeout=5).read()
+            self.assertTrue(server.wait(5))
+        self.assertEqual(server.first_ping, 1234.5)
 
     def test_listens_on_loopback_only(self):
         with bench.PingServer() as server:

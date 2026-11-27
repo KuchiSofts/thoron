@@ -99,7 +99,7 @@ class PingServer:
             def do_GET(self):
                 if self.path.startswith("/ping"):
                     if outer.first_ping is None:
-                        outer.first_ping = time.monotonic()
+                        outer.first_ping = time.perf_counter()   # monotonic() ticks only every 15.6 ms on Windows
                         outer._event.set()
                     body, kind = b"ok", "text/plain"
                 else:
@@ -182,7 +182,7 @@ def run_startup(browser: Path, work: Path, runs: int, timeout: float = 60) -> li
     for _ in range(runs):
         profile = Path(tempfile.mkdtemp(prefix="bench-", dir=work))
         with PingServer() as server:
-            start = time.monotonic()
+            start = time.perf_counter()
             proc = _launch(browser, profile, [server.url("page")])
             try:
                 if not server.wait(timeout):

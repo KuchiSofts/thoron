@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
 - **QA tools:** a Windows Sandbox check that follows the import guide's Chrome passwords section from Chrome's export to Thoron's import, Windows' password question included.
 - **QA tools:** a Windows Sandbox check that ThoronSetup installs a real release and then the next one over it, and refuses a changed installer and a forged manifest.
 - **Release:** the release notes keep every line of the changelog but fold the ones for those who build and check Thoron, and a topic with many lines, into closed blocks, so the first screen shows what changed for people using it.

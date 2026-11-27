@@ -237,8 +237,12 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 
 - **A real USB drive.** A program cannot test one. A drive letter put on the package's own folder with
   `subst` was tested (the launcher and the browser both ran from `<letter>:\`), which proves the path
-  handling at a drive root and nothing about a real drive: its file system (FAT, exFAT), its speed, pulling
-  it out, or write protection. The launcher's answer to a folder it cannot write is tested with the
+  handling at a drive root. The file systems of USB drives were tested on 2026-11-27
+  (`tools/qa/sandbox_portable_drive_check.py`): in Windows Sandbox, on a virtual disk formatted exFAT and on one
+  formatted FAT32, each with a drive letter of its own, `portable_check.py` passed all 14 steps and
+  `portable_update_check.py` all 6 (the update by the copy's own updater, the setting kept, the rollback with
+  the profile put back byte for byte), with build 159.0.8154.3401. Still not measured: a real drive's speed,
+  pulling it out while Thoron runs, and its write protection. The launcher's answer to a folder it cannot write is tested with the
   stand-in program only.
 - **A start with windows.** Only headless starts were measured. With windows the browser also keeps a
   list for the taskbar's jump list, which Windows stores in the user's own folder, and a person can leave

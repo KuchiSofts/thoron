@@ -275,6 +275,29 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("### Changed", ordered)
         self.assertIn("## Thoron changes\n\nNo changes of our own.", self.notes(changes={}))
 
+    def test_changes_for_those_who_build_thoron_are_folded_not_dropped(self):
+        text = self.notes(changes={"Added": ["**Import:** extensions arrive off.", "**QA tools:** a new check.",
+                                             "**Docs:** a guide."],
+                                   "Fixed": ["**Release:** the notes are signed.", "**Updates:** a clear line."]})
+        shown, folded = text.split("<details>", 1)
+        self.assertIn("- **Import:** extensions arrive off.", shown)
+        self.assertIn("- **Updates:** a clear line.", shown)
+        self.assertNotIn("QA tools", shown)
+        self.assertIn("<summary>Behind the scenes: 3 changes to how Thoron is built, checked and documented</summary>",
+                      folded)
+        self.assertIn("**Added**\n\n- **QA tools:** a new check.\n- **Docs:** a guide.\n\n**Fixed**\n\n"
+                      "- **Release:** the notes are signed.\n\n</details>", folded)
+        self.assertNotIn("<details>", self.notes(changes={"Added": ["**Import:** extensions arrive off."]}))
+
+    def test_a_label_with_many_lines_is_folded_into_a_block_of_its_own(self):
+        many = [f"**Ad blocking:** change {i}." for i in range(1, 11)]
+        text = self.notes(changes={"Added": ["**Import:** one."] + many + ["**Mail:** two."]})
+        self.assertIn("### Added\n\n- **Import:** one.\n\n<details>\n<summary>Ad blocking (10 changes)</summary>\n\n"
+                      "- **Ad blocking:** change 1.", text)
+        self.assertIn("- **Ad blocking:** change 10.\n\n</details>\n\n- **Mail:** two.", text)
+        few = self.notes(changes={"Added": many[:8]})
+        self.assertNotIn("<details>", few)
+
     def test_the_source_and_the_licences_are_named_when_given(self):
         self.assertNotIn("## Source and licences", self.notes())
         text = self.notes(source={"tag": "v0.1.2", "commit": "0123456789abcdef0123456789abcdef01234567",

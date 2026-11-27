@@ -231,6 +231,45 @@ def series_files(tree: Path) -> dict[str, str]:
             if (tree / rel).is_file()}
 
 
+# Entries of the short changelog for the people who build and check Thoron rather than use it, by their label
+# ("- **QA tools:** ..."): the notes keep them, folded into a closed block under the others.
+BEHIND_THE_SCENES = frozenset({"QA tools", "QA", "Docs", "Release", "Release tools", "Releases", "Build", "Quality",
+                               "Legal", "Repository", "Tools", "Guides"})
+_LABEL = re.compile(r"^\*\*([^*:]+):?\*\*")
+
+
+# A label with more lines than this in one section is folded into a block of its own, named after it.
+MOST_SHOWN_PER_LABEL = 8
+
+
+def label_of(line: str) -> str:
+    m = _LABEL.match(line.strip())
+    return m.group(1).strip() if m else ""
+
+
+def section_lines(lines: list[str]) -> list[str]:
+    """A section's lines as the notes show them: in their order, but a label with more than
+    MOST_SHOWN_PER_LABEL lines folded into a closed block of its own, where the label's first line stood."""
+    counts = Counter(label_of(s) for s in lines)
+    out, done = [], set()
+    for s in lines:
+        label = label_of(s)
+        if not label or counts[label] <= MOST_SHOWN_PER_LABEL:
+            out.append(f"- {_clean(s)}")
+        elif label not in done:
+            done.add(label)
+            group = [f"- {_clean(x)}" for x in lines if label_of(x) == label]
+            out += ["", "<details>", f"<summary>{label} ({len(group)} changes)</summary>", ""] + group + \
+                   ["", "</details>", ""]
+    return out
+
+
+def behind_the_scenes(line: str) -> bool:
+    """Whether a line of the short changelog is for those who build and check Thoron (its label says so)."""
+    m = _LABEL.match(line.strip())
+    return bool(m) and m.group(1).strip() in BEHIND_THE_SCENES
+
+
 def render(version: str, chromium_old: str, chromium_new: str, repo: Path, since: str,
            upstream: Path | None = None, upstream_since: str | None = None,
            series: dict | None = None, security: list | None = None, artifacts: list | None = None,
@@ -261,9 +300,22 @@ def render(version: str, chromium_old: str, chromium_new: str, repo: Path, since
         listed = [(name, changes.get(name) or []) for name in SECTIONS]
     else:
         listed = [(cat, groups[cat]) for cat in CATEGORIES]
+    folded = []
     for title, lines in listed:
-        if lines:
-            out += ["", f"### {title}", ""] + [f"- {_clean(s)}" for s in lines]
+        shown = [s for s in lines if changes is None or not behind_the_scenes(s)]
+        folded += [(title, s) for s in lines if changes is not None and behind_the_scenes(s)]
+        if shown:
+            out += ["", f"### {title}", ""] + (section_lines(shown) if changes is not None
+                                                else [f"- {_clean(s)}" for s in shown])
+    if folded:
+        # every line stays in the notes; those for the people who build and check Thoron are folded away
+        out += ["", "<details>", f"<summary>Behind the scenes: {len(folded)} changes to how Thoron is built, "
+                "checked and documented</summary>", ""]
+        for title in SECTIONS:
+            lines = [s for name, s in folded if name == title]
+            if lines:
+                out += [f"**{title}**", ""] + [f"- {_clean(s)}" for s in lines] + [""]
+        out += ["</details>"]
     if not any(lines for _, lines in listed):
         out += ["", "No changes of our own."]
     out += ["", "## Upstream Thorium", ""]

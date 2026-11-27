@@ -351,6 +351,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Docs:** `CREDITS.md` and `SECURITY.md` no longer say a release bundles uBlock Origin (Thoron adblock replaced it) or that Thoron adblock and the portable passphrase are in development.
 - **Docs:** the update guide said no build had the release key and portable copies did not update themselves; it now says what is true (the key is in every build since 159.0.8154.1300, and both kinds of copies update themselves once releases are out).
 - **Portable:** on a write-protected or full USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word.
 - **QA tools:** the benchmark's browsers no longer wait for Windows' automatic proxy detection, which added about 400 ms to every start in 2 minutes of every 7.

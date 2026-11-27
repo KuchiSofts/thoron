@@ -46,11 +46,11 @@ A change is complete only when **all** of these are true:
 
 ## Copyright and attribution
 
-- **Never remove or alter** an existing copyright header or licence file.
+- Never remove or alter an existing copyright header or licence file.
 - New code files start with:
   `Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.`
   Use the comment syntax of the language.
-- **Patches taken from other projects** keep their original headers and add these lines to the patch
+- Patches taken from other projects keep their original headers and add these lines to the patch
   description:
 
   ```text
@@ -60,7 +60,7 @@ A change is complete only when **all** of these are true:
   ```
 
 - Only take code whose licence is known and compatible. If you are unsure, ask in the PR first.
-- **Credit people:** add new upstream sources to `CREDITS.md` and their licence to `NOTICE`.
+- Credit people: add new upstream sources to `CREDITS.md` and their licence to `NOTICE`.
 
 ## Content standards
 
@@ -68,11 +68,11 @@ Thoron is a professional product. Nothing in the code, assets, commit messages, 
 hidden "Easter egg" pages may contain sexual, NSFW, hateful or otherwise offensive material, or link
 to it.
 
-- **Images:** every new or changed image must be reviewed by a maintainer before merging. That covers
+- Every new or changed image must be reviewed by a maintainer before merging. That covers
   icons, illustrations, screenshots and anything embedded as data inside patches.
-- **Automatic check:** `tools/audit/audit_diff.py --strict` fails on adult terms and sites, both in
-  added text and in **file names**. It is a safety net, not a replacement for review.
-- **Hidden pages and Easter eggs:** Thoron does not ship them (see ROADMAP **S.11**).
+- `tools/audit/audit_diff.py --strict` fails on adult terms and sites, both in added text and in file
+  names. It is a safety net, not a replacement for review.
+- Thoron ships no hidden pages or Easter eggs (see ROADMAP **S.11**).
 
 ## Merging upstream (Thorium or Chromium)
 

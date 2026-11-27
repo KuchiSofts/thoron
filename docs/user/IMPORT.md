@@ -250,7 +250,9 @@ file holds every password in plain text while it exists.
    py -3 -I tools\migrate\chrome_passwords.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" --thoron "$env:LOCALAPPDATA\Thoron\Application\thoron.exe"
    ```
 
-2. Chrome opens its password settings. Choose **Export passwords** and save the file in your **Downloads**
+2. Chrome opens. Type `chrome://password-manager/settings` into its address bar and press Enter (a browser
+   does not open such a page for another program, so the tool cannot open it for you). Choose **Export
+   passwords**. Windows asks for your account's password first. Save the file in your **Downloads**
    folder, never in a folder that OneDrive, Google Drive, Dropbox, iCloud or Box copies, and never
    outside your own folders (a second drive or the Public folder), where other accounts of the PC may read
    it: the tool refuses such a file.
@@ -258,7 +260,8 @@ file holds every password in plain text while it exists.
    empty line stops, and nothing is imported.
 4. The tool checks the file: Chrome's columns, at least one password, and not in a synced folder. It says
    how many passwords the file holds.
-5. Thoron opens its password settings. Choose **Import passwords** and pick the same file.
+5. Thoron opens. Type `chrome://password-manager/settings` into its address bar and press Enter, choose
+   **Import passwords** and pick the same file.
 6. Back in the terminal, press Enter when Thoron has imported them (or when you want to stop). The tool
    overwrites the file with random bytes and deletes it, and does the same with a copy beside it such as
    `... (1).csv`.

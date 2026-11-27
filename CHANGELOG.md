@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **QA tools:** a Windows Sandbox check that follows the import guide's Chrome passwords section from Chrome's export to Thoron's import, Windows' password question included.
 - **QA tools:** a Windows Sandbox check that ThoronSetup installs a real release and then the next one over it, and refuses a changed installer and a forged manifest.
 - **Release:** the release notes keep every line of the changelog but fold the ones for those who build and check Thoron, and a topic with many lines, into closed blocks, so the first screen shows what changed for people using it.
 - **Import:** each extension Settings' import brings from the Chrome Web Store now arrives off, and Thoron's menu names it ("... was added remotely"): Enable shows the access it asks for, Remove takes it away. Before, one that asked for no special access was on at once.
@@ -344,6 +345,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Import:** the Chrome passwords guide opened Chrome and Thoron on their New Tab page, because a browser opens no `chrome://` page for another program; it now opens them and says which address to type.
 - **About page:** it read "Based on Thoron 159.0.8154.34"; it says "Based on Chromium" again (upstream's string step and the renaming to Thoron had both reached that line), and a release is refused when it does not.
 - **Updates:** before the first release, the About page said the manifest "could not be fetched (ERR_HTTP_RESPONSE_CODE_FAILURE)"; it now says that no release has been published at the update address yet. Still an error, never "up to date".
 - **Portable passphrase (Windows):** a recovery key typed into the unlock window was left in memory as an unwiped copy; it is now read from memory that is wiped, and the field is overwritten and kept from input methods and text services. A new check searches the whole browser process for the passphrase and the recovery key after unlocking: nowhere.

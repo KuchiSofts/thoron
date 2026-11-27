@@ -6,10 +6,12 @@ Chrome locks its saved passwords to itself (app-bound encryption): another progr
 does not try. Chrome itself can write them to a CSV file, and Thoron's password manager can read such a file. This
 tool guides those two steps and makes sure the file, which holds every password in plain text, does not stay:
 
-    1. it opens Chrome's password settings, where "Export passwords" writes the CSV;
+    1. it opens Chrome and names its password settings, where "Export passwords" writes the CSV (a browser opens
+       no chrome:// page given on its command line on Windows: chrome/browser/ui/startup/url_util.cc, so the
+       person types the address);
     2. it checks the file: Chrome's columns, at least one entry, not in a folder that a cloud service copies
        (OneDrive, Google Drive, Dropbox, iCloud, Box), and private to this Windows user's own folders;
-    3. it opens Thoron's password settings, where "Import passwords" reads it;
+    3. it opens Thoron and names its password settings, where "Import passwords" reads it;
     4. when the person says the import is done (or gives up), it overwrites the file with random bytes, flushes
        it to the disk, and deletes it; it does the same with a copy Chrome leaves beside it ("passwords (1).csv").
 
@@ -30,6 +32,7 @@ from pathlib import Path
 CHROME_COLUMNS = ("name", "url", "username", "password")
 SYNCED = ("onedrive", "google drive", "googledrive", "my drive", "dropbox", "icloud", "icloud drive", "box",
           "box sync", "mega", "pcloud")
+# typed into the address bar by the person: a browser drops it from its command line (see above)
 EXPORT_PAGE = "chrome://password-manager/settings"
 
 
@@ -110,13 +113,14 @@ def leftovers(path: Path) -> list[Path]:
     return sorted(p for p in path.parent.glob(f"{stem} (*).csv") if p != path)
 
 
-def _open_page(program: Path, page: str) -> None:
-    subprocess.Popen([str(program), page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def _open_browser(program: Path) -> None:
+    subprocess.Popen([str(program)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def guide(chrome: Path, thoron: Path, ask=input, say=print) -> int:
-    say("1. Chrome opens its password settings. Choose \"Export passwords\" and save the file in Downloads.")
-    _open_page(chrome, EXPORT_PAGE)
+    say(f"1. Chrome opens. Type {EXPORT_PAGE} into its address bar and press Enter, choose \"Export passwords\" "
+        "and save the file in Downloads.")
+    _open_browser(chrome)
     answer = ask("   The file it saved (drag it here, or type its path; empty to stop): ").strip().strip('"')
     if not answer:
         say("Nothing was imported.")
@@ -128,8 +132,9 @@ def guide(chrome: Path, thoron: Path, ask=input, say=print) -> int:
         say(f"   {exc}.")
         return 1
     say(f"2. The file holds {entries} saved password(s).")
-    say("3. Thoron opens its password settings. Choose \"Import passwords\" and pick that file.")
-    _open_page(thoron, EXPORT_PAGE)
+    say(f"3. Thoron opens. Type {EXPORT_PAGE} into its address bar and press Enter, choose \"Import passwords\" "
+        "and pick that file.")
+    _open_browser(thoron)
     ask("   Press Enter when Thoron has imported them (or when you want to stop): ")
     gone = [p for p in [path] + leftovers(path) if wipe(p)]
     say(f"4. The file was overwritten and deleted ({len(gone)} file(s)). A copy a backup or a synced folder made "

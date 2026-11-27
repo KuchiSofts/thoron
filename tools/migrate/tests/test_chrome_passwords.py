@@ -108,21 +108,29 @@ class FileTests(unittest.TestCase):
         self.assertEqual(cp.leftovers(path), [copy])
         answers = iter([str(path), ""])
         said = []
-        with mock.patch.object(cp, "_open_page"):
+        with mock.patch.object(cp, "_open_browser"):
             code = cp.guide(Path("chrome.exe"), Path("thoron.exe"), ask=lambda _: next(answers), say=said.append)
         self.assertEqual(code, 0)
         self.assertFalse(path.exists())
         self.assertFalse(copy.exists())
         self.assertTrue(other.exists())
         self.assertTrue(any("2 saved password(s)" in s for s in said))
+        # a browser drops a chrome:// page from its command line, so the person is told the address to type
+        self.assertTrue(any(s.startswith("1. Chrome opens. Type chrome://password-manager/settings") for s in said))
+        self.assertTrue(any(s.startswith("3. Thoron opens. Type chrome://password-manager/settings") for s in said))
         self.assertFalse(any("s3cret" in s or "@example" in s for s in said))
 
     def test_a_refused_file_is_left_for_the_person(self):
         path = self.write("OneDrive/Chrome Passwords.csv")
         answers = iter([str(path)])
-        with mock.patch.object(cp, "_open_page"):
+        with mock.patch.object(cp, "_open_browser"):
             self.assertEqual(cp.guide(Path("c"), Path("t"), ask=lambda _: next(answers), say=lambda _: None), 1)
         self.assertTrue(path.exists())
+
+    def test_the_browsers_are_started_without_a_page_they_would_drop(self):
+        with mock.patch.object(cp.subprocess, "Popen") as popen:
+            cp._open_browser(Path("chrome.exe"))
+        self.assertEqual(popen.call_args.args[0], ["chrome.exe"])
 
     def test_wipe_from_the_command_line(self):
         path = self.write("Downloads/p.csv")

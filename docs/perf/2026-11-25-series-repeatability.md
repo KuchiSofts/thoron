@@ -78,3 +78,22 @@ The same build and settings, after another 15 quiet minutes, with starts timed b
   (median 345 ms), with 4 thrown off by other work.
 - So start-up is now measured on such copies, which is also the start a returning person has
   (`tools/qa/bench.py`, `startup_template`). The series are measured again with it on the next quiet stretch.
+
+## 2026-11-27, the third quiet run and the cause of the slow series
+
+With copies of a prepared profile, after 15 quiet minutes: start-up series medians 295.6, 647.3 and 301.2 ms
+(single starts 282 to 319 ms, except all five of the second series, 636 to 673 ms); memory within 0.6 % and 2.0 %,
+idle CPU within 0.04 points. The first and third series agree within 1.9 %; the second was slow again, as in the
+first quiet run.
+
+Starts one after the other for 45 minutes on the same PC showed why: in 2 minutes of every 7 every start took
+about 650 ms instead of about 300 ms, while the PC was no busier and Windows Defender used no more time than
+otherwise. The browser's own start-up trace (`--trace-startup`) of a slow start and a fast one is the same up to the
+first page's request, which then waited 405 ms in the slow start (5 ms in the fast one) for the proxy settings:
+Windows' "Automatically detect settings" is on (its default), so the browser looks for a proxy first (WPAD), and
+in those minutes Windows asked DHCP for one again instead of answering from what it had kept.
+
+The harness's pages are all on 127.0.0.1 and need no proxy, so its browsers now start with `--no-proxy-server`.
+With it, 96 starts across two such windows took 275 to 352 ms (median 292 ms, the middle half 284 to 301 ms).
+A person's Thoron follows the system setting as Chrome does, so on a network like this one its first page can
+wait for the same proxy detection; that is the setting's cost, not the browser's, and Thoron does not change it.

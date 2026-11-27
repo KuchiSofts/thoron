@@ -46,6 +46,13 @@ PAGE = ("<!doctype html><html><head><meta charset='utf-8'><title>bench</title></
         "<script>addEventListener('load', () => fetch('/ping').catch(() => {}));</script></body></html>")
 
 
+# Every page of the harness is on 127.0.0.1. With Windows' "Automatically detect settings" on (its default), a
+# browser first looks for a proxy (WPAD), and every first page waits for that: on this PC Windows asked DHCP for it
+# again in 2 minutes of every 7, and each start in them took about 400 ms more (2026-11-27, the browser's start-up
+# trace). That measures the network's proxy detection, not the browser, so the harness's browsers use no proxy.
+NO_PROXY = "--no-proxy-server"
+
+
 class BenchError(Exception):
     pass
 
@@ -157,7 +164,7 @@ def _processes() -> list[dict]:
 def _launch(browser: Path, profile: Path, urls: list[str], devtools: bool = False) -> subprocess.Popen:
     extra = ["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0"] if devtools else []
     return subprocess.Popen([str(browser), "--headless=new", f"--user-data-dir={profile}", "--no-first-run",
-                             "--no-default-browser-check", *extra, *urls],
+                             "--no-default-browser-check", NO_PROXY, *extra, *urls],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=os.name != "nt")
 
 
@@ -259,7 +266,7 @@ def profiles_template(browser: Path, work: Path) -> Path:
     for name in PROFILES:
         (root / "DevToolsActivePort").unlink(missing_ok=True)
         proc = subprocess.Popen([str(browser), "--headless=new", f"--user-data-dir={root}", "--no-first-run",
-                                 "--no-default-browser-check", f"--profile-directory={name}",
+                                 "--no-default-browser-check", NO_PROXY, f"--profile-directory={name}",
                                  "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
                                  "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -291,7 +298,7 @@ def run_startup_profiles(browser: Path, work: Path, runs: int, timeout: float = 
             shutil.copytree(template, profile)
             start = time.perf_counter()
             proc = subprocess.Popen([str(browser), "--headless=new", f"--user-data-dir={profile}",
-                                     "--no-first-run", "--no-default-browser-check",
+                                     "--no-first-run", "--no-default-browser-check", NO_PROXY,
                                      "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0"],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
@@ -324,7 +331,7 @@ def open_page_at_start(browser: Path, template: Path) -> None:
     for name in PROFILES:
         (template / "DevToolsActivePort").unlink(missing_ok=True)
         proc = subprocess.Popen([str(browser), "--headless=new", f"--user-data-dir={template}", "--no-first-run",
-                                 "--no-default-browser-check", f"--profile-directory={name}",
+                                 "--no-default-browser-check", NO_PROXY, f"--profile-directory={name}",
                                  "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
                                  "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -383,7 +390,7 @@ def run_startup_profile_windows(browser: Path, work: Path, runs: int, timeout: f
             shutil.copytree(template, profile)
             start = time.perf_counter()
             proc = subprocess.Popen([str(browser), f"--user-data-dir={profile}", "--no-first-run",
-                                     "--no-default-browser-check", "--start-minimized",
+                                     "--no-default-browser-check", NO_PROXY, "--start-minimized",
                                      "--disable-background-networking", "--disable-component-update",
                                      "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0"],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -139,6 +139,13 @@ class PingServerTests(unittest.TestCase):
             self.assertNotIn(template, [profile for _, profile in seen])         # never the prepared one itself
             self.assertFalse(template.exists())                                 # removed at the end
 
+    def test_the_browsers_look_for_no_proxy(self):
+        # Windows' proxy detection (WPAD) held some starts 400 ms; the harness's pages are all on 127.0.0.1
+        with mock.patch.object(bench.subprocess, "Popen") as popen:
+            bench._launch(bench.Path("thoron.exe"), bench.Path("p"), ["http://127.0.0.1:1/page"])
+        self.assertIn("--no-proxy-server", popen.call_args.args[0])
+        self.assertEqual(bench.Path(bench.__file__).read_text(encoding="utf-8").count("NO_PROXY,"), 5)
+
     def test_listens_on_loopback_only(self):
         with bench.PingServer() as server:
             self.assertTrue(server.base.startswith("http://127.0.0.1:"))

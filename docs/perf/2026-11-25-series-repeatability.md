@@ -116,3 +116,24 @@ With no proxy detection, after 15 quiet minutes (5 runs a series):
   295.0 ms (1.5 %). So start-up now takes 30 runs (`--startup-runs`); memory and idle CPU keep 5.
 - One run of 20 tabs went to 3070 MB and the next to 1326 MB (a page kept more memory once): the median of the
   series (680 MB) held, so the gate, which compares medians, was not misled.
+
+## 2026-11-27, the fifth quiet run: 30 starts a series
+
+| Measure | Median | Per-run spread | Medians of the series | Their spread | Series agree |
+|---|---|---|---|---|---|
+| Start-up (ms) | 317.9 | 210.0 % | 272.3, 329.5, 323.0 | 17.7 % | no |
+| Memory, 1 tab (MB) | 299.8 | 10.3 % | 299.8, 297.3, 299.9 | 0.9 % | yes |
+| Memory, 20 tabs (MB) | 661.0 | 5.5 % | 661.0, 660.6, 665.2 | 0.7 % | yes |
+| Idle CPU (%) | 0.0 | 136.7 % | 0.1, 0.0, 0.0 | 35.7 % | yes (within 0.07 points) |
+
+- Each series of starts is steady in itself: the first took 260 to 291 ms from its first start to its last, the
+  second and third 292 to 362 ms (with four single outliers of 568 to 926 ms). The level moved between the series.
+- Blocks of 20 starts one after the other, with one of the other measures between them, moved the same way
+  whatever came between: 291.5, then 311.0 after memory with 1 tab, 322.5 after 20 tabs, 303.0 after idle CPU,
+  313.6 after a pause of 3 minutes, 340.5 with nothing between. No test browser was left running.
+- So the harness holds within a stretch of minutes, and this PC does not across 40 minutes: it is a PC in use,
+  whose other programs run all the time, and start-up moves with them by up to 17 %, while memory and idle CPU
+  stay within 1 %.
+- Q.1's 3 % for start-up needs a machine that runs nothing else. Until there is one, the release gate keeps it
+  honest the other way: it takes the spread of the series' medians as the noise, so a rise larger than this PC's
+  own drift is still called a regression, and the gate's baseline is this run.

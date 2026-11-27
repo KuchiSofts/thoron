@@ -39,6 +39,14 @@ class RegressionTests(unittest.TestCase):
         steady = dict(BASE, memory_20_tabs_mb=run(1020.0, spread=1.0))
         self.assertEqual([r["measure"] for r in pg.regressions(BASE, steady)], ["memory_20_tabs_mb"])
 
+    def test_measured_in_series_the_spread_of_the_series_medians_counts(self):
+        # 90 starts with a few outliers: runs spread 210 %, the medians of the 3 series 2 %
+        series = lambda median: dict(run(median, spread=210.0), series_spread_pct=2.0, series_medians=[median] * 3)
+        base = dict(BASE, startup_ms=series(300.0))
+        self.assertEqual([r["measure"] for r in pg.regressions(base, dict(base, startup_ms=series(360.0)))],
+                         ["startup_ms"])                                # 20 %: found, the outliers do not hide it
+        self.assertEqual(pg.regressions(base, dict(base, startup_ms=series(320.0))), [])   # 6.7 %: under the share
+
     def test_a_measure_not_measured_is_a_problem(self):
         found = pg.problems(BASE, {k: v for k, v in BASE.items() if k != "idle_cpu_pct"}, "0.1.2", "")
         self.assertEqual(found, ["idle_cpu_pct was not measured for this release"])

@@ -5,7 +5,8 @@
 A release's benchmark (`tools/qa/bench.py --out`) is compared with the baseline in `docs/perf/baseline.json`, a
 result of the same tool. Every measure is lower-is-better (start-up time, memory, idle CPU). A measure has
 regressed when its median rose by more than its limit, both as a share and as an amount, and by more than twice
-the larger spread of the two runs, so that noise is not called a regression:
+the larger spread of the two (of their series' medians when measured in series, else of their runs), so that noise
+is not called a regression:
 
     startup_ms          10 % and 30 ms
     memory_1_tab_mb     10 % and 20 MB
@@ -33,6 +34,13 @@ EXPLAINED = "docs/perf/EXPLAINED.md"
 LINE = re.compile(r"^- (\d+\.\d+\.\d+) ([a-z0-9_]+): (\S.*)$")
 
 
+def _spread(result: dict) -> float:
+    """How far the median of a measure moves: the spread of its series' medians when it was measured in series
+    (`bench.py --series`), else the spread of its runs. The spread of single runs grows with every outlier: 90
+    starts with two of 900 ms spread by 210 %, while the medians of their three series spread by 18 %."""
+    return float(result.get("series_spread_pct", result.get("spread_pct", 0)))
+
+
 def regressions(baseline: dict, results: dict) -> list[dict]:
     """The measures that regressed: name, the two medians and the rise. A measure missing from the results of a
     release is a problem too: what is not measured cannot be shown not to have regressed."""
@@ -46,7 +54,7 @@ def regressions(baseline: dict, results: dict) -> list[dict]:
             continue
         before, after = float(base["median"]), float(now["median"])
         rise = after - before
-        noise = 2 * max(float(base.get("spread_pct", 0)), float(now.get("spread_pct", 0))) / 100 * before
+        noise = 2 * max(_spread(base), _spread(now)) / 100 * before
         if before > 0 and rise > amount and rise / before * 100 > share and rise > noise:
             out.append({"measure": name, "before": before, "after": after,
                         "rise_pct": round(rise / before * 100, 1)})

@@ -33,5 +33,10 @@ with this page updated.
 **2026-11-27: start-up is measured differently.** Each start now opens a copy of a profile that one earlier start
 made, as a returning person's is; before, each start began with a new empty profile, which made the browser
 build the whole profile on the disk first (about 280 ms more, and most of the spread: `2026-11-25-series-repeatability.md`).
-The start-up values above and in `baseline.json` were measured the old way, so `baseline.json` is replaced by the
-next quiet run of the installed build with the new measure.
+The start-up values above were measured the old way.
+
+**2026-11-27: `baseline.json` replaced** by the installed build, Thoron 159.0.8154.3401 (0.1.1), measured the new way
+after 15 quiet minutes: three series, 30 starts and 5 runs of each other measure in each, after 2 warm-ups
+(`2026-11-27-baseline-thoron.json`, the same file). Start-up 317.9 ms (series 272.3, 329.5, 323.0), memory with 1 tab
+299.8 MB and with 20 tabs 661.0 MB (series within 0.9 % and 0.7 %), idle CPU 0.0 %. The gate now takes the spread of
+the series' medians as the noise of a measure measured in series (`tools/qa/perf_gate.py`).

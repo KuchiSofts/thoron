@@ -33,3 +33,26 @@ on this PC while it was in use (18 % to 28 % of the processor busy with other wo
 - Start-up is not: its series medians moved by 42 % and 72 % with the other work of the PC (a whole series can
   fall into a busy stretch). On quiet nights (2026-11-20 to 22) the same harness gave starts of 250 to 266 ms
   with single outliers. Start-up stays the one measure that needs a machine with nothing else running.
+
+## 2026-11-27: after 15 quiet minutes
+
+Build: Thoron 159.0.8154.3401 (the frozen copy of the installed build), throwaway profiles on the system drive,
+two warm-ups, 5 runs in each of 3 series. A watcher started the run only after 15 minutes in a row with each
+minute's average processor load under 10 % and no build running (it waited six and a half hours; the PC's own
+background work kept it near 10 %).
+
+| Measure | Median | Per-run spread | Medians of the series | Their spread | Series agree |
+|---|---|---|---|---|---|
+| Start-up (ms) | 344.0 | 118.3 % | 312.0, 688.0, 343.0 | 109.6 % | no |
+| Memory, 1 tab (MB) | 299.5 | 12.3 % | 302.3, 298.8, 297.4 | 1.6 % | yes |
+| Memory, 20 tabs (MB) | 662.1 | 6.1 % | 657.6, 668.5, 660.9 | 1.6 % | yes |
+| Idle CPU (%) | 0.1 | 125.8 % | 0.1, 0.1, 0.0 | 6.5 % | yes (within 0.1 points) |
+
+- The single starts were 313, 344, 296, 312, 312; then 656, 703, 703, 688, 672; then 329, 359, 344, 328, 343 ms.
+  The second series is a level shift: all five of its starts took twice as long, while memory and idle CPU in the
+  same series were normal, so something outside the browser slowed every start of those minutes.
+- Every start is a whole number of 15.6 ms steps (Windows' default timer tick): the harness polls with a fine
+  timer, so the steps come from the browser's own timers. One step is 5 % of a 312 ms start, so two series
+  of the same build can differ by more than 3 % from that alone (the first and third series here: 10 %).
+- So on this PC, even quiet, start-up does not repeat within 3 %. Memory and idle CPU do, again. The 3 % goal
+  for start-up needs a machine that runs nothing else, or a measure that is not cut into 15.6 ms steps.

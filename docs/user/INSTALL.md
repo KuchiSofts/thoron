@@ -71,7 +71,8 @@ Good to know:
   [PORTABLE.md](../release/PORTABLE.md#4-what-stays-in-the-folder-and-what-a-portable-copy-leaves-on-the-pc).
 - Saved passwords and sign-ins are locked to your Windows account: read
   [Portable passphrase](PORTABLE_PASSPHRASE.md) before you save any.
-- A portable copy does not update itself yet: see [Updates](UPDATES.md#5-update-a-portable-copy-by-hand).
+- A portable copy updates itself from its About page once releases are published; until then, or by hand,
+  see [Updates](UPDATES.md#5-update-a-portable-copy-by-hand).
 - At its first start a portable copy offers to import from another browser (the welcome page, section 3).
   It does not offer to become the default browser: Windows does not know a portable copy as a program.
 

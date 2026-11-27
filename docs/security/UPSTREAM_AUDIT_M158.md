@@ -13,8 +13,8 @@ How to read it:
 
 - A statement without a mark was checked: read in the diff, in Thoron's tree, or in the output of a
   command shown here.
-- **Inferred** marks what was concluded without a direct check.
-- **Chromium 158** means Chromium's own source at tag 158.0.8127.30, read from the public Chromium
+- Inferred marks what was concluded without a direct check.
+- Chromium 158 means Chromium's own source at tag 158.0.8127.30, read from the public Chromium
   repository where the diff alone does not show what the code does.
 - Line numbers of a patch are those of upstream's file at the audited commit.
 
@@ -63,20 +63,20 @@ git log --stat --no-renames de9a1bc6..efc0fffc256e7402ad4c3dc38ae1e5754221c03d
 git show <commit>
 ```
 
-1. **`audit_diff.py --strict`** exits 1. Its report: 0 binaries, 0 submodule changes, 1 CI workflow
+1. `audit_diff.py --strict` exits 1. Its report: 0 binaries, 0 submodule changes, 1 CI workflow
    change, 3 network endpoints, 2 `security_disabled` hits, 7 `self_update` hits, 5 `flags_switches`
    hits, and 67 lines in 7 files under "security-feature changes". No hit in `remote_exec`,
    `dynamic_code`, `persistence`, `encoded_payload`, `credentials`, `mining_telemetry` or
    `adult_content`. When this audit began the tool showed only the endpoints and the 9 pattern hits;
    the workflow, the flags and the security-feature lines come from the checks added during it
    (section 7).
-2. **`patch_delta.py`** compares what each patch does. Of the 42 patch files, 28 make the same change
+2. `patch_delta.py` compares what each patch does. Of the 42 patch files, 28 make the same change
    as before (only context, offsets or index lines moved), 9 changed, 4 are new and 1 was deleted. The
    new patches were read in full, the changed ones by the lines they gained and lost. Two were read
    less closely because Thoron does not carry them: of `android-extensions-opt-in-ui.patch` the list of
    files it touches and a search for switches, features and addresses; of
    `enable-extension-in-incognito.patch` the hunks outside the Android folders.
-3. **The 24 other files.** Read in full: the workflow, `infra/macos/smoke_test.py`,
+3. The 24 other files. Read in full: the workflow, `infra/macos/smoke_test.py`,
    `infra/macos/cdp.mjs`, `chromium_sync.py`, and the diffs of `trunk.py`, `version.py`,
    `thorium_flag_entries.h`, the series file, the ownership table and the docs. Of
    `infra/macos/browser_probe.mjs` (559 lines) the first 260 lines and every place that starts a
@@ -87,10 +87,10 @@ git show <commit>
    translation element. `signin_spin.json` was parsed: a Lottie animation, format 5.12.2, with no
    address, no embedded image and no expression. The two new SVG files have the blob IDs of the two
    deleted ones.
-4. **What Thoron carries** was compared patch by patch with the second `patch_delta.py` form, and with
+4. What Thoron carries was compared patch by patch with the second `patch_delta.py` form, and with
    `source/REMOVED.txt` and `source/UPSTREAM.json`. The withheld patch was compared on the build
    machine, in the local build branch whose tree hash is the `tree` value of `source/UPSTREAM.json`.
-5. **Chromium 158** was read for finding 8: `chrome/browser/download/download_crx_util.cc`,
+5. Chromium 158 was read for finding 8: `chrome/browser/download/download_crx_util.cc`,
    `ShouldOpenDownload` in `chrome/browser/download/chrome_download_manager_delegate.cc`, `InstallCrx`,
    `AllowInstall` and `ConfirmInstall` in `extensions/browser/crx_installer.cc`,
    `extensions/common/verifier_formats.cc` and `StartWithCrx` in
@@ -231,19 +231,19 @@ Limits that remain, for the reviewer to cover by reading:
 
 ## 8. Open points
 
-1. **The warning of section 5** (ROADMAP **S.4**): done 2026-11-16 in `OVERLAY_EDITS` of
+1. The warning of section 5 (ROADMAP **S.4**): done 2026-11-16 in `OVERLAY_EDITS` of
    `tools/build/thoron_identity.py`, with its tests in `tools/build/tests/test_thoron_overlay_edits.py`.
    The text is the wording of section 5 followed by upstream's "Only enable this for sources you
    trust."; the Android sentence and "CRX signatures, permission prompts, and extension policies still
    apply" are gone. Still to do: look at it in `chrome://flags` of the next build.
-2. **ARM64** (finding 12). No ARM64 build exists yet
+2. ARM64 (finding 12). No ARM64 build exists yet
    ([`ARM_BETA_CHECKLIST.md`](../qa/ARM_BETA_CHECKLIST.md)). When the first one is made, record which
    system builds it and whether V8's control-flow integrity is on in the result: on a Linux machine
    that builds ARM64 Windows, the part of the patch that predates this range applies.
-3. **Licences** (ROADMAP **L.1**). The 18 lines this range adds to the withheld
+3. Licences (ROADMAP **L.1**). The 18 lines this range adds to the withheld
    `thorium-build-config-and-simd.patch` are upstream's commit `e8fed38` by Alexander Frick. The
    patch's licence question is older and not changed by them.
-4. **The next audit** starts at `efc0fffc256e7402ad4c3dc38ae1e5754221c03d`: when the pin in
+4. The next audit starts at `efc0fffc256e7402ad4c3dc38ae1e5754221c03d`: when the pin in
    `source/UPSTREAM.json` moves, run the commands of section 3 from that commit to the new one.
 
 ## 9. For the release notes

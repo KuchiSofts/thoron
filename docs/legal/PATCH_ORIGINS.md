@@ -10,16 +10,16 @@ clear origin in the upstream `docs/PATCHES.md`; the other 123 were researched as
 
 ## Evidence used, strongest first
 
-1. **Identical code.** For every patch, the distinctive lines it adds (24 characters or longer, not
+1. Identical code. For every patch, the distinctive lines it adds (24 characters or longer, not
    just braces, includes or `return`) were compared with every patch file in the projects below. A
    patch counts as derived from another project only when a large share of its lines match, or when
    the match is the whole of a small change. One or two shared lines are boilerplate and were ignored.
-2. **Copyright lines in the patch.** Thorium patches change the header of the files they touch, for
+2. Copyright lines in the patch. Thorium patches change the header of the files they touch, for
    example `Copyright 2026 The Chromium Authors, Alex313031, qcasey and icepie`. Every name found in
    these lines is credited.
-3. **Thorium's own records.** The older `docs/PATCHES.md` of Thorium M138 (kept in this repository as `docs/upstream/PATCHES_M138.md`)
+3. Thorium's own records. The older `docs/PATCHES.md` of Thorium M138 (kept in this repository as `docs/upstream/PATCHES_M138.md`)
    names the source of many features, even where the code was later rewritten.
-4. **The project's licence.** Read from each project's `LICENSE` file, its README or
+4. The project's licence. Read from each project's `LICENSE` file, its README or
    `debian/copyright`, and GitHub's licence detection.
 
 A patch with no outside match, inside the Thorium tree, is Thorium's own work under its BSD-3-Clause
@@ -49,15 +49,15 @@ commits that Thorium's docs name.
 
 ## Results
 
-- **0 unknown.** Every patch now has an origin with evidence.
-- **Two more GPL-3.0 patches, both from Cromite:** `GPC.patch` (126 of 140 lines identical to Cromite's
+- 0 unknown. Every patch now has an origin with evidence.
+- Two more GPL-3.0 patches, both from Cromite: `GPC.patch` (126 of 140 lines identical to Cromite's
   Global Privacy Control patch) and `enable-android-devtools-frontend.patch` (Android only, not part
   of Thoron's builds). With the four already known, Thoron's builds contain GPL-3.0 code, so each
   release follows the GPL-3.0 rules (ROADMAP **L.2**). Every other licence found (BSD, MIT, public
   domain) can be combined with GPL-3.0.
-- **No GPL-2.0-only code.** Vanadium is GPL-2.0-only, which cannot be combined with GPL-3.0. No current
+- No GPL-2.0-only code. Vanadium is GPL-2.0-only, which cannot be combined with GPL-3.0. No current
   patch uses its code.
-- **8 patches use code from authors who publish no licence ("not stated").** Without a licence the
+- 8 patches use code from authors who publish no licence ("not stated"). Without a licence the
   author keeps all rights, so these are release blockers until the author gives permission or the
   change is rewritten from scratch:
 

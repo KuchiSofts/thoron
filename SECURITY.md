@@ -25,7 +25,7 @@ problems.
    - the impact;
    - and, if you have one, a proof of concept.
 3. We **acknowledge within 72 hours** and keep you updated as we investigate.
-4. **Coordinated disclosure:** we ask for up to **90 days** to fix the issue before public disclosure,
+4. Coordinated disclosure: we ask for up to **90 days** to fix the issue before public disclosure,
    or less once a fix has shipped. We credit reporters in the advisory and the changelog, unless you
    prefer to stay anonymous.
 

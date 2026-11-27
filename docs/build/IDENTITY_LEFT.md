@@ -31,7 +31,7 @@ Still Thorium's:
 
 ### Proposal
 
-1. **The mini installer's keys: align them, no migration needed.** Thoron stores nothing under
+1. The mini installer's keys: align them, no migration needed. Thoron stores nothing under
    Thorium's names, so nothing has to move: the setup program already writes `Software\Thoron` and
    `...\Uninstall\Thoron`, and the mini installer should read the same. Two more lines for the file's
    entry in `EXE_EDITS`:
@@ -46,11 +46,11 @@ Still Thorium's:
    counts as a first install. That needs an install test first: a first install, an update, and both
    again next to an installed Thorium, whose keys must stay untouched. It fits the one installer of
    ROADMAP **P3.19**.
-2. **Native messaging hosts: read Thoron's key first, keep the others.** A patch, not a text edit: look
+2. Native messaging hosts: read Thoron's key first, keep the others. A patch, not a text edit: look
    under `SOFTWARE\Thoron\NativeMessagingHosts`, then under Thorium's key, then under Chrome's. Nothing
    stops working, and a helper can register for Thoron alone. Thorium's key can go in a later release,
    with a line in the release notes.
-3. **If one of Thoron's own names ever has to change** (folder, registry key, entry in the list of apps):
+3. If one of Thoron's own names ever has to change (folder, registry key, entry in the list of apps):
    do it in the setup program at update time, in one run and in this order: read the old place, write
    the new one, re-make the shortcuts and the default-browser registration, remove the old entry; keep
    reading the old place as a fallback for some releases; never move a profile folder while the browser
@@ -87,10 +87,10 @@ Kept, and meant to stay:
 
 ## 4. Open choices
 
-- **`thoron://` as the alias.** Possible as a patch on upstream's two alias patches (the scheme's name
+- `thoron://` as the alias. Possible as a patch on upstream's two alias patches (the scheme's name
   in `content/public/common/url_constants.h` and the few places that spell it out), with `thorium://`
   still accepted. It is new behaviour, not a text, so it was not done in the identity step.
-- **The version in the installer's dialog title.** It shows the build version ("Thoron 158.0.8127.x").
+- The version in the installer's dialog title. It shows the build version ("Thoron 158.0.8127.x").
   The template can also use `@THORON_VERSION@` from `chrome/VERSION` ("Thoron 0.1.1").
 
 ## Checking a build

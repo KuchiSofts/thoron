@@ -8,10 +8,10 @@ the series was changed for this page.
 
 Checked on 2026-11-16 against the series for Chromium 158.0.8127.30 on upstream commit `efc0fffc`.
 
-- **Checked** means: read on that day in the patch, in the build tree (Chromium 158.0.8127.30 with the
+- Checked means: read on that day in the patch, in the build tree (Chromium 158.0.8127.30 with the
   series applied; file and line numbers are from it unless a line says "Chromium's own file") or at the
   link given.
-- **Inferred** means: concluded from reading, not tested by running. Nothing was built or run for this
+- Inferred means: concluded from reading, not tested by running. Nothing was built or run for this
   page. Where only a run can tell, the measurement is named.
 - Line counts are of Thoron's copies of the patches (the withheld files, by the hashes in
   `source/UPSTREAM.json`): upstream's patches rebased to Chromium 158 with the header lines added.
@@ -438,24 +438,24 @@ patches of the series, against the four repositories above and the two others wi
 (chromium-win64, chromium-patches). The method was not changed. What it and a reading of the tools
 showed:
 
-1. **The release script does not stop on a patch without a licence.** Its gate asks only that every
+1. The release script does not stop on a patch without a licence. Its gate asks only that every
    licence in the inventory is named in `NOTICE` (`tools/release/release.py`, lines 393-396), and
    `NOTICE` names "NOT STATED" (line 51). Nothing in it looks at the withheld files.
    `patch_licenses.py` does fail on such a row, but it is run by hand. The new check below closes this
    once the release script calls it.
-2. **The inventory is one patch behind and cannot be made again as it is.** The series has 158 patches,
+2. The inventory is one patch behind and cannot be made again as it is. The series has 158 patches,
    [`PATCH_LICENSES.md`](PATCH_LICENSES.md) has 157 rows (`ks-thoron-version.patch` is missing). A new
    run reports 2 UNKNOWN: `patch_licenses.py` reads a header only in a patch's first 40 lines (line 82),
    and the two ad blocker patches now carry theirs on lines 43-45 and 63-65. `patch_headers.py` reads
    the whole text before the diff (lines 31-37) and accepts them. The fix is to read the same text in
    both.
-3. **A header wins over the research** in `patch_licenses.py` (lines 84-91). A header changed to a
+3. A header wins over the research in `patch_licenses.py` (lines 84-91). A header changed to a
    licence name would turn a NOT STATED row into a licensed one; only `patch_headers.py lint` would say
    so, and nothing runs the two together.
-4. **Wrong repository for patch 3.** The inventory, `CREDITS.md` and `NOTICE` name Chromium_Clang; the
+4. Wrong repository for patch 3. The inventory, `CREDITS.md` and `NOTICE` name Chromium_Clang; the
    code is in LLVM_Optimized_AVX2, which they do not list. Same author, no licence either, so the
    verdict stood.
-5. **Patch 4's row is stricter than the source.** It says neither RobRich999 nor Muril-o publishes a
+5. Patch 4's row is stricter than the source. It says neither RobRich999 nor Muril-o publishes a
    licence. RobRich999 has no line in the patch, and Muril-o's repository carries the LGPL-2.1 text.
 6. **Two patches name unlicensed authors in copyright lines but took their licence from upstream's
    one-line description** (they were among those not compared line by line):
@@ -472,10 +472,10 @@ showed:
 
    Both rows should say this instead of resting on upstream's description. A limit of the comparison:
    it finds identical lines, not code that was copied and then renamed.
-7. **One "pending" is left**, in `CREDITS.md`, not in `NOTICE`: the Debian row still reads "see licence
+7. One "pending" is left, in `CREDITS.md`, not in `NOTICE`: the Debian row still reads "see licence
    inventory (ROADMAP L.1)". No patch of the series names Debian as its origin, so the row can say so,
    as the Vanadium row does.
-8. **Nothing else of weight.** No other patch has more than single lines found only in a repository
+8. Nothing else of weight. No other patch has more than single lines found only in a repository
    without a licence: lines of Chromium's own idiom in a few patches, three one-number assignments in
    `thorium-2024-ui-core.patch` (Supermium has them too), and one setting, the compression option for
    the rpm package, in `thorium-linux-installer-packaging.patch` (Chromium_Clang has it too). The
@@ -511,23 +511,23 @@ licence is itself a problem; this is the form for the release script.
 
 In this order. The only wait, the author's answer, starts first and runs beside the rest.
 
-1. **Owner:** send the question of section 6 to RobRich999, or decide not to.
-2. **Drop patches 1, 2 and 3:** take their lines out of the series and their files out of the tree;
+1. Owner: send the question of section 6 to RobRich999, or decide not to.
+2. Drop patches 1, 2 and 3: take their lines out of the series and their files out of the tree;
    remove their three rows from `tools/legal/patch_origins.tsv`. On Windows only patch 2 changes a
    compiled file.
-3. **Patch 5:** remove the part in `tracked_split_preference.cc`; header and research row become
+3. Patch 5: remove the part in `tracked_split_preference.cc`; header and research row become
    ungoogled-chromium-windows and Thorium, BSD-3-Clause.
-4. **Patch 4:** write the Thoron patch from the specification of section 4 and put it in the old one's
+4. Patch 4: write the Thoron patch from the specification of section 4 and put it in the old one's
    place in the series; remove the old patch and its research row.
-5. **Patch 6**, when the release build is prepared: with a written yes, keep the lines, name the reply
+5. Patch 6, when the release build is prepared: with a written yes, keep the lines, name the reply
    in the header and the research row, and set the licence he gave. Without one, remove the 36 lines (the
    patch without them is ready, see section 6); header and research row become Thorium, BSD-3-Clause.
-6. **One rebuild** for all of it, Windows then Linux; the smoke tests; the playback test of section 4;
+6. One rebuild for all of it, Windows then Linux; the smoke tests; the playback test of section 4;
    if the 36 lines went, the measurement of section 6.
-7. **Tools:** read the same header text in `patch_licenses.py` as in `patch_headers.py` (finding 2);
+7. Tools: read the same header text in `patch_licenses.py` as in `patch_headers.py` (finding 2);
    make the release script call `unlicensed_patches.py check --release` (finding 1).
-8. **Records:** make the inventory again; export `source/` with the credentials patch as the only
+8. Records: make the inventory again; export `source/` with the credentials patch as the only
    withheld file; correct `PATCH_ORIGINS.md`, `CREDITS.md`, `NOTICE` and `source/README.md` (findings
    4 to 7, and the six patches' new state).
-9. **Close L.1** when `unlicensed_patches.py check --tree <series tree> --release` prints
+9. Close L.1 when `unlicensed_patches.py check --tree <series tree> --release` prints
    `0 problem(s)` and `NOTICE` has no component without a licence.

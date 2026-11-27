@@ -1,9 +1,9 @@
 # The first release's build against Thorium M156 and Chrome 158 (ROADMAP P2.15), 2026-11-27
 
-- **Thoron**: 159.0.8154.3401 (Thoron 0.1.1, Chromium 159.0.8154.34), the frozen copy of the build the owner has
+- Thoron: 159.0.8154.3401 (Thoron 0.1.1, Chromium 159.0.8154.34), the frozen copy of the build the owner has
   installed, with Thoron adblock on (its default).
-- **Thorium**: 156.0.8078.28 AVX2, the installed program, run on throwaway profiles only.
-- **Chrome**: Chrome for Testing 158.0.8127.36, Google's build of Chrome for automated tests (unpacked, not installed).
+- Thorium: 156.0.8078.28 AVX2, the installed program, run on throwaway profiles only.
+- Chrome: Chrome for Testing 158.0.8127.36, Google's build of Chrome for automated tests (unpacked, not installed).
 
 All on this PC while it was in use, one browser after the other, nothing else of the measurement beside them.
 

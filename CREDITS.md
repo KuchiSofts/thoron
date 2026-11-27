@@ -19,11 +19,11 @@ thousands of Chromium contributors. Their third-party credits ship inside the br
 Thoron is a fork of [Thorium](https://github.com/Alex313031/thorium), and most of its features,
 patches, build tooling and documentation come from the Thorium project.
 
-- **Alexander Frick ([@Alex313031](https://github.com/Alex313031))** created Thorium and has
+- Alexander Frick ([@Alex313031](https://github.com/Alex313031)) created Thorium and has
   maintained it since 2021. Thorium is © 2021-2026 Alexander Frick, BSD-3-Clause
   ([`LICENSE.md`](LICENSE.md)). To support his work, see
   [github.com/sponsors/Alex313031](https://github.com/sponsors/Alex313031).
-- **Ho Cheung ([@gz83](https://github.com/gz83), [@hocheung-chromium](https://github.com/hocheung-chromium))**
+- Ho Cheung ([@gz83](https://github.com/gz83), [@hocheung-chromium](https://github.com/hocheung-chromium))
   is the current day-to-day maintainer of Thorium (M144 onwards) and the author of most recent
   Thorium development.
 - [@midzer](https://github.com/midzer) maintains Thorium's APT repository and website, and has

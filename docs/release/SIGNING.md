@@ -22,11 +22,11 @@ in a file or on a command line.
 
 ## 2. Signing a release
 
-1. **The certificate (owner).** A code signing certificate from a certificate authority (an EV certificate
+1. The certificate (owner). A code signing certificate from a certificate authority (an EV certificate
    builds SmartScreen reputation at once). Install it as the issuer says, so it is in the Windows certificate
    store of the account that makes the release, and note its SHA-1 thumbprint and the issuer's timestamp
    server.
-2. **The signing command.** A file outside the repository, for example `C:\thoron-signing\sign.json`, holding
+2. The signing command. A file outside the repository, for example `C:\thoron-signing\sign.json`, holding
    the command as a JSON list; the files to sign are appended to it:
 
    ```json
@@ -36,7 +36,7 @@ in a file or on a command line.
 
    `authenticode.py sign` finds `signtool.exe` in the Windows SDK (or takes `--signtool`), signs, and checks
    every file it signed: signed, trusted by Windows, timestamped.
-3. **The build.** In the release build's `args.gn`:
+3. The build. In the release build's `args.gn`:
 
    ```gn
    thoron_authenticode_command_file = "/C:/thoron-signing/sign.json"
@@ -44,11 +44,11 @@ in a file or on a command line.
 
    then build `mini_installer` as in [docs/build/WINDOWS.md](../build/WINDOWS.md). Only the archive step and
    the installer's own link run again when this changes.
-4. **The release.** Give the same file to `release.py prepare --authenticode-command C:\thoron-signing\sign.json`.
+4. The release. Give the same file to `release.py prepare --authenticode-command C:\thoron-signing\sign.json`.
    It refuses the release when a program inside the installer (its `Chrome-bin`) is not signed, signs the copies
    of section 1, and checks every program of the release folder before it writes `SHA256SUMS`. Without the
    option it says that the programs are not signed.
-5. **A check at any time:** `py -3 -I tools/release/authenticode.py check <folder or files>`.
+5. A check at any time: `py -3 -I tools/release/authenticode.py check <folder or files>`.
 
 ## 3. What is tested, and what is not yet
 

@@ -18,7 +18,7 @@ otherwise.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components
     (`Microsoft.VisualStudio.Workload.NativeDesktop`);
-  - **C++ ATL and MFC** (`Microsoft.VisualStudio.Component.VC.ATLMFC`).
+  - C++ ATL and MFC (`Microsoft.VisualStudio.Component.VC.ATLMFC`).
 - Windows SDK 10.0.28000 or newer, including **Debugging Tools for Windows** 10.0.26100.3323 or
   newer. The standalone SDK installer includes them.
 
@@ -231,12 +231,12 @@ gn gen $outDir
 autoninja -j 12 -C $outDir chrome mini_installer
 ```
 
-- **Priority:** the build inherits the window's below-normal priority, so the PC stays usable.
-- **Parallel jobs:** `-j 12` suits a 64 GB machine that also runs other heavy workloads such as WSL.
+- Priority: the build inherits the window's below-normal priority, so the PC stays usable.
+- Parallel jobs: `-j 12` suits a 64 GB machine that also runs other heavy workloads such as WSL.
   Without `-j`, the build uses one job per CPU thread, which ran out of memory on the reference
   machine. If a build stops for any reason, run the same command again; it continues where it
   stopped.
-- **Time:** about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
+- Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 
 The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`.

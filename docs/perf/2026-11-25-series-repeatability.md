@@ -137,3 +137,16 @@ With no proxy detection, after 15 quiet minutes (5 runs a series):
 - Q.1's 3 % for start-up needs a machine that runs nothing else. Until there is one, the release gate keeps it
   honest the other way: it takes the spread of the series' medians as the noise, so a rise larger than this PC's
   own drift is still called a regression, and the gate's baseline is this run.
+
+## 2026-11-27, two more ideas that did not help
+
+- Start-up in pairs with a reference build, in the order reference, build, build, reference, so that a slow stretch
+  of the PC slows both alike. The same build against itself: series ratios 1.002, 1.020 and 0.997 (2.3 %) in one
+  session, but 0.911, 1.043 and 1.004 (13 %) inside a full run of the harness. Pairs do not hold within 3 % here
+  either, so the harness does not measure that way.
+- The prepared profile. Six made the same way had the same 291 files (they differed in their session files and a
+  graphics cache file by 95 KB); 10 starts on copies of each had medians of 307 to 328 ms, in no order with those
+  differences. The profile is not the cause.
+
+What moves start-up by 7 % to 17 % between series is this PC's state over minutes, which nothing in the harness
+reaches. Start-up within 3 % stays for a machine that runs nothing else.

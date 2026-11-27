@@ -114,6 +114,31 @@ class PingServerTests(unittest.TestCase):
             self.assertTrue(server.wait(5))
         self.assertEqual(server.first_ping, 1234.5)
 
+    def test_each_start_opens_a_copy_of_the_one_prepared_profile(self):
+        import tempfile
+        from pathlib import Path
+        seen = []
+
+        def launch(browser, profile, urls, devtools=False):
+            seen.append(((profile / "made-by-a-start").read_text(), profile))
+            urllib.request.urlopen(urls[0].replace("/page", "/ping"), timeout=5).read()
+            return mock.Mock()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            template = work / "template"
+            template.mkdir()
+            (template / "made-by-a-start").write_text("yes")
+            with mock.patch.object(bench, "startup_template", return_value=template), \
+                    mock.patch.object(bench, "_launch", side_effect=launch), \
+                    mock.patch.object(bench, "_stop", side_effect=lambda proc, profile: bench.shutil.rmtree(profile)):
+                values = bench.run_startup(Path("thoron.exe"), work, 3)
+            self.assertEqual(len(values), 3)
+            self.assertEqual([made for made, _ in seen], ["yes"] * 3)
+            self.assertEqual(len({profile for _, profile in seen}), 3)          # a copy of its own each time
+            self.assertNotIn(template, [profile for _, profile in seen])         # never the prepared one itself
+            self.assertFalse(template.exists())                                 # removed at the end
+
     def test_listens_on_loopback_only(self):
         with bench.PingServer() as server:
             self.assertTrue(server.base.startswith("http://127.0.0.1:"))

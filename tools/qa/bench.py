@@ -2,7 +2,8 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 """Offline benchmark harness (ROADMAP Q.1): start-up time, memory (private bytes) with 1 and 20 tabs, idle CPU.
 
-Every run uses a fresh throwaway profile in --work, the sandbox stays on, and every page comes from a
+Every run uses a throwaway profile of its own in --work (for start-up, a copy of a profile that one earlier start
+made, as a returning person's is), the sandbox stays on, and every page comes from a
 local server on 127.0.0.1, so nothing leaves the machine and no real profile is touched. Each value is
 measured --runs times, after --warmup runs that are measured and dropped (the first start of a series
 reads the program from disk and is much slower than the rest; on a PC in use it doubled the start-up time
@@ -177,19 +178,51 @@ def _stop(proc: subprocess.Popen, profile: Path) -> None:
     shutil.rmtree(profile, ignore_errors=True)
 
 
+def startup_template(browser: Path, work: Path, timeout: float = 60) -> Path:
+    """A returning person's profile: made by one start with the local page and closed through DevTools, as a
+    person closes the browser. Start-up is measured on copies of it: a new empty profile makes the browser build
+    the whole profile on the disk first, which added about 280 ms and most of the spread (2026-11-27, A/B on
+    this PC: copies 305 to 355 ms in 8 starts of 12, new profiles 444 to 1034 ms)."""
+    path = Path(tempfile.mkdtemp(prefix="bench-template-", dir=work))
+    with PingServer() as server:
+        proc = _launch(browser, path, [server.url("page")], devtools=True)
+        try:
+            if not server.wait(timeout):
+                raise BenchError(f"the page did not load within {timeout} s")
+            time.sleep(5)
+            _close_by_devtools(_port_file(path, timeout))
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            raise BenchError("the browser did not close") from None
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    time.sleep(2)
+    for name in ("DevToolsActivePort", "lockfile"):
+        (path / name).unlink(missing_ok=True)
+    return path
+
+
 def run_startup(browser: Path, work: Path, runs: int, timeout: float = 60) -> list[float]:
+    """The time until the local page answers, each start on its own copy of startup_template()."""
+    template = startup_template(browser, work, timeout)
     values = []
-    for _ in range(runs):
-        profile = Path(tempfile.mkdtemp(prefix="bench-", dir=work))
-        with PingServer() as server:
-            start = time.perf_counter()
-            proc = _launch(browser, profile, [server.url("page")])
-            try:
-                if not server.wait(timeout):
-                    raise BenchError(f"the page did not load within {timeout} s")
-                values.append((server.first_ping - start) * 1000)
-            finally:
-                _stop(proc, profile)
+    try:
+        for _ in range(runs):
+            profile = Path(tempfile.mkdtemp(prefix="bench-", dir=work))
+            shutil.rmtree(profile)
+            shutil.copytree(template, profile)
+            with PingServer() as server:
+                start = time.perf_counter()
+                proc = _launch(browser, profile, [server.url("page")])
+                try:
+                    if not server.wait(timeout):
+                        raise BenchError(f"the page did not load within {timeout} s")
+                    values.append((server.first_ping - start) * 1000)
+                finally:
+                    _stop(proc, profile)
+    finally:
+        shutil.rmtree(template, ignore_errors=True)
     return values
 
 

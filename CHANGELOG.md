@@ -304,6 +304,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **QA tools:** start-up is measured on a copy of a profile that one earlier start made, as a returning person's is; a new empty profile added about 280 ms of disk work and most of the spread.
 - **WebGL without a GPU:** on a computer without a usable graphics driver (a virtual machine, for one) WebGL is off, as in Chromium 159, which no longer falls back to software rendering by itself. Start Thoron with `--enable-unsafe-swiftshader` to have it.
 - **Chromium 159:** the patch series moved to Chromium 159.0.8154.13 (stable since 2026-11-18), with every decision in `docs/build/M159_REBASE.md`.
 - **Updates:** updating a Thoron installed for every user of the PC while it runs no longer just ends it: Thoron is first asked to save the tabs of every window and its data and to close, as when you sign out of Windows.

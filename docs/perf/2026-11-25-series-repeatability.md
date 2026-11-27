@@ -58,3 +58,23 @@ background work kept it near 10 %).
 - So this run cannot show whether start-up repeats within 3 % on a quiet PC: the clock was too coarse, and the
   second series was slowed from outside. Memory and idle CPU repeat within 3 %, again. The start-up run is
   repeated with the fine clock on the next quiet stretch.
+
+## 2026-11-27, again: the fine clock
+
+The same build and settings, after another 15 quiet minutes, with starts timed by `time.perf_counter()`:
+
+| Measure | Median | Per-run spread | Medians of the series | Their spread | Series agree |
+|---|---|---|---|---|---|
+| Start-up (ms) | 375.1 | 89.7 % | 380.4, 386.2, 310.9 | 19.8 % | no |
+| Memory, 1 tab (MB) | 297.6 | 10.2 % | 298.0, 297.1, 297.6 | 0.3 % | yes |
+| Memory, 20 tabs (MB) | 669.0 | 4.4 % | 669.0, 671.5, 661.2 | 1.5 % | yes |
+| Idle CPU (%) | 0.1 | 106.2 % | 0.1, 0.1, 0.0 | 16.1 % | yes (within 0.1 points) |
+
+- The single starts fell into two groups, about 300 to 315 ms and about 360 to 390 ms (and one of 638 ms): the
+  first two series agree within 1.5 %, the third had its starts in the lower group.
+- Every start began with a new empty profile, so every start also wrote the whole profile to the disk. An A/B on
+  this PC the same day, while it was in use, with starts taken in turns: new empty profiles took 444 to 1034 ms
+  (median 627 ms); copies of a profile that one earlier start had made took 305 to 355 ms in 8 starts of 12
+  (median 345 ms), with 4 thrown off by other work.
+- So start-up is now measured on such copies, which is also the start a returning person has
+  (`tools/qa/bench.py`, `startup_template`). The series are measured again with it on the next quiet stretch.

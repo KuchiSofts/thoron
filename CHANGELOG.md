@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **QA tools:** a Windows Sandbox check that ThoronSetup installs a real release and then the next one over it, and refuses a changed installer and a forged manifest.
 - **Release:** the release notes keep every line of the changelog but fold the ones for those who build and check Thoron, and a topic with many lines, into closed blocks, so the first screen shows what changed for people using it.
 - **Import:** each extension Settings' import brings from the Chrome Web Store now arrives off, and Thoron's menu names it ("... was added remotely"): Enable shows the access it asks for, Remove takes it away. Before, one that asked for no special access was on at once.
 - **QA tools:** `sandbox_import_extensions_check.py` imports a store extension on a clean Windows and checks that it arrives off and named.

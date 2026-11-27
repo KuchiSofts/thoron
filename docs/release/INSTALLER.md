@@ -139,6 +139,22 @@ Found on the way: the Sandbox takes this PC's display language, so the check sta
 `--lang=en-US` to read the line; and PowerShell's own sockets hung on a DevTools answer that did not
 come, so the browser is driven by a small Python script inside the Sandbox with real time limits.
 
+**Installed by ThoronSetup, one release after the other** (`tools/qa/sandbox_thoron_setup_check.py`, P3.19;
+2026-11-27). In the Sandbox, without a network, the same `thoron_setup_for_tests.exe` (built from the
+159.0.8154.34 tree; it reads a release from a folder and trusts only the published test key) was given the
+real installers in releases signed here. With nothing installed it checked 0.1.1's installer
+(159.0.8154.3400) against the signed manifest and ran it: the installer asked, Install was pressed by its
+ID, and 159.0.8154.3400 was installed (exit 0, 24 s). Then 159.0.8154.3401 over it: exit 0 in 21 s, and
+only the 3401 folder was left. A newer release whose installer differed by one byte from the one its
+manifest names: deleted and never run (exit 5). A manifest changed after it was signed: nothing installed
+(exit 2). Pass.
+
+The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the test switches, so it
+only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name
+at all without a network adapter, the hosts file was not used with one, and Windows' HTTP client read no
+per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,
+with Thoron's key, comes with the first published release.
+
 ## 4. Open
 
 - The message for code 109 could say what to do (run it from Downloads). It is Chromium's message.

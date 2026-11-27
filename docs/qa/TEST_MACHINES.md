@@ -8,8 +8,8 @@ that never had Thoron.
 Windows Sandbox is a clean Windows at every start and is gone when it closes. The checks in `tools/qa/sandbox_*.py`
 write a configuration (networking off, no GPU, one folder it may only read and one it writes its findings to)
 and a PowerShell script that runs at logon, start the Sandbox and read the findings back. They cover the
-installer, the first start, updates while Thoron runs, a portable copy's traces, policies, imports and the
-portable passphrase on a new PC. Dialog buttons are found by their IDs, never by their words, because the
+installer, the first start, updates while Thoron runs, ThoronSetup installing one release after another,
+a portable copy's traces, policies, imports and the portable passphrase on a new PC. Dialog buttons are found by their IDs, never by their words, because the
 Sandbox shows the host's Windows language.
 
 ## Ubuntu 24.04 and 26.04 LTS x64: WSL test distributions

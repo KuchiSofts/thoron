@@ -1,0 +1,17 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-build"
+version = "0.1.0"
+description = "Build helpers: preflight and series apply, the build record, the source overlay, patch edits, rebase reports and merges, release args, Rust crates, WSL limits"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-build"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+regex = "1"

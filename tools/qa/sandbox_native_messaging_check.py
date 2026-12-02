@@ -2,8 +2,8 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 """Native messaging in Thoron on a clean Windows, checked in Windows Sandbox (ROADMAP P5.83).
 
-A browser extension talks to a program on the PC (a download manager such as Prism Download Manager, a
-password manager) through native messaging: the program registers a small "host" under a key of the
+A browser extension talks to a program on the PC (a password manager, a download manager) through native
+messaging: the program registers a small "host" under a key of the
 registry, and the browser finds it there and starts it when the extension asks. Programs register for the
 browsers they know by name. Thoron looks under its own key first, then under the keys programs write for
 Thorium and for Chromium, then under Chrome's, so a program that registered for any of those reaches Thoron.
@@ -13,7 +13,7 @@ time, and a test extension asks each one. Nothing of a real program is used and 
 (no network). The browser comes from a build's output folder, shared read-only. Steps:
 
     thoron     a host registered under Software\\Thoron answers
-    thorium    a host registered under Software\\Thorium answers (what Prism writes for Thorium)
+    thorium    a host registered under Software\\Thorium answers
     chromium   a host registered under Software\\Chromium answers
     chrome     a host registered under Software\\Google\\Chrome answers
     edge       a host registered only under Software\\Microsoft\\Edge is not found: Thoron reads no other

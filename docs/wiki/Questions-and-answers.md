@@ -103,20 +103,12 @@ Vorbis, MP3, FLAC and WAV audio, also as streams. Thoron's video check plays eve
 ([results](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/VIDEO.md)). Where the PC's graphics can, the
 GPU decodes all of them except VP8.
 
-### Does it work with a download manager such as Prism?
+### Does it work with programs that talk to my extensions?
 
-Yes. A download manager's browser extension talks to the program on your PC through native messaging: the
+Yes. A password manager or a download manager talks to its browser extension through native messaging: the
 program registers a small helper under the registry key of each browser it knows. Thoron looks under its own
 key first, then under Thorium's and Chromium's, then under Chrome's, so a program that registered for any of
-these reaches it. [Prism Download Manager](https://github.com/FortoGraphy/prism-download-manager) registers for
-Thorium and Chrome, among others.
-
-1. Install Prism and start it once, so it registers its helper.
-2. In Thoron, add Prism's extension from the Chrome Web Store (the link is in Prism's README).
-3. Pin the extension's icon. Prism's extension then hands Prism the downloads you start in Thoron, as it does
-   in Chrome.
-
-If Prism says the browser is not connected, choose **Repair** in its browser settings and restart Thoron.
+these reaches it. A helper only answers the extensions it names.
 
 ## Updates and data
 

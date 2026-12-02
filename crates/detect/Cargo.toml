@@ -1,0 +1,16 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-detect"
+version = "0.1.0"
+description = "Which browsers of the Chromium family this Windows user has, and their profiles"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json = "1"
+
+[[bin]]
+name = "thoron-detect"
+path = "src/main.rs"

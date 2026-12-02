@@ -90,6 +90,10 @@ name = "thoron-chrome-passwords"
 version = "0.1.0"
 
 [[package]]
+name = "thoron-common"
+version = "0.1.0"
+
+[[package]]
 name = "thoron-detect"
 version = "0.1.0"
 dependencies = [
@@ -99,6 +103,9 @@ dependencies = [
 [[package]]
 name = "thoron-import-profile"
 version = "0.1.0"
+dependencies = [
+ "thoron-common",
+]
 
 [[package]]
 name = "unicode-ident"

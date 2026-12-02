@@ -258,10 +258,11 @@ them.
 per user into `%LOCALAPPDATA%\Thoron` without asking, with its own folder, program file, registry
 key, `App Paths` entry and ProgIDs, so Thorium is left exactly as it was and either one can be
 uninstalled without affecting the other. To bring your Thorium profile over, close both browsers
-and copy it with a verified copy:
+and copy it with a verified copy (`cargo build --release -p thoron-import-profile` builds the program into
+`target\release`):
 
 ```powershell
-py -3 -I tools\migrate\import_profile.py --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
+.\thoron-import-profile.exe --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
 ```
 
 Then use Thoron and keep Thorium closed as a backup: two copies of a profile used online at the

@@ -124,9 +124,9 @@ ever in such a place.
 
 ## A whole Thorium profile
 
-To bring everything from Thorium in one go, including saved passwords and cookies, the tool
-`import_profile.py` copies Thorium's whole `User Data` folder into Thoron. It works only into an empty
-Thoron profile, so do it before Thoron's first start.
+To bring everything from Thorium in one go, including saved passwords and cookies, the program
+`thoron-import-profile.exe` copies Thorium's whole `User Data` folder into Thoron. It works only into an
+empty Thoron profile, so do it before Thoron's first start.
 
 - It copies every file and compares each copy with the original (SHA-256).
 - It checks that Thorium's files were the same before and after, and every database of the copy with

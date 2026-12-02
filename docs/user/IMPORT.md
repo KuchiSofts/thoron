@@ -87,19 +87,24 @@ password or any other value.
 
 ## 1. Before you start
 
-1. Install **Python 3.11 or newer** for Windows (from python.org). It brings the `py` command the guides use.
-2. Get Thoron's repository: on [its GitHub page](https://github.com/KuchiSofts/thoron) choose **Code**,
-   then **Download ZIP**, and unpack it.
-3. Open the unpacked folder (the one that holds `tools` and `README.md`) in File Explorer, right-click an
-   empty place in it and choose **Open in Terminal**. Type every command below there.
-4. Close the browser you import from and Thoron, **completely**. The tools refuse while either one runs,
+1. Get the programs. Sections 1, 2 and 4 use small programs that need nothing else installed:
+   `thoron-detect.exe`, `thoron-import-profile.exe` and `thoron-chrome-passwords.exe`. Releases will carry
+   them beside the installer (ROADMAP R.2); until then build them from this repository with
+   `cargo build --release` (Rust), which puts them in `target\release`. Section 3 still uses Python tools:
+   for it install **Python 3.11 or newer** for Windows (from python.org; it brings the `py` command), and
+   get Thoron's repository: on [its GitHub page](https://github.com/KuchiSofts/thoron) choose **Code**, then
+   **Download ZIP**, and unpack it.
+2. Open the folder that holds the programs (for section 3, the unpacked repository, the folder with
+   `tools` and `README.md`) in File Explorer, right-click an empty place in it and choose **Open in
+   Terminal**. Type every command below there.
+3. Close the browser you import from and Thoron, **completely**. The tools refuse while either one runs,
    and they never close a browser for you. They also wait until the browser you closed has finished
    writing its profile: within the first half minute after closing it they ask you to try again.
 
 To see which browsers and profiles the tools find:
 
 ```powershell
-py -3 -I tools\migrate\detect.py
+.\thoron-detect.exe
 ```
 
 It looks only in your own Windows account, never in another user's, and finds Thorium, Chrome, Edge,
@@ -115,13 +120,13 @@ profile, so do it before Thoron's first start.
 Into an installed Thoron:
 
 ```powershell
-py -3 -I tools\migrate\import_profile.py --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
+.\thoron-import-profile.exe --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
 ```
 
 Into a portable copy, before its first start:
 
 ```powershell
-py -3 -I tools\migrate\import_profile.py --from "$env:LOCALAPPDATA\Thorium\User Data" --to "<folder>\ThoronPortable\User Data"
+.\thoron-import-profile.exe --from "$env:LOCALAPPDATA\Thorium\User Data" --to "<folder>\ThoronPortable\User Data"
 ```
 
 In a portable copy the saved passwords and sign-ins then work only on this PC and this Windows account
@@ -178,7 +183,7 @@ windows at once.
 5. Start Thoron: the imported windows open.
 
 Change the paths for your case: another Chrome profile is `Profile 1` and so on in place of `Default`
-(see `detect.py`); a portable copy is `--to "<folder>\ThoronPortable\User Data\Default"`.
+(see `thoron-detect.exe`); a portable copy is `--to "<folder>\ThoronPortable\User Data\Default"`.
 
 - `--set-aside` keeps Thoron's own last session in a folder inside `Sessions` (its name starts with
   `Thoron before import`). Without it the import refuses when Thoron has a session of its own.
@@ -243,9 +248,7 @@ Thoron.
 The tool guides Chrome's own export and Thoron's own import, and then removes the exported file. That
 file holds every password in plain text while it exists.
 
-The guide is a small program, `thoron-chrome-passwords.exe`. Releases will carry it beside the installer
-(ROADMAP R.2); until then build it from this repository with `cargo build --release -p
-thoron-chrome-passwords` (Rust), which puts it in `target\release`.
+The guide is a small program, `thoron-chrome-passwords.exe` (section 1 says where to get it).
 
 1. Start the guide (with Chrome installed in its usual place; if Chrome is installed for your account only,
    its program is `$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe`):

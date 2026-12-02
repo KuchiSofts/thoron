@@ -56,10 +56,32 @@ class PythonCopyTests(unittest.TestCase):
             self.assertFalse((dest / "Lib" / "site-packages").exists())
             self.assertFalse(any(dest.rglob("__pycache__")))
 
-    def test_the_tools_are_run_as_the_guide_runs_them(self):
-        for command in ("tools\\migrate\\detect.py", "tools\\migrate\\import_profile.py"):
-            self.assertIn(command, ig.RUN)
-        self.assertIn("(@('-I') + $arguments)", ig.RUN)              # isolated, as `py -3 -I`
+
+
+class ProgramsTests(unittest.TestCase):
+    def test_the_programs_are_run_as_the_guide_runs_them(self):
+        # in the folder that holds them, with no Python on the clean Windows
+        self.assertIn("Tool 'thoron-detect.exe' @()", ig.RUN)
+        self.assertEqual(ig.RUN.count("Tool 'thoron-import-profile.exe' @('--from', "), 4)
+        self.assertIn("Set-Location $programs", ig.RUN)
+        self.assertNotIn("python", ig.RUN.lower())
+
+    def test_the_sandbox_gets_the_installer_and_the_two_programs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            installer, tools, work = root / "thoron_installer.exe", root / "release", root / "work"
+            installer.write_bytes(b"installer")
+            tools.mkdir()
+            (tools / "thoron-detect.exe").write_bytes(b"detect")
+            with self.assertRaises(SystemExit) as refused:
+                ig.prepare(installer, tools, work)
+            self.assertIn("thoron-import-profile.exe", str(refused.exception))
+            (tools / "thoron-import-profile.exe").write_bytes(b"import")
+            ig.prepare(installer, tools, work)
+            self.assertEqual(sorted(p.name for p in (work / "in/programs").iterdir()), list(ig.PROGRAMS))
+            self.assertTrue((work / "in/install/thoron_installer.exe").is_file())
+            self.assertTrue((work / "in/run.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
+            self.assertFalse((work / "in/python").exists())
 
 
 if __name__ == "__main__":

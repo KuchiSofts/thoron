@@ -17,6 +17,9 @@ After the copy it writes a report (ROADMAP P3.18) beside the destination, `Thoro
 it: for every profile how many bookmarks, history entries, saved passwords, cookies, autofill entries and
 extensions came over, counted in the copy, and what was not brought over and why. It holds counts and names of
 profiles and files only: never a password, a user name, an address, a cookie or any other value.
+
+People run the Rust program that does the same, thoron-import-profile.exe (crates/import-profile, ROADMAP R.2); this
+module stays as the library of adopt_portable.py, sessions.py and firefox_sessions.py until they move to Rust.
     py -3 -I tools/migrate/import_profile.py --from "%LOCALAPPDATA%\\Thorium\\User Data" --to "%LOCALAPPDATA%\\Thoron\\User Data"
 """
 import argparse

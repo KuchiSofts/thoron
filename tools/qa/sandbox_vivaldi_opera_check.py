@@ -5,13 +5,13 @@
 Neither browser is on the build PC, so they are installed inside Windows Sandbox, which is gone when it closes:
 this one run has networking on to download their current installers from the makers' own addresses. Inside, each
 browser is installed for the user without questions, started once with two local pages, and closed the way a
-person closes it, so that it writes its session. Then, with Python's own files handed in from the PC (the tools
-need nothing else):
+person closes it, so that it writes its session. Then, with Python's own files and thoron-detect.exe handed in
+from the PC (the tools need nothing else):
 
-    detect    tools/migrate/detect.py lists Vivaldi and Opera with their profiles (P3.13)
+    detect    thoron-detect.exe lists Vivaldi and Opera with their profiles (P3.13)
     tabs      tools/migrate/sessions.py read finds both local pages among each browser's open tabs (P3.15)
 
-    py -3 -I tools/qa/sandbox_vivaldi_opera_check.py --work <scratch> [--timeout 1800]
+    py -3 -I tools/qa/sandbox_vivaldi_opera_check.py --detect <thoron-detect.exe> --work <scratch> [--timeout 1800]
 Exit status 0 only when both steps pass for both browsers. Nothing is installed on the PC itself.
 """
 from __future__ import annotations
@@ -46,6 +46,16 @@ function Tool($arguments) {
   $o = Join-Path $env:TEMP 'tool-out.txt'; $e = Join-Path $env:TEMP 'tool-err.txt'
   $p = Start-Process $python -ArgumentList (@('-I') + $arguments) -RedirectStandardOutput $o -RedirectStandardError $e `
          -NoNewWindow -PassThru -WorkingDirectory $tools
+  $null = $p.Handle
+  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
+  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -ErrorAction SilentlyContinue)");
+           errors = ("$(Get-Content $e -Raw -ErrorAction SilentlyContinue)") }
+}
+function Detect {
+  # thoron-detect.exe --json: its exit code and what it printed
+  $o = Join-Path $env:TEMP 'detect-out.txt'; $e = Join-Path $env:TEMP 'detect-err.txt'
+  $p = Start-Process 'C:\ThoronTest\in\thoron-detect.exe' -ArgumentList '--json' -RedirectStandardOutput $o `
+         -RedirectStandardError $e -NoNewWindow -PassThru
   $null = $p.Handle
   if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
   return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -ErrorAction SilentlyContinue)");
@@ -133,7 +143,7 @@ time.sleep(7200)
   }
   Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
   Mark 'detect'
-  $d = Tool @('tools\migrate\detect.py', '--json')
+  $d = Detect
   $r.detect_exit = $d.exit
   $r.detect = $d.text
   Mark 'tabs'
@@ -207,10 +217,14 @@ def problems(found: dict) -> dict[str, list[str]]:
     return out
 
 
-def run(work: Path, timeout: float) -> dict:
+def run(detect: Path, work: Path, timeout: float) -> dict:
+    if not detect.is_file():
+        raise SystemExit(f"--detect {detect} is not there (cargo build --release -p thoron-detect builds it)")
     if work.exists():
         shutil.rmtree(work)
     (work / "out").mkdir(parents=True)
+    (work / "in").mkdir()
+    shutil.copy2(detect, work / "in/thoron-detect.exe")
     shutil.copytree(REPO / "tools", work / "in/thoron-main/tools", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     copy_python(work / "in/python")
     (work / "in/run.ps1").write_text(RUN, encoding="utf-8-sig", newline="\r\n")
@@ -231,11 +245,12 @@ def run(work: Path, timeout: float) -> dict:
 
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--detect", type=Path, required=True, help="thoron-detect.exe as built (target/release)")
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=1800)
     a = p.parse_args(argv)
     sys.stdout.reconfigure(errors="backslashreplace")
-    found = run(a.work.resolve(), a.timeout)
+    found = run(a.detect.resolve(), a.work.resolve(), a.timeout)
     if found.get("error"):
         print(f"VIVALDI AND OPERA: NOT CHECKED ({found['error']})")
         return 1

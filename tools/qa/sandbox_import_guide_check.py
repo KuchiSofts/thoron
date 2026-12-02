@@ -156,6 +156,9 @@ def problems(r: dict) -> dict[str, list[str]]:
     check("import", _exit(r, "import") == 0, f"the import ended with {_exit(r, 'import')}: "
           f"{_text(r, 'import')[-200:]!r}")
     check("import", bool(r.get("report")), "no Thoron import report.json beside the destination")
+    # the counts come from the system's own SQLite: on the clean Windows every database must be read
+    check("import", "not counted" not in _text(r, "import") and "database:" not in _text(r, "import"),
+          f"the report could not read every database: {_text(r, 'import')[-200:]!r}")
     check("import", bool(r.get("marker_copied")), "the file put into Thorium's profile is not in Thoron's")
     check("first start", bool(r.get("thoron_window")) and bool(r.get("marker_kept")),
           "Thoron did not start on the imported profile and keep it")

@@ -269,6 +269,35 @@ fn test_refuses_junctions_and_links() {
 }
 
 #[test]
+fn a_link_in_the_destination_is_refused_and_the_source_is_left_alone() {
+    // a Thoron folder whose Default is a link or junction to Thorium's own Default
+    let p = profiles("dest-link");
+    let before = snapshot(&p.src);
+    fs::create_dir_all(&p.dst).unwrap();
+    if !folder_link(&p.dst.join("Default"), &p.src.join("Default")) {
+        eprintln!("SKIPPED a_link_in_the_destination_is_refused_and_the_source_is_left_alone: no link here");
+        return;
+    }
+    let error = import_now(&p.src, &p.dst).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .ends_with("is a link or junction; refusing to follow it"),
+        "{error}"
+    );
+    assert_eq!(snapshot(&p.src), before);
+}
+
+#[test]
+fn a_copy_onto_the_file_itself_leaves_it_as_it_is() {
+    let p = profiles("same-file");
+    let file = p.src.join("Default").join("Login Data");
+    let before = fs::read(&file).unwrap();
+    assert!(copy_and_hash(&file, &file).is_err());
+    assert_eq!(fs::read(&file).unwrap(), before);
+}
+
+#[test]
 fn test_browser_started_during_copy_fails() {
     let p = profiles("started");
     let lockfile = p.src.join("lockfile");

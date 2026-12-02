@@ -109,6 +109,14 @@ fn json_reads_what_python_reads() {
 }
 
 #[test]
+fn a_document_with_too_many_values_is_not_read() {
+    let many = format!("[{}0]", "0,".repeat(json::MOST_NODES - 2));
+    assert!(Json::parse(&many).is_some());
+    let too_many = format!("[{}0]", "0,".repeat(json::MOST_NODES));
+    assert!(Json::parse(&too_many).is_none());
+}
+
+#[test]
 fn lists_are_printed_as_python_prints_them() {
     let items = ["Default/Login Data".to_string(), "it's".into(), "a\\b".into()];
     assert_eq!(python_list(&items), r#"['Default/Login Data', "it's", 'a\\b']"#);

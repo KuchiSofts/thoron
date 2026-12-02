@@ -33,6 +33,8 @@ pub struct Sha256 {
     block: [u8; 64],
     filled: usize,
     length: u64,
+    // only x86-64 has a second way so far
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     instructions: bool,
 }
 

@@ -352,7 +352,16 @@ fn stopped() -> bool {
 fn copy_and_hash(from: &Path, to: &Path) -> io::Result<Digest> {
     let mut input = File::open(from)?;
     let meta = input.metadata()?;
-    let mut output = File::create(to)?;
+    // opened without emptying it first: when the target is the source itself (reached through a link), it must
+    // be left as it is
+    let mut output = File::options().write(true).create(true).truncate(false).open(to)?;
+    if same_file(&input, &output)? {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "the copy would be the file itself",
+        ));
+    }
+    output.set_len(0)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 1 << 20];
     loop {
@@ -373,6 +382,47 @@ fn copy_and_hash(from: &Path, to: &Path) -> io::Result<Digest> {
     drop(output);
     fs::set_permissions(to, meta.permissions())?;
     Ok(hasher.finish())
+}
+
+/// Whether two open files are one file on disk (the same volume and file index on Windows, the same device and
+/// inode elsewhere).
+#[cfg(unix)]
+fn same_file(a: &File, b: &File) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let (a, b) = (a.metadata()?, b.metadata()?);
+    Ok(a.dev() == b.dev() && a.ino() == b.ino())
+}
+
+#[cfg(windows)]
+fn same_file(a: &File, b: &File) -> io::Result<bool> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Information {
+        attributes: u32,
+        created: [u32; 2],
+        accessed: [u32; 2],
+        written: [u32; 2],
+        volume: u32,
+        size_high: u32,
+        size_low: u32,
+        links: u32,
+        index_high: u32,
+        index_low: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandle(file: *mut std::ffi::c_void, information: *mut Information) -> i32;
+    }
+    let identity = |file: &File| {
+        let mut information = Information::default();
+        // SAFETY: an open file's handle and a structure of the size Windows writes (BY_HANDLE_FILE_INFORMATION).
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut information) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((information.volume, information.index_high, information.index_low))
+    };
+    Ok(identity(a)? == identity(b)?)
 }
 
 /// Imports the profile in `source` into `dest`.
@@ -419,6 +469,11 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
             "{} already holds a profile; nothing was changed",
             dest.display()
         )));
+    }
+    // a link or junction in the destination could lead into the source (or anywhere else): nothing is written
+    // through one (Python's copy refused the same file as its own destination; this refuses any link there)
+    if dest.exists() {
+        list(&dest, &mut |_| Ok(()))?;
     }
     let (files, dirs) = list(&source, &mut *hooks.reading)?;
     if let Some(name) = recently_written(&files, now(), hooks.quiet_seconds) {
@@ -599,7 +654,9 @@ fn database_check(database: &Path, scratch: &mut Scratch, seen: Seen) -> String 
     if fs::copy(database, &copy).is_err() {
         return "cannot be copied".into();
     }
-    let journal = PathBuf::from(format!("{}-journal", database.display()));
+    let mut journal = database.as_os_str().to_owned();
+    journal.push("-journal");
+    let journal = PathBuf::from(journal);
     if journal.is_file() {
         let _ = fs::copy(&journal, folder.0.join("db-journal"));
     }

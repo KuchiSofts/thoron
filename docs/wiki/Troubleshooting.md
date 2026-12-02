@@ -144,7 +144,7 @@ out. Someone with administrator rights installs it with the installer ([Install]
   one outside your own folders. Save it in your Downloads folder, or, if Downloads is on another drive, in a
   folder under `C:\Users\<name>` that no cloud service copies.
 - The guide names a file it could not delete, often one open in Excel. Close that program and run
-  `py -3 -I tools\migrate\chrome_passwords.py --wipe "<the file>"`.
+  `thoron-chrome-passwords.exe --wipe "<the file>"`.
 - Imported extensions are off. That is on purpose. Thoron's menu names each one: **Enable** shows the access it
   asks for, **Remove** takes it away.
 - On Linux, some passwords are counted as not readable. The desktop's keyring was locked, or KDE's wallet was

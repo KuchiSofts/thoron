@@ -243,11 +243,15 @@ Thoron.
 The tool guides Chrome's own export and Thoron's own import, and then removes the exported file. That
 file holds every password in plain text while it exists.
 
+The guide is a small program, `thoron-chrome-passwords.exe`. Releases will carry it beside the installer
+(ROADMAP R.2); until then build it from this repository with `cargo build --release -p
+thoron-chrome-passwords` (Rust), which puts it in `target\release`.
+
 1. Start the guide (with Chrome installed in its usual place; if Chrome is installed for your account only,
    its program is `$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe`):
 
    ```powershell
-   py -3 -I tools\migrate\chrome_passwords.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" --thoron "$env:LOCALAPPDATA\Thoron\Application\thoron.exe"
+   .\thoron-chrome-passwords.exe --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" --thoron "$env:LOCALAPPDATA\Thoron\Application\thoron.exe"
    ```
 
    If Thoron was installed for every user of the PC, its program is
@@ -282,7 +286,7 @@ stopped before step 4, or it names a file it could not delete (one that is open 
 as Excel), close that program and remove the file with:
 
 ```powershell
-py -3 -I tools\migrate\chrome_passwords.py --wipe "<the file>"
+.\thoron-chrome-passwords.exe --wipe "<the file>"
 ```
 
 ## 5. uBlock Origin's settings into Thoron adblock

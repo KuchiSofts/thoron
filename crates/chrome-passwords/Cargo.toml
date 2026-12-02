@@ -1,0 +1,13 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-chrome-passwords"
+version = "0.1.0"
+description = "Guided import of Chrome's saved passwords into Thoron, and the wipe of the exported file"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-chrome-passwords"
+path = "src/main.rs"

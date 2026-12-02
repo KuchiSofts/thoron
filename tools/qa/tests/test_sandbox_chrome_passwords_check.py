@@ -44,13 +44,13 @@ class PrepareTests(unittest.TestCase):
             installer = Path(tmp) / "thoron_159.0.8154.3401_AVX2_mini_installer.exe"
             installer.write_bytes(b"MZ")
             work = Path(tmp) / "work"
-            cc.prepare(installer, work)
+            cc.prepare(installer, work, installer)
             for name in ("guide_run.py", "click.ps1", "setpw.ps1", "run.ps1", "known.txt",
-                         "install/" + installer.name, "thoron-main/tools/migrate/chrome_passwords.py"):
+                         "install/" + installer.name, "thoron-chrome-passwords.exe"):
                 self.assertTrue((work / "in" / name).is_file(), name)
             first = (work / "in/known.txt").read_text(encoding="ascii")
             self.assertTrue((work / cc.WSB).is_file())
-            cc.prepare(installer, work)                    # a work folder of this check is made again
+            cc.prepare(installer, work, installer)                    # a work folder of this check is made again
             self.assertNotEqual((work / "in/known.txt").read_text(encoding="ascii"), first)
             self.assertTrue((work / "in/run.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
 
@@ -63,12 +63,12 @@ class PrepareTests(unittest.TestCase):
             kept = work / "sub" / "letter.txt"
             kept.write_text("mine", encoding="utf-8")
             with self.assertRaises(cc.NotAWorkFolder) as caught:
-                cc.prepare(installer, work)
+                cc.prepare(installer, work, installer)
             self.assertIn(cc.WSB, str(caught.exception))
             self.assertEqual(kept.read_text(encoding="utf-8"), "mine")
             self.assertEqual(sorted(p.name for p in work.iterdir()), ["sub"])
             with self.assertRaises(cc.NotAWorkFolder):     # a file is not a folder to fill either
-                cc.prepare(installer, kept)
+                cc.prepare(installer, kept, installer)
             self.assertTrue(kept.is_file())
 
 
@@ -80,7 +80,7 @@ class StartTests(unittest.TestCase):
                 mock.patch.object(cc.sb, "_sandbox_running", return_value=running), \
                 mock.patch.object(cc, "prepare") as prepare, mock.patch.object(cc, "run") as run, \
                 mock.patch("builtins.print") as said:
-            code = cc.main(["--installer", "setup.exe", "--work", "work"])
+            code = cc.main(["--installer", "setup.exe", "--tool", "tool.exe", "--work", "work"])
         self.assertFalse(prepare.called)
         self.assertFalse(run.called)
         return code, said
@@ -100,7 +100,7 @@ class StartTests(unittest.TestCase):
                 mock.patch.object(cc.sb, "_sandbox_running", return_value=False), \
                 mock.patch.object(cc, "prepare", side_effect=cc.NotAWorkFolder("not ours")), \
                 mock.patch.object(cc, "run") as run, mock.patch("builtins.print") as said:
-            self.assertEqual(cc.main(["--installer", "setup.exe", "--work", "work"]), 1)
+            self.assertEqual(cc.main(["--installer", "setup.exe", "--tool", "tool.exe", "--work", "work"]), 1)
         self.assertFalse(run.called)
         self.assertIn("NOT STARTED (not ours)", said.call_args.args[0])
 

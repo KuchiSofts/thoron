@@ -1,0 +1,18 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+# Thoron's own tools, in Rust (ROADMAP R track). The browser's source is in source/; this workspace holds the
+# programs around it: what a person runs beside Thoron, and what builds, checks and releases it.
+
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2021"
+license = "BSD-3-Clause"
+publish = false
+rust-version = "1.85"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

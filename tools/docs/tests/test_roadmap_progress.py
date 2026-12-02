@@ -67,5 +67,15 @@ class RoadmapProgressTests(unittest.TestCase):
         self.assertFalse(rp.is_stale(out, block, badge))
 
 
+class RustTrackTests(unittest.TestCase):
+    def test_tasks_of_the_rust_track_are_counted(self):
+        text = ("### Rust tools (R)\n\n"
+                "- [x] **R.1** Workspace - *Role:* Release · *Depends:* - · *Done when:* builds · \u2705 2026-12-02\n"
+                "- [ ] **R.2** User tools - *Role:* Release · *Depends:* R.1 · *Done when:* ported\n")
+        sections = rp.parse_roadmap(text)
+        self.assertEqual([t["id"] for t in sections[0]["tasks"]], ["R.1", "R.2"])
+        self.assertEqual([t["state"] for t in sections[0]["tasks"]], ["done", "todo"])
+
+
 if __name__ == "__main__":
     unittest.main()

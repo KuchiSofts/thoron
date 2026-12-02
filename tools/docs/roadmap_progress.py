@@ -13,7 +13,7 @@ from pathlib import Path
 
 START, END = "<!-- roadmap:start -->", "<!-- roadmap:end -->"
 HEADING_RE = re.compile(r"^(#{2,3})\s+(.+?)\s*$")
-TASK_RE = re.compile(r"^\s*- \[([ xX])\] \*\*((?:P\d+b?|S|Q|D|L|B)\.\d+)\*\*\s+(.*)$")
+TASK_RE = re.compile(r"^\s*- \[([ xX])\] \*\*((?:P\d+b?|S|Q|D|L|B|R)\.\d+)\*\*\s+(.*)$")
 LAST_UPDATED_RE = re.compile(r"Last updated:?\**\s*(\d{4}-\d{2}-\d{2})")
 BAR_WIDTH = 20
 NEXT_COUNT = 6

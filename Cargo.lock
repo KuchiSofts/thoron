@@ -109,6 +109,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-exe-rename"
+version = "0.1.0"
+dependencies = [
+ "thoron-adopt-portable",
+ "thoron-common",
+]
+
+[[package]]
 name = "thoron-import-profile"
 version = "0.1.0"
 dependencies = [

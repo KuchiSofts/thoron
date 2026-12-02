@@ -287,19 +287,20 @@ with its own session.
 
 **Moving over an install made before the rename.** Thoron builds from before ROADMAP **P2.20**
 installed `thorium.exe` and took over Thorium's `App Paths` entry. After installing a newer build
-over such an install (with Thoron closed and backed up), run this once:
+over such an install (with Thoron closed and backed up), run this once (`cargo build --release -p
+thoron-exe-rename` builds the program into `target\release`):
 
 ```powershell
-py -3 -I tools\migrate\exe_rename.py plan
-py -3 -I tools\migrate\exe_rename.py apply --backup-dir "$env:USERPROFILE\ThoriumBackups\<date>_exe-rename"
+.\thoron-exe-rename.exe plan
+.\thoron-exe-rename.exe apply --backup-dir "$env:USERPROFILE\ThoriumBackups\<date>_exe-rename"
 ```
 
 The installer itself already updates Thoron's own shortcuts and registry entries. `plan` only shows
 what is left to change. `apply` retargets any other shortcuts (desktop, Start menu, taskbar
 pins, keeping their arguments), updates Thoron's own registry values, gives `App Paths\thorium.exe`
 back to Thorium, and moves the old `thorium.exe` and the other Thorium-named leftovers into the
-backup folder. It never touches `User Data` or Thorium. `exe_rename.py restore --backup-dir <same
-folder>` undoes it.
+backup folder. It never touches `User Data` or Thorium. `thoron-exe-rename.exe restore --backup-dir
+<same folder>` undoes it.
 
 **Upgrading an existing Thorium.** A profile used by a newer version cannot be opened by an older
 one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q.7**):

@@ -352,10 +352,13 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Import:** the Chrome passwords guide wipes the exported file however it ends (an error, Ctrl+C, a program that does not start), and only touches copies of that file, never other files with a similar name.
+- **Release tools:** the speed check of a release no longer lets idle CPU rise from zero unnoticed, and refuses a benchmark measured another way than its baseline.
+- **Release tools:** security lines of the release notes are never folded away.
 - **Portable:** the launcher now builds for ARM64; it used processor checks that exist only on x64.
 - **Docs:** `CREDITS.md` and `SECURITY.md` no longer say a release bundles uBlock Origin (Thoron adblock replaced it) or that Thoron adblock and the portable passphrase are in development.
 - **Docs:** the update guide said no build had the release key and portable copies did not update themselves; it now says what is true (the key is in every build since 159.0.8154.1300, and both kinds of copies update themselves once releases are out).
-- **Portable:** on a write-protected or full USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word.
+- **Portable:** on a write-protected USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word. Launchers started together, as with Open with on several files, no longer take each other's check for a write-protected drive.
 - **QA tools:** the benchmark's browsers no longer wait for Windows' automatic proxy detection, which added about 400 ms to every start in 2 minutes of every 7.
 - **QA tools:** the start-up benchmark timed starts with a clock that moves only every 15.6 ms on Windows (5 % of a start); it now uses the fine one.
 - **Import:** the Chrome passwords guide opened Chrome and Thoron on their New Tab page, because a browser opens no `chrome://` page for another program; it now opens them and says which address to type.

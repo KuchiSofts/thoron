@@ -116,9 +116,16 @@ class ReadmeTests(unittest.TestCase):
                 self.assertTrue(text.isascii())
                 self.assertEqual(text.count("\n"), text.count("\r\n"))
                 for part in ("Start Thoron.exe.", "Application", "User Data", VERSION, variant, "no console window",
-                             "passwords", "does not update itself yet", "except User Data", "delete",
+                             "passwords", "updates itself from its About page", "except User Data", "delete",
                              "write-protected"):
                     self.assertIn(part, text.replace("\r\n  ", " ").replace("\r\n", " "))
+                # the advice for a processor that cannot run it fits the package's own kind of computer
+                flat = text.replace("\r\n  ", " ")
+                if variant.startswith("win-arm64-"):
+                    self.assertIn("On an x64 PC, use an x64 package.", flat)
+                    self.assertNotIn("win-x64-sse4", flat)
+                else:
+                    self.assertIn("The win-x64-sse4 package runs on older processors.", flat)
                 self.assertNotIn(".cmd", text)
                 self.assertLess(max(len(line) for line in text.split("\r\n")), 79)
         self.assertIn("AVX2", po.readme_text(VERSION, "win-x64-avx2"))

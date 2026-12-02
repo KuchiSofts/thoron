@@ -24,6 +24,9 @@ And once, in the first folder:
 
     processor on a processor without AVX2 the launcher of an AVX2 package says so and starts nothing (exit 3);
               the package of the SSE4 build starts there
+    together  six launchers started at the same moment (Open with on several files) all start the browser
+              (exit 0): none takes another's write check for a write-protected drive, and no check file is
+              left in `User Data`
     no-avx    the launcher's own code holds no AVX instruction (dumpbin), so it runs where the build does not;
               the C runtime's memcpy, memset and string routines have AVX paths that they take only after
               checking the processor, and are allowed
@@ -227,6 +230,32 @@ def check_processor(package: Path, report) -> None:
     report("processor", problems, f"exit {done.returncode}")
 
 
+def check_together(package: Path, report, count: int = 6) -> None:
+    profile = package / "User Data"
+    (profile / "DevToolsActivePort").unlink(missing_ok=True)
+    started = [subprocess.Popen([str(package / "Thoron.exe"), *START_ARGS], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL) for _ in range(count)]
+    codes = [proc.wait(timeout=60) for proc in started]
+    problems = []
+    if any(code != 0 for code in codes):
+        problems.append(f"together: launchers started at once gave {codes}, not all 0")
+    try:
+        _close(pc.devtools_port(profile))
+    except (OSError, RuntimeError, KeyError, ValueError) as e:
+        problems.append(f"together: the browser they started could not be closed: {e}")
+
+    def belongs(path) -> bool:
+        return str(path).lower().startswith(str(package).lower())
+
+    # headless browsers do not hand a second start over to the first, as a browser with a window does: the
+    # others run on beside it and are stopped here
+    stopped = pc.stop_own(belongs, package, patience_s=15)
+    left = sorted(f.name for f in profile.glob(".thoron-write-check*"))
+    if left:
+        problems.append(f"together: the launchers left {left} in User Data")
+    report("together", problems, f"{count} launchers, exits {codes}, {stopped} headless copies stopped")
+
+
 def run(chrome_bin: Path, launcher: Path, cli: Path, work: Path, dumpbin: Path | None) -> list[str]:
     problems: list[str] = []
 
@@ -248,6 +277,7 @@ def run(chrome_bin: Path, launcher: Path, cli: Path, work: Path, dumpbin: Path |
             print(f"== {key}")
             check_place(base / name / "ThoronPortable", chrome_bin, launcher, cli, report)
         check_processor(base / PLACES["spaces"] / "ThoronPortable", report)
+        check_together(base / PLACES["spaces"] / "ThoronPortable", report)
         letter = pc.free_letter()
         if letter:
             drive_folder = base / "drive"

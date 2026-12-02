@@ -62,7 +62,9 @@ There is no Thoron release yet. **In place today:** the upstream audit and exten
   release bundles one now: Thoron adblock replaced the bundled uBlock Origin (ROADMAP P5.24).
 - Thoron only contacts its update manifest and package URLs for itself, and sends no telemetry (see
   ROADMAP **S.10**).
-- The updater never writes inside your profile; major updates snapshot it first.
+- The updater never writes inside your profile. A portable copy's updater can take a verified snapshot of
+  the profile before an update and put it back on a rollback; the browser will take one by itself before
+  every major update (ROADMAP P3.20).
 - What the updater, the import and portable encryption defend against, and what they do not, is in
   [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
 

@@ -182,7 +182,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 181 of 216 tasks done (84%) · roadmap updated 2026-12-02
+**Overall:** `█████████████████░░░` 183 of 219 tasks done (84%) · roadmap updated 2026-12-02
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -192,9 +192,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
-| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/82 | In progress |
-| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 13/16 | In progress |
-| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 5/7 | In progress |
+| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/83 | In progress |
+| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/17 | In progress |
+| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `███████████████░░░░░` | 6/8 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `███████████████░░░░░` | 8/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 3/4 | In progress |
@@ -399,6 +399,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P5.80: Thoron M-Notifier reads X-notifier's file of accounts (`chrome.xn`, sealed with a passphrase) and keeps a list of the Google accounts a person wants counted: the address, the name it had and its password, encrypted by the system; each is shown as counted while Thoron is signed in to it at Google, with "Sign in" (Google's page, the address filled in) and "Copy password" when it is not; an account whose password is an app password is read as a mailbox as well; the list is part of the M-Notifier's backup; up to 30 Google accounts are counted (it stopped after 10), and a Gmail address written another way is the same account
 - [ ] P5.81: Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
 - [ ] P5.82: Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
+- [ ] P5.83: Download managers such as Prism Download Manager (MIT, Rust): its browser extension talks to the program through native messaging, and the program registers its host under the registry key of each browser it knows by name
 - [ ] P5.77: Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - [x] P5.30: Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
 
@@ -420,6 +421,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] S.14: Safe Browsing decision: without Google API keys the built-in Safe Browsing cannot query Google; choose between a key-free setup, another provider, or Google's service with the user's consent, and measure what it contacts
 - [x] S.15: Turn off the Google contacts a fresh profile makes without need: optimization guide models (`optimizationguide-pa.googleapis.com`), Google sign-in checks (`accounts.google.com`), the `www.google.com` requests and connections, Google's time service, and the manifest of Google's on-device AI models, measured in `docs/security/NETWORK.md`
 - [x] S.16: Chromium's Gemini plumbing ("Glic") in a browser that cannot use it: Chromium 158 registers its internal "Gemini in Chrome" component extension in every profile it opens and shows "AI innovations" in Settings, a feature Thoron does not want: Gemini works for a Google account signed in to the browser, which the Google credentials inherited from upstream still allow (L.8); turn the feature and its component off by default, so that nothing of it is loaded or shown
+- [x] S.17: Memory safety: which of Thoron's own code reads data from the internet, and in which language
 
 **Quality & performance (Q)**
 
@@ -430,6 +432,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [ ] Q.5: Crash triage process (local Crashpad dumps; symbol publication decision)
 - [x] Q.6: Test VMs: Windows 11 x64, Ubuntu 24.04 and 26.04 x64, clean snapshots
 - [x] Q.7: Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `tools/qa/profile_check.py` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
+- [x] Q.8: Video and audio played for real, not only asked about: `tools/qa/video_check.py` makes test clips with ffmpeg (H.264, H.265 8 and 10 bit, AV1, VP9 8 and 10 bit, VP8; AAC, Opus, Vorbis, MP3, FLAC, WAV; MP4, WebM, Ogg; 1080p and 4K at 60 frames a second; H.264 and AV1 also as streams through Media Source Extensions), plays each to its end in a test browser with its GPU, and counts the frames dropped
 
 **Docs (D)**
 

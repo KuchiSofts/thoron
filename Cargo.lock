@@ -86,6 +86,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-adblock-resources"
+version = "0.1.0"
+dependencies = [
+ "thoron-common",
+ "thoron-update-manifest",
+]
+
+[[package]]
 name = "thoron-chrome-passwords"
 version = "0.1.0"
 

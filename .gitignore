@@ -55,3 +55,5 @@ Network Persistent State
 
 # Rust build output (tools/qa/adblock_bench)
 target/
+# Rust build output (cargo)
+/target/

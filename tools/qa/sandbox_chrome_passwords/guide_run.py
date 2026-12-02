@@ -111,11 +111,12 @@ def type_into(h, text):
     key(0x0D); key(0x0D, up=True)
 
 
-def address_bar(name, url):
-    """In the browser window the tool brought up (the topmost of `name`): Ctrl+L, the address, Enter."""
+def address_bar(name, url, only=None):
+    """In the browser window the tool brought up (the topmost of `name`), or in one of `only`: Ctrl+L, the address,
+    Enter."""
     pids = pids_of(name)
     for c, h, pid in windows():                                       # topmost first
-        if c == "Chrome_WidgetWin_1" and pid in pids and u32.GetWindowTextLengthW(h) > 0:
+        if c == "Chrome_WidgetWin_1" and pid in pids and u32.GetWindowTextLengthW(h) > 0 and (only is None or h in only):
             key(0x12); u32.SetForegroundWindow(h); key(0x12, up=True)
             time.sleep(1)
             key(0x11); key(0x4C); key(0x4C, up=True); key(0x11, up=True)
@@ -194,12 +195,14 @@ def main():
         subprocess.Popen([THORON, *flags, "about:blank"])
         time.sleep(15)
         note("chrome and thoron open")
-        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        # Thoron's window as this script opened it: the one whose page UI Automation reads (a window the browser
+        # opens later when the guide starts Thoron again showed its page but not to UI Automation, 2026-12-02)
+        first_thoron = {h for c, h, pid in windows() if c == "Chrome_WidgetWin_1" and pid in pids_of("thoron.exe")}
         log = open(os.path.join(OUT, "tool.txt"), "w", encoding="utf-8")
-        # the guide's step 1, with python.exe -I where the guide writes py -3 -I
-        tool = subprocess.Popen([sys.executable, "-I", os.path.join(IN, r"thoron-main\tools\migrate\chrome_passwords.py"),
-                                 "--chrome", CHROME, "--thoron", THORON], stdin=subprocess.PIPE, stdout=log,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", env=env)
+        # the guide's step 1: its program, as the guide runs it
+        tool = subprocess.Popen([os.path.join(IN, "thoron-chrome-passwords.exe"), "--chrome", CHROME, "--thoron",
+                                 THORON], stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True,
+                                encoding="utf-8")
         time.sleep(8)
         # step 2: the address typed into Chrome, Export passwords, Windows' password question, the Save dialog
         note(["chrome address typed", address_bar("chrome.exe", "chrome://password-manager/settings")])
@@ -245,7 +248,7 @@ def main():
         tool.stdin.flush()
         time.sleep(8)
         # step 5: the address typed into Thoron, Import passwords and the same file
-        note(["thoron address typed", address_bar("thoron.exe", "chrome://password-manager/settings")])
+        note(["thoron address typed", address_bar("thoron.exe", "chrome://password-manager/settings", first_thoron)])
         got = ps("click.ps1", "-Process", "thoron", "-Id", "selectFileButtonLinkRow", "-Seconds", "90")
         out["import_pressed"] = got[0] == 0
         note(["import", *got])

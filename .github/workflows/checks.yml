@@ -37,6 +37,26 @@ jobs:
       - name: No prebuilt or proprietary binaries
         run: python -I tools/audit/binary_policy.py
 
+  rust:
+    name: Rust tools (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The runners' own stable Rust; Cargo.lock pins every library with its checksum.
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lints
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+
   source:
     name: Browser source verifies against the pinned upstream commit
     runs-on: ubuntu-latest

@@ -1,0 +1,8 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+# The Windows programs carry the C runtime inside them: a clean Windows has no Visual C++ runtime, and a
+# program that needs its DLL does not start there at all.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

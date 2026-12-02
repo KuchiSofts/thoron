@@ -2,7 +2,7 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 """The import guide, section 4 (Chrome's saved passwords), followed on a clean Windows (ROADMAP D.2). Windows only.
 
-docs/user/IMPORT.md section 4 has a person run tools\\migrate\\chrome_passwords.py, export Chrome's passwords
+docs/user/IMPORT.md section 4 has a person run thoron-chrome-passwords.exe, export Chrome's passwords
 (Windows asks for the account's password first), give the tool the file, import it in Thoron and let the tool
 wipe it. In Windows Sandbox (a clean Windows, gone when it closes) the script in sandbox_chrome_passwords/:
 
@@ -21,7 +21,8 @@ wipe it. In Windows Sandbox (a clean Windows, gone when it closes) the script in
 
 No button is found by its words: the Sandbox shows this PC's Windows language.
 
-    py -3 -I tools/qa/sandbox_chrome_passwords_check.py --installer <thoron_..._mini_installer.exe> --work <scratch>
+    py -3 -I tools/qa/sandbox_chrome_passwords_check.py --installer <thoron_..._mini_installer.exe>
+        --tool <target>\release\thoron-chrome-passwords.exe --work <scratch>
 Exit status 0 only when every step passes.
 """
 from __future__ import annotations
@@ -45,6 +46,7 @@ from tools.qa.sandbox_vivaldi_opera_check import wsb  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 INSIDE = Path(__file__).resolve().parent / "sandbox_chrome_passwords"
+TOOL = "thoron-chrome-passwords.exe"           # the guide's program, as the guide names it
 SITE, USER = "https://example.org/login", "guide-check"
 # the Sandbox's configuration; it also marks a work folder as this check's own, which prepare() may empty
 WSB = "chrome-passwords.wsb"
@@ -60,7 +62,7 @@ def _writable(func, path, _exc) -> None:
     func(path)
 
 
-def prepare(installer: Path, work: Path) -> None:
+def prepare(installer: Path, work: Path, tool: Path) -> None:
     """Fills `work` with what the Sandbox gets. A folder that is there already is emptied first only when it is
     empty or this check's own (it holds WSB); anything else raises NotAWorkFolder and is left as it is."""
     if work.exists():
@@ -73,6 +75,7 @@ def prepare(installer: Path, work: Path) -> None:
     # first, so that a run that stops halfway still leaves a folder the next run may empty
     (work / WSB).write_text(wsb(work), encoding="utf-8")
     shutil.copy2(installer, work / "in/install" / installer.name)
+    shutil.copy2(tool, work / "in" / TOOL)
     shutil.copytree(REPO / "tools", work / "in/thoron-main/tools", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     copy_python(work / "in/python")
     for name in ("guide_run.py", "click.ps1", "setpw.ps1"):
@@ -129,6 +132,8 @@ def run(work: Path, timeout: float) -> dict:
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--installer", type=Path, required=True, help="Thoron's installer (thoron_..._mini_installer.exe)")
+    p.add_argument("--tool", type=Path, required=True,
+                   help="the guide's program (cargo build --release -p thoron-chrome-passwords)")
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=2700)
     a = p.parse_args(argv)
@@ -140,7 +145,7 @@ def main(argv: list[str]) -> int:
         print("CHROME PASSWORDS GUIDE CHECK: NOT STARTED (a Windows Sandbox is open already: close it first)")
         return 1
     try:
-        prepare(a.installer.resolve(), a.work.resolve())
+        prepare(a.installer.resolve(), a.work.resolve(), a.tool.resolve())
     except NotAWorkFolder as exc:
         print(f"CHROME PASSWORDS GUIDE CHECK: NOT STARTED ({exc})")
         return 1

@@ -18,6 +18,7 @@
 
 pub mod args;
 pub mod authenticode;
+pub mod changelog;
 pub mod deflate;
 pub mod elf_check;
 pub mod package_audit;
@@ -36,6 +37,7 @@ mod tests;
 /// The tools, by their command name, with what each does.
 pub const TOOLS: &[(&str, &str)] = &[
     ("version", "Thoron's version numbers and chrome/VERSION"),
+    ("changelog", "a release's notes"),
     ("package-audit", "what a package holds"),
     ("pe-check", "what a Windows package's programs are built for and load"),
     ("elf-check", "what a Linux package's programs are built for"),
@@ -58,6 +60,7 @@ pub fn main(argv: &[String], out: &mut dyn std::io::Write, err: &mut dyn std::io
     let rest = &argv[1..];
     match tool.replace('_', "-").as_str() {
         "version" => version::main(rest, out, err),
+        "changelog" => changelog::main(rest, out, err),
         "package-audit" => package_audit::main(rest, out, err),
         "pe-check" => pe_check::main(rest, out, err),
         "elf-check" => elf_check::main(rest, out, err),

@@ -4,6 +4,7 @@
 //! The tests of the Python tools, ported with every assertion, one module per tool.
 
 mod authenticode;
+mod changelog;
 mod elf_check;
 mod package_audit;
 mod pe_check;

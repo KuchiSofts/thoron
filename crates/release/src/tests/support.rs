@@ -73,7 +73,7 @@ pub fn git_as(repo: &Path, name: &str, args: &[&str]) -> String {
             "-c",
             &format!("user.name={name}"),
             "-c",
-            &format!("user.email={name}@users.noreply.github.com"),
+            &format!("user.email={name}@example.org"),
         ])
         .args([
             "-c",
@@ -83,6 +83,8 @@ pub fn git_as(repo: &Path, name: &str, args: &[&str]) -> String {
             "-c",
             "tag.gpgsign=false",
         ])
+        // the test repositories run no hooks of this computer's git
+        .args(["-c", "core.hooksPath=no-hooks"])
         .args(args)
         .output()
         .unwrap();

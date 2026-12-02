@@ -11,3 +11,6 @@ rust-version.workspace = true
 [[bin]]
 name = "thoron-import-profile"
 path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }

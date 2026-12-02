@@ -1,0 +1,9 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-common"
+version = "0.1.0"
+description = "What Thoron's Rust programs share: JSON, SHA-256, the system's SQLite, paths and Python-compatible text"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true

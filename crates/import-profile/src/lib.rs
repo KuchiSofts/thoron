@@ -24,20 +24,20 @@
 //! copied file is then read back and compared, and the source is read again, so a file that changed after it
 //! was copied is caught and the copy is the source as it is at the end.
 
-pub mod json;
-pub mod sha256;
-pub mod sqlite;
+pub use thoron_common::{json, sha256, sqlite};
 
 use std::collections::HashSet;
 use std::fmt;
 use std::fs::{self, File, FileTimes};
 use std::io::{self, Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use json::{Json, Out};
 use sha256::{Digest, Sha256};
+pub use thoron_common::paths::resolve;
+pub use thoron_common::python::list as python_list;
 
 /// On Linux the browser marks a running profile folder with three links of its own (its process singleton): they
 /// name the computer and the process, hold no profile data, and are left out of the copy.
@@ -129,51 +129,6 @@ pub struct Hooks<'a> {
     pub stopped: &'a dyn Fn() -> bool,
 }
 
-/// `path` made absolute, with its links followed as far as it exists (Python's `Path.resolve()`).
-pub fn resolve(path: &Path) -> PathBuf {
-    let Ok(absolute) = std::path::absolute(path) else {
-        return path.to_path_buf();
-    };
-    let mut out = PathBuf::new();
-    let mut exists = true;
-    for part in absolute.components() {
-        match part {
-            Component::Prefix(_) | Component::RootDir => out.push(part.as_os_str()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::Normal(name) => {
-                out.push(name);
-                if exists {
-                    match fs::canonicalize(&out) {
-                        Ok(real) => out = plain(real),
-                        Err(_) => exists = false,
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
-/// A path without Windows' `\\?\` prefix, as people write it.
-fn plain(path: PathBuf) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let text = path.to_string_lossy();
-        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-            return PathBuf::from(format!(r"\\{rest}"));
-        }
-        if let Some(rest) = text.strip_prefix(r"\\?\") {
-            if rest.as_bytes().get(1) == Some(&b':') {
-                return PathBuf::from(rest);
-            }
-        }
-    }
-    path
-}
-
 /// The parts of `path` as Python compares them: without regard to case on Windows.
 fn parts(path: &Path) -> Vec<String> {
     path.components()
@@ -200,37 +155,6 @@ fn posix(path: &Path, root: &Path) -> String {
         .map(|part| part.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
         .join("/")
-}
-
-/// `items` as Python prints a list of strings: `['a', 'b']`.
-pub fn python_list(items: &[String]) -> String {
-    let quoted: Vec<String> = items.iter().map(|item| python_repr(item)).collect();
-    format!("[{}]", quoted.join(", "))
-}
-
-fn python_repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::from(quote);
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            '\0'..='\u{1f}' | '\u{7f}'..='\u{a0}' | '\u{ad}' => out.push_str(&format!("\\x{:02x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push(quote);
-    out
 }
 
 /// Whether a browser has `user_data` open: on Windows its `lockfile`; on Linux its `SingletonLock` link, read the

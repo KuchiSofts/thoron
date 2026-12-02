@@ -336,14 +336,14 @@ writes: `thoron_update.exe --root <package>\Application --status` answered `curr
 
 | What | Until then | Stage |
 |---|---|---|
-| Updates | The browser of a portable copy updates it from the release's package once releases are signed (P2.11): its own updater unpacks the new version beside the old one, puts it in place and refreshes the launcher, and the relaunch runs it (`tools/qa/portable_update_check.py` does the update with the real programs and a real package, offline). Until releases are signed, by hand: close Thoron and replace everything in the folder except `User Data` | P2.11, P3.20 |
+| Updates | The release keys exist since 2026-11-22, and a copy built with them has updated itself from its About page to the next build. Its own updater unpacks the new version beside the old one, puts it in place and refreshes the launcher, and the relaunch runs it (`tools/qa/portable_update_check.py` does the update with the real programs and a real package, offline). Until the first release is published there is nothing to update to: by hand, close Thoron and replace everything in the folder except `User Data` | P2.15, P3.20 |
 | A profile that opens on any PC | Built, not in a release yet: `chrome://thoron-portable` locks the copy's passwords and sign-ins with a passphrase, and they open on any PC once it is typed ([portable passphrase](../user/PORTABLE_PASSPHRASE.md)). Until a release has it, they are locked to the Windows account they were saved with (DPAPI). The browser's flag that stores them unprotected is deliberately not used | P4.9 |
 | Taking over an upstream Thorium portable folder | `tools/migrate/adopt_portable.py` (copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
 | The browser started without the launcher from a portable folder | It uses the PC's profile | no stage yet; it belongs with the launcher |
 | The first run's offers (import, P3.21) in a portable copy | Not adapted to a portable copy | P3.21 |
-| A signed `.zip` of a real release | `release.py prepare` makes it and lists it in `SHA256SUMS`; the release keys are not made yet | P2.11 |
+| A signed `.zip` of a real release | `release.py prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); no release is published yet | P2.15 |
 | Signed program files, the launcher among them | Windows may warn about an unknown publisher | S.8 |
-| An ARM64 portable package | The launcher knows the two x64 variants only, so `portable.py` refuses others | P2.7, P3.12 |
+| An ARM64 portable package on a real device | Built since 2026-12-02 (`win-arm64-armv8`: an ARM64 launcher and updater, every program checked to be ARM64), not yet run on an ARM64 computer | P2b.4, P2b.5 |
 | A test on a real USB drive, by a person | Section 4.2 | P2.8, P3.12 |
 | The installer half of P2.8 | Not part of this work | P2.8 |
-| Linux portable `.tar.xz` and its shell launcher | Not part of this work | P2.9, P3.12 |
+| Linux portable `.tar.xz` and its shell launcher | Built and checked on Linux ([install on Linux](../user/INSTALL_LINUX.md)); not described in this document | P2.9, P3.23 |

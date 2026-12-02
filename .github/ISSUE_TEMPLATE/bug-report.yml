@@ -1,0 +1,73 @@
+# Bug report. The form asks for nothing personal: no names, accounts, e-mail addresses or files from a profile.
+name: Bug report
+description: Something in Thoron does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report this.
+
+        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
+        - Attach no crash dump (`.dmp`), log or file from your profile. They can hold passwords, cookies and history. Describe a crash in words ([how](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md)).
+        - Write nothing personal here: no names, account names, e-mail addresses or PC names.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Thoron version
+      description: From the About page (menu, Help, About Thoron), for example "Version 0.1.1 ... Based on Chromium 159.0.8154.34".
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11 x64
+        - Windows 11 ARM64
+        - Windows 10 x64
+        - Ubuntu 24.04
+        - Ubuntu 26.04
+        - Other (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Installed or portable
+      options:
+        - Installed
+        - Portable
+    validations:
+      required: true
+  - type: dropdown
+    id: new-profile
+    attributes:
+      label: Does it also happen on a new profile?
+      description: Start Thoron with `--user-data-dir=<an empty folder>` and try again.
+      options:
+        - "Yes"
+        - "No, only on my profile"
+        - I did not try
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Does it happen in Chromium or upstream Thorium of the same version? A screenshot of the problem (without personal details) helps.

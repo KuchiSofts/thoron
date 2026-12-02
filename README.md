@@ -1,449 +1,524 @@
 <div align="center">
 
-<img src="branding/thoron/thoron-logo.svg" alt="Thoron logo" width="128" height="128">
+<img src="branding/thoron/thoron-logo.svg" alt="Thoron logo" width="112" height="112">
 
 # Thoron
 
-**A fast, secure and private browser for Windows, based on Thorium and Chromium.**
+**A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
+Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#roadmap) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Platforms](https://img.shields.io/badge/platforms-Windows%20first-24292f?style=flat-square)](#platforms) [![CPU](https://img.shields.io/badge/cpu-x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
-[Why Thoron](#why-thoron) · [Features](#features) · [Install and update](#install-and-update) · [Versions](#versions) · [Roadmap](#roadmap) · [Platforms](#platforms) · [Verify](#verifying-downloads) · [Security](#security) · [Contributing](#contributing) · [Credits](#credits) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
+[Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
+
+<br>
+
+<img src="docs/media/thoron-adblock.gif" alt="Thoron adblock on a demo news page: the shield shows 7 blocked; its menu turns blocking off for the site, the ads come back, and one more click blocks them again">
+
+<sub>Thoron adblock on a demo page: blocking turned off for the site, the ads come back, and it is turned on again.</sub>
 
 </div>
 
-> Thoron is an independent browser by KuchiSofts, based on Thorium by Alex313031 and Chromium by The
-> Chromium Authors. It is not affiliated with or endorsed by the Thorium project or Google.
+> [!NOTE]
+> Thoron is in pre-release. The first public release, **Thoron 0.1.1 for Windows x64**, is being prepared,
+> and the [roadmap](ROADMAP.md#now-the-road-to-thoron-011-windows-x64) lists what is left before it. Until
+> then there is nothing to download.
 
-*Thoron* is the gas that thorium naturally turns into: a browser born from
-[Thorium](https://github.com/Alex313031/thorium).
+## What Thoron is
 
-## Why Thoron
+Thoron is an independent browser based on [Thorium](https://github.com/Alex313031/thorium) by Alex313031,
+which is built on Chromium. It keeps Thorium's speed work and adds what a browser you use every day needs: an
+ad blocker inside the browser, a mail notifier, updates that are checked before they are installed, and an
+import that brings everything over from your old browser without changing it.
 
-Thoron keeps everything that makes Thorium fast and adds a strict set of commitments. They apply
-from the first release; the tools that deliver them are built and tested, and the roadmap says what is
-still open.
+*Thoron* is the gas that thorium turns into as it decays: a browser that comes from Thorium.
 
-- Every release is built from a tagged commit, and the tag points to exactly what was built. Build
-  details (Chromium version, toolchain, our commit) ship in `BUILDINFO.json`.
-- Update manifests and checksum files are signed, and the updater refuses anything unsigned, altered or
-  older than what you have.
-- A security fix ships within 7 days of a Chrome release that fixes an actively exploited bug, and each
-  new Chrome major version within 14 days (our targets).
-- Updates and imports never delete, move or modify your profile, and major updates snapshot it first so
-  they can be rolled back. There is no telemetry.
-- Every upstream change passes an automatic audit (binaries, network endpoints, download-and-run code,
-  content standards) and a human review before it lands.
-- Everyone whose work Thoron builds on is credited in [`CREDITS.md`](CREDITS.md), with every licence
-  listed in [`NOTICE`](NOTICE).
+Thoron is not affiliated with or endorsed by the Thorium project or Google.
 
 ## Features
 
-Thoron is in active development. These are the headline features on the roadmap:
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/media/icons/adblock.svg" width="28" height="28" alt=""><br>
+<b>Thoron adblock</b><br>
+Built into the browser and on by default. It reads uBlock Origin's filter lists, starts before a page's
+scripts run, and measured about 5% faster per page than uBlock Origin on real sites, with the same blocking.
+The shield in the address bar shows what it blocked, and turns it off for a site in one click.
+</td>
+<td width="50%" valign="top">
+<img src="docs/media/icons/mail.svg" width="28" height="28" alt=""><br>
+<b>Thoron M-Notifier</b><br>
+New mail of every Google account you are signed in to, and of any mailbox you add by address and password
+(Proton Mail through Proton Mail Bridge too), next to the address bar. It never asks for your Google password.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/media/icons/updates.svg" width="28" height="28" alt=""><br>
+<b>Updates you can trust</b><br>
+Thoron checks the signature of the update manifest and the SHA-256 of every download before it installs a
+new version, refuses anything older than what you have, and asks for one relaunch. An update never touches
+your profile.
+</td>
+<td valign="top">
+<img src="docs/media/icons/import.svg" width="28" height="28" alt=""><br>
+<b>Moves you in</b><br>
+Brings over bookmarks, history, passwords, settings, extensions, and your open tabs and tab groups from
+Chrome, Edge, Brave, Vivaldi, Opera, Thorium and Firefox. Your old browser is only read, never changed.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/media/icons/portable.svg" width="28" height="28" alt=""><br>
+<b>Portable</b><br>
+A package that runs from any folder or USB drive (exFAT or FAT32) and keeps its profile beside it. It
+updates itself like an installed Thoron. On a write-protected drive it starts nothing, so nothing is written
+to the PC instead.
+</td>
+<td valign="top">
+<img src="docs/media/icons/processor.svg" width="28" height="28" alt=""><br>
+<b>The right build for your processor</b><br>
+Builds for processors with AVX2, for older ones with SSE4.2, and for ARM64. The installer takes the fastest
+one your PC can run, and the portable launcher says so when a package cannot run there.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/media/icons/privacy.svg" width="28" height="28" alt=""><br>
+<b>Private by default</b><br>
+No telemetry. The Google contacts a new Chromium profile makes without need are turned off, Chromium's
+Gemini parts are off, and every address Thoron connects to is listed with the reason in
+<a href="docs/security/NETWORK.md">NETWORK.md</a>.
+</td>
+<td valign="top">
+<img src="docs/media/icons/signed.svg" width="28" height="28" alt=""><br>
+<b>Releases you can check</b><br>
+Every release is built from a tagged commit. Its checksums are signed with Thoron's minisign key, the Linux
+packages with its APT key, and every upstream change is audited before it is merged.
+</td>
+</tr>
+</table>
 
-| Feature | What it does | Phase |
+## Screenshots
+
+<div align="center">
+
+<img src="docs/media/thoron-m-notifier.gif" alt="Thoron M-Notifier: a new message arrives, the envelope shows 1, and its menu lists the newest messages of a made-up mailbox">
+
+<sub>Thoron M-Notifier: a new message arrives and its menu lists the newest mail (a test mailbox with made-up messages).</sub>
+
+<br><br>
+
+<img src="docs/media/thoron-adblock-dashboard.png" alt="chrome://adblock, the Overview tab" width="49%">
+<img src="docs/media/thoron-adblock-lists.png" alt="chrome://adblock, the Filter lists tab" width="49%">
+
+<sub>The ad blocker's dashboard at <code>chrome://adblock</code>: the overview and the filter lists.</sub>
+
+</div>
+
+## Download
+
+There is no public release yet. From the first one on, every
+[release](https://github.com/KuchiSofts/thoron/releases) has:
+
+| File | What it is |
+|---|---|
+| `ThoronSetup.exe` | A small installer that always installs the newest release. The one link that stays valid. |
+| `thoron-<version>-<variant>-installer.exe` | The full installer of that release, for a PC with no network or for a version kept on file. |
+| `thoron-<version>-<variant>-portable.zip` | The portable package: unpack it anywhere and start `Thoron.exe`. |
+| `SHA256SUMS`, `SHA256SUMS.minisig` | The checksums of every file, and their signature. |
+
+Thoron installs for your Windows account, without administrator rights, and offers to import from your other
+browser. After that it updates itself; you can also look for an update on its About page or turn automatic
+updates off. The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
+updating and the portable package.
+
+Thoron has its own version numbers, starting at **0.1.1**; the About page shows it with the Chromium
+version it is built on. What changed in each version is in the [changelog](CHANGELOG.md).
+
+## Verifying downloads
+
+Each release has `SHA256SUMS` and its signature `SHA256SUMS.minisig`, made with Thoron's minisign key:
+
+```
+RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf
+```
+
+Check both: the signature proves that `SHA256SUMS` comes from Thoron, and the checksum proves that your file
+is the one it lists. [minisign](https://jedisct1.github.io/minisign/) runs on Windows and Ubuntu.
+
+```powershell
+# Windows (PowerShell)
+minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the list is genuine
+Get-FileHash .\thoron-<version>-win-x64-avx2-installer.exe -Algorithm SHA256  # 2. compare with its line
+```
+
+```shell
+# Ubuntu
+minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the list is genuine
+sha256sum --check --ignore-missing SHA256SUMS                                          # 2. your file matches it
+```
+
+The APT repository is signed with the OpenPGP key `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`. Both keys are
+also in [docs/release/keys](docs/release/keys) and built into Thoron, and every release's notes repeat them.
+How they were made and how they are kept: [docs/release/KEYS.md](docs/release/KEYS.md).
+
+Windows programs are not Authenticode-signed yet, so SmartScreen warns the first time you run the installer.
+Verify the download as shown above, then choose **More info** and **Run anyway**.
+
+## Platforms
+
+| Platform | When | Packages |
 |---|---|---|
-| **Updates itself** | The browser checks for a new release, verifies its signature, installs it and asks for one relaunch. Your data is never touched. Smaller delta downloads, portable copies and one-step rollback follow. | [P3](ROADMAP.md#p3---updater-v1--import) · [P4](ROADMAP.md#p4---updater-v2) |
-| **One installer for good** | A small `ThoronSetup.exe` that always installs the newest release, so one download link stays valid. The full installer is in every release too. | [P3](ROADMAP.md#p3---updater-v1--import) |
-| **Import from your browser** | Brings over **open tabs and tab groups** (names, colours, pinned tabs), bookmarks, history, passwords, settings and extensions from Thorium, Chrome, Edge, Brave, Vivaldi, Opera and later Firefox. Your old browser is never modified. | [P3](ROADMAP.md#p3---updater-v1--import) |
-| **A first run that moves you in** | On first start Thoron offers to import from the browsers it finds and to become your default browser. Both are offers: nothing is taken over silently. | [P3](ROADMAP.md#p3---updater-v1--import) |
-| **Thoron adblock** | On by default: a blocker inside the browser itself that reads the same lists as uBlock Origin and does everything it does, faster and lighter (about 5 % faster per page on real sites, with the same blocking). A new profile no longer gets uBlock Origin; a profile that has it keeps it, and the menu says when both run. Its lists and your own rules are on `chrome://adblock`, and its menu switches it off and on at any time, for every site or one site, with no relaunch. Its shield sits in the address bar, in the toolbar, or in both, as you choose. It also keeps pop-up ads and pages its lists name as harmful from opening. | [P5](ROADMAP.md#p5---quality) |
-| **Thoron M-Notifier** | The new and unread Gmail of every Google account you are signed in to, next to the address bar or in it, with a notice for new mail. Opening an account's inbox resets its count; spam is never counted. It uses Thoron's own sign-in: no password is asked for or kept. Outlook, Yahoo and Proton Mail are next. | [P5](ROADMAP.md#p5---quality) |
-| **Protected portable mode** | Saved passwords and cookies in the portable version are encrypted with your passphrase, so they work on any PC and stay safe if the folder is lost. | [P4](ROADMAP.md#p4---updater-v2) |
-| **Right build, automatically** | The installer picks the fastest build your CPU supports (AVX2, SSE4 or ARM64). | [P4](ROADMAP.md#p4---updater-v2) |
-| **Measured performance** | Every release is benchmarked (Speedometer, JetStream, MotionMark, startup, memory, idle CPU). A regression blocks the release. | [Q track](ROADMAP.md#quality--performance-q) |
+| Windows 11 x64 (AMD and Intel) | First release | `ThoronSetup.exe`, the full installer, the portable `.zip` |
+| Windows 11 ARM64 | Beta, after the first release | The installer and the portable `.zip` |
+| Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 
-## Install and update
-
-There is no public release yet. The first one is **Thoron 0.1.1 for Windows x64**; what is left before it
-is listed at the top of the [roadmap](ROADMAP.md#now-the-road-to-thoron-011-windows-x64).
-
-From that release on:
-
-- To install, download `ThoronSetup.exe` from the newest
-  [release](https://github.com/KuchiSofts/thoron/releases) and run it. It installs for your user account,
-  without administrator rights, and offers to import from your other browser.
-- Updates need nothing from you: Thoron updates itself and asks for one relaunch. You can also look for an
-  update on the About page, or turn automatic updates off.
-- An update only replaces the program. Bookmarks, passwords, history, tabs and extensions are never
-  deleted, moved or changed by it.
-
-## Versions
-
-Thoron has its own version numbers, `0.MINOR.PATCH`, starting at **0.1.1**. Every release gets the next
-one. The About page shows the Thoron version and, below it, the Chromium version it is built on. What
-changed in each version is in the [changelog](CHANGELOG.md), one line per change.
+ARM64 builds stay marked beta until they have been tested on real devices.
 
 ## Roadmap
 
-Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always current.
+Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 180 of 215 tasks done (84%) · roadmap updated 2026-11-19
+**Overall:** `█████████████████░░░` 181 of 216 tasks done (84%) · roadmap updated 2026-12-02
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
-| [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | ✅ Done |
-| [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | 🔄 In progress |
-| [P2 - First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` | 24/28 | 🔄 In progress |
-| [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | 🔄 In progress |
-| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | 🔄 In progress |
-| [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | 🔄 In progress |
-| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/82 | 🔄 In progress |
-| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 13/16 | 🔄 In progress |
-| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 5/7 | 🔄 In progress |
-| [Docs (D)](ROADMAP.md#docs-d) | `██████████████░░░░░░` | 7/10 | 🔄 In progress |
-| [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | 🔄 In progress |
-| [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 3/4 | 🔄 In progress |
+| [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | Done |
+| [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | In progress |
+| [P2 - First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` | 24/28 | In progress |
+| [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
+| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
+| [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
+| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/82 | In progress |
+| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 13/16 | In progress |
+| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 5/7 | In progress |
+| [Docs (D)](ROADMAP.md#docs-d) | `███████████████░░░░░` | 8/11 | In progress |
+| [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | In progress |
+| [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 3/4 | In progress |
 
 **What's next**
 
-- 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
-- 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
-- 🔄 **P2.13** `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
-- 🔄 **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
-- 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
-- 🔄 **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
+- P1.9: Thoron build docs written from scratch and followed end-to-end (in progress)
+- P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher (in progress)
+- P2.13: `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues (in progress)
+- P2.25: The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else (in progress)
+- P2b.4: Beta programme: ARM issue template and community tester checklist (in progress)
+- P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start (in progress)
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
 
 **P0 - Foundation**
 
-- [x] **P0.1** Feature branch, private noreply commit identity, approved design committed
-- [x] **P0.2** Audit toolkit (`tools/audit`: `audit_diff`, `crx_id`, `compare_release`)
-- [x] **P0.3** Docs and privacy linter (`tools/docs/check_docs.py`)
-- [x] **P0.4** Contributor credits generator (`tools/credits/contributors.py`)
-- [x] **P0.5** `CREDITS.md` and `NOTICE`
-- [x] **P0.6** Thoron README; original Thorium README preserved at `docs/upstream/`
-- [x] **P0.7** This roadmap
-- [x] **P0.8** `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`
-- [x] **P0.9** Thoron icon concepts and the owner's choice (see B.1)
-- [x] **P0.10** Icon asset pipeline and generated icons (see B.2)
-- [x] **P0.11** Final verification and owner-approved push
+- [x] P0.1: Feature branch, private noreply commit identity, approved design committed
+- [x] P0.2: Audit toolkit (`tools/audit`: `audit_diff`, `crx_id`, `compare_release`)
+- [x] P0.3: Docs and privacy linter (`tools/docs/check_docs.py`)
+- [x] P0.4: Contributor credits generator (`tools/credits/contributors.py`)
+- [x] P0.5: `CREDITS.md` and `NOTICE`
+- [x] P0.6: Thoron README; original Thorium README preserved at `docs/upstream/`
+- [x] P0.7: This roadmap
+- [x] P0.8: `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`
+- [x] P0.9: Thoron icon concepts and the owner's choice (see B.1)
+- [x] P0.10: Icon asset pipeline and generated icons (see B.2)
+- [x] P0.11: Final verification and owner-approved push
 
 **P1 - Build environment**
 
-- [x] **P1.1** Windows toolchain: Visual Studio 2026 (Desktop C++, ATL/MFC), Windows SDK 10.0.28000 plus Debugging Tools, pinned depot_tools, NTFS checkout on a fast local drive that is not cloud-synced
-- [x] **P1.2** Linux toolchain in WSL2 Ubuntu 24.04: ext4 disk of at least 150 GB, `install-build-deps`, x64 and arm64 sysroots
-- [x] **P1.3** Local-only worktree of gz83 tag `M156.0.8078.28` (`de9a1bc6`, never pushed); fetch Chromium 156.0.8078.28; apply the upstream patch series
-- [x] **P1.4** Reproduce the Windows x64 AVX2 build of M156
-- [x] **P1.5** Reproduce the Linux x64 build of M156 in WSL2
-- [x] **P1.6** `BUILDINFO.json` generator: Chromium tag, Thoron commit, depot_tools revision, VS/SDK versions, GN args hash, build time
-- [x] **P1.7** Smoke-test harness (`tools/build/smoke.py`): fresh profile; local pages for JS, WebGL, H.264/HEVC/AV1 video, JPEG XL; no crash dumps
-- [x] **P1.8** Manifest V2 / uBlock Origin viability on Chromium 158: apply the MV2 patches to 158 and load uBO 1.75
-- [ ] **P1.9** Thoron build docs written from scratch and followed end-to-end
-- [x] **P1.10** Release build-matrix time budget (Windows/Linux × AVX2/SSE4, plus ARM64) against the G2 targets
+- [x] P1.1: Windows toolchain: Visual Studio 2026 (Desktop C++, ATL/MFC), Windows SDK 10.0.28000 plus Debugging Tools, pinned depot_tools, NTFS checkout on a fast local drive that is not cloud-synced
+- [x] P1.2: Linux toolchain in WSL2 Ubuntu 24.04: ext4 disk of at least 150 GB, `install-build-deps`, x64 and arm64 sysroots
+- [x] P1.3: Local-only worktree of gz83 tag `M156.0.8078.28` (`de9a1bc6`, never pushed); fetch Chromium 156.0.8078.28; apply the upstream patch series
+- [x] P1.4: Reproduce the Windows x64 AVX2 build of M156
+- [x] P1.5: Reproduce the Linux x64 build of M156 in WSL2
+- [x] P1.6: `BUILDINFO.json` generator: Chromium tag, Thoron commit, depot_tools revision, VS/SDK versions, GN args hash, build time
+- [x] P1.7: Smoke-test harness (`tools/build/smoke.py`): fresh profile; local pages for JS, WebGL, H.264/HEVC/AV1 video, JPEG XL; no crash dumps
+- [x] P1.8: Manifest V2 / uBlock Origin viability on Chromium 158: apply the MV2 patches to 158 and load uBO 1.75
+- [ ] P1.9: Thoron build docs written from scratch and followed end-to-end
+- [x] P1.10: Release build-matrix time budget (Windows/Linux × AVX2/SSE4, plus ARM64) against the G2 targets
 
 **P2 - First release**
 
-- [x] **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
-- [x] **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
-- [x] **P2.3** Identity patch, Windows: product name Thoron, `%LOCALAPPDATA%\Thoron`, `HKCU\Software\Thoron`, new app GUID in `chromium_install_modes.h`, ProgIDs, AppUserModelID
-- [x] **P2.4** Identity patch, Linux: package `thoron-browser`, `.desktop` file, `~/.config/thoron`; the keyring entry stays `Chromium Safe Storage` (shared with Thorium, so imported passwords stay readable)
-- [x] **P2.5** About page: Thoron version, Chromium version, verbatim disclaimer, links to credits and changelog
-- [x] **P2.6** Widevine not bundled; fetched by Chromium's component updater at runtime
-- [x] **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
-- [ ] **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
-- [x] **P2.9** Linux packaging: `.deb` with an AppArmor profile for user namespaces, plus portable `.tar.xz`
-- [x] **P2.10** Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
-- [x] **P2.11** Key ceremony: Ed25519 release key (minisign) and APT signing key, offline root, encrypted backups
-- [x] **P2.12** Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
-- [ ] **P2.13** `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
-- [x] **P2.14** Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
-- [ ] **P2.15** First draft release, Thoron 158.x (Windows x64 and Linux x64)
-- [x] **P2.16** No silent Web Store installs: Thorium's default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
-- [x] **P2.17** Privacy review of the inherited build configuration, for example `enable_rlz = true` (Google's promotional RLZ library) and any other upstream GN arg that adds network contact or tracking
-- [x] **P2.18** uBlock Origin runs on 158: check whether `chrome.storage.managed.get` also hangs in the release configuration and for normally installed extensions; fix it (patch or configuration); verify cosmetic filtering with a normally installed extension in a visible window
-- [x] **P2.19** Thoron's own COM interface IDs (IElevator, tracing service): regenerate the checked-in MIDL output; needed before system-level installs, which register those interfaces
-- [x] **P2.20** Program and installer file names: `thoron.exe` instead of `thorium.exe`, the installer name, and no Thorium updater remnants (`thor_ver`)
-- [x] **P2.21** Linux program and package names: `thoron` instead of `thorium` for the binary, the `.deb`/`.rpm` packages, the `.desktop` file and the icons; the developer test shell and the prebuilt `pak` tool are not packaged
-- [x] **P2.22** Linux dark mode on 158: check whether Chromium 158 follows a GTK theme switch on its own; if not, write Thoron's own fix (the Thorium patch was not carried over, see `docs/build/M158_REBASE.md`)
-- [x] **P2.23** Check the hand-ported UI patches in a running 158 build: tab search button on the right (default) and on the left (flag), Thorium 2024 UI, classic omnibox, rectangular tabs, custom tab width, open link in this tab
-- [x] **P2.24** Thoron's own version: `0.MINOR.PATCH`, starting at 0.1.1, shown on the About page, in `chrome://version`, in the installer and as the release tag (`v0.1.1`); the release script gives every release the next number by itself; the four-part build version stays Chromium-based (`158.0.8127.<n>`), because websites, extensions, Chromium's component updates and the installer's upgrade order rely on it
-- [ ] **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
-- [x] **P2.26** Repository hygiene and protection
-- [x] **P2.27** Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
-- [x] **P2.28** Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
+- [x] P2.1: Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
+- [x] P2.2: Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
+- [x] P2.3: Identity patch, Windows: product name Thoron, `%LOCALAPPDATA%\Thoron`, `HKCU\Software\Thoron`, new app GUID in `chromium_install_modes.h`, ProgIDs, AppUserModelID
+- [x] P2.4: Identity patch, Linux: package `thoron-browser`, `.desktop` file, `~/.config/thoron`; the keyring entry stays `Chromium Safe Storage` (shared with Thorium, so imported passwords stay readable)
+- [x] P2.5: About page: Thoron version, Chromium version, verbatim disclaimer, links to credits and changelog
+- [x] P2.6: Widevine not bundled; fetched by Chromium's component updater at runtime
+- [x] P2.7: Variants AVX2 and SSE4 for Windows x64 and Linux x64
+- [ ] P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher
+- [x] P2.9: Linux packaging: `.deb` with an AppArmor profile for user namespaces, plus portable `.tar.xz`
+- [x] P2.10: Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
+- [x] P2.11: Key ceremony: Ed25519 release key (minisign) and APT signing key, offline root, encrypted backups
+- [x] P2.12: Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
+- [ ] P2.13: `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
+- [x] P2.14: Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
+- [ ] P2.15: First draft release, Thoron 158.x (Windows x64 and Linux x64)
+- [x] P2.16: No silent Web Store installs: Thorium's default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
+- [x] P2.17: Privacy review of the inherited build configuration, for example `enable_rlz = true` (Google's promotional RLZ library) and any other upstream GN arg that adds network contact or tracking
+- [x] P2.18: uBlock Origin runs on 158: check whether `chrome.storage.managed.get` also hangs in the release configuration and for normally installed extensions; fix it (patch or configuration); verify cosmetic filtering with a normally installed extension in a visible window
+- [x] P2.19: Thoron's own COM interface IDs (IElevator, tracing service): regenerate the checked-in MIDL output; needed before system-level installs, which register those interfaces
+- [x] P2.20: Program and installer file names: `thoron.exe` instead of `thorium.exe`, the installer name, and no Thorium updater remnants (`thor_ver`)
+- [x] P2.21: Linux program and package names: `thoron` instead of `thorium` for the binary, the `.deb`/`.rpm` packages, the `.desktop` file and the icons; the developer test shell and the prebuilt `pak` tool are not packaged
+- [x] P2.22: Linux dark mode on 158: check whether Chromium 158 follows a GTK theme switch on its own; if not, write Thoron's own fix (the Thorium patch was not carried over, see `docs/build/M158_REBASE.md`)
+- [x] P2.23: Check the hand-ported UI patches in a running 158 build: tab search button on the right (default) and on the left (flag), Thorium 2024 UI, classic omnibox, rectangular tabs, custom tab width, open link in this tab
+- [x] P2.24: Thoron's own version: `0.MINOR.PATCH`, starting at 0.1.1, shown on the About page, in `chrome://version`, in the installer and as the release tag (`v0.1.1`); the release script gives every release the next number by itself; the four-part build version stays Chromium-based (`158.0.8127.<n>`), because websites, extensions, Chromium's component updates and the installer's upgrade order rely on it
+- [ ] P2.25: The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
+- [x] P2.26: Repository hygiene and protection
+- [x] P2.27: Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
+- [x] P2.28: Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
 
 **P2b - ARM64**
 
-- [x] **P2b.1** Windows ARM64 build, cross-compiled on the x64 host; installer and portable
-- [x] **P2b.2** Linux ARM64 build, cross-compiled with the arm64 sysroot; `.deb` and portable
-- [x] **P2b.3** Emulated smoke tests (qemu-user plus headless for Linux ARM64; static checks for Windows ARM64)
-- [ ] **P2b.4** Beta programme: ARM issue template and community tester checklist
-- [ ] **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
+- [x] P2b.1: Windows ARM64 build, cross-compiled on the x64 host; installer and portable
+- [x] P2b.2: Linux ARM64 build, cross-compiled with the arm64 sysroot; `.deb` and portable
+- [x] P2b.3: Emulated smoke tests (qemu-user plus headless for Linux ARM64; static checks for Windows ARM64)
+- [ ] P2b.4: Beta programme: ARM issue template and community tester checklist
+- [ ] P2b.5: Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 
 **P3 - Updater v1 + Import**
 
-- [x] **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
-- [x] **P3.2** Manifest signing in the release script (Ed25519, detached signature)
-- [x] **P3.3** Updater core (C++, in-tree, BoringSSL): fetch over HTTPS, **verify the signature before parsing**, anti-downgrade, expiry handling
-- [x] **P3.4** Download and verify (size plus SHA-256) for full packages
-- [x] **P3.5** Staging and atomic swap: `<new>.staging` → verify every file → rename; keep N-1
-- [x] **P3.6** In-use update: Chromium's `new_thoron.exe` rename on Windows, and the launcher swap on Linux per-user and portable installs; relaunch badge
-- [x] **P3.7** Profile snapshot before major-version updates (critical files of all profiles, verified, last 2 kept, stored next to `User Data`)
-- [x] **P3.8** Rollback: restore N-1 plus the snapshot, with an explicit warning and confirmation
-- [x] **P3.9** About page updater states: checking, downloading %, ready to relaunch, up to date, cannot verify, error
-- [x] **P3.10** Scheduling without admin rights: Windows per-user task (Limited), Linux systemd user timer, portable only while running
-- [x] **P3.11** Update settings (auto / notify-only / off) and CLI `--check --apply --status --rollback`
-- [ ] **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
-- [x] **P3.13** Import UI in the installer and in Settings → Import: detected browsers and profiles, per-type checkboxes, a "please close <browser>" prompt (never force-closes)
-- [x] **P3.14** Chromium-family import engine: copy, never move; verify (hash plus SQLite integrity); bookmarks, history, passwords, cookies, extensions, settings, autofill
-- [x] **P3.15** Tabs and tab-groups import: our own SNSS session parser (windows, tab order, groups with name, colour and collapsed state, pinned and active tab, per-tab history)
-- [x] **P3.16** Linux keyring check: Thoron keeps the `Chromium Safe Storage` entry that Thorium uses, so no key migration is needed; prove it on import
-- [x] **P3.17** Guided Chrome password import (Chrome's own CSV export → import → secure delete); never bypasses app-bound encryption
-- [x] **P3.18** Import report (counts per type, what was skipped and why; no secrets)
-- [ ] **P3.19** One installer for good, `ThoronSetup.exe`: a small program that never changes with a release; it reads the signed update manifest, downloads the newest full installer, checks the signature and the SHA-256, and runs it
-- [ ] **P3.20** Updates from inside the browser, Windows: a check on a schedule and from the About page, the signed manifest (P3.3), a verified download (P3.4), then Chromium's own installer applies the new version while the browser runs and the About page offers to relaunch; `User Data` is never opened by the update
-- [x] **P3.21** First run on Windows: offers to import from the browsers it finds (P3.13, P3.14) and to make Thoron the default browser for web links and for the file types a browser opens; where Windows wants the person to confirm, it opens Windows' own page for it and takes nothing over silently
-- [x] **P3.22** Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `tools/migrate/sessions.py import` does, restored once at the next start), with its own checkbox
-- [ ] **P3.23** Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
+- [x] P3.1: Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
+- [x] P3.2: Manifest signing in the release script (Ed25519, detached signature)
+- [x] P3.3: Updater core (C++, in-tree, BoringSSL): fetch over HTTPS, **verify the signature before parsing**, anti-downgrade, expiry handling
+- [x] P3.4: Download and verify (size plus SHA-256) for full packages
+- [x] P3.5: Staging and atomic swap: `<new>.staging` → verify every file → rename; keep N-1
+- [x] P3.6: In-use update: Chromium's `new_thoron.exe` rename on Windows, and the launcher swap on Linux per-user and portable installs; relaunch badge
+- [x] P3.7: Profile snapshot before major-version updates (critical files of all profiles, verified, last 2 kept, stored next to `User Data`)
+- [x] P3.8: Rollback: restore N-1 plus the snapshot, with an explicit warning and confirmation
+- [x] P3.9: About page updater states: checking, downloading %, ready to relaunch, up to date, cannot verify, error
+- [x] P3.10: Scheduling without admin rights: Windows per-user task (Limited), Linux systemd user timer, portable only while running
+- [x] P3.11: Update settings (auto / notify-only / off) and CLI `--check --apply --status --rollback`
+- [ ] P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
+- [x] P3.13: Import UI in the installer and in Settings → Import: detected browsers and profiles, per-type checkboxes, a "please close <browser>" prompt (never force-closes)
+- [x] P3.14: Chromium-family import engine: copy, never move; verify (hash plus SQLite integrity); bookmarks, history, passwords, cookies, extensions, settings, autofill
+- [x] P3.15: Tabs and tab-groups import: our own SNSS session parser (windows, tab order, groups with name, colour and collapsed state, pinned and active tab, per-tab history)
+- [x] P3.16: Linux keyring check: Thoron keeps the `Chromium Safe Storage` entry that Thorium uses, so no key migration is needed; prove it on import
+- [x] P3.17: Guided Chrome password import (Chrome's own CSV export → import → secure delete); never bypasses app-bound encryption
+- [x] P3.18: Import report (counts per type, what was skipped and why; no secrets)
+- [ ] P3.19: One installer for good, `ThoronSetup.exe`: a small program that never changes with a release; it reads the signed update manifest, downloads the newest full installer, checks the signature and the SHA-256, and runs it
+- [ ] P3.20: Updates from inside the browser, Windows: a check on a schedule and from the About page, the signed manifest (P3.3), a verified download (P3.4), then Chromium's own installer applies the new version while the browser runs and the About page offers to relaunch; `User Data` is never opened by the update
+- [x] P3.21: First run on Windows: offers to import from the browsers it finds (P3.13, P3.14) and to make Thoron the default browser for web links and for the file types a browser opens; where Windows wants the person to confirm, it opens Windows' own page for it and takes nothing over silently
+- [x] P3.22: Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `tools/migrate/sessions.py import` does, restored once at the next start), with its own checkbox
+- [ ] P3.23: Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
 
 **P4 - Updater v2**
 
-- [x] **P4.1** Delta packages: per-file Zucchini patches from each of the previous 3 releases, per variant
-- [x] **P4.2** Delta-chain selection (smallest total download) with automatic fallback to the full package on any base-hash mismatch
-- [x] **P4.3** Resumable downloads (HTTP range; Windows BITS optional), pause on metered connections, proxy support
-- [x] **P4.4** CPU variant auto-selection (AVX2 / SSE4 / ARM64), plus the portable "moved to another PC" check
-- [x] **P4.5** Freeze and expiry protection with clock-skew tolerance
-- [x] **P4.6** Updater self-update via `min_updater_version`
-- [x] **P4.7** Signing-key rotation (the old key signs the new key's statement)
-- [x] **P4.8** Firefox import: bookmarks, history and passwords via Chromium's importer; tabs and groups from `sessionstore.jsonlz4`
-- [ ] **P4.9** Portable passphrase encryption: Argon2id-wrapped profile key, remember-this-PC (DPAPI/libsecret), recovery key, read support for old formats
-- [x] **P4.10** Upstream portable adoption: copy → verify → encrypt the copy → verify decryption → use; original untouched
-- [x] **P4.11** Optional APT delta support (`debdelta`)
+- [x] P4.1: Delta packages: per-file Zucchini patches from each of the previous 3 releases, per variant
+- [x] P4.2: Delta-chain selection (smallest total download) with automatic fallback to the full package on any base-hash mismatch
+- [x] P4.3: Resumable downloads (HTTP range; Windows BITS optional), pause on metered connections, proxy support
+- [x] P4.4: CPU variant auto-selection (AVX2 / SSE4 / ARM64), plus the portable "moved to another PC" check
+- [x] P4.5: Freeze and expiry protection with clock-skew tolerance
+- [x] P4.6: Updater self-update via `min_updater_version`
+- [x] P4.7: Signing-key rotation (the old key signs the new key's statement)
+- [x] P4.8: Firefox import: bookmarks, history and passwords via Chromium's importer; tabs and groups from `sessionstore.jsonlz4`
+- [ ] P4.9: Portable passphrase encryption: Argon2id-wrapped profile key, remember-this-PC (DPAPI/libsecret), recovery key, read support for old formats
+- [x] P4.10: Upstream portable adoption: copy → verify → encrypt the copy → verify decryption → use; original untouched
+- [x] P4.11: Optional APT delta support (`debdelta`)
 
 **P5 - Quality**
 
-- [x] **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
-- [x] **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
-- [ ] **P5.3** Investigate the M156 Windows CPU spike and "Unknown Hard Error" (#1313) on Thoron builds
-- [x] **P5.4** Intermittent breakpoint crash in `sqlite3_dbdata_init` (#1230)
-- [ ] **P5.5** Suspended-tab crash on the AVX-512 build (#1278)
-- [x] **P5.6** `STATUS_ACCESS_VIOLATION` on Discord (#1288)
-- [ ] **P5.7** HEVC/AV1 playback regression (#1271) and NVIDIA frame drops (#1285)
-- [ ] **P5.8** Passwords not saved (#137, #684, #1199)
-- [x] **P5.9** Random logouts and lost sessions (#1005, #458)
-- [x] **P5.10** Slow start-up with multiple profiles (#803)
-- [x] **P5.11** Evaluate an AVX-512 variant (performance gain versus stability)
-- [ ] **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
-- [x] **P5.13** Native ad blocking, spike: link `adblock-rust` into a 158 build, block with EasyList, measure (throwaway)
-- [x] **P5.14** Native ad blocking, engine: vendored crates (licence-checked, credited), C++ bridge, request throttle, `ERR_BLOCKED_BY_CLIENT`, redirect resources, tests
-- [x] **P5.15** Native ad blocking, lists: compiled lists bundled in each release, safe background updates, validation that never falls back to "allow everything"
-- [x] **P5.16** Native ad blocking, UI: per-site switch in page info and Settings; local blocked-count badge
-- [x] **P5.17** Native ad blocking, proof: the measurements in the design's section 9 (blocking, speed, CPU, memory, breakage) and fuzzing; on by default only when all pass
-- [x] **P5.18** Native ad blocking, later: CNAME uncloaking
-- [x] **P5.19** Native ad blocking, resources and stand-ins: uBlock Origin's scriptlets and redirect resources taken from the pinned package at build time; a blocked request with a `$redirect` or `redirect-rule` filter is answered with the harmless stand-in instead of an error
-- [x] **P5.20** Native ad blocking, scriptlets and site-specific cosmetic filtering: sent to the renderer with the document and applied at document start; trusted scriptlets only from uBlock Origin's own lists
-- [x] **P5.21** Native ad blocking, generic cosmetic filtering: the page reports its classes and ids, the engine answers with the selectors to hide
-- [x] **P5.22** Native ad blocking, the rest of the syntax: procedural cosmetic filters, `$removeparam`, `$csp`
-- [ ] **P5.23** Native ad blocking, signed updates of scriptlets and resources between releases
-- [x] **P5.24** Native ad blocking, hand-over from uBlock Origin: new profiles no longer get the built-in uBlock Origin once native blocking is on by default; a one-time notice when both run; existing profiles untouched
-- [x] **P5.25** Native ad blocking, redirect hops: a request that a server redirects is checked again at each hop, so a redirect to a blocked host is blocked and a redirect to an address with a `$removeparam` parameter is cleaned (uBlock Origin does both; found while building P5.22)
-- [x] **P5.26** Native ad blocking, the filter syntax still missing: `$urlskip` (238 rules in the bundled lists), `$replace` (76, trusted lists only), `$header` (39), `$uritransform` (14), `$permissions` (11), `:shadow()` (2), HTML filtering
-- [x] **P5.27** Native ad blocking, the requests that do not pass the request proxy: the main script of a worker and of a service worker, prefetches, preloads announced by early hints, downloads (found while building P5.25)
-- [x] **P5.28** Native ad blocking, preloads announced by early hints: Chromium fetches them without asking the browser layer or extensions, so a server can make the browser ask a tracker for a script before its page arrives (the script does not run; uBlock Origin cannot see these either)
-- [x] **P5.29** Native ad blocking, WebSocket connections: a WebSocket is not a request for a file, so the request proxy never saw it; uBlock Origin blocks such connections
-- [x] **P5.31** Native ad blocking, the shield in the toolbar and its menu, like uBlock Origin's: a badge with what was blocked on the page; a menu with the switch for the site, the counts, the blocked sites, the per-site switches (pop-ups, large media, no hiding, remote fonts, JavaScript) and the tools
-- [x] **P5.32** Native ad blocking, the element picker and zapper, from the menu: pick an element, choose or edit a rule (specific to general, or the address of an image or frame), preview, create; the zapper removes elements until a reload
-- [x] **P5.33** Native ad blocking, the dashboard like uBlock Origin's: the sites where ads are allowed and the per-site switches (each removable), a live logger of blocked requests per tab, the total
-- [x] **P5.34** Native ad blocking, uBlock Origin's optional lists on `chrome://adblock`: cookie notices, annoyances, privacy, phishing, regions and languages, grouped, one checkbox each
-- [x] **P5.35** Native ad blocking, no empty boxes where ads were: a blocked image, frame or embedded object is collapsed, as uBlock Origin hides placeholders
-- [x] **P5.36** Native ad blocking, pop-ups: the lists' `$popup` rules (and `$all`) keep a page from opening ad windows, and the menu's "no pop-ups" stops every window of a site, as in uBlock Origin
-- [x] **P5.37** Native ad blocking, strict blocking as in uBlock Origin: a page a rule for whole pages (`$doc`, `$all`) or a rule for its whole host blocks is not opened, and a page says why
-- [x] **P5.38** Native ad blocking, Settings as uBlock Origin's on `chrome://adblock`: the badge, the privacy options, the default behavior for every site with exceptions from the menu, ignoring generic hide rules
-- [x] **P5.39** Native ad blocking, the menu's counts as uBlock Origin's: the share of the page's requests blocked, and the domains connected out of all
-- [x] **P5.40** Native ad blocking, back up to a file, restore from it and reset to the defaults, as in uBlock Origin
-- [x] **P5.41** Native ad blocking, "Block element..." in the page's context menu, as uBlock Origin's: the picker opens on what was clicked
-- [x] **P5.42** Native ad blocking, the logger as uBlock Origin's: requests let through too while it is open, a filter by kind, and rules made from a row
-- [x] **P5.43** Native ad blocking, uBlock Origin's "medium mode": switches that block third-party scripts and frames on a site, with defaults for every site
-- [x] **P5.44** Native ad blocking, "My rules": uBlock Origin's dynamic filtering rules, with its precedence
-- [x] **P5.45** Native ad blocking, the menu's grid of rules: uBlock Origin's dynamic filtering pane, with its padlock and eraser
-- [x] **P5.46** Native ad blocking, the last of uBlock Origin's settings: auto-update of the lists, the context menu item, the advanced user's grid, the size of large media
-- [x] **P5.47** Native ad blocking, the logger's "Why?": the rule and list that blocked a request or let it through, as uBlock Origin's logger shows them
-- [x] **P5.48** Native ad blocking, My filters as uBlock Origin's: "Allow custom filters requiring trust", import and export
-- [x] **P5.49** Native ad blocking, opening a page strict blocking stopped, as uBlock Origin's "Proceed" and "Don't warn me again"
-- [x] **P5.50** Native ad blocking, uBlock Origin's keyboard shortcuts (picker, zapper, logger, settings, blocking, hiding and JavaScript for the site)
-- [x] **P5.51** Native ad blocking, the pages in the browser's language (Spanish, French, German, Portuguese, Russian), as uBlock Origin's
-- [x] **P5.52** Native ad blocking, the address bar icon opens the blocker's menu; the picker's address rules and "Pick again"; the zapper unlocks scrolling, as in uBlock Origin
-- [x] **P5.53** Native ad blocking, subscribe links (`abp:subscribe`), "Subscribe to filter list..." and "Block element in frame...", as in uBlock Origin
-- [x] **P5.54** Native ad blocking, the tools of uBlock Origin's dashboard: the logger's pause, clear, export and type filter, My filters checked line by line, import and export of My rules and of allowed sites, troubleshooting info, color-blind colors
-- [x] **P5.55** Native ad blocking, the list viewer: "View" shows the rules of a list in use as the engine uses them, read only, with a find box, as uBlock Origin shows a list
-- [x] **P5.56** Native ad blocking, each list on its own schedule: looked for when its "! Expires:" time has passed, from 12 hours to 14 days, as uBlock Origin does
-- [x] **P5.57** Native ad blocking, the logger's filter expressions (words, -word, /regex/) and first or third party, as in uBlock Origin
-- [x] **P5.58** Native ad blocking, uBlock Origin's switch lines in My rules (`no-scripting: <host> true` and the others) applied to the sites' switches and the settings, and written by the export
-- [x] **P5.59** Native ad blocking, uBlock Origin's theme choice (as the system, light, dark) for the settings page and the menu
-- [x] **P5.60** Native ad blocking, uBlock Origin's dynamic URL filtering in My rules (`source address type action`)
-- [x] **P5.61** Native ad blocking, the logger lists the hide rules that hid something on a page, as uBlock Origin's
-- [x] **P5.62** Native ad blocking, uBlock Origin's "Temporarily allow large media": a bar after a stopped video lets large media through on the site until the browser closes
-- [x] **P5.63** Native ad blocking, uBlock Origin's temporary rules on the settings page: what the menu's grid changed for now, with "Save them" and "Revert them"
-- [x] **P5.64** Native ad blocking, uBlock Origin's "Temporarily allow large media elements" in the context menu
-- [x] **P5.65** Native ad blocking, the logger lists a page's scriptlets (`##+js(...)`) and the procedural rules that acted on it, as uBlock Origin's
-- [x] **P5.66** Native ad blocking, HTML filtering (`##^`), `##^responseheader()` and `$replace` for every page, which uBlock Origin can do only in Firefox
-- [x] **P5.67** Native ad blocking, uBlock Origin's cloud storage: the backup kept in a synced preference, which the browser's own sync carries to the person's other computers
-- [x] **P5.68** Native ad blocking, HTML filters on the page's structure (`:has()`, `:upward()`, combinators): the page runner takes the elements out as the parser adds them
-- [x] **P5.69** Native ad blocking, the last of uBlock Origin's settings: accent color, "Disable tooltips", "Storage used", the logger's "Reload", "Update now" as purge and update
-- [x] **P5.70** Native ad blocking, off and on at any time for every site (menu, settings page, shortcut, for good or for a while) with no relaunch; the lists looked for again when the network is back and after sleep
-- [x] **P5.71** Native ad blocking, the blocker's shield in the address bar (count, state, the menu from it, open and closed reliably), the filter lists in the menu (switch, update now, add, remove), the toolbar shield optional
-- [x] **P5.72** Thoron adblock, Google Docs no longer reconnects (a blocked request the page's own scriptlet answers gets that answer from the network), pages at start wait for the engine, the name Thoron adblock, where the shield is (address bar, toolbar, both), the menu loaded ahead
-- [x] **P5.73** Thoron adblock, the shield drawn on the line of the icons next to it, its position in the toolbar and the address bar with a preview, flags and country names for the regional lists, lists suggested for the browser's languages, finding a list or a setting
-- [x] **P5.74** Thoron adblock's own shield (Thoron's T, a look for each state), and Windows Security prompts (Windows Hello, the PIN) brought in front of the browser
-- [x] **P5.75** Thoron's mail notifier, Gmail and Google Workspace: the unread mail of every Google account the profile is signed in to, from Gmail's own feed with the profile's sign-in (no password), parsed in a sandbox; an envelope with the count, a menu per account, notices of new mail
-- [x] **P5.76** Thoron M-Notifier: the name; next to the address bar or in it (or both), with a position, as Thoron adblock's shield; new mail counted since the person last opened the account's inbox (the counter resets there), spam never counted; X-notifier's settings (what the icon counts, how often, notices and their sound, where mail opens, the accounts watched)
-- [x] **P5.78** Thoron's own icons, the browser's way: the shield's and the envelope's colours are the browser theme's; their counts are drawn as an extension's badge in the corner of a larger image (toolbar) or next to the icon (address bar), so the icon stays in view; both are moved with the mouse, among the three places of the toolbar and before or after each other (kept as `thoron.toolbar_order`), in the address bar around each other; the M-Notifier only counts unless asked for more (a sound of its own for new mail, on; a notice, off; the messages listed in the menu, off), and its menu and Thoron adblock's take the theme's colours
-- [x] **P5.79** `chrome://adblock` as a dashboard in the browser's own design: a header that stays (the shield, on / paused / off, one search over settings, lists, countries and sites), eight tabs kept in the address (Overview, Settings, Filter lists, My filters, My rules, Sites, Logger, Backup) with counts, cards and switches as the browser's settings have them, the browser theme's colours with the page's own behind them (a person's theme and accent still win), marks for unsaved changes, empty states that say what to do; the menu of the shield in the same look
-- [x] **P5.80** Thoron M-Notifier reads X-notifier's file of accounts (`chrome.xn`, sealed with a passphrase) and keeps a list of the Google accounts a person wants counted: the address, the name it had and its password, encrypted by the system; each is shown as counted while Thoron is signed in to it at Google, with "Sign in" (Google's page, the address filled in) and "Copy password" when it is not; an account whose password is an app password is read as a mailbox as well; the list is part of the M-Notifier's backup; up to 30 Google accounts are counted (it stopped after 10), and a Gmail address written another way is the same account
-- [ ] **P5.81** Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
-- [ ] **P5.82** Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
-- [ ] **P5.77** Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
-- [x] **P5.30** Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
+- [x] P5.1: uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
+- [x] P5.2: Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
+- [ ] P5.3: Investigate the M156 Windows CPU spike and "Unknown Hard Error" (#1313) on Thoron builds
+- [x] P5.4: Intermittent breakpoint crash in `sqlite3_dbdata_init` (#1230)
+- [ ] P5.5: Suspended-tab crash on the AVX-512 build (#1278)
+- [x] P5.6: `STATUS_ACCESS_VIOLATION` on Discord (#1288)
+- [ ] P5.7: HEVC/AV1 playback regression (#1271) and NVIDIA frame drops (#1285)
+- [ ] P5.8: Passwords not saved (#137, #684, #1199)
+- [x] P5.9: Random logouts and lost sessions (#1005, #458)
+- [x] P5.10: Slow start-up with multiple profiles (#803)
+- [x] P5.11: Evaluate an AVX-512 variant (performance gain versus stability)
+- [ ] P5.12: Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
+- [x] P5.13: Native ad blocking, spike: link `adblock-rust` into a 158 build, block with EasyList, measure (throwaway)
+- [x] P5.14: Native ad blocking, engine: vendored crates (licence-checked, credited), C++ bridge, request throttle, `ERR_BLOCKED_BY_CLIENT`, redirect resources, tests
+- [x] P5.15: Native ad blocking, lists: compiled lists bundled in each release, safe background updates, validation that never falls back to "allow everything"
+- [x] P5.16: Native ad blocking, UI: per-site switch in page info and Settings; local blocked-count badge
+- [x] P5.17: Native ad blocking, proof: the measurements in the design's section 9 (blocking, speed, CPU, memory, breakage) and fuzzing; on by default only when all pass
+- [x] P5.18: Native ad blocking, later: CNAME uncloaking
+- [x] P5.19: Native ad blocking, resources and stand-ins: uBlock Origin's scriptlets and redirect resources taken from the pinned package at build time; a blocked request with a `$redirect` or `redirect-rule` filter is answered with the harmless stand-in instead of an error
+- [x] P5.20: Native ad blocking, scriptlets and site-specific cosmetic filtering: sent to the renderer with the document and applied at document start; trusted scriptlets only from uBlock Origin's own lists
+- [x] P5.21: Native ad blocking, generic cosmetic filtering: the page reports its classes and ids, the engine answers with the selectors to hide
+- [x] P5.22: Native ad blocking, the rest of the syntax: procedural cosmetic filters, `$removeparam`, `$csp`
+- [ ] P5.23: Native ad blocking, signed updates of scriptlets and resources between releases
+- [x] P5.24: Native ad blocking, hand-over from uBlock Origin: new profiles no longer get the built-in uBlock Origin once native blocking is on by default; a one-time notice when both run; existing profiles untouched
+- [x] P5.25: Native ad blocking, redirect hops: a request that a server redirects is checked again at each hop, so a redirect to a blocked host is blocked and a redirect to an address with a `$removeparam` parameter is cleaned (uBlock Origin does both; found while building P5.22)
+- [x] P5.26: Native ad blocking, the filter syntax still missing: `$urlskip` (238 rules in the bundled lists), `$replace` (76, trusted lists only), `$header` (39), `$uritransform` (14), `$permissions` (11), `:shadow()` (2), HTML filtering
+- [x] P5.27: Native ad blocking, the requests that do not pass the request proxy: the main script of a worker and of a service worker, prefetches, preloads announced by early hints, downloads (found while building P5.25)
+- [x] P5.28: Native ad blocking, preloads announced by early hints: Chromium fetches them without asking the browser layer or extensions, so a server can make the browser ask a tracker for a script before its page arrives (the script does not run; uBlock Origin cannot see these either)
+- [x] P5.29: Native ad blocking, WebSocket connections: a WebSocket is not a request for a file, so the request proxy never saw it; uBlock Origin blocks such connections
+- [x] P5.31: Native ad blocking, the shield in the toolbar and its menu, like uBlock Origin's: a badge with what was blocked on the page; a menu with the switch for the site, the counts, the blocked sites, the per-site switches (pop-ups, large media, no hiding, remote fonts, JavaScript) and the tools
+- [x] P5.32: Native ad blocking, the element picker and zapper, from the menu: pick an element, choose or edit a rule (specific to general, or the address of an image or frame), preview, create; the zapper removes elements until a reload
+- [x] P5.33: Native ad blocking, the dashboard like uBlock Origin's: the sites where ads are allowed and the per-site switches (each removable), a live logger of blocked requests per tab, the total
+- [x] P5.34: Native ad blocking, uBlock Origin's optional lists on `chrome://adblock`: cookie notices, annoyances, privacy, phishing, regions and languages, grouped, one checkbox each
+- [x] P5.35: Native ad blocking, no empty boxes where ads were: a blocked image, frame or embedded object is collapsed, as uBlock Origin hides placeholders
+- [x] P5.36: Native ad blocking, pop-ups: the lists' `$popup` rules (and `$all`) keep a page from opening ad windows, and the menu's "no pop-ups" stops every window of a site, as in uBlock Origin
+- [x] P5.37: Native ad blocking, strict blocking as in uBlock Origin: a page a rule for whole pages (`$doc`, `$all`) or a rule for its whole host blocks is not opened, and a page says why
+- [x] P5.38: Native ad blocking, Settings as uBlock Origin's on `chrome://adblock`: the badge, the privacy options, the default behavior for every site with exceptions from the menu, ignoring generic hide rules
+- [x] P5.39: Native ad blocking, the menu's counts as uBlock Origin's: the share of the page's requests blocked, and the domains connected out of all
+- [x] P5.40: Native ad blocking, back up to a file, restore from it and reset to the defaults, as in uBlock Origin
+- [x] P5.41: Native ad blocking, "Block element..." in the page's context menu, as uBlock Origin's: the picker opens on what was clicked
+- [x] P5.42: Native ad blocking, the logger as uBlock Origin's: requests let through too while it is open, a filter by kind, and rules made from a row
+- [x] P5.43: Native ad blocking, uBlock Origin's "medium mode": switches that block third-party scripts and frames on a site, with defaults for every site
+- [x] P5.44: Native ad blocking, "My rules": uBlock Origin's dynamic filtering rules, with its precedence
+- [x] P5.45: Native ad blocking, the menu's grid of rules: uBlock Origin's dynamic filtering pane, with its padlock and eraser
+- [x] P5.46: Native ad blocking, the last of uBlock Origin's settings: auto-update of the lists, the context menu item, the advanced user's grid, the size of large media
+- [x] P5.47: Native ad blocking, the logger's "Why?": the rule and list that blocked a request or let it through, as uBlock Origin's logger shows them
+- [x] P5.48: Native ad blocking, My filters as uBlock Origin's: "Allow custom filters requiring trust", import and export
+- [x] P5.49: Native ad blocking, opening a page strict blocking stopped, as uBlock Origin's "Proceed" and "Don't warn me again"
+- [x] P5.50: Native ad blocking, uBlock Origin's keyboard shortcuts (picker, zapper, logger, settings, blocking, hiding and JavaScript for the site)
+- [x] P5.51: Native ad blocking, the pages in the browser's language (Spanish, French, German, Portuguese, Russian), as uBlock Origin's
+- [x] P5.52: Native ad blocking, the address bar icon opens the blocker's menu; the picker's address rules and "Pick again"; the zapper unlocks scrolling, as in uBlock Origin
+- [x] P5.53: Native ad blocking, subscribe links (`abp:subscribe`), "Subscribe to filter list..." and "Block element in frame...", as in uBlock Origin
+- [x] P5.54: Native ad blocking, the tools of uBlock Origin's dashboard: the logger's pause, clear, export and type filter, My filters checked line by line, import and export of My rules and of allowed sites, troubleshooting info, color-blind colors
+- [x] P5.55: Native ad blocking, the list viewer: "View" shows the rules of a list in use as the engine uses them, read only, with a find box, as uBlock Origin shows a list
+- [x] P5.56: Native ad blocking, each list on its own schedule: looked for when its "! Expires:" time has passed, from 12 hours to 14 days, as uBlock Origin does
+- [x] P5.57: Native ad blocking, the logger's filter expressions (words, -word, /regex/) and first or third party, as in uBlock Origin
+- [x] P5.58: Native ad blocking, uBlock Origin's switch lines in My rules (`no-scripting: <host> true` and the others) applied to the sites' switches and the settings, and written by the export
+- [x] P5.59: Native ad blocking, uBlock Origin's theme choice (as the system, light, dark) for the settings page and the menu
+- [x] P5.60: Native ad blocking, uBlock Origin's dynamic URL filtering in My rules (`source address type action`)
+- [x] P5.61: Native ad blocking, the logger lists the hide rules that hid something on a page, as uBlock Origin's
+- [x] P5.62: Native ad blocking, uBlock Origin's "Temporarily allow large media": a bar after a stopped video lets large media through on the site until the browser closes
+- [x] P5.63: Native ad blocking, uBlock Origin's temporary rules on the settings page: what the menu's grid changed for now, with "Save them" and "Revert them"
+- [x] P5.64: Native ad blocking, uBlock Origin's "Temporarily allow large media elements" in the context menu
+- [x] P5.65: Native ad blocking, the logger lists a page's scriptlets (`##+js(...)`) and the procedural rules that acted on it, as uBlock Origin's
+- [x] P5.66: Native ad blocking, HTML filtering (`##^`), `##^responseheader()` and `$replace` for every page, which uBlock Origin can do only in Firefox
+- [x] P5.67: Native ad blocking, uBlock Origin's cloud storage: the backup kept in a synced preference, which the browser's own sync carries to the person's other computers
+- [x] P5.68: Native ad blocking, HTML filters on the page's structure (`:has()`, `:upward()`, combinators): the page runner takes the elements out as the parser adds them
+- [x] P5.69: Native ad blocking, the last of uBlock Origin's settings: accent color, "Disable tooltips", "Storage used", the logger's "Reload", "Update now" as purge and update
+- [x] P5.70: Native ad blocking, off and on at any time for every site (menu, settings page, shortcut, for good or for a while) with no relaunch; the lists looked for again when the network is back and after sleep
+- [x] P5.71: Native ad blocking, the blocker's shield in the address bar (count, state, the menu from it, open and closed reliably), the filter lists in the menu (switch, update now, add, remove), the toolbar shield optional
+- [x] P5.72: Thoron adblock, Google Docs no longer reconnects (a blocked request the page's own scriptlet answers gets that answer from the network), pages at start wait for the engine, the name Thoron adblock, where the shield is (address bar, toolbar, both), the menu loaded ahead
+- [x] P5.73: Thoron adblock, the shield drawn on the line of the icons next to it, its position in the toolbar and the address bar with a preview, flags and country names for the regional lists, lists suggested for the browser's languages, finding a list or a setting
+- [x] P5.74: Thoron adblock's own shield (Thoron's T, a look for each state), and Windows Security prompts (Windows Hello, the PIN) brought in front of the browser
+- [x] P5.75: Thoron's mail notifier, Gmail and Google Workspace: the unread mail of every Google account the profile is signed in to, from Gmail's own feed with the profile's sign-in (no password), parsed in a sandbox; an envelope with the count, a menu per account, notices of new mail
+- [x] P5.76: Thoron M-Notifier: the name; next to the address bar or in it (or both), with a position, as Thoron adblock's shield; new mail counted since the person last opened the account's inbox (the counter resets there), spam never counted; X-notifier's settings (what the icon counts, how often, notices and their sound, where mail opens, the accounts watched)
+- [x] P5.78: Thoron's own icons, the browser's way: the shield's and the envelope's colours are the browser theme's; their counts are drawn as an extension's badge in the corner of a larger image (toolbar) or next to the icon (address bar), so the icon stays in view; both are moved with the mouse, among the three places of the toolbar and before or after each other (kept as `thoron.toolbar_order`), in the address bar around each other; the M-Notifier only counts unless asked for more (a sound of its own for new mail, on; a notice, off; the messages listed in the menu, off), and its menu and Thoron adblock's take the theme's colours
+- [x] P5.79: `chrome://adblock` as a dashboard in the browser's own design: a header that stays (the shield, on / paused / off, one search over settings, lists, countries and sites), eight tabs kept in the address (Overview, Settings, Filter lists, My filters, My rules, Sites, Logger, Backup) with counts, cards and switches as the browser's settings have them, the browser theme's colours with the page's own behind them (a person's theme and accent still win), marks for unsaved changes, empty states that say what to do; the menu of the shield in the same look
+- [x] P5.80: Thoron M-Notifier reads X-notifier's file of accounts (`chrome.xn`, sealed with a passphrase) and keeps a list of the Google accounts a person wants counted: the address, the name it had and its password, encrypted by the system; each is shown as counted while Thoron is signed in to it at Google, with "Sign in" (Google's page, the address filled in) and "Copy password" when it is not; an account whose password is an app password is read as a mailbox as well; the list is part of the M-Notifier's backup; up to 30 Google accounts are counted (it stopped after 10), and a Gmail address written another way is the same account
+- [ ] P5.81: Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
+- [ ] P5.82: Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
+- [ ] P5.77: Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
+- [x] P5.30: Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
 
 **Security (S)**
 
-- [x] **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
-- [ ] **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
-- [x] **S.3** Remove `'unsafe-inline'` from the Thorium authors WebUI page CSP
-- [x] **S.4** Review every flag that weakens security (for example `allow-insecure-downloads`, `disable-web-security`, `disable-encryption`); each must stay opt-in and carry a warning
-- [x] **S.5** Sandbox verification every release (Windows sandbox; Linux AppArmor and user namespaces)
-- [x] **S.6** Enable GitHub Issues and private vulnerability reporting for the repository, before the docs that link to them go public (part of P0.11)
-- [x] **S.7** Every patch carries `Origin:`, `Author:` and `License:` headers (with L.1)
-- [ ] **S.8** Authenticode code signing once a certificate exists
-- [ ] **S.9** Security-release process: watch Chrome Releases, triage, fast-track build within the G2 targets
-- [x] **S.10** Publish the list of every network endpoint Thoron contacts and why (upstream #126)
-- [x] **S.11** Remove Thorium's hidden Easter-egg WebUI pages (`chrome://eggs`, `chrome://robot`) from Thoron: a professional product with a smaller WebUI attack surface (pairs with S.3)
-- [x] **S.12** Content standards: written policy in `CONTRIBUTING.md`, plus an automatic `adult_content` check in `tools/audit` (added text and file names, `--strict`)
-- [x] **S.13** Inherited history cleaned: three inappropriate image files that upstream added in 2023 and later deleted were purged from every commit; the current tree is unchanged; they were verified absent from the M150 browser build
-- [x] **S.14** Safe Browsing decision: without Google API keys the built-in Safe Browsing cannot query Google; choose between a key-free setup, another provider, or Google's service with the user's consent, and measure what it contacts
-- [x] **S.15** Turn off the Google contacts a fresh profile makes without need: optimization guide models (`optimizationguide-pa.googleapis.com`), Google sign-in checks (`accounts.google.com`), the `www.google.com` requests and connections, Google's time service, and the manifest of Google's on-device AI models, measured in `docs/security/NETWORK.md`
-- [x] **S.16** Chromium's Gemini plumbing ("Glic") in a browser that cannot use it: Chromium 158 registers its internal "Gemini in Chrome" component extension in every profile it opens and shows "AI innovations" in Settings, a feature Thoron does not want: Gemini works for a Google account signed in to the browser, which the Google credentials inherited from upstream still allow (L.8); turn the feature and its component off by default, so that nothing of it is loaded or shown
+- [x] S.1: Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
+- [ ] S.2: Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
+- [x] S.3: Remove `'unsafe-inline'` from the Thorium authors WebUI page CSP
+- [x] S.4: Review every flag that weakens security (for example `allow-insecure-downloads`, `disable-web-security`, `disable-encryption`); each must stay opt-in and carry a warning
+- [x] S.5: Sandbox verification every release (Windows sandbox; Linux AppArmor and user namespaces)
+- [x] S.6: Enable GitHub Issues and private vulnerability reporting for the repository, before the docs that link to them go public (part of P0.11)
+- [x] S.7: Every patch carries `Origin:`, `Author:` and `License:` headers (with L.1)
+- [ ] S.8: Authenticode code signing once a certificate exists
+- [ ] S.9: Security-release process: watch Chrome Releases, triage, fast-track build within the G2 targets
+- [x] S.10: Publish the list of every network endpoint Thoron contacts and why (upstream #126)
+- [x] S.11: Remove Thorium's hidden Easter-egg WebUI pages (`chrome://eggs`, `chrome://robot`) from Thoron: a professional product with a smaller WebUI attack surface (pairs with S.3)
+- [x] S.12: Content standards: written policy in `CONTRIBUTING.md`, plus an automatic `adult_content` check in `tools/audit` (added text and file names, `--strict`)
+- [x] S.13: Inherited history cleaned: three inappropriate image files that upstream added in 2023 and later deleted were purged from every commit; the current tree is unchanged; they were verified absent from the M150 browser build
+- [x] S.14: Safe Browsing decision: without Google API keys the built-in Safe Browsing cannot query Google; choose between a key-free setup, another provider, or Google's service with the user's consent, and measure what it contacts
+- [x] S.15: Turn off the Google contacts a fresh profile makes without need: optimization guide models (`optimizationguide-pa.googleapis.com`), Google sign-in checks (`accounts.google.com`), the `www.google.com` requests and connections, Google's time service, and the manifest of Google's on-device AI models, measured in `docs/security/NETWORK.md`
+- [x] S.16: Chromium's Gemini plumbing ("Glic") in a browser that cannot use it: Chromium 158 registers its internal "Gemini in Chrome" component extension in every profile it opens and shows "AI innovations" in Settings, a feature Thoron does not want: Gemini works for a Google account signed in to the browser, which the Google credentials inherited from upstream still allow (L.8); turn the feature and its component off by default, so that nothing of it is loaded or shown
 
 **Quality & performance (Q)**
 
-- [ ] **Q.1** Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
-- [x] **Q.2** Baselines: Thorium M156 and Chrome of the same major version
-- [x] **Q.3** Regression gate in the release script (a release is blocked until any regression is explained)
-- [x] **Q.4** Memory-leak soak test (8 h of tab churn; memory-growth threshold)
-- [ ] **Q.5** Crash triage process (local Crashpad dumps; symbol publication decision)
-- [x] **Q.6** Test VMs: Windows 11 x64, Ubuntu 24.04 and 26.04 x64, clean snapshots
-- [x] **Q.7** Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `tools/qa/profile_check.py` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
+- [ ] Q.1: Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
+- [x] Q.2: Baselines: Thorium M156 and Chrome of the same major version
+- [x] Q.3: Regression gate in the release script (a release is blocked until any regression is explained)
+- [x] Q.4: Memory-leak soak test (8 h of tab churn; memory-growth threshold)
+- [ ] Q.5: Crash triage process (local Crashpad dumps; symbol publication decision)
+- [x] Q.6: Test VMs: Windows 11 x64, Ubuntu 24.04 and 26.04 x64, clean snapshots
+- [x] Q.7: Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `tools/qa/profile_check.py` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
 
 **Docs (D)**
 
-- [ ] **D.1** Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
-- [x] **D.2** User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
-- [x] **D.3** ~~Repair broken links in upstream docs~~: the old upstream docs were removed from `main` with the rest of the unused M138 tree (D.8); the two kept copies in `docs/upstream/` link to the originals
-- [ ] **D.4** Release notes for every release (generated by `changelog.py`, highlights written by a person)
-- [x] **D.5** Rebrand the GitHub issue and PR templates for Thoron (bug, feature, ARM beta report, security redirect)
-- [ ] **D.6** Repository identity: renamed to `KuchiSofts/thoron` with Thoron description and topics; the owner asks GitHub Support to detach it from the Thorium fork network and to remove cached views and old pull-request references to purged history
-- [x] **D.7** README shows the live roadmap: overall progress, per-phase bars, what's next and the full task list, generated from this file by `tools/docs/roadmap_progress.py`; `check_docs` fails if it is stale, and validates every heading anchor
-- [x] **D.8** Repository cleanup: remove the unused upstream Thorium M138 tree from `main` (sources, logos, infra, old build scripts, submodules, old docs, about 1,500 files) so `main` holds only Thoron's own work; keep Thorium's M138 `PATCHES.md` and README as licence evidence; drop the upstream Sponsor button; Thoron issue templates
-- [x] **D.9** Project wiki: what Thoron is, install, update, import, privacy and security, versions, building, questions and answers; updated with every release
-- [x] **D.10** Short changelog: one line per change under Added, Changed, Fixed, Removed and Security, per Thoron version; the long explanations stay in the design docs
+- [ ] D.1: Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
+- [x] D.2: User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
+- [x] D.3: ~~Repair broken links in upstream docs~~: the old upstream docs were removed from `main` with the rest of the unused M138 tree (D.8); the two kept copies in `docs/upstream/` link to the originals
+- [ ] D.4: Release notes for every release (generated by `changelog.py`, highlights written by a person)
+- [x] D.5: Rebrand the GitHub issue and PR templates for Thoron (bug, feature, ARM beta report, security redirect)
+- [ ] D.6: Repository identity: renamed to `KuchiSofts/thoron` with Thoron description and topics; the owner asks GitHub Support to detach it from the Thorium fork network and to remove cached views and old pull-request references to purged history
+- [x] D.7: README shows the live roadmap: overall progress, per-phase bars, what's next and the full task list, generated from this file by `tools/docs/roadmap_progress.py`; `check_docs` fails if it is stale, and validates every heading anchor
+- [x] D.8: Repository cleanup: remove the unused upstream Thorium M138 tree from `main` (sources, logos, infra, old build scripts, submodules, old docs, about 1,500 files) so `main` holds only Thoron's own work; keep Thorium's M138 `PATCHES.md` and README as licence evidence; drop the upstream Sponsor button; Thoron issue templates
+- [x] D.9: Project wiki: what Thoron is, install, update, import, privacy and security, versions, building, questions and answers; updated with every release
+- [x] D.10: Short changelog: one line per change under Added, Changed, Fixed, Removed and Security, per Thoron version; the long explanations stay in the design docs
+- [x] D.11: The README and the wiki show Thoron at work: GIFs and pictures recorded from a build by `tools/docs/demo/record.py` (a new profile, a made-up local site and mailbox, the browser's own windows only), small enough for GitHub
 
 **Legal & licensing (L)**
 
-- [ ] **L.1** Licence inventory of every patch (origin, author, licence); resolve pending sources (Debian, chromium-ubuntu-build, Vanadium, Supermium); rewrite or drop anything incompatible
-- [x] **L.2** GPL compliance per release: source tag and Chromium tag in `BUILDINFO`, GPL text in the licence bundle, notes in the release
-- [x] **L.3** Regenerate contributors and update `NOTICE` and `CREDITS` every release
-- [ ] **L.4** Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
-- [ ] **L.5** Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
-- [x] **L.6** No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `tools/audit/binary_policy.py` enforces it
-- [ ] **L.7** Remove those binaries from the repository's git history as well, and include them in the GitHub Support cache request (D.6)
-- [ ] **L.8** Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own; kept for now by the owner's decision (2026-11-09); the patch that carries them is withheld from `source/` (P2.25), so the repository does not publish them
+- [ ] L.1: Licence inventory of every patch (origin, author, licence); resolve pending sources (Debian, chromium-ubuntu-build, Vanadium, Supermium); rewrite or drop anything incompatible
+- [x] L.2: GPL compliance per release: source tag and Chromium tag in `BUILDINFO`, GPL text in the licence bundle, notes in the release
+- [x] L.3: Regenerate contributors and update `NOTICE` and `CREDITS` every release
+- [ ] L.4: Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
+- [ ] L.5: Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
+- [x] L.6: No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `tools/audit/binary_policy.py` enforces it
+- [ ] L.7: Remove those binaries from the repository's git history as well, and include them in the GitHub Support cache request (D.6)
+- [ ] L.8: Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own; kept for now by the owner's decision (2026-11-09); the patch that carries them is withheld from `source/` (P2.25), so the repository does not publish them
 
 **Branding (B)**
 
-- [x] **B.1** Icon concepts (3 original concepts, previews at 16-256 px on light and dark backgrounds) and the owner's choice
-- [x] **B.2** Final asset set: colour and mono SVG, PNG 16-512, multi-size `.ico`
-- [x] **B.3** Chromium resource integration: product logos, `.ico`, installer images, Linux icons, About page and new-tab logo
-- [ ] **B.4** Release-page and social preview visuals
+- [x] B.1: Icon concepts (3 original concepts, previews at 16-256 px on light and dark backgrounds) and the owner's choice
+- [x] B.2: Final asset set: colour and mono SVG, PNG 16-512, multi-size `.ico`
+- [x] B.3: Chromium resource integration: product logos, `.ico`, installer images, Linux icons, About page and new-tab logo
+- [ ] B.4: Release-page and social preview visuals
 
 </details>
 <!-- roadmap:end -->
 
-## Platforms
+## Building from source
 
-| Platform | When | Packages |
-|---|---|---|
-| Windows 11 x64 (AMD, Intel) | first | `ThoronSetup.exe`, full installer |
-| Windows 11 ARM64 | later | installer, portable `.zip` |
-| Ubuntu 24.04 / 26.04 LTS, x64 and ARM64 | later | `.deb` via a signed APT repository, portable `.tar.xz` |
-
-Windows comes first. ARM64 builds stay labelled *beta* until they have been tested on real devices.
-
-## Verifying downloads
-
-Each release will include `SHA256SUMS` and its signature `SHA256SUMS.minisig`, signed with Thoron's
-minisign key:
-
-```
-RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf
-```
-
-The APT repository is signed with the OpenPGP key `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`.
-Both are also in [docs/release/keys](docs/release/keys), with the keys built into Thoron, and the release
-notes repeat them. How the keys are made and kept: [docs/release/KEYS.md](docs/release/KEYS.md).
-
-**Always do both steps.** A checksum alone only proves the file matches `SHA256SUMS`. The signature
-proves `SHA256SUMS` itself came from Thoron. [minisign](https://jedisct1.github.io/minisign/) is
-available for Windows and Ubuntu.
-
-```powershell
-# Windows (PowerShell)
-minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the checksum list is genuine
-Get-FileHash .\thoron-<version>-win-x64-avx2-installer.exe -Algorithm SHA256  # 2. its line in SHA256SUMS
-```
-
-```shell
-# Ubuntu
-minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the checksum list is genuine
-sha256sum --check --ignore-missing SHA256SUMS              # 2. your download matches it
-```
-
-Windows binaries are not Authenticode-signed yet, so SmartScreen will warn on first install. Verify
-the checksum and signature as shown above.
-
-## Building
-
-Thoron's own build guides, each step verified on a real build:
-[Windows 11](docs/build/WINDOWS.md) (toolchain, source, Thoron identity, build and smoke test) and
+The build guides were written for Thoron and followed step by step on real builds:
+[Windows 11](docs/build/WINDOWS.md) (toolchain, source, Thoron's identity, build and smoke test) and
 [Linux / Ubuntu 24.04](docs/build/LINUX.md) (WSL2 or native), with measured build times in
-[`BUILD_BUDGET.md`](docs/build/BUILD_BUDGET.md). The original Thorium guides are in the
-[Thorium repository](https://github.com/Alex313031/thorium/tree/main/docs).
+[`BUILD_BUDGET.md`](docs/build/BUILD_BUDGET.md). The browser's source is [`source/`](source/README.md): Thoron's
+patches and files on a pinned upstream commit.
 
-The repository tooling (audit, docs and credits checks) needs only Python 3.11+:
+The repository's own tools (audit, docs, credits, release and QA) need only Python 3.11 or newer:
 
 ```shell
-py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v   # tests
-py -3 -I tools/docs/check_docs.py                               # docs, links, house style
-py -3 -I tools/audit/binary_policy.py                            # no prebuilt or proprietary binaries
+py -3 -I -m unittest discover -s tools -t . -p "test_*.py"   # the tests
+py -3 -I tools/docs/check_docs.py                           # docs, links and house style
+py -3 -I tools/audit/binary_policy.py                       # no prebuilt or proprietary binaries
 ```
+
+The pictures in this README are recorded from a build with [`tools/docs/demo/record.py`](tools/docs/demo/record.py),
+on a new profile and a made-up local site.
+
+## Documentation
+
+- [Wiki](https://github.com/KuchiSofts/thoron/wiki): installing, importing, updates, the portable package,
+  ad blocking, the mail notifier, privacy, troubleshooting.
+- User guides: [install](docs/user/INSTALL.md), [import](docs/user/IMPORT.md),
+  [updates and rollback](docs/user/UPDATES.md), [portable passphrase](docs/user/PORTABLE_PASSPHRASE.md).
+- [Changelog](CHANGELOG.md), [roadmap](ROADMAP.md), and the network endpoints Thoron contacts
+  ([NETWORK.md](docs/security/NETWORK.md)).
 
 ## Security
 
-Please report vulnerabilities **privately** through
-[GitHub's private reporting](https://github.com/KuchiSofts/thoron/security/advisories/new), never in
-public issues. Details: [`SECURITY.md`](SECURITY.md).
+Please report vulnerabilities privately through
+[GitHub's private reporting](https://github.com/KuchiSofts/thoron/security/advisories/new), never in a public
+issue. [`SECURITY.md`](SECURITY.md) has the details and what to expect.
 
 ## Contributing
 
-Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the commit style, the
-definition of done, copyright and attribution, and the content standards.
+Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the commit style, the definition of
+done, copyright and attribution, and the content standards. Bugs and ideas go to
+[Issues](https://github.com/KuchiSofts/thoron/issues).
 
 ## Credits
 
-Thoron stands on the work of others. Thank you to **Alexander Frick (Alex313031)**, who created
-Thorium, to **Ho Cheung (gz83)**, its current maintainer, to **midzer** and every Thorium contributor,
-and to **The Chromium Authors**. Thanks also to the projects whose patches Thorium uses
-(ungoogled-chromium, Bromite and Cromite, Debian, Iridium, Vanadium and others), and to
-**Raymond Hill** for uBlock Origin. The full list is in [`CREDITS.md`](CREDITS.md).
+Thoron stands on the work of others. Thank you to **Alexander Frick (Alex313031)**, who created Thorium, to
+**Ho Cheung (gz83)**, its current maintainer, to **midzer** and every Thorium contributor, and to **The
+Chromium Authors**. Thanks also to the projects whose patches Thorium uses (ungoogled-chromium, Bromite and
+Cromite, Debian, Iridium, Vanadium and others), and to **Raymond Hill** for uBlock Origin, whose filter lists
+and resources Thoron adblock reads. The full list is in [`CREDITS.md`](CREDITS.md).
 
 ## License
 
-Code is BSD-3-Clause ([`LICENSE.md`](LICENSE.md), © Alexander Frick, with Thoron changes © KuchiSofts).
-Some patches come from GPL-3.0 projects; binaries that contain them are distributed under GPL-3.0
-terms with source in this repository. uBlock Origin is GPL-3.0. The Thoron logo is CC BY 4.0.
-Details in [`NOTICE`](NOTICE).
+Code is BSD-3-Clause ([`LICENSE.md`](LICENSE.md), © Alexander Frick, with Thoron's changes © KuchiSofts).
+Some patches come from GPL-3.0 projects; binaries that contain them are distributed under GPL-3.0 terms, with
+their source in this repository. uBlock Origin is GPL-3.0. The Thoron logo is CC BY 4.0. Details are in
+[`NOTICE`](NOTICE).
 
-<sub>The original Thorium README is preserved at [`docs/upstream/THORIUM_README.md`](docs/upstream/THORIUM_README.md).</sub>
+<sub>The original Thorium README is kept at [`docs/upstream/THORIUM_README.md`](docs/upstream/THORIUM_README.md).</sub>

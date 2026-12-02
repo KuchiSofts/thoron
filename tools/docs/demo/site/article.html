@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file. -->
+<!-- A made-up news page for Thoron's demo recordings (tools/docs/demo.py). Every name on it is invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The quiet comeback of the bicycle commute - Example News</title>
+<style>
+  :root { --ink: #1c1d21; --muted: #5d6170; --line: #e6e7ec; --accent: #c2410c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; }
+  header { border-bottom: 1px solid var(--line); }
+  .bar { max-width: 960px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 28px; }
+  .brand { font: 700 24px/1 Georgia, "Times New Roman", serif; letter-spacing: -0.5px; }
+  .brand span { color: var(--accent); }
+  nav { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+  .ad-banner-728x90 { margin: 14px auto 0; width: 728px; height: 90px; }
+  .ad-banner-728x90 iframe, .ad-banner-300x250 iframe { border: 0; width: 100%; height: 100%; display: block; }
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 36px; padding: 22px 0 60px; }
+  .kicker { color: var(--accent); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+  h1 { font: 700 34px/1.15 Georgia, "Times New Roman", serif; margin: 6px 0 10px; letter-spacing: -0.5px; }
+  .byline { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .hero { height: 210px; border-radius: 10px; margin-bottom: 18px;
+          background: linear-gradient(160deg, #fde68a 0%, #fca5a5 45%, #93c5fd 100%); position: relative; overflow: hidden; }
+  .hero::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 26px; height: 6px; border-radius: 3px;
+                 background: rgba(28, 29, 33, .55); }
+  .hero .sun { position: absolute; right: 14%; top: 34px; width: 74px; height: 74px; border-radius: 50%; background: #fff7d6; }
+  p { margin: 0 0 14px; }
+  aside h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+  aside ol { margin: 0 0 22px; padding-left: 20px; font-size: 15px; }
+  aside li { margin-bottom: 8px; }
+  .ad-banner-300x250 { width: 300px; height: 250px; margin-bottom: 22px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Example<span>News</span></div>
+    <nav><span>World</span><span>Cities</span><span>Science</span><span>Travel</span><span>Opinion</span></nav>
+  </div>
+</header>
+<div class="wrap">
+  <div class="ad-banner-728x90"><iframe src="https://ib.adnxs.com/ad?size=728x90" title="Advertisement"></iframe></div>
+  <main>
+    <article>
+      <div class="kicker">Cities</div>
+      <h1>The quiet comeback of the bicycle commute</h1>
+      <div class="byline">By Sam Rivera &middot; 6 min read</div>
+      <div class="hero"><div class="sun"></div></div>
+      <p>On a grey Tuesday morning the river path is busier than the road beside it. Riders in rain jackets
+        stream past the old mill, bells ringing at the bend, and most of them are on their way to work.</p>
+      <div class="ad-banner-300x250" style="width:100%;height:120px"><iframe src="https://ads.pubmatic.com/ad?size=640x120" title="Advertisement"></iframe></div>
+      <p>City counters show the number of daily trips has doubled in four years. Planners credit new protected
+        lanes, but riders talk about something simpler: the trip takes the same time every day.</p>
+      <p>"I know it is twenty-two minutes," says one commuter, locking her bike outside the library. "In a car it
+        was twenty or fifty. I never knew which."</p>
+    </article>
+    <aside>
+      <div class="ad-banner-300x250"><iframe src="https://track.adform.net/ad?size=300x250" title="Advertisement"></iframe></div>
+      <h3>Most read</h3>
+      <ol>
+        <li>A library that lends tools, not books</li>
+        <li>Night trains are back on the map</li>
+        <li>What a city sounds like at 4 a.m.</li>
+        <li>The garden on the parking garage roof</li>
+      </ol>
+    </aside>
+  </main>
+</div>
+<script src="https://static.criteo.com/js/sticky.js"></script>
+<script src="https://acdn.adnxs.com/js/overlay.js"></script>
+<img src="https://px.moatads.com/pixel.gif" width="1" height="1" alt="">
+<img src="https://s.amazon-adsystem.com/iu3?cm3ppd=1" width="1" height="1" alt="">
+</body>
+</html>

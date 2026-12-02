@@ -1,12 +1,141 @@
 # Building from source
 
-What a release is built from is in the repository.
+What a release is built from is in the repository, and anyone can rebuild it and check it. This page sums up
+how the source is laid out, what a build needs, and how it is checked. The full guides, with every command and
+its expected output, are [WINDOWS.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/WINDOWS.md)
+and [LINUX.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/LINUX.md).
 
-- The browser's own changes are in
-  [`source/`](https://github.com/KuchiSofts/thoron/tree/main/source): a patch series on one pinned upstream
-  commit, with a hash anyone can verify.
-- The build guide for Windows 11 is
-  [docs/build/WINDOWS.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/WINDOWS.md).
-- The repository's own tools need only Python 3.11 or newer.
+## How the source is laid out
 
-A full build of Chromium takes a few hours and about 250 GB of disk space.
+Thoron's changes to the browser are a patch series on top of Thorium's, which is itself a patch series on top
+of Chromium. The repository holds only Thoron's part, in
+[source/](https://github.com/KuchiSofts/thoron/tree/main/source):
+
+| File | What it is |
+|---|---|
+| `UPSTREAM.json` | The upstream repository and the one commit Thoron builds on, the Chromium version, and the git tree hash of the finished build tree |
+| `overlay/` | Every file Thoron adds or changes on top of that commit, byte for byte |
+| `REMOVED.txt` | The upstream files Thoron leaves out |
+
+Today `UPSTREAM.json` pins commit `efc0fffc` of [gz83/thorium](https://github.com/gz83/thorium) and Chromium
+159.0.8154.34. Upstream's own files are not copied into the repository: the build fetches them at the pinned
+commit.
+
+To check the overlay, or to write the build tree:
+
+```shell
+git clone https://github.com/gz83/thorium upstream
+py -3 -I tools/build/source_tree.py verify --upstream upstream --source source
+py -3 -I tools/build/source_tree.py materialize --upstream upstream --source source --out <new folder>
+```
+
+`verify` puts the overlay on the pinned commit and compares the tree hash with the one on record, so a
+changed, missing or extra file is noticed. `materialize` writes the build tree that the build guides then
+apply to Chromium.
+
+Two files of the series are recorded by their hash only and are not published yet. The tree hash still
+verifies, and `materialize` says which content is missing:
+
+- `other/thorium-default-api-keys.patch` carries Google API credentials that are not Thoron's. Whether a
+  release ships without them is still open.
+- `other/thorium-build-config-and-simd.patch` has 36 lines from an author who publishes no licence. It waits
+  for the author's permission, or the lines come out. The patch without those lines is published in
+  `source/alternatives/`.
+
+Every patch names its origin, author and licence in its header. The inventory is in
+[PATCH_LICENSES.md](https://github.com/KuchiSofts/thoron/blob/main/docs/legal/PATCH_LICENSES.md).
+
+## What you need
+
+### Windows
+
+- Windows 11 x64, and administrator rights for the one-time installs.
+- A local NTFS drive with at least 250 GB free. The build folder must not be in a cloud-synced folder, and its
+  path must not contain spaces. The examples use `C:\thoron-build`.
+- 32 GB of RAM at least; 64 GB is recommended.
+- Git for Windows, and Python 3 with the `py` launcher.
+- Visual Studio 2026 (version 18.x) Community or higher, with the Desktop development with C++ workload and
+  C++ ATL and MFC. For the ARM64 build, also the MSVC ARM64 build tools and ATL for ARM64.
+- Windows SDK 10.0.28000 or newer, with Debugging Tools for Windows.
+
+Download installers only from Microsoft, and check each one's signature before you run it. Keep Microsoft
+Defender's real-time protection on: the build needs no antivirus exclusion. One Attack Surface Reduction rule
+can block the tools the build makes; the guide shows how to exclude only the build folder from that one rule.
+
+### Linux
+
+- Ubuntu 24.04 LTS (x64), natively or in a dedicated WSL2 distro.
+- At least 200 GB free and 32 GB of RAM.
+- Git and Python 3, which come with Ubuntu.
+
+## The build, step by step
+
+The Windows guide, in short:
+
+1. Install Visual Studio and the Windows SDK.
+2. Prepare the PowerShell window with `tools/build/win_env.ps1`. It changes nothing machine-wide: it sets the
+   build folder, moves `TEMP` into it, puts depot_tools first on `PATH` and pins depot_tools.
+3. Get depot_tools, and run the preflight check (`tools/build/pipeline.py preflight`): free space, cloud-synced
+   paths and spaces in the path.
+4. Fetch the Chromium source with `gclient`, pinned to the release tag, without git history.
+5. Apply the upstream overlay and the patch series (`tools/build/pipeline.py apply`). It stops on any rejected
+   hunk and keeps the full log.
+6. Make the tree Thoron (`tools/build/thoron_identity.py`): the name, icons, program and installer file names,
+   install and profile folder, registry, app ID and COM IDs. It stops without changing anything if an expected
+   spot is missing, and running it again changes nothing.
+7. Compose the release settings with `tools/build/release_args.py`: upstream's arguments for the processor
+   variant with Thoron's privacy choices (no RLZ tracking library, no bundled Widevine, no Google API keys).
+   Every choice and its reason is in
+   [RELEASE_ARGS.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/RELEASE_ARGS.md).
+8. Build with `autoninja`, at below-normal priority so the PC stays usable. If the build stops, run the same
+   command again: it continues where it stopped.
+
+The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`. On the reference
+machine a Windows build took about 2 hours 35 minutes, with a 12 GB output folder. Measured times are in
+[BUILD_BUDGET.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/BUILD_BUDGET.md).
+
+The guide walks through the reference build step by step. The current series in `source/` is applied the same
+way to its pinned Chromium version.
+
+On Linux the steps are the same, with `autoninja` making `chrome` and then the `.deb`
+(`chrome/installer/linux:stable_deb`). A Linux build took about 2 hours 37 minutes on the reference machine.
+The portable `.tar.xz` is made from the `.deb` by `tools/release/portable_linux.py`.
+
+### Other processors
+
+- SSE4, for processors without AVX: upstream's SSE4.2 arguments, composed the same way into an out folder of its
+  own. It is checked on an emulated processor without AVX (Intel SDE in Windows Sandbox on Windows, QEMU on
+  Linux).
+- ARM64: cross-compiled on an x64 machine. On Windows it needs Visual Studio's ARM64 build tools; on Linux it
+  uses the Debian arm64 sysroot that `gclient sync` brings. Every program and library is checked to be built
+  for ARM64. Real-device tests are still to come.
+
+## Checking the build
+
+1. Write the build record, `BUILDINFO.json`, with `tools/build/pipeline.py buildinfo`. It holds the exact tool
+   versions and no personal paths.
+2. Run the smoke test, `tools/build/smoke.py`. It starts the browser with a fresh, throwaway profile, always with
+   the sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed. It must
+   print `SMOKE: PASSED`. On Linux it also proves the sandbox from `/proc`: every renderer must run under a
+   seccomp-BPF filter and in its own PID namespace.
+
+Never start a test build with `--no-sandbox`, and always give a test build its own `--user-data-dir`, never your
+real profile. Before you install a new build over a profile you use, the guide's rehearsal
+(`tools/qa/profile_rehearsal.py`) opens a copy of that profile with the new build fully offline and compares it
+before and after.
+
+## The repository's own tools
+
+The repository's tools (audit, docs and credits checks, release, import and QA tools) need only Python 3.11 or
+newer:
+
+```shell
+py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v   # tests
+py -3 -I tools/docs/check_docs.py                               # docs, links, house style
+py -3 -I tools/audit/binary_policy.py                            # no prebuilt or proprietary binaries
+```
+
+Contributions are welcome.
+[CONTRIBUTING.md](https://github.com/KuchiSofts/thoron/blob/main/CONTRIBUTING.md) covers the commit style, the
+definition of done, copyright and attribution, and the content standards. The original Thorium build guides
+are in the [Thorium repository](https://github.com/Alex313031/thorium/tree/main/docs).

@@ -84,7 +84,8 @@ The Windows guide, in short:
    install and profile folder, registry, app ID and COM IDs. It stops without changing anything if an expected
    spot is missing, and running it again changes nothing.
 7. Compose the release settings with `tools/build/release_args.py`: upstream's arguments for the processor
-   variant with Thoron's privacy choices (no RLZ tracking library, no bundled Widevine, no Google API keys).
+   variant with Thoron's privacy choices (no RLZ tracking library, no bundled Widevine, no Google API keys in
+   `args.gn`).
    Every choice and its reason is in
    [RELEASE_ARGS.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/RELEASE_ARGS.md).
 8. Build with `autoninja`, at below-normal priority so the PC stays usable. If the build stops, run the same

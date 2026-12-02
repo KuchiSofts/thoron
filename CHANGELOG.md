@@ -262,7 +262,7 @@ Explanations live in the design docs under `docs/design/`.
 - **UI:** About page names the Chromium version the build is based on, shows the disclaimer and links to release notes.
 - **Brand:** the UI, all translations and `chrome://version` carry the Thoron name, logo and wordmark.
 - **Brand:** icon pipeline builds every PNG size, the `.ico` and the tile icons from the logo SVG (CC BY 4.0).
-- **Privacy:** release build settings turn off Google's RLZ tracking and the DRM storage ID and take no API keys.
+- **Privacy:** release build settings turn off Google's RLZ tracking and the DRM storage ID and set no API keys of their own (the keys an upstream patch compiles in are a separate, open question).
 - **Privacy:** `docs/security/NETWORK.md` lists the hosts a fresh profile contacts and what Thoron does about each.
 - **Security:** `tools/audit` checks upstream merges and releases with `audit_diff`, `crx_id` and `compare_release`.
 - **Install:** Thoron installs next to Thorium on Windows with its own folder, profile, registry key and app ID.
@@ -308,6 +308,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the guides agree with each other and with what is built: profile snapshots and rollback (a portable copy's command line today), each filter list's own update schedule, Safe Browsing without a key, and the scope of the first release (Windows x64).
 - **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
 - **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.
 - **Docs:** a new README, with the features, the download files, how to verify them and the platforms, and a roadmap list without symbols.

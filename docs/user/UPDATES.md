@@ -250,15 +250,16 @@ cookies, autofill, shortcuts, top sites and the open windows and tabs. Every fil
 every database is checked by SQLite, the snapshot is kept next to `User Data` and never inside it, and the
 last two are kept.
 
-The code and its tests exist (ROADMAP P3.7). The browser does not take snapshots by itself yet (P3.20),
-and a rollback that puts one back, with a clear warning that changes made since the update are lost and
-your explicit confirmation, is ROADMAP P3.8. There is no command for either yet, so back up yourself
-before an update.
+A portable copy's updater takes such a snapshot when you ask for it (`--snapshot-profile` with
+`--apply-package`, section 5) and puts it back with `--rollback --restore-profile`, after saying what is lost
+and waiting for `--confirm` (above). The browser does not take one by itself before a major update yet, and
+has no rollback button (ROADMAP P3.20): until it does, back up yourself before an update.
 
 ### An installed Thoron
 
-A rollback is not offered yet (ROADMAP P3.8). Before you install a newer version, close Thoron and copy
-`%LOCALAPPDATA%\Thoron\User Data` somewhere.
+An installed Thoron has no rollback yet: only the portable package holds Thoron's own updater
+(ROADMAP P3.20). Before you install a newer version, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
+somewhere.
 
 ## 7. Comes later
 
@@ -267,4 +268,4 @@ A rollback is not offered yet (ROADMAP P3.8). Before you install a newer version
 | The first published release, and an installed Thoron and a portable copy updating themselves from it to the next | P3.20 |
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
 | The update mode in Settings | P3.20 |
-| Rollback with the profile snapshot, a warning and your confirmation | P3.8 |
+| In the browser itself: a profile snapshot before a major update, and a rollback with a warning and your confirmation (today a portable copy's command line has both) | P3.20 |

@@ -308,7 +308,5 @@ lists, own filters, trusted sites and switches with the file's. Thoron's own phi
 
 ## 6. Comes later
 
-| What | Stage |
-|---|---|
-| Open tabs and tab groups in Settings' own import | P3.22 |
-| Linux: passwords imported from Thorium readable | P3.16 |
+Nothing this guide describes waits for a later stage. New import work is on the
+[roadmap](../../ROADMAP.md).

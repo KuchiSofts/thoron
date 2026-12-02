@@ -6,8 +6,9 @@ the options, the one that is recommended, and the work order for it. The keys th
 [NETWORK_REDUCTION.md](NETWORK_REDUCTION.md) (**S.15**).
 
 Status: measured 2026-11-16 on Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30, Windows x64) with
-[`tools/qa/safe_browsing_check.py`](../../tools/qa/safe_browsing_check.py). No source change has been
-made yet; this page records the choice and says what to change.
+[`tools/qa/safe_browsing_check.py`](../../tools/qa/safe_browsing_check.py). The source changes of the work
+order (section 7) were made the same day (ROADMAP S.14): without an API key Safe Browsing counts as off, and
+the Phishing URL Blocklist is a default list of Thoron adblock. What is left is the key itself (L.8).
 
 How to read it:
 
@@ -423,5 +424,6 @@ built (it then passes with Safe Browsing off too) and of 7.2 once there is a key
 - Whether a key of Thoron's own is taken by the download check, and how often the list update repeats:
   measure with the first build that has one.
 - The Settings page without a key, a visible window, a signed-in profile and Linux were not measured.
-- [NETWORK.md](NETWORK.md), section 7, says Thoron adblock looks for its lists "at most every 4 days";
-  the source lets a list ask for as little as 12 hours (section 5). One of the two needs correcting.
+- [NETWORK.md](NETWORK.md), section 7, said Thoron adblock looks for its lists "at most every 4 days";
+  each list follows its own "! Expires:" time, from 12 hours to 14 days (P5.56). Corrected there on
+  2026-12-02.

@@ -300,15 +300,16 @@ What changed, and why:
 ## 7. Thoron adblock's list updates (ROADMAP P5.15)
 
 Thoron adblock is on by default (the flag `chrome://flags/#thoron-native-adblock` turns it off). It
-checks its filter lists at most every 4 days: the first check comes 2 minutes after start, then an
-hourly look at whether one is due. A new profile has never checked, so its first start always does. It
+looks for each filter list when the list's own "! Expires:" time has passed, from 12 hours to 14 days
+as the list says, as uBlock Origin does (ROADMAP P5.56): the first look comes 2 minutes after start, then an
+hourly look at whether one is due, and only lists that are due are downloaded. A new profile has never checked, so its first start always does. It
 fetches the same files uBlock Origin uses, from the same hosts, each with one fallback:
 
 | List | Host (fallback) |
 |---|---|
 | EasyList, EasyPrivacy | `ublockorigin.github.io` (`ublockorigin.pages.dev`) |
 | uBlock filters, privacy, badware, quick fixes, unbreak | `ublockorigin.github.io` (`ublockorigin.pages.dev`) |
-| URLhaus malware list | `malware-filter.gitlab.io` (`curbengh.github.io`) |
+| URLhaus malware list, Phishing URL Blocklist | `malware-filter.gitlab.io` (`curbengh.github.io`) |
 | A list a person switched on or added on `chrome://adblock` | the host of that list (HTTPS only) |
 
 Each request is a plain HTTPS GET through the browser's own network context: no profile, no cookies

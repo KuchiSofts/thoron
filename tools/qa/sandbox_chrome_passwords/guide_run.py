@@ -16,6 +16,10 @@ import time
 import urllib.request
 
 IN, OUT = r"C:\ThoronTest\in", r"C:\ThoronTest\out"
+# it copies a profile over Chrome's own and drives the screen, so it stops at once anywhere but in Windows Sandbox
+if os.environ.get("USERNAME", "").casefold() != "wdagutilityaccount":
+    print("only inside Windows Sandbox", file=sys.stderr)
+    sys.exit(1)
 sys.path.insert(0, os.path.join(IN, "thoron-main"))
 from tools.qa import cdp  # noqa: E402
 
@@ -184,7 +188,7 @@ def main():
         seed_chrome()
         # Chrome and Thoron already open, as a person often has them; their pages are open to UI Automation
         # (--force-renderer-accessibility: a browser builds that tree only for a screen reader otherwise). The
-        # tool's own launches then open its pages as tabs in them.
+        # tool's own launches then only open a new window in each, with no page given.
         flags = ["--force-renderer-accessibility", "--no-first-run", "--no-default-browser-check"]
         subprocess.Popen([CHROME, *flags, "about:blank"])
         subprocess.Popen([THORON, *flags, "about:blank"])

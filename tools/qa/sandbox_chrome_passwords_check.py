@@ -46,6 +46,12 @@ from tools.qa.sandbox_vivaldi_opera_check import wsb  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 INSIDE = Path(__file__).resolve().parent / "sandbox_chrome_passwords"
 SITE, USER = "https://example.org/login", "guide-check"
+# the Sandbox's configuration; it also marks a work folder as this check's own, which prepare() may empty
+WSB = "chrome-passwords.wsb"
+
+
+class NotAWorkFolder(Exception):
+    pass
 
 
 def _writable(func, path, _exc) -> None:
@@ -55,10 +61,17 @@ def _writable(func, path, _exc) -> None:
 
 
 def prepare(installer: Path, work: Path) -> None:
+    """Fills `work` with what the Sandbox gets. A folder that is there already is emptied first only when it is
+    empty or this check's own (it holds WSB); anything else raises NotAWorkFolder and is left as it is."""
     if work.exists():
+        if not work.is_dir() or (any(work.iterdir()) and not (work / WSB).is_file()):
+            raise NotAWorkFolder(f"{work} is not empty and is not a work folder of this check (it has no {WSB}): "
+                                 "give a new or empty folder with --work")
         shutil.rmtree(work, onexc=_writable)
     for name in ("in/install", "out"):
         (work / name).mkdir(parents=True)
+    # first, so that a run that stops halfway still leaves a folder the next run may empty
+    (work / WSB).write_text(wsb(work), encoding="utf-8")
     shutil.copy2(installer, work / "in/install" / installer.name)
     shutil.copytree(REPO / "tools", work / "in/thoron-main/tools", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     copy_python(work / "in/python")
@@ -96,9 +109,8 @@ def problems(r: dict) -> list[str]:
 
 
 def run(work: Path, timeout: float) -> dict:
-    config = work / "chrome-passwords.wsb"
-    config.write_text(wsb(work), encoding="utf-8")
-    subprocess.Popen([sb.SANDBOX, str(config)])
+    """Starts the Sandbox of the work folder prepare() made and waits for its results."""
+    subprocess.Popen([sb.SANDBOX, str(work / WSB)])
     result, reached = work / "out/guide.json", work / "out/reached.txt"
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -120,7 +132,18 @@ def main(argv: list[str]) -> int:
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=2700)
     a = p.parse_args(argv)
-    prepare(a.installer.resolve(), a.work.resolve())
+    # only one Sandbox can run at a time, and the end of the check closes the one that runs
+    if not Path(sb.SANDBOX).is_file():
+        print("CHROME PASSWORDS GUIDE CHECK: NOT STARTED (Windows Sandbox is not on)")
+        return 1
+    if sb._sandbox_running():
+        print("CHROME PASSWORDS GUIDE CHECK: NOT STARTED (a Windows Sandbox is open already: close it first)")
+        return 1
+    try:
+        prepare(a.installer.resolve(), a.work.resolve())
+    except NotAWorkFolder as exc:
+        print(f"CHROME PASSWORDS GUIDE CHECK: NOT STARTED ({exc})")
+        return 1
     found = run(a.work.resolve(), a.timeout)
     print(found.get("reached", "").strip())
     for when, what in found.get("timeline", []):

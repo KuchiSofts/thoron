@@ -88,11 +88,11 @@ On a USB drive:
   This was tested with virtual disks formatted as USB drives are, also with the drive write-protected and
   with the drive pulled out while Thoron ran; a real USB drive's speed is not tested yet (ROADMAP P2.8,
   P3.12).
-- Close Thoron before you remove the drive. Pulled out while Thoron runs, Thoron ends and its profile
-  stays whole, but what changed in the last seconds can be lost.
-- On a write-protected or full drive the launcher says "Thoron cannot use the "User Data" folder beside
-  it: the drive is write-protected or full, or a file has that name. Nothing was started, so that nothing is
-  written to this computer instead."
+- Close Thoron before you remove the drive. Pulled out while Thoron runs, Thoron keeps running without
+  its files: close it then. Its profile stays whole, but what changed in the last seconds can be lost.
+- On a write-protected drive the launcher says "Thoron cannot use the "User Data" folder beside it: the
+  drive is write-protected, or a file has that name. Nothing was started, so that nothing is written to this
+  computer instead."
 - On another PC or another Windows account your bookmarks, history, settings and extensions come along,
   but saved passwords and sign-ins cannot be read there and may be lost
   ([why](PORTABLE_PASSPHRASE.md)).

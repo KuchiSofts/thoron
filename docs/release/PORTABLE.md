@@ -250,9 +250,15 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
   (`tools/qa/portable_drive_events.py`, in the same run), after a first start: attached write-protected, the
   launcher said "the drive is write-protected or full" and started nothing (exit 4), and nothing new was in the
   PC's own Thoron folders (before the launcher's write test it ended with 0 and the browser it started was gone
-  within 10 s, without a word); detached while Thoron ran, Thoron ended, and attached again it started on the
-  same profile, whole, with the setting from before (a change made seconds before the pull was lost). Still not
-  measured: a real drive's speed.
+  within 10 s, without a word); detached while Thoron ran, and attached again it started on the same profile,
+  whole, with the setting from before (a change made seconds before the pull was lost). That run could not see
+  whether Thoron ended when its drive went. The check now looks by process number and reports it, without
+  failing on it; it also reads the profile before the next start and checks that its key is unchanged. Run
+  again with those checks (2026-12-02, the same build): the write-protected drive refused with the launcher's
+  new words ("the drive is write-protected, or a file has that name"); the drive really was gone after the
+  detach, Thoron's 9 processes were still running 30 s later (the browser does not end when its drive goes),
+  Local State and Preferences were whole JSON before the next start, the profile's key was the same, and the
+  next start read the setting from before the pull. Still not measured: a real drive's speed.
 - A start with windows. Only headless starts were measured. With windows the browser also keeps a
   list for the taskbar's jump list, which Windows stores in the user's own folder, and a person can leave
   more: downloads in the PC's Downloads folder, a web app's shortcut on the desktop (it holds a full path).

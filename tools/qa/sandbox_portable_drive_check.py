@@ -18,6 +18,12 @@ that drive:
 and then tools/qa/portable_drive_events.py on a FAT32 disk of its own: the drive write-protected, and the drive
 pulled out while Thoron runs.
 
+A disk counts as made when diskpart ends with 0 and Windows reports the file system asked for on its letter;
+diskpart's words are never read (the Sandbox shows the host's Windows language). The script that runs in the
+Sandbox stops at once under any other account. The check refuses to start while a Windows Sandbox already runs
+(only one can, and it closes its own at the end), and deletes --work only when that holds nothing but what it
+writes there itself (in, out and a .wsb file).
+
 What a virtual disk does not show of a real USB drive: its speed (docs/release/PORTABLE.md, section 4.2).
 
     py -3 -I tools/qa/sandbox_portable_drive_check.py --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
@@ -46,7 +52,11 @@ DRIVES = (("exfat", "U"), ("fat32", "V"))
 CHECKS = (("portable", "portable_check.py", "PORTABLE CHECK: PASSED"),
           ("update", "portable_update_check.py", "PORTABLE UPDATE CHECK: PASSED"))
 
-RUN = r"""$ErrorActionPreference = 'Continue'
+GUARD = "if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 2 }"
+OWN = ("in", "out")         # what prepare() makes in --work, beside the Sandbox's .wsb file
+
+RUN = GUARD + r"""
+$ErrorActionPreference = 'Continue'
 $in = 'C:\ThoronTest\in'
 $out = 'C:\ThoronTest\out'
 $python = Join-Path $in 'python\python.exe'
@@ -58,12 +68,15 @@ try {
     $fs, $letter = $drive
     $script = "create vdisk file=C:\usb-$fs.vhdx maximum=8000 type=expandable`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=$fs quick label=THORONUSB`r`nassign letter=$letter`r`n"
     Set-Content -Encoding ascii "C:\dp-$fs.txt" $script
-    $said = (diskpart /s "C:\dp-$fs.txt" 2>&1 | Out-String)
+    $null = diskpart /s "C:\dp-$fs.txt" 2>&1
     $r["${fs}_disk"] = "$LASTEXITCODE"
-    $r["${fs}_formatted"] = [bool]($said -match 'successfully formatted')
+    # the file system Windows reports for the letter (GetVolumeInformation), never diskpart's words: those are
+    # in Windows' language
+    $r["${fs}_fs"] = ''
+    try { $r["${fs}_fs"] = (New-Object System.IO.DriveInfo $letter).DriveFormat } catch {}
     $r["${fs}_letter"] = Test-Path "${letter}:\"
     Save
-    Trace "$fs disk on ${letter}: $($r["${fs}_letter"])"
+    Trace "$fs disk on ${letter}: $($r["${fs}_letter"]), file system $($r["${fs}_fs"])"
     foreach ($check in @(@('portable', 'portable_check.py'), @('update', 'portable_update_check.py'))) {
       $name, $file = $check
       $log = Join-Path $out "$name-$fs.txt"
@@ -98,7 +111,33 @@ def _writable(func, path, _exc) -> None:
     func(path)
 
 
+def work_refusal(work: Path) -> str | None:
+    """Why --work may not be deleted; None when it is not there or holds only what this check writes there."""
+    if not work.exists():
+        return None
+    if not work.is_dir():
+        return f"--work {work} is not a folder"
+    others = sorted(p.name for p in work.iterdir()
+                    if not ((p.name in OWN and p.is_dir()) or (p.suffix.lower() == ".wsb" and p.is_file())))
+    if others:
+        return (f"--work {work} holds more than this check writes there ({', '.join(others[:5])}); "
+                "give it an empty or a new folder")
+    return None
+
+
+def sandbox_refusal() -> str | None:
+    """Why Windows Sandbox cannot be started for this check; None when it can."""
+    if not Path(sb.SANDBOX).is_file():
+        return "Windows Sandbox is not on"
+    if sb._sandbox_running():
+        return "a Windows Sandbox already runs; only one can, and this check closes its own at the end"
+    return None
+
+
 def prepare(chrome_bin: Path, launcher: Path, updater: Path, work: Path) -> None:
+    refused = work_refusal(work)
+    if refused:
+        raise ValueError(refused)
     if work.exists():
         shutil.rmtree(work, onexc=_writable)
     for name in ("in", "out"):
@@ -116,8 +155,10 @@ def problems(r: dict, logs: dict[str, str]) -> list[str]:
     if r.get("error"):
         out.append(f"the script stopped: {r['error']}")
     for fs, letter in DRIVES:
-        if str(r.get(f"{fs}_disk")) != "0" or not r.get(f"{fs}_formatted") or not r.get(f"{fs}_letter"):
-            out.append(f"{fs}: the virtual disk was not made on {letter}: (diskpart {r.get(f'{fs}_disk')!r})")
+        made = str(r.get(f"{fs}_fs") or "")
+        if str(r.get(f"{fs}_disk")) != "0" or made.lower() != fs or not r.get(f"{fs}_letter"):
+            out.append(f"{fs}: the virtual disk was not made on {letter}: (diskpart {r.get(f'{fs}_disk')!r}, "
+                       f"file system {made or 'none'})")
             continue
         for name, _, passed in CHECKS:
             code, said = str(r.get(f"{name}_{fs}")), logs.get(f"{name}-{fs}", "")
@@ -131,6 +172,9 @@ def problems(r: dict, logs: dict[str, str]) -> list[str]:
 
 
 def run(work: Path, timeout: float) -> dict:
+    refused = sandbox_refusal()
+    if refused:
+        return {"error": refused}
     config = work / "portable-drives.wsb"
     config.write_text(sb.wsb(work), encoding="utf-8")
     subprocess.Popen([sb.SANDBOX, str(config)])
@@ -152,9 +196,18 @@ def main(argv: list[str]) -> int:
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=10800)
     a = p.parse_args(argv)
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # the checks' folder names are in several scripts
+    if hasattr(sys.stdout, "reconfigure"):    # the checks' folder names are in several scripts
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     work = a.work.resolve()
-    prepare(a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(), work)
+    refused = sandbox_refusal()
+    if not refused:
+        try:
+            prepare(a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(), work)
+        except ValueError as e:
+            refused = str(e)
+    if refused:
+        print(f"PORTABLE DRIVE CHECK: refused ({refused})")
+        return 2
     found = run(work, a.timeout)
     logs = {}
     for fs, _ in DRIVES:
@@ -165,7 +218,7 @@ def main(argv: list[str]) -> int:
     logs["events"] = events.read_text(encoding="utf-8", errors="replace") if events.exists() else ""
     print(json.dumps({k: v for k, v in found.items()}, indent=1))
     if not found.get("done"):
-        print("PORTABLE DRIVE CHECK: NOT FINISHED")
+        print(f"PORTABLE DRIVE CHECK: NOT FINISHED ({found.get('error', '')})")
         return 1
     issues = problems(found, logs)
     for issue in issues:

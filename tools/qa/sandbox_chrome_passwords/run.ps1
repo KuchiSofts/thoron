@@ -1,5 +1,7 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
-# The logon script of tools/qa/sandbox_chrome_passwords_check.py.
+# The logon script of tools/qa/sandbox_chrome_passwords_check.py. It installs Chrome, sets the account's password
+# and shuts the PC down, so it stops at once anywhere but in Windows Sandbox (whose account is WDAGUtilityAccount).
+if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 1 }
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $in = 'C:\ThoronTest\in'

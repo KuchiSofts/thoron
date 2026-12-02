@@ -10,10 +10,21 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
 
     first     with nothing installed, release A: Setup checks A's installer against the signed manifest and runs
               it: exit 0, and A's version folder is installed
-    next      release B, a newer build: the same Setup installs it over A: exit 0, B's folder is there
+    next      release B, a newer build (--next must be newer than --first): the same Setup installs it over A:
+              exit 0, B's folder is there
     changed   a newer release whose installer differs by one byte from what its signed manifest names: the
-              download is deleted and never run (exit 5), nothing newer is installed
-    forged    a manifest changed after it was signed: nothing is installed (exit 2)
+              download is deleted and never run (exit 5); the version folders stay as they were after "next"
+    forged    a manifest changed after it was signed: Setup cannot verify it (exit 2, bad_signature); the version
+              folders stay as they were after "next"
+
+After every step Setup's download folder (%TEMP%\\ThoronSetup in the Sandbox) must be empty.
+
+It needs an x64 host with AVX2: the releases are the win-x64-avx2 build, and the Sandbox has the host's
+processor. Elsewhere Setup finds no installer for this computer (exit 3) and the check fails.
+
+The script that runs in the Sandbox stops at once under any other account. The check refuses to start while a
+Windows Sandbox already runs (only one can, and it closes its own at the end), and deletes --work only when that
+holds nothing but what it writes there itself (in, out and a .wsb file).
 
 The shipped ThoronSetup.exe differs from this build only by the key it trusts and by the switches for tests,
 which it does not have (thoron_setup_check.py --shipped checks that, and release.py before a release). It cannot
@@ -45,10 +56,13 @@ VARIANT = "win-x64-avx2"
 STEPS = ("first", "next", "changed", "forged")
 # the exit status and the words of Setup's message each step should end with
 WANT = {"first": (0, "is installed"), "next": (0, "is installed"), "changed": (5, "is not the installer"),
-        "forged": (2, "cannot verify the release")}
+        "forged": (2, "cannot verify the release (bad_signature)")}
 _INSTALLER_VERSION = re.compile(r"\d+\.\d+\.\d+\.\d+")
+GUARD = "if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 2 }"
+OWN = ("in", "out")         # what prepare() makes in --work, beside the Sandbox's .wsb file
 
-RUN = r"""$ErrorActionPreference = 'Continue'
+RUN = GUARD + r"""
+$ErrorActionPreference = 'Continue'
 $in = 'C:\ThoronTest\in'
 $out = 'C:\ThoronTest\out'
 $r = [ordered]@{}
@@ -111,9 +125,11 @@ function RunSetup($step) {
   Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   $folders = @(Get-ChildItem $app -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } | ForEach-Object { $_.Name })
   $said = if (Test-Path $message) { (Get-Content -Raw -Encoding utf8 $message).Trim() } else { '' }
-  $r[$step] = [ordered]@{ exit = "$code"; said = $said; folders = ($folders -join ',') }
+  # Setup deletes its download once it has run it, or once it found it is not the installer the release names
+  $left = @(Get-ChildItem (Join-Path $env:TEMP 'ThoronSetup') -Force -ErrorAction SilentlyContinue).Count
+  $r[$step] = [ordered]@{ exit = "$code"; said = $said; folders = ($folders -join ','); temp_left = "$left" }
   Save
-  Trace "step $step exit $code; folders $($folders -join ',')"
+  Trace "step $step exit $code; folders $($folders -join ','); left in ThoronSetup $left"
 }
 try {
   foreach ($step in @('first', 'next', 'changed', 'forged')) { RunSetup $step }
@@ -154,12 +170,42 @@ def step_folder(www: Path, step: str, version: str, thoron: str, installer: byte
     (folder / mf.SIGNATURE_NAME).write_bytes(sig)
 
 
+def work_refusal(work: Path) -> str | None:
+    """Why --work may not be deleted; None when it is not there or holds only what this check writes there."""
+    if not work.exists():
+        return None
+    if not work.is_dir():
+        return f"--work {work} is not a folder"
+    others = sorted(p.name for p in work.iterdir()
+                    if not ((p.name in OWN and p.is_dir()) or (p.suffix.lower() == ".wsb" and p.is_file())))
+    if others:
+        return (f"--work {work} holds more than this check writes there ({', '.join(others[:5])}); "
+                "give it an empty or a new folder")
+    return None
+
+
+def sandbox_refusal() -> str | None:
+    """Why Windows Sandbox cannot be started for this check; None when it can."""
+    if not Path(sb.SANDBOX).is_file():
+        return "Windows Sandbox is not on"
+    if sb._sandbox_running():
+        return "a Windows Sandbox already runs; only one can, and this check closes its own at the end"
+    return None
+
+
 def prepare(work: Path, setup: Path, first: Path, nxt: Path, key: bytes = st.TEST_KEY) -> dict:
+    """The Sandbox's input in `work`. ValueError, before anything is deleted, when --next is not newer than --first
+    or `work` holds more than this check writes there."""
+    a, b = installer_version(first), installer_version(nxt)
+    if sb._version(b) <= sb._version(a):
+        raise ValueError(f"--next ({b}) is not newer than --first ({a})")
+    refused = work_refusal(work)
+    if refused:
+        raise ValueError(refused)
     if work.exists():
         shutil.rmtree(work, ignore_errors=True)
-    for name in ("in", "out"):
+    for name in OWN:
         (work / name).mkdir(parents=True)
-    a, b = installer_version(first), installer_version(nxt)
     newer = st.bump(b, 1)
     www = work / "in" / "www"
     first_bytes, next_bytes = first.read_bytes(), nxt.read_bytes()
@@ -186,18 +232,24 @@ def problems(r: dict, versions: dict) -> list[str]:
             out.append(f"{step}: Setup ended with {got.get('exit')!r}, not {code} ({got.get('said') or 'no message'})")
         elif words not in str(got.get("said", "")):
             out.append(f"{step}: Setup's message does not say {words!r}: {got.get('said')!r}")
-    folders = lambda step: [f for f in str((r.get(step) or {}).get("folders", "")).split(",") if f]
+        if str(got.get("temp_left")) != "0":
+            out.append(f"{step}: Setup's download folder (%TEMP%\\ThoronSetup) is not empty after it "
+                       f"({got.get('temp_left')!r} left)")
+    folders = lambda step: sorted(f for f in str((r.get(step) or {}).get("folders", "")).split(",") if f)
     if versions["first"] not in folders("first"):
         out.append(f"first: {versions['first']} is not installed ({folders('first')})")
     if versions["next"] not in folders("next"):
         out.append(f"next: {versions['next']} is not installed ({folders('next')})")
     for step in ("changed", "forged"):
-        if versions["newer"] in folders(step):
-            out.append(f"{step}: {versions['newer']} was installed")
+        if folders(step) != folders("next"):
+            out.append(f"{step}: the version folders are {folders(step)}, not {folders('next')} as after next")
     return out
 
 
 def run(work: Path, timeout: float) -> dict:
+    refused = sandbox_refusal()
+    if refused:
+        return {"error": refused}
     config = work / "thoron-setup.wsb"
     config.write_text(sb.wsb(work), encoding="utf-8")
     subprocess.Popen([sb.SANDBOX, str(config)])
@@ -219,7 +271,15 @@ def main(argv: list[str]) -> int:
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=2400)
     a = p.parse_args(argv)
-    versions = prepare(a.work.resolve(), a.setup.resolve(), a.first.resolve(), a.next.resolve())
+    refused = sandbox_refusal()
+    if not refused:
+        try:
+            versions = prepare(a.work.resolve(), a.setup.resolve(), a.first.resolve(), a.next.resolve())
+        except ValueError as e:
+            refused = str(e)
+    if refused:
+        print(f"THORON SETUP CHECK: refused ({refused})")
+        return 2
     found = run(a.work.resolve(), a.timeout)
     print(json.dumps({k: found.get(k) for k in STEPS}, indent=1))
     if not found.get("done"):

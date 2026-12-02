@@ -98,6 +98,22 @@ Every release is built from a tagged commit. Its checksums are signed with Thoro
 packages with its APT key, and every upstream change is audited before it is merged.
 </td>
 </tr>
+<tr>
+<td valign="top">
+<img src="docs/media/icons/video.svg" width="28" height="28" alt=""><br>
+<b>Every common video format, smoothly</b><br>
+H.264, H.265 (also 10-bit), AV1, VP9 and VP8 with AAC, Opus, Vorbis, MP3 and FLAC audio, also as streams.
+A check plays each one at 1080p and 4K at 60 frames a second: at most 1 frame in 240 dropped, decoded by the
+graphics card where the PC can (<a href="docs/qa/VIDEO.md">results</a>).
+</td>
+<td valign="top">
+<img src="docs/media/icons/connect.svg" width="28" height="28" alt=""><br>
+<b>Works with your tools</b><br>
+Extensions install from the Chrome Web Store, and programs that talk to them through native messaging, such
+as Prism Download Manager or a password manager, find Thoron whether they registered for Thoron, Thorium,
+Chromium or Chrome.
+</td>
+</tr>
 </table>
 
 ## Screenshots

@@ -108,10 +108,12 @@ pub fn owned_files(listing: &str) -> BTreeSet<String> {
 
 /// The last `n` characters of `text` (`text[-n:]`).
 fn tail(text: &str, n: usize) -> &str {
-    match text.char_indices().rev().nth(n.saturating_sub(1)) {
-        Some((i, _)) if n > 0 => &text[i..],
-        _ if n == 0 => "",
-        _ => text,
+    if n == 0 {
+        return "";
+    }
+    match text.char_indices().rev().nth(n - 1) {
+        Some((i, _)) => &text[i..],
+        None => text,
     }
 }
 

@@ -118,7 +118,7 @@ fn test_a_failed_import_names_what_wsl_said() {
 }
 
 #[test]
-fn test_list_names_each_machine_and_its_snapshot() {
+fn test_run_refuses_a_persons_distribution_before_wsl_is_called() {
     // `run` with a person's distribution is refused before WSL is called, as Python prints it
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let action = Action::Run {

@@ -222,6 +222,17 @@ fn test_the_report_and_its_json() {
 }
 
 #[test]
+fn test_long_outputs_keep_their_end_as_python_slices_them() {
+    let tmp = Temp::new("linux-tail");
+    files::write_text(&tmp.path().join("install_exit"), "100").unwrap();
+    let said = format!("{}{}", "x".repeat(500), "\u{e9}nd");
+    files::write_text(&tmp.path().join("apt-install.txt"), &said).unwrap();
+    let f = problems(tmp.path(), false);
+    let tail: String = said.chars().skip(said.chars().count() - 400).collect();
+    assert!(step(&f, "install").contains(&format!("apt could not install the package: {tail}")));
+}
+
+#[test]
 fn test_the_script_is_the_pythons() {
     assert!(SCRIPT.starts_with("#!/bin/bash\n# Other work may share this WSL machine"));
     assert!(SCRIPT.ends_with("step done\n"));

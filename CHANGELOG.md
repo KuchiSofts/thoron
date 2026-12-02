@@ -308,6 +308,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
 - **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.
 - **Docs:** a new README, with the features, the download files, how to verify them and the platforms, and a roadmap list without symbols.
 - **Docs:** the wiki's ad blocking, mail notifier and home pages and the user guides say things in plain sentences instead of lists of bold headings; the design, security, update and QA documents no longer open list items with bold labels.

@@ -1,0 +1,11 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The tests of the Python tools, ported with every assertion, one module per tool.
+
+mod authenticode;
+mod elf_check;
+mod package_audit;
+mod pe_check;
+mod support;
+mod version;

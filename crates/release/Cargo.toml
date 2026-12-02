@@ -1,0 +1,23 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-release"
+version = "0.1.0"
+description = "Thoron's release tools: versions, notes, packages, deltas, their audits, signatures and the APT repository"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# the tools' texts (their --help) are the crate's docs; their indented command lines are no Rust
+[lib]
+doctest = false
+
+[[bin]]
+name = "thoron-release"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+crc32fast = "1.5"
+flate2 = "1.1"
+regex = "1.13"

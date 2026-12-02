@@ -1,0 +1,17 @@
+The programs and libraries of a Windows package, checked for the processor they are built for and for what
+they load (ROADMAP P2b.1).
+
+Every .exe and .dll in the folder is read as a PE file (its own reader, nothing is run):
+
+    machine   the processor it is built for must be the variant's: x64 (0x8664) for win-x64-*, ARM64 (0xAA64)
+              for win-arm64-*; a file for another processor would not start, or would start emulated
+    imports   every DLL it loads at start or on first use (its import and delay-import tables) must be in the
+              package (beside it, or in the package's version folder) or be part of Windows; the C and C++
+              runtime of Visual Studio (msvcp*, vcruntime*, the debug ones) is no part of Windows and must not
+              be imported, so a clean PC can start the program
+
+"Part of Windows" is an API set name (api-ms-win-*, ext-ms-*) or a DLL in the system folder of the Windows the
+check runs on (--system32), the same names on x64 and ARM64 Windows.
+
+    thoron-release pe-check --folder <Chrome-bin> --variant win-arm64-armv8 [--system32 C:\Windows\System32]
+Exit status 0 when every file passes.

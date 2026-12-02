@@ -1,0 +1,35 @@
+The Windows portable package (ROADMAP P2.8, P3.12): a folder, and a .zip of it, that runs Thoron without installing.
+
+    ThoronPortable/
+        Thoron.exe          the launcher (components/thoron_update/launcher, built as thoron_launcher.exe)
+        README.txt
+        variant             "win-x64-avx2", "win-x64-sse4" or "win-arm64-armv8" and a line feed: the processors the
+                            build is for
+        Application/
+            current         the version that starts, and a line feed
+            <version>/      the build's Chrome-bin folder as it is, and thoron_update.exe beside its thoron.exe
+        User Data/          the profile: never in the package, made by the launcher at the first start
+
+This is the layout of Thoron's own updater (components/thoron_update/swap.h): every version in a folder of its
+own and `current` naming the one that starts, so an update is a new version folder put beside the old one and
+`current` replaced in one step, and nothing is ever written into `User Data`. The updater lives in the version
+folder, so it changes with each version and a running updater is never in a folder being removed.
+
+The launcher is a program, not a script. It finds the package from its own file, says so and starts nothing on
+a processor the variant cannot run on (exit 3), starts `Application\<current>\thoron.exe` with
+`--user-data-dir="<package>\User Data"` and the rest of its own command line as it got it, makes `User Data`
+itself and starts nothing when it cannot (Chromium would then use the PC's own profile folder). It is a window
+program, so no console opens. The rules the `.cmd` launcher before it had to keep (code pages, delayed
+expansion, a `%NAME%` in the folder's name) are gone with it: no command interpreter reads the folder's name or
+the arguments any more. What it still does not do, and what a portable copy leaves on the PC as measured by
+tools/qa/portable_check.py, is in docs/release/PORTABLE.md.
+
+A package is refused, and nothing is written, when the build's folder fails `package_audit.py`, holds anything
+that looks like a profile or the leftovers of a used browser, holds a link or already holds an updater; when
+the launcher or the updater is not a Windows program for x64 (the launcher a window program); and when the
+variant is not one of those the launcher knows. A package is never overwritten. The .zip is reproducible:
+the same files give the same bytes (sorted names, one fixed time, no host details), with the same Python and
+zlib. `audit` checks a package folder or its .zip, and for a .zip also its name against `variant` and `current`.
+    thoron-release portable build --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
+        --updater <out>\thoron_update.exe --dist <folder> --variant win-x64-avx2
+    thoron-release portable audit --package <folder>\ThoronPortable | <folder>\thoron-...-portable.zip

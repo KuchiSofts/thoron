@@ -1,0 +1,117 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! What a Thoron package may contain (ROADMAP P2.6, P2.20, P2.21).
+
+use super::support::{arg, put, run, Temp};
+use crate::package_audit as pa;
+
+const GOOD_WIN: &[&str] = &[
+    "Chrome-bin/thoron.exe",
+    "Chrome-bin/chrome_proxy.exe",
+    "Chrome-bin/158.0.8127.3000/chrome.dll",
+    "Chrome-bin/158.0.8127.3000/Installer/setup.exe",
+    "Chrome-bin/158.0.8127.3000/Locales/en-US.pak",
+    "Chrome-bin/158.0.8127.3000/resources.pak",
+    "Chrome-bin/158.0.8127.3000/chrome_elf.dll",
+];
+const GOOD_LINUX: &[&str] = &[
+    "opt/kuchisofts/thoron/thoron",
+    "opt/kuchisofts/thoron/thoron-browser",
+    "usr/bin/thoron-browser",
+    "usr/share/applications/thoron-browser.desktop",
+    "opt/kuchisofts/thoron/chromedriver",
+    "opt/kuchisofts/thoron/locales/en-US.pak",
+];
+
+fn with(base: &[&str], more: &[&str]) -> Vec<String> {
+    base.iter().chain(more).map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn test_clean_packages_pass() {
+    assert_eq!(pa::audit(GOOD_WIN, "win"), Vec::<String>::new());
+    assert_eq!(pa::audit(GOOD_LINUX, "linux"), Vec::<String>::new());
+}
+
+#[test]
+fn test_bundled_widevine_is_refused() {
+    for name in [
+        "Chrome-bin/158.0.8127.3000/WidevineCdm/_platform_specific/win_x64/widevinecdm.dll",
+        "opt/kuchisofts/thoron/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so",
+    ] {
+        let problems = pa::audit(&with(GOOD_WIN, &[name]), "win");
+        assert!(problems.iter().any(|p| p.contains("Widevine")), "{name}");
+    }
+}
+
+#[test]
+fn test_names_after_thorium_are_refused() {
+    for name in [
+        "Chrome-bin/thorium.exe",
+        "Chrome-bin/158.0.8127.3000/thorium.ico",
+        "usr/bin/thorium-browser",
+        "opt/chromium.org/thorium/thorium",
+    ] {
+        assert!(!pa::audit(&[name], "win").is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn test_upstream_only_tools_are_refused() {
+    for name in [
+        "Chrome-bin/thor_ver",
+        "usr/bin/pak",
+        "opt/kuchisofts/thoron/pak",
+        "usr/bin/thorium-shell",
+        "Chrome-bin/158.0.8127.3000/thorium_shell.exe",
+        "opt/kuchisofts/thoron/content_shell.pak",
+    ] {
+        assert!(!pa::audit(&[name], "linux").is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn test_the_program_must_be_there() {
+    assert!(pa::audit(&GOOD_WIN[1..], "win")
+        .iter()
+        .any(|p| p.contains("thoron.exe")));
+    assert!(pa::audit(&GOOD_LINUX[1..], "linux")
+        .iter()
+        .any(|p| p.contains("thoron")));
+}
+
+#[test]
+fn test_credit_text_files_are_allowed() {
+    // licence and credits files may name Thorium; they are text, not product names
+    let names = with(GOOD_WIN, &["Chrome-bin/158.0.8127.3000/credits_thorium.html"]);
+    assert_eq!(pa::audit(&names, "win"), Vec::<String>::new());
+}
+
+#[test]
+fn test_7z_listing_is_parsed() {
+    let listing = concat!(
+        "7-Zip 25.01\n\nListing archive: chrome.7z\n\n--\nPath = chrome.7z\nType = 7z\n\n----------\n",
+        "Path = Chrome-bin\nFolder = +\n\nPath = Chrome-bin\\thoron.exe\nFolder = -\nSize = 10\n\n",
+        "Path = Chrome-bin\\158.0.8127.3000\\chrome.dll\nFolder = -\n"
+    );
+    assert_eq!(
+        pa::parse_7z_listing(listing).unwrap(),
+        vec![
+            "Chrome-bin",
+            "Chrome-bin/thoron.exe",
+            "Chrome-bin/158.0.8127.3000/chrome.dll"
+        ]
+    );
+}
+
+#[test]
+fn test_cli_on_a_folder() {
+    let root = Temp::new("audit");
+    for n in GOOD_WIN {
+        put(&root.join(n), b"x");
+    }
+    assert_eq!(run(pa::main, &["--dir", &arg(root.path()), "--platform", "win"]).0, 0);
+    put(&root.join("Chrome-bin/thor_ver"), b"x");
+    assert_eq!(run(pa::main, &["--dir", &arg(root.path()), "--platform", "win"]).0, 1);
+}

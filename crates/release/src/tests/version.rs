@@ -1,0 +1,303 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Thoron's version numbers (ROADMAP P2.14, P2.24).
+
+use std::fs;
+
+use super::support::{arg, git, run, Temp};
+use crate::version as v;
+
+const VERSION_FILE: &str = "MAJOR=158\nMINOR=0\nBUILD=8127\nPATCH=30\n";
+
+fn says(result: Result<String, v::VersionError>, part: &str) {
+    match result {
+        Err(e) => assert!(e.0.contains(part), "{} does not say {part}", e.0),
+        Ok(text) => panic!("not refused: {text}"),
+    }
+}
+
+#[test]
+fn test_first_build_and_rebuilds() {
+    assert_eq!(v::thoron_version("158.0.8127.30", 0).unwrap(), "158.0.8127.3000");
+    assert_eq!(v::thoron_version("158.0.8127.30", 1).unwrap(), "158.0.8127.3001");
+    assert_eq!(v::thoron_version("158.0.8127.30", 99).unwrap(), "158.0.8127.3099");
+}
+
+#[test]
+fn test_chromium_version_comes_back() {
+    assert_eq!(v::split("158.0.8127.3001").unwrap(), ("158.0.8127.30".to_string(), 1));
+    assert_eq!(v::split("158.0.8127.0").unwrap(), ("158.0.8127.0".to_string(), 0));
+}
+
+#[test]
+fn test_order_newer_chromium_beats_every_rebuild() {
+    let rebuild = v::thoron_version("158.0.8127.30", 99).unwrap();
+    let next_chromium = v::thoron_version("158.0.8127.45", 0).unwrap();
+    assert!(v::key(&rebuild).unwrap() < v::key(&next_chromium).unwrap());
+    assert!(v::key(&v::thoron_version("158.0.8127.30", 1).unwrap()).unwrap() < v::key(&rebuild).unwrap());
+    assert!(
+        v::key(&v::thoron_version("158.0.8127.300", 5).unwrap()).unwrap()
+            < v::key(&v::thoron_version("159.0.8200.1", 0).unwrap()).unwrap()
+    );
+}
+
+#[test]
+fn test_fits_the_windows_version_resource() {
+    assert_eq!(v::thoron_version("158.0.8127.655", 35).unwrap(), "158.0.8127.65535");
+    says(v::thoron_version("158.0.8127.656", 0), "65535");
+}
+
+#[test]
+fn test_rebuild_range() {
+    for bad in [-1, 100] {
+        assert!(v::thoron_version("158.0.8127.30", bad).is_err());
+    }
+}
+
+#[test]
+fn test_rejects_malformed_versions() {
+    for bad in ["158.0.8127", "158.0.8127.30.1", "158.a.8127.30", "158.0.8127.-1", ""] {
+        assert!(v::key(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn test_new_release_must_be_higher() {
+    assert!(v::check_new("158.0.8127.3001", "158.0.8127.3000").is_empty());
+    assert!(!v::check_new("158.0.8127.3000", "158.0.8127.3000").is_empty());
+    assert!(!v::check_new("158.0.8127.2999", "158.0.8127.3000").is_empty());
+}
+
+#[test]
+fn test_plain_chromium_numbers_of_the_old_scheme_are_older() {
+    // The owner's Thoron 156 install (P2.20) carries the plain Chromium number.
+    assert!(v::check_new("156.0.8078.2801", "156.0.8078.28").is_empty());
+    assert!(v::check_new("158.0.8127.3000", "156.0.8078.28").is_empty());
+}
+
+#[test]
+fn test_set_rewrites_only_patch_and_is_idempotent() {
+    let out = v::set_version_file(VERSION_FILE, 1).unwrap();
+    assert_eq!(out, "MAJOR=158\nMINOR=0\nBUILD=8127\nPATCH=3001\nTHORON_REBUILD=1\n");
+    assert_eq!(
+        v::set_version_file(&VERSION_FILE.replace('\n', "\r\n"), 1)
+            .unwrap()
+            .matches("\r\n")
+            .count(),
+        5
+    );
+    says(v::set_version_file(&out, 2), "already"); // never encode twice
+}
+
+#[test]
+fn test_a_converted_file_moves_on_to_a_later_rebuild_only() {
+    let first = v::set_version_file(VERSION_FILE, 0).unwrap();
+    let out = v::rebuild_version_file(&first, 1).unwrap();
+    assert_eq!(out, "MAJOR=158\nMINOR=0\nBUILD=8127\nPATCH=3001\nTHORON_REBUILD=1\n");
+    assert_eq!(
+        v::rebuild_version_file(&out.replace('\n', "\r\n"), 5)
+            .unwrap()
+            .matches("\r\n")
+            .count(),
+        5
+    );
+    for back in [1, 0] {
+        says(v::rebuild_version_file(&out, back), "higher");
+    }
+    says(v::rebuild_version_file(VERSION_FILE, 1), "not converted");
+    // a file whose two numbers disagree was changed by hand: nothing is guessed
+    says(
+        v::rebuild_version_file(&out.replace("THORON_REBUILD=1", "THORON_REBUILD=4"), 5),
+        "disagree",
+    );
+    says(v::rebuild_version_file(&out, 100), "rebuild must be");
+}
+
+fn chrome_tree(tmp: &Temp, text: &str) -> String {
+    fs::create_dir_all(tmp.join("chrome")).unwrap();
+    fs::write(tmp.join("chrome").join("VERSION"), text).unwrap();
+    arg(tmp.path())
+}
+
+fn version_text(tmp: &Temp) -> String {
+    fs::read_to_string(tmp.join("chrome").join("VERSION")).unwrap()
+}
+
+#[test]
+fn test_cli_rebuild() {
+    let tmp = Temp::new("version");
+    let src = chrome_tree(&tmp, &v::set_version_file(VERSION_FILE, 0).unwrap());
+    assert_eq!(run(v::main, &["rebuild", "--src", &src, "--to", "1"]).0, 0);
+    assert!(version_text(&tmp).contains("PATCH=3001"));
+    assert_eq!(run(v::main, &["rebuild", "--src", &src, "--to", "1"]).0, 2);
+}
+
+#[test]
+fn test_thoron_versions_are_three_numbers_and_only_go_up() {
+    assert_eq!(v::thoron_key("0.1.1").unwrap(), [0, 1, 1]);
+    assert!(v::thoron_key("0.1.9").unwrap() < v::thoron_key("0.1.10").unwrap());
+    assert!(v::thoron_key("0.9.9").unwrap() < v::thoron_key("1.0.0").unwrap());
+    for bad in ["", "0.1", "0.1.1.1", "v0.1.1", "0.1.x", "0.1.-1", "00000.1.1"] {
+        assert!(v::thoron_key(bad).is_err(), "{bad}");
+    }
+    assert!(v::check_thoron("0.1.2", "0.1.1").is_empty());
+    assert!(!v::check_thoron("0.1.1", "0.1.1").is_empty());
+    assert!(!v::check_thoron("0.1.0", "0.1.1").is_empty());
+}
+
+#[test]
+fn test_the_thoron_version_is_written_next_to_the_build_number() {
+    let converted = v::set_version_file(VERSION_FILE, 1).unwrap();
+    let out = v::thoron_version_file(&converted, "0.1.1").unwrap();
+    assert_eq!(
+        out,
+        "MAJOR=158\nMINOR=0\nBUILD=8127\nPATCH=3001\nTHORON_REBUILD=1\nTHORON_VERSION=0.1.1\n"
+    );
+    let later = v::thoron_version_file(&out, "0.1.2").unwrap();
+    assert!(later.contains("THORON_VERSION=0.1.2\n"));
+    assert!(!later.contains("0.1.1"));
+    assert_eq!(
+        v::thoron_version_file(&out.replace('\n', "\r\n"), "0.2.0")
+            .unwrap()
+            .matches("\r\n")
+            .count(),
+        6
+    );
+    for not_higher in ["0.1.1", "0.1.0"] {
+        says(v::thoron_version_file(&out, not_higher), "higher");
+    }
+    // a plain Chromium file is converted first: the two belong together
+    says(v::thoron_version_file(VERSION_FILE, "0.1.1"), "not converted");
+    // a rebuild keeps the Thoron version
+    assert!(v::rebuild_version_file(&out, 2)
+        .unwrap()
+        .contains("THORON_VERSION=0.1.1"));
+}
+
+#[test]
+fn test_cli_thoron() {
+    let tmp = Temp::new("version");
+    let src = chrome_tree(&tmp, &v::set_version_file(VERSION_FILE, 1).unwrap());
+    assert_eq!(run(v::main, &["thoron", "--src", &src, "--to", "0.1.1"]).0, 0);
+    assert!(version_text(&tmp).contains("THORON_VERSION=0.1.1"));
+    assert_eq!(run(v::main, &["thoron", "--src", &src, "--to", "0.1.1"]).0, 2);
+    assert_eq!(
+        run(
+            v::main,
+            &["check", "--new-thoron", "0.1.2", "--previous-thoron", "0.1.1"]
+        )
+        .0,
+        0
+    );
+    assert_eq!(
+        run(
+            v::main,
+            &["check", "--new-thoron", "0.1.1", "--previous-thoron", "0.1.1"]
+        )
+        .0,
+        1
+    );
+}
+
+#[test]
+fn test_cli_set_and_show() {
+    let tmp = Temp::new("version");
+    let src = chrome_tree(&tmp, VERSION_FILE);
+    assert_eq!(run(v::main, &["set", "--src", &src, "--rebuild", "2"]).0, 0);
+    assert!(version_text(&tmp).contains("PATCH=3002"));
+    assert_eq!(
+        run(
+            v::main,
+            &["check", "--new", "158.0.8127.3002", "--previous", "158.0.8127.3002"]
+        )
+        .0,
+        1
+    );
+}
+
+#[test]
+fn test_the_first_release_and_what_follows_one() {
+    assert_eq!(v::next_thoron(None).unwrap(), vec!["0.1.1"]);
+    assert_eq!(v::next_thoron(Some("0.1.1")).unwrap(), vec!["0.1.2", "0.2.0"]);
+    assert_eq!(v::next_thoron(Some("0.2.9")).unwrap(), vec!["0.2.10", "0.3.0"]);
+}
+
+#[test]
+fn test_only_the_next_version_passes() {
+    for (new, previous) in [
+        ("0.1.1", None),
+        ("0.1.2", Some("0.1.1")),
+        ("0.2.0", Some("0.1.7")),
+        ("0.1.10", Some("0.1.9")),
+    ] {
+        assert!(v::check_next_thoron(new, previous).is_empty(), "{new} {previous:?}");
+    }
+    for (new, previous, says) in [
+        (
+            "0.1.2",
+            None,
+            "Thoron 0.1.2 is not the next version: no release is tagged yet, and the first is 0.1.1",
+        ),
+        (
+            "0.1.1",
+            Some("0.1.1"),
+            "Thoron 0.1.1 is not the next version: after the last release 0.1.1 comes 0.1.2 or 0.2.0",
+        ),
+        ("0.1.3", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
+        ("0.1.0", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
+        ("0.2.1", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
+        ("1.0.0", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
+        ("0.1.02", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
+        ("0.1", Some("0.1.1"), "not a Thoron version of three numbers"),
+        ("0.1.2", Some("v0.1.1"), "not a Thoron version of three numbers"),
+    ] {
+        let found = v::check_next_thoron(new, previous);
+        assert_eq!(found.len(), 1, "{new} {previous:?}");
+        assert!(found[0].contains(says), "{}", found[0]);
+    }
+}
+
+#[test]
+fn test_the_last_release_is_the_highest_release_tag() {
+    let tags = |t: &[&str]| t.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(v::latest_thoron(&[]), None);
+    assert_eq!(
+        v::latest_thoron(&tags(&[
+            "adblock-resources",
+            "v158.0.8127.3000",
+            "vNext",
+            "v0.1",
+            "0.1.1"
+        ])),
+        None
+    );
+    assert_eq!(
+        v::latest_thoron(&tags(&["v0.1.9", "v0.1.10", "v0.1.2", "adblock-resources"])).as_deref(),
+        Some("0.1.10")
+    );
+}
+
+#[test]
+fn test_the_tags_are_read_from_the_repository() {
+    let repo = Temp::new("version-git");
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("a.txt"), b"x\n").unwrap();
+    git(repo.path(), &["add", "-A"]);
+    git(repo.path(), &["commit", "-q", "-m", "init"]);
+    let next = |folder: &str| {
+        let (code, out, _) = run(v::main, &["next", "--repo", folder]);
+        (code, out)
+    };
+    let path = arg(repo.path());
+    assert_eq!(v::release_tags(repo.path()).unwrap(), Vec::<String>::new());
+    assert_eq!(next(&path), (0, "0.1.1\n".to_string()));
+    for tag in ["v0.1.1", "adblock-resources", "v0.1.2"] {
+        git(repo.path(), &["tag", tag]);
+    }
+    let mut tags = v::release_tags(repo.path()).unwrap();
+    tags.sort();
+    assert_eq!(tags, vec!["v0.1.1", "v0.1.2"]);
+    assert_eq!(next(&path), (0, "0.1.3\n".to_string()));
+    assert_eq!(next(&arg(&repo.join("missing"))).0, 2);
+}

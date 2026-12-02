@@ -86,6 +86,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-adopt-portable"
+version = "0.1.0"
+dependencies = [
+ "thoron-common",
+ "thoron-import-profile",
+]
+
+[[package]]
 name = "thoron-chrome-passwords"
 version = "0.1.0"
 
@@ -98,6 +106,14 @@ name = "thoron-detect"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "thoron-exe-rename"
+version = "0.1.0"
+dependencies = [
+ "thoron-adopt-portable",
+ "thoron-common",
 ]
 
 [[package]]

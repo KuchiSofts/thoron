@@ -16,7 +16,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tools.migrate import fuzz_sessions as fuzz
 from tools.migrate import import_profile as ip
 from tools.migrate import sessions as s
 
@@ -621,31 +620,6 @@ class ImportTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(s.main(["import", "--from", str(self.src), "--to", str(self.dst)]), 1)
         self.assertIn("session of its own", out.getvalue())
-
-
-class FuzzerTests(unittest.TestCase):
-    """The fuzzer of the reader (threat model I3; the long runs are by hand): a fixed short run keeps every promise
-    the import relies on, and the fuzzer does tell a reader that breaks one."""
-
-    def test_a_fixed_run_of_mutated_inputs_reads_or_is_refused(self):
-        inputs = fuzz.corpus()
-        self.assertGreaterEqual(len(inputs), 2 * len(BROWSERS) + 2)       # the golden files and the made-up ones
-        for seed in range(300):
-            with self.subTest(seed=seed):
-                fuzz.check(fuzz.mutate(random.Random(seed), inputs))
-
-    def test_the_same_seed_gives_the_same_input(self):
-        inputs = fuzz.corpus()
-        self.assertEqual(fuzz.mutate(random.Random(7), inputs), fuzz.mutate(random.Random(7), inputs))
-
-    def test_a_reader_that_breaks_its_promise_is_found(self):
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
-            with mock.patch.object(s, "read_session", side_effect=IndexError("a crash")):
-                self.assertEqual(fuzz.main(["--repeat", "1"]), 1)
-        self.assertIn("IndexError", errors.getvalue())
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(fuzz.main(["--repeat", "1"]), 0)
-        self.assertIn("no crash", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -86,7 +86,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-adopt-portable"
+version = "0.1.0"
+dependencies = [
+ "thoron-common",
+ "thoron-import-profile",
+]
+
+[[package]]
 name = "thoron-chrome-passwords"
+version = "0.1.0"
+
+[[package]]
+name = "thoron-common"
 version = "0.1.0"
 
 [[package]]
@@ -99,6 +111,9 @@ dependencies = [
 [[package]]
 name = "thoron-import-profile"
 version = "0.1.0"
+dependencies = [
+ "thoron-common",
+]
 
 [[package]]
 name = "unicode-ident"

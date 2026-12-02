@@ -187,10 +187,12 @@ The full guide: [PORTABLE_PASSPHRASE.md](https://github.com/KuchiSofts/thoron/bl
 ## Take over a Thorium portable folder
 
 An upstream Thorium portable folder keeps its passwords and cookies unprotected. To move it into a Thoron
-portable copy, with the Thoron copy closed and its `User Data` empty:
+portable copy, with the Thoron copy closed and its `User Data` empty, run the program `thoron-adopt-portable.exe`
+(until releases carry it, `cargo build --release -p thoron-adopt-portable` builds it from the repository into
+`target\release`):
 
 ```powershell
-py -3 -I tools/migrate/adopt_portable.py --from <the Thorium portable folder> --into <ThoronPortable>
+.\thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>
 ```
 
 It copies the folder and checks every file, leaves the original as it was, at once protects the key,

@@ -6,16 +6,18 @@ Neither browser is on a clean Windows, so both are installed inside Windows Sand
 closes: this run has networking on, to download Chrome's installer and Firefox's from their makers' own addresses.
 Thoron is installed for the user. Each browser is started once with two local pages (served on 127.0.0.1 by
 tools/qa/session_golden.py's server) and closed the way a person closes it, so that it writes its session. Then
-docs/user/IMPORT.md section 3 is followed as written, with Python's own files handed in from the PC:
+docs/user/IMPORT.md section 3 is followed as written, with its two programs as built (`--tools`, the folder that
+holds them; they need nothing else) and Python's own files for the page server, handed in from the PC:
 
     first start  Thoron is started once and closed (step 1)
-    chrome       `sessions.py read` on Chrome's profile lists both pages; `sessions.py import --set-aside
-                 --restore-on-next-start` copies the session; Thoron's next start opens both pages
-    firefox      `firefox_sessions.py read` on Firefox's sessionstore.jsonlz4 lists both pages;
-                 `firefox_sessions.py import --set-aside --restore-on-next-start` writes them as Thoron's;
-                 Thoron's next start opens both pages
+    chrome       `thoron-sessions.exe read` on Chrome's profile lists both pages; `thoron-sessions.exe import
+                 --set-aside --restore-on-next-start` copies the session; Thoron's next start opens both pages
+    firefox      `thoron-firefox-sessions.exe read` on Firefox's sessionstore.jsonlz4 lists both pages;
+                 `thoron-firefox-sessions.exe import --set-aside --restore-on-next-start` writes them as
+                 Thoron's; Thoron's next start opens both pages
 
     py -3 -I tools/qa/sandbox_import_chrome_firefox_check.py --installer <thoron_AVX2_mini_installer.exe>
+        --tools <folder with thoron-sessions.exe and thoron-firefox-sessions.exe, such as target\\release>
         --work <scratch> [--timeout 2400]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 """
@@ -37,6 +39,7 @@ from tools.qa.sandbox_vivaldi_opera_check import tab_urls, wsb  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 MARKS = ("thoron-guide-one", "thoron-guide-two")
+PROGRAMS = ("thoron-sessions.exe", "thoron-firefox-sessions.exe")
 
 RUN = r"""$ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
@@ -47,14 +50,16 @@ function Mark($step) { $r.reached = $step; Save }
 $python = 'C:\ThoronTest\in\python\python.exe'
 $tools = 'C:\ThoronTest\in\thoron-main'
 $port = 9336
-function Tool($arguments) {
+$programs = 'C:\ThoronTest\in\programs'
+function Tool($program, $arguments) {
+  # one of the guide's commands, in the folder that holds the programs: its exit code and what it printed (UTF-8)
   $o = Join-Path $env:TEMP 'tool-out.txt'; $e = Join-Path $env:TEMP 'tool-err.txt'
-  $p = Start-Process $python -ArgumentList (@('-I') + $arguments) -RedirectStandardOutput $o -RedirectStandardError $e `
-         -NoNewWindow -PassThru -WorkingDirectory $tools
+  $p = Start-Process (Join-Path $programs $program) -ArgumentList $arguments -RedirectStandardOutput $o `
+         -RedirectStandardError $e -NoNewWindow -PassThru -WorkingDirectory $programs
   $null = $p.Handle
   if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
-  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -ErrorAction SilentlyContinue)");
-           errors = ("$(Get-Content $e -Raw -ErrorAction SilentlyContinue)") }
+  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -Encoding utf8 -ErrorAction SilentlyContinue)");
+           errors = ("$(Get-Content $e -Raw -Encoding utf8 -ErrorAction SilentlyContinue)") }
 }
 function CloseAll($name) {
   Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }
@@ -137,9 +142,9 @@ time.sleep(7200)
 
   Mark 'chrome tabs'
   $chromeProfile = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Default'
-  $t = Tool @('tools\migrate\sessions.py', 'read', '--profile', ('"' + $chromeProfile + '"'))
+  $t = Tool 'thoron-sessions.exe' @('read', '--profile', ('"' + $chromeProfile + '"'))
   $r.chrome_read_exit = $t.exit; $r.chrome_read = $t.text
-  $t = Tool @('tools\migrate\sessions.py', 'import', '--from', ('"' + $chromeProfile + '"'), '--to', ('"' + $thoronProfile + '"'), '--set-aside', '--restore-on-next-start')
+  $t = Tool 'thoron-sessions.exe' @('import', '--from', ('"' + $chromeProfile + '"'), '--to', ('"' + $thoronProfile + '"'), '--set-aside', '--restore-on-next-start')
   $r.chrome_import_exit = $t.exit; $r.chrome_import = ($t.text + $t.errors)
   ThoronOpens 'chrome'
 
@@ -147,9 +152,9 @@ time.sleep(7200)
   $ffProfile = Get-ChildItem (Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'sessionstore.jsonlz4') } | Select-Object -First 1
   $r.firefox_session_found = [bool]$ffProfile
   if ($ffProfile) {
-    $t = Tool @('tools\migrate\firefox_sessions.py', 'read', '--file', ('"' + (Join-Path $ffProfile.FullName 'sessionstore.jsonlz4') + '"'))
+    $t = Tool 'thoron-firefox-sessions.exe' @('read', '--file', ('"' + (Join-Path $ffProfile.FullName 'sessionstore.jsonlz4') + '"'))
     $r.firefox_read_exit = $t.exit; $r.firefox_read = $t.text
-    $t = Tool @('tools\migrate\firefox_sessions.py', 'import', '--from', ('"' + $ffProfile.FullName + '"'), '--to', ('"' + $thoronProfile + '"'), '--set-aside', '--restore-on-next-start')
+    $t = Tool 'thoron-firefox-sessions.exe' @('import', '--from', ('"' + $ffProfile.FullName + '"'), '--to', ('"' + $thoronProfile + '"'), '--set-aside', '--restore-on-next-start')
     $r.firefox_import_exit = $t.exit; $r.firefox_import = ($t.text + $t.errors)
     ThoronOpens 'firefox'
   }
@@ -168,7 +173,7 @@ def _all_urls(reading: str) -> list[str]:
     urls = tab_urls(reading)
     if urls:
         return urls
-    try:                                    # firefox_sessions.py read prints its own reading
+    try:                                    # thoron-firefox-sessions.exe read prints its own reading
         data = json.loads(reading)
     except ValueError:
         return []
@@ -201,12 +206,17 @@ def problems(found: dict) -> dict[str, list[str]]:
     return out
 
 
-def run(installer: Path, work: Path, timeout: float) -> dict:
+def run(installer: Path, tools: Path, work: Path, timeout: float) -> dict:
+    missing = [name for name in PROGRAMS if not (tools / name).is_file()]
+    if missing:
+        raise SystemExit(f"--tools {tools} lacks {', '.join(missing)} (cargo build --release builds them)")
     if work.exists():
         shutil.rmtree(work)
-    for name in ("in/install", "out"):
+    for name in ("in/install", "in/programs", "out"):
         (work / name).mkdir(parents=True, exist_ok=True)
     shutil.copy2(installer, work / "in/install" / installer.name)
+    for name in PROGRAMS:
+        shutil.copy2(tools / name, work / "in/programs" / name)
     shutil.copytree(REPO / "tools", work / "in/thoron-main/tools", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     copy_python(work / "in/python")
     (work / "in/run.ps1").write_text(RUN, encoding="utf-8-sig", newline="\r\n")
@@ -228,11 +238,13 @@ def run(installer: Path, work: Path, timeout: float) -> dict:
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--installer", type=Path, required=True)
+    p.add_argument("--tools", type=Path, required=True,
+                   help="the folder that holds thoron-sessions.exe and thoron-firefox-sessions.exe (target/release)")
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=2400)
     a = p.parse_args(argv)
     sys.stdout.reconfigure(errors="backslashreplace")
-    found_problems = problems(run(a.installer.resolve(), a.work.resolve(), a.timeout))
+    found_problems = problems(run(a.installer.resolve(), a.tools.resolve(), a.work.resolve(), a.timeout))
     for step, issues in found_problems.items():
         print(f"{'PASS' if not issues else 'FAIL'}  {step}")
         for issue in issues:

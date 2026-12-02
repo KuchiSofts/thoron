@@ -87,16 +87,12 @@ password or any other value.
 
 ## 1. Before you start
 
-1. Get the programs. Sections 1, 2 and 4 use small programs that need nothing else installed:
-   `thoron-detect.exe`, `thoron-import-profile.exe` and `thoron-chrome-passwords.exe`. Releases will carry
-   them beside the installer (ROADMAP R.2); until then build them from this repository with
-   `cargo build --release` (Rust), which puts them in `target\release`. Section 3 still uses Python tools:
-   for it install **Python 3.11 or newer** for Windows (from python.org; it brings the `py` command), and
-   get Thoron's repository: on [its GitHub page](https://github.com/KuchiSofts/thoron) choose **Code**, then
-   **Download ZIP**, and unpack it.
-2. Open the folder that holds the programs (for section 3, the unpacked repository, the folder with
-   `tools` and `README.md`) in File Explorer, right-click an empty place in it and choose **Open in
-   Terminal**. Type every command below there.
+1. Get the programs. Every section uses small programs that need nothing else installed:
+   `thoron-detect.exe`, `thoron-import-profile.exe`, `thoron-sessions.exe`, `thoron-firefox-sessions.exe` and
+   `thoron-chrome-passwords.exe`. Releases will carry them beside the installer (ROADMAP R.2); until then
+   build them from this repository with `cargo build --release` (Rust), which puts them in `target\release`.
+2. Open the folder that holds the programs in File Explorer, right-click an empty place in it and choose
+   **Open in Terminal**. Type every command below there.
 3. Close the browser you import from and Thoron, **completely**. The tools refuse while either one runs,
    and they never close a browser for you. They also wait until the browser you closed has finished
    writing its profile: within the first half minute after closing it they ask you to try again.
@@ -171,13 +167,13 @@ windows at once.
    them on your PC:
 
    ```powershell
-   py -3 -I tools\migrate\sessions.py read --profile "$env:LOCALAPPDATA\Google\Chrome\User Data\Default"
+   .\thoron-sessions.exe read --profile "$env:LOCALAPPDATA\Google\Chrome\User Data\Default"
    ```
 
 4. Import:
 
    ```powershell
-   py -3 -I tools\migrate\sessions.py import --from "$env:LOCALAPPDATA\Google\Chrome\User Data\Default" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
+   .\thoron-sessions.exe import --from "$env:LOCALAPPDATA\Google\Chrome\User Data\Default" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
    ```
 
 5. Start Thoron: the imported windows open.
@@ -204,7 +200,7 @@ A minimized window opens as a normal one, as Thoron does with its own session.
 ### From Firefox
 
 Firefox keeps its open tabs in `sessionstore.jsonlz4` in its profile folder (a packed file of its own),
-not in the files Chromium browsers use. `firefox_sessions.py` reads it and writes the same windows into
+not in the files Chromium browsers use. `thoron-firefox-sessions.exe` reads it and writes the same windows into
 Thoron as a session file of Thoron's own, then reads that file back to check it holds the same windows,
 tabs, pages and groups. It was tested with a session Firefox 160 wrote.
 
@@ -216,13 +212,13 @@ tabs, pages and groups. It was tested with a session Firefox 160 wrote.
 4. See what would come over (this only reads):
 
    ```powershell
-   py -3 -I tools\migrate\firefox_sessions.py read --file "<Firefox profile folder>\sessionstore.jsonlz4"
+   .\thoron-firefox-sessions.exe read --file "<Firefox profile folder>\sessionstore.jsonlz4"
    ```
 
 5. Import, then start Thoron:
 
    ```powershell
-   py -3 -I tools\migrate\firefox_sessions.py import --from "<Firefox profile folder>" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
+   .\thoron-firefox-sessions.exe import --from "<Firefox profile folder>" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
    ```
 
 `--set-aside` and `--restore-on-next-start` work as above. What differs from Firefox, on purpose:

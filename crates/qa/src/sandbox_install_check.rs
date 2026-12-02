@@ -1,0 +1,578 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/sandbox_install_check.py: Thoron's installer on a clean Windows, in Windows Sandbox (ROADMAP P2.8,
+//! Q.6): install, first start, uninstall. Its whole description is [`SANDBOX_INSTALL_DOC`], the help of
+//! `thoron-qa sandbox-install-check`.
+//!
+//! The Sandbox checks share [`wsb`] (the Sandbox's configuration), [`read_results`], [`close_sandbox`],
+//! [`SANDBOX`] and [`INSIDE`]; the findings of a run are a JSON object, read here as Python reads it.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{json, Map, Value};
+
+use crate::error::Result;
+use crate::files;
+use crate::py;
+
+pub use crate::texts::{RUN, SANDBOX_INSTALL_DOC};
+
+/// Where the shared folders are inside the Sandbox.
+pub const INSIDE: &str = r"C:\ThoronTest";
+pub const SANDBOX: &str = r"C:\Windows\System32\WindowsSandbox.exe";
+/// Setup turns every successful install (first, repair, update, in-use update) into exit 0
+/// (InstallUtil::GetInstallReturnCode) and keeps the status itself in the registry as InstallerError
+/// (chrome/installer/util/util_constants.h); the uninstaller ends with the status.
+pub const INSTALL_OK: [i64; 1] = [0];
+pub const UNINSTALL_SUCCESSFUL: i64 = 19;
+pub const IN_USE_UPDATED: i64 = 30;
+pub const NEW_VERSION_UPDATED: i64 = 2;
+/// ThoronSetup --scheduled ends with 4 when it cannot reach the releases (the Sandbox has no network): it took
+/// the user's update setting as automatic and the copy as a per-user one, and went for the manifest.
+pub const SCHEDULED_NO_NETWORK: &str = "4";
+
+/// The findings of a run, as the script saved them.
+pub type Results = Map<String, Value>;
+/// What each step found wrong, by step, in the order the steps run.
+pub type Problems = Vec<(String, Vec<String>)>;
+
+/// `xml.sax.saxutils.escape`: &, < and >.
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('>', "&gt;").replace('<', "&lt;")
+}
+
+/// The Sandbox's configuration: no network, no GPU, the two shared folders, the script at logon.
+pub fn wsb(work: &Path) -> String {
+    let folders: String = ["in", "out"]
+        .iter()
+        .map(|name| {
+            format!(
+                "<MappedFolder><HostFolder>{}</HostFolder><SandboxFolder>{INSIDE}\\{name}</SandboxFolder>\
+                 <ReadOnly>{}</ReadOnly></MappedFolder>",
+                escape(&work.join(name).display().to_string()),
+                if *name == "in" { "true" } else { "false" }
+            )
+        })
+        .collect();
+    format!(
+        "<Configuration><VGpu>Disable</VGpu><Networking>Disable</Networking><MemoryInMB>4096</MemoryInMB>\
+         <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
+         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>powershell.exe -NoProfile \
+         -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1</Command></LogonCommand></Configuration>"
+    )
+}
+
+/// `_folders()`: a list of folder names as the script saved it (PowerShell can turn a list of one into a string).
+pub fn folders(value: Option<&Value>) -> Vec<Value> {
+    match value {
+        Some(Value::String(s)) => vec![Value::String(s.clone())],
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn get<'a>(r: &'a Results, key: &str) -> Option<&'a Value> {
+    r.get(key)
+}
+
+fn ok_install(value: Option<&Value>) -> bool {
+    INSTALL_OK.iter().any(|ok| py::eq_of(value, &json!(ok)))
+}
+
+/// What each step found wrong, by step.
+pub fn problems(r: &Results) -> Problems {
+    let mut install = Vec::new();
+    let mut start = Vec::new();
+    let task = if r.contains_key("task") {
+        Some(task_problems(r))
+    } else {
+        None
+    };
+    if py::truthy_of(get(r, "error")) {
+        install.push(format!("the script stopped: {}", py::str_of(get(r, "error"))));
+    }
+    if !ok_install(get(r, "install_exit")) {
+        install.push(format!(
+            "the installer ended with {}",
+            py::str_of(get(r, "install_exit"))
+        ));
+    }
+    if !py::truthy_of(get(r, "program")) {
+        install.push("no thoron.exe was installed".into());
+    }
+    if folders(get(r, "version_folders")).len() != 1 {
+        install.push(format!("version folders: {}", py::str_of(get(r, "version_folders"))));
+    }
+    if !py::truthy_of(get(r, "entry")) {
+        install.push("no entry among the installed programs".into());
+    }
+    if !py::truthy_of(get(r, "started")) {
+        start.push("Thoron did not start".into());
+    } else if !py::truthy_of(get(r, "window")) {
+        start.push("Thoron started without a window".into());
+    } else if !py::truthy_of(get(r, "closed_by_itself")) {
+        start.push("Thoron did not close within 30 s of closing its window".into());
+    }
+    if !py::truthy_of(get(r, "profile")) {
+        start.push("no profile was made".into());
+    }
+    // in the order the steps run; the task step runs between install and start (P3.10)
+    let mut out: Problems = vec![("install".into(), install)];
+    if let Some(task) = task {
+        out.push(("task".into(), task));
+    }
+    out.push(("start".into(), start));
+    if r.keys().any(|k| k.starts_with("delta_")) {
+        out.push(("delta".into(), delta_problems(r)));
+    }
+    if r.keys().any(|k| k.starts_with("update_")) {
+        out.push(("update".into(), update_problems(r)));
+    }
+    let mut uninstall = Vec::new();
+    if !py::truthy_of(get(r, "setup_found")) {
+        uninstall.push("no uninstaller (setup.exe) next to the program".into());
+    } else if !py::eq_of(get(r, "uninstall_exit"), &json!(UNINSTALL_SUCCESSFUL)) {
+        uninstall.push(format!(
+            "the uninstaller ended with {}",
+            py::str_of(get(r, "uninstall_exit"))
+        ));
+    }
+    if py::truthy_of(get(r, "program_after")) {
+        uninstall.push("thoron.exe is still there".into());
+    }
+    if py::truthy_of(get(r, "entry_after")) {
+        uninstall.push("the entry among the installed programs is still there".into());
+    }
+    if !py::truthy_of(get(r, "profile_after")) || !py::truthy_of(get(r, "local_state_after")) {
+        uninstall.push("the profile was not kept".into());
+    }
+    out.push(("uninstall".into(), uninstall));
+    out
+}
+
+/// `d.get(key, default)` of a value that may not be an object (then the default, as `(x or {})` gives).
+fn field<'a>(object: Option<&'a Value>, key: &str) -> Option<&'a Value> {
+    object.and_then(|o| o.as_object()).and_then(|o| o.get(key))
+}
+
+fn field_text(object: Option<&Value>, key: &str, default: &str) -> String {
+    field(object, key).map(py::str).unwrap_or_else(|| default.to_string())
+}
+
+/// The daily update task (ROADMAP P3.10): a per-user install has one, an install for every user none.
+pub fn task_problems(r: &Results) -> Vec<String> {
+    let task = get(r, "task").filter(|t| py::truthy(t));
+    if py::truthy_of(get(r, "system_level")) {
+        return if py::truthy_of(field(task, "found")) {
+            vec!["an install for every user registered the per-user update task".into()]
+        } else {
+            Vec::new()
+        };
+    }
+    if !py::truthy_of(field(task, "found")) {
+        return vec!["the install registered no update task".into()];
+    }
+    let mut out = Vec::new();
+    let installed = folders(get(r, "version_folders"));
+    let command = field_text(task, "Command", "");
+    if installed.is_empty() || !command.ends_with(&format!("\\{}\\ThoronSetup.exe", py::str(&installed[0]))) {
+        out.push(format!(
+            "the task runs {}, not the installed version's ThoronSetup.exe",
+            py::str_of(field(task, "Command"))
+        ));
+    }
+    if !field_text(task, "Arguments", "").starts_with("--scheduled --variant=win-") {
+        out.push(format!(
+            "the task's arguments are {}",
+            py::repr_of(field(task, "Arguments"))
+        ));
+    }
+    let run_level_ok = match field(task, "RunLevel") {
+        None => true,
+        Some(level) => level == "LeastPrivilege",
+    };
+    if !field(task, "LogonType").is_some_and(|t| t == "InteractiveToken") || !run_level_ok {
+        out.push(format!(
+            "the task does not run with the user's own rights ({}, {})",
+            py::str_of(field(task, "LogonType")),
+            py::str_of(field(task, "RunLevel"))
+        ));
+    }
+    if !field(task, "StartWhenAvailable").is_some_and(|v| v == "true") {
+        out.push("a day the PC was off at the time is skipped (StartWhenAvailable is not on)".into());
+    }
+    if r.contains_key("task_switched_off") {
+        let again = get(r, "task_again").filter(|t| py::truthy(t));
+        if !py::eq_of(get(r, "task_switched_off"), &json!(0)) {
+            out.push(format!(
+                "the check could not switch the task off (schtasks ended with {})",
+                py::str_of(get(r, "task_switched_off"))
+            ));
+        } else if !ok_install(get(r, "task_install_again")) {
+            out.push(format!(
+                "installing again ended with {}",
+                py::str_of(get(r, "task_install_again"))
+            ));
+        } else if !field_text(again, "Command", "").ends_with("\\ThoronSetup.exe") {
+            out.push(format!(
+                "installing again did not register Thoron's task again (it runs {})",
+                py::str_of(field(again, "Command"))
+            ));
+        } else if !field(again, "Enabled").is_some_and(|v| v == "false") {
+            out.push("installing again switched the task back on".into());
+        }
+    }
+    let run = get(r, "task_run").filter(|t| py::truthy(t));
+    // the Sandbox has no network, and the task runs only with one: Task Scheduler keeps the run queued
+    if !field(run, "status").is_some_and(|s| s == "Queued") {
+        out.push(format!(
+            "the task's run was not held for the network ({}, last result {})",
+            py::repr_of(field(run, "status")),
+            py::repr_of(field(run, "last_result"))
+        ));
+    }
+    if r.contains_key("task_direct") && py::str_of(get(r, "task_direct")) != SCHEDULED_NO_NETWORK {
+        out.push(format!(
+            "ThoronSetup --scheduled ended with {} ({SCHEDULED_NO_NETWORK} expected: it found no network)",
+            py::str_of(get(r, "task_direct"))
+        ));
+    }
+    for (step, version) in [("update_task", get(r, "update_to")), ("delta_task", get(r, "delta_to"))] {
+        if r.contains_key(step) && py::truthy_of(version) {
+            let command = field_text(get(r, step).filter(|t| py::truthy(t)), "Command", "");
+            if !command.contains(&format!("\\{}\\", py::str_of(version))) {
+                out.push(format!(
+                    "after the {} the task does not run the newer version's ThoronSetup",
+                    step.split('_').next().unwrap_or(step)
+                ));
+            }
+        }
+    }
+    if py::truthy_of(get(r, "task_after")) {
+        out.push("the uninstall left the update task".into());
+    }
+    out
+}
+
+/// `_version()`: a version folder's numbers, compared as numbers (empty for no folder).
+pub fn version(folder: &str) -> Vec<i64> {
+    if folder.is_empty() {
+        return Vec::new();
+    }
+    folder.split('.').map(|n| py::int(n).unwrap_or(0)).collect()
+}
+
+fn version_of(value: &Value) -> Vec<i64> {
+    version(&py::str(value))
+}
+
+/// The newer build installed over the running older one (ROADMAP P3.6).
+///
+/// For one user, Chromium's in-use update: the running browser is left alone, new_thoron.exe waits beside
+/// thoron.exe (status 30) and is swapped in when the browser closes. For every user of the PC
+/// (--system-level), Thorium's installer patch (other/mini_installer.patch) ends the running browser and
+/// updates in place (status 2): such an install has no Google Update to finish the swap later. Either way
+/// Thoron must start again on the newer version with the profile kept.
+pub fn update_problems(r: &Results) -> Vec<String> {
+    let system = py::truthy_of(get(r, "system_level"));
+    let mut found = Vec::new();
+    if !py::truthy_of(get(r, "update_started")) || !py::truthy_of(get(r, "update_from")) {
+        found.push("the older version did not start before the update".into());
+    }
+    if !ok_install(get(r, "update_exit")) {
+        found.push(format!("the update ended with {}", py::str_of(get(r, "update_exit"))));
+    }
+    let status = if system { NEW_VERSION_UPDATED } else { IN_USE_UPDATED };
+    let kept = get(r, "update_status").filter(|v| !v.is_null());
+    if let Some(kept) = kept {
+        if !py::eq(kept, &json!(status)) {
+            found.push(format!("the installer kept status {}, not {status}", py::str(kept)));
+        }
+    }
+    if system {
+        if py::truthy_of(get(r, "update_browser_before")) && py::truthy_of(get(r, "update_browser_after")) {
+            found.push("the update of an install for every user left the older browser running".into());
+        } else if r.contains_key("update_exit_type") && !get(r, "update_exit_type").is_some_and(|t| t == "SessionEnded")
+        {
+            let kind = get(r, "update_exit_type")
+                .filter(|t| py::truthy(t))
+                .map(py::str)
+                .unwrap_or("unknown".into());
+            found.push(format!(
+                "the browser was ended without saving its session first (exit type {kind}, not SessionEnded)"
+            ));
+        }
+        if py::truthy_of(get(r, "update_new_exe_while_running")) {
+            found.push("new_thoron.exe after the update of an install for every user".into());
+        }
+    } else {
+        if py::truthy_of(get(r, "update_browser_before")) && py::eq_of(get(r, "update_browser_after"), &json!(0)) {
+            found.push(
+                "the update ended the running browser instead of leaving it to be swapped on its next start".into(),
+            );
+        }
+        if !py::truthy_of(get(r, "update_new_exe_while_running")) {
+            found.push("no new_thoron.exe while the older version ran".into());
+        }
+    }
+    // max() keeps the first of equal ones
+    let mut newest: Option<Value> = None;
+    for folder in folders(get(r, "update_folders_while_running")) {
+        if newest
+            .as_ref()
+            .is_none_or(|best| version_of(&folder) > version_of(best))
+        {
+            newest = Some(folder);
+        }
+    }
+    let newest = newest.unwrap_or(Value::String(String::new()));
+    let from = get(r, "update_from")
+        .filter(|v| py::truthy(v))
+        .map(py::str)
+        .unwrap_or_default();
+    if !py::truthy(&newest) || version_of(&newest) <= version(&from) {
+        found.push(format!(
+            "the update brought no newer version folder: {}",
+            py::str_of(get(r, "update_folders_while_running"))
+        ));
+    }
+    if !py::truthy_of(get(r, "update_closed_by_itself")) {
+        found.push("the older version did not close within 30 s of closing its window".into());
+    }
+    if !py::truthy_of(get(r, "update_restarted")) {
+        found.push("Thoron did not start again after the update".into());
+    } else if !py::eq_of(get(r, "update_to"), &newest) {
+        let runs = get(r, "update_to")
+            .filter(|v| py::truthy(v))
+            .map(py::str)
+            .unwrap_or("no version".into());
+        found.push(format!(
+            "after the restart Thoron runs {runs}, not {}",
+            py::str(&newest)
+        ));
+    }
+    if py::truthy_of(get(r, "update_new_exe_after")) {
+        found.push("new_thoron.exe is still there after the restart".into());
+    }
+    if !py::truthy_of(get(r, "update_marker_kept")) || !py::truthy_of(get(r, "update_local_state")) {
+        found.push("the profile was not kept through the update".into());
+    }
+    found
+}
+
+/// An installed copy updated from a delta (ROADMAP P4.1).
+pub fn delta_problems(r: &Results) -> Vec<String> {
+    let mut found = Vec::new();
+    if !py::eq_of(get(r, "delta_exit"), &json!(0)) {
+        found.push(format!(
+            "the updater ended with {} (see delta.txt in the output folder)",
+            py::str_of(get(r, "delta_exit"))
+        ));
+    }
+    let to = get(r, "delta_to").cloned().unwrap_or(Value::Null);
+    if !py::contains(&folders(get(r, "delta_folders")), &to) {
+        found.push(format!(
+            "no folder of {} after the delta: {}",
+            py::str(&to),
+            py::str_of(get(r, "delta_folders"))
+        ));
+    }
+    if py::truthy_of(get(r, "delta_staging_left")) {
+        found.push("the staged files were left in Update".into());
+    }
+    if !py::truthy_of(get(r, "delta_started")) {
+        found.push("Thoron did not start after the delta".into());
+    } else if !py::eq_of(get(r, "delta_runs"), &to) {
+        let runs = get(r, "delta_runs")
+            .filter(|v| py::truthy(v))
+            .map(py::str)
+            .unwrap_or("no version".into());
+        found.push(format!("after the delta Thoron runs {runs}, not {}", py::str(&to)));
+    }
+    if !py::truthy_of(get(r, "delta_marker_kept")) {
+        found.push("the profile was not kept through the delta".into());
+    }
+    found
+}
+
+/// An installed delta, the updater that applies it, and the version it makes.
+pub struct Delta {
+    pub delta: PathBuf,
+    pub updater: PathBuf,
+    pub to: String,
+}
+
+/// The Sandbox run: the shared folders made in `work` (emptied first), the Sandbox started, its findings read
+/// until it is done or `timeout` seconds have passed, then the Sandbox closed.
+pub fn run(
+    installer: &Path,
+    work: &Path,
+    timeout: f64,
+    update: Option<&Path>,
+    system_level: bool,
+    delta: Option<&Delta>,
+) -> Result<Results> {
+    if work.exists() {
+        fs::remove_dir_all(work)?;
+    }
+    fs::create_dir_all(work.join("out"))?;
+    for (folder, file) in [("install", Some(installer)), ("update", update)] {
+        if let Some(file) = file {
+            let place = work.join("in").join(folder);
+            fs::create_dir_all(&place)?;
+            files::copy2(file, &place.join(file.file_name().unwrap_or_default()))?;
+        }
+    }
+    if let Some(delta) = delta {
+        let place = work.join("in").join("delta");
+        fs::create_dir_all(&place)?;
+        files::copy2(&delta.delta, &place.join(delta.delta.file_name().unwrap_or_default()))?;
+        files::copy2(&delta.updater, &place.join("thoron_update.exe"))?;
+        files::write_text(&place.join("to.txt"), &delta.to)?;
+    }
+    if system_level {
+        files::write_text(&work.join("in").join("system-level"), "")?;
+    }
+    // UTF-8 with a BOM and CRLF line ends, as Windows PowerShell reads a script best
+    let mut script = vec![0xef, 0xbb, 0xbf];
+    script.extend_from_slice(RUN.replace('\n', "\r\n").as_bytes());
+    fs::write(work.join("in").join("run.ps1"), script)?;
+    let config = work.join("thoron-test.wsb");
+    files::write_text(&config, &wsb(work))?;
+    Command::new(SANDBOX).arg(&config).spawn()?;
+    let results = work.join("out").join("results.json");
+    let end = py::monotonic() + timeout;
+    let mut found = read_results(&results);
+    while py::monotonic() < end && !py::truthy_of(found.get("done")) {
+        py::sleep(5.0);
+        found = read_results(&results);
+    }
+    if !py::truthy_of(found.get("done")) {
+        let reached = found.get("reached").map(py::str).unwrap_or_else(|| "nothing".into());
+        found.insert(
+            "error".into(),
+            json!(format!(
+                "no end within {} s; it got as far as: {reached}",
+                py::format_g(timeout)
+            )),
+        );
+    }
+    close_sandbox(60.0);
+    Ok(found)
+}
+
+/// The findings the script saved so far ({} before the first save or while it is being written).
+pub fn read_results(path: &Path) -> Results {
+    let Ok(bytes) = fs::read(path) else {
+        return Map::new();
+    };
+    let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return Map::new();
+    };
+    match py::loads(&files::universal_newlines(text)) {
+        Ok(Value::Object(map)) => map,
+        _ => Map::new(),
+    }
+}
+
+/// The script shuts its Sandbox down; one that is still there after `grace` seconds is closed (only one Sandbox
+/// can run at a time, so it is this one).
+pub fn close_sandbox(grace: f64) {
+    let end = py::monotonic() + grace;
+    while py::monotonic() < end && sandbox_running() {
+        py::sleep(3.0);
+    }
+    if sandbox_running() {
+        for image in ["WindowsSandboxClient.exe", "WindowsSandbox.exe"] {
+            let _ = crate::process::run(Command::new("taskkill").args(["/IM", image, "/F"]), None);
+        }
+    }
+}
+
+/// `_sandbox_running()`: whether Windows Sandbox's window is open.
+pub fn sandbox_running() -> bool {
+    crate::process::run(
+        Command::new("tasklist").args(["/FI", "IMAGENAME eq WindowsSandboxClient.exe"]),
+        None,
+    )
+    .map(|out| out.text().contains("WindowsSandboxClient.exe"))
+    .unwrap_or(false)
+}
+
+/// The command line of `thoron-qa sandbox-install-check`.
+pub struct Options {
+    pub installer: PathBuf,
+    pub work: PathBuf,
+    pub update: Option<PathBuf>,
+    pub installed_delta: Option<PathBuf>,
+    pub delta_updater: Option<PathBuf>,
+    pub delta_to: Option<String>,
+    pub system_level: bool,
+    pub timeout: f64,
+}
+
+/// The findings printed (`json.dumps(found, indent=1)`), then each step's verdict and problems and the total.
+pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Object(found.clone()), 1));
+    let by_step = problems(found);
+    for (step, step_problems) in &by_step {
+        let _ = writeln!(
+            out,
+            "{}  {step}",
+            if step_problems.is_empty() { "PASS" } else { "FAIL" }
+        );
+        for f in step_problems {
+            let _ = writeln!(out, "      {f}");
+        }
+    }
+    let bad: usize = by_step.iter().map(|(_, v)| v.len()).sum();
+    let verdict = if bad == 0 {
+        "PASSED".to_string()
+    } else {
+        format!("FAILED ({bad} problem(s))")
+    };
+    let _ = writeln!(out, "SANDBOX INSTALL CHECK: {verdict}");
+    if bad == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+/// `main()`: the run in Windows Sandbox and its report. The exit code.
+pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if !Path::new(SANDBOX).is_file() {
+        let _ = writeln!(out, "SANDBOX INSTALL CHECK: FAILED (Windows Sandbox is not on)");
+        return 1;
+    }
+    let resolve = |p: &Path| thoron_common::paths::resolve(p);
+    let delta = match (&a.installed_delta, &a.delta_updater, &a.delta_to) {
+        (Some(delta), Some(updater), Some(to)) if !to.is_empty() => Some(Delta {
+            delta: resolve(delta),
+            updater: resolve(updater),
+            to: to.clone(),
+        }),
+        _ => None,
+    };
+    let update = a.update.as_deref().map(resolve);
+    match run(
+        &resolve(&a.installer),
+        &resolve(&a.work),
+        a.timeout,
+        update.as_deref(),
+        a.system_level,
+        delta.as_ref(),
+    ) {
+        Ok(found) => report(&found, out),
+        Err(e) => {
+            let _ = writeln!(err, "{}: {e}", e.kind());
+            1
+        }
+    }
+}

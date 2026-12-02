@@ -1,0 +1,507 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/tests/test_sandbox_install_check.py: the parts of the check that do not need Windows Sandbox.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use super::Temp;
+use crate::sandbox_install_check::*;
+
+const OLD: &str = "158.0.8127.3010";
+const NEW: &str = "158.0.8127.6500";
+
+fn object(value: Value) -> Results {
+    match value {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
+}
+
+/// `{**a, **b}`.
+fn merge(parts: &[&Results]) -> Results {
+    let mut out = Map::new();
+    for part in parts {
+        for (k, v) in part.iter() {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    out
+}
+
+fn good() -> Results {
+    object(
+        json!({"install_exit": 0, "program": true, "version_folders": ["158.0.8127.6500"], "entry": true,
+        "entry_name": "Thoron", "entry_version": "0.1.1", "started": true, "window": true,
+        "closed_by_itself": true, "profile": true, "setup_found": true,
+        "uninstall_exit": 19, "program_after": false, "entry_after": false, "profile_after": true,
+        "local_state_after": true}),
+    )
+}
+
+fn updated() -> Results {
+    object(
+        json!({"update_started": true, "update_from": OLD, "update_exit": 0, "update_status": 30,
+        "update_new_exe_while_running": true,
+        "update_folders_while_running": [OLD, NEW], "update_closed_by_itself": true,
+        "update_new_exe_after_close": false, "update_restarted": true, "update_to": NEW,
+        "update_new_exe_after": false, "update_folders_after": [NEW], "update_marker_kept": true,
+        "update_local_state": true}),
+    )
+}
+
+fn steps(found: &Problems) -> Vec<&str> {
+    found.iter().map(|(s, _)| s.as_str()).collect()
+}
+
+fn step<'a>(found: &'a Problems, name: &str) -> &'a Vec<String> {
+    &found.iter().find(|(s, _)| s == name).unwrap().1
+}
+
+fn count(found: &Problems) -> usize {
+    found.iter().map(|(_, v)| v.len()).sum()
+}
+
+#[test]
+fn test_a_clean_run_has_no_problems() {
+    let found = problems(&good());
+    assert_eq!(steps(&found), vec!["install", "start", "uninstall"]);
+    assert_eq!(count(&found), 0);
+}
+
+#[test]
+fn test_each_failure_lands_in_its_step() {
+    let cases = [
+        (json!({"install_exit": 7}), "install", "ended with 7"),
+        (json!({"install_exit": 4}), "install", "ended with 4"), // a newer version is there already
+        (json!({"install_exit": "timeout"}), "install", "ended with timeout"),
+        (json!({"program": false}), "install", "no thoron.exe"),
+        (
+            json!({"version_folders": ["1.0.0.0", "2.0.0.0"]}),
+            "install",
+            "version folders",
+        ),
+        (json!({"entry": false}), "install", "no entry"),
+        (json!({"started": false}), "start", "did not start"),
+        (json!({"window": false}), "start", "without a window"),
+        (json!({"closed_by_itself": false}), "start", "did not close"),
+        (json!({"profile": false}), "start", "no profile"),
+        (json!({"setup_found": false}), "uninstall", "no uninstaller"),
+        (json!({"uninstall_exit": 20}), "uninstall", "ended with 20"),
+        (json!({"program_after": true}), "uninstall", "still there"),
+        (
+            json!({"entry_after": true}),
+            "uninstall",
+            "entry among the installed programs is still there",
+        ),
+        (json!({"profile_after": false}), "uninstall", "profile was not kept"),
+        (json!({"local_state_after": false}), "uninstall", "profile was not kept"),
+    ];
+    for (change, name, words) in cases {
+        let found = problems(&merge(&[&good(), &object(change.clone())]));
+        assert_eq!(step(&found, name).len(), 1, "{change}: {found:?}");
+        assert!(step(&found, name)[0].contains(words), "{change}: {found:?}");
+        assert_eq!(count(&found), 1, "{change}: {found:?}");
+    }
+    let found = problems(&merge(&[
+        &good(),
+        &object(json!({"version_folders": ["1.0.0.0", "2.0.0.0"]})),
+    ]));
+    assert_eq!(step(&found, "install")[0], "version folders: ['1.0.0.0', '2.0.0.0']");
+}
+
+#[test]
+fn test_a_list_of_one_saved_as_a_string_still_counts_as_one_folder() {
+    assert!(step(
+        &problems(&merge(&[&good(), &object(json!({"version_folders": OLD}))])),
+        "install"
+    )
+    .is_empty());
+    let changed = object(json!({"update_folders_while_running": NEW, "update_from": OLD}));
+    assert_eq!(update_problems(&merge(&[&updated(), &changed])), Vec::<String>::new());
+}
+
+#[test]
+fn test_the_steps_are_reported_in_the_order_they_run() {
+    assert_eq!(steps(&problems(&good())), vec!["install", "start", "uninstall"]);
+    assert_eq!(
+        steps(&problems(&merge(&[&good(), &updated()]))),
+        vec!["install", "start", "update", "uninstall"]
+    );
+}
+
+#[test]
+fn test_an_in_use_update_that_worked() {
+    assert_eq!(update_problems(&updated()), Vec::<String>::new());
+    let no_status = merge(&[&updated(), &object(json!({"update_status": null}))]);
+    assert_eq!(update_problems(&no_status), Vec::<String>::new()); // no status kept
+}
+
+#[test]
+fn test_what_an_in_use_update_can_get_wrong() {
+    let cases = [
+        (
+            json!({"update_from": ""}),
+            "did not start before the update".to_string(),
+        ),
+        (
+            json!({"update_browser_before": 6, "update_browser_after": 0}),
+            "ended the running browser".into(),
+        ),
+        (json!({"update_exit": 7}), "the update ended with 7".into()),
+        (
+            json!({"update_exit": "timeout"}),
+            "the update ended with timeout".into(),
+        ),
+        (json!({"update_status": 2}), "kept status 2, not 30".into()),
+        (
+            json!({"update_new_exe_while_running": false}),
+            "no new_thoron.exe".into(),
+        ),
+        (
+            json!({"update_folders_while_running": [OLD]}),
+            "no newer version folder".into(),
+        ),
+        (
+            json!({"update_folders_while_running": [OLD, "158.0.8127.1000"]}),
+            "no newer version folder".into(),
+        ),
+        (json!({"update_closed_by_itself": false}), "did not close".into()),
+        (json!({"update_restarted": false}), "did not start again".into()),
+        (json!({"update_to": OLD}), format!("runs {OLD}, not {NEW}")),
+        (
+            json!({"update_new_exe_after": true}),
+            "still there after the restart".into(),
+        ),
+        (
+            json!({"update_marker_kept": false}),
+            "not kept through the update".into(),
+        ),
+        (
+            json!({"update_local_state": false}),
+            "not kept through the update".into(),
+        ),
+    ];
+    for (change, words) in cases {
+        let found = update_problems(&merge(&[&updated(), &object(change.clone())]));
+        assert!(found.iter().any(|f| f.contains(&words)), "{change}: {found:?}");
+    }
+}
+
+#[test]
+fn test_an_update_for_every_user_ends_the_browser_and_updates_in_place() {
+    let system = merge(&[
+        &updated(),
+        &object(
+            json!({"system_level": true, "update_status": 2, "update_new_exe_while_running": false,
+            "update_browser_before": 6, "update_browser_after": 0}),
+        ),
+    ]);
+    assert_eq!(update_problems(&system), Vec::<String>::new());
+    assert_eq!(
+        update_problems(&merge(&[&system, &object(json!({"update_exit_type": "SessionEnded"}))])),
+        Vec::<String>::new()
+    );
+    let killed = update_problems(&merge(&[&system, &object(json!({"update_exit_type": "Crashed"}))]));
+    assert_eq!(killed.len(), 1, "{killed:?}");
+    assert!(killed[0].contains("without saving its session first (exit type Crashed"));
+    let found = update_problems(&merge(&[
+        &system,
+        &object(json!({"update_browser_after": 6, "update_status": 30, "update_new_exe_while_running": true})),
+    ]));
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(found.iter().any(|f| f.contains("left the older browser running")));
+    assert!(found.iter().any(|f| f.contains("kept status 30, not 2")));
+    assert!(found
+        .iter()
+        .any(|f| f.contains("new_thoron.exe after the update of an install for every user")));
+}
+
+#[test]
+fn test_the_newest_folder_is_found_by_number_not_by_text() {
+    let changed = object(json!({"update_from": "158.0.8127.999",
+        "update_folders_while_running": ["158.0.8127.999", NEW], "update_to": NEW}));
+    assert_eq!(update_problems(&merge(&[&updated(), &changed])), Vec::<String>::new());
+}
+
+#[test]
+fn test_a_script_that_stopped_counts_everywhere_it_left_gaps() {
+    let found = problems(&object(json!({"error": "boom", "install_exit": "timeout"})));
+    assert!(step(&found, "install").contains(&"the script stopped: boom".to_string()));
+    assert!(!step(&found, "start").is_empty() && !step(&found, "uninstall").is_empty());
+}
+
+fn task() -> Results {
+    let task = json!({"found": true, "Command": r"C:\Thoron\Application\158.0.8127.6500\ThoronSetup.exe",
+        "Arguments": "--scheduled --variant=win-x64-avx2", "LogonType": "InteractiveToken",
+        "RunLevel": "LeastPrivilege", "StartWhenAvailable": "true"});
+    let mut again = task.clone();
+    again["Enabled"] = json!("false");
+    object(json!({"task": task,
+        "task_run": {"run_exit": 0, "status": "Queued", "last_result": "0"}, "task_direct": 4, "task_after": false,
+        "task_switched_off": 0, "task_install_again": 0, "task_again": again}))
+}
+
+#[test]
+fn test_a_task_that_worked_and_its_place_among_the_steps() {
+    let found = problems(&merge(&[&good(), &task()]));
+    assert_eq!(steps(&found), vec!["install", "task", "start", "uninstall"]);
+    assert!(step(&found, "task").is_empty());
+}
+
+#[test]
+fn test_what_the_task_can_get_wrong() {
+    let t = task()["task"].clone();
+    let with = |key: &str, value: Value| {
+        let mut changed = t.clone();
+        changed[key] = value;
+        changed
+    };
+    let command = t["Command"].as_str().unwrap().to_string();
+    let cases = [
+        (json!({"task": {"found": false}}), "registered no update task"),
+        (
+            json!({"task": with("Command", json!(command.replace("6500", "3010")))}),
+            "not the installed version's",
+        ),
+        (json!({"task": with("Arguments", json!("--scheduled"))}), "arguments"),
+        (
+            json!({"task": with("LogonType", json!("Password"))}),
+            "user's own rights",
+        ),
+        (
+            json!({"task": with("RunLevel", json!("HighestAvailable"))}),
+            "user's own rights",
+        ),
+        (
+            json!({"task": with("StartWhenAvailable", json!("false"))}),
+            "is skipped",
+        ),
+        (
+            json!({"task_run": {"status": "Ready", "last_result": "267011"}}),
+            "not held for the network",
+        ),
+        (json!({"task_direct": 0}), "ended with 0"),
+        (json!({"task_after": true}), "uninstall left the update task"),
+        (json!({"task_switched_off": 1}), "could not switch the task off"),
+        (json!({"task_install_again": 7}), "installing again ended with 7"),
+        (
+            json!({"task_again": {"found": true, "Command": r"C:\Windows\System32\where.exe", "Enabled": "false"}}),
+            "did not register Thoron's task again",
+        ),
+        (
+            json!({"task_again": with("Enabled", json!("true"))}),
+            "switched the task back on",
+        ),
+    ];
+    for (change, words) in cases {
+        let found = task_problems(&merge(&[&good(), &task(), &object(change.clone())]));
+        assert_eq!(found.len(), 1, "{change}: {found:?}");
+        assert!(found[0].contains(words), "{change}: {found:?}");
+    }
+    let found = task_problems(&merge(&[
+        &good(),
+        &task(),
+        &object(json!({"task": with("Arguments", json!("--scheduled"))})),
+    ]));
+    assert_eq!(found, vec!["the task's arguments are '--scheduled'"]);
+    let found = task_problems(&merge(&[
+        &good(),
+        &task(),
+        &object(json!({"task_run": {"status": "Ready", "last_result": "267011"}})),
+    ]));
+    assert_eq!(
+        found,
+        vec!["the task's run was not held for the network ('Ready', last result '267011')"]
+    );
+}
+
+#[test]
+fn test_an_install_for_every_user_has_no_task() {
+    let system = object(json!({"system_level": true, "task": {"found": false}}));
+    assert_eq!(task_problems(&merge(&[&good(), &system])), Vec::<String>::new());
+    let registered = merge(&[&good(), &task(), &object(json!({"system_level": true}))]);
+    assert!(task_problems(&registered)[0].contains("every user"));
+}
+
+#[test]
+fn test_after_an_update_the_task_runs_the_newer_version() {
+    let t = task()["task"].clone();
+    let mut first = t.clone();
+    first["Command"] = json!(t["Command"].as_str().unwrap().replace(NEW, OLD));
+    let newer = merge(&[
+        &good(),
+        &task(),
+        &updated(),
+        &object(json!({"version_folders": [OLD], "task": first, "update_task": t.clone()})),
+    ]);
+    assert_eq!(task_problems(&newer), Vec::<String>::new());
+    let mut stale_task = t.clone();
+    stale_task["Command"] = json!(t["Command"].as_str().unwrap().replace(NEW, OLD));
+    let stale = merge(&[&newer, &object(json!({"update_task": stale_task}))]);
+    assert!(task_problems(&stale)[0].contains("after the update"));
+}
+
+#[test]
+fn test_the_script_registers_runs_and_removes_nothing_itself() {
+    // it reads the task (/Query), starts it (/Run) and switches it off as a person would (/Change): the installer
+    // registers it, the uninstaller removes it
+    assert!(RUN.contains("'/Query', '/TN', $taskName, '/XML'"));
+    assert!(RUN.contains("'/Run', '/TN', $taskName"));
+    assert!(!RUN.contains("/Create"));
+    assert!(!RUN.contains("/Delete"));
+}
+
+#[test]
+fn test_partial_and_half_written_results() {
+    let tmp = Temp::new("sandbox-results");
+    let path = tmp.path().join("results.json");
+    assert_eq!(read_results(&path), Map::new());
+    fs::write(&path, r#"{"reached": "upd"#).unwrap();
+    assert_eq!(read_results(&path), Map::new());
+    fs::write(&path, b"\xef\xbb\xbf{\"reached\": \"uninstall\"}").unwrap();
+    assert_eq!(read_results(&path), object(json!({"reached": "uninstall"})));
+}
+
+#[test]
+fn test_the_script_saves_before_every_step_and_marks_its_end() {
+    assert!(RUN.matches("Mark '").count() >= 9);
+    assert!(RUN.contains("$r.done = $true"));
+}
+
+fn delta_good() -> Results {
+    object(
+        json!({"delta_from": OLD, "delta_to": NEW, "delta_exit": 0, "delta_folders": [OLD, NEW],
+        "delta_staging_left": false, "delta_started": true, "delta_runs": NEW, "delta_marker_kept": true}),
+    )
+}
+
+#[test]
+fn test_a_delta_that_worked() {
+    assert_eq!(delta_problems(&delta_good()), Vec::<String>::new());
+    assert!(steps(&problems(&merge(&[&good(), &delta_good()]))).contains(&"delta"));
+}
+
+#[test]
+fn test_what_a_delta_can_get_wrong() {
+    let cases = [
+        (json!({"delta_exit": 12}), "ended with 12".to_string()),
+        (json!({"delta_folders": [OLD]}), "no folder".into()),
+        (json!({"delta_staging_left": true}), "staged files".into()),
+        (json!({"delta_started": false}), "did not start".into()),
+        (json!({"delta_runs": OLD}), format!("runs {OLD}, not {NEW}")),
+        (json!({"delta_marker_kept": false}), "profile".into()),
+    ];
+    for (change, words) in cases {
+        let found = delta_problems(&merge(&[&delta_good(), &object(change.clone())]));
+        assert_eq!(found.len(), 1, "{change}: {found:?}");
+        assert!(found[0].contains(&words), "{change}: {found:?}");
+    }
+}
+
+#[test]
+fn test_the_script_applies_the_delta_with_the_updater() {
+    assert!(RUN.contains(r#""--apply-installed-delta=$deltaCopy", "--from=$($r.delta_from)""#));
+}
+
+/// The text of the first element `name` among the children of `parent` in the configuration.
+fn element<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
+    let (open, close) = (format!("<{name}>"), format!("</{name}>"));
+    xml.split(open.as_str())
+        .skip(1)
+        .filter_map(|rest| rest.split(close.as_str()).next())
+        .collect()
+}
+
+fn unescape(text: &str) -> String {
+    text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+#[test]
+fn test_the_sandbox_is_shut_off_from_the_network_and_the_installer_folder_is_read_only() {
+    let work = if cfg!(windows) { r"C:\work & co" } else { "/work & co" };
+    let config = wsb(Path::new(work));
+    assert!(config.starts_with("<Configuration>") && config.ends_with("</Configuration>"));
+    assert_eq!(element(&config, "Networking"), vec!["Disable"]);
+    assert_eq!(element(&config, "VGpu"), vec!["Disable"]);
+    assert_eq!(element(&config, "ClipboardRedirection"), vec!["Disable"]);
+    let folders: Vec<(String, String, String)> = element(&config, "MappedFolder")
+        .into_iter()
+        .map(|f| {
+            (
+                element(f, "SandboxFolder")[0].to_string(),
+                unescape(element(f, "HostFolder")[0]),
+                element(f, "ReadOnly")[0].to_string(),
+            )
+        })
+        .collect();
+    let sep = std::path::MAIN_SEPARATOR;
+    assert_eq!(
+        folders[0],
+        (format!(r"{INSIDE}\in"), format!("{work}{sep}in"), "true".into())
+    );
+    assert_eq!(
+        folders[1],
+        (format!(r"{INSIDE}\out"), format!("{work}{sep}out"), "false".into())
+    );
+    assert!(element(&config, "Command")[0].contains(r"\in\run.ps1"));
+}
+
+#[test]
+fn test_the_script_installs_silently_from_the_sandbox_disk_and_shuts_down() {
+    assert!(RUN.contains("'--silent'"));
+    assert!(RUN.contains("Copy-Item $shared.FullName $copy"));
+    assert!(!RUN.contains("--headless")); // headless would use a throwaway profile
+    assert!(RUN.contains("'--uninstall', '--force-uninstall'"));
+    assert!(!RUN.contains("--delete-profile"));
+    assert!(RUN.trim_end().ends_with("Stop-Computer -Force"));
+}
+
+#[test]
+fn test_a_system_level_run_installs_and_uninstalls_for_every_user() {
+    assert!(RUN.contains("$level = @('--system-level')"));
+    let install = RUN
+        .split("function Install")
+        .nth(1)
+        .unwrap()
+        .split("function Entry")
+        .next()
+        .unwrap();
+    assert!(install.contains("+ $level) 300"));
+    assert!(RUN.contains("'--force-uninstall', '--verbose-logging') + $level"));
+    assert!(RUN.contains("Join-Path $env:ProgramFiles 'Thoron\\Application'"));
+    assert!(RUN.contains("$uninstallKey = if ($system) { 'HKLM:' } else { 'HKCU:' }"));
+}
+
+#[test]
+fn test_the_report_prints_the_findings_and_each_steps_verdict() {
+    let found = merge(&[&good(), &object(json!({"uninstall_exit": 20, "temp_listing": ["a 1"]}))]);
+    let mut out = Vec::new();
+    assert_eq!(report(&found, &mut out), 1);
+    let text = String::from_utf8(out).unwrap();
+    assert!(
+        text.starts_with(
+            "{\n \"install_exit\": 0,\n \"program\": true,\n \"version_folders\": [\n  \"158.0.8127.6500\"\n ],"
+        ),
+        "{text}"
+    );
+    assert!(text.ends_with(
+        "PASS  install\nPASS  start\nFAIL  uninstall\n      the uninstaller ended with 20\nSANDBOX INSTALL CHECK: FAILED (1 problem(s))\n"
+    ));
+    let mut out = Vec::new();
+    assert_eq!(report(&good(), &mut out), 0);
+    assert!(String::from_utf8(out)
+        .unwrap()
+        .ends_with("SANDBOX INSTALL CHECK: PASSED\n"));
+}
+
+#[test]
+fn test_the_run_script_is_written_as_windows_powershell_reads_it() {
+    // UTF-8 with a BOM and CRLF line ends, as sandbox_install_check.py writes run.ps1
+    let script: Vec<u8> = [&[0xefu8, 0xbb, 0xbf][..], RUN.replace('\n', "\r\n").as_bytes()].concat();
+    assert!(script.starts_with(b"\xef\xbb\xbf$ErrorActionPreference = 'Continue'\r\n$r = [ordered]@{}\r\n"));
+    assert!(!RUN.contains('\r'));
+}

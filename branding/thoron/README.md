@@ -14,6 +14,7 @@ that study (it was shown as "Vortex Mono"); all three are in [`concepts/2026-11-
 | File | Use |
 |---|---|
 | `thoron-logo.svg` | Primary colour logo |
+| `thoron-logo-small.svg` | The same logo for 16 to 32 px: a wider white band (from radius 96 to 144 of 512) and a slightly smaller core, so the band stays 1.5 px wide at 16 px, where the primary drawing's blurs into the blades |
 | `thoron-logo-mono.svg` | Single-colour mark on a transparent background (three blades with gaps and the core), for monochrome or symbolic icons; recolour as needed |
 | `thoron-logo-mono-white.svg` | The same mark in white, 24 px: the small mark next to the title of the settings, history, downloads and extensions pages in dark mode (the identity step puts it in place of Chromium's) |
 | `png/thoron_<size>.png`, `thoron.ico` | Generated raster sizes (16-512 px) and the Windows multi-size icon: regenerate, never edit by hand |
@@ -26,7 +27,8 @@ Colours: light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, dee
 **Design rules:**
 - The mark has no text (the wordmark adds the name next to it).
 - It must stay legible at 16 px.
-- The white band between ring and core is at least 1.5 px at 32 px.
+- The white band between ring and core is at least 1.5 px at every size: the 16, 24 and 32 px icons come from
+  `thoron-logo-small.svg` for that reason.
 - No shape of another browser's logo is reused: Chrome's and Chromium's ring is cut by straight lines
   that touch the inner circle; Thoron's blades have curved edges.
 - It works on light and dark backgrounds.
@@ -34,7 +36,7 @@ Colours: light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, dee
 ## Regenerating the raster icons
 
 ```shell
-py -3 -I tools/branding/export_icons.py --svg branding/thoron/thoron-logo.svg --out branding/thoron
+py -3 -I tools/branding/export_icons.py --svg branding/thoron/thoron-logo.svg --out branding/thoron --small-svg branding/thoron/thoron-logo-small.svg
 py -3 -I tools/branding/export_icons.py --svg branding/thoron/thoron-logo.svg --out branding/thoron --sizes 252 504 70 150
 py -3 -I tools/branding/wordmark.py --svg branding/thoron/thoron-logo.svg --out branding/thoron/png
 py -3 -I tools/branding/social.py --svg branding/thoron/thoron-logo.svg --out branding/thoron/social

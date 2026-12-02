@@ -30,6 +30,26 @@ class ExtraSizesTests(unittest.TestCase):
         self.assertEqual([p.name for p in written], ["thoron_70.png", "thoron_150.png"])
         self.assertEqual(self.ico.read_bytes(), b"existing icon")
 
+    def test_the_small_sizes_come_from_the_small_drawing(self):
+        drawn = {}
+
+        def fake_render(svg, size, out_png, browser):
+            drawn[size] = svg.name
+            out_png.write_bytes(b"png")
+
+        with mock.patch.object(ei, "render_svg", side_effect=fake_render), \
+                mock.patch.object(ei, "pack_ico", return_value=b"ico"):
+            ei.export_all(Path("logo.svg"), self.tmp, Path("browser.exe"), small_svg=Path("logo-small.svg"))
+        self.assertEqual({s for s, name in drawn.items() if name == "logo-small.svg"}, set(ei.SMALL_SIZES))
+        self.assertEqual({s for s, name in drawn.items() if name == "logo.svg"},
+                         set(ei.PNG_SIZES) - set(ei.SMALL_SIZES))
+        # without one, every size comes from the drawing given
+        drawn.clear()
+        with mock.patch.object(ei, "render_svg", side_effect=fake_render), \
+                mock.patch.object(ei, "pack_ico", return_value=b"ico"):
+            ei.export_all(Path("logo.svg"), self.tmp, Path("browser.exe"))
+        self.assertEqual(set(drawn.values()), {"logo.svg"})
+
     def test_cli_parses_sizes(self):
         with mock.patch.object(ei, "export_all", return_value=[]) as export, \
                 mock.patch.object(ei, "find_browser", return_value=Path("b.exe")):

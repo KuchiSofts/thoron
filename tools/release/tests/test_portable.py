@@ -116,9 +116,16 @@ class ReadmeTests(unittest.TestCase):
                 self.assertTrue(text.isascii())
                 self.assertEqual(text.count("\n"), text.count("\r\n"))
                 for part in ("Start Thoron.exe.", "Application", "User Data", VERSION, variant, "no console window",
-                             "passwords", "does not update itself yet", "except User Data", "delete",
+                             "passwords", "updates itself from its About page", "except User Data", "delete",
                              "write-protected"):
                     self.assertIn(part, text.replace("\r\n  ", " ").replace("\r\n", " "))
+                # the advice for a processor that cannot run it fits the package's own kind of computer
+                flat = text.replace("\r\n  ", " ")
+                if variant.startswith("win-arm64-"):
+                    self.assertIn("On an x64 PC, use an x64 package.", flat)
+                    self.assertNotIn("win-x64-sse4", flat)
+                else:
+                    self.assertIn("The win-x64-sse4 package runs on older processors.", flat)
                 self.assertNotIn(".cmd", text)
                 self.assertLess(max(len(line) for line in text.split("\r\n")), 79)
         self.assertIn("AVX2", po.readme_text(VERSION, "win-x64-avx2"))
@@ -264,10 +271,27 @@ class PackageTests(unittest.TestCase):
             self.skipTest("links cannot be made here")
         self.refused("is a link")
 
-    def test_only_the_two_variants_the_launcher_knows(self):
+    def test_only_the_variants_the_launcher_knows(self):
         for variant in ("win-x64-avx512", "win-arm64-neon", "linux-x64-avx2", "WIN-X64-AVX2", "win-x64-avx2 "):
             with self.subTest(variant):
-                self.refused("variant must be win-x64-avx2 or win-x64-sse4", variant=variant)
+                self.refused("variant must be win-x64-avx2 or win-x64-sse4 or win-arm64-armv8", variant=variant)
+
+    def test_an_arm64_package_is_made_of_arm64_programs(self):
+        arm_launcher, arm_updater = program(2, machine=0xAA64, tail=b"launcher"), program(3, machine=0xAA64)
+        # the x64 launcher or updater in an ARM64 package is refused, and an ARM64 one in an x64 package
+        self.refused("the launcher thoron_launcher.exe is not a program for ARM64 (machine 0x8664)",
+                     variant="win-arm64-armv8", updater=arm_updater)
+        self.refused("the updater thoron_update.exe is not a program for ARM64 (machine 0x8664)",
+                     variant="win-arm64-armv8", launcher=arm_launcher)
+        self.refused("the launcher thoron_launcher.exe is not a program for x64 (machine 0xaa64)",
+                     launcher=arm_launcher)
+        launcher, updater = parts(self.tmp / "arm", arm_launcher, arm_updater)
+        made = self.build("win-arm64-armv8", launcher=launcher, updater=updater)
+        package = made["package"]
+        self.assertEqual((package / "variant").read_bytes(), b"win-arm64-armv8\n")
+        self.assertIn("win-arm64-armv8: made for ARM64 computers", (package / "README.txt").read_text(encoding="utf-8"))
+        self.assertEqual(po.audit(package, "win-arm64-armv8"), [])
+        self.assertEqual(po.audit(made["zip"]), [])
 
     def test_the_launcher_and_the_updater_must_be_x64_programs(self):
         for want, launcher, updater in (

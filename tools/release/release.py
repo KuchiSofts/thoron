@@ -31,8 +31,9 @@
              build's tree and out dir): the package is the .deb chrome/installer/linux:stable_deb wrote
              (thoron-<version>-<variant>.deb), and the portable .tar.xz is made from it with
              tools/release/portable_linux.py, the updater (--updater, default thoron_update in the out dir)
-             beside the program; the .deb must be of the release's version. No update manifest is made for
-             Linux yet: its copies do not update themselves from one (ROADMAP P3.23).
+             beside the program; the .deb must be of the release's version. Beside it goes
+             thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
+             takes; a Linux manifest names it as the variant's portable package (ROADMAP P3.23).
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.
@@ -422,7 +423,7 @@ def portable_problems(chrome_bin: Path, version: str, variant: str, launcher: Pa
     if built_for is not None and built_for != variant:
         out.append(f"the build record says the build is for {built_for}, and the release is for {variant}: the "
                    "package would tell its launcher the wrong processors")
-    out += [f"{p} (--launcher and --updater name them)" for p in portable.parts_problems(launcher, updater)]
+    out += [f"{p} (--launcher and --updater name them)" for p in portable.parts_problems(launcher, updater, variant)]
     if not chrome_bin.is_dir():
         return out + [f"the browser folder {chrome_bin.name} is not there (--chrome-bin names it)"]
     try:
@@ -441,6 +442,8 @@ def portable_problems(chrome_bin: Path, version: str, variant: str, launcher: Pa
 # itself Chromium), and none of the About page's lines name Chromium.
 BRANDED_STRINGS = (b"About Thoron", b"Thoron is up to date", b"Relaunch Thoron to finish updating")
 UNBRANDED_STRINGS = (b"About Chromium", b"Chromium is up to date", b"Updating Chromium")
+# The About page names the Chromium the build is based on; renamed, it would claim a "Thoron 159" that is not.
+MISNAMED_BASE = (b"Based on Thoron", b"Based on Thorium")
 # The public half of the published test key of the updater (make_test_vectors.py): only builds for tests trust it.
 TEST_UPDATE_KEY = b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM="
 
@@ -460,6 +463,8 @@ def browser_problems(chrome_bin: Path, version: str) -> list[str]:
     else:
         out += [f"en-US.pak lacks {s.decode()!r}: the product is not named Thoron (run upstream's string step "
                 "and tools/build/thoron_identity.py)" for s in BRANDED_STRINGS if s not in strings]
+        out += [f"en-US.pak holds {s.decode()!r}: the About page must say 'Based on Chromium'"
+                for s in MISNAMED_BASE if s in strings]
         out += [f"en-US.pak holds {s.decode()!r}: the product is still named Chromium" for s in UNBRANDED_STRINGS
                 if s in strings]
     for name in ("chrome.dll", "thoron.exe"):
@@ -647,9 +652,10 @@ def add_portable(chrome_bin: Path, dist: Path, version: str, variant: str, launc
 
 # --- credits (ROADMAP L.3) ---------------------------------------------------------------------------------
 
-def add_linux_portable(deb: Path, dist: Path, version: str, variant: str, updater: Path) -> Path:
+def add_linux_portable(deb: Path, dist: Path, version: str, variant: str, updater: Path) -> list[Path]:
     """The Linux portable package, made from the release's own .deb with tools/release/portable_linux.py, the
-    build's updater beside the program (ROADMAP P2.9, P3.12). The .deb must be of the release's version."""
+    build's updater beside the program (ROADMAP P2.9, P3.12), and the same version folder as the .zip the
+    browser's updater takes (P3.23). The .deb must be of the release's version."""
     found, _ = portable_linux.read_deb(deb)
     if found != version:
         raise ReleaseError(f"{deb.name} is version {found}, the release {version}")
@@ -662,7 +668,7 @@ def add_linux_portable(deb: Path, dist: Path, version: str, variant: str, update
         shutil.move(str(made), target)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    return target
+    return [target, portable_linux.update_zip(target, dist)]
 
 
 def read_contributors(path: Path) -> list[dict]:
@@ -736,7 +742,7 @@ def performance_problems(repo: Path, bench: Path | None, thoron: str) -> list[st
     """Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against
     the baseline and docs/perf/EXPLAINED.md does not explain it for this version."""
     if bench is None:
-        return ["no benchmark of this build: run tools/qa/bench.py on it and give --bench"]
+        return ["no benchmark of this build: run tools/qa/bench.py --series 3 on it and give --bench"]
     try:
         baseline = json.loads((repo / PERF_BASELINE).read_text(encoding="utf-8"))
         results = json.loads(bench.read_text(encoding="utf-8"))
@@ -856,6 +862,38 @@ def update_check_problems(report: Path | None, version: str, previous: str, firs
         out.append("the update check did not start from the last release's own package (--previous)")
     if not re.search(r"^PORTABLE UPDATE CHECK: PASSED$", text, re.M):
         out.append("the update check did not pass")
+    return out
+
+
+def installed_update_check_problems(report: Path | None, version: str, previous: str, first: bool,
+                                    platform: str) -> list[str]:
+    """THREAT_MODEL U14 for installed copies: the last release, installed in a clean Windows, updated itself
+    from its About page to this build (Chromium's installer, run by the last release's browser), relaunched
+    into it and kept its profile (tools/qa/sandbox_browser_update_check.py --report, run on this build). The
+    first release has no last release; a Linux installed copy updates through apt."""
+    if first or platform != "win":
+        return []
+    if report is None:
+        return ["no check that the last release, installed, updates itself to this build: run "
+                "tools/qa/sandbox_browser_update_check.py --installer <its installer> --newer <this build's> "
+                "--report on it and give --installed-update-check"]
+    try:
+        text = report.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [f"the installed update check could not be read ({type(exc).__name__})"]
+    out = []
+    build = re.search(r"^Build: (\S+)$", text, re.M)
+    if not build or build.group(1) != version:
+        out.append(f"the installed update check updated to {build.group(1) if build else 'an unknown build'}, "
+                   f"not {version}")
+    source = re.search(r"^From: (\S+)$", text, re.M)
+    if not source or source.group(1) != previous:
+        out.append(f"the installed update check started from {source.group(1) if source else 'an unknown build'}, "
+                   f"not the last release {previous}")
+    if not re.search(r"^Previous installer: \S+\.exe$", text, re.M):
+        out.append("the installed update check did not start from the last release's own installer")
+    if not re.search(r"^SANDBOX BROWSER UPDATE CHECK: PASSED$", text, re.M):
+        out.append("the installed update check did not pass")
     return out
 
 
@@ -998,7 +1036,7 @@ def assemble(out: Path, dist: Path, version: str, variant: str, buildinfo: Path,
                 signer([target])
         files.append(target)
     if installer and platform == "linux":
-        files.append(add_linux_portable(installer, dist, version, variant, updater or out / LINUX_UPDATER))
+        files += add_linux_portable(installer, dist, version, variant, updater or out / LINUX_UPDATER)
     signed_dir = Path(tempfile.mkdtemp(prefix="signed-", dir=work)) if signer is not None else None
     try:
         if chrome_bin is not None and platform == "win":
@@ -1017,9 +1055,26 @@ def assemble(out: Path, dist: Path, version: str, variant: str, buildinfo: Path,
     return files + [sums]
 
 
-def sign(dist: Path, key: Path, run=subprocess.run) -> Path:
+MINISIGN_PUBLIC = "docs/release/keys/minisign.pub"
+
+
+def sign(dist: Path, key: Path, repo: Path | None = None, now: int | None = None) -> Path:
+    """SHA256SUMS.minisig, as `minisign -S` writes it (prehashed, a trusted comment naming the file), made with this
+    repository's minisign code (tools/release/key_ceremony.py; no minisign program needed). It is checked with the
+    published minisign key (docs/release/keys/minisign.pub) before it is written: a signature that does not verify,
+    with a key other than Thoron's, is never left in the folder."""
+    from tools.release import key_ceremony as kc
+    sums = (dist / "SHA256SUMS").read_bytes()
+    comment = f"timestamp:{int(now if now is not None else time.time())}\tfile:SHA256SUMS\thashed"
+    try:
+        signature = kc.minisign_sign(key.read_text(encoding="ascii"), sums, comment)
+    except (OSError, ValueError) as exc:
+        raise ReleaseError(f"--minisign-key could not sign ({type(exc).__name__})") from None
+    public = ((repo or Path(__file__).resolve().parents[2]) / MINISIGN_PUBLIC).read_text(encoding="ascii")
+    if not kc.minisign_verifies(public, sums, signature):
+        raise ReleaseError(f"--minisign-key is not the key {MINISIGN_PUBLIC} publishes: nothing was signed")
     sig = dist / "SHA256SUMS.minisig"
-    run(["minisign", "-S", "-s", str(key), "-m", str(dist / "SHA256SUMS"), "-x", str(sig)], check=True)
+    sig.write_text(signature, encoding="ascii", newline="\n")
     return sig
 
 
@@ -1286,7 +1341,11 @@ def manifest_plan(src: Path, *, channel: str, critical: bool, min_updater_versio
 
 
 def package_names(version: str, variant: str) -> dict[str, str]:
-    """The packages a release of `variant` is made of, by the kind of package a manifest knows."""
+    """The packages a release of `variant` is made of, by the kind of package a manifest knows. A Linux copy
+    that updates itself takes the .zip of the version folder: the browser's updater opens no .tar.xz (P3.23)."""
+    if variant.startswith("linux-"):
+        return {"installed": installer_name(version, variant),
+                "portable": portable_linux.update_zip_name(version, variant)}
     return {"installed": installer_name(version, variant), "portable": portable_name(version, variant)}
 
 
@@ -1332,9 +1391,6 @@ def manifest_problems(plan: ManifestPlan, version: str, variant: str, private_ke
                    "(--manifest-public-key)")
     if variant not in mf.VARIANTS:
         return out + [f"{variant} is not a variant a manifest can name (known: {', '.join(mf.VARIANTS)})"]
-    if variant.split("-")[0] != "win":
-        return out + [f"a copy of {variant} does not update itself from a manifest yet (ROADMAP P3.23), so a "
-                      "manifest has nothing to name"]
     stand_ins = {kind: {"full": {"url": download_url(plan.gh_repo, plan.tag, name), "size": 1, "sha256": "0" * 64}}
                  for kind, name in package_names(version, variant).items()}
     try:
@@ -1567,6 +1623,8 @@ def _prepare(a) -> int:
     if chrome_bin is not None:
         first = ver.latest_thoron(tags) is None
         problems += [f"update: {p}" for p in update_check_problems(a.update_check, version, a.previous, first)]
+        problems += [f"update: {p}" for p in installed_update_check_problems(a.installed_update_check, version,
+                                                                             a.previous, first, a.platform)]
     audit_doc, audit_lines = changelog.audit_lines(a.repo)
     if not audit_lines:
         problems.append("upstream audit: no docs/security/UPSTREAM_AUDIT_*.md with lines \"For the release notes\" "
@@ -1638,7 +1696,7 @@ def _prepare(a) -> int:
         (a.dist / "NOTES.md").write_text(notes, encoding="utf-8", newline="\n")
         print(f"release: the notes list the changes under [{section}] of CHANGELOG.md")
         if a.minisign_key:
-            files.append(sign(a.dist, a.minisign_key))
+            files.append(sign(a.dist, a.minisign_key, a.repo))
         else:
             print("release: SHA256SUMS is not signed (no --minisign-key); publish will refuse it")
         if plan:
@@ -1724,8 +1782,10 @@ def main(argv: list[str], run=None) -> int:
                     "build (ROADMAP Q.4)")
     a_.add_argument("--update-check", type=Path, help="tools/qa/portable_update_check.py's --report: the last "
                     "release's own portable package updated to this build (THREAT_MODEL U14)")
-    a_.add_argument("--bench", type=Path, help="tools/qa/bench.py's result for this build; it is compared "
-                    "with docs/perf/baseline.json (ROADMAP Q.3)")
+    a_.add_argument("--installed-update-check", type=Path, help="tools/qa/sandbox_browser_update_check.py's "
+                    "--report: the last release, installed, updated itself to this build (THREAT_MODEL U14)")
+    a_.add_argument("--bench", type=Path, help="tools/qa/bench.py --series 3's result for this build; it is "
+                    "compared with docs/perf/baseline.json (ROADMAP Q.3)")
     a_.add_argument("--manifest-key", type=Path, help="the private key file that signs the update manifest")
     a_.add_argument("--manifest-public-key", help="the public key copies of Thoron hold, base64 of 32 bytes")
     a_.add_argument("--gh-repo", help="the repository the draft is made in: its release serves the packages")

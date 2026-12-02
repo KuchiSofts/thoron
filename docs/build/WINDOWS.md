@@ -18,7 +18,11 @@ otherwise.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components
     (`Microsoft.VisualStudio.Workload.NativeDesktop`);
-  - **C++ ATL and MFC** (`Microsoft.VisualStudio.Component.VC.ATLMFC`).
+  - C++ ATL and MFC (`Microsoft.VisualStudio.Component.VC.ATLMFC`);
+  - for the Windows ARM64 build only: the MSVC ARM64 build tools
+    (`Microsoft.VisualStudio.Component.VC.Tools.ARM64`, which bring the ARM64 runtime folder Chromium copies
+    into the out folder) and ATL for ARM64 (`Microsoft.VisualStudio.Component.VC.ATL.ARM64`, which the
+    DirectX shader compiler links).
 - Windows SDK 10.0.28000 or newer, including **Debugging Tools for Windows** 10.0.26100.3323 or
   newer. The standalone SDK installer includes them.
 
@@ -32,7 +36,10 @@ Get-AuthenticodeSignature .\vs_community.exe | Format-List Status, SignerCertifi
 
 ## 1. Install Visual Studio and the Windows SDK
 
-Each installer shows one administrator prompt.
+Each installer shows one administrator prompt. For the ARM64 build, add
+`--add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.ATL.ARM64`
+(to an installed Visual Studio: `vs_installer.exe modify --installPath <its folder> --add ...`), then run
+`gn gen` again so that the build takes the new library paths.
 
 ```powershell
 .\winsdksetup.exe /features + /quiet /norestart /ceip off
@@ -204,6 +211,10 @@ pages, the first start, the address bar) and the dark-mode mark of the settings 
 carries Thorium's name on purpose, and how to check a finished build for the rest, is in
 [`IDENTITY_LEFT.md`](IDENTITY_LEFT.md).
 
+For a tree without Thorium's Linux installer patch, add `--without-linux-installer`: the step leaves
+`chrome/installer/linux` as Chromium has it and still requires every other change. Such a tree builds
+the Windows browser and installer, and no Linux package ([`M159_REBASE.md`](M159_REBASE.md)).
+
 ## 8. Build
 
 The release configuration is upstream's `other\AVX2\win_AVX2_args.gn` with Thoron's privacy
@@ -227,12 +238,12 @@ gn gen $outDir
 autoninja -j 12 -C $outDir chrome mini_installer
 ```
 
-- **Priority:** the build inherits the window's below-normal priority, so the PC stays usable.
-- **Parallel jobs:** `-j 12` suits a 64 GB machine that also runs other heavy workloads such as WSL.
+- Priority: the build inherits the window's below-normal priority, so the PC stays usable.
+- Parallel jobs: `-j 12` suits a 64 GB machine that also runs other heavy workloads such as WSL.
   Without `-j`, the build uses one job per CPU thread, which ran out of memory on the reference
   machine. If a build stops for any reason, run the same command again; it continues where it
   stopped.
-- **Time:** about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
+- Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 
 The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`.
@@ -361,7 +372,24 @@ py -3 -I tools\build\smoke.py --browser <out dir>\thoron.exe --work $env:THORON_
     --jxl-sample $env:THORON_BUILD_ROOT\chromium\src\third_party\blink\web_tests\external\wpt\jpegxl\resources\3x3_srgb_lossless.jxl
 ```
 
-Expected: `SMOKE: PASSED`.
+Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
+
+**The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\args_SSE4.2.gn` composed the
+same way into its own out folder. `tools\qa\sandbox_sse4_sde_check.py` runs it in Windows Sandbox with no
+network under Intel SDE emulating a Westmere (SSE4.2, no AVX). SDE follows every child process and logs each
+instruction the emulated processor lacks, one file per process; the AVX2 build is the control and must log some.
+SDE is free for any use under the Intel Simplified Software License: download it from Intel's page, check its
+SHA-256 there, and unpack it as data; it only runs inside the Sandbox.
+
+```powershell
+py -3 -I tools\qa\sandbox_sse4_sde_check.py --sde <sde-external-...-win folder> `
+    --sse4 <SSE4 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin `
+    --avx2 <AVX2 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin
+```
+
+Expected: `WINDOWS SSE4 SDE CHECK: PASSED`. The SSE4 browser does not get to draw its page under SDE: SDE reports
+an access fault outside the browser's modules in every child process, under a Haswell's emulation too, so the
+fault is the emulator's. On Linux, QEMU's Westmere draws the page ([LINUX.md](LINUX.md)).
 
 ## Tool versions of the reference build
 

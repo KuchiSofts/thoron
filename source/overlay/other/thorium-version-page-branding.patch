@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/webui/version/version_ui.cc b/chrome/browser/ui/webui/version/version_ui.cc
-index 7a9234630b90fce67d4e9e51f03c786355141f9d..284f1816cff528fe3126494f3b86ab3fbfaa7c46 100644
+index d550d79b12f58df464d5918f35e3dc43f4a28888..11160f4a2fd1b3976c46473cf0a371524a64a0a4 100644
 --- a/chrome/browser/ui/webui/version/version_ui.cc
 +++ b/chrome/browser/ui/webui/version/version_ui.cc
 @@ -121,6 +121,8 @@ void CreateAndAddVersionUIDataSource(Profile* profile) {

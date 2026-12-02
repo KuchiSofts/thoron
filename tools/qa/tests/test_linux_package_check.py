@@ -39,7 +39,7 @@ def good() -> dict:
         "thoron-ran": "running", "thorium-ran": "running", "thoron-again-ran": "running",
         "config-dirs.txt": "thoron\nthorium\n", "sandbox.txt": SANDBOX, "lintian.txt": "W: a warning only\n",
         "version.txt": "158.0.8127.6504-1", "version-after.txt": "158.0.8127.6504-1+upgradetest1",
-        "profile-kept": "same", "remove_exit": "0", "after-remove.txt": "profile",
+        "profile-made": "yes", "profile-kept": "same", "remove_exit": "0", "after-remove.txt": "profile",
     }
 
 
@@ -66,6 +66,14 @@ class ProblemsTests(unittest.TestCase):
         for step, change in cases.items():
             with self.subTest(step):
                 self.assertTrue(self.found(change)[step], step)
+
+    def test_no_profile_is_named_as_such_not_as_a_loss(self):
+        # the browser never made its profile (a display that does not answer): upgrade and removal cannot be
+        # checked for it, and the findings say so instead of a lost profile
+        found = self.found({"profile-made": None, "after-remove.txt": ""})
+        self.assertTrue(any("no profile was there to compare" in f for f in found["upgrade"]))
+        self.assertTrue(any("no profile was there to keep" in f for f in found["remove"]))
+        self.assertFalse(any("took the profile" in f for f in found["remove"]))
 
     def test_lintian_that_could_not_read_the_package_fails(self):
         found = self.found({"lintian.txt": "n is not a readable file\n", "lintian_exit": "2"})

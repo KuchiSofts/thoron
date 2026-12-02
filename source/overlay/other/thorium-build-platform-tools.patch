@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/build/install-build-deps.py b/build/install-build-deps.py
-index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b34a8659a9 100755
+index bbebda88d2209c8ed92a34738da116d5e936215a..d29995b32b712ef18f356b29ab540f8765ed45ba 100755
 --- a/build/install-build-deps.py
 +++ b/build/install-build-deps.py
 @@ -1,6 +1,6 @@
@@ -15,7 +15,7 @@ index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b3
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -242,6 +242,7 @@ def apt_update(options):
+@@ -257,6 +257,7 @@ def apt_update(options):
  # Packages needed for development
  def dev_list():
      packages = [
@@ -23,7 +23,7 @@ index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b3
          "autoconf",
          "binutils",
          "bison",
-@@ -257,6 +258,7 @@ def dev_list():
+@@ -272,6 +273,7 @@ def dev_list():
          "flex",
          "git-core",
          "gperf",
@@ -31,7 +31,7 @@ index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b3
          "libasound2-dev",
          "libatspi2.0-dev",
          "libbrlapi-dev",
-@@ -298,15 +300,18 @@ def dev_list():
+@@ -313,16 +315,19 @@ def dev_list():
          "lighttpd",
          "locales",
          "openbox",
@@ -44,13 +44,14 @@ index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b3
          "ripgrep",
          "rpm",
          "ruby",
+         "squashfs-tools",
          "uuid-dev",
          "wdiff",
 +        "wget",
          "x11-utils",
          "xcompmgr",
          "xz-utils",
-@@ -412,12 +417,14 @@ def lib_list():
+@@ -428,12 +433,14 @@ def lib_list():
          "libpango-1.0-0",
          "libpangocairo-1.0-0",
          "libpci3",
@@ -65,7 +66,7 @@ index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b3
          "libx11-6",
          "libx11-xcb1",
          "libxau6",
-@@ -535,6 +542,7 @@ def lib32_list(options):
+@@ -551,6 +558,7 @@ def lib32_list(options):
          "zlib1g:i386",
          # 32-bit libraries needed e.g. to compile V8 snapshot for Android or armhf
          "linux-libc-dev:i386",
@@ -73,7 +74,7 @@ index 8fe0643f47698e84d796fb89a7369cd6553ee927..5c9216721d7376540651f84135bcc4b3
          "libexpat1:i386",
          "libpci3:i386",
      ]
-@@ -739,7 +747,9 @@ def arm_list(options):
+@@ -755,7 +763,9 @@ def arm_list(options):
          "g++-arm-linux-gnueabihf",
          "gcc-arm-linux-gnueabihf",
          "libc6-dev-armhf-cross",

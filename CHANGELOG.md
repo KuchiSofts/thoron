@@ -7,6 +7,22 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Windows ARM64:** an installer and a portable package for Windows on ARM, cross-compiled; every program and library in them checked to be ARM64.
+- **QA tools:** a portable copy on a write-protected drive, and a drive pulled out while Thoron runs, checked in Windows Sandbox.
+- **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
+- **QA tools:** a Windows Sandbox check that follows the import guide's Chrome passwords section from Chrome's export to Thoron's import, Windows' password question included.
+- **QA tools:** a Windows Sandbox check that ThoronSetup installs a real release and then the next one over it, and refuses a changed installer and a forged manifest.
+- **Release:** the release notes keep every line of the changelog but fold the ones for those who build and check Thoron, and a topic with many lines, into closed blocks, so the first screen shows what changed for people using it.
+- **Import:** each extension Settings' import brings from the Chrome Web Store now arrives off, and Thoron's menu names it ("... was added remotely"): Enable shows the access it asks for, Remove takes it away. Before, one that asked for no special access was on at once.
+- **QA tools:** `sandbox_import_extensions_check.py` imports a store extension on a clean Windows and checks that it arrives off and named.
+- **Import:** when Settings' import changed the home page or what Thoron opens at its start, its window names them with their addresses, so a page you did not expect shows at once.
+- **Updates on Linux:** a portable copy and a copy installed for one user update themselves from inside Thoron (and the per-user copy also through its daily timer): the next release is downloaded, one relaunch runs it, the profile stays as it was and nothing asks for `sudo`. Checked on a clean Ubuntu 26.04 with Thoron's own release key.
+- **QA tools:** `linux_browser_update_check.py` checks that update on a clean Ubuntu machine, as a user without `sudo`; the Linux package check now also works without a display.
+- **QA tools:** `sandbox_browser_update_check.py` checks, in a clean Windows, that an installed Thoron updates itself from its About page to the next build, relaunches into it and keeps its profile 1:1; with `--through-ntlm-proxy` behind a proxy that asks for a Windows sign-in.
+- **Release:** the APT repository is checked with Thoron's own signing key: apt on Ubuntu 26.04 accepts it and refuses a changed, expired or foreign index.
+- **QA:** the Windows SSE4 build is checked under Intel SDE emulating a processor without AVX: no process of it uses an instruction such a processor lacks.
+- **From Thorium:** the context menu searches a selected text with another of your search engines, and bookmark menus can show several columns (a flag, off by default).
+- **Docs:** the install guides show how to check a download with Thoron's minisign key and `SHA256SUMS`, on Windows and on Linux.
 - **Release:** Thoron's release keys are made. The public keys are in the README and `docs/release/keys`; release builds hold the update and ad blocker keys, and a release is refused when a key it signs with is not the one the build holds.
 - **Release:** the key ceremony is ready: the four release keys made with no network (in a Windows Sandbox, or on an offline computer), kept in one encrypted backup, checked by a restore test that signs with each key, and unlocked only while a release is signed (`docs/release/KEYS.md`).
 - **Release:** code signing is ready for Thoron's certificate: every program and library of a Windows release (inside the installer too) signed with Authenticode, SHA-256 and a timestamp, and checked (`docs/release/SIGNING.md`).
@@ -291,6 +307,12 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the wiki's ad blocking, mail notifier and home pages and the user guides say things in plain sentences instead of lists of bold headings; the design, security, update and QA documents no longer open list items with bold labels.
+- **Release:** the performance gate's baseline is the installed build measured the new way, and the gate takes how far a measure's series medians spread as its noise, which outliers of single runs no longer inflate.
+- **QA tools:** the benchmark measures start-up 30 times a series (`--startup-runs`), because single starts vary by about 5 % and the median of 5 did not hold within 3 %.
+- **QA tools:** start-up is measured on a copy of a profile that one earlier start made, as a returning person's is; a new empty profile added about 280 ms of disk work and most of the spread.
+- **WebGL without a GPU:** on a computer without a usable graphics driver (a virtual machine, for one) WebGL is off, as in Chromium 159, which no longer falls back to software rendering by itself. Start Thoron with `--enable-unsafe-swiftshader` to have it.
+- **Chromium 159:** the patch series moved to Chromium 159.0.8154.13 (stable since 2026-11-18), with every decision in `docs/build/M159_REBASE.md`.
 - **Updates:** updating a Thoron installed for every user of the PC while it runs no longer just ends it: Thoron is first asked to save the tabs of every window and its data and to close, as when you sign out of Windows.
 
 - **QA tools:** `bench.py` measures one warm-up run first and drops it.
@@ -330,6 +352,22 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Import:** the Chrome passwords guide wipes the exported file however it ends (an error, Ctrl+C, a program that does not start), and only touches copies of that file, never other files with a similar name.
+- **Release tools:** the speed check of a release no longer lets idle CPU rise from zero unnoticed, and refuses a benchmark measured another way than its baseline.
+- **Release tools:** security lines of the release notes are never folded away.
+- **Portable:** the launcher now builds for ARM64; it used processor checks that exist only on x64.
+- **Docs:** `CREDITS.md` and `SECURITY.md` no longer say a release bundles uBlock Origin (Thoron adblock replaced it) or that Thoron adblock and the portable passphrase are in development.
+- **Docs:** the update guide said no build had the release key and portable copies did not update themselves; it now says what is true (the key is in every build since 159.0.8154.1300, and both kinds of copies update themselves once releases are out).
+- **Portable:** on a write-protected USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word. Launchers started together, as with Open with on several files, no longer take each other's check for a write-protected drive.
+- **QA tools:** the benchmark's browsers no longer wait for Windows' automatic proxy detection, which added about 400 ms to every start in 2 minutes of every 7.
+- **QA tools:** the start-up benchmark timed starts with a clock that moves only every 15.6 ms on Windows (5 % of a start); it now uses the fine one.
+- **Import:** the Chrome passwords guide opened Chrome and Thoron on their New Tab page, because a browser opens no `chrome://` page for another program; it now opens them and says which address to type.
+- **About page:** it read "Based on Thoron 159.0.8154.34"; it says "Based on Chromium" again (upstream's string step and the renaming to Thoron had both reached that line), and a release is refused when it does not.
+- **Updates:** before the first release, the About page said the manifest "could not be fetched (ERR_HTTP_RESPONSE_CODE_FAILURE)"; it now says that no release has been published at the update address yet. Still an error, never "up to date".
+- **Portable passphrase (Windows):** a recovery key typed into the unlock window was left in memory as an unwiped copy; it is now read from memory that is wiped, and the field is overwritten and kept from input methods and text services. A new check searches the whole browser process for the passphrase and the recovery key after unlocking: nowhere.
+- **Updates on Linux:** a release lists, for Linux copies that update themselves, a `.zip` of the new version (`-update.zip`). It listed the `.tar.xz`, which the browser's updater cannot open, so every Linux update would have stopped with "the installer of the release failed".
+- **Thoron adblock:** the Settings note on restoring uBlock Origin's own backup is translated (Spanish, French, German, Portuguese, Russian).
+- **From Thorium:** the extensions menu's scrollbar, and HEVC video whose color space Chromium cannot manage is refused instead of played wrongly.
 - **Sessions:** a damaged session file could keep Thoron busy for minutes while it read the tabs to restore (Chromium's reader went on after its reads had failed); it now stops at the first one.
 - **Linux:** an update of a portable copy did not start the new version's updater: files the updater writes (its own copy, files made from a delta, files unpacked from a package) were made without the right to run them. Programs among them now keep it.
 - **Linux:** the updater's command line built on Windows only (it set a Windows-only launch option everywhere); the `.deb` lacked the copyright file Debian asks for and named its changelog wrongly; copying a Thorium profile into Thoron on Linux stopped at the browser's own lock links.
@@ -366,6 +404,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** the unused copy of the upstream Thorium M138 tree and the Sponsor button are gone; credits stay.
 
 ### Security
+- **Chromium 159.0.8154.34** (from 159.0.8154.13): Chrome's stable update of 2026-11-25, taken the same day. Chrome's early-stable posts name no fixes; Chrome names them when 159 reaches its full stable post.
+- **Upstream:** Thorium's 37 commits after Thoron's base audited (`docs/security/UPSTREAM_AUDIT_M158_2.md`): nothing hidden; its GDI font rendering is left out because it weakens the renderer sandbox.
 - **Portable passphrase:** fixes from a separate read of the lock's code. On Linux only someone who opened the copy can have its lock removed, cards and sign-in tokens are locked too, nothing saved while locked is lost when the lock goes, a value read with another PC's keyring key is never re-encrypted as garbage, a taken key file is noticed and "Forget this PC" deletes the keyring entry; on both systems a locked copy's crash reports stay off its drive (on Windows it writes none) and a damaged key file no longer costs the good copy beside it.
 
 - **Portable:** a portable copy no longer creates an empty `HKCU\Software\Google\Chrome\Extensions` key on the PC. Thoron still reads extensions that other programs register there when the key exists, and sees a key made later at its next start.

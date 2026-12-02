@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/background/extensions/background_mode_manager.cc b/chrome/browser/background/extensions/background_mode_manager.cc
-index 16e28b4d16f27424aa345c1a018502c25c51c063..efb397f0ca3560fa67f7197f5d65fc9f68191c34 100644
+index 390acb768851d84f698e1e6af0ce216b5cfb09b0..111d7d7a8b05c7e620ae14b4d79990d6f42bec82 100644
 --- a/chrome/browser/background/extensions/background_mode_manager.cc
 +++ b/chrome/browser/background/extensions/background_mode_manager.cc
 @@ -1,4 +1,4 @@
@@ -13,12 +13,12 @@ index 16e28b4d16f27424aa345c1a018502c25c51c063..efb397f0ca3560fa67f7197f5d65fc9f
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -351,7 +351,7 @@ BackgroundModeManager::~BackgroundModeManager() {
+@@ -358,7 +358,7 @@ BackgroundModeManager::~BackgroundModeManager() {
  
  // static
  void BackgroundModeManager::RegisterPrefs(PrefRegistrySimple* registry) {
 -  registry->RegisterBooleanPref(prefs::kBackgroundModeEnabled, true);
 +  registry->RegisterBooleanPref(prefs::kBackgroundModeEnabled, false);
- }
- 
- void BackgroundModeManager::RegisterProfile(Profile* profile) {
+ #if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
+   registry->RegisterBooleanPref(prefs::kBackgroundModePortalAutostartGranted,
+                                 false);

@@ -9,6 +9,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -68,6 +69,10 @@ NETWORK_REPORT = json.dumps({"label": "Thoron", "build": BUILD, "seconds": 240, 
 LAST_RELEASE = "156.0.8078.28"
 UPDATE_REPORT = (f"Portable update check (tools/qa/portable_update_check.py)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n"
                  f"Previous package: thoron-{LAST_RELEASE}-win-x64-avx2-portable.zip\nPORTABLE UPDATE CHECK: PASSED\n")
+INSTALLED_REPORT = ("Installed update check (tools/qa/sandbox_browser_update_check.py)\n"
+                    f"Build: {BUILD}\nFrom: {LAST_RELEASE}\n"
+                    f"Previous installer: thoron_{LAST_RELEASE}_AVX2_mini_installer.exe\nRoute: direct\n"
+                    "SANDBOX BROWSER UPDATE CHECK: PASSED\n")
 BENCH = {"browser": "Thoron", "startup_ms": {"median": 400.0, "spread_pct": 1.0},
          "memory_1_tab_mb": {"median": 180.0, "spread_pct": 1.0},
          "memory_20_tabs_mb": {"median": 900.0, "spread_pct": 1.0},
@@ -178,9 +183,14 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in files),
                          ["BUILDINFO-158.0.8127.3000-linux-x64-avx2.json", "SHA256SUMS",
                           "thoron-158.0.8127.3000-linux-x64-avx2-portable.tar.xz",
+                          "thoron-158.0.8127.3000-linux-x64-avx2-update.zip",
                           "thoron-158.0.8127.3000-linux-x64-avx2.deb"])
         sums = (self.f.dist / "SHA256SUMS").read_text(encoding="utf-8")
         self.assertIn("thoron-158.0.8127.3000-linux-x64-avx2-portable.tar.xz", sums)
+        self.assertIn("thoron-158.0.8127.3000-linux-x64-avx2-update.zip", sums)
+        # a Linux copy that updates itself takes the .zip: the browser's updater opens no .tar.xz (P3.23)
+        self.assertEqual(rel.package_files(self.f.dist, "158.0.8127.3000", "linux-x64-avx2")["portable"].name,
+                         "thoron-158.0.8127.3000-linux-x64-avx2-update.zip")
         self.assertFalse([p for p in self.f.dist.parent.iterdir() if p.name.startswith("linux-portable-")])
 
     def test_the_sse4_release_deb_is_a_package_of_its_own(self):
@@ -323,6 +333,38 @@ class AssembleTests(unittest.TestCase):
     def test_variant_names_are_checked(self):
         with self.assertRaises(rel.ReleaseError):
             rel.assemble(self.f.out, self.f.dist, "158.0.8127.3000", "win x64; rm -rf", self.f.buildinfo)
+
+
+class SignTests(unittest.TestCase):
+    """SHA256SUMS signed with the repository's own minisign code, checked with the published key first."""
+
+    def setUp(self):
+        from tools.release import key_ceremony as kc
+        self.kc = kc
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.secret, public = kc.minisign_new()
+        (self.tmp / "repo" / Path(rel.MINISIGN_PUBLIC).parent).mkdir(parents=True)
+        (self.tmp / "repo" / rel.MINISIGN_PUBLIC).write_text(public, encoding="ascii")
+        self.dist = self.tmp / "dist"
+        self.dist.mkdir()
+        (self.dist / "SHA256SUMS").write_text("00  thoron.zip\n", encoding="utf-8")
+        self.key = self.tmp / "minisign.key"
+        self.key.write_text(self.secret, encoding="ascii")
+
+    def test_the_signature_verifies_with_the_published_key(self):
+        sig = rel.sign(self.dist, self.key, self.tmp / "repo", now=1800000000)
+        text = sig.read_text(encoding="ascii")
+        public = (self.tmp / "repo" / rel.MINISIGN_PUBLIC).read_text(encoding="ascii")
+        self.assertTrue(self.kc.minisign_verifies(public, (self.dist / "SHA256SUMS").read_bytes(), text))
+        self.assertIn("trusted comment: timestamp:1800000000\tfile:SHA256SUMS\thashed", text)
+
+    def test_another_key_signs_nothing(self):
+        other, _ = self.kc.minisign_new()
+        self.key.write_text(other, encoding="ascii")
+        with self.assertRaisesRegex(rel.ReleaseError, "is not the key"):
+            rel.sign(self.dist, self.key, self.tmp / "repo")
+        self.assertFalse((self.dist / "SHA256SUMS.minisig").exists())
 
 
 class PublishTests(unittest.TestCase):
@@ -474,10 +516,15 @@ class ReleaseFixture(Fixture):
         update_file = self.repo.parent / "update-check.txt"
         update_file.write_text((update if update is not None else UPDATE_REPORT).replace(
             f"From: {LAST_RELEASE}", f"From: {previous}"), encoding="utf-8")
+        installed_file = self.repo.parent / "installed-update-check.txt"
+        build = re.search(r"^Build: (\S+)$", (update if update is not None else UPDATE_REPORT), re.M).group(1)
+        installed_file.write_text(INSTALLED_REPORT.replace(f"From: {LAST_RELEASE}", f"From: {previous}")
+                                  .replace(f"Build: {BUILD}", f"Build: {build}"), encoding="utf-8")
         return self.main("prepare", "--src", self.src, "--out", self.out, "--platform", "win", "--variant", variant,
                          "--previous", previous, "--buildinfo", self.buildinfo, "--dist", dist or self.dist,
                          "--repo", self.repo, "--since", "v0.1.1", "--chromium-old", "156.0.8078.80",
                          "--bench", bench_file, "--soak", soak_file, "--update-check", update_file,
+                         "--installed-update-check", installed_file,
                          "--sandbox-evidence", sandbox_file, "--network-report", network_file, *more, **kw)
 
     def with_manifest(self, *more) -> tuple:
@@ -676,8 +723,7 @@ class ManifestPartsTests(ReleaseTestCase):
 
         self.assertIn("--manifest-key does not belong to the public key", problems(public=ar.keygen()[1])[0])
         self.assertIn("win-x64-avx10 is not a variant a manifest can name", problems(variant="win-x64-avx10")[0])
-        self.assertIn("linux-x64-avx2 does not update itself from a manifest yet",
-                      problems(variant="linux-x64-avx2")[0])
+        self.assertEqual(problems(variant="linux-x64-avx2"), [])       # P3.23: Linux copies update themselves
         self.assertIn("min_updater_version: must not be higher than version",
                       problems(self.f.plan(min_updater_version=NEXT_BUILD)))
         self.assertIn("expires: must be at most 90 days after published", problems(self.f.plan(valid_days=91)))
@@ -1469,6 +1515,12 @@ class PortableStepTests(GateTestCase):
         self.f.browser({"thoron.exe": b"program", f"{BUILD}/chrome.dll": b"dll"}, strings=b"About Thoron")
         self.refused("browser: en-US.pak lacks 'Thoron is up to date': the product is not named Thoron")
 
+    def test_the_about_page_must_name_the_chromium_it_is_based_on(self):
+        # upstream's string step and the identity step once made it "Based on Thoron 159.0.8154.34"
+        self.f.browser({"thoron.exe": b"program", f"{BUILD}/chrome.dll": b"dll"},
+                       strings=b"About Thoron\0Thoron is up to date\0Updating Thoron\0Based on Thoron $1")
+        self.refused("browser: en-US.pak holds 'Based on Thoron': the About page must say 'Based on Chromium'")
+
     def test_a_program_for_another_processor_is_refused(self):
         self.f.browser({"thoron.exe": make_pe(0xAA64), f"{BUILD}/chrome.dll": b"dll"})
         self.refused("programs: thoron.exe: built for arm64, not x64")
@@ -1523,7 +1575,8 @@ class PortableStepTests(GateTestCase):
                              self.f.out / rel.CHROME_BIN)
         self.assertEqual(sorted(p.name for p in files),
                          [f"BUILDINFO-{BUILD}-linux-x64-avx2.json", "SHA256SUMS",
-                          f"thoron-{BUILD}-linux-x64-avx2-portable.tar.xz", f"thoron-{BUILD}-linux-x64-avx2.deb"])
+                          f"thoron-{BUILD}-linux-x64-avx2-portable.tar.xz",
+                          f"thoron-{BUILD}-linux-x64-avx2-update.zip", f"thoron-{BUILD}-linux-x64-avx2.deb"])
 
 
 class CreditsTests(GateTestCase):
@@ -1963,6 +2016,33 @@ class UpdateCheckGateTests(unittest.TestCase):
             report = Path(d) / "update-check.txt"
             report.write_text(UPDATE_REPORT.replace("PASSED", "FAILED"), encoding="utf-8")
             self.assertTrue(rel.update_check_problems(report, BUILD, LAST_RELEASE, first=False))
+
+
+class InstalledUpdateCheckGateTests(unittest.TestCase):
+    """THREAT_MODEL U14 for installed copies: the last release, installed, updated itself to this build."""
+
+    def problems(self, text, first=False, platform="win"):
+        with tempfile.TemporaryDirectory() as d:
+            report = Path(d) / "installed-update-check.txt"
+            report.write_text(text, encoding="utf-8")
+            return rel.installed_update_check_problems(report, BUILD, LAST_RELEASE, first, platform)
+
+    def test_a_passing_check_from_the_last_release(self):
+        self.assertEqual(self.problems(INSTALLED_REPORT), [])
+
+    def test_the_first_release_and_linux_need_none(self):
+        self.assertEqual(rel.installed_update_check_problems(None, BUILD, LAST_RELEASE, True, "win"), [])
+        self.assertEqual(rel.installed_update_check_problems(None, BUILD, LAST_RELEASE, False, "linux"), [])
+
+    def test_what_is_refused(self):
+        self.assertIn("--installed-update-check",
+                      rel.installed_update_check_problems(None, BUILD, LAST_RELEASE, False, "win")[0])
+        self.assertIn("not " + BUILD, self.problems(INSTALLED_REPORT.replace(f"Build: {BUILD}", "Build: 1.2.3.4"))[0])
+        self.assertIn("not the last release",
+                      self.problems(INSTALLED_REPORT.replace(f"From: {LAST_RELEASE}", "From: 158.0.8127.3000"))[0])
+        self.assertIn("own installer", self.problems(INSTALLED_REPORT.replace(".exe\n", "\n"))[0])
+        self.assertIn("did not pass", self.problems(INSTALLED_REPORT.replace("CHECK: PASSED", "CHECK: FAILED"))[0])
+        self.assertEqual(len(self.problems("nothing")), 4)
 
 
 class SandboxGateTests(unittest.TestCase):

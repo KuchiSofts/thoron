@@ -10,7 +10,7 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index e1bf5d14c9fc2abfd989ad140d525f5b65c54a43..b57b5abd117e6cc83217160b82700fafb618f0f9 100644
+index 3bea0f2645b82643fc99d116b815cc197eb452d6..1348d0bff5d4fb78c6818c702fbc67614fd79553 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -59,6 +59,15 @@
@@ -30,10 +30,10 @@ index e1bf5d14c9fc2abfd989ad140d525f5b65c54a43..b57b5abd117e6cc83217160b82700faf
        <message name="IDS_SETTINGS_ABOUT_PAGE_RELAUNCH" desc="The label for the relaunch button that relaunches the browser once update is complete">
          Relaunch
 diff --git a/chrome/browser/resources/settings/about_page/about_page.html.ts b/chrome/browser/resources/settings/about_page/about_page.html.ts
-index b9ac4e634feddf9e14a6da7c36fcb49fa143c032..da98f0e08d764dc9b2cb87449948567cda8683ac 100644
+index f736b23b363305cd8abb9c0edb49abed540661e4..f64c7b6f923d240d505a4abae7e7875ee6f64996 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.html.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
-@@ -56,6 +56,7 @@ export function getHtml(this: SettingsAboutPageElement) {
+@@ -52,6 +52,7 @@ export function getHtml(this: SettingsAboutPageElement) {
        </span>
  </if>
        <div class="secondary">$i18n{aboutBrowserVersion}</div>
@@ -41,7 +41,7 @@ index b9ac4e634feddf9e14a6da7c36fcb49fa143c032..da98f0e08d764dc9b2cb87449948567c
      </div>
  <if expr="not is_chromeos">
      <div class="separator" ?hidden="${!this.showButtonContainer_}"></div>
-@@ -110,6 +111,10 @@ export function getHtml(this: SettingsAboutPageElement) {
+@@ -109,6 +110,10 @@ export function getHtml(this: SettingsAboutPageElement) {
      <div class="info-section">
        <div class="secondary">$i18n{aboutProductTitle}</div>
        <div class="secondary">$i18n{aboutProductCopyright}</div>
@@ -53,10 +53,10 @@ index b9ac4e634feddf9e14a6da7c36fcb49fa143c032..da98f0e08d764dc9b2cb87449948567c
  
      <div class="info-section">
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index c14a8b0fb5f2b4804462d61db840690e6f2644a9..56ff6c6fb5866a3ba5a43918ae41bfbf8c1f4a6f 100644
+index f7eca2dda778bce99d6fabb9ed09efebd3432910..3d612ce536c658a58774134380e8cb160fabefb7 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -14,7 +14,10 @@
+@@ -15,7 +15,10 @@
  #include "base/json/json_writer.h"
  #include "base/strings/escape.h"
  #include "base/strings/string_number_conversions.h"
@@ -67,15 +67,15 @@ index c14a8b0fb5f2b4804462d61db840690e6f2644a9..56ff6c6fb5866a3ba5a43918ae41bfbf
  #include "build/branding_buildflags.h"
  #include "build/build_config.h"
  #include "build/buildflag.h"
-@@ -64,6 +67,7 @@
- #include "chrome/browser/ui/webui/settings/reset_settings_handler.h"
+@@ -68,6 +71,7 @@
+ #include "chrome/browser/ui/webui/settings/settings_utils.h"
  #include "chrome/browser/ui/webui/settings/shared_settings_localized_strings_provider.h"
  #include "chrome/browser/ui/webui/version/version_ui.h"
 +#include "chrome/common/chrome_version.h"
  #include "chrome/common/channel_info.h"
  #include "chrome/common/chrome_features.h"
  #include "chrome/common/chrome_switches.h"
-@@ -327,6 +331,18 @@ void AddA11yStrings(content::WebUIDataSource* html_source) {
+@@ -323,6 +327,18 @@ void AddA11yStrings(content::WebUIDataSource* html_source) {
    AddCaptionSubpageStrings(html_source);
  }
  
@@ -94,7 +94,7 @@ index c14a8b0fb5f2b4804462d61db840690e6f2644a9..56ff6c6fb5866a3ba5a43918ae41bfbf
  void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
    // Top level About Page strings.
    static constexpr webui::LocalizedString kLocalizedStrings[] = {
-@@ -370,6 +386,16 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+@@ -366,6 +382,16 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
    std::u16string browser_version = VersionUI::GetAnnotatedVersionStringForUi();
  
    html_source->AddString("aboutBrowserVersion", browser_version);

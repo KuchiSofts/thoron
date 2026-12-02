@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index b38c8ca940137d9b751fe5c352270ce7780c4378..ca7c40c17bb3b9cc80c7d081a48faf9a1d5333ad 100644
+index 992dfd0756eef68bd9e3678b05b60fcff9cab0eb..4d60e5a8e347c39ed32f1723f5c1acf45d2e4a82 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -4111,11 +4111,15 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
+@@ -4112,11 +4112,15 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
      preferred_root_scrollbar_color_scheme = preferred_color_scheme;
    }
  #else  // !BUILDFLAG(IS_ANDROID)
@@ -90,11 +90,11 @@ index 6d7b24b67ff1fd07394a62bdc8d4a89c3c74a03e..ff0250adf59a59d3ea0447c3b0089ecf
  }
  
 diff --git a/chrome/browser/themes/theme_service.cc b/chrome/browser/themes/theme_service.cc
-index cc3523cb5cdf4f5f5d48ff5bf258346fc76d907d..1fb01d38ec37d3e1c5c64b770348b14ca941198e 100644
+index 8f563d16be76f7339b7f5694379b6b676e93e331..169aa49319030237f9b0309dfc06a2543adae039 100644
 --- a/chrome/browser/themes/theme_service.cc
 +++ b/chrome/browser/themes/theme_service.cc
-@@ -714,7 +714,10 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
-   DCHECK_EQ(profile->GetOriginalProfile(), profile_);
+@@ -815,7 +815,10 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
+   CHECK_EQ(profile->GetOriginalProfile(), profile_, base::NotFatalUntil::M163);
  
    ui::ColorProviderKey key = base_key;
 -  const bool is_incognito = profile->IsIncognitoProfile();
@@ -106,10 +106,10 @@ index cc3523cb5cdf4f5f5d48ff5bf258346fc76d907d..1fb01d38ec37d3e1c5c64b770348b14c
  
    // color_mode.
 diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
-index df70a8b38c53cbd6ecc03f54f264dd54b268ae92..a3c384510127d889c2b24e7870cf9b3814f8299a 100644
+index 73fdb2336955bb202a847f5798f67b98bb124dad..1b36ebec420ca5256a0e28444b501231729620c5 100644
 --- a/chrome/browser/ui/views/frame/browser_widget.cc
 +++ b/chrome/browser/ui/views/frame/browser_widget.cc
-@@ -594,6 +594,11 @@ bool BrowserWidget::RegenerateFrameOnThemeChange(
+@@ -617,6 +617,11 @@ bool BrowserWidget::RegenerateFrameOnThemeChange(
  }
  
  bool BrowserWidget::IsIncognitoBrowser() const {

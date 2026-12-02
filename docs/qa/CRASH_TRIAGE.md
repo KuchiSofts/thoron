@@ -80,12 +80,12 @@ the frames as module and offset.
 
 ### What to read out of it
 
-1. **The reason:** the exception code on Windows, the signal on Linux.
-2. **The process:** browser, renderer, GPU or utility. Crashpad stores it as an annotation of the
+1. The reason: the exception code on Windows, the signal on Linux.
+2. The process: browser, renderer, GPU or utility. Crashpad stores it as an annotation of the
    dump.
-3. **The top frames,** and above all their modules: Thoron's own (`chrome.dll`, `thoron.exe`, `thoron`
+3. The top frames, and above all their modules: Thoron's own (`chrome.dll`, `thoron.exe`, `thoron`
    on Linux), a graphics driver, or a module another program put into the browser.
-4. **The version and the variant.**
+4. The version and the variant.
 
 | What the dump shows | Usual meaning | Next step |
 |---|---|---|
@@ -98,22 +98,22 @@ the frames as module and offset.
 
 ## 4. Triage steps
 
-1. **Take the report in.** A crash comes in as a bug report, labelled `crash`. Needed: Thoron version
+1. Take the report in. A crash comes in as a bug report, labelled `crash`. Needed: Thoron version
    and variant, OS, what was being done, whether it happens on a new profile
    (`--user-data-dir=<empty folder>`), whether it happens in Chromium or Thorium of the same version,
    and how many dumps there are. If the reporter can read the dump (section 3), the reason and the top
    frames as text. Never the dump itself (section 6).
-2. **Look for a security problem first.** Signs: an access violation while writing or executing, a
+2. Look for a security problem first. Signs: an access violation while writing or executing, a
    damaged heap, a crash a web page can cause on demand. Then no details go into the public issue: the
    reporter is asked to use private reporting ([`SECURITY.md`](../../SECURITY.md)), and a bug that
    Chromium of the same version shares goes to the Chromium project.
-3. **Reproduce** on a throwaway profile, never on a real one. For a crash at start, `smoke.py` is the
+3. Reproduce on a throwaway profile, never on a real one. For a crash at start, `smoke.py` is the
    shortest way. Try the same steps in Chromium and in upstream Thorium of the same version.
-4. **Find whose code it is** and set one `origin-` label: Thoron's own code or patches, an upstream
+4. Find whose code it is and set one `origin-` label: Thoron's own code or patches, an upstream
    Thorium patch, Chromium, or something outside the browser.
-5. **Decide:** fix it in Thoron with a test that fails before the fix; report it to Thorium or
+5. Decide: fix it in Thoron with a test that fails before the fix; report it to Thorium or
    Chromium and link the report; or record it as a known issue of the next release, with the reason.
-6. **Close:** a `Fixed` line in [`CHANGELOG.md`](../../CHANGELOG.md), the row of the
+6. Close: a `Fixed` line in [`CHANGELOG.md`](../../CHANGELOG.md), the row of the
    [upstream issue map](../../ROADMAP.md#upstream-issue-map) when it was one of those, and the issue
    closed with the version that carries the fix.
 
@@ -150,20 +150,20 @@ A dump is memory. It can hold the addresses of open pages, text from pages and f
 passwords, the user's and the PC's name, environment variables, the path of the profile, and the list
 of loaded modules, which shows what security software is installed.
 
-1. **Thoron uploads nothing** (section 1).
-2. **A dump is never attached** to an issue, a pull request or a discussion. A maintainer who sees one
+1. Thoron uploads nothing (section 1).
+2. A dump is never attached to an issue, a pull request or a discussion. A maintainer who sees one
    removes it at once and tells the reporter. Whether a removed attachment's address stops working is
    to be checked with GitHub; it was not verified for this page.
-3. **A dump is never uploaded** to an online analyser, a paste site or a shared or cloud-synced
+3. A dump is never uploaded to an online analyser, a paste site or a shared or cloud-synced
    folder, and never committed ([`CONTRIBUTING.md`](../../CONTRIBUTING.md), privacy rules).
-4. **Maintainers never ask for a dump in public.** They ask for text: the reason, the process, the top
+4. Maintainers never ask for a dump in public. They ask for text: the reason, the process, the top
    frames. Before pasting, the user name is taken out of any path (`C:\Users\<name>\...` on Windows,
    the home folder on Linux).
-5. **Nor for anything from `User Data`,** and not for the browser's log file there (`thoron_debug.log`;
+5. Nor for anything from `User Data`, and not for the browser's log file there (`thoron_debug.log`;
    `thorium_debug.log` in builds up to 158.0.8127.3010), which names the pages that were open.
-6. **A maintainer's own dumps** from test runs stay in a private local folder that is not cloud-synced
+6. A maintainer's own dumps from test runs stay in a private local folder that is not cloud-synced
    and are deleted when the triage is done, as profile copies are (`WINDOWS.md`, "Upgrading").
-7. **When only the dump could answer the question,** the answer is to reproduce the crash. Thoron has
+7. When only the dump could answer the question, the answer is to reproduce the crash. Thoron has
    no private channel for a dump that is not a security report, and proposes not to add one
    (section 9).
 
@@ -201,31 +201,31 @@ Recommendation:
 
 Reasons:
 
-- **Privacy.** With public symbols a person turns their own dump into a readable stack on their own PC
+- Privacy. With public symbols a person turns their own dump into a readable stack on their own PC
   and shares only that text. Without them, the only way to a readable stack is to send the dump, with
   the person's memory in it, to a maintainer, which section 6 rules out.
-- **Nothing in them is secret.** Thoron is open source. Symbols name functions and source lines that
+- Nothing in them is secret. Thoron is open source. Symbols name functions and source lines that
   are in `main` already, and hold nothing of anyone's profile.
-- **Traceable builds (G1).** Symbols tie a crash, and a binary, to the published source.
-- **No server.** A file on the release fits "everything is served from GitHub as static files"
+- Traceable builds (G1). Symbols tie a crash, and a binary, to the published source.
+- No server. A file on the release fits "everything is served from GitHub as static files"
   (design, section 3). A symbol server would be a service to run, and it would see who debugs which
   build.
-- **One maintainer.** A readable stack in a report replaces hours of trying to reproduce.
+- One maintainer. A readable stack in a report replaces hours of trying to reproduce.
 
 Conditions, each to be met before the first publication:
 
-- **Cost measured.** What `symbol_level` is today, and what a build with symbols costs in time, memory
+- Cost measured. What `symbol_level` is today, and what a build with symbols costs in time, memory
   and disk, is measured and recorded in [`BUILD_BUDGET.md`](../build/BUILD_BUDGET.md) and
   `RELEASE_ARGS.md`. It must not endanger the 7-day target of
   [security releases](../security/SECURITY_RELEASES.md).
-- **The same program.** The benchmarks (ROADMAP **Q.1**) show no difference between a build with
+- The same program. The benchmarks (ROADMAP **Q.1**) show no difference between a build with
   symbols and one without.
-- **No private paths.** Symbol files can carry source paths of the build machine. Before publication
+- No private paths. Symbol files can carry source paths of the build machine. Before publication
   they are scanned for the build root and for user names, as `tools/build/buildinfo.py` and the
   privacy linter do for their files, and a hit stops the release. Proposed; not built yet.
-- **No withheld source.** While files are withheld from `source/` (ROADMAP **L.1**, **L.8**), symbols
+- No withheld source. While files are withheld from `source/` (ROADMAP **L.1**, **L.8**), symbols
   would name what is in them. Both lists must be empty before the first release anyway.
-- **Size.** The file must fit what GitHub allows for a release file (to confirm). If it does not, it
+- Size. The file must fit what GitHub allows for a release file (to confirm). If it does not, it
   is split by module.
 
 Alternatives considered:
@@ -246,13 +246,13 @@ for, and triage works from reproduction and from module and offset.
 
 ## 9. Open items
 
-1. **The owner's confirmation** of section 8.
-2. **`symbol_level` of the release configuration:** record it, and measure a build with symbols.
-3. **No private channel for dumps** (section 6, rule 7): proposed as the rule; the owner may decide
+1. The owner's confirmation of section 8.
+2. `symbol_level` of the release configuration: record it, and measure a build with symbols.
+3. No private channel for dumps (section 6, rule 7): proposed as the rule; the owner may decide
    otherwise for security reports.
-4. **The labels of section 5** need someone with rights on the repository to create them.
-5. **`*.dmp` in `.gitignore`:** proposed, so a dump cannot be committed by accident.
-6. **The no-upload check of section 1:** proposed as an addition to `tools/qa/netlog_hosts.py` or
+4. The labels of section 5 need someone with rights on the repository to create them.
+5. `*.dmp` in `.gitignore`: proposed, so a dump cannot be committed by accident.
+6. The no-upload check of section 1: proposed as an addition to `tools/qa/netlog_hosts.py` or
    `tools/build/smoke.py`.
-7. **First real triage:** confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
+7. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
    and correct this page.

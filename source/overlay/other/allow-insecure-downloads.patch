@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index ef34eed137be91832621cb607e4e0925ba7bbba6..668614c93d6ca7135748014fdf0df2b75e051a58 100644
+index c3785cf658042f9d4d08dc26e449553b853545e0..4d71fd2964dde719c964b65a9a298e079b90fa74 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index ef34eed137be91832621cb607e4e0925ba7bbba6..668614c93d6ca7135748014fdf0df2b7
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -2427,8 +2427,12 @@ bool ChromeDownloadManagerDelegate::IsOpenInBrowserPreferredForFile(
+@@ -2429,8 +2429,12 @@ bool ChromeDownloadManagerDelegate::IsOpenInBrowserPreferredForFile(
  bool ChromeDownloadManagerDelegate::ShouldBlockFile(
      download::DownloadItem* item,
      download::DownloadDangerType danger_type) const {
@@ -27,7 +27,7 @@ index ef34eed137be91832621cb607e4e0925ba7bbba6..668614c93d6ca7135748014fdf0df2b7
      return false;
    }
  
-@@ -2482,44 +2486,14 @@ bool ChromeDownloadManagerDelegate::ShouldBlockFile(
+@@ -2484,44 +2488,14 @@ bool ChromeDownloadManagerDelegate::ShouldBlockFile(
  void ChromeDownloadManagerDelegate::MaybeSendDangerousDownloadOpenedReport(
      DownloadItem* download,
      bool show_download_in_folder) {
@@ -75,7 +75,7 @@ index ef34eed137be91832621cb607e4e0925ba7bbba6..668614c93d6ca7135748014fdf0df2b7
      const content::WebContents::Getter& web_contents_getter,
      const GURL& url,
 diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
-index 3fc1b3d2c036cee29f91c0579dec3b12bdfc8904..67810ed4643f36d6ebd490814ea5a90a8d93c2c6 100644
+index 9888bad818c6d1b8f22bf42c99da7d96e3aa7e83..1541b79dc5868610b54c38719600bd0377039377 100644
 --- a/chrome/browser/download/download_target_determiner.cc
 +++ b/chrome/browser/download/download_target_determiner.cc
 @@ -1,4 +1,4 @@
@@ -92,7 +92,7 @@ index 3fc1b3d2c036cee29f91c0579dec3b12bdfc8904..67810ed4643f36d6ebd490814ea5a90a
  #include "base/files/file_path.h"
  #include "base/functional/bind.h"
  #include "base/location.h"
-@@ -1347,6 +1348,14 @@ DownloadFileType::DangerLevel DownloadTargetDeterminer::GetDangerLevel(
+@@ -1350,6 +1351,14 @@ DownloadFileType::DangerLevel DownloadTargetDeterminer::GetDangerLevel(
      PriorVisitsToReferrer visits) const {
    CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
  

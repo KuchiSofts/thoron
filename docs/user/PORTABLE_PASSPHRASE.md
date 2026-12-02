@@ -31,46 +31,47 @@ Windows keeps for **your Windows account** (DPAPI). So:
 
 The copy keeps working at once; nothing else changes. From now on:
 
-- **On another PC**, Thoron shows its own small window before it opens anything: type the passphrase and
+- On another PC, Thoron shows its own small window before it opens anything: type the passphrase and
   choose **Unlock**. **Quit** closes Thoron without opening anything.
-- **Remember this PC** in that window saves you typing it there next time. It is kept in the copy's folder,
+- Tick **Remember this PC** in that window, and you need not type it there next time. It is kept in the copy's folder,
   locked by Windows for that PC and that Windows account only, so the drive alone does not open with it.
-- **Forgot the passphrase?** In the window choose **Use the recovery key** and type the key you wrote down,
+- If you forgot the passphrase, choose **Use the recovery key** in the window and type the key you wrote down,
   with or without its dashes.
 
 ## 3. Change it, forget a PC, or remove the lock
 
 All on `chrome://thoron-portable` in the unlocked copy:
 
-- **Change the passphrase**: type the current one and the new one twice. Your data is not encrypted again;
+- To change the passphrase, choose **Change the passphrase** and type the current one and the new one twice. Your data is not encrypted again;
   only the lock changes. The old passphrase no longer opens the copy.
-- **Make a new recovery key**: needs the passphrase; the old recovery key stops working.
-- **Remember this PC** or **Forget this PC**: for the PC and Windows account you are on.
-- **Remove the lock**: needs the passphrase. The passwords and sign-ins then open only on this PC and this
+- A new recovery key (**Make a new recovery key**) needs the passphrase; the old recovery key stops working.
+- Remembering or forgetting this PC (**Remember this PC**, **Forget this PC**) acts on the PC and Windows account
+  you are on.
+- Removing the lock (**Remove the lock**) needs the passphrase. The passwords and sign-ins then open only on this PC and this
   Windows account again, as in section 1.
 
 ## 4. What it covers, and what it does not
 
-- **What Chromium encrypts is locked:** saved passwords, cookies, cards and sign-in tokens (on Windows every
+- What Chromium encrypts is locked: saved passwords, cookies, cards and sign-in tokens (on Windows every
   value under the copy's key; on Linux these are encrypted again at the first start after the lock, and every
   value saved while locked uses the copy's key). History, bookmarks, open tabs, the cache, downloads and what
   sites keep in their own storage stay readable to whoever holds the folder, and some sites keep a sign-in there.
   For those, an encrypted drive is still needed.
-- **A forgotten passphrase without the recovery key cannot be undone.** Nobody, Thoron included, can open the
+- A forgotten passphrase without the recovery key cannot be undone. Nobody, Thoron included, can open the
   passwords and sign-ins then. That is the point of the lock.
-- **A long passphrase.** A short or common one can be guessed, whatever the protection. Thoron makes each guess
+- Choose a long passphrase: a short or common one can be guessed, whatever the protection. Thoron makes each guess
   slow on purpose (Argon2id, at least 64 MiB of memory per try).
-- **The key file.** The lock lives in the file `Thoron Portable Key` in the copy's `User Data` folder. Keep it
+- The lock lives in the file `Thoron Portable Key` in the copy's `User Data` folder. Keep it
   with the copy and in your backups of it. If it is missing or damaged, Thoron says so at start and does not
   carry on as if nothing happened; if it was changed by someone who could not open it, Thoron refuses it.
-- **Taking over an upstream Thorium portable folder**, which keeps passwords unprotected (ROADMAP P4.10):
+- To take over an upstream Thorium portable folder, which keeps passwords unprotected (ROADMAP P4.10):
   with Thoron's portable copy closed and its `User Data` empty, run
   `py -3 -I tools/migrate/adopt_portable.py --from <the Thorium portable folder> --into <ThoronPortable>`. It
   copies the folder and checks every file, leaves the original as it was, protects the key at once and checks
   that every saved password and cookie still opens. Then start the Thoron copy and lock it here. The original
   still holds them unprotected: delete it yourself once you are sure (deleted files on a USB drive can often be
   recovered).
-- **Crash reports:** a locked copy writes none on Windows, because they would be on its drive and may hold its key. Unlocked, it keeps them in its own folder as before ([crash reports](../qa/CRASH_TRIAGE.md)).
+- A locked copy writes no crash reports on Windows, because they would be on its drive and may hold its key. Unlocked, it keeps them in its own folder as before ([crash reports](../qa/CRASH_TRIAGE.md)).
 
 Until a release has the lock:
 
@@ -84,12 +85,12 @@ Until a release has the lock:
 The Linux portable package (`ThoronPortable`, [Install on Linux](INSTALL_LINUX.md#3-the-portable-package))
 locks the same way, on `chrome://thoron-portable`, with these differences:
 
-- **The question comes from the `thoron` file you start the copy with**, before Thoron itself starts: a small
+- The question comes from the `thoron` file you start the copy with, before Thoron itself starts: a small
   desktop dialog (zenity or kdialog, whichever the desktop has), or the terminal. Type the passphrase or the
   recovery key in the same field. What you type goes to Thoron on its input, never on its command line, so other
   programs on the PC do not see it in the list of processes. Start the copy with that file, not with the program
   inside `Application`, which only says it is locked.
-- **The first start after the lock encrypts the saved passwords, cookies and cards again** (and sign-in tokens
+- The first start after the lock encrypts the saved passwords, cookies and cards again (and sign-in tokens
   and Autofill's other saved values). Linux keeps no key of its own for a portable copy, so the lock gives the
   copy a new key. At that start Thoron first makes a copy of each database, checks that the copy is the same,
   encrypts every value again, reads each one back, and only then wipes the copy (it overwrites it before deleting
@@ -97,12 +98,12 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   the old keys cannot read (with the desktop's keyring locked, or one saved on another PC's keyring) is left as it
   is and waited for at later starts, and Thoron says so in the terminal; it is never encrypted again as something
   it is not.
-- **Remember this PC** keeps a key in the desktop's keyring for your user (GNOME's keyring, KDE's KWallet, or
+- With **Remember this PC**, a key is kept in the desktop's keyring for your user (GNOME's keyring, KDE's KWallet, or
   another Secret Service such as KeePassXC). Tick it when you lock, or choose **Remember this PC** on the page
   later. A start then asks nothing while that keyring is unlocked (it is, once you have signed in to the
   desktop). **Forget this PC** on the page takes it out of the copy and deletes its entry in the keyring
   ("Thoron portable copy: this PC") too. With the keyring locked it cannot, and the page says so.
-- **Removing the lock** takes one more start: on the page, type the passphrase and choose **Remove the lock**,
+- Removing the lock takes one more start: on the page, type the passphrase and choose **Remove the lock**,
   then close Thoron and start it again with the passphrase once more. At that start Thoron puts every saved
   password, cookie and card back under Chromium's own key for Linux, which anyone can use, as an unlocked copy
   has them, the same careful way (a checked copy first, each value read back), and only then removes the key
@@ -110,14 +111,14 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   `Local State` file, only to read anything else still under it; if you lock the copy again later, it takes that
   key again. Only the page can ask for the removal: a `Local State` changed by someone else does not remove the
   lock.
-- **Without its key file** (lost, or taken away), a locked copy does not start as if it had never been locked,
+- Without its key file (lost, or taken away), a locked copy does not start as if it had never been locked,
   also when someone changed its `Local State` to say so: the `thoron` file asks whether to start without its saved
   passwords and sign-ins. If you choose to, Thoron sets the databases that hold them aside, next to the new ones
   (`Login Data.thoron-without-key` and so on), and does not delete them: put the key file back and those files in
   place to have them again.
-- **Crash reports** of a locked copy stay off the drive: they go into your user's runtime folder on the PC (kept
+- Crash reports of a locked copy stay off the drive: they go into your user's runtime folder on the PC (kept
   in memory, gone when you sign out), because they may hold the copy's key.
-- **What was saved before the lock** was protected only by the desktop's keyring or by Chromium's fixed key
+- What was saved before the lock was protected only by the desktop's keyring or by Chromium's fixed key
   (when there is no keyring), which anyone can use. Thoron overwrites what it can, but a flash drive may keep
   older blocks of its own. Lock a new copy before you save passwords in it, or change those passwords after
   the lock.

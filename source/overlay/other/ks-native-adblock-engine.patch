@@ -65,7 +65,7 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/BUILD.gn b/BUILD.gn
-index 0f7d54fe9798d8726656c6cd8f30ea2194b8c4e1..00a52f87605c041593bc671257c93595bf813d51 100644
+index 5c9f2fa965ac33042e65f3c9dd987fd29fe81679..0733638bb1d1e7b9008732fe8e21e7d324cbaed6 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -202,6 +202,10 @@ group("gn_all") {
@@ -81,7 +81,7 @@ index 0f7d54fe9798d8726656c6cd8f30ea2194b8c4e1..00a52f87605c041593bc671257c93595
        "//sandbox:sandbox_unittests",
 diff --git a/components/thoron_adblock/BUILD.gn b/components/thoron_adblock/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..2be6f0bc14bed0ad2be9869d6bfdff3c1f43123e
+index 0000000000000000000000000000000000000000..bd0a540e79531d43c843f6bf4dda6ce9199fcde9
 --- /dev/null
 +++ b/components/thoron_adblock/BUILD.gn
 @@ -0,0 +1,292 @@
@@ -145,7 +145,7 @@ index 0000000000000000000000000000000000000000..2be6f0bc14bed0ad2be9869d6bfdff3c
 +  cxx_bindings = [ crate_root ]
 +  deps = [
 +    "//third_party/rust/adblock/v0_13:lib",
-+    "//third_party/rust/base64/v0_22:lib",
++    "//third_party/rust/base64/v0_23:lib",
 +    "//third_party/rust/regex/v1:lib",
 +    "//third_party/rust/serde_json/v1:lib",
 +  ]
@@ -324,7 +324,7 @@ index 0000000000000000000000000000000000000000..2be6f0bc14bed0ad2be9869d6bfdff3c
 +  ]
 +  deps = [
 +    "//third_party/rust/adblock/v0_13:lib",
-+    "//third_party/rust/base64/v0_22:lib",
++    "//third_party/rust/base64/v0_23:lib",
 +    "//third_party/rust/regex/v1:lib",
 +    "//third_party/rust/serde_json/v1:lib",
 +  ]
@@ -359,7 +359,7 @@ index 0000000000000000000000000000000000000000..2be6f0bc14bed0ad2be9869d6bfdff3c
 +  inputs = [ "procedural.js" ]
 +  deps = [
 +    "//third_party/rust/adblock/v0_13:lib",
-+    "//third_party/rust/base64/v0_22:lib",
++    "//third_party/rust/base64/v0_23:lib",
 +    "//third_party/rust/regex/v1:lib",
 +    "//third_party/rust/serde_json/v1:lib",
 +  ]
@@ -10452,10 +10452,10 @@ index 0000000000000000000000000000000000000000..d95a04c967cb90b8b678d3c68d76da87
 +}
 diff --git a/components/thoron_adblock/i18n.js b/components/thoron_adblock/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..be0d755f1dad31cf6db8d263ea961f55d80b308e
+index 0000000000000000000000000000000000000000..60fd46a0c0c179b7c62c2aab9fef0b401407b519
 --- /dev/null
 +++ b/components/thoron_adblock/i18n.js
-@@ -0,0 +1,1346 @@
+@@ -0,0 +1,1364 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -10751,6 +10751,24 @@ index 0000000000000000000000000000000000000000..be0d755f1dad31cf6db8d263ea961f55
 +   `Salvar cópia em arquivo`, `Сохранить в файл`],
 +  [`Restore from file`, `Restaurar desde archivo`, `Restaurer depuis un fichier`, `Aus Datei wiederherstellen`,
 +   `Restaurar de arquivo`, `Восстановить из файла`],
++  [`Restore from file takes uBlock Origin's own backup too (its Settings, "Back up to file"): your own ` +
++       `filters, its lists, trusted sites, rules and the settings you changed come over. uBlock Origin itself ` +
++       `is not changed.`,
++   `"Restaurar desde archivo" también acepta la copia de seguridad del propio uBlock Origin (la de sus ` +
++       `ajustes, en un archivo): se traen tus filtros, sus listas, los sitios de confianza, las reglas y los ` +
++       `ajustes que cambiaste. uBlock Origin en sí no cambia.`,
++   `« Restaurer depuis un fichier » accepte aussi la sauvegarde propre à uBlock Origin (celle de ses ` +
++       `paramètres, dans un fichier) : vos propres filtres, ses listes, les sites de confiance, les règles et ` +
++       `les paramètres que vous avez modifiés sont repris. uBlock Origin lui-même n'est pas modifié.`,
++   `"Aus Datei wiederherstellen" übernimmt auch die eigene Sicherung von uBlock Origin (die aus seinen ` +
++       `Einstellungen, als Datei): deine eigenen Filter, seine Listen, vertrauenswürdige Websites, Regeln und ` +
++       `die Einstellungen, die du geändert hast, kommen mit. uBlock Origin selbst wird nicht verändert.`,
++   `"Restaurar de arquivo" também aceita o backup do próprio uBlock Origin (o das configurações dele, em um ` +
++       `arquivo): seus próprios filtros, as listas dele, os sites confiáveis, as regras e as configurações que ` +
++       `você mudou vêm junto. O uBlock Origin em si não é alterado.`,
++   `«Восстановить из файла» принимает и собственную резервную копию uBlock Origin (из его настроек, в ` +
++       `файле): переносятся ваши фильтры, его списки, доверенные сайты, правила и изменённые вами настройки. ` +
++       `Сам uBlock Origin не меняется.`],
 +  [`Reset to default settings`, `Restablecer la configuración predeterminada`, `Rétablir les paramètres par défaut`,
 +   `Auf Standardeinstellungen zurücksetzen`, `Restaurar as configurações padrão`, `Сбросить настройки по умолчанию`],
 +  [`Largest media size in kB`, `Tamaño máximo de multimedia en kB`, `Taille maximale des médias en kB`,

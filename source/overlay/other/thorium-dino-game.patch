@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/neterror/resources/dino_game/offline.ts b/components/neterror/resources/dino_game/offline.ts
-index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5cf34266f 100644
+index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab4e89b40a 100644
 --- a/components/neterror/resources/dino_game/offline.ts
 +++ b/components/neterror/resources/dino_game/offline.ts
 @@ -1,4 +1,4 @@
@@ -86,7 +86,7 @@ index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5
      // Handle tabbing off the page. Pause the current game.
      document.addEventListener(
          RunnerEvents.VISIBILITY, this.onVisibilityChange.bind(this));
-@@ -1350,6 +1374,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1359,6 +1383,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      assert(this.tRex);
      assert(this.containerEl);
      this.playSound(this.soundFx.HIT);
@@ -94,7 +94,7 @@ index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5
      vibrate(200);
  
      this.stop();
-@@ -1419,6 +1444,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1428,6 +1453,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      if (this.hasAudioCuesInternal) {
        this.getGeneratedSoundFx().stopAll();
      }
@@ -102,7 +102,7 @@ index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5
    }
  
    private play() {
-@@ -1432,6 +1458,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1441,6 +1467,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
        if (this.hasAudioCuesInternal) {
          this.getGeneratedSoundFx().background();
        }
@@ -110,7 +110,7 @@ index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5
      }
    }
  
-@@ -1463,6 +1490,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1472,6 +1499,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
        if (this.hasAudioCuesInternal) {
          this.getGeneratedSoundFx().background();
        }
@@ -118,7 +118,7 @@ index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5
        this.containerEl.setAttribute('title', getA11yString(A11yStrings.JUMP));
        this.announcePhrase(getA11yString(A11yStrings.STARTED));
      }
-@@ -1481,7 +1509,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1490,7 +1518,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
    private isArcadeMode(): boolean {
      // In RTL languages the title is wrapped with the left to right mark
      // control characters &#x202A; and &#x202C but are invisible.
@@ -128,7 +128,7 @@ index bccbd9493bd75e228fbbfb0155663d6c593df6ec..bc986299a306a8eb51e2c692096f0ae5
    }
  
    /**
-@@ -1543,6 +1572,35 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1552,6 +1581,35 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      }
    }
  

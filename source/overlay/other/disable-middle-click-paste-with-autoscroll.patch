@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/renderer_preferences_util.cc b/chrome/browser/renderer_preferences_util.cc
-index 1186e590803cbfbdf562fbe86f196fde58ba2e1e..928e936d5b24f50cb516f687955dd02437d942fe 100644
+index 8a64a3bcb6a1bfbaa9428af8fafb28435901ea4b..cf485e453ba3e39fb8cc29fdc4a698ed3510de95 100644
 --- a/chrome/browser/renderer_preferences_util.cc
 +++ b/chrome/browser/renderer_preferences_util.cc
-@@ -38,6 +38,7 @@
+@@ -37,6 +37,7 @@
  #include "ui/accessibility/platform/ax_platform.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/accelerators/command.h"
@@ -15,7 +15,7 @@ index 1186e590803cbfbdf562fbe86f196fde58ba2e1e..928e936d5b24f50cb516f687955dd024
  #include "ui/base/ui_base_features.h"
  #include "ui/events/keycodes/keyboard_codes.h"
  #include "ui/native_theme/native_theme.h"
-@@ -148,8 +149,9 @@ void UpdateFromSystemSettings(blink::RendererPreferences* prefs,
+@@ -147,8 +148,9 @@ void UpdateFromSystemSettings(blink::RendererPreferences* prefs,
  #endif  // BUILDFLAG(USE_AURA)
  
  #if BUILDFLAG(IS_LINUX)
@@ -27,35 +27,21 @@ index 1186e590803cbfbdf562fbe86f196fde58ba2e1e..928e936d5b24f50cb516f687955dd024
    }
  #endif
    prefs->caret_blink_interval =
-diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 8feb0f3f23a8fbd64abc59b8b6a4bac5bbab14b4..9a38b1cddac852e481494c8a03dc0578eca1e730 100644
---- a/chrome/browser/ui/browser_commands.cc
-+++ b/chrome/browser/ui/browser_commands.cc
-@@ -1415,7 +1415,8 @@ void NewTabToRight(BrowserWindowInterface* browser) {
- void NewTabFromClipboardURL(BrowserWindowInterface* browser) {
- #if BUILDFLAG(IS_LINUX)
-   if (ui::Clipboard::IsSupportedClipboardBuffer(
--          ui::ClipboardBuffer::kSelection)) {
-+          ui::ClipboardBuffer::kSelection) &&
-+      ui::Clipboard::IsMiddleClickPasteEnabled()) {
-     ui::Clipboard* clipboard = ui::Clipboard::GetForCurrentThread();
-     CHECK(clipboard)
-         << "Clipboard instance is not available, cannot proceed with "
 diff --git a/third_party/blink/renderer/core/editing/selection_controller.cc b/third_party/blink/renderer/core/editing/selection_controller.cc
-index e131df5fed5accb729a2f53584fd1952fb387443..1b0fe0da098ffafba6ab16d9d0a05cd3f99e23e4 100644
+index bdb3030497dd4615b2b41e3cabf336732286bcba..0835a08002f90fbd5fe35c9301571720730e81d1 100644
 --- a/third_party/blink/renderer/core/editing/selection_controller.cc
 +++ b/third_party/blink/renderer/core/editing/selection_controller.cc
-@@ -62,6 +62,7 @@
- #include "third_party/blink/renderer/core/layout/layout_view.h"
+@@ -63,6 +63,7 @@
+ #include "third_party/blink/renderer/core/page/autoscroll_controller.h"
  #include "third_party/blink/renderer/core/page/focus_controller.h"
  #include "third_party/blink/renderer/core/page/page.h"
 +#include "third_party/blink/renderer/core/page/autoscroll_controller.h"
  #include "third_party/blink/renderer/core/paint/paint_layer.h"
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
  #include "ui/base/mojom/menu_source_type.mojom-blink.h"
-@@ -1331,6 +1332,13 @@ bool SelectionController::HandlePasteGlobalSelection(
-   if (!frame_->GetPage())
+@@ -1394,6 +1395,13 @@ bool SelectionController::HandlePasteGlobalSelection(
      return false;
+   }
  
 +  if (RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled() &&
 +      frame_->GetPage()
@@ -68,7 +54,7 @@ index e131df5fed5accb729a2f53584fd1952fb387443..1b0fe0da098ffafba6ab16d9d0a05cd3
    if (auto* settings = frame_->GetSettings();
        settings && !settings->GetMiddleClickPasteAllowed()) {
 diff --git a/ui/base/clipboard/clipboard.cc b/ui/base/clipboard/clipboard.cc
-index da1757e967597808f799a0265b6652af2cd6cb86..fcdc376ba96d497e5acecce190f640f1048159d1 100644
+index f7e94725b924336d89f3037d9e5064d8ac57badd..c0164ba67ccde864893332117f8f9348beb1ce58 100644
 --- a/ui/base/clipboard/clipboard.cc
 +++ b/ui/base/clipboard/clipboard.cc
 @@ -12,11 +12,13 @@

@@ -139,11 +139,11 @@ index f8363d5b294fe210ebfdd18374e95b54d6ff5c17..b06454a1f97c804f594cdb8d21491639
  MAC_CREATOR_CODE=Cr24
  MAC_TEAM_ID=
 diff --git a/chrome/browser/resources/pdf/manifest.json b/chrome/browser/resources/pdf/manifest.json
-index 571f62eee85eafd989bf6c7996c729737f9234ac..d71da77aef99efada6861a0c7edb95bdef72017a 100644
+index b8d7585cfc25c0d01dd883630f5de462b682466b..9925359202ca6c2c210806f8061c0ff326ec56f7 100644
 --- a/chrome/browser/resources/pdf/manifest.json
 +++ b/chrome/browser/resources/pdf/manifest.json
 @@ -3,8 +3,8 @@
-   "manifest_version": 2,
+   "manifest_version": 3,
    "key": "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDN6hM0rsDYGbzQPQfOygqlRtQgKUXMfnSjhIBL7LnReAVBEd7ZmKtyN2qmSasMl4HZpMhVe2rPWVVwBDl6iyNE/Kok6E6v6V3vCLGsOpQAuuNVye/3QxzIldzG/jQAdWZiyXReRVapOhZtLjGfywCvlWq7Sl/e3sbc0vWybSDI2QIDAQAB",
    "name": "<NAME>",
 -  "version": "1",

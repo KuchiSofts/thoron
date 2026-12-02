@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 00122bff1d46bec1f0d2fec54aceed49f32b2073..fab9fe5f7d94f8aebfd93d5cdd3905f38f3df2c6 100644
+index 0aec2abfbb64f91f129ca3682c965a505a7ecd0a..f76bb4830adbee64db27d245d3acff9dced71af4 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -44,7 +44,7 @@ index 00122bff1d46bec1f0d2fec54aceed49f32b2073..fab9fe5f7d94f8aebfd93d5cdd3905f3
    }
  
    executable("chrome_initial") {
-@@ -1903,7 +1905,11 @@ if (is_linux || is_chromeos) {
+@@ -1905,7 +1907,11 @@ if (is_linux || is_chromeos) {
      }
  
      extract_symbols("chrome_symbols") {

@@ -7,6 +7,12 @@ run), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reporte
 Windows) a sandbox that is not in force: every renderer of the browser must run below Medium
 integrity and no child process may carry --no-sandbox. The sandbox is checked by reading each
 process's security token, not by trusting switches.
+
+WebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls
+back to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and
+Thoron keeps that. When WebGL is the only capability missing, the page is opened once more with
+--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this
+machine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.
     py -3 -I tools/build/smoke.py --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win
         --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl
 """
@@ -200,21 +206,41 @@ def _crash_dumps(profile: Path) -> list[str]:
     return dumps
 
 
+SOFTWARE_WEBGL = "--enable-unsafe-swiftshader"
+
+
+def _open_page(browser: Path, work_dir: Path, page: Path, timeout_s: int, extra: list[str]) -> tuple:
+    """The page in a fresh profile: (exit code or None on a timeout, the DOM it printed, the profile)."""
+    profile = Path(tempfile.mkdtemp(prefix="profile-", dir=work_dir))  # fresh and empty every run
+    args = [str(browser), "--headless=new", f"--user-data-dir={profile}", "--no-first-run",
+            "--no-default-browser-check", *extra, "--dump-dom", page.resolve().as_uri()]
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout_s)
+        return proc.returncode, proc.stdout, profile
+    except subprocess.TimeoutExpired:
+        return None, "", profile
+
+
+def _results(output: str) -> dict | None:
+    match = RESULT_RE.search(output)
+    if not match:
+        return None
+    try:
+        found = json.loads(html.unescape(match.group(1)))
+    except ValueError:
+        return None
+    return found if isinstance(found, dict) else None
+
+
 def run_smoke(browser: Path, work_dir: Path, timeout_s: int = 90, jxl_sample: Path | None = None,
               sandbox_check=None) -> dict:
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
-    profile = Path(tempfile.mkdtemp(prefix="profile-", dir=work_dir))  # fresh and empty every run
     page = _render_page(work_dir, jxl_sample)
-    args = [str(browser), "--headless=new", f"--user-data-dir={profile}", "--no-first-run",
-            "--no-default-browser-check", "--dump-dom", page.resolve().as_uri()]
+    exit_code, output, profile = _open_page(browser, work_dir, page, timeout_s, [])
     failures, results = [], {}
-    try:
-        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout_s)
-        exit_code, output = proc.returncode, proc.stdout
-    except subprocess.TimeoutExpired:
-        exit_code, output = None, ""
+    if exit_code is None:
         failures.append(f"timed out after {timeout_s} s")
     if exit_code not in (0, None):
         failures.append(f"exit code {exit_code}")
@@ -231,9 +257,19 @@ def run_smoke(browser: Path, work_dir: Path, timeout_s: int = 90, jxl_sample: Pa
         results = {}
     if match and not results:
         failures.append("smoke result is empty: the page script did not run")
-    for key, wanted in REQUIRED.items():
-        if match and results and results.get(key) is not wanted:
-            failures.append(f"capability {key} is {results.get(key)!r}, expected {wanted}")
+    missing = [k for k, wanted in REQUIRED.items() if match and results and results.get(k) is not wanted]
+    if missing == ["webgl"] and exit_code == 0:
+        # no GPU for WebGL here: is it built in and working when software rendering is allowed?
+        again_exit, again_output, again_profile = _open_page(browser, work_dir, page, timeout_s, [SOFTWARE_WEBGL])
+        again = _results(again_output) or {}
+        if again_exit == 0 and again.get("webgl") is True:
+            results["webgl_software_only"] = True
+            missing = []
+        dumps_again = _crash_dumps(again_profile)
+        if dumps_again:
+            failures.append(f"crash dump(s) written with {SOFTWARE_WEBGL}: {', '.join(dumps_again)}")
+    for key in missing:
+        failures.append(f"capability {key} is {results.get(key)!r}, expected {REQUIRED[key]}")
     dumps = _crash_dumps(profile)
     if dumps:
         failures.append(f"crash dump(s) written: {', '.join(dumps)}")

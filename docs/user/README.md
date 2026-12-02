@@ -35,6 +35,6 @@ The steps of [Install on Linux](INSTALL_LINUX.md) are followed on clean Ubuntu 2
   you. In the text it is written `%LOCALAPPDATA%`, which also opens that folder when you type it into File
   Explorer's address bar.
 - `<folder>` stands for a folder you chose, and `<version>` for a version number, such as
-  `158.0.8127.3010`. Type your own in their place, without the `<` and `>`.
+  `159.0.8154.1300`. Type your own in their place, without the `<` and `>`.
 
 More about Thoron: the [wiki](https://github.com/KuchiSofts/thoron/wiki) and the [README](../../README.md).

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
-index f35b1d243d90b595c055f5d91bedcdee9185739e..736a64379d52dbe91a5c66a3a9a012e7a12a6bc7 100644
+index 1dae73574ca09f6f3a45b351ed54efcd871c7fcb..935a583f154de36e19bfb4408d23bd70fe77693e 100644
 --- a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
 +++ b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index f35b1d243d90b595c055f5d91bedcdee9185739e..736a64379d52dbe91a5c66a3a9a012e7
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -320,5 +320,5 @@ TemplateURLService* ChromeLocationBarModelDelegate::GetTemplateURLService() {
+@@ -315,5 +315,5 @@ TemplateURLService* ChromeLocationBarModelDelegate::GetTemplateURLService() {
  // static
  void ChromeLocationBarModelDelegate::RegisterProfilePrefs(
      user_prefs::PrefRegistrySyncable* registry) {

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index 33a3b3844ad4839eb87c15c7aef0c956abd9f98e..fb1383639a6e03f8e4af5ae6d5bba24c50fc2ff4 100644
+index f63756bb090127af9bad3ea75c8c08f9380b6483..93b123e6ab97d94f5f24661cc879e8d99c031108 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -1,4 +1,4 @@
@@ -21,7 +21,7 @@ index 33a3b3844ad4839eb87c15c7aef0c956abd9f98e..fb1383639a6e03f8e4af5ae6d5bba24c
  #include "build/build_config.h"
  #include "chrome/common/buildflags.h"
  #include "chrome/common/channel_info.h"
-@@ -753,14 +754,13 @@ void InitLogging(const std::string& process_type) {
+@@ -762,14 +763,13 @@ void InitLogging(const std::string& process_type) {
        *base::CommandLine::ForCurrentProcess();
    logging::InitChromeLogging(command_line, file_state);
  
@@ -40,10 +40,10 @@ index 33a3b3844ad4839eb87c15c7aef0c956abd9f98e..fb1383639a6e03f8e4af5ae6d5bba24c
  #endif  // !BUILDFLAG(IS_ANDROID)
  
 diff --git a/chrome/common/logging_chrome.cc b/chrome/common/logging_chrome.cc
-index b6d6fc87bdf137a35207acb750a03d18ffaaaff7..f2f8e972f3b6ad91292c8cfbad23581b8a46315b 100644
+index e7f8bf1ade7f27b7887f49aa127595eb9b4c14c8..a0e635719af2759eaf7bf45a9dbc742a112250d2 100644
 --- a/chrome/common/logging_chrome.cc
 +++ b/chrome/common/logging_chrome.cc
-@@ -578,7 +578,7 @@ base::FilePath GetLogFileName(const base::CommandLine& command_line) {
+@@ -410,7 +410,7 @@ base::FilePath GetLogFileName(const base::CommandLine& command_line) {
  
    // If command line and environment do not provide a log file we can use,
    // fallback to the default.

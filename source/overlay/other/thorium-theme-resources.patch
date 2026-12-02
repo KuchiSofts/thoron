@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/theme/theme_resources.grd b/chrome/app/theme/theme_resources.grd
-index 538b8a6f073a749cb292fc6e2c428fd12673b4a1..ee65ca24702c4bd427f3b4b79da54d160e92ed93 100644
+index 31f8965ce76011fab5bb58d91c83db67a16dc336..26c3a282aa7f8d0f2ce0b721ae27793614b3c632 100644
 --- a/chrome/app/theme/theme_resources.grd
 +++ b/chrome/app/theme/theme_resources.grd
-@@ -149,7 +149,6 @@
+@@ -148,7 +148,6 @@
        </if>
        <structure type="chrome_scaled_image" name="IDR_PLUGINS_FAVICON" file="common/favicon_plugins.png" />
        <structure type="chrome_scaled_image" name="IDR_PRERENDER" file="common/prerender_succeed_icon.png" />
@@ -15,7 +15,7 @@ index 538b8a6f073a749cb292fc6e2c428fd12673b4a1..ee65ca24702c4bd427f3b4b79da54d16
        <if expr="not is_android">
            <structure type="chrome_scaled_image" name="IDR_PRICE_TRACKING_ON_IOS_ICON" file="common/price_tracking_on_ios.png" />
        </if>
-@@ -158,11 +157,13 @@
+@@ -157,11 +156,13 @@
            <if expr="is_linux">
              <then>
                <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_16" file="${branding_path_component}/linux/product_logo_16.png" />
@@ -29,7 +29,7 @@ index 538b8a6f073a749cb292fc6e2c428fd12673b4a1..ee65ca24702c4bd427f3b4b79da54d16
                <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_32_BETA" file="${branding_path_component}/product_logo_32_beta.png" />
                <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_32_DEV" file="${branding_path_component}/product_logo_32_dev.png" />
              </else>
-@@ -179,9 +180,11 @@
+@@ -178,9 +179,11 @@
            <if expr="is_linux">
              <then>
                <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_16" file="${branding_path_component}/linux/product_logo_16.png" />

@@ -11,51 +11,51 @@ made yet; this page records the choice and says what to change.
 
 How to read it:
 
-- **Measured** means seen in a run on that build, on a new throwaway profile, headless, nobody signed in.
-- **From the source** means read in the public Chromium source at tag 158.0.8127.30 (file and line are
+- Measured means seen in a run on that build, on a new throwaway profile, headless, nobody signed in.
+- From the source means read in the public Chromium source at tag 158.0.8127.30 (file and line are
   given) or in Thoron's published patch series (`source/overlay/`), not seen in a run.
-- **Inferred** and **not measured** are said where they apply.
+- Inferred and **not measured** are said where they apply.
 
 ## 1. In short
 
-- **Today** Google's Safe Browsing protects, and only because the build carries upstream's Google API
+- Today Google's Safe Browsing protects, and only because the build carries upstream's Google API
   keys. Google's phishing, malware, unwanted-software and billing test pages get the red warning, and
   its test downloads are flagged (measured). A new profile has no protection for its first 1 to 5
   minutes: the phishing page was first blocked 188 s, 219 s and 235 s after the start in three runs.
-- **Without the keys** all of it is gone (measured): the list request is answered `400`, no test page
+- Without the keys all of it is gone (measured): the list request is answered `400`, no test page
   is blocked and the test downloads are saved without a word. The browser still counts Safe Browsing
   as on, and still sends Google a request for every program downloaded, answered `400`.
-- **Thoron adblock alone** stops what its lists name and nothing else: none of Google's test pages
+- Thoron adblock alone stops what its lists name and nothing else: none of Google's test pages
   and none of 100 addresses of a public phishing feed of the same day, with its default lists and also
   with its optional phishing list switched on, which does not stop pages at all today (measured,
   section 3.4). Safe Browsing as shipped warned of 48 of the same 100.
-- **Recommended: both, and never a dead switch.** Thoron adblock gets a phishing list by default and is
+- Recommended: both, and never a dead switch. Thoron adblock gets a phishing list by default and is
   the protection every build has. Google's Safe Browsing stays as the second layer, standard protection
   only, in a build that has a key Thoron owns. A build without such a key starts with Safe Browsing off
   instead of on and broken. Only the key itself needs the owner (section 7).
 
 ## 2. What was measured, and how
 
-- **Tool.** `safe_browsing_check.py` starts the browser headless on a new profile, opens the addresses
+- Tool. `safe_browsing_check.py` starts the browser headless on a new profile, opens the addresses
   of Google's test site `testsafebrowsing.appspot.com` over the DevTools protocol and reads what the tab
   shows: the Safe Browsing warning (an error page whose data names it `SAFEBROWSING`), Thoron adblock's
   "Thoron blocked this page", or the page itself. It opens the phishing page every 15 s until it is
   stopped, so the time of the first list is known to 15 s. Downloads are read from `chrome://downloads`.
-- **Requests.** In ten of the runs the browser also wrote Chromium's network log
+- Requests. In ten of the runs the browser also wrote Chromium's network log
   (`--switch=--log-net-log=<file>`), read with `tools/qa/netlog_hosts.py`: host, path without query,
   seconds since the start, answer. Queries are dropped because they hold the API key.
-- **Without the keys.** A build that is not Google Chrome takes its keys from the environment when the
+- Without the keys. A build that is not Google Chrome takes its keys from the environment when the
   variables are set (from the source: `google_apis/api_key_cache.cc`, line 89, and
   `google_apis/default_api_keys-inc.cc`, line 141). The tool sets `GOOGLE_API_KEY`,
   `GOOGLE_DEFAULT_CLIENT_ID` and `GOOGLE_DEFAULT_CLIENT_SECRET` to Chromium's own value for "not set",
   `dummytoken` (`google_apis/default_api_keys.h`), for that one process. An empty value would not do:
   Windows has no empty variable, and the build's own key would be used. That the change took hold is
   measured: the same request is answered `200` with the build's keys and `400` with the placeholder.
-- **Runs.** 15, one browser at a time, each on its own new profile: as shipped from a cold start (3),
+- Runs. 15, one browser at a time, each on its own new profile: as shipped from a cold start (3),
   as shipped with the first list brought forward (1), with the placeholder keys (2), with Safe
   Browsing off (2), with `OptimizationHints` off (2), and five with names made unresolvable (section
   3.4 and the last check of 7.1). The four commands below were each run as written.
-- **Not measured:** a visible window; a profile's later starts (the lists are then on disk); a
+- Not measured: a visible window; a profile's later starts (the lists are then on disk); a
   signed-in profile; Enhanced protection; the Settings page's wording; Linux. Google's test pages are
   entries Google put on its lists for testing: they show that the mechanism works, not how much of the
   real web it covers.
@@ -103,23 +103,23 @@ What the browser asked meanwhile (measured):
 | Placeholder keys | `GET /v4/threatListUpdates:fetch` once, at 224 s, `400` | the same `POST` for each download, `400` |
 | Safe Browsing off | nothing | nothing |
 
-- **The warning shows** in the headless browser: title "Security error", heading "Dangerous site", and
+- The warning shows in the headless browser: title "Security error", heading "Dangerous site", and
   the navigation ends in `net::ERR_BLOCKED_BY_CLIENT`.
-- **The first minutes are open.** A new profile opens the phishing page until the first list is there.
+- The first minutes are open. A new profile opens the phishing page until the first list is there.
   The wait is drawn between 60 s and 300 s (from the source:
   `components/safe_browsing/core/browser/db/sb_update_protocol_manager.h`, lines 35 to 37);
   [NETWORK.md](NETWORK.md) saw 79 s to 297 s. With `--safebrowsing-fast-initial-lists-update` the list
   came at 19 s and the page was blocked at 33 s.
-- **The lists on disk** after the first update: 7 lists, 19 MB, the phishing list alone 16 MB
+- The lists on disk after the first update: 7 lists, 19 MB, the phishing list alone 16 MB
   (`UrlSoceng`). One of them is the list of harmful extensions (`ChromeExtMalware`, 1.9 MB), so the
   keys also carry the extension blocklist (the meaning of the name is inferred).
-- **On without a key is worse than off.** With Safe Browsing off the browser itself keeps a program
+- On without a key is worse than off. With Safe Browsing off the browser itself keeps a program
   back for the person to decide, when the download was not started by a click on a known site (its
   file type rule, from the source: `chrome/browser/download/download_target_determiner.cc`, lines
   1401 to 1420; `chrome://downloads` lists it as dangerous for its file type). With Safe
   Browsing on it waits for Google's verdict instead; without a key that verdict is a `400`, and the
   file is saved (measured; why the question is skipped is inferred).
-- **The test site's `content.exe`** ("malicious, based on content") is sent as a page, not as a file,
+- The test site's `content.exe` ("malicious, based on content") is sent as a page, not as a file,
   so no download starts in any state. The check leaves it out.
 
 ### 3.2 What each part needs
@@ -147,19 +147,19 @@ Where the files named on this page are: `sb_*` and `v4_*` in `components/safe_br
 
 ### 3.3 What Google learns from standard protection
 
-- **The list update:** the address of the PC on the network, as with any request; the API key; the
+- The list update: the address of the PC on the network, as with any request; the API key; the
   browser's version; a client name (`thorium` in upstream's `thorium-install-static-branding.patch`).
   No cookies: the request is made without credentials and without the cache (from the source:
   `v4_update_protocol_manager.cc`, lines 249 and 250). How often it repeats is set by Google's answer
   and was not measured.
-- **A full hash request:** only for an address whose hash prefix is on a local list. It carries the
+- A full hash request: only for an address whose hash prefix is on a local list. It carries the
   prefixes and the state of the lists, not the address, and no cookies (from the source:
   `v4_get_hash_protocol_manager.cc`, lines 374, 375 and 518 to 540). Measured: two for each test page,
   none for a page that is on no list.
-- **A download check:** for programs and archives, "URL of the file to be downloaded, its referrer
+- A download check: for programs and archives, "URL of the file to be downloaded, its referrer
   chain, digest and other features extracted from the downloaded file" (the request's own description
   in `download_protection_delegate_desktop.cc`). This is the part that tells Google the most.
-- **Nothing is sent for an ordinary page.** The check against the lists is local.
+- Nothing is sent for an ordinary page. The check against the lists is local.
 
 ### 3.4 Thoron adblock alone, on addresses from lists and from a phishing feed (measured)
 
@@ -182,19 +182,19 @@ public feed of OpenPhish of the same day (section 5): 100 of its 300 addresses, 
 | The phishing feed, with the optional "Phishing URL Blocklist" switched on | 100 | **0** |
 | Hosts taken from that phishing list itself, with it switched on | 20 | **0** |
 
-- **What the lists name is stopped,** and the lists are renewed: the bundled copies are of 2026-09-16,
+- What the lists name is stopped, and the lists are renewed: the bundled copies are of 2026-09-16,
   and addresses that only today's lists hold were stopped 205 s after the start. Before that first
   update (it starts 2 minutes after the start) a new profile has the bundled copies only (measured in a
   run that tried them after 54 s: none of 30 stopped).
-- **The default lists know no phishing.** None of the 100 feed addresses is stopped. The badware list is
+- The default lists know no phishing. None of the 100 feed addresses is stopped. The badware list is
   about bad software and scam sites, the malware list about addresses that hand out malware.
-- **The optional phishing list does not stop pages.** It was switched on at `chrome://adblock` as a
+- The optional phishing list does not stop pages. It was switched on at `chrome://adblock` as a
   person would, its file arrived (1.9 MB, in the profile's list folder), and five minutes later not one
   of 20 hosts taken from it was stopped, while hosts of today's malware list were (10 of 10 in the same
   run). The cause is inferred, not measured: its lines are bare host names (`host.example`), where the
   malware list has `||host.example^$all`, and Thoron adblock stops a page for a page rule or for a rule
   that names a whole host. The list's AdGuard form, `phishing-filter-ag.txt`, has the second shape.
-- **One address is not a host.** Of 9 other addresses on hosts of which the malware list names a single
+- One address is not a host. Of 9 other addresses on hosts of which the malware list names a single
   address, 3 were stopped (by other rules) and 6 were not.
 
 The same feed against Safe Browsing as shipped, with `safebrowsing.googleapis.com` resolvable as well:
@@ -205,12 +205,12 @@ The same feed against Safe Browsing as shipped, with `safebrowsing.googleapis.co
 | Second visit | 47 |
 | Third visit | 48 |
 
-- **Google's list held 48 of the 100.** On the first visit the warning mostly loses against a name
+- Google's list held 48 of the 100. On the first visit the warning mostly loses against a name
   that fails at once: the answer to the full hash request comes after the error page. The browser
   keeps that answer, so from the second visit on the warning shows. With a name that resolves, the
   page waits for the answer (inferred; Google's test page, also unresolvable here, got its warning).
   The run sent 113 full hash requests and nothing to any host but Google's and the list hosts.
-- **No list holds everything.** Of the same day's feed Google's list held about half, and the lists of
+- No list holds everything. Of the same day's feed Google's list held about half, and the lists of
   section 5 name between none and nearly all of it. That is the case for using both.
 
 ### 3.5 Without the optimization guide's models (ROADMAP S.15)
@@ -218,7 +218,7 @@ The same feed against Safe Browsing as shipped, with `safebrowsing.googleapis.co
 The next build turns the feature `OptimizationHints` off by default, so nothing is fetched from
 `optimizationguide-pa.googleapis.com` any more. For Safe Browsing this means:
 
-- **Which models Safe Browsing asks for (from the source).** The phishing classifier, target
+- Which models Safe Browsing asks for (from the source). The phishing classifier, target
   `CLIENT_SIDE_PHISHING` (number 25), for every profile with Safe Browsing on
   (`components/safe_browsing/core/browser/client_side_phishing_model.cc`, lines 276 to 281); its image
   model, `CLIENT_SIDE_PHISHING_IMAGE_EMBEDDER` (30), only with Enhanced protection
@@ -227,21 +227,21 @@ The next build turns the feature `OptimizationHints` off by default, so nothing 
   (`notification_content_detection/notification_content_detection_model.cc`, line 74). The scam check
   on a model inside the browser is for Enhanced protection only
   (`client_side_detection_intelligent_scan_delegate_desktop.cc`, line 305).
-- **Measured.** As shipped, the profile's model store holds 11 models, number 25 among them. With
+- Measured. As shipped, the profile's model store holds 11 models, number 25 among them. With
   `--disable-features=OptimizationHints` it holds none, and the host is not contacted. The four test
   pages are blocked all the same (first list at 20 s, block at 33 s with the fast switch): the lists do
   not depend on the models.
-- **What is lost (from the source).** Client-side phishing detection: the browser scores a page that is
+- What is lost (from the source). Client-side phishing detection: the browser scores a page that is
   on no list with the model and, when the score is high, asks Google about that page. Without a model
   the service reports that none is available and sends none to the pages
   (`client_side_detection_service_base.cc`, lines 650 to 656;
   `components/safe_browsing/content/browser/client_side_detection_service.cc`, line 161), so no page is
   scored and nothing is asked. This is the only part of standard protection that can catch a phishing
   page before it is on a list.
-- **Not shown by a run.** The test site's page for it (`force_csd.html`) was kept open for 40 s with
+- Not shown by a run. The test site's page for it (`force_csd.html`) was kept open for 40 s with
   the model and without: no request to `sb-ssl.google.com/safebrowsing/clientreport/phishing` either
   time. The headless browser may not score pages at all; the loss is therefore stated from the source.
-- **Decision: drop it.** It asks Google about pages a person visits, it works only with a valid key
+- Decision: drop it. It asks Google about pages a person visits, it works only with a valid key
   and with a model fetched from the host S.15 removes, and nothing in a run showed it working here. It
   is not replaced: a page that is on no list yet is not caught, with Google's lists or with Thoron
   adblock's. If it is wanted back later, the way is to fetch that one model (target 25) and no other,
@@ -305,33 +305,33 @@ from that feed, so for them the number says how fast they pass it on, not how mu
 | [CERT Polska's Warning List](https://cert.pl/en/warning-list/) | 123,515 | 3.4 MB | 1 hour | "may be used by any user for any purpose, including commercial purposes" | 13 (made for Poland) |
 | [Dandelion Sprout's Anti-Malware List](https://github.com/DandelionSprout/adfilt) | 13,964 | 0.4 MB | 1 day | Dandelicence 1.4 | 0 (its pattern rules not counted) |
 
-- **The feed itself** ([OpenPhish](https://openphish.com/phishing_feeds.html), community feed, renewed
+- The feed itself ([OpenPhish](https://openphish.com/phishing_feeds.html), community feed, renewed
   every 12 hours) may not be shipped: its terms allow personal and research use only. It was used here
   once, as a sample; no address of it is in this repository.
-- **Thoron adblock already honours the pace** a list asks for, from 12 hours to 14 days, 4 days when the
+- Thoron adblock already honours the pace a list asks for, from 12 hours to 14 days, 4 days when the
   list says nothing (from the source: `list_update_hours` in `components/thoron_adblock/engine.rs`,
   `kUpdateInterval` and `kMaxListInterval` in `list_store.h`). It accepts lists up to 20 MB
   (`kMaxListBytes`), so the full HaGeZi list is too large.
-- **Lists know hosts, not pages.** Many phishing pages sit on shared hosts (site builders, form
+- Lists know hosts, not pages. Many phishing pages sit on shared hosts (site builders, form
   services, storage). A list can name the one address, and misses the next one on the same host.
 
 ## 6. Recommendation
 
 **Option D.** In the order in which it can be done:
 
-1. **Thoron adblock is the protection every build has.** A phishing list becomes a default list, next
+1. Thoron adblock is the protection every build has. A phishing list becomes a default list, next
    to the badware and malware lists it already has, in a form that stops pages (today's optional one
    does not, section 3.4). This needs nobody, costs no privacy, covers the first minutes of a new
    profile and every build without a key. It is a floor, not an equal: a list knows only what was
    reported before its last update, and none of them holds everything (sections 3.4 and 5).
-2. **Google's Safe Browsing stays, as standard protection only, in a build with a key Thoron owns.** It
+2. Google's Safe Browsing stays, as standard protection only, in a build with a key Thoron owns. It
    is the only thing measured here that stops Google's test pages, judges downloads and brings the
    extension blocklist. For pages it sends Google no address, only hash prefixes when a local list
    has a hit; for a downloaded program it does send the address (section 3.3). Enhanced protection is
    not offered: it sends the addresses of pages to Google (from the source, section 3.2).
-3. **A build without a valid key starts with Safe Browsing off.** Then the browser asks nothing of
+3. A build without a valid key starts with Safe Browsing off. Then the browser asks nothing of
    Google, counts nothing as on that is not, and keeps a program back for the person to decide.
-4. **Client-side phishing detection is dropped** with the models (section 3.5).
+4. Client-side phishing detection is dropped with the models (section 3.5).
 
 Why not C alone: it gives up the download verdicts, the extension blocklist and by far the largest
 list, for a privacy gain that is small where no page address is sent. Why not A alone: it leaves every

@@ -79,6 +79,26 @@ MAC_TEAM_ID=
 """
 
 
+class BasedOnTests(unittest.TestCase):
+    MESSAGE = ('    <message name="IDS_SETTINGS_ABOUT_THORON_BASED_ON" desc="About page: the Chromium version this build '
+               'is based on.">\n      Based on {} <ph name="VERSION">$1<ex>158.0.8127.30</ex></ph>\n    </message>\n')
+
+    def test_the_line_names_chromium_whatever_the_renaming_made_of_it(self):
+        for name in ("Thoron", "Thorium", "Chromium"):
+            self.assertEqual(ti.edit_based_on(self.MESSAGE.format(name)), self.MESSAGE.format("Chromium"), name)
+
+    def test_after_the_renaming_of_a_string_file_it_still_names_chromium(self):
+        renamed, _ = ti.rename_product(self.MESSAGE.format("Thorium") + "<message>About Thorium</message>\n")
+        fixed = ti.edit_based_on(renamed)
+        self.assertIn("Based on Chromium", fixed)
+        self.assertIn("About Thoron", fixed)
+
+    def test_a_file_without_the_message_is_left_alone_and_a_changed_one_stops(self):
+        self.assertEqual(ti.edit_based_on("<message>About Thoron</message>"), "<message>About Thoron</message>")
+        with self.assertRaises(ti.IdentityError):
+            ti.edit_based_on(self.MESSAGE.format("Thoron").replace("Based on", "Built on"))
+
+
 class RenameProductTests(unittest.TestCase):
     def test_changes_the_product_name(self):
         cases = {
@@ -401,6 +421,19 @@ class ApplyTests(unittest.TestCase):
         shapes = re.findall(r"<(?:path|circle)[^>]*>", mark)
         colour = (REPO / "branding/thoron/thoron-logo-mono.svg").read_text(encoding="utf-8")
         self.assertEqual(shapes, re.findall(r"<(?:path|circle)[^>]*>", colour))   # the same mark, in white
+
+    def test_a_tree_without_the_linux_installer_patch_needs_the_option(self):
+        # ROADMAP P2.28: Chromium's own Linux installer files, as when that patch is deferred
+        installer = [rel for rel in ti.LINUX_EDITS if rel.startswith(ti._L)]
+        for rel in installer:
+            (self.src / rel).write_text("chromium's own file\n", encoding="utf-8")
+        with self.assertRaises(ti.IdentityError):
+            ti.apply(self.src, REPO, string_files=["chrome/app/chromium_strings.grd"], translations=False)
+        ti.apply(self.src, REPO, string_files=["chrome/app/chromium_strings.grd"], translations=False,
+                 without_linux_installer=True)
+        for rel in installer:
+            self.assertEqual((self.src / rel).read_text(encoding="utf-8"), "chromium's own file\n")
+        self.assertIn("Thoron", self.strings.read_text(encoding="utf-8"))
 
     def test_apply_is_all_or_nothing(self):
         broken = re.sub(r".*\.app_guid = .*\n", "", INSTALL_MODES)

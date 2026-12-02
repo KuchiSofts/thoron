@@ -4,18 +4,18 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ssl/ssl_config_service_manager.cc b/chrome/browser/ssl/ssl_config_service_manager.cc
-index f7deb251c196768961f5e657b5696891000592ae..5af2f157947ab4d9d13064b836f2c8dd3146a5bb 100644
+index 397eabea691b76679b7ccf3a8155535efba7b4ca..aef449829fd99fa566a2613210cbd469096c5238 100644
 --- a/chrome/browser/ssl/ssl_config_service_manager.cc
 +++ b/chrome/browser/ssl/ssl_config_service_manager.cc
-@@ -10,6 +10,7 @@
- #include <string_view>
+@@ -11,6 +11,7 @@
+ #include <utility>
  #include <vector>
  
 +#include "base/command_line.h"
  #include "base/containers/extend.h"
  #include "base/containers/to_vector.h"
  #include "base/feature_list.h"
-@@ -307,6 +308,18 @@ network::mojom::SSLConfigPtr SSLConfigServiceManager::GetNewSSLConfig() const {
+@@ -309,6 +310,18 @@ network::mojom::SSLConfigPtr SSLConfigServiceManager::GetNewSSLConfig() const {
  
    config->ech_enabled = ech_enabled_.GetValue();
  

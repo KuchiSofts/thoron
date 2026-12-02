@@ -13,6 +13,8 @@ GOOD = {"installed": True, "thorium_before": BOTH, "settings_open": True,
         "thoron_after": BOTH, "thorium_after": BOTH, "done": True, "cookie_in_thoron": True,
         "thoron_settings": '{"home": "https://example.org/thoron-home", "ntp": false, "button": true, "startup": 4, '
                            '"pages": ["https://example.org/thoron-start"]}',
+        "named": '{"hidden": false, "items": ["Home page: https://example.org/thoron-home", '
+                 '"At its start, Thoron opens: https://example.org/thoron-start"]}',
         "report": '{"format": 1, "source": "Thorium", "time": "2026-11-18T05:00:00.000Z", '
                   '"imported": {"bookmarks": 1, "history": 1, "passwords": 0, "cookies": 1}, '
                   '"left_out": {"passwords_locked_by_chrome": 0}}'}
@@ -48,6 +50,9 @@ class ProblemsTests(unittest.TestCase):
             ({"thoron_settings": GOOD["thoron_settings"].replace("thoron-home", "other")}, "the start"),
             ({"thoron_settings": None}, "the start"),
             ({"report": GOOD_REPORT.replace('"cookies": 1', '"cookies": 0')}, "the cookie"),
+            ({"named": "no list"}, "named"),
+            ({"named": GOOD["named"].replace('"hidden": false', '"hidden": true')}, "named"),
+            ({"named": GOOD["named"].replace("thoron-start", "other")}, "named"),
         ]
         for change, step in cases:
             with self.subTest(change=change):

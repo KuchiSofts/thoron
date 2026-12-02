@@ -9,40 +9,43 @@ Origin: Thoron
 Author: KuchiSofts
 License: BSD-3-Clause
 
-diff --git a/chrome/common/chrome_version.h.in b/chrome/common/chrome_version.h.in
-index a385930efb10fd3d37d3d3a85e1be3351e54a008..75858df1b8c913336d1f822ee73588ee15048e34 100644
---- a/chrome/common/chrome_version.h.in
-+++ b/chrome/common/chrome_version.h.in
-@@ -15,6 +15,8 @@
- #define CHROME_VERSION_PATCH @PATCH@
- // Thoron: the rebuild number from tools/release/version.py; left unsubstituted when unset.
- #define THORON_REBUILD_STRING "@THORON_REBUILD@"
-+// Thoron: its own version, the one people see ("0.1.1"); left unsubstituted when unset.
-+#define THORON_VERSION_STRING "@THORON_VERSION@"
- 
- // Branding Information
- 
-diff --git a/chrome/browser/ui/webui/version/version_ui.h b/chrome/browser/ui/webui/version/version_ui.h
-index 03d6d4b6edfb438d9dcf3fc46b566a7266ed0d53..5961154cb77ec04c47005a910a03193787e155a6 100644
---- a/chrome/browser/ui/webui/version/version_ui.h
-+++ b/chrome/browser/ui/webui/version/version_ui.h
-@@ -51,6 +51,14 @@ class VersionUI : public content::WebUIController {
-   // Returns a localized version string suitable for displaying in UI.
-   static std::u16string GetAnnotatedVersionStringForUi();
- #endif  // !BUILDFLAG(IS_ANDROID)
-+
-+  // Thoron's own version ("0.1.1"), the one people see. The four-part number
-+  // stays the browser's build number: websites, extensions, the installer and
-+  // the updater compare that one. Empty in a build without a Thoron version.
-+  static std::string ThoronVersion();
-+
-+  // The version people see: Thoron's own, else the four-part number.
-+  static std::string VersionForPeople();
- };
- 
- #endif  // CHROME_BROWSER_UI_WEBUI_VERSION_VERSION_UI_H_
+diff --git a/chrome/app/chrome_version.rc.version b/chrome/app/chrome_version.rc.version
+index 15f2fec0c8e6429655e25e311536172c1f413ecb..772c509ddc847430ad77387e357e404c75f40512 100644
+--- a/chrome/app/chrome_version.rc.version
++++ b/chrome/app/chrome_version.rc.version
+@@ -33,7 +33,7 @@ BEGIN
+             VALUE "LegalCopyright", "@COPYRIGHT@"
+             VALUE "OriginalFilename", "@ORIGINAL_FILENAME@"
+             VALUE "ProductName", "@PRODUCT_FULLNAME@"
+-            VALUE "ProductVersion", "@MAJOR@.@MINOR@.@BUILD@.@PATCH@"
++            VALUE "ProductVersion", "@THORON_VERSION@"
+             VALUE "CompanyShortName", "@COMPANY_SHORTNAME@"
+             VALUE "ProductShortName", "@PRODUCT_SHORTNAME@"
+             VALUE "LastChange", "@LASTCHANGE@"
+diff --git a/chrome/browser/ui/webui/flags/flags_ui.cc b/chrome/browser/ui/webui/flags/flags_ui.cc
+index 0ad8d0f958a19b359ebe3c03fe50817d4c283094..df812fc1f257030cab000e022cfd01dce062261b 100644
+--- a/chrome/browser/ui/webui/flags/flags_ui.cc
++++ b/chrome/browser/ui/webui/flags/flags_ui.cc
+@@ -20,6 +20,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/webui/flags/flags_ui_handler.h"
++#include "chrome/browser/ui/webui/version/version_ui.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/grit/components_scaled_resources.h"
+ #include "components/grit/flags_ui_resources.h"
+@@ -71,7 +72,8 @@ namespace {
+ content::WebUIDataSource* CreateAndAddFlagsUIHTMLSource(Profile* profile) {
+   content::WebUIDataSource* source = content::WebUIDataSource::CreateAndAdd(
+       profile, chrome::kChromeUIFlagsHost);
+-  source->AddString(flags_ui::kVersion, version_info::GetVersionNumber());
++  // Thoron: the version people see.
++  source->AddString(flags_ui::kVersion, VersionUI::VersionForPeople());
+   source->AddBoolean(
+       flags_ui::kImportExportEnabled,
+       base::FeatureList::IsEnabled(features::kImportExportFlags));
 diff --git a/chrome/browser/ui/webui/version/version_ui.cc b/chrome/browser/ui/webui/version/version_ui.cc
-index 284f1816cff528fe3126494f3b86ab3fbfaa7c46..a7fe748bb7b4e8795ffc81bf69cff549e048d1bb 100644
+index 11160f4a2fd1b3976c46473cf0a371524a64a0a4..ae8306ffd7cc6821715e8ab4a826aba3056b596a 100644
 --- a/chrome/browser/ui/webui/version/version_ui.cc
 +++ b/chrome/browser/ui/webui/version/version_ui.cc
 @@ -14,15 +14,19 @@
@@ -57,7 +60,7 @@ index 284f1816cff528fe3126494f3b86ab3fbfaa7c46..a7fe748bb7b4e8795ffc81bf69cff549
  #include "base/time/time.h"
 +#include "base/version.h"
  #include "build/build_config.h"
- #include "chrome/browser/browser_process_impl.h"
+ #include "chrome/browser/browser_process.h"
  #include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/ui/webui/version/version_handler.h"
  #include "chrome/common/channel_info.h"
@@ -135,30 +138,40 @@ index 284f1816cff528fe3126494f3b86ab3fbfaa7c46..a7fe748bb7b4e8795ffc81bf69cff549
        base::UTF8ToUTF16(GetVersionInformationalSuffix()),
        l10n_util::GetStringUTF16(version_info::IsOfficialBuild()
                                      ? IDS_VERSION_UI_OFFICIAL
-diff --git a/chrome/browser/ui/webui/flags/flags_ui.cc b/chrome/browser/ui/webui/flags/flags_ui.cc
-index a7ddfcbc8e90786a6b43d9360b48a4ab7994d562..915329e87f4a9176fbad4259f4660969e310efa4 100644
---- a/chrome/browser/ui/webui/flags/flags_ui.cc
-+++ b/chrome/browser/ui/webui/flags/flags_ui.cc
-@@ -19,6 +19,7 @@
- #include "chrome/browser/profiles/profile.h"
- #include "chrome/browser/ui/ui_features.h"
- #include "chrome/browser/ui/webui/flags/flags_ui_handler.h"
-+#include "chrome/browser/ui/webui/version/version_ui.h"
- #include "chrome/common/pref_names.h"
- #include "components/grit/components_scaled_resources.h"
- #include "components/grit/flags_ui_resources.h"
-@@ -70,7 +71,8 @@ namespace {
- content::WebUIDataSource* CreateAndAddFlagsUIHTMLSource(Profile* profile) {
-   content::WebUIDataSource* source = content::WebUIDataSource::CreateAndAdd(
-       profile, chrome::kChromeUIFlagsHost);
--  source->AddString(flags_ui::kVersion, version_info::GetVersionNumber());
-+  // Thoron: the version people see.
-+  source->AddString(flags_ui::kVersion, VersionUI::VersionForPeople());
-   source->AddBoolean(
-       flags_ui::kImportExportEnabled,
-       base::FeatureList::IsEnabled(features::kImportExportFlags));
+diff --git a/chrome/browser/ui/webui/version/version_ui.h b/chrome/browser/ui/webui/version/version_ui.h
+index 03d6d4b6edfb438d9dcf3fc46b566a7266ed0d53..5961154cb77ec04c47005a910a03193787e155a6 100644
+--- a/chrome/browser/ui/webui/version/version_ui.h
++++ b/chrome/browser/ui/webui/version/version_ui.h
+@@ -51,6 +51,14 @@ class VersionUI : public content::WebUIController {
+   // Returns a localized version string suitable for displaying in UI.
+   static std::u16string GetAnnotatedVersionStringForUi();
+ #endif  // !BUILDFLAG(IS_ANDROID)
++
++  // Thoron's own version ("0.1.1"), the one people see. The four-part number
++  // stays the browser's build number: websites, extensions, the installer and
++  // the updater compare that one. Empty in a build without a Thoron version.
++  static std::string ThoronVersion();
++
++  // The version people see: Thoron's own, else the four-part number.
++  static std::string VersionForPeople();
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_WEBUI_VERSION_VERSION_UI_H_
+diff --git a/chrome/common/chrome_version.h.in b/chrome/common/chrome_version.h.in
+index a385930efb10fd3d37d3d3a85e1be3351e54a008..75858df1b8c913336d1f822ee73588ee15048e34 100644
+--- a/chrome/common/chrome_version.h.in
++++ b/chrome/common/chrome_version.h.in
+@@ -15,6 +15,8 @@
+ #define CHROME_VERSION_PATCH @PATCH@
+ // Thoron: the rebuild number from tools/release/version.py; left unsubstituted when unset.
+ #define THORON_REBUILD_STRING "@THORON_REBUILD@"
++// Thoron: its own version, the one people see ("0.1.1"); left unsubstituted when unset.
++#define THORON_VERSION_STRING "@THORON_VERSION@"
+ 
+ // Branding Information
+ 
 diff --git a/chrome/installer/setup/install_worker.cc b/chrome/installer/setup/install_worker.cc
-index c1344a4fc3bafc1a1fa7159cf2f634a5d30d8275..63754184d8fa2ef4d79262f8b929c5e2224f1ab0 100644
+index 6a4e25da8b4f5cb925609ae0b4db05b27c0326b5..6ab53bffa09197de8af315640b32f906e4774d75 100644
 --- a/chrome/installer/setup/install_worker.cc
 +++ b/chrome/installer/setup/install_worker.cc
 @@ -35,6 +35,7 @@
@@ -169,7 +182,7 @@ index c1344a4fc3bafc1a1fa7159cf2f634a5d30d8275..63754184d8fa2ef4d79262f8b929c5e2
  #include "base/version_info/channel.h"
  #include "base/win/registry.h"
  #include "base/win/security_util.h"
-@@ -760,9 +761,15 @@ void AddUninstallShortcutWorkItems(const InstallParams& install_params,
+@@ -818,9 +819,15 @@ void AddUninstallShortcutWorkItems(const InstallParams& install_params,
      install_list->AddSetRegValueWorkItem(
          reg_root, uninstall_reg, KEY_WOW64_32KEY, L"Version",
          ASCIIToWide(new_version.GetString()), true);
@@ -186,16 +199,3 @@ index c1344a4fc3bafc1a1fa7159cf2f634a5d30d8275..63754184d8fa2ef4d79262f8b929c5e2
      // TODO(wfh): Ensure that this value is preserved in the 64-bit hive when
      // 64-bit installs place the uninstall information into the 64-bit registry.
      install_list->AddSetRegValueWorkItem(reg_root, uninstall_reg,
-diff --git a/chrome/app/chrome_version.rc.version b/chrome/app/chrome_version.rc.version
-index 15f2fec0c8e6429655e25e311536172c1f413ecb..772c509ddc847430ad77387e357e404c75f40512 100644
---- a/chrome/app/chrome_version.rc.version
-+++ b/chrome/app/chrome_version.rc.version
-@@ -33,7 +33,7 @@ BEGIN
-             VALUE "LegalCopyright", "@COPYRIGHT@"
-             VALUE "OriginalFilename", "@ORIGINAL_FILENAME@"
-             VALUE "ProductName", "@PRODUCT_FULLNAME@"
--            VALUE "ProductVersion", "@MAJOR@.@MINOR@.@BUILD@.@PATCH@"
-+            VALUE "ProductVersion", "@THORON_VERSION@"
-             VALUE "CompanyShortName", "@COMPANY_SHORTNAME@"
-             VALUE "ProductShortName", "@PRODUCT_SHORTNAME@"
-             VALUE "LastChange", "@LASTCHANGE@"

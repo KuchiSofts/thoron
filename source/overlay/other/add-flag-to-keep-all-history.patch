@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/history/core/browser/history_backend.cc b/components/history/core/browser/history_backend.cc
-index cd4e64e7e47ea4cfdc0cab929a2d3655f8b8fa40..4d4a83b50f981e953c53d22515d29b34a186e907 100644
+index 95349790f9018cc886cb588eeaca7214e8a42a08..83cfaee80659206df387951b188bd22bad8a0bac 100644
 --- a/components/history/core/browser/history_backend.cc
 +++ b/components/history/core/browser/history_backend.cc
 @@ -1,4 +1,4 @@
@@ -21,9 +21,9 @@ index cd4e64e7e47ea4cfdc0cab929a2d3655f8b8fa40..4d4a83b50f981e953c53d22515d29b34
  #include "base/compiler_specific.h"
  #include "base/containers/flat_map.h"
  #include "base/containers/flat_set.h"
-@@ -1394,8 +1395,12 @@ void HistoryBackend::InitImpl(
-   // Get the first item in our database.
-   db_->GetStartDate(&first_recorded_time_);
+@@ -1370,8 +1371,12 @@ void HistoryBackend::InitImpl(
+   // Open the long-running transaction.
+   BeginSingletonTransaction();
  
 -  // Start expiring old stuff.
 -  expirer_.StartExpiringOldStuff(base::Days(kExpireDaysThreshold));
@@ -36,7 +36,7 @@ index cd4e64e7e47ea4cfdc0cab929a2d3655f8b8fa40..4d4a83b50f981e953c53d22515d29b34
  }
  
  void HistoryBackend::CloseAllDatabases() {
-@@ -1623,7 +1628,13 @@ void HistoryBackend::AddPagesWithDetails(const URLRows& urls,
+@@ -1589,7 +1594,13 @@ void HistoryBackend::AddPagesWithDetails(const URLRows& urls,
  }
  
  bool HistoryBackend::IsExpiredVisitTime(const base::Time& time) const {
@@ -52,7 +52,7 @@ index cd4e64e7e47ea4cfdc0cab929a2d3655f8b8fa40..4d4a83b50f981e953c53d22515d29b34
  
  // static
 diff --git a/components/history/core/browser/history_backend.h b/components/history/core/browser/history_backend.h
-index 794aa619d60b56a3829741997ca262cac9474b61..ac838063650df006ae445279a5ca6012a8871f70 100644
+index 02ab7db79e6a26cabf0c3f3bb19ea36b2d4f0116..01e1fb9e8660f876093ba484a9d8ceca8accc507 100644
 --- a/components/history/core/browser/history_backend.h
 +++ b/components/history/core/browser/history_backend.h
 @@ -1,4 +1,4 @@
@@ -61,7 +61,7 @@ index 794aa619d60b56a3829741997ca262cac9474b61..ac838063650df006ae445279a5ca6012
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -213,7 +213,7 @@ class HistoryBackend : public base::RefCountedThreadSafe<HistoryBackend>,
+@@ -208,7 +208,7 @@ class HistoryBackend : public base::RefCountedThreadSafe<HistoryBackend>,
  
    // The number of days old a history entry can be before it is considered "old"
    // and is deleted.

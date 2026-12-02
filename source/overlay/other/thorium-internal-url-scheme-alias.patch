@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index b712a1750e440d5968e035b38ac90f2e7e2ec2d4..c02f7b5cd661c4d929151a61a34467f95f3da8bb 100644
+index 0517f8b0ca8fca5753d2cd5f11835163d92e1982..48d60b7d8fe4d95ea85eaa1320cb2d934e1df52b 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1037,6 +1037,8 @@ source_set("core") {
+@@ -1032,6 +1032,8 @@ source_set("core") {
      "startup_data.cc",
      "thorium_flag_choices.h",
      "thorium_flag_entries.h",
@@ -17,10 +17,10 @@ index b712a1750e440d5968e035b38ac90f2e7e2ec2d4..c02f7b5cd661c4d929151a61a34467f9
      "unexpire_flags.h",
      "universal_web_contents_observers.cc",
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 565bd580ba6172469d31079a4e455eb05020488c..b38c8ca940137d9b751fe5c352270ce7780c4378 100644
+index 66fc9124dd5f7d90180c1711b8b6b7ed69afdb5b..992dfd0756eef68bd9e3678b05b60fcff9cab0eb 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -202,6 +202,7 @@
+@@ -206,6 +206,7 @@
  #include "chrome/browser/subresource_filter/subresource_filter_navigation_download_policy.h"
  #include "chrome/browser/tab_group_sync/tab_group_sync_utils.h"
  #include "chrome/browser/task_manager/task_manager_interface.h"
@@ -28,7 +28,7 @@ index 565bd580ba6172469d31079a4e455eb05020488c..b38c8ca940137d9b751fe5c352270ce7
  #include "chrome/browser/tracing/chrome_tracing_delegate.h"
  #include "chrome/browser/translate/translate_service.h"
  #include "chrome/browser/ui/blocked_content/blocked_window_params.h"
-@@ -5227,6 +5228,8 @@ ChromeContentBrowserClient::GetForcedColorsForWebContents(
+@@ -5238,6 +5239,8 @@ ChromeContentBrowserClient::GetForcedColorsForWebContents(
  
  void ChromeContentBrowserClient::BrowserURLHandlerCreated(
      BrowserURLHandler* handler) {
@@ -38,10 +38,10 @@ index 565bd580ba6172469d31079a4e455eb05020488c..b38c8ca940137d9b751fe5c352270ce7
    // URL handlers below. Also register it before the "parts" handlers, so the
    // NTP policy takes precedence over extensions that override the NTP.
 diff --git a/chrome/browser/extensions/extension_tab_util.cc b/chrome/browser/extensions/extension_tab_util.cc
-index aeb80f6bc0ae2b70cfaafa2cf6bb1c470f6c72ec..41270dca6c036deee48a56c5df9b151784375e54 100644
+index 91501be296e23050499d3cdc332e6164c357b522..0fa3ae529c7c09f75b85da1ae07689019e0c867e 100644
 --- a/chrome/browser/extensions/extension_tab_util.cc
 +++ b/chrome/browser/extensions/extension_tab_util.cc
-@@ -1102,7 +1102,8 @@ bool ExtensionTabUtil::IsKillURL(const GURL& url) {
+@@ -1103,7 +1103,8 @@ bool ExtensionTabUtil::IsKillURL(const GURL& url) {
      return true;
    }
  
@@ -52,7 +52,7 @@ index aeb80f6bc0ae2b70cfaafa2cf6bb1c470f6c72ec..41270dca6c036deee48a56c5df9b1517
    }
  
 diff --git a/chrome/browser/history/history_utils.cc b/chrome/browser/history/history_utils.cc
-index 71be10047aec7c68a900ef5bbd1374685480d4d2..537a5167042c97e4db24123c804012d113b197be 100644
+index e52cc4e0cba3be0083b00fe4b44483c46f388e3c..3f47463fef7bd5114c0e368826910572c884a780 100644
 --- a/chrome/browser/history/history_utils.cc
 +++ b/chrome/browser/history/history_utils.cc
 @@ -25,6 +25,7 @@ bool CanAddURLToHistory(const GURL& url) {
@@ -64,7 +64,7 @@ index 71be10047aec7c68a900ef5bbd1374685480d4d2..537a5167042c97e4db24123c804012d1
        url.SchemeIs(content::kViewSourceScheme) ||
        url.SchemeIs(chrome::kChromeNativeScheme) ||
 diff --git a/chrome/browser/profiles/profile_io_data.cc b/chrome/browser/profiles/profile_io_data.cc
-index 803c106e13bca305ad9a39aa37c825226fdeedd6..942d9e28b53864450e747c02e97cc12944a9554b 100644
+index bc36eda8edc4df53bc4bed34bbf744b3cb7fabe2..fdce7329412de6eca2da6d3c189c173c95f0c560 100644
 --- a/chrome/browser/profiles/profile_io_data.cc
 +++ b/chrome/browser/profiles/profile_io_data.cc
 @@ -44,6 +44,7 @@ bool ProfileIOData::IsHandledProtocol(std::string_view scheme) {
@@ -371,7 +371,7 @@ index d1c01e0bada6d02f223809cd6c89fbe50447e242..ae426f648dab2bbcbb74d3128d1a5b0c
    typedef std::pair<URLHandler, URLHandler> HandlerPair;
    std::vector<HandlerPair> url_handlers_;
 diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
-index 95577a5d73f9a2db43421f45a471368f79625288..8c51ad881de7bb96c5b3abbd0271fef93d8c4946 100644
+index 6a32810289d3e68d8332c06ac5d64fd39847f71a..a1a0589798e43c000a0eda5cc272edb912d7b070 100644
 --- a/content/browser/renderer_host/navigation_controller_impl.cc
 +++ b/content/browser/renderer_host/navigation_controller_impl.cc
 @@ -456,9 +456,9 @@ void RewriteUrlForNavigation(const GURL& original_url,

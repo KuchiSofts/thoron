@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/definitions/prepopulated_engines.json b/definitions/prepopulated_engines.json
-index 88df150d3749e8e92f74480eeea9ab051dabe139..e32971b3a0394f1168c1f23f1bb20d6cbd68e269 100644
+index 896b0eb1f91de1fbf5cc1aab52d26d52cf921749..1a0311fbd47487742fc35fb4492af85663a79187 100644
 --- a/definitions/prepopulated_engines.json
 +++ b/definitions/prepopulated_engines.json
 @@ -1,4 +1,4 @@
@@ -17,8 +17,8 @@ index 88df150d3749e8e92f74480eeea9ab051dabe139..e32971b3a0394f1168c1f23f1bb20d6c
      // existing data should get a new version. Otherwise, existing data may
      // continue to be used and updates made here will not always appear.
      // Also then run tools/search_engine_choice/generate_search_engine_icons.py.
--    "kCurrentDataVersion": 215
-+    "kCurrentDataVersion": 216
+-    "kCurrentDataVersion": 216
++    "kCurrentDataVersion": 217
    },
  
    // The following engines are included in country lists and are added to the
@@ -41,7 +41,7 @@ index 88df150d3749e8e92f74480eeea9ab051dabe139..e32971b3a0394f1168c1f23f1bb20d6c
        "favicon_url": "https://panda-search.org/favicon.ico",
        "base_builtin_resource_id": "SEARCH_ENGINE_PANDA",
 diff --git a/definitions/regional_settings.json b/definitions/regional_settings.json
-index ef6d399a579b16c7c7042d3b001a75f8985f5c92..0a760cff12e159dacaae945067328e2c18d46260 100644
+index 39d2afbb2fdf034a062a4d7f66d11368ad1294d4..8e34217c34953cfab28e1037bd3b6945761a8572 100644
 --- a/definitions/regional_settings.json
 +++ b/definitions/regional_settings.json
 @@ -370,7 +370,10 @@

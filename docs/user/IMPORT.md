@@ -52,13 +52,16 @@ and path is replaced by the imported one. **Home page and startup pages** brings
 whether the home button shows) and what the browser opens at its start: its last session, the New Tab
 page, or pages of its own, which then become Thoron's startup pages. Only web pages come over, never a
 script or a browser's internal page, and a setting that your organization's policy decides stays as the
-policy says. Check them afterwards in Thoron's Settings, **On startup** and **Appearance**: they are set
-exactly as the other browser had them. **Extensions (installed again from the Chrome Web Store)**
+policy says. When the import is done, its window names each of the two it changed, with the address
+("Home page: https://...", "At its start, Thoron opens: https://..."), so a page you did not expect is
+seen at once; change them in Thoron's Settings, **On startup** and **Appearance**. They are set exactly
+as the other browser had them. **Extensions (installed again from the Chrome Web Store)**
 is off until you tick it: Thoron reads which extensions you installed from the Chrome Web Store (only
 their IDs) and downloads each one again from the store, as a fresh install would, never a copy of the
-other browser's extension files. They arrive within a few minutes, with the access they ask for not
-granted: one that wants to read your sites, tabs or similar stays off, and Thoron's menu offers to turn
-it on, showing what it asks for; one that asks for none of that is on at once. Extensions that came
+other browser's extension files. They arrive within a few minutes, each one off: Thoron's menu names it
+("Dark Reader was added remotely", for example), and **Enable** there shows the access it asks for before
+it is turned on, while **Remove** takes it away. So no extension the other browser had runs in Thoron
+until you have seen its name and said yes. Extensions that came
 with the browser, that a policy or another program put there, or that were loaded unpacked are left out
 (the unpacked and other-program ones are counted in the report; add those yourself if you trust them).
 The extensions' own settings and data stay
@@ -247,24 +250,36 @@ file holds every password in plain text while it exists.
    py -3 -I tools\migrate\chrome_passwords.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" --thoron "$env:LOCALAPPDATA\Thoron\Application\thoron.exe"
    ```
 
-2. Chrome opens its password settings. Choose **Export passwords** and save the file in your **Downloads**
-   folder, never in a folder that OneDrive, Google Drive, Dropbox, iCloud or Box copies, and never
-   outside your own folders (a second drive or the Public folder), where other accounts of the PC may read
-   it: the tool refuses such a file.
+   If Thoron was installed for every user of the PC, its program is
+   `C:\Program Files\Thoron\Application\thoron.exe`: give that after `--thoron`. The tool checks both
+   paths first and names the one that is wrong.
+
+2. Chrome opens. Type `chrome://password-manager/settings` into its address bar and press Enter (a browser
+   does not open such a page for another program, so the tool cannot open it for you). Choose **Export
+   passwords**. Windows asks you to confirm it is you first. Save the file in your **Downloads**
+   folder, never in a folder that OneDrive, Google Drive, Dropbox, iCloud, Box, Proton Drive or Nextcloud
+   copies, and never outside your own folders (a second drive or the Public folder), where other accounts
+   of the PC may read it: the tool refuses such a file. If your Downloads folder is on another drive, save
+   the file instead in a folder under `C:\Users\<name>` that no cloud service copies, such as Documents
+   (the tool says the same if it refuses the file).
 3. Drag the saved file into the terminal window (or type its path) and press Enter. Pressing Enter on an
    empty line stops, and nothing is imported.
 4. The tool checks the file: Chrome's columns, at least one password, and not in a synced folder. It says
    how many passwords the file holds.
-5. Thoron opens its password settings. Choose **Import passwords** and pick the same file.
+5. Thoron opens. Type `chrome://password-manager/settings` into its address bar and press Enter, choose
+   **Import passwords** and pick the same file.
 6. Back in the terminal, press Enter when Thoron has imported them (or when you want to stop). The tool
-   overwrites the file with random bytes and deletes it, and does the same with a copy beside it such as
-   `... (1).csv`.
+   overwrites the file with random bytes and deletes it, and does the same with the other copies of
+   Chrome's file beside it, such as `... (1).csv`. A file of the same name that is not Chrome's password
+   file is left alone. Once the tool has accepted the file in step 4, it does this however the guide ends,
+   also on an error or Ctrl+C.
 
 The tool reads only the file's first line and counts its lines. It never shows, logs or keeps a password.
 
 Deleting is all it can promise: a copy that a backup, a snapshot, a synced folder or the drive itself
 made on its own is not reached. If the file was ever in such a place, check there. If the guide was
-stopped before step 6, remove the file with:
+stopped before step 4, or it names a file it could not delete (one that is open in another program, such
+as Excel), close that program and remove the file with:
 
 ```powershell
 py -3 -I tools\migrate\chrome_passwords.py --wipe "<the file>"

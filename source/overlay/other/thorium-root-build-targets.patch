@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/BUILD.gn b/BUILD.gn
-index 48a1485e5ab6b59ad5fc5722187809ce0b0faaa9..0f7d54fe9798d8726656c6cd8f30ea2194b8c4e1 100644
+index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd29fe81679 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -147,7 +147,7 @@ index 48a1485e5ab6b59ad5fc5722187809ce0b0faaa9..0f7d54fe9798d8726656c6cd8f30ea21
        "//content/test:mojo_bindings_web_test_mojom_js_data_deps",
        "//content/test:mojo_web_test_bindings_js_data_deps",
        "//device/bluetooth/public/mojom:fake_bluetooth_interfaces_js_data_deps",
-@@ -1548,9 +1648,9 @@ if (use_blink && !is_cronet_build) {
+@@ -1540,9 +1640,9 @@ if (use_blink && !is_cronet_build) {
  # modulemaps requires building targets on linux-x86
  if (!running_modularize) {
    # TODO(cassew): Add more OS's that don't support x86.
@@ -160,7 +160,7 @@ index 48a1485e5ab6b59ad5fc5722187809ce0b0faaa9..0f7d54fe9798d8726656c6cd8f30ea21
  
    # Note: v8_target_cpu == arm allows using the V8 arm simulator on x86 for
    # fuzzing.
-@@ -1614,7 +1714,7 @@ if (!is_ios && !is_android && !is_castos && !is_cronet_build) {
+@@ -1606,7 +1706,7 @@ if (!is_ios && !is_android && !is_castos && !is_cronet_build) {
      write_runtime_deps = "${root_out_dir}/${target_name}.runtime_deps"
  
      data_deps = [

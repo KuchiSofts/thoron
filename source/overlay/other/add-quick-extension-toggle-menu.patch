@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 13f0cce7f59441952c7067f4825a74ac3a2517db..ddbf271f333362a089c8bc159d000637f2fbd6af 100644
+index 4d79396c8d53a7e3881ed797ba49094614bf287a..3fe5f0890fb924908147f450f90e5450e16e8617 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -6474,6 +6474,12 @@ Keep your key file in a safe place. You will need it to create new versions of y
+@@ -6233,6 +6233,12 @@ Keep your key file in a safe place. You will need it to create new versions of y
          <message name="IDS_EXTENSIONS_MENU_TITLE" desc="Title of the Extensions Menu" formatter_data="android_java">
            Extensions
          </message>
@@ -80,10 +80,10 @@ index 5de0ad6e04cc3f51090577a5d0de2e12f08b15d2..eee8ef63e7df9de7e26fdacb4d2d5630
    virtual void OnReloadPageButtonClicked() = 0;
  
 diff --git a/chrome/browser/ui/ui_features.cc b/chrome/browser/ui/ui_features.cc
-index 9a6b5a997ac09cafffbe1fa8eed3fa07a226c0f5..e088b606ca6f0eb0556c46199d3f873045928bc5 100644
+index cceb1d5d6daca308dc650ac04ec93396461b7432..b319a94664fefc3dcfb68a572c8b06e11e48d339 100644
 --- a/chrome/browser/ui/ui_features.cc
 +++ b/chrome/browser/ui/ui_features.cc
-@@ -182,6 +182,9 @@ BASE_FEATURE(kLegacySearchIntegrityCheck, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -229,6 +229,9 @@ BASE_FEATURE(kLegacySearchIntegrityCheck, base::FEATURE_DISABLED_BY_DEFAULT);
  
  BASE_FEATURE(kExtensionsCollapseMainMenu, base::FEATURE_DISABLED_BY_DEFAULT);
  
@@ -94,10 +94,10 @@ index 9a6b5a997ac09cafffbe1fa8eed3fa07a226c0f5..e088b606ca6f0eb0556c46199d3f8730
  // default.
  BASE_FEATURE(kExtensionsPinnedByDefault, base::FEATURE_ENABLED_BY_DEFAULT);
 diff --git a/chrome/browser/ui/ui_features.h b/chrome/browser/ui/ui_features.h
-index a45e73517e414d5ee7b0e93030097640994f8f9f..843bf86a47a7f3527f1847f77439b1662025eca7 100644
+index 604638bac847010e46cb878cc5799f2b9c3cd9ef..07da434536a060b43d2e3f54e6244e9d82e6794b 100644
 --- a/chrome/browser/ui/ui_features.h
 +++ b/chrome/browser/ui/ui_features.h
-@@ -92,6 +92,8 @@ bool IsSettingsSearch2026Enabled();
+@@ -110,6 +110,8 @@ bool IsHistoryPageRefreshEnabled();
  // the "Discover Chrome Extensions" item will be present.
  BASE_DECLARE_FEATURE(kExtensionsCollapseMainMenu);
  
@@ -413,7 +413,7 @@ index 72d113f610f8d77c5cfbe3a4e84f4d7b3bde9edd..1fa42c5d230724921a379d349d8b9bd2
                            ExtensionsMenuViewModel::Observer>
        menu_model_observation_{this};
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
-index 89674311a47b852683514b4cbc82ee5a63587a66..7a87e5399382dbf1cdf38a5c1376721c6b9115e8 100644
+index d21ef5ab22f570e0f5010ea657291ffb44ef6e2b..feaa2254527c8ea7b4f9551e2d2b9cd65ce6f1e2 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
 @@ -9,6 +9,7 @@

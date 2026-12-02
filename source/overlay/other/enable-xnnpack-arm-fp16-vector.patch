@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/third_party/xnnpack/build_defs.gni b/third_party/xnnpack/build_defs.gni
-index f12e9c7714e31f183317dabeb16098099331b5e6..d3ac4c29feda116bbb491edf6312fcc4f5028d11 100644
+index 49f3a26160238e77b8f4c20dc76d4394e8a9e14a..5b4e07ecf22c194deccc0c39c959d876be10e54d 100644
 --- a/third_party/xnnpack/build_defs.gni
 +++ b/third_party/xnnpack/build_defs.gni
 @@ -16,7 +16,7 @@ xnn_defines = [

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ui/webui/resources/cr_components/searchbox/icons/BUILD.gn b/ui/webui/resources/cr_components/searchbox/icons/BUILD.gn
-index 891593dddd435dfc211615e65b591decf96cb402..432a3999e8e5a51e77924eee650a6e4ff69ae4cd 100644
+index 024a9472366b6d31537de1372f6f9fdfbad95faf..77510e065ccdfd41a0c188d0d6f7109f1e7f43b0 100644
 --- a/ui/webui/resources/cr_components/searchbox/icons/BUILD.gn
 +++ b/ui/webui/resources/cr_components/searchbox/icons/BUILD.gn
 @@ -10,6 +10,11 @@ generate_grd("build_grdp") {

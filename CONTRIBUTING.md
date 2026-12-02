@@ -29,11 +29,11 @@ Example: `fix: keep tab group colours when importing from Edge (P3.15)`
 
 A change is complete only when **all** of these are true:
 
-1. **Tests:** new behaviour has tests that failed before the change and pass after it. Run them with
+1. Tests: new behaviour has tests that failed before the change and pass after it. Run them with
    `py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v`, plus any browser tests for the area.
-2. **Security review:** you have checked for new network endpoints, binaries, flags, permissions and
+2. Security review: you have checked for new network endpoints, binaries, flags, permissions and
    data paths, and explained them in the PR.
-3. **Docs updated in the same change:**
+3. Docs updated in the same change:
    - `README.md` if anything user-facing changed;
    - `ROADMAP.md`: tick the task, set `· ✅ YYYY-MM-DD`, update `Last updated`, and add any new work
      you discovered. Then run `py -3 -I tools/docs/roadmap_progress.py` to refresh the README's
@@ -41,16 +41,16 @@ A change is complete only when **all** of these are true:
    - `CHANGELOG.md`: an entry under `## [Unreleased]`;
    - `CREDITS.md` / `NOTICE` if code came from someone else;
    - any affected file under `docs/`.
-4. **Linter and binary policy pass:** `py -3 -I tools/docs/check_docs.py --private` and
+4. Linter and binary policy pass: `py -3 -I tools/docs/check_docs.py --private` and
    `py -3 -I tools/audit/binary_policy.py` (no prebuilt or proprietary binaries in the repository).
 
 ## Copyright and attribution
 
-- **Never remove or alter** an existing copyright header or licence file.
+- Never remove or alter an existing copyright header or licence file.
 - New code files start with:
   `Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.`
   Use the comment syntax of the language.
-- **Patches taken from other projects** keep their original headers and add these lines to the patch
+- Patches taken from other projects keep their original headers and add these lines to the patch
   description:
 
   ```text
@@ -60,7 +60,7 @@ A change is complete only when **all** of these are true:
   ```
 
 - Only take code whose licence is known and compatible. If you are unsure, ask in the PR first.
-- **Credit people:** add new upstream sources to `CREDITS.md` and their licence to `NOTICE`.
+- Credit people: add new upstream sources to `CREDITS.md` and their licence to `NOTICE`.
 
 ## Content standards
 
@@ -68,11 +68,11 @@ Thoron is a professional product. Nothing in the code, assets, commit messages, 
 hidden "Easter egg" pages may contain sexual, NSFW, hateful or otherwise offensive material, or link
 to it.
 
-- **Images:** every new or changed image must be reviewed by a maintainer before merging. That covers
+- Every new or changed image must be reviewed by a maintainer before merging. That covers
   icons, illustrations, screenshots and anything embedded as data inside patches.
-- **Automatic check:** `tools/audit/audit_diff.py --strict` fails on adult terms and sites, both in
-  added text and in **file names**. It is a safety net, not a replacement for review.
-- **Hidden pages and Easter eggs:** Thoron does not ship them (see ROADMAP **S.11**).
+- `tools/audit/audit_diff.py --strict` fails on adult terms and sites, both in added text and in file
+  names. It is a safety net, not a replacement for review.
+- Thoron ships no hidden pages or Easter eggs (see ROADMAP **S.11**).
 
 ## Merging upstream (Thorium or Chromium)
 

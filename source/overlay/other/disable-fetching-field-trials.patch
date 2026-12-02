@@ -4,7 +4,7 @@ License: BSD-3-Clause AND GPL-3.0
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
-index 6d16dca93432a6e8b60d6aea3f033c7d5894ec6f..11414328abd8eb73e16ef51e09b7f2d96b3e2eb3 100644
+index eda73900db5318177126724bbddd4ea0e0ac22fe..654bc90597ae0a041eccc5929922e8e1c23322ca 100644
 --- a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
 +++ b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
 @@ -1,4 +1,4 @@
@@ -53,7 +53,7 @@ index 6d16dca93432a6e8b60d6aea3f033c7d5894ec6f..11414328abd8eb73e16ef51e09b7f2d9
  
      /**
 diff --git a/components/variations/service/variations_service.cc b/components/variations/service/variations_service.cc
-index a54b220c27411aa7eb77cd7a2c8910298f3ca94f..756e15ba512a0b2fb3da0a4a58fdc7f7ae4a0e6b 100644
+index 47ba812883876f63af4d4f1284bf07ec56fb4069..8e3751ac372827f5c19d2eb949013554fbb75696 100644
 --- a/components/variations/service/variations_service.cc
 +++ b/components/variations/service/variations_service.cc
 @@ -1,4 +1,4 @@
@@ -62,7 +62,7 @@ index a54b220c27411aa7eb77cd7a2c8910298f3ca94f..756e15ba512a0b2fb3da0a4a58fdc7f7
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -282,22 +282,7 @@ bool GetInstanceManipulations(const net::HttpResponseHeaders* headers,
+@@ -290,22 +290,7 @@ bool GetInstanceManipulations(const net::HttpResponseHeaders* headers,
  // Variations seed fetching is only enabled in official Chrome builds, if a URL
  // is specified on the command line, and for testing.
  bool IsFetchingEnabled() {

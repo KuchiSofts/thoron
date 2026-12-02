@@ -217,10 +217,10 @@ index 399a7f4b8dbb10128a1eb0926d38afc5eeceb81d..4d54d1b78a53dca3ccf4c4ef16af3986
  
  }  // namespace preinstalled_extensions
 diff --git a/chrome/browser/resources/BUILD.gn b/chrome/browser/resources/BUILD.gn
-index 058f702e8bf94d1c14ea921c09712b31b5b410ca..b81c11b652940554922a5df5d1655675e290528a 100644
+index 51c10fac386b8d54e8074f3e7221bf3824b7f619..5e36fb195aed3827a537166525c759fb75d97871 100644
 --- a/chrome/browser/resources/BUILD.gn
 +++ b/chrome/browser/resources/BUILD.gn
-@@ -254,6 +254,14 @@ if (enable_webui_generate_code_cache) {
+@@ -255,6 +255,14 @@ if (enable_webui_generate_code_cache) {
  }
  
  if (enable_extensions_core) {
@@ -235,7 +235,7 @@ index 058f702e8bf94d1c14ea921c09712b31b5b410ca..b81c11b652940554922a5df5d1655675
    grit("component_extension_resources") {
      source = "component_extension_resources.grd"
  
-@@ -288,6 +296,10 @@ if (enable_extensions_core) {
+@@ -289,6 +297,10 @@ if (enable_extensions_core) {
      # Some resources within component_extension_resources.grd are generated at
      # build time so we include them as explicit dependencies here
      deps = [ "//chrome/browser/resources/glic/extension:build_ts" ]

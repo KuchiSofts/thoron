@@ -29,6 +29,7 @@ Exit status 0 only when every step passes.
 import argparse
 import http.server
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -234,7 +235,8 @@ LOOK = ("JSON.stringify({accent: getComputedStyle(document.documentElement).getP
 def info_problems(text: str) -> list[str]:
     out = []
     lines = text.splitlines()
-    if not lines or not lines[0].startswith("Thoron 158."):
+    # the build number (four parts), whatever Chromium the build is on
+    if not lines or not re.match(r"Thoron \d+\.\d+\.\d+\.\d+$", lines[0]):
         out.append(f"info: the first line is {lines[:1]}")
     for part in ("Lists in use:", "My filters: ", f"Allowed sites: {len(WANTED_SITES)},", "Settings changed: ",
                  "colorblind: true", "Last looked for updates: "):

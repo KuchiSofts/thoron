@@ -425,7 +425,10 @@ LINUX_EDITS = {
                     ('RDN="org.chromium.Thorium"', 'RDN="org.kuchisofts.Thoron"', 1)],
         "forbid": [r"thorium-browser|/thorium\b|org\.chromium\.Thorium|alex313031@|thorium\.rocks"]},
     _L + "common/wrapper": {
-        "replace": [("$HOME/.config/thorium/Crash Reports", "$HOME/.config/thoron/Crash Reports", 1),
+        # the packaging patch's comment (Windows' tree); a Linux tree has the processor profile's wrapper instead
+        # (other/thor_ver_linux/wrapper-<profile>), with Chromium's older comment, so it may be absent
+        "replace": [("# Prefer Thorium's bundled libraries.", "# Prefer Thoron's bundled libraries.", None),
+                    ("$HOME/.config/thorium/Crash Reports", "$HOME/.config/thoron/Crash Reports", 1),
                     ("APPNAME=thorium\n", "APPNAME=thoron\n", 1),
                     ('# DESKTOP="thorium-browser"', '# DESKTOP="thoron-browser"', 1),
                     ('TITLE="Thorium Browser"', 'TITLE="Thoron"', 1),
@@ -584,7 +587,7 @@ def _edit_names(rel: str, text: str, spec: dict, always_forbid: list[str]) -> st
     problems = []
     for old, new, count in spec.get("replace", []):
         found = text.count(old) + text.count(new)
-        if found != count:
+        if count is not None and found != count:        # None: where the text is there, it is renamed
             problems.append(f"{old!r} found {found} times, expected {count}")
         text = text.replace(old, new)
     for pattern in spec.get("remove", []):
@@ -672,6 +675,24 @@ def edit_branding(text: str) -> str:
     return "\n".join(lines)
 
 
+# The About page names the Chromium a build is based on (ks-about-page.patch: "Based on Chromium <version>").
+# Upstream's string step renames every "Chromium" of the string files, and this step's renaming then turns its
+# "Thorium" into "Thoron", so the line came out "Based on Thoron 159.0.8154.34": it is put back here, anchored.
+BASED_ON_PATH = "chrome/app/settings_strings.grdp"
+BASED_ON_RE = re.compile(r'(<message name="IDS_SETTINGS_ABOUT_THORON_BASED_ON"[^>]*>\s*Based on )(?:Thoron|Thorium|Chromium)'
+                         r'( <ph name="VERSION">)')
+
+
+def edit_based_on(text: str) -> str:
+    """The About page's "Based on Chromium <version>" line, whatever the renaming made of its "Chromium"."""
+    if "IDS_SETTINGS_ABOUT_THORON_BASED_ON" not in text:
+        return text
+    new, n = BASED_ON_RE.subn(r"\1Chromium\2", text)
+    if n != 1:
+        raise IdentityError(f"{BASED_ON_PATH}: the About page's 'Based on' line is not where it was expected")
+    return new
+
+
 def find_translated_grds(src: Path) -> list[str]:
     out = subprocess.run(["git", "-C", str(src), "grep", "-l", "-I", "-e", ".xtb", "--", "*.grd"],
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -687,7 +708,7 @@ def find_string_files(src: Path) -> list[str]:
 
 
 def apply(src: Path, repo: Path, string_files: list[str] | None = None, dry_run: bool = False,
-          translations: bool = True) -> dict:
+          translations: bool = True, without_linux_installer: bool = False) -> dict:
     """Plan every change in memory, stop on any problem, then write. Returns a summary."""
     src, repo = Path(src), Path(repo)
     planned: dict[Path, bytes] = {}
@@ -698,6 +719,11 @@ def apply(src: Path, repo: Path, string_files: list[str] | None = None, dry_run:
         path = src / rel
         text = path.read_bytes().decode("utf-8")
         new, n = rename_product(text, translated=rel.endswith(".xtb"))
+        if rel == BASED_ON_PATH:
+            try:
+                new = edit_based_on(new)
+            except IdentityError as exc:
+                problems.append(str(exc))
         if rel == CHROMIUM_STRINGS_PATH:
             try:
                 new = edit_chromium_strings(new)
@@ -743,6 +769,8 @@ def apply(src: Path, repo: Path, string_files: list[str] | None = None, dry_run:
         if new != text:
             planned[path] = new.encode("utf-8")
     for rel in dict.fromkeys([*EXE_EDITS, *LINUX_EDITS, *OVERLAY_EDITS, *SURFACE_EDITS, *COM_EDITS]):
+        if without_linux_installer and rel.startswith(_L):
+            continue        # the Linux installer patch is deferred (ROADMAP P2.28): Chromium's own files stay
         path = src / rel
         if not path.is_file():
             problems.append(f"missing {rel}")
@@ -784,9 +812,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--src", required=True, type=Path, help="Chromium src with the Thorium overlay applied")
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--without-linux-installer", action="store_true",
+                        help="leave chrome/installer/linux as Chromium has it: for a tree whose Linux installer "
+                             "patch is deferred (ROADMAP P2.28); such a tree builds no Linux package")
     a = parser.parse_args(argv)
     try:
-        summary = apply(a.src, a.repo, dry_run=a.dry_run)
+        summary = apply(a.src, a.repo, dry_run=a.dry_run, without_linux_installer=a.without_linux_installer)
     except IdentityError as exc:
         print(exc)
         return 1

@@ -13,11 +13,11 @@ https://github.com/KuchiSofts/thoron/issues/new?template=arm-beta-report.yml
 
 ## Before you start
 
-- **Use the new profile Thoron creates.** Do not import your own browser data for this test and do not
+- Use the new profile Thoron creates. Do not import your own browser data for this test and do not
   sign in to accounts that matter to you. The required steps take about 45 minutes.
-- **Never start Thoron with `--no-sandbox`.** If it only starts that way, that is the finding: report
+- Never start Thoron with `--no-sandbox`. If it only starts that way, that is the finding: report
   it and stop.
-- **A security problem is not reported here.** Use private reporting
+- A security problem is not reported here. Use private reporting
   ([`SECURITY.md`](../../SECURITY.md)).
 
 ## What a report must not contain
@@ -76,10 +76,10 @@ counted as best effort.
 
 ## Optional
 
-- **Protected video (DRM).** Open a site with protected video. Report "plays" or "does not play". A "no"
+- Protected video (DRM). Open a site with protected video. Report "plays" or "does not play". A "no"
   is information, not a failure: Thoron does not bundle Google's Widevine module (ROADMAP **P2.6**),
   and whether it is offered for the device is part of what the beta finds out.
-- **The smoke test,** with Python 3 and a copy of this repository. It starts Thoron on a throwaway
+- The smoke test, with Python 3 and a copy of this repository. It starts Thoron on a throwaway
   profile and proves the sandbox from the processes themselves. It has not run on ARM64 hardware yet,
   so a failure of the tool itself is worth reporting too. Without a JPEG XL sample, given as
   `--jxl-sample <any small .jxl file>`, it reports `jxl` as failed; that is expected. Paste what it
@@ -93,7 +93,7 @@ counted as best effort.
   python3 -I tools/build/smoke.py --browser <install folder>/thoron --work <empty folder>
   ```
 
-- **Benchmarks.** Speedometer 3, JetStream 2 and MotionMark: on mains power, other programs closed,
+- Benchmarks. Speedometer 3, JetStream 2 and MotionMark: on mains power, other programs closed,
   three runs each, report the middle value. The same on another browser of the device makes the
   numbers comparable. `tools/qa/bench.py` measures start-up time, memory and idle CPU offline.
 
@@ -101,11 +101,11 @@ counted as best effort.
 
 ROADMAP **P2b.4** is done when 3 independent reports per platform are in.
 
-- **Platforms:** Windows on ARM, and ARM64 Linux.
-- **Independent:** from different people on different devices.
-- **Complete:** every required step, and the steps of the platform, answered with pass, fail or not
+- Platforms: Windows on ARM, and ARM64 Linux.
+- Independent: from different people on different devices.
+- Complete: every required step, and the steps of the platform, answered with pass, fail or not
   run. A report with failures counts: finding them is the point.
-- **One report per device and Thoron version.**
+- One report per device and Thoron version.
 
 | Platform | Complete reports | Issues |
 |---|---|---|

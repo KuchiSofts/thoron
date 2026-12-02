@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.cc b/chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.cc
-index f7c81500b2e9fd3d3e87097ad17913d6ff167f2a..ea6463178d243f84959d485031dbf19280e5a4eb 100644
+index 8150aba234b5f88ea6785a6e2af1eb68c154753b..e7a8b2198cf8c1b0cae3aa36278db1895bc10017 100644
 --- a/chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.cc
 +++ b/chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index f7c81500b2e9fd3d3e87097ad17913d6ff167f2a..ea6463178d243f84959d485031dbf192
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -27,7 +27,7 @@
+@@ -28,7 +28,7 @@
  #endif
  
  namespace {

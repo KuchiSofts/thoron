@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/download/internal/common/base_file.cc b/components/download/internal/common/base_file.cc
-index 3be36deb96238b9217786038f20d33867c0fb0b3..8213c9f75e69e9ce12efd2dff78f695926e4b076 100644
+index 4eb57daeb69deabb2723472d425307d0fdef887a..2eb0dad3bc262ce89369a553ee0d309be2e04cc0 100644
 --- a/components/download/internal/common/base_file.cc
 +++ b/components/download/internal/common/base_file.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 3be36deb96238b9217786038f20d33867c0fb0b3..8213c9f75e69e9ce12efd2dff78f6959
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -26,7 +26,6 @@
+@@ -28,7 +28,6 @@
  #include "components/download/public/common/download_interrupt_reasons_utils.h"
  #include "components/download/public/common/download_item.h"
  #include "components/download/public/common/download_stats.h"
@@ -21,7 +21,7 @@ index 3be36deb96238b9217786038f20d33867c0fb0b3..8213c9f75e69e9ce12efd2dff78f6959
  #include "crypto/hash.h"
  
  #if BUILDFLAG(IS_ANDROID)
-@@ -583,106 +582,12 @@ DownloadInterruptReason BaseFile::PublishDownload() {
+@@ -597,106 +596,12 @@ DownloadInterruptReason BaseFile::PublishDownload() {
  }
  #endif  // BUILDFLAG(IS_ANDROID)
  
@@ -129,7 +129,7 @@ index 3be36deb96238b9217786038f20d33867c0fb0b3..8213c9f75e69e9ce12efd2dff78f6959
  }
  
  void BaseFile::AnnotateWithSourceInformation(
-@@ -692,33 +597,7 @@ void BaseFile::AnnotateWithSourceInformation(
+@@ -706,33 +611,7 @@ void BaseFile::AnnotateWithSourceInformation(
      const std::optional<url::Origin>& request_initiator,
      mojo::PendingRemote<quarantine::mojom::Quarantine> remote_quarantine,
      OnAnnotationDoneCallback on_annotation_done_callback) {
@@ -165,7 +165,7 @@ index 3be36deb96238b9217786038f20d33867c0fb0b3..8213c9f75e69e9ce12efd2dff78f6959
  
  }  // namespace download
 diff --git a/components/download/public/common/base_file.h b/components/download/public/common/base_file.h
-index 00e0ed6c6225b585d6c5e071b7aca7db1a40c472..d8a8eff069b9cdf731bc19176a106afacaf863bf 100644
+index 22b5dcd5ee0c3e44e42d605d3255e783e58ff642..f19c78ddd725cc23f1c965d7333e88de02e5abe9 100644
 --- a/components/download/public/common/base_file.h
 +++ b/components/download/public/common/base_file.h
 @@ -26,7 +26,6 @@
@@ -176,7 +176,7 @@ index 00e0ed6c6225b585d6c5e071b7aca7db1a40c472..d8a8eff069b9cdf731bc19176a106afa
  #include "net/base/net_errors.h"
  #include "url/gurl.h"
  #include "url/origin.h"
-@@ -279,14 +278,6 @@ class COMPONENTS_DOWNLOAD_EXPORT BaseFile {
+@@ -284,14 +283,6 @@ class COMPONENTS_DOWNLOAD_EXPORT BaseFile {
                                               int os_error,
                                               DownloadInterruptReason reason);
  
@@ -191,7 +191,7 @@ index 00e0ed6c6225b585d6c5e071b7aca7db1a40c472..d8a8eff069b9cdf731bc19176a106afa
    // Full path to the file including the file name.
    base::FilePath full_path_;
  
-@@ -314,12 +305,6 @@ class COMPONENTS_DOWNLOAD_EXPORT BaseFile {
+@@ -319,12 +310,6 @@ class COMPONENTS_DOWNLOAD_EXPORT BaseFile {
    // ID of the download, used for trace events.
    uint32_t download_id_;
  
@@ -205,7 +205,7 @@ index 00e0ed6c6225b585d6c5e071b7aca7db1a40c472..d8a8eff069b9cdf731bc19176a106afa
  
    base::WeakPtrFactory<BaseFile> weak_factory_{this};
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 5beda3489b369b52fd9f711eecf3505a41732bc4..a8418a2032eaff848a3f6c4fc91c278da189cbaf 100644
+index 0666c022908874dcc42bed0936bf71a3c43a092d..afa61de3a73311839e01a0471e2f1092e38228fa 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -223,7 +223,7 @@ index 5beda3489b369b52fd9f711eecf3505a41732bc4..a8418a2032eaff848a3f6c4fc91c278d
      "//components/services/storage:filesystem_proxy_factory",
      "//components/services/storage/dom_storage/leveldb:local_storage_proto",
 diff --git a/content/browser/file_system_access/file_system_access_safe_move_helper.cc b/content/browser/file_system_access/file_system_access_safe_move_helper.cc
-index 1de9bbd82f7c684752f158c67d2ec37883008ca9..85c08512538d06368f77728e062eb458c5b9768c 100644
+index 202368d5a8449f4a820ab37fde963097aad863e2..54d1fc2d732d3b0da0425bb8ad6aeede695bc56b 100644
 --- a/content/browser/file_system_access/file_system_access_safe_move_helper.cc
 +++ b/content/browser/file_system_access/file_system_access_safe_move_helper.cc
 @@ -1,4 +1,4 @@

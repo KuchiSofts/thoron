@@ -44,6 +44,25 @@ class StatesCheckTests(unittest.TestCase):
         self.assertEqual(mf.verify(raw, sig, TEST_PUBLIC, allowed_hosts=mf.DEFAULT_HOSTS)["min_updater_version"],
                          "158.0.8127.6501")
 
+    def test_a_key_file_signs_the_cases_in_place_of_the_test_key(self):
+        # ROADMAP P3.20: a release build trusts the real key; a throwaway key stands in for it here
+        key = hashlib.sha256(b"a throwaway key for this test").digest()
+        key_file = self.root / "update-manifest.key"
+        key_file.write_text(base64.b64encode(key).decode() + "\n", encoding="ascii")
+        seen = {}
+        real_run, real_platform = st.run, st.sys.platform
+        st.run = lambda chrome_bin, launcher, updater, work, key=st.TEST_KEY, through_proxy=False: \
+            seen.setdefault("key", key) and []
+        st.sys.platform = "win32"
+        try:
+            args = ["--chrome-bin", str(self.root), "--launcher", "l.exe", "--updater", "u.exe", "--work", str(self.root)]
+            self.assertEqual(st.main(args + ["--manifest-key", str(key_file)]), 0)
+            self.assertEqual(seen["key"], key)
+            key_file.write_text("not a key\n", encoding="ascii")
+            self.assertEqual(st.main(args + ["--manifest-key", str(key_file)]), 1)
+        finally:
+            st.run, st.sys.platform = real_run, real_platform
+
     def test_the_newer_package_is_the_same_files_under_the_newer_folder(self):
         source = self.root / "old.zip"
         with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as z:
@@ -78,6 +97,45 @@ class StatesCheckTests(unittest.TestCase):
             spki_der = x509.load_der_x509_certificate(der).public_key().public_bytes(
                 serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
             self.assertEqual(spki, base64.b64encode(hashlib.sha256(spki_der).digest()).decode())
+
+    def test_the_proxy_tunnels_to_github_only(self):
+        # ROADMAP P4.3: the update reaches the browser only through the proxy
+        import socket
+        key_file, cert_file, _ = st.certificate(self.root)
+        with st.Server(key_file, cert_file) as server, st.ConnectProxy(server.port) as proxy:
+            server.files = {"update.json": b"{}"}
+            with socket.create_connection(("127.0.0.1", proxy.port), timeout=10) as raw:
+                raw.sendall(b"CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\n")
+                answer = b""
+                while b"\r\n\r\n" not in answer:
+                    answer += raw.recv(1024)
+                self.assertTrue(answer.startswith(b"HTTP/1.1 200"))
+                context = ssl.create_default_context(cafile=str(cert_file))
+                context.check_hostname = False
+                with context.wrap_socket(raw, server_hostname="github.com") as tls:
+                    tls.sendall(f"GET /{st.GH_REPO}/releases/latest/download/update.json HTTP/1.1\r\n"
+                                "Host: github.com\r\nConnection: close\r\n\r\n".encode())
+                    reply = b""
+                    while True:
+                        block = tls.recv(4096)
+                        if not block:
+                            break
+                        reply += block
+                self.assertTrue(reply.startswith(b"HTTP/1.1 200"))
+                self.assertTrue(reply.endswith(b"{}"))
+            with socket.create_connection(("127.0.0.1", proxy.port), timeout=10) as raw:
+                raw.sendall(b"CONNECT example.org:443 HTTP/1.1\r\n\r\n")
+                self.assertTrue(raw.recv(1024).startswith(b"HTTP/1.1 403"))
+            self.assertEqual(proxy.tunnels, ["github.com:443", "example.org:443"])
+
+    def test_through_the_proxy_there_is_no_direct_route(self):
+        args = st.browser_args(self.root, 4443, "spki", 3128)
+        self.assertIn("--proxy-server=http://127.0.0.1:3128", args)
+        self.assertIn("--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", args)
+        self.assertFalse(any("MAP github.com" in a for a in args))
+        direct = st.browser_args(self.root, 4443, "spki", None)
+        self.assertFalse(any(a.startswith("--proxy-server") for a in direct))
+        self.assertTrue(any("MAP github.com 127.0.0.1:4443" in a for a in direct))
 
     def test_every_case_has_a_line_to_look_for(self):
         self.assertEqual(sorted(st.CASES), ["cannot verify", "error", "needs installer", "no package", "up to date"])

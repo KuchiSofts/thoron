@@ -18,10 +18,10 @@ a second load repeats it. Flags are leads to check by hand.
 
 Checked by hand, neither is breakage:
 
-- **www.yahoo.com:** the same text (6,885 characters) and no script error in either configuration. The one
+- www.yahoo.com: the same text (6,885 characters) and no script error in either configuration. The one
   first-party request only the native engine blocks is the page's security-policy report beacon
   (`csp.yahoo.com`), which the lists name as tracking.
-- **applovin.com:** the native engine's page shows more text than uBlock Origin's (2,273 characters against
+- applovin.com: the native engine's page shows more text than uBlock Origin's (2,273 characters against
   287; uBlock Origin's load of it ended almost at once), with no script error. The first-party request it
   blocks is `advert.js`, a file pages load to find out whether an ad blocker is on.
 

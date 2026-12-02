@@ -16,7 +16,7 @@ said so.
 ThoronPortable/
     Thoron.exe          the launcher
     README.txt          a short note for the person who unpacks it
-    variant             win-x64-avx2 or win-x64-sse4: the processors the build is made for
+    variant             win-x64-avx2, win-x64-sse4 or win-arm64-armv8: the processors the build is made for
     Application/
         current         the version that starts
         <version>/      the browser as the build made it (thoron.exe and its own version folder),
@@ -57,7 +57,8 @@ updater the build wrote into its out dir, and never changes them. It refuses, an
 - it holds a link, two names that differ only in upper and lower case, or already an updater;
 - the launcher or the updater is not a Windows program for x64 (an `MZ` and a `PE` header, machine `0x8664`,
   a program and not a library), or the launcher is not a window program (subsystem 2, so no console opens);
-- the variant is not `win-x64-avx2` or `win-x64-sse4`, the two the launcher knows;
+- the variant is not `win-x64-avx2`, `win-x64-sse4` or `win-arm64-armv8`, those the launcher knows, or the
+  launcher or the updater is not built for the variant's processor (x64, or ARM64 for `win-arm64-armv8`);
 - the output folder already holds the package or its `.zip`: a package is never overwritten.
 
 Every file is copied with a check (the SHA-256 of what was read against what was written). `Thoron.exe` is the
@@ -107,10 +108,14 @@ every x64 processor (P4.4). What it does, in this order:
 3. It reads the first line of `Application\current` and starts `Application\<that version>\thoron.exe`. A
    package made before versions side by side had `Application\thoron.exe`, which it starts when the version
    is not there; `portable.py` never makes one.
-4. It makes `User Data` before the start, and starts nothing when it cannot. Chromium's start-up code uses
-   the PC's own profile folder when it cannot make the folder it was given, so on a write-protected drive the
-   browser would quietly work in `%LOCALAPPDATA%\Thoron\User Data`. (This is read in Chromium's source. It
-   was not tried with the real browser, because trying it would open the real profile of the test PC.)
+4. It makes `User Data` before the start and writes a file into it (made hidden and deleted as it is
+   closed), and starts nothing when it cannot. Chromium's start-up code uses the PC's own profile folder when
+   it cannot make the folder it was given, so on a write-protected drive the browser would quietly work in
+   `%LOCALAPPDATA%\Thoron\User Data`. (This is read in Chromium's source. It was not tried with the real
+   browser, because trying it would open the real profile of the test PC.) A `User Data` that is already there
+   on a write-protected drive is a folder Windows does not let it change: the browser started on it ended
+   within seconds, with no word to the person (2026-11-27, Windows Sandbox), so since then the launcher tries
+   the file too.
 5. It starts the browser with `--user-data-dir="<package>\User Data"` and the rest of its own command line,
    exactly as it got it, and ends at once. It adds no other switch. The `--no-default-browser-check` that
    the `.cmd` added is not needed: Thoron's build removes the default browser prompt and the check behind
@@ -168,10 +173,10 @@ there, and is skipped when the account running it passes over such a rule).
   caller's, so a file named by a relative path (`Thoron.exe page.html` at a prompt elsewhere) was looked for
   in the package. The launcher now leaves the working directory as it is
   (`test_started_from_another_working_directory`); a relative path with the real browser was not tried.
-- **`Application\<version>\thoron.exe` started on its own uses the PC's profile**, not the one in the
+- `Application\<version>\thoron.exe` started on its own uses the PC's profile, not the one in the
   folder. Only the launcher sets the profile's place.
-- **Full paths longer than about 250 characters** are not tried.
-- **A network share** is not tried.
+- Full paths longer than about 250 characters are not tried.
+- A network share is not tried.
 
 ## 4. What stays in the folder, and what a portable copy leaves on the PC
 
@@ -203,7 +208,7 @@ About the registry:
   programs' libraries.
 - The keys were there before the run: an installed Thoron makes the same ones, and the check cannot tell
   its writes from those of an installed Thoron in use at the same time.
-- **On a PC that never had Thoron** (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py`:
+- On a PC that never had Thoron (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py`:
   the registry under `HKEY_CURRENT_USER`, the scheduled tasks and the names in `%LOCALAPPDATA%`, `%APPDATA%`
   and `%TEMP%` compared before and after two starts, the second after the folder was moved) the portable
   copy of 158.0.8127.6500 made `HKCU\Software\Thoron` with six values (`usagestats` 0, as usage
@@ -218,7 +223,7 @@ About the registry:
   made no such key. An extension a program registers in a key made later is seen at Thoron's next start.
 - A portable copy and an installed Thoron on one PC write the same values (both profiles are called
   `Default`). It is a trace, and it is shared. Whether the two can disturb each other was not looked into.
-- **Since 2026-11-20 a portable copy writes none of them** (ROADMAP P3.10). The browser tells a portable copy
+- Since 2026-11-20 a portable copy writes none of them (ROADMAP P3.10). The browser tells a portable copy
   by its layout (`Thoron.exe` beside `Application`, which holds `current` and the version folder) and then
   keeps no usage statistics choice or sample, no metrics id backup, no default-browser beacon, no clean-exit
   mark (its own `Local State` keeps that), no third-party DLL beacon or status (it does not set up that
@@ -235,17 +240,31 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 
 ### 4.2 Not measured
 
-- **A real USB drive.** A program cannot test one. A drive letter put on the package's own folder with
+- A real USB drive. A program cannot test one. A drive letter put on the package's own folder with
   `subst` was tested (the launcher and the browser both ran from `<letter>:\`), which proves the path
-  handling at a drive root and nothing about a real drive: its file system (FAT, exFAT), its speed, pulling
-  it out, or write protection. The launcher's answer to a folder it cannot write is tested with the
-  stand-in program only.
-- **A start with windows.** Only headless starts were measured. With windows the browser also keeps a
+  handling at a drive root. The file systems of USB drives were tested on 2026-11-27
+  (`tools/qa/sandbox_portable_drive_check.py`): in Windows Sandbox, on a virtual disk formatted exFAT and on one
+  formatted FAT32, each with a drive letter of its own, `portable_check.py` passed all 14 steps and
+  `portable_update_check.py` all 6 (the update by the copy's own updater, the setting kept, the rollback with
+  the profile put back byte for byte), with build 159.0.8154.3401. On a FAT32 disk of its own
+  (`tools/qa/portable_drive_events.py`, in the same run), after a first start: attached write-protected, the
+  launcher said "the drive is write-protected or full" and started nothing (exit 4), and nothing new was in the
+  PC's own Thoron folders (before the launcher's write test it ended with 0 and the browser it started was gone
+  within 10 s, without a word); detached while Thoron ran, and attached again it started on the same profile,
+  whole, with the setting from before (a change made seconds before the pull was lost). That run could not see
+  whether Thoron ended when its drive went. The check now looks by process number and reports it, without
+  failing on it; it also reads the profile before the next start and checks that its key is unchanged. Run
+  again with those checks (2026-12-02, the same build): the write-protected drive refused with the launcher's
+  new words ("the drive is write-protected, or a file has that name"); the drive really was gone after the
+  detach, Thoron's 9 processes were still running 30 s later (the browser does not end when its drive goes),
+  Local State and Preferences were whole JSON before the next start, the profile's key was the same, and the
+  next start read the setting from before the pull. Still not measured: a real drive's speed.
+- A start with windows. Only headless starts were measured. With windows the browser also keeps a
   list for the taskbar's jump list, which Windows stores in the user's own folder, and a person can leave
   more: downloads in the PC's Downloads folder, a web app's shortcut on the desktop (it holds a full path).
-- **What Windows itself records** about any program that ran (the list of started programs, the virus
+- What Windows itself records about any program that ran (the list of started programs, the virus
   scanner's history and the like). No launcher changes that.
-- **A PC that never had Thoron**, and a second PC or a second Windows account.
+- A PC that never had Thoron, and a second PC or a second Windows account.
 
 ## 5. The real checks
 

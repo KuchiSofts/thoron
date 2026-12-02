@@ -27,6 +27,14 @@ the launcher says so and how, and starts the browser all the same, which then sa
     py -3 -I tools/release/portable_linux.py build --deb <thoron-browser_*.deb> --variant linux-x64-avx2 --dist <folder>
         [--updater <out>/thoron_update]
     py -3 -I tools/release/portable_linux.py audit --archive <dist>/thoron-<version>-linux-x64-avx2-portable.tar.xz
+    py -3 -I tools/release/portable_linux.py update-zip --archive <the .tar.xz> --dist <folder>
+
+The browser's own updater opens .zip packages only (components/thoron_update/portable_package.cc, the same code on
+Windows and Linux), so a release has, beside the .tar.xz people download, `thoron-<version>-<variant>-update.zip`:
+the version folder of the same package (`ThoronPortable/Application/<version>/...`), in the .tar.xz's order,
+dated 1980-01-01, the Unix modes kept, and no links (the updater refuses them). The update manifest's `portable`
+entry of a Linux variant names that file (ROADMAP P3.23); `update-zip` checks it holds the .tar.xz's files byte
+for byte.
 """
 from __future__ import annotations
 
@@ -37,6 +45,7 @@ import re
 import shutil
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 if __package__ in (None, ""):  # running as a script under `py -3 -I`: make `tools` importable
@@ -59,6 +68,7 @@ UPDATER = "thoron_update"                       # the updater's command line, in
 VARIANTS = {"linux-x64-avx2": "avx2", "linux-x64-sse4": "sse4_2", "linux-arm64-armv8": "aarch64"}
 EPOCH = 315532800                               # 1980-01-01 00:00:00 UTC, as the Windows package
 _VERSION = re.compile(r"^\d+(\.\d+){3}$")
+_TAR_NAME = re.compile(r"^thoron-(\d+(?:\.\d+){3})-(linux-[a-z0-9]+-[a-z0-9]+)-portable\.tar\.xz$")
 _DEB_VERSION = re.compile(r"^Version:\s*(\d+(?:\.\d+){3})", re.M)
 _PRIVATE = re.compile(r"(?i)(^|/)(user data|local state|preferences|secure preferences|login data|cookies|history|"
                       r"web data|bookmarks|singletonlock|lockfile)(/|$)")
@@ -279,6 +289,79 @@ def tar_name(version: str, variant: str) -> str:
     return f"thoron-{version}-{variant}-portable.tar.xz"
 
 
+def update_zip_name(version: str, variant: str) -> str:
+    return f"thoron-{version}-{variant}-update.zip"
+
+
+def _version_files(archive: Path):
+    """(version, variant, and each entry of the version folder with its bytes) of a portable .tar.xz, in its
+    order; a link is refused, as the browser's updater refuses it."""
+    named = _TAR_NAME.match(archive.name)
+    if not named:
+        raise PackageError(f"{archive.name} is not named {tar_name('<version>', '<variant>')}")
+    version, variant = named.groups()
+    prefix = f"{FOLDER}/{BROWSER_DIR}/{version}"
+    out = []
+    with tarfile.open(archive, "r:xz") as tar:
+        for item in tar:
+            if item.name != prefix and not item.name.startswith(prefix + "/"):
+                continue
+            if not (item.isdir() or item.isfile()):
+                raise PackageError(f"the browser's updater takes no links: {item.name}")
+            out.append((item, tar.extractfile(item).read() if item.isfile() else None))
+    if not any(item.isfile() for item, _ in out):
+        raise PackageError(f"{archive.name} has no {prefix} folder")
+    return version, variant, out
+
+
+def update_zip(archive: Path, dist: Path) -> Path:
+    """The package the browser's updater takes, made from a portable .tar.xz (see the top of this file)."""
+    version, variant, entries = _version_files(archive)
+    dist.mkdir(parents=True, exist_ok=True)
+    target = dist / update_zip_name(version, variant)
+    with zipfile.ZipFile(target, "w") as z:
+        for item, data in entries:
+            folder = item.isdir()
+            info = zipfile.ZipInfo(item.name + ("/" if folder else ""), date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3                              # Unix, so that the mode below is read
+            kind = 0o040000 if folder else 0o100000
+            info.external_attr = ((kind | (item.mode & 0o755)) << 16) | (0x10 if folder else 0)
+            info.compress_type = zipfile.ZIP_STORED if folder else zipfile.ZIP_DEFLATED
+            z.writestr(info, data or b"", compresslevel=9)
+    problems = update_zip_problems(target, archive)
+    if problems:
+        target.unlink()
+        raise PackageError("; ".join(problems))
+    return target
+
+
+def update_zip_problems(update: Path, archive: Path) -> list[str]:
+    """What is wrong with an update .zip (empty when it is fine): its name, and the files of the .tar.xz's version
+    folder, the same bytes and no others."""
+    version, variant, entries = _version_files(archive)
+    problems = [] if update.name == update_zip_name(version, variant) else [
+        f"{update.name} is not named {update_zip_name(version, variant)}"]
+    want = {item.name: data for item, data in entries if item.isfile()}
+    with zipfile.ZipFile(update) as z:
+        got = {}
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            if info.flag_bits & 0x1:
+                problems.append(f"an encrypted entry: {info.filename}")
+            if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                problems.append(f"a link: {info.filename}")
+            got[info.filename] = z.read(info)
+    for name in sorted(set(want) | set(got)):
+        if name not in got:
+            problems.append(f"missing from the .zip: {name}")
+        elif name not in want:
+            problems.append(f"not in the .tar.xz: {name}")
+        elif got[name] != want[name]:
+            problems.append(f"not the same bytes as in the .tar.xz: {name}")
+    return problems
+
+
 def readme_text(version: str, variant: str) -> str:
     return f"""Thoron {version} portable for Linux ({variant})
 
@@ -460,14 +543,22 @@ def main(argv: list[str]) -> int:
     au = sub.add_parser("audit")
     au.add_argument("--archive", type=Path, required=True)
     au.add_argument("--variant", choices=sorted(VARIANTS))
+    uz = sub.add_parser("update-zip")
+    uz.add_argument("--archive", type=Path, required=True)
+    uz.add_argument("--dist", type=Path, required=True)
     a = p.parse_args(argv)
     try:
         if a.command == "build":
             archive = build(a.deb, a.dist, a.variant, updater=a.updater)
             print(f"wrote {archive} ({archive.stat().st_size} bytes)")
             return 0
+        if a.command == "update-zip":
+            update = update_zip(a.archive, a.dist)
+            print(f"wrote {update} ({update.stat().st_size} bytes), the .tar.xz's files byte for byte")
+            return 0
         problems = audit(a.archive, a.variant)
-    except (PackageError, OSError, tarfile.TarError, lzma.LZMAError, elf_check.ElfError) as exc:
+    except (PackageError, OSError, tarfile.TarError, lzma.LZMAError, zipfile.BadZipFile,
+            elf_check.ElfError) as exc:
         print(f"PORTABLE (Linux): {exc}")
         return 1
     for problem in problems:

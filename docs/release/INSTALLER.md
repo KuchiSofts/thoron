@@ -117,6 +117,44 @@ Found on the way:
   `HKLM\Software\Thoron` inside the Sandbox; the check reads the registry with `reg.exe` and a time
   limit instead, and saves its findings before each step so a hang says where it is.
 
+**Updated by its own updater, with Thoron's release key** (`tools/qa/sandbox_browser_update_check.py`,
+P3.20, P3.6; 2026-11-24). In the Sandbox, without a network, the installed 159.0.8154.1300 (Thoron 0.1.1, the
+build of the first release) found the next build, 159.0.8154.1301, in a manifest signed with Thoron's real
+key on a stand-in for github.com on the Sandbox's own loopback, which served the installer at about 30 MB a
+second. The About page said "Checking for updates", "Updating Thoron" from 11 % to 100 %, then "Nearly up to
+date! Relaunch Thoron to finish updating"; meanwhile the installer had run while Thoron ran
+(`new_thoron.exe` beside `thoron.exe`). Closed and started again, Thoron was 159.0.8154.1301,
+`new_thoron.exe` was gone and the About page said "Thoron is up to date"; a file put into the profile was
+still there and `tools/qa/profile_check.py` found the profile 1:1.
+
+**The same behind a proxy that asks for a Windows sign-in** (`--through-ntlm-proxy`, P4.3; 2026-11-24): the
+browser had no route but a proxy on the Sandbox's loopback, which answered every request with "407, sign in
+with NTLM", sent an NTLM challenge for a made-up domain and opened the tunnel to the stand-in for github.com
+only after the third NTLM message. Thoron signed in with the Windows account by itself, with no question
+asked, for the update and again after the relaunch; the update to 159.0.8154.1301 passed as above. The proxy
+notes only which message came, never what was in it (an NTLM answer holds the account's name). A Kerberos
+sign-in needs a Windows domain and is not part of it.
+
+Found on the way: the Sandbox takes this PC's display language, so the check starts Thoron with
+`--lang=en-US` to read the line; and PowerShell's own sockets hung on a DevTools answer that did not
+come, so the browser is driven by a small Python script inside the Sandbox with real time limits.
+
+**Installed by ThoronSetup, one release after the other** (`tools/qa/sandbox_thoron_setup_check.py`, P3.19;
+2026-11-27). In the Sandbox, without a network, the same `thoron_setup_for_tests.exe` (built from the
+159.0.8154.34 tree; it reads a release from a folder and trusts only the published test key) was given the
+real installers in releases signed here. With nothing installed it checked 0.1.1's installer
+(159.0.8154.3400) against the signed manifest and ran it: the installer asked, Install was pressed by its
+ID, and 159.0.8154.3400 was installed (exit 0, 24 s). Then 159.0.8154.3401 over it: exit 0 in 21 s, and
+only the 3401 folder was left. A newer release whose installer differed by one byte from the one its
+manifest names: deleted and never run (exit 5). A manifest changed after it was signed: nothing installed
+(exit 2). Pass.
+
+The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the test switches, so it
+only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name
+at all without a network adapter, the hosts file was not used with one, and Windows' HTTP client read no
+per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,
+with Thoron's key, comes with the first published release.
+
 ## 4. Open
 
 - The message for code 109 could say what to do (run it from Downloads). It is Chromium's message.

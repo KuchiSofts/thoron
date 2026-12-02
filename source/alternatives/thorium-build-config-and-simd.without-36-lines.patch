@@ -5,7 +5,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/build/config/BUILDCONFIG.gn b/build/config/BUILDCONFIG.gn
-index 179b9b729ed457aefde93d71dbbc2e2040dc974f..c75cd5c0e29ab6ba6029e6376ac7edf02e816ff4 100644
+index 7e5ebec4198e7df69fd63fee7ceb56d88d3df360..d97dd59608033188bb9b89357bd00dede38bee98 100644
 --- a/build/config/BUILDCONFIG.gn
 +++ b/build/config/BUILDCONFIG.gn
 @@ -1,4 +1,4 @@
@@ -65,7 +65,7 @@ index 179b9b729ed457aefde93d71dbbc2e2040dc974f..c75cd5c0e29ab6ba6029e6376ac7edf0
  set_defaults("static_library") {
    configs = default_compiler_configs
 diff --git a/build/config/compiler/BUILD.gn b/build/config/compiler/BUILD.gn
-index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992adcd276eb3 100644
+index 8c3aaebd9cfbfad111f239b4674e7cc36284c23d..498ffc51cb4937e8ce7fdf483e3997b3cb6a1c17 100644
 --- a/build/config/compiler/BUILD.gn
 +++ b/build/config/compiler/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -94,7 +94,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
        cflags += [ "/clang:-ffp-contract=off" ]
      } else {
        cflags += [ "-ffp-contract=off" ]
-@@ -823,6 +827,10 @@ config("compiler") {
+@@ -810,6 +814,10 @@ config("compiler") {
      # [1]: https://pinpoint-dot-chromeperf.appspot.com/job/11984a18be0000
      # [2]: https://ci.chromium.org/ui/p/chromium/builders/try/android-binary-size/1848442
      import_instr_limit = 30
@@ -105,7 +105,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
  
      if (is_win) {
        ldflags += [
-@@ -1282,14 +1290,29 @@ config("disallow_unstable_features") {
+@@ -1280,14 +1288,29 @@ config("disallow_unstable_features") {
    rustflags = [ "-Zallow-features=" ]
  }
  
@@ -137,8 +137,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
      } else {
        ldflags = [ "-Wl,--lto-O" + lto_opt_level ]
      }
-@@ -1324,7 +1347,16 @@ config("thinlto_optimize_max") {
-     }
+@@ -1327,6 +1350,15 @@ config("thinlto_optimize_max") {
  
      if (is_win) {
        ldflags = [ "/opt:lldlto=" + lto_opt_level ]
@@ -154,7 +153,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
      } else {
        ldflags = [ "-Wl,--lto-O" + lto_opt_level ]
      }
-@@ -1361,7 +1393,10 @@ config("compiler_cpu_abi") {
+@@ -1363,7 +1395,10 @@ config("compiler_cpu_abi") {
  # for particular Chromium code or for working around particular
  # compiler bugs (or the combination of the two).
  config("compiler_codegen") {
@@ -166,7 +165,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
    cflags = []
    ldflags = []
  
-@@ -2519,6 +2554,31 @@ config("no_incompatible_pointer_warnings") {
+@@ -2521,6 +2556,31 @@ config("no_incompatible_pointer_warnings") {
    }
  }
  
@@ -198,7 +197,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
  # Optimization -----------------------------------------------------------------
  #
  # The BUILDCONFIG file sets the "default_optimization" config on targets by
-@@ -2669,11 +2729,16 @@ config("default_stack_frames") {
+@@ -2671,11 +2731,16 @@ config("default_stack_frames") {
  config("optimize") {
    if (is_win) {
      # clang-cl's /O2 corresponds to clang's -O3, and really want -O2 for
@@ -220,7 +219,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
  
      # The `-O3` for clang turns on extra optimizations compared to the standard
      # `-O2`. But for rust, `-Copt-level=3` is the default and is thus reliable
-@@ -2703,6 +2768,9 @@ config("optimize") {
+@@ -2705,6 +2770,9 @@ config("optimize") {
      # Similar to clang, we optimize with `-Copt-level=s` to keep loop
      # vectorization while otherwise optimizing for size.
      rustflags = [ "-Copt-level=s" ]
@@ -230,7 +229,7 @@ index c267546ebd51942716668d002d04367d8605ee67..e3caab71589105da4b5ac260b3f992ad
    } else {
      cflags = [ "-O2" ] + common_optimize_on_cflags
  
-@@ -2755,9 +2823,18 @@ config("optimize_max") {
+@@ -2757,9 +2825,18 @@ config("optimize_max") {
    if (is_win) {
      # Favor speed over size, /O2 must be before the common flags.
      # /O2 implies /Ot, /Oi, and /GF.
@@ -276,7 +275,7 @@ index ae62bab587e7dd1727cc44550d9fad42a23cf3ce..bbeb916437ad87fa4db1fe17929f6642
        cpu_abi_cflags += [ "--target=arm-linux-gnueabihf" ]
 diff --git a/build/config/compiler_opt.gni b/build/config/compiler_opt.gni
 new file mode 100644
-index 0000000000000000000000000000000000000000..cffe8c6058e37ebf3feb36d912382e048d808293
+index 0000000000000000000000000000000000000000..34036c519ac2c8ff3dca04208538730bcee8cff6
 --- /dev/null
 +++ b/build/config/compiler_opt.gni
 @@ -0,0 +1,216 @@
@@ -539,10 +538,10 @@ index 1edf10346da4406a7ffb64fd9bca30f30117b66b..bd9c4f80e64432f22d0e6adaab73509a
  
    # arflags apply only to static_libraries. The normal linker configs are only
 diff --git a/build/toolchain/gcc_toolchain.gni b/build/toolchain/gcc_toolchain.gni
-index 482f7c9e9030e86a35ba18cd8dc33070d9528723..28befdc5143dbec669cc9968708369aa35394d9f 100644
+index 09de278add2fca18c5b4cc4957fbf318461f2196..81e6f305eb348a64905ddb6edfcc90c170cecdb5 100644
 --- a/build/toolchain/gcc_toolchain.gni
 +++ b/build/toolchain/gcc_toolchain.gni
-@@ -937,6 +937,7 @@ template("gcc_rust_host_build_tools_toolchain") {
+@@ -896,6 +896,7 @@ template("gcc_rust_host_build_tools_toolchain") {
      toolchain_args = {
        # Populate toolchain args from the invoker.
        forward_variables_from(invoker.toolchain_args, "*")

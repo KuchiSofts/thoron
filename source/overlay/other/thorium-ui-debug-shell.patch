@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ui/views/examples/BUILD.gn b/ui/views/examples/BUILD.gn
-index 828d276b9277294bbb2388db1a1fbc8d36ce42f2..c0e83e60b96292131a31285679fab86c7810fea9 100644
+index 795fd4f1eb519123f7458694dff5949de8f03d40..15824b7f749087d2925128c9a92bf418e021dca1 100644
 --- a/ui/views/examples/BUILD.gn
 +++ b/ui/views/examples/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 828d276b9277294bbb2388db1a1fbc8d36ce42f2..c0e83e60b96292131a31285679fab86c
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -442,7 +442,7 @@ component("views_examples_with_content_lib") {
+@@ -436,7 +436,7 @@ component("views_examples_with_content_lib") {
    public_deps = [ ":views_examples_lib" ]
  }
  

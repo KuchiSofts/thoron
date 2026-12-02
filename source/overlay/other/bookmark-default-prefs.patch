@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/bookmarks/browser/bookmark_utils.cc b/components/bookmarks/browser/bookmark_utils.cc
-index 0e37a3aff28f27d4189d9781237926172a511b84..863008d8850815240af533589a5873690a3d1f08 100644
+index c7719aecb7077d0fda3f4db37ad681cdd73c5d9a..62f93757692f1037457e1abf536731d2d239a0c3 100644
 --- a/components/bookmarks/browser/bookmark_utils.cc
 +++ b/components/bookmarks/browser/bookmark_utils.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 0e37a3aff28f27d4189d9781237926172a511b84..863008d8850815240af533589a587369
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -451,7 +451,7 @@ bool DoesBookmarkContainWords(const std::u16string& title,
+@@ -449,7 +449,7 @@ bool DoesBookmarkContainWords(const std::u16string& title,
  
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterBooleanPref(
@@ -22,7 +22,7 @@ index 0e37a3aff28f27d4189d9781237926172a511b84..863008d8850815240af533589a587369
        user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
    // `BookmarkBarVisibilityState::kOnlyShowOnNtp` is equivalent to
    // `kShowBookmarkBar` set to false.
-@@ -464,7 +464,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -462,7 +462,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
        prefs::kShowAppsShortcutInBookmarkBar, false,
        user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
    registry->RegisterBooleanPref(

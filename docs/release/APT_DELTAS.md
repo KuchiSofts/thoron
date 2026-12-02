@@ -15,22 +15,22 @@ full package. apt itself has no delta support for packages (its "pdiffs" are for
 
 ## Why not
 
-1. **Almost nobody would get it.** Every PC needs the `debdelta` package installed, a delta source
+1. Almost nobody would get it. Every PC needs the `debdelta` package installed, a delta source
    configured, and `debdelta-upgrade` run before each upgrade. A plain `apt upgrade`, and every automatic
    upgrade (`unattended-upgrades`, a desktop's software updater), never uses it. A saving that only a few
    people set up by hand does not pay for what it costs to build and keep.
-2. **The rebuild is fragile for a browser.** The new `.deb` has to come out byte for byte the same, or
+2. The rebuild is fragile for a browser. The new `.deb` has to come out byte for byte the same, or
    apt's checksum refuses it. That needs every file of the old package on disk, unchanged, and the
    package's compressed contents made again exactly as the build made them. A browser package has
    hundreds of MB of files to read and compress again, which takes minutes on a laptop, and any change
    in the compressor's version or settings turns the delta into a wasted download followed by the full one.
-3. **Storage and hosting.** Deltas from the previous 3 releases (design 7.3), per variant and per
+3. Storage and hosting. Deltas from the previous 3 releases (design 7.3), per variant and per
    architecture, add to a repository that is meant to be static files. The repository's place is still
    open in P2.10, and its size limits matter there already (see below).
-4. **A second delta format to sign and test.** Thoron already makes, signs and tests its own deltas
+4. A second delta format to sign and test. Thoron already makes, signs and tests its own deltas
    (Zucchini, per file, checked by SHA-256 before and after, ROADMAP P4.1). debdelta would be a second
    tool, a second format and another key or signature path, for the smallest group of users.
-5. **The per-user install already gives small updates on Linux**, without root, with the same updater,
+5. The per-user install already gives small updates on Linux, without root, with the same updater,
    manifest and checks as Windows (design 7.5a, item 2), and the release notes can say so.
 
 Security is not a reason either way: apt checks the rebuilt `.deb` against the signed index, so a bad

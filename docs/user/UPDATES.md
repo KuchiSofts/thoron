@@ -2,22 +2,24 @@
 
 ## 1. In short
 
-- **Today no build of Thoron updates itself.** Updates are checked against Thoron's release key, and that
-  key is made at the key ceremony, which has not happened yet (ROADMAP P2.11). A build without the key
-  asks nothing: the About page shows no update line, and Thoron contacts nobody to look for updates.
-- **Until then, update by hand:** a portable copy as in [section 5](#5-update-a-portable-copy-by-hand);
-  an installed Thoron by closing it, copying `%LOCALAPPDATA%\Thoron\User Data` somewhere as a backup, and
+- Thoron updates itself once releases are published. Every build since 159.0.8154.1300 holds Thoron's
+  release key (made on 2026-11-22) and checks every update against it. No release is published yet, so
+  for now the About page says that no release has been published at the update address yet.
+- Until then, update by hand: a portable copy as in [section 5](#5-update-a-portable-copy-by-hand); an
+  installed Thoron by closing it, copying `%LOCALAPPDATA%\Thoron\User Data` somewhere as a backup, and
   running the newer release's installer, which replaces the program and keeps your profile.
-- **Never put an older version over a newer one.** A profile that a newer Chromium version has opened
-  cannot be opened by an older one. To go back, see [section 6](#6-roll-back).
+- Never put an older version over a newer one. A profile that a newer Chromium version has opened cannot
+  be opened by an older one. To go back, see [section 6](#6-roll-back).
 - An update only replaces the program. It never deletes, moves or changes your bookmarks, passwords,
   history, tabs or extensions.
 
-## 2. How updates work once releases are signed
+## 2. How updates work
 
-This is in the browser already and covered by its unit tests. It starts working with the first release
-that is signed (ROADMAP P2.11). An update of an installed Thoron from start to end is still to be tried
-on a test PC (ROADMAP P3.20). For an installed Thoron on Windows:
+This is in the browser and covered by its unit tests, and it starts working with the first published
+release. With builds signed by Thoron's real key, an installed Thoron and a portable copy have each updated
+themselves from the About page to the next build, with one relaunch and the profile kept (a portable
+copy on 2026-11-23, an installed one in Windows Sandbox on 2026-11-24); the same with the published releases is still to come (ROADMAP P3.20).
+For an installed Thoron on Windows:
 
 1. **When it looks.** 10 minutes after Thoron starts and then every 5 hours, in the update mode `auto`
    (section 4), and every time you open the About page (`chrome://settings/help`). A Thoron installed
@@ -62,12 +64,12 @@ still looks when you open it.
 ## 3. What the About page says
 
 Open it with `chrome://settings/help`. Opening it counts as asking for an update. Every line below is
-covered by a unit test; in a running browser only the first one has been seen so far, because the others
-need a build with a key (ROADMAP P3.9).
+covered by a unit test, and each was also seen in a running browser with a build that holds the key
+(ROADMAP P3.9, P3.20).
 
 | The page shows | What it means |
 |---|---|
-| No update line | This build has no release key, as every build until ROADMAP P2.11. It does not look for updates |
+| No update line | This build has no release key (a build older than 159.0.8154.1300, or one made for tests). It does not look for updates |
 | Checking | It is fetching and checking the release's files |
 | Updating, with a percentage | It is downloading; at 100 % the installer puts the new version in place |
 | An offer to relaunch | The new version is installed. Relaunch to start it |
@@ -92,8 +94,10 @@ The `<reason>` in "cannot verify" is one of:
 | `expired` | The manifest is too old to tell what the newest release is |
 | `downgrade` | The manifest names a version older than yours |
 
-What went wrong, in "could not update", is one of: "the update manifest could not be fetched" (with the
-network error), "an update address led away from https", "a download led away from https", "the download
+What went wrong, in "could not update", is one of: "no release has been published at the update address yet
+(the server answered 404)" (so it reads until Thoron's first release is out), "the update server answered
+`<code>`", "the update manifest could not be fetched" (with the network error, when no answer came), "an
+update address led away from https", "a download led away from https", "the download
 folder could not be made", "no download of the release verified", "the installer of the release failed".
 
 ## 4. The update modes
@@ -138,8 +142,9 @@ Set-Content -Path "$env:LOCALAPPDATA\Thoron\Application\update-mode" -Value off
 
 ## 5. Update a portable copy by hand
 
-A portable copy does not update itself yet: its browser does it once releases are signed (ROADMAP P2.11,
-P3.20). Until then there are two ways.
+A portable copy updates itself from its About page, as in section 2, once releases are published (with
+builds signed by the real key this was done in a test on 2026-11-23). Until then, or when you prefer to do
+it yourself, there are two ways.
 
 ### With Thoron's updater (keeps the version before)
 
@@ -259,11 +264,7 @@ A rollback is not offered yet (ROADMAP P3.8). Before you install a newer version
 
 | What | Stage |
 |---|---|
-| Releases signed, so that copies can check and install them | P2.11, P3.2 |
-| An installed Thoron updating itself end to end, with one relaunch | P3.20 |
-| The update while Thoron runs, with a relaunch badge | P3.6 |
-| A portable copy updating itself (the swap at its start) | P3.12, P3.20 |
+| The first published release, and an installed Thoron and a portable copy updating themselves from it to the next | P3.20 |
+| The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
 | The update mode in Settings | P3.20 |
-| Updates from inside Thoron on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
-| Downloads that resume, pause on metered connections, and work through a proxy | P4.3 |
 | Rollback with the profile snapshot, a warning and your confirmation | P3.8 |

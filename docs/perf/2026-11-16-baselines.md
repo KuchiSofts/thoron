@@ -14,18 +14,29 @@ against a local page (127.0.0.1); nothing was loaded from the network. Lower is 
 The median of the runs, and in brackets their spread ((max - min) / median). Within 3 % counts as repeatable;
 repeatable here: Thoron 158.0.8127.3010: memory_1_tab_mb, memory_20_tabs_mb; Thorium 156.0.8078.28: none; Chrome 157.0.8103.78: memory_1_tab_mb, memory_20_tabs_mb.
 
-What to keep in mind:
+How these numbers were made:
 
-- **Not an idle PC.** The PC was in use while it ran (other programs and browsers open), so the spreads are
-  wider than ROADMAP **Q.1** asks for. The release gate (`tools/qa/perf_gate.py`, ROADMAP **Q.3**) does not
-  call a rise a regression unless it is larger than twice the spread of the two runs it compares.
-- **Chrome 157, not 158.** Q.2 asks for Chrome of the same major version; the Chrome on this PC was 157. The
-  comparison with Chrome is therefore one version apart.
-- **Headless.** The start-up time is the time until the local page answers, without a window; memory is the
-  private memory of the browser's own processes; idle CPU is measured with one page open after it settled.
-- **What each browser does at start differs:** Thoron loads its ad blocker's lists, Thorium 156 its bundled
-  uBlock Origin, Chrome neither.
+- The PC was in use while it ran (other programs and browsers open), so the spreads are wider than ROADMAP
+  Q.1 asks for. The release gate (`tools/qa/perf_gate.py`, ROADMAP Q.3) does not call a rise a regression
+  unless it is larger than twice the spread of the two runs it compares.
+- Q.2 asks for Chrome of the same major version; the Chrome on this PC was 157, so the comparison with Chrome
+  is one version apart.
+- The browsers ran headless. The start-up time is the time until the local page answers, without a window;
+  memory is the private memory of the browser's own processes; idle CPU is measured with one page open after
+  it settled.
+- At start Thoron loads its ad blocker's lists and Thorium 156 its bundled uBlock Origin; Chrome loads neither.
 
 The results are in `2026-11-16-baseline-thoron.json`, `2026-11-16-baseline-thorium.json` and `2026-11-16-baseline-chrome.json`.
 `baseline.json` is Thoron's, the one the release gate compares a release with; it is replaced only on purpose,
 with this page updated.
+
+**2026-11-27: start-up is measured differently.** Each start now opens a copy of a profile that one earlier start
+made, as a returning person's is; before, each start began with a new empty profile, which made the browser
+build the whole profile on the disk first (about 280 ms more, and most of the spread: `2026-11-25-series-repeatability.md`).
+The start-up values above were measured the old way.
+
+**2026-11-27: `baseline.json` replaced** by the installed build, Thoron 159.0.8154.3401 (0.1.1), measured the new way
+after 15 quiet minutes: three series, 30 starts and 5 runs of each other measure in each, after 2 warm-ups
+(`2026-11-27-baseline-thoron.json`, the same file). Start-up 317.9 ms (series 272.3, 329.5, 323.0), memory with 1 tab
+299.8 MB and with 20 tabs 661.0 MB (series within 0.9 % and 0.7 %), idle CPU 0.0 %. The gate now takes the spread of
+the series' medians as the noise of a measure measured in series (`tools/qa/perf_gate.py`).

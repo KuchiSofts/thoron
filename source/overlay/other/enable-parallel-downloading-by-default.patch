@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/download/public/common/download_features.cc b/components/download/public/common/download_features.cc
-index c3d158eab25d52be1ebb21d3533e9d9779b470f5..e983bdca9279e70e5659980ce7eed79b0946b36d 100644
+index 953568d8bf4e7767de97ee93c92a722470c9cfc2..d2fd42fb24639c8af9e76001a6b575dd9a6ef7cc 100644
 --- a/components/download/public/common/download_features.cc
 +++ b/components/download/public/common/download_features.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index c3d158eab25d52be1ebb21d3533e9d9779b470f5..e983bdca9279e70e5659980ce7eed79b
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -14,7 +14,7 @@ BASE_FEATURE(kParallelDownloading,
+@@ -13,7 +13,7 @@ BASE_FEATURE(kParallelDownloading,
  #if BUILDFLAG(IS_ANDROID)
               base::FEATURE_ENABLED_BY_DEFAULT
  #else

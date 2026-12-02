@@ -98,6 +98,9 @@ class LookTests(unittest.TestCase):
         self.assertEqual(tc.info_problems(text), [])
         self.assertEqual(len(tc.info_problems(text + f"http://{tc.PAGE_HOST}/\n")), 1)
         self.assertEqual(len(tc.info_problems("")), 7)
+        # any Chromium the build is on (P2.28: 159), but always the four-part build number
+        self.assertEqual(tc.info_problems(text.replace("Thoron 158.0.8127.3006", "Thoron 159.0.8154.1300")), [])
+        self.assertEqual(len(tc.info_problems(text.replace("Thoron 158.0.8127.3006", "Thoron 0.1.1"))), 1)
 
 
 class PageTests(unittest.TestCase):

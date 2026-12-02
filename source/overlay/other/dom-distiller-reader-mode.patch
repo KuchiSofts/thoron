@@ -3,10 +3,10 @@ Author: Alex313031, gz83
 License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
-diff --git a/components/dom_distiller/core/css/distilledpage_common.css b/components/dom_distiller/core/css/distilledpage_common.css
-index 570369d1febfe9a1900dba9639776cf0a0ea506c..f80502ac392de57d431565dcf6abdd56a73c7a87 100644
---- a/components/dom_distiller/core/css/distilledpage_common.css
-+++ b/components/dom_distiller/core/css/distilledpage_common.css
+diff --git a/components/web_distiller/core/css/distilledpage_common.css b/components/web_distiller/core/css/distilledpage_common.css
+index 38f315dc8b6d1413ce21118ddd6312b165c8dc54..2f907966d6649a3d9c4553d68ca804fd6aff5b4d 100644
+--- a/components/web_distiller/core/css/distilledpage_common.css
++++ b/components/web_distiller/core/css/distilledpage_common.css
 @@ -1,4 +1,4 @@
 -/* Copyright 2014 The Chromium Authors
 +/* Copyright 2026 The Chromium Authors and Alex313031
@@ -35,10 +35,10 @@ index 570369d1febfe9a1900dba9639776cf0a0ea506c..f80502ac392de57d431565dcf6abdd56
    padding-bottom: 56.25%;
    position: relative;
    width: 100%;
-diff --git a/components/dom_distiller/core/dom_distiller_features.cc b/components/dom_distiller/core/dom_distiller_features.cc
-index 7f7c885ea0c23f18e001ac5228058fdc37078586..4eb4c304d6b6c6cba2d5568f884a512bdae9f50b 100644
---- a/components/dom_distiller/core/dom_distiller_features.cc
-+++ b/components/dom_distiller/core/dom_distiller_features.cc
+diff --git a/components/web_distiller/core/web_distiller_features.cc b/components/web_distiller/core/web_distiller_features.cc
+index f3825bac99eab84528c142714d6117026f098c3e..0b0eb6721b67ed22b1acb269f4f342588ffe0f56 100644
+--- a/components/web_distiller/core/web_distiller_features.cc
++++ b/components/web_distiller/core/web_distiller_features.cc
 @@ -1,4 +1,4 @@
 -// Copyright 2015 The Chromium Authors
 +// Copyright 2026 The Chromium Authors and Alex313031
@@ -46,14 +46,14 @@ index 7f7c885ea0c23f18e001ac5228058fdc37078586..4eb4c304d6b6c6cba2d5568f884a512b
  // found in the LICENSE file.
  
 @@ -21,13 +21,19 @@
- namespace dom_distiller {
+ namespace web_distiller {
  
- bool IsDomDistillerEnabled() {
+ bool IsWebDistillerEnabled() {
 +  static const bool kReaderModeDesktop =
 +      base::CommandLine::ForCurrentProcess()->HasSwitch("reader-mode");
    return base::CommandLine::ForCurrentProcess()->HasSwitch(
--      switches::kEnableDomDistiller);
-+             switches::kEnableDomDistiller) ||
+-      switches::kEnableWebDistiller);
++             switches::kEnableWebDistiller) ||
 +         kReaderModeDesktop;
  }
  

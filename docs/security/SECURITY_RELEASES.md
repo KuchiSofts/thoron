@@ -4,8 +4,8 @@ The runbook for getting a security fix to Thoron's users quickly, written so tha
 follow it from the first notice to the draft release. The targets are those of the
 [release policy](../../ROADMAP.md#release-policy) (G2):
 
-- **7 days** from a Chrome release that fixes a bug exploited in the wild to the Thoron release;
-- **14 days** from a new Chrome major version.
+- 7 days from a Chrome release that fixes a bug exploited in the wild to the Thoron release;
+- 14 days from a new Chrome major version.
 
 Status: written 2026-11-16; first drill 2026-11-17 (section 8). There is no public release yet. The
 release keys exist since 2026-11-22 (ROADMAP **P2.11**, `docs/release/KEYS.md`) and are unlocked only to sign. What a
@@ -42,11 +42,11 @@ Decide on the day the notice arrives, and write the decision down.
 
 Questions that decide the class:
 
-1. **Is the fixed code in Thoron's build?** A fix only for Android, iOS, ChromeOS or macOS, or for a
+1. Is the fixed code in Thoron's build? A fix only for Android, iOS, ChromeOS or macOS, or for a
    part the release configuration leaves out ([`RELEASE_ARGS.md`](../build/RELEASE_ARGS.md)), does not
    apply. In doubt, it applies.
-2. **Does the post say an exploit exists in the wild?** Then it is class A, whatever the severity.
-3. **Will the patch series still apply?** Step 4 answers this in minutes, before any time is planned.
+2. Does the post say an exploit exists in the wild? Then it is class A, whatever the severity.
+3. Will the patch series still apply? Step 4 answers this in minutes, before any time is planned.
 
 Record: one issue per security release ("Security release: Chromium `<new version>`") with the class,
 the CVEs, the date of the Chrome post (day 0) and the decision. Class E and F stay inside the private
@@ -118,15 +118,16 @@ Commands are run from the repository root in the build window of
    patch adds). Anything applied by hand gets `git -c core.autocrlf=false apply`. To start over, reset
    the main checkout **and** the nested repositories the series patches (`third_party/ffmpeg`, `v8`,
    `third_party/search_engines_data/resources`, `third_party/zstd/src`); a reset of `src` alone leaves
-   their half-applied state behind. When Thoron's own patches no longer fit (`ks-native-adblock-*`),
-   apply them once with less context (`-C2`), then make them again from the new tree. Upstream's `setup.py`
+   their half-applied state behind. When a patch no longer fits, `tools/build/rebase_merge.py` moves the
+   series: each patch on temporary indexes, three-way merged against the older Chromium where it does not
+   apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). Upstream's `setup.py`
    stops at the first patch that does not apply, before its last two steps: upstream's string step (the
    product's name and Thorium's translations in the string files) and the copies of the processor
    profile. After patches fixed by hand, run them from `setup.py` itself
    (`setup.apply_grd_rebase(<tree>, <src>)` and `setup.execute_profile_plan(setup.profile_copy_plan("avx2",
    <tree>, <src>))`), then Thoron's identity step (`tools/build/thoron_identity.py`), which refuses a tree
-   where upstream's string step has not run. To make the patches:
-   `THORON_SRC=<new chromium src> py -3 -I <build root>\logs\make_ks_adblock_hook.py --write`.
+   where upstream's string step has not run. A change made later in the built tree goes into its patch with
+   `tools/build/patch_edit.py`: `snapshot` before the change, `push --patch <its series path>` after.
 8. Set the versions. A new Chromium starts at rebuild 0; a Thoron-only fix on the same Chromium is the
    next rebuild. Thoron's own version is the next one after the newest release tag; `next` prints it
    (fetch the tags first):
@@ -193,7 +194,7 @@ Commands are run from the repository root in the build window of
         --previous-manifest <the last update.json> --critical
     ```
 
-    - **Several variants** (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
+    - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
       the same commit and with the same options, then make the release from them:
       `py -3 -I tools\release\release.py combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
       --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>`. It refuses
@@ -232,7 +233,7 @@ Commands are run from the repository root in the build window of
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
     `v<Thoron version>`, the tag in the manifest's download addresses.
-15. **The owner reads the draft and publishes it.** Nothing else publishes a release.
+15. The owner reads the draft and publishes it. Nothing else publishes a release.
 16. Afterwards: publish the wiki (`py -3 -I tools\docs\publish_wiki.py --repo KuchiSofts/thoron`; step 14
     prints the command and never runs it, and `--dry-run` shows what would change),
     publish the advisory (class E and F), close the issue, and fill in a row of section 8.
@@ -259,9 +260,10 @@ Commands are run from the repository root in the build window of
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `release.py prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `tools/build/smoke.py` | `SMOKE: PASSED` |
 | The last release's updater installs this one (THREAT_MODEL U14) | `tools/qa/portable_update_check.py --previous <the last release's portable .zip> --report <file>`, given to `release.py prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
+| The last release, installed, updates itself to this one (THREAT_MODEL U14) | `tools/qa/sandbox_browser_update_check.py --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `release.py prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
 | Package contents | `tools/release/package_audit.py` (also run by `release.py prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
 | A real profile survives the update (ROADMAP **Q.7**) | `tools/qa/profile_rehearsal.py` on a copy of a real profile | The last line says the new build kept everything |
-| Signature | `release.py prepare --minisign-key`, then `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
+| Signature | `release.py prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
 | Update manifest | `release.py prepare --manifest-key`, then `tools/update/manifest.py verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
 | A person publishes | The draft on GitHub | The owner has read the notes and the file list |
 
@@ -281,29 +283,29 @@ Each thing left out is named in the tracking issue and done within 14 days.
 
 ## 5. How the release notes name the fixes
 
-- **`security.json`** is given to `release.py prepare --security` (and read the same way by
+- `security.json` is given to `release.py prepare --security` (and read the same way by
   `tools/release/changelog.py`): a list of
   `{"cve": "CVE-YYYY-NNNNN", "severity": "High", "title": "..."}`, one entry per fix, copied from the
   Chrome Releases post. The severity is Chrome's own word: `Critical`, `High`, `Medium` or `Low`. The
   tool sorts by severity, then by CVE, and refuses a file that is not such a list: no fix at all, a
   missing `cve`, `severity` or `title`, another severity, or a value of more than one line.
-- **The notes** then read "Chromium `<old>` to `<new>`", a link to Chrome Releases, and under
+- The notes then read "Chromium `<old>` to `<new>`", a link to Chrome Releases, and under
   "Security fixes" one line per fix: `CVE-YYYY-NNNNN (High): <title as in the post>`.
-- **"Exploited in the wild"** has no field in `security.json`. It is said in the first sentence of
+- "Exploited in the wild" has no field in `security.json`. It is said in the first sentence of
   `highlights.md`, the hand-written opening given to `prepare --highlights`, with the CVE: "Security
   release. Chromium `<new>` fixes CVE-YYYY-NNNNN, which is being exploited in the wild." Proposed: an
   optional `"exploited": true` that the tool turns into a mark on the line.
-- **`CHANGELOG.md`** gets one line under `### Security`: the Chromium version, the number of fixes
+- `CHANGELOG.md` gets one line under `### Security`: the Chromium version, the number of fixes
   and the CVE that made it urgent.
-- **Titles and numbers are never reworded**, and nothing in the notes explains how a bug is
+- Titles and numbers are never reworded, and nothing in the notes explains how a bug is
   exploited. Fixes the post lists without a CVE are counted, not described.
-- **Names of the people who found a bug** are in the Chrome Releases post; the notes link to it and
+- Names of the people who found a bug are in the Chrome Releases post; the notes link to it and
   do not copy them.
-- **A vulnerability in Thoron's own code** is named by its advisory ID, and by its CVE when it has
+- A vulnerability in Thoron's own code is named by its advisory ID, and by its CVE when it has
   one, with the severity of the advisory. The reporter is credited unless they prefer not to be
   (`SECURITY.md`). The advisory is published with the release; technical detail follows when people
   have had time to update.
-- **The versions:** the Thoron version is the next `0.MINOR.PATCH`; the build version follows Chromium
+- The versions: the Thoron version is the next `0.MINOR.PATCH`; the build version follows Chromium
   (`tools/release/version.py`).
 
 ## 6. When the target cannot be met
@@ -353,6 +355,8 @@ the days.
 
 | Date | Drill or real | Chromium from, to | Class | Day the draft was ready | Day published | What slowed it |
 |---|---|---|---|---|---|---|
+| 2026-11-25 to 26 | Drill to the release folder: Thoron 0.1.1 from the update of 2026-11-25, with L.1 switched in a local clone | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock | Day 1 (2026-11-26, 18:40): the whole signed release folder; the draft on GitHub itself (step 14) needs the source commit pushed, the owner's | Never (a drill) | The two 8-hour soak tests (the first one's report named no build); the variant's own build (3 h 16 min) |
+| 2026-11-25 | Real (no release published yet, so the owner's browser) | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock; the early-stable posts named no fixes | Not made: L.1 (the owner's) and the push of the source commit (the owner's); every step before it done on day 0, the build in the owner's browser after 5 h 27 min | Not yet (no release has been published) | The build (3 h 58 min); one identity rule for the 159 packaging patch's launcher comment |
 | 2026-11-17 | Drill | 158.0.8127.30 to 158.0.8127.65 | A (taken as A for the clock; the early-stable post named no fixes) | Not made: it needs the release keys (P2.11) and the licence of one patch (L.1), both the owner's; every step before it was done on day 0 | Never (a drill) | Refreshing the patch series (two patches no longer applied, Git for Windows' line ends, a newer `gnrt`) and the build itself (4 h 17 min in a new checkout) |
 
 ### The drill of 2026-11-17
@@ -375,7 +379,7 @@ What the drill showed:
 - Chrome's early-stable post names no fixes (step 1).
 - `prepare` asks for the soak before the draft, where section 4.2 lets a class A release go first
   (open item 7).
-- **The drill's build called itself Chromium** in most of its menus and pages. `setup.py` had stopped at the
+- The drill's build called itself Chromium in most of its menus and pages. `setup.py` had stopped at the
   two patches fixed by hand, so its string step never ran, and Thoron's identity step, which renames
   Thorium, found almost nothing to rename. None of the checks of that day looked at the product's name;
   the About page's update states, checked the same evening (ROADMAP P3.9), showed "Chromium is up to
@@ -387,20 +391,68 @@ What the drill showed:
   Thorium's installer patch intends: it ends the running Thoron and updates in place
   ([INSTALLER.md](../release/INSTALLER.md), section 1).
 
-S.9 stays open until a drill makes the draft.
+### The update of 2026-11-25
+
+A real fast track: Chromium 159.0.8154.34 was Chrome's newest stable build on 2026-11-25, with Thoron on
+159.0.8154.13. Day 0 was that morning; the early-stable posts named no fixes, so it went without
+`security.json` (step 1). What each step took, from the start (09:58):
+
+| Step | Took | What happened |
+|---|---|---|
+| A new checkout at the tag (step 3) | 10 min | `gclient sync --no-history` and the hooks; `chrome/VERSION` read 159.0.8154.34 |
+| How the series fits (step 4) | 1 min | `rebase_report.py`: all 154 patches apply as they are; nothing to refresh (step 5) |
+| Apply, identity, crates, versions (steps 7, 8) | 10 min | `0 rejects`. The identity step stopped once: the series' Linux packaging patch (since 159) brings a launcher comment naming Thorium, which its rules did not know; one rule added and tested, the step run again. `rust_crates.py` was missed at first, which `gn gen` caught. Versions: 159.0.8154.3400, Thoron 0.1.1 |
+| Release build, AVX2 (step 10) | 3 h 58 min | A clean build in the new checkout at `-j 9`, beside other work on the PC |
+| Checks (section 4.1) | about 1 h | The smoke test; the full verification (55 of 55); the updater's 120 unit tests; `sandbox_check.py` and `netlog_hosts.py` (every host named in NETWORK.md), both as `prepare` reads them; in a clean Windows the installed 159.0.8154.1301 updated itself to this build from its About page with manifests signed with the release key (`sandbox_browser_update_check.py`, one relaunch, profile 1:1); the import checks of extensions and start settings; the passphrase memory check (3 of 3) |
+| Into the owner's daily browser | 15 min | Frozen, pinned, the pre-flight on a copy of the newest backup kept everything; installed with a verified backup and a rehearsal, reopened with every tab. The check of the earlier install first stopped on a tab group that had gained a tab; `profile_check.py` now counts only losses there |
+
+From day 0 to the owner's browser: 5 h 27 min.
+
+The owner then saw two things on the About page, and a second build followed the same evening (159.0.8154.3401,
+about 3 hours, the build 110 minutes): the line under the version read "Based on Thoron 159.0.8154.34"
+(upstream's string step and Thoron's renaming had both reached that string, on every 159 build; the identity step
+now puts "Based on Chromium" back, and `prepare` refuses a build without it), and before any release exists the
+update line said the manifest "could not be fetched (ERR_HTTP_RESPONSE_CODE_FAILURE)" (GitHub answers 404 until a
+release is published; the line now says that no release has been published at the update address yet, still as
+an error). No check of the day looked at the words of the About page's second line; the release gate does now. The draft was not made, for the same two reasons as on
+2026-11-17 less one: the release keys exist now, but `prepare` refuses the build configuration patch
+without a licence (L.1, the owner's question or the variant without those 36 lines), and step 14 needs the
+source commit on GitHub, which only the owner's "push" puts there.
+
+### The drill of 2026-11-26: the release folder
+
+The update of 2026-11-25 was carried on as a drill, to everything `publish` takes. L.1 is the owner's decision, so
+the drill took the documented way without the author's answer in a local clone of the repository only (no remote,
+never pushed): the build configuration patch without the 36 lines in the series, its research row Thorium and
+BSD-3-Clause, the licence inventory made again (157 patches, none without a licence), and NOTICE without the
+component of authors who publish no licence; `unlicensed_patches.py check --release` then found nothing.
+
+| Step | Took | What happened |
+|---|---|---|
+| The variant built | 3 h 16 min | In an out folder of its own on the 159.0.8154.34 tree; the smoke test passed; measured against the build with the original patch ([docs/perf/2026-11-26-l1-variant.md](../perf/2026-11-26-l1-variant.md)) |
+| Evidence | 15 min | `sandbox_check.py` and `netlog_hosts.py` of the variant, both as `prepare` reads them; the offline benchmark |
+| A first `prepare` without the soak | minutes | Refused for three things: upstream's contributor list in `CREDITS.md` had grown (two counts), the newest upstream audit had no lines for the notes, and no soak. The first two were fixed in the repository itself |
+| The soak, 8 hours | 16 h | The first run passed (+2.5 MB an hour), but its report said "Build: unknown": it had run the program in the out folder, which has no version folder beside it. `soak.py` now reads the program's own file version too, and the second run, on the unpacked package, passed and named the build |
+| `prepare` with the release keys | minutes | The keys unlocked for the run and locked again. 10 files: the installer, the small installer, the portable `.zip`, the licence bundle, the build record, the notes, `SHA256SUMS` and its minisign signature (now made by the repository's own minisign code, checked with the published key before it is written; this PC has no minisign program), and the first update manifest with its signature; Thoron adblock's signed resources beside them. Both signatures were checked afterwards. Not signed with Authenticode: Thoron's certificate is the owner's (S.8) |
+
+What it showed: from the Chrome update to a complete, signed release folder took a day and a half, most of it the
+soak (twice). The draft on GitHub is one command from there (`publish`), once the owner has chosen for L.1 and
+pushed the source commit the build record names.
+
+S.9 stays open until a drill makes the draft on GitHub, which needs the owner's push.
 
 ## 9. Open items for the owner
 
-1. **Class C target.** 14 days for Critical and High fixes that are not known to be exploited is a
+1. Class C target. 14 days for Critical and High fixes that are not known to be exploited is a
    proposal; the release policy names only classes A and B.
-2. **Fast track from the last release, not from `main`,** when `main` holds unverified work (section
+2. Fast track from the last release, not from `main`, when `main` holds unverified work (section
    3). It needs a branch or tag policy for releases.
-3. **Leaving a patch out of a class A release** when it cannot be refreshed in time (step 5).
-4. **A public notice when a target is missed** (section 6).
-5. **The watch:** by hand every day, or the scheduled check proposed in section 1.
-6. **Where the signing key is while it signs** is question 2 of the
+3. Leaving a patch out of a class A release when it cannot be refreshed in time (step 5).
+4. A public notice when a target is missed (section 6).
+5. The watch: by hand every day, or the scheduled check proposed in section 1.
+6. Where the signing key is while it signs is question 2 of the
    [threat model](THREAT_MODEL.md#9-open-questions-for-the-owner).
-7. **The soak test of a class A release.** Section 4.2 lets it follow the release, but
+7. The soak test of a class A release. Section 4.2 lets it follow the release, but
    `release.py prepare` refuses a release without an 8-hour soak report of the same build (found by
    the drill of 2026-11-17). Either the runbook asks for the soak before every release, or `prepare`
    learns to accept a class A release (`--critical`) with the soak named as owed within 14 days.

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/BUILD.gn b/BUILD.gn
-index f931de0187817a89fe776683d7b091c1d367af6b..561b9854230ac1e584bdc3f4a18d2f00d2bac5bf 100644
+index e983ca350283919adcb513839533d04768aad297..132f31e42c36f5753596a2da920aa8299b31b1e4 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -385,7 +385,15 @@ declare_args() {

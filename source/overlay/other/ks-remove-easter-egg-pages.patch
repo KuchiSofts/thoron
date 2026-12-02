@@ -28,7 +28,7 @@ index 942eb8bd87ed7a9943ace330ceae4414ebe6ea3c..3443b94356b3ba580c3430a22357e27d
        <if expr="not is_android">
          <structure type="chrome_scaled_image" name="IDR_PROFILE_AVATAR_0" file="common/profile_avatar_generic.png" />
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index e373abe2961dcd5dc18a5e584c743384ea3ad64d..aee2aaf3e11b078a7bf6cce51a44e22942a8246c 100644
+index 3b71747598eaa3956d5d7aca8e73fb3215a32e1b..af1d4d3f1a0660ff4286940c7d7dab6cb1b53669 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 @@ -332,8 +332,6 @@ void RegisterChromeWebUIConfigs() {
@@ -41,10 +41,10 @@ index e373abe2961dcd5dc18a5e584c743384ea3ad64d..aee2aaf3e11b078a7bf6cce51a44e229
    map.AddWebUIConfig(std::make_unique<UsbInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<user_actions_ui::UserActionsUIConfig>());
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc b/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
-index aa9b95a30bcc3157a1cb15e7c0ba78bc02b7c6fa..830136b6456f62ca1be5a6defa8d0b068f5be4c6 100644
+index a90bd52e3478d83f6d531cc63f9e86668414671c..4f027d7f7c4c1f456ea3d558a5b34bb47eba2a2a 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_controller_factory.cc
-@@ -353,8 +353,6 @@ bool ChromeWebUIControllerFactory::IsWebUIAllowedToMakeNetworkRequests(
+@@ -351,8 +351,6 @@ bool ChromeWebUIControllerFactory::IsWebUIAllowedToMakeNetworkRequests(
        // https://crbug.com/376417346
        origin.host() == chrome::kChromeUIExtensionsHost ||
        origin.host() == chrome::kChromeUIAuthorsHost ||
@@ -195,10 +195,10 @@ index e183c1f64b82a3b1466d7995af82519603307311..7ada13c66c574063e83bb76300c34f42
   public:
    ThoriumAuthorsDataSource() {}
 diff --git a/chrome/common/webui_url_constants.cc b/chrome/common/webui_url_constants.cc
-index 5f0c42e3deb7422a055133784a449225a82b8ebd..a1a37ae476db8cfafbe6947ba77064b3f4eb25cf 100644
+index 7b49e470486f440b31fcb285c9d5a5b2452ecd19..d3c2d8607f5956b617a52042a67b49d4f26f9948 100644
 --- a/chrome/common/webui_url_constants.cc
 +++ b/chrome/common/webui_url_constants.cc
-@@ -123,8 +123,6 @@ base::span<const base::cstring_view> ChromeURLHosts() {
+@@ -86,8 +86,6 @@ base::span<const base::cstring_view> ChromeURLHosts() {
        kChromeUIAccessibilityHost,
        kChromeUIActorInternalsHost,
        kChromeUIAuthorsHost,
@@ -208,10 +208,10 @@ index 5f0c42e3deb7422a055133784a449225a82b8ebd..a1a37ae476db8cfafbe6947ba77064b3
        kChromeUIAppServiceInternalsHost,
  #endif
 diff --git a/chrome/common/webui_url_constants.h b/chrome/common/webui_url_constants.h
-index cd00ece5885721b36c25276644e52809b154f5c6..26603bef361cd5177a058d0d4cb20d2ae8a06d37 100644
+index 2167a1253fa0815a65f1a8ab3039ab93781f029c..6232ece28d4fcc034b4b7519bc07af9beecbc9d4 100644
 --- a/chrome/common/webui_url_constants.h
 +++ b/chrome/common/webui_url_constants.h
-@@ -35,10 +35,6 @@ namespace chrome {
+@@ -33,10 +33,6 @@ namespace chrome {
  // Please keep in alphabetical order, with OS/feature specific sections below.
  inline constexpr char kChromeUIAuthorsHost[] = "authors";
  inline constexpr char kChromeUIAuthorsURL[] = "chrome://authors/";

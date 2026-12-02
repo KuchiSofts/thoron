@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 6c3c8c0c86c761947c12a92e64761f3773d75e33..343727c8d23964e1a217ff92b6b9dfd4a7d595d8 100644
+index 6c349934e404348675395293cad0281948c0a96c..8233966f493142793a42bed465811b5f944fd9e7 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -10360,6 +10360,9 @@ Keep your key file in a safe place. You will need it to create new versions of y
+@@ -9698,6 +9698,9 @@ Keep your key file in a safe place. You will need it to create new versions of y
        <message name="IDS_TOOLTIP_STOP" desc="The tooltip for the stop button">
          Stop loading this page
        </message>
@@ -17,7 +17,7 @@ index 6c3c8c0c86c761947c12a92e64761f3773d75e33..343727c8d23964e1a217ff92b6b9dfd4
        <message name="IDS_TOOLTIP_EXTENSIONS_BUTTON" desc="The tooltip for the extensions button">
          Extensions
        </message>
-@@ -11134,6 +11137,9 @@ Keep your key file in a safe place. You will need it to create new versions of y
+@@ -10414,6 +10417,9 @@ Keep your key file in a safe place. You will need it to create new versions of y
        <message name="IDS_ACCNAME_RELOAD" desc="The accessible name for the reload/stop button.">
          Reload
        </message>
@@ -28,7 +28,7 @@ index 6c3c8c0c86c761947c12a92e64761f3773d75e33..343727c8d23964e1a217ff92b6b9dfd4
          Open tab in split view
        </message>
 diff --git a/chrome/browser/ui/view_ids.h b/chrome/browser/ui/view_ids.h
-index 7d5cc80a558e37a906e156ba56f78bc231066699..0b1df97785136af769f9bbace8ece9785bdd879b 100644
+index bc3a578a2b412146153829edddbfebc00717c2b6..929b61d7fee571a6c9bb2785ff32f5ad052a6ee0 100644
 --- a/chrome/browser/ui/view_ids.h
 +++ b/chrome/browser/ui/view_ids.h
 @@ -51,6 +51,7 @@ enum ViewID {
@@ -40,7 +40,7 @@ index 7d5cc80a558e37a906e156ba56f78bc231066699..0b1df97785136af769f9bbace8ece978
    VIEW_ID_EXTENSIONS_MENU_BUTTON,
    VIEW_ID_APP_MENU,
 diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
-index fcc7a5305173df4d0bb99357e72fdb0b9981a7d7..e4696aab4ad81244e702e205901840ca5dd9e338 100644
+index 211453abc0698ca68de9105b653eb773de6955f2..42939a695edcfed405d99c4a72b9139a49d30dfe 100644
 --- a/chrome/browser/ui/views/toolbar/BUILD.gn
 +++ b/chrome/browser/ui/views/toolbar/BUILD.gn
 @@ -29,6 +29,7 @@ source_set("toolbar") {
@@ -51,7 +51,7 @@ index fcc7a5305173df4d0bb99357e72fdb0b9981a7d7..e4696aab4ad81244e702e205901840ca
      "reload_control.h",
      "split_tabs_button.h",
      "toolbar_action_hover_card_bubble_view.h",
-@@ -187,6 +188,7 @@ source_set("impl") {
+@@ -188,6 +189,7 @@ source_set("impl") {
      "pinned_toolbar_actions_container_layout.cc",
      "pinned_toolbar_button_status_indicator.cc",
      "reload_button.cc",
@@ -175,10 +175,10 @@ index 0000000000000000000000000000000000000000..f9c5e97781b989fe940b29ecd14f5590
 +
 +#endif  // CHROME_BROWSER_UI_VIEWS_TOOLBAR_RESTORE_TAB_BUTTON_H_
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 7f404c6864ec9434f14400daddbd571ae18c617c..bcf60bdb07a289ef9bc050bd709fee7249a2fc62 100644
+index e100adfcc856496dc0bc7769b3bc053ca0c96551..7f7582bd483a9c2e74ec886b25eae0c8b09c892c 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-@@ -109,6 +109,7 @@
+@@ -108,6 +108,7 @@
  #include "chrome/browser/ui/views/toolbar/overflow_menu.h"
  #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.h"
  #include "chrome/browser/ui/views/toolbar/reload_button.h"
@@ -186,7 +186,7 @@ index 7f404c6864ec9434f14400daddbd571ae18c617c..bcf60bdb07a289ef9bc050bd709fee72
  #include "chrome/browser/ui/views/toolbar/split_tabs_button.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_controller.h"
-@@ -458,6 +459,15 @@ void ToolbarView::Init() {
+@@ -468,6 +469,15 @@ void ToolbarView::Init() {
          browser_, base::BindRepeating(callback, browser_, IDC_HOME)));
    }
  
@@ -202,7 +202,7 @@ index 7f404c6864ec9434f14400daddbd571ae18c617c..bcf60bdb07a289ef9bc050bd709fee72
    if (!features::IsWebUISplitTabsButtonEnabled()) {
      split_tabs_ =
          AddChildView(std::make_unique<SplitTabsToolbarButton>(browser_));
-@@ -1626,6 +1636,13 @@ void ToolbarView::InitLayout() {
+@@ -1665,6 +1675,13 @@ void ToolbarView::InitLayout() {
              0, GetLayoutConstant(LayoutConstant::kToolbarDividerSpacing)));
    }
  
@@ -217,10 +217,10 @@ index 7f404c6864ec9434f14400daddbd571ae18c617c..bcf60bdb07a289ef9bc050bd709fee72
        base::FeatureList::IsEnabled(features::kToolbarGlicButtonResizing)) {
      glic_button_view_->SetProperty(
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.h b/chrome/browser/ui/views/toolbar/toolbar_view.h
-index e38c93e2c6631afd002349a85ce288f72c33e453..7cacff77b86865867a9be05f4c92875f5c16e61f 100644
+index ac6b8d0867e96893417269ae68d281b80d5caa20..20f6c9041204abaa70bfa290ed6a33bae12cb25f 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.h
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.h
-@@ -58,6 +58,7 @@ class HomeButton;
+@@ -60,6 +60,7 @@ class HomeButton;
  class ExtensionsToolbarCoordinator;
  class MediaToolbarButton;
  class ReloadButton;
@@ -228,7 +228,7 @@ index e38c93e2c6631afd002349a85ce288f72c33e453..7cacff77b86865867a9be05f4c92875f
  class WebUIToolbarWebView;
  class PinnedToolbarActionsContainer;
  class ToolbarButton;
-@@ -189,6 +190,7 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -191,6 +192,7 @@ class ToolbarView : public views::AccessiblePaneView,
    // features::IsWebUIExtensionsContainerEnabled()).
    ExtensionsToolbarButton* GetExtensionsButton() const;
    ReloadButton* reload_button() const { return reload_; }
@@ -236,7 +236,7 @@ index e38c93e2c6631afd002349a85ce288f72c33e453..7cacff77b86865867a9be05f4c92875f
    LocationBarView* location_bar_view() const { return location_bar_view_; }
    LocationBar* location_bar() const { return location_bar_; }
    CustomTabBarView* custom_tab_bar() { return custom_tab_bar_; }
-@@ -412,6 +414,7 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -417,6 +419,7 @@ class ToolbarView : public views::AccessiblePaneView,
    raw_ptr<ToolbarButton> back_ = nullptr;
    raw_ptr<ToolbarButton> forward_ = nullptr;
    raw_ptr<ReloadButton> reload_ = nullptr;
@@ -244,7 +244,7 @@ index e38c93e2c6631afd002349a85ce288f72c33e453..7cacff77b86865867a9be05f4c92875f
    raw_ptr<WebUIToolbarWebView> toolbar_webview_ = nullptr;
    raw_ptr<HomeButton> home_ = nullptr;
    raw_ptr<SplitTabsToolbarButton> split_tabs_ = nullptr;
-@@ -422,6 +425,7 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -427,6 +430,7 @@ class ToolbarView : public views::AccessiblePaneView,
    raw_ptr<LocationBar> location_bar_ = nullptr;
    raw_ptr<ExtensionsToolbarDesktop> extensions_container_ = nullptr;
    raw_ptr<ToolbarDivider> toolbar_divider_ = nullptr;
@@ -253,10 +253,10 @@ index e38c93e2c6631afd002349a85ce288f72c33e453..7cacff77b86865867a9be05f4c92875f
    raw_ptr<PerformanceInterventionButton> performance_intervention_button_ =
        nullptr;
 diff --git a/ui/base/ui_base_features.cc b/ui/base/ui_base_features.cc
-index c243f543052e5df1faec680ad9aa26bc0f606f14..4068b9333ec01a11dcd5a5370e20a508e88ff43b 100644
+index 83689789833702114ffb3c4ae7d19a17ebeba50b..b8f84c3850dcecfc752b797c5343e59060058116 100644
 --- a/ui/base/ui_base_features.cc
 +++ b/ui/base/ui_base_features.cc
-@@ -421,6 +421,14 @@ bool IsThorium2024() {
+@@ -433,6 +433,14 @@ bool IsThorium2024() {
    return base::FeatureList::IsEnabled(kThorium2024) || th24_flag;
  }
  
@@ -272,7 +272,7 @@ index c243f543052e5df1faec680ad9aa26bc0f606f14..4068b9333ec01a11dcd5a5370e20a508
  
  #if BUILDFLAG(IS_WIN)
 diff --git a/ui/base/ui_base_features.h b/ui/base/ui_base_features.h
-index 5cc1b44add60bc91ccd07ed18b5b9b849796be60..720e4b2e539f6470646f920dc849a62a3d253b74 100644
+index 923af1de2e16bc2089bcc105a87e4cf9cb740722..95f1fab63c1871f723ffac99b1c8d11db6f6955d 100644
 --- a/ui/base/ui_base_features.h
 +++ b/ui/base/ui_base_features.h
 @@ -252,6 +252,10 @@ COMPONENT_EXPORT(UI_BASE_FEATURES) bool IsVariableRefreshRateAlwaysOn();

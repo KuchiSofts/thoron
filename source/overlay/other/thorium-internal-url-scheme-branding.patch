@@ -28,10 +28,10 @@ index 7fca4a9b3ee53016c65bcd1dd713303655426594..7a028d59b564f38ed64589e2263b4541
          mUrlView.setText(url);
      }
 diff --git a/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc b/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc
-index 6f696e5d951ee747436f2187e563d83e7d551f5d..f9dce56aedec2f26785366477e7ff42159c7b119 100644
+index a43e78cf55dc11a631bfe0092e9247d28b486aae..237c2acf51b8d854ba19c54e9575ca3f1dce3aef 100644
 --- a/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc
 +++ b/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc
-@@ -52,6 +52,7 @@
+@@ -50,6 +50,7 @@
  #include "chrome/browser/sync/session_sync_service_factory.h"
  #include "chrome/browser/sync/sync_service_factory.h"
  #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
@@ -39,7 +39,7 @@ index 6f696e5d951ee747436f2187e563d83e7d551f5d..f9dce56aedec2f26785366477e7ff421
  #include "chrome/browser/translate/chrome_translate_client.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
  #include "chrome/browser/ui/lens/lens_overlay_entry_point_controller.h"
-@@ -430,7 +431,9 @@ std::string ChromeAutocompleteProviderClient::GetAcceptLanguages() const {
+@@ -422,7 +423,9 @@ std::string ChromeAutocompleteProviderClient::GetAcceptLanguages() const {
  std::string
  ChromeAutocompleteProviderClient::GetEmbedderRepresentationOfAboutScheme()
      const {
@@ -50,7 +50,7 @@ index 6f696e5d951ee747436f2187e563d83e7d551f5d..f9dce56aedec2f26785366477e7ff421
  }
  
  std::vector<std::u16string> ChromeAutocompleteProviderClient::GetBuiltinURLs() {
-@@ -468,6 +471,10 @@ ChromeAutocompleteProviderClient::GetBuiltinsToProvideAsUserTypes() {
+@@ -460,6 +463,10 @@ ChromeAutocompleteProviderClient::GetBuiltinsToProvideAsUserTypes() {
    builtins_to_provide.push_back(chrome::kChromeUISettingsURL16);
  #endif
    builtins_to_provide.push_back(chrome::kChromeUIVersionURL16);
@@ -62,10 +62,10 @@ index 6f696e5d951ee747436f2187e563d83e7d551f5d..f9dce56aedec2f26785366477e7ff421
  }
  
 diff --git a/chrome/browser/flags/android/chrome_feature_list.cc b/chrome/browser/flags/android/chrome_feature_list.cc
-index ed9b00953409fe7b724d3349982a9c12a29df9d2..beeeb677fd164bbf4f31a7afa3e841ac1d51a836 100644
+index f23164b9d87c26ab2607077e19bf199f2f85e2f3..49c50c04cd613ea687373a20d10b58f7dd8755d9 100644
 --- a/chrome/browser/flags/android/chrome_feature_list.cc
 +++ b/chrome/browser/flags/android/chrome_feature_list.cc
-@@ -233,6 +233,7 @@ const base::Feature* const kFeaturesExposedToJava[] = {
+@@ -234,6 +234,7 @@ const base::Feature* const kFeaturesExposedToJava[] = {
      &features::kSafetyHubWeakAndReusedPasswords,
      &features::kTaskManagerClank,
      &features::kTaskManagerToolbar,
@@ -74,10 +74,10 @@ index ed9b00953409fe7b724d3349982a9c12a29df9d2..beeeb677fd164bbf4f31a7afa3e841ac
      &feed::kFeedAudioOverviews,
      &feed::kFeedContainment,
 diff --git a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
-index 11414328abd8eb73e16ef51e09b7f2d96b3e2eb3..b5dcabcbc0c06d8321eb04398d197846d54d4760 100644
+index 654bc90597ae0a041eccc5929922e8e1c23322ca..8a7506d28e7c9423128653e6470a619366640379 100644
 --- a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
 +++ b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
-@@ -859,6 +859,8 @@ public abstract class ChromeFeatureList {
+@@ -917,6 +917,8 @@ public abstract class ChromeFeatureList {
      public static final String TASK_MANAGER_TOOLBAR = "TaskManagerToolbar";
      public static final String TEST_DEFAULT_DISABLED = "TestDefaultDisabled";
      public static final String TEST_DEFAULT_ENABLED = "TestDefaultEnabled";
@@ -206,10 +206,10 @@ index 5b32f2d6254d497368ecb24cdbf5796eb27f9afa..4a8584955d1d6602755f76f15d0c6428
  
  #endif  // CHROME_BROWSER_THORIUM_URL_UTILS_H_
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index ddc980fedd463cd7031fe0af4b5dd0a89912a133..8feb0f3f23a8fbd64abc59b8b6a4bac5bbab14b4 100644
+index 23eb9cfae41248ec3531f836d5b0b59a53633841..ebe9d88b3d4a9c24302549261843afedfb241013 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -58,6 +58,7 @@
+@@ -60,6 +60,7 @@
  #include "chrome/browser/sessions/tab_restore_service_factory.h"
  #include "chrome/browser/sharing_hub/sharing_hub_features.h"
  #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
@@ -217,7 +217,7 @@ index ddc980fedd463cd7031fe0af4b5dd0a89912a133..8feb0f3f23a8fbd64abc59b8b6a4bac5
  #include "chrome/browser/translate/chrome_translate_client.h"
  #include "chrome/browser/ttc/core/entrypoint_controller.h"
  #include "chrome/browser/ui/accelerator_utils.h"
-@@ -2944,7 +2945,9 @@ bool IsDebuggerAttachedToCurrentTab(BrowserWindowInterface* browser) {
+@@ -2947,7 +2948,9 @@ bool IsDebuggerAttachedToCurrentTab(BrowserWindowInterface* browser) {
  void CopyURL(BrowserWindowInterface* browser,
               content::WebContents* web_contents) {
    ui::ScopedClipboardWriter scw(ui::ClipboardBuffer::kCopyPaste);
@@ -229,7 +229,7 @@ index ddc980fedd463cd7031fe0af4b5dd0a89912a133..8feb0f3f23a8fbd64abc59b8b6a4bac5
  #if !BUILDFLAG(IS_ANDROID)
    if (toast_features::IsEnabled(toast_features::kLinkCopiedToast)) {
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 3c3aaff4f9561fd0025cb31fb6c170569bf97f03..5405cffb491b80b37779cc9ba2d8a0bfea368b99 100644
+index b89a449b1c201f2fd9108af8a0f663399e80ae1c..9b1a2a68947b7187f6942556bd7e2a0c319708a6 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 @@ -27,6 +27,7 @@
@@ -240,7 +240,7 @@ index 3c3aaff4f9561fd0025cb31fb6c170569bf97f03..5405cffb491b80b37779cc9ba2d8a0bf
  #include "chrome/browser/ui/blocked_content/chrome_popup_navigation_delegate.h"
  #include "chrome/browser/ui/blocked_content/framebust_block_tab_helper.h"
  #include "chrome/browser/ui/browser_command_controller.h"
-@@ -843,6 +844,7 @@ void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
+@@ -867,6 +868,7 @@ void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
  
  void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
                                                   const GURL& url) {
@@ -248,7 +248,7 @@ index 3c3aaff4f9561fd0025cb31fb6c170569bf97f03..5405cffb491b80b37779cc9ba2d8a0bf
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
    for (StatusBubble* status_bubble : status_bubbles) {
-@@ -851,7 +853,7 @@ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
+@@ -875,7 +877,7 @@ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
      ContentsWebView* anchor =
          static_cast<ContentsWebView*>(status_bubble_views->base_view());
      if (source == anchor->GetWebContents()) {
@@ -258,7 +258,7 @@ index 3c3aaff4f9561fd0025cb31fb6c170569bf97f03..5405cffb491b80b37779cc9ba2d8a0bf
      }
    }
 diff --git a/chrome/browser/ui/omnibox/omnibox_edit_model.cc b/chrome/browser/ui/omnibox/omnibox_edit_model.cc
-index 7af049b6b6dd3ebc96ce61b43c419c222cd42a13..d33b2f1ded1b1656c7ae5428be6285119925ca42 100644
+index ce1c01686b3bf6d999ec266fa31f551835ace13b..d77c4a15eeb271b0adb2acc762de944b381859c8 100644
 --- a/chrome/browser/ui/omnibox/omnibox_edit_model.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_edit_model.cc
 @@ -36,6 +36,7 @@
@@ -280,7 +280,7 @@ index 7af049b6b6dd3ebc96ce61b43c419c222cd42a13..d33b2f1ded1b1656c7ae5428be628511
  
  bool OmniboxEditModel::ShouldShowCurrentPageIcon() const {
 diff --git a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
-index bded739dc486b5d7fb7618efe6a656ac4bfa0816..f35b1d243d90b595c055f5d91bedcdee9185739e 100644
+index 321aabc9b2bfdcba9410f0297084d55efa1f9f75..1dae73574ca09f6f3a45b351ed54efcd871c7fcb 100644
 --- a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
 +++ b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
 @@ -14,6 +14,7 @@
@@ -330,7 +330,7 @@ index d36e0b20cb5dd14facb5774e374c205dc7bc28ff..5121fe57dc5142145e6227eff28592a4
                url_formatter::kFormatUrlOmitHTTPS |
                url_formatter::kFormatUrlOmitTrivialSubdomains |
 diff --git a/chrome/browser/ui/webui/tab_search/tab_search_ui.cc b/chrome/browser/ui/webui/tab_search/tab_search_ui.cc
-index 8fb9cbc28b7e4eaae51581fc65db2b6bec0c9462..c2d78add5163b4dc8c187444c7882f8e5ba1988f 100644
+index ee7a3475dc71925a26ee8824f134d81f4b73d9ec..2cfbed1005ef43393161d858a87ee05e804a953c 100644
 --- a/chrome/browser/ui/webui/tab_search/tab_search_ui.cc
 +++ b/chrome/browser/ui/webui/tab_search/tab_search_ui.cc
 @@ -11,6 +11,7 @@
@@ -339,9 +339,9 @@ index 8fb9cbc28b7e4eaae51581fc65db2b6bec0c9462..c2d78add5163b4dc8c187444c7882f8e
  #include "chrome/browser/profiles/profile.h"
 +#include "chrome/browser/thorium_url_utils.h"
  #include "chrome/browser/ui/tabs/features.h"
+ #include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
  #include "chrome/browser/ui/ui_features.h"
- #include "chrome/browser/ui/webui/favicon_source.h"
-@@ -112,6 +113,8 @@ TabSearchUI::TabSearchUI(content::WebUI* web_ui)
+@@ -115,6 +116,8 @@ TabSearchUI::TabSearchUI(content::WebUI* web_ui)
    };
    source->AddLocalizedStrings(kStrings);
    source->AddBoolean("useRipples", views::PlatformStyle::kUseRipples);
@@ -351,10 +351,10 @@ index 8fb9cbc28b7e4eaae51581fc65db2b6bec0c9462..c2d78add5163b4dc8c187444c7882f8e
                       features::IsTabGroupColorRefreshEnabled());
    source->AddBoolean(
 diff --git a/chrome/common/chrome_features.cc b/chrome/common/chrome_features.cc
-index 4e871ad71e721d1861e7e74536c2138441f1cd89..5f138e5c599e49d98327b8899612e8fe57b03721 100644
+index 108c56d407856f659ce6a4f87568bd5a79f85457..fcfd759fc1c8c37f3af9ec613ebf4b91577e8dc3 100644
 --- a/chrome/common/chrome_features.cc
 +++ b/chrome/common/chrome_features.cc
-@@ -1770,6 +1770,9 @@ BASE_FEATURE(kProcessPerSiteForDSE,
+@@ -1749,6 +1749,9 @@ BASE_FEATURE(kProcessPerSiteForDSE,
  // from a secure page. As of M89, mixed downloads are blocked on all platforms.
  BASE_FEATURE(kTreatUnsafeDownloadsAsActive, base::FEATURE_ENABLED_BY_DEFAULT);
  
@@ -365,10 +365,10 @@ index 4e871ad71e721d1861e7e74536c2138441f1cd89..5f138e5c599e49d98327b8899612e8fe
  #if !BUILDFLAG(IS_ANDROID)
  // Enables surveying of users of Trust & Safety features with HaTS.
 diff --git a/chrome/common/chrome_features.h b/chrome/common/chrome_features.h
-index 0474e08155974747492a5605b1dd382fc514b29f..77df954472a55998c58c0ad2073eadfd28baaa11 100644
+index 8d6f86858e6688318cab28201ab5fac208a66647..a53e4296d7ab7e4d6b44334fa60c76ae190ef48c 100644
 --- a/chrome/common/chrome_features.h
 +++ b/chrome/common/chrome_features.h
-@@ -1192,6 +1192,10 @@ COMPONENT_EXPORT(CHROME_FEATURES) BASE_DECLARE_FEATURE(kProcessPerSiteForDSE);
+@@ -1169,6 +1169,10 @@ COMPONENT_EXPORT(CHROME_FEATURES) BASE_DECLARE_FEATURE(kProcessPerSiteForDSE);
  COMPONENT_EXPORT(CHROME_FEATURES)
  BASE_DECLARE_FEATURE(kTreatUnsafeDownloadsAsActive);
  

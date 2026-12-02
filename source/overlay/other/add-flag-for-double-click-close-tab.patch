@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
-index 7ad4897a7557b7f5559a66356ec8b2078a1c3039..e90baeed56c5128109d7842aa624219d73709cc4 100644
+index 954e9a517d9936bd5640e2cc8ebd53ec2f28612e..af5dce4e9d9ee006acc198ee95612b00c11a36eb 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
 @@ -7,6 +7,7 @@
@@ -15,7 +15,7 @@ index 7ad4897a7557b7f5559a66356ec8b2078a1c3039..e90baeed56c5128109d7842aa624219d
  #include "base/functional/callback_helpers.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/user_metrics.h"
-@@ -669,7 +670,10 @@ void TabView::OnMouseReleased(const ui::MouseEvent& event) {
+@@ -716,7 +717,10 @@ void TabView::OnMouseReleased(const ui::MouseEvent& event) {
  
    auto* controller = collection_node_->GetController();
    base::WeakPtr<TabView> self = weak_ptr_factory_.GetWeakPtr();
@@ -28,7 +28,7 @@ index 7ad4897a7557b7f5559a66356ec8b2078a1c3039..e90baeed56c5128109d7842aa624219d
        controller->CloseTab(GetTabInterface(), CloseTabSource::kFromMouse);
      }
 diff --git a/chrome/browser/ui/views/tabs/tab.cc b/chrome/browser/ui/views/tabs/tab.cc
-index 385dc0d6f863e1e526518131a778ccbc7731baa6..5e5a82cd1ae1520a64b26da040dd3ae454e218dc 100644
+index ad9d3e333ed19d8a53054fdfe84cee374f64dfe9..d7d9f6e36d7caa40c8ddb0c451d9e13e398832a0 100644
 --- a/chrome/browser/ui/views/tabs/tab.cc
 +++ b/chrome/browser/ui/views/tabs/tab.cc
 @@ -12,6 +12,7 @@
@@ -39,7 +39,7 @@ index 385dc0d6f863e1e526518131a778ccbc7731baa6..5e5a82cd1ae1520a64b26da040dd3ae4
  #include "base/functional/bind.h"
  #include "base/memory/raw_ptr.h"
  #include "base/metrics/user_metrics.h"
-@@ -818,7 +819,10 @@ void Tab::OnMouseReleased(const ui::MouseEvent& event) {
+@@ -814,7 +815,10 @@ void Tab::OnMouseReleased(const ui::MouseEvent& event) {
    // Close tab on middle click, but only if the button is released over the tab
    // (normal windows behavior is to discard presses of a UI element where the
    // releases happen off the element).

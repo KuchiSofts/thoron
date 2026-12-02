@@ -19,16 +19,16 @@ thousands of Chromium contributors. Their third-party credits ship inside the br
 Thoron is a fork of [Thorium](https://github.com/Alex313031/thorium), and most of its features,
 patches, build tooling and documentation come from the Thorium project.
 
-- **Alexander Frick ([@Alex313031](https://github.com/Alex313031))** created Thorium and has
+- Alexander Frick ([@Alex313031](https://github.com/Alex313031)) created Thorium and has
   maintained it since 2021. Thorium is © 2021-2026 Alexander Frick, BSD-3-Clause
   ([`LICENSE.md`](LICENSE.md)). To support his work, see
   [github.com/sponsors/Alex313031](https://github.com/sponsors/Alex313031).
-- **Ho Cheung ([@gz83](https://github.com/gz83), [@hocheung-chromium](https://github.com/hocheung-chromium))**
+- Ho Cheung ([@gz83](https://github.com/gz83), [@hocheung-chromium](https://github.com/hocheung-chromium))
   is the current day-to-day maintainer of Thorium (M144 onwards) and the author of most recent
   Thorium development.
-- **[@midzer](https://github.com/midzer)** maintains Thorium's APT repository and website, and has
+- [@midzer](https://github.com/midzer) maintains Thorium's APT repository and website, and has
   helped with builds.
-- **[@RobRich999](https://github.com/RobRich999)** contributed information and fixes credited in
+- [@RobRich999](https://github.com/RobRich999) contributed information and fixes credited in
   Thorium's README. His [Chromium_Clang](https://github.com/RobRich999/Chromium_Clang) optimisation
   work is also the origin of several Thorium patches and build settings (see `docs/upstream/PATCHES_M138.md`).
 
@@ -39,8 +39,8 @@ anonymous contributors are credited by name only.
 
 <!-- contributors:start -->
 - [@Alex313031](https://github.com/Alex313031) (4913 commits)
-- [@hocheung-chromium](https://github.com/hocheung-chromium) (340 commits)
-- [@gz83](https://github.com/gz83) (20 commits)
+- [@hocheung-chromium](https://github.com/hocheung-chromium) (354 commits)
+- [@gz83](https://github.com/gz83) (21 commits)
 - [@midzer](https://github.com/midzer) (5 commits)
 - [@RoyalOughtness](https://github.com/RoyalOughtness) (2 commits)
 - [@szepeviktor](https://github.com/szepeviktor) (2 commits)
@@ -90,39 +90,40 @@ author publishes no licence; those patches need the author's permission, or a re
 
 ## Bundled and related software
 
-- **adblock-rust** (native ad blocking, in development): Brave Software and contributors,
+- adblock-rust (Thoron adblock): Brave Software and contributors,
   [brave/adblock-rust](https://github.com/brave/adblock-rust), MPL-2.0. Vendored unmodified with the crates it
   needs, each under MIT or Apache-2.0: `addr`, `arrayvec`, `flatbuffers` (Google), `form_urlencoded`, `idna`,
   `idna_adapter`, `percent-encoding`, `precomputed-hash`, `psl`, `psl-types`, `rustc-hash`, `rustc_version`,
   `seahash`, `semver`, `thiserror` 1.x, `url`. Two small build fixes are kept as patches (the MIT text `seahash`
   does not ship; FlatBuffers without nightly-only features).
-- **Argon2** (the passphrase of portable copies, in development): Daniel Dinu, Dmitry Khovratovich,
+- Argon2 (the passphrase of portable copies): Daniel Dinu, Dmitry Khovratovich,
   Jean-Philippe Aumasson and Samuel Neves, the reference implementation of
   [P-H-C/phc-winner-argon2](https://github.com/P-H-C/phc-winner-argon2) (release 20190702), CC0 1.0 or
   Apache-2.0. Thoron builds its portable C code unmodified (`third_party/argon2`) and checks it against the RFC
   9106 test vector.
-- **uBlock Origin**: Raymond Hill ([@gorhill](https://github.com/gorhill)) and contributors,
-  GPL-3.0. Thoron bundles the **unmodified** official release as a separate extension
-  (https://github.com/gorhill/uBlock).
-- **uBlock Origin's scriptlets and redirect resources** (native ad blocking, in development): Raymond Hill
+- uBlock Origin: Raymond Hill ([@gorhill](https://github.com/gorhill)) and contributors,
+  GPL-3.0 (https://github.com/gorhill/uBlock). Thoron bundled the unmodified official release as a separate
+  extension until Thoron adblock replaced it: new profiles no longer get it, and a profile that has it keeps it
+  (ROADMAP P5.24).
+- uBlock Origin's scriptlets and redirect resources (Thoron adblock): Raymond Hill
   and contributors, GPL-3.0. The build takes them unmodified from the same pinned uBlock Origin release
   (`js/resources/`, `web_accessible_resources/`) and ships them as a separate data file,
   `thoron_adblock_resources.json`, which the native blocker reads. Each keeps its own header; some stand-ins
   are based on other projects' code, as their headers say (for example Mozilla's web compatibility shims).
-- **Filter syntax**: the procedural operators (`:has-text()`, `:upward()` and the rest), `$removeparam` and
+- Filter syntax: the procedural operators (`:has-text()`, `:upward()` and the rest), `$removeparam` and
   `$csp` are uBlock Origin's filter syntax, with forms that come from Adblock Plus and AdGuard. The native
   blocker's compiler and page-side runner for them are Thoron's own code, written from the syntax's
   documented behaviour; no code was taken.
-- **pak tool**: [@myfreeer](https://github.com/myfreeer)'s
+- pak tool: [@myfreeer](https://github.com/myfreeer)'s
   [chrome-pak-customizer](https://github.com/myfreeer/chrome-pak-customizer), with changes by
   Alex313031. It is MIT, with LGPL-2.1 parts (`pak_src/` in the upstream repository). Thoron does not
   ship it.
-- **thorium-win-upgrade**: [@hezhizheng](https://github.com/hezhizheng)'s Windows upgrader,
+- thorium-win-upgrade: [@hezhizheng](https://github.com/hezhizheng)'s Windows upgrader,
   [thorium-win-upgrade](https://github.com/hezhizheng/thorium-win-upgrade) (MIT). It is referenced by
   the upstream repository as the `infra/upgrader` submodule; Thoron does not ship it.
-- **JPEG XL support**: [thorium-libjxl](https://github.com/Alex313031/thorium-libjxl) (BSD-3-Clause),
+- JPEG XL support: [thorium-libjxl](https://github.com/Alex313031/thorium-libjxl) (BSD-3-Clause),
   built on [libjxl](https://github.com/libjxl/libjxl) by the JPEG XL authors.
-- **Thorium-WinUpdater**: ltguillaume and Alex313031 (https://codeberg.org/ltguillaume/thorium-winupdater),
+- Thorium-WinUpdater: ltguillaume and Alex313031 (https://codeberg.org/ltguillaume/thorium-winupdater),
   the community Windows updater that inspired Thoron's own updater. Thoron does not bundle it.
 
 ## Thoron by KuchiSofts

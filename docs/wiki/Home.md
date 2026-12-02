@@ -27,9 +27,10 @@ before it is at the top of the [roadmap](https://github.com/KuchiSofts/thoron/bl
 
 ## What Thoron promises
 
-- **Your data stays yours.** An update or an import never deletes, moves or changes your profile. No telemetry.
-- **Signed updates.** The browser refuses an update that is unsigned, altered or older than what you have.
-- **Fast security fixes.** The target is 7 days after a Chrome release that fixes an actively exploited bug.
-- **Open source.** What a release is built from is in the repository, and anyone can check it.
-- **Full credit.** Everyone whose work Thoron builds on is named in
+- Your data stays yours: an update or an import never deletes, moves or changes your profile, and there is no
+  telemetry.
+- The browser refuses an update that is unsigned, altered or older than what you have.
+- A security fix comes within 7 days of a Chrome release that fixes an actively exploited bug (the target).
+- What a release is built from is in the repository, and anyone can check it.
+- Everyone whose work Thoron builds on is named in
   [CREDITS.md](https://github.com/KuchiSofts/thoron/blob/main/CREDITS.md).

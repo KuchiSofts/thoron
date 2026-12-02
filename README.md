@@ -6,7 +6,7 @@
 
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**
 
-[![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#roadmap) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-80%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Platforms](https://img.shields.io/badge/platforms-Windows%20first-24292f?style=flat-square)](#platforms) [![CPU](https://img.shields.io/badge/cpu-x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#roadmap) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Platforms](https://img.shields.io/badge/platforms-Windows%20first-24292f?style=flat-square)](#platforms) [![CPU](https://img.shields.io/badge/cpu-x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Why Thoron](#why-thoron) · [Features](#features) · [Install and update](#install-and-update) · [Versions](#versions) · [Roadmap](#roadmap) · [Platforms](#platforms) · [Verify](#verifying-downloads) · [Security](#security) · [Contributing](#contributing) · [Credits](#credits) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -21,20 +21,21 @@
 ## Why Thoron
 
 Thoron keeps everything that makes Thorium fast and adds a strict set of commitments. They apply
-from the first release; the tooling that delivers them is being built now.
+from the first release; the tools that deliver them are built and tested, and the roadmap says what is
+still open.
 
-- **Traceable builds.** Every release is built from a tagged commit, and the tag points to exactly
-  what was built. Build details (Chromium version, toolchain, our commit) ship in `BUILDINFO.json`.
-- **Signed updates.** Update manifests and checksum files are signed. The updater refuses anything
-  unsigned, altered or older than what you have.
-- **Fast security fixes.** Our target is 7 days after a Chrome release that fixes an actively
-  exploited bug, and 14 days after each new Chrome major version.
-- **Your data stays yours.** Updates and imports never delete, move or modify your profile, and major
-  updates snapshot it first so they can be rolled back. No telemetry.
-- **Clean and audited.** Every upstream change passes an automatic audit (binaries, network
-  endpoints, download-and-run code, content standards) and a human review before it lands.
-- **Full credit.** Everyone whose work Thoron builds on is credited in [`CREDITS.md`](CREDITS.md),
-  with every licence listed in [`NOTICE`](NOTICE).
+- Every release is built from a tagged commit, and the tag points to exactly what was built. Build
+  details (Chromium version, toolchain, our commit) ship in `BUILDINFO.json`.
+- Update manifests and checksum files are signed, and the updater refuses anything unsigned, altered or
+  older than what you have.
+- A security fix ships within 7 days of a Chrome release that fixes an actively exploited bug, and each
+  new Chrome major version within 14 days (our targets).
+- Updates and imports never delete, move or modify your profile, and major updates snapshot it first so
+  they can be rolled back. There is no telemetry.
+- Every upstream change passes an automatic audit (binaries, network endpoints, download-and-run code,
+  content standards) and a human review before it lands.
+- Everyone whose work Thoron builds on is credited in [`CREDITS.md`](CREDITS.md), with every licence
+  listed in [`NOTICE`](NOTICE).
 
 ## Features
 
@@ -59,13 +60,13 @@ is listed at the top of the [roadmap](ROADMAP.md#now-the-road-to-thoron-011-wind
 
 From that release on:
 
-- **Install:** download `ThoronSetup.exe` from the newest
+- To install, download `ThoronSetup.exe` from the newest
   [release](https://github.com/KuchiSofts/thoron/releases) and run it. It installs for your user account,
   without administrator rights, and offers to import from your other browser.
-- **Update:** nothing to do. Thoron updates itself and asks for one relaunch. You can also look for an
+- Updates need nothing from you: Thoron updates itself and asks for one relaunch. You can also look for an
   update on the About page, or turn automatic updates off.
-- **Your data:** an update only replaces the program. Bookmarks, passwords, history, tabs and extensions
-  are never deleted, moved or changed by it.
+- An update only replaces the program. Bookmarks, passwords, history, tabs and extensions are never
+  deleted, moved or changed by it.
 
 ## Versions
 
@@ -78,31 +79,31 @@ changed in each version is in the [changelog](CHANGELOG.md), one line per change
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always current.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 170 of 213 tasks done (80%) · roadmap updated 2026-11-19
+**Overall:** `█████████████████░░░` 180 of 215 tasks done (84%) · roadmap updated 2026-11-19
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
 | [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | ✅ Done |
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | 🔄 In progress |
-| [P2 - First release](ROADMAP.md#p2---first-release) | `███████████████░░░░░` | 19/26 | 🔄 In progress |
-| [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████░░░░░░░░░░░░` | 2/5 | 🔄 In progress · ⛔ blocked item |
-| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` | 17/23 | 🔄 In progress |
-| [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `████████████████░░░░` | 9/11 | 🔄 In progress |
+| [P2 - First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` | 24/28 | 🔄 In progress |
+| [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | 🔄 In progress |
+| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | 🔄 In progress |
+| [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | 🔄 In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/82 | 🔄 In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 13/16 | 🔄 In progress |
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 5/7 | 🔄 In progress |
-| [Docs (D)](ROADMAP.md#docs-d) | `████████████░░░░░░░░` | 6/10 | 🔄 In progress |
+| [Docs (D)](ROADMAP.md#docs-d) | `██████████████░░░░░░` | 7/10 | 🔄 In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | 🔄 In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 3/4 | 🔄 In progress |
 
 **What's next**
 
 - 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
-- 🔄 **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
 - 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
-- 🔄 **P2.10** Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
-- 🔄 **P2.12** Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
 - 🔄 **P2.13** `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
+- 🔄 **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
+- 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
+- 🔄 **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
@@ -142,12 +143,12 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 - [x] **P2.4** Identity patch, Linux: package `thoron-browser`, `.desktop` file, `~/.config/thoron`; the keyring entry stays `Chromium Safe Storage` (shared with Thorium, so imported passwords stay readable)
 - [x] **P2.5** About page: Thoron version, Chromium version, verbatim disclaimer, links to credits and changelog
 - [x] **P2.6** Widevine not bundled; fetched by Chromium's component updater at runtime
-- [ ] **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
+- [x] **P2.7** Variants AVX2 and SSE4 for Windows x64 and Linux x64
 - [ ] **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - [x] **P2.9** Linux packaging: `.deb` with an AppArmor profile for user namespaces, plus portable `.tar.xz`
-- [ ] **P2.10** Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
+- [x] **P2.10** Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
 - [x] **P2.11** Key ceremony: Ed25519 release key (minisign) and APT signing key, offline root, encrypted backups
-- [ ] **P2.12** Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
+- [x] **P2.12** Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
 - [ ] **P2.13** `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
 - [x] **P2.14** Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
 - [ ] **P2.15** First draft release, Thoron 158.x (Windows x64 and Linux x64)
@@ -162,10 +163,12 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 - [x] **P2.24** Thoron's own version: `0.MINOR.PATCH`, starting at 0.1.1, shown on the About page, in `chrome://version`, in the installer and as the release tag (`v0.1.1`); the release script gives every release the next number by itself; the four-part build version stays Chromium-based (`158.0.8127.<n>`), because websites, extensions, Chromium's component updates and the installer's upgrade order rely on it
 - [ ] **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
 - [x] **P2.26** Repository hygiene and protection
+- [x] **P2.27** Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
+- [x] **P2.28** Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
 
 **P2b - ARM64**
 
-- [ ] **P2b.1** Windows ARM64 build, cross-compiled on the x64 host; installer and portable
+- [x] **P2b.1** Windows ARM64 build, cross-compiled on the x64 host; installer and portable
 - [x] **P2b.2** Linux ARM64 build, cross-compiled with the arm64 sysroot; `.deb` and portable
 - [x] **P2b.3** Emulated smoke tests (qemu-user plus headless for Linux ARM64; static checks for Windows ARM64)
 - [ ] **P2b.4** Beta programme: ARM issue template and community tester checklist
@@ -174,11 +177,11 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 **P3 - Updater v1 + Import**
 
 - [x] **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
-- [ ] **P3.2** Manifest signing in the release script (Ed25519, detached signature)
+- [x] **P3.2** Manifest signing in the release script (Ed25519, detached signature)
 - [x] **P3.3** Updater core (C++, in-tree, BoringSSL): fetch over HTTPS, **verify the signature before parsing**, anti-downgrade, expiry handling
 - [x] **P3.4** Download and verify (size plus SHA-256) for full packages
 - [x] **P3.5** Staging and atomic swap: `<new>.staging` → verify every file → rename; keep N-1
-- [ ] **P3.6** In-use update: Chromium's `new_thoron.exe` rename on Windows, and the launcher swap on Linux per-user and portable installs; relaunch badge
+- [x] **P3.6** In-use update: Chromium's `new_thoron.exe` rename on Windows, and the launcher swap on Linux per-user and portable installs; relaunch badge
 - [x] **P3.7** Profile snapshot before major-version updates (critical files of all profiles, verified, last 2 kept, stored next to `User Data`)
 - [x] **P3.8** Rollback: restore N-1 plus the snapshot, with an explicit warning and confirmation
 - [x] **P3.9** About page updater states: checking, downloading %, ready to relaunch, up to date, cannot verify, error
@@ -201,7 +204,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 
 - [x] **P4.1** Delta packages: per-file Zucchini patches from each of the previous 3 releases, per variant
 - [x] **P4.2** Delta-chain selection (smallest total download) with automatic fallback to the full package on any base-hash mismatch
-- [ ] **P4.3** Resumable downloads (HTTP range; Windows BITS optional), pause on metered connections, proxy support
+- [x] **P4.3** Resumable downloads (HTTP range; Windows BITS optional), pause on metered connections, proxy support
 - [x] **P4.4** CPU variant auto-selection (AVX2 / SSE4 / ARM64), plus the portable "moved to another PC" check
 - [x] **P4.5** Freeze and expiry protection with clock-skew tolerance
 - [x] **P4.6** Updater self-update via `min_updater_version`
@@ -328,7 +331,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change, so it is always curre
 **Docs (D)**
 
 - [ ] **D.1** Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
-- [ ] **D.2** User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
+- [x] **D.2** User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
 - [x] **D.3** ~~Repair broken links in upstream docs~~: the old upstream docs were removed from `main` with the rest of the unused M138 tree (D.8); the two kept copies in `docs/upstream/` link to the originals
 - [ ] **D.4** Release notes for every release (generated by `changelog.py`, highlights written by a person)
 - [x] **D.5** Rebrand the GitHub issue and PR templates for Thoron (bug, feature, ARM beta report, security redirect)

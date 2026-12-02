@@ -779,6 +779,40 @@ index 6f019132d9a5b21e42ae57fec82014d70dffc673..b58cb59c1e047c661f1a5cd328d825b4
        "//chrome/browser/ui:browser_commands",
        "//chrome/browser/ui:browser_init_state",
        "//chrome/browser/ui:browser_tabstrip",
+diff --git a/chrome/browser/extensions/api/messaging/launch_context_win.cc b/chrome/browser/extensions/api/messaging/launch_context_win.cc
+index ccf07f56e3d45e57fa7eecdf1a4d57fdef817ace..445249d3a7852c884d56ea39346026b9f911f7bb 100644
+--- a/chrome/browser/extensions/api/messaging/launch_context_win.cc
++++ b/chrome/browser/extensions/api/messaging/launch_context_win.cc
+@@ -63,15 +63,20 @@ bool GetManifestPathWithFlags(HKEY root_key,
+                               const std::wstring& host_name,
+                               std::wstring* result) {
+ #if BUILDFLAG(CHROMIUM_BRANDING)
+-  static constexpr wchar_t kChromiumNativeMessagingRegistryKey[] =
+-      L"SOFTWARE\\Thorium\\NativeMessagingHosts";
+-
+-  // Try to read the path using the Chromium-specific registry for Chromium.
+-  // If that fails, fallback to Chrome-specific registry key below.
+-  if (GetManifestPathWithFlagsFromSubkey(root_key, flags,
+-                                         kChromiumNativeMessagingRegistryKey,
+-                                         host_name, result)) {
+-    return true;
++  // Thoron's own key first, then the keys programs write for Thorium and for
++  // Chromium (a download manager such as Prism registers its host for every
++  // browser it knows by name), then Chrome's key below. A host only answers
++  // the extensions its manifest names, whichever key leads to it.
++  static constexpr const wchar_t* kChromiumNativeMessagingRegistryKeys[] = {
++      L"SOFTWARE\\Thoron\\NativeMessagingHosts",
++      L"SOFTWARE\\Thorium\\NativeMessagingHosts",
++      L"SOFTWARE\\Chromium\\NativeMessagingHosts",
++  };
++  for (const wchar_t* subkey : kChromiumNativeMessagingRegistryKeys) {
++    if (GetManifestPathWithFlagsFromSubkey(root_key, flags, subkey, host_name,
++                                           result)) {
++      return true;
++    }
+   }
+ #endif
+ 
 diff --git a/chrome/browser/extensions/api/settings_private/prefs_util.cc b/chrome/browser/extensions/api/settings_private/prefs_util.cc
 index 17655bedbb26f8fd93a77d6efd785ae8d7274a3f..e8a3e946fe57a16fd08b0ba81f12529b145332e0 100644
 --- a/chrome/browser/extensions/api/settings_private/prefs_util.cc

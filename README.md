@@ -110,7 +110,7 @@ graphics card where the PC can (<a href="docs/qa/VIDEO.md">results</a>).
 <img src="docs/media/icons/connect.svg" width="28" height="28" alt=""><br>
 <b>Works with your tools</b><br>
 Extensions install from the Chrome Web Store, and programs that talk to them through native messaging, such
-as Prism Download Manager or a password manager, find Thoron whether they registered for Thoron, Thorium,
+as a password manager or a download manager, find Thoron whether they registered for Thoron, Thorium,
 Chromium or Chrome.
 </td>
 </tr>
@@ -198,7 +198,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 183 of 219 tasks done (84%) · roadmap updated 2026-12-02
+**Overall:** `█████████████████░░░` 184 of 219 tasks done (84%) · roadmap updated 2026-12-02
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -208,7 +208,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
-| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 73/83 | In progress |
+| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 74/83 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/17 | In progress |
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `███████████████░░░░░` | 6/8 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `███████████████░░░░░` | 8/11 | In progress |
@@ -415,7 +415,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P5.80: Thoron M-Notifier reads X-notifier's file of accounts (`chrome.xn`, sealed with a passphrase) and keeps a list of the Google accounts a person wants counted: the address, the name it had and its password, encrypted by the system; each is shown as counted while Thoron is signed in to it at Google, with "Sign in" (Google's page, the address filled in) and "Copy password" when it is not; an account whose password is an app password is read as a mailbox as well; the list is part of the M-Notifier's backup; up to 30 Google accounts are counted (it stopped after 10), and a Gmail address written another way is the same account
 - [ ] P5.81: Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
 - [ ] P5.82: Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
-- [ ] P5.83: Download managers such as Prism Download Manager (MIT, Rust): its browser extension talks to the program through native messaging, and the program registers its host under the registry key of each browser it knows by name
+- [x] P5.83: Native messaging: programs that talk to their browser extensions (password managers, download managers) register their host under the registry key of each browser they know by name; Thoron finds hosts registered for it, for Thorium and for Chromium, and Chrome's as before
 - [ ] P5.77: Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - [x] P5.30: Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
 

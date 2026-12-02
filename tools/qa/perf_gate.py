@@ -6,7 +6,8 @@ A release's benchmark (`tools/qa/bench.py --out`) is compared with the baseline 
 result of the same tool. Every measure is lower-is-better (start-up time, memory, idle CPU). A measure has
 regressed when its median rose by more than its limit, both as a share and as an amount, and by more than twice
 the larger spread of the two (of their series' medians when measured in series, else of their runs), so that noise
-is not called a regression:
+is not called a regression. A baseline measured in series needs a release measured in series too
+(`bench.py --series 3`); a measure whose baseline median is 0 (idle CPU) regresses by its amount alone:
 
     startup_ms          10 % and 30 ms
     memory_1_tab_mb     10 % and 20 MB
@@ -55,9 +56,24 @@ def regressions(baseline: dict, results: dict) -> list[dict]:
         before, after = float(base["median"]), float(now["median"])
         rise = after - before
         noise = 2 * max(_spread(base), _spread(now)) / 100 * before
-        if before > 0 and rise > amount and rise / before * 100 > share and rise > noise:
+        # a baseline of 0 (idle CPU rounds to 0.0) has no share to rise by: the amount alone decides
+        over_share = before <= 0 or rise / before * 100 > share
+        if rise > amount and over_share and rise > noise:
             out.append({"measure": name, "before": before, "after": after,
-                        "rise_pct": round(rise / before * 100, 1)})
+                        "rise_pct": round(rise / before * 100, 1) if before > 0 else None})
+    return out
+
+
+def unlike(baseline: dict, results: dict) -> list[str]:
+    """Measures the release took another way than the baseline: the baseline in series (`bench.py --series`) and
+    the release in single runs. Their spreads cannot be compared: the range of 30 single starts is many times the
+    spread of series' medians, and would hide a real regression as noise."""
+    out = []
+    for name in LIMITS:
+        base, now = baseline.get(name), results.get(name)
+        if isinstance(base, dict) and isinstance(now, dict) and "series_spread_pct" in base                 and "series_spread_pct" not in now:
+            out.append(f"{name} was measured in single runs and the baseline in series: measure the release "
+                       f"with bench.py --series {len(base.get('series_medians', [])) or 3}, like the baseline")
     return out
 
 
@@ -73,12 +89,13 @@ def explanations(markdown: str) -> set[tuple[str, str]]:
 
 def problems(baseline: dict, results: dict, version: str, explained_md: str) -> list[str]:
     known = explanations(explained_md)
-    out = []
+    out = unlike(baseline, results)
     for r in regressions(baseline, results):
         if r.get("missing"):
             out.append(f"{r['measure']} was not measured for this release")
         elif (version, r["measure"]) not in known:
-            out.append(f"{r['measure']} rose {r['rise_pct']} % ({r['before']} to {r['after']}) and is not explained "
+            rose = f"{r['rise_pct']} %" if r["rise_pct"] is not None else "from 0"
+            out.append(f"{r['measure']} rose {rose} ({r['before']} to {r['after']}) and is not explained "
                        f"in {EXPLAINED} for {version}")
     return out
 

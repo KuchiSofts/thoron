@@ -47,6 +47,31 @@ class RegressionTests(unittest.TestCase):
                          ["startup_ms"])                                # 20 %: found, the outliers do not hide it
         self.assertEqual(pg.regressions(base, dict(base, startup_ms=series(320.0))), [])   # 6.7 %: under the share
 
+    def test_a_release_measured_in_single_runs_against_a_baseline_in_series_is_refused(self):
+        series = dict(run(300.0, spread=20.0), series_spread_pct=2.0, series_medians=[300.0] * 3)
+        base = dict(BASE, startup_ms=series)
+        # 30 single starts spread 190 %: as noise that would hide a 57 % slower start-up
+        single = dict(base, startup_ms=run(470.0, spread=190.0))
+        self.assertEqual(pg.regressions(base, single), [])
+        found = pg.problems(base, single, "0.1.2", "")
+        self.assertEqual(len(found), 1)
+        self.assertIn("startup_ms was measured in single runs and the baseline in series", found[0])
+        self.assertIn("bench.py --series 3", found[0])
+        # both in series, or both in single runs: compared as before
+        self.assertEqual(pg.problems(base, base, "0.1.2", ""), [])
+        self.assertEqual(pg.problems(BASE, BASE, "0.1.2", ""), [])
+
+    def test_a_baseline_of_zero_still_has_a_limit(self):
+        # idle CPU rounds to 0.0 on a quiet machine; a busy timer that takes 5 % must not pass
+        base = dict(BASE, idle_cpu_pct=dict(run(0.0, 35.7), series_spread_pct=35.7, series_medians=[0.1, 0.0, 0.0]))
+        busy = dict(base, idle_cpu_pct=dict(run(5.0, 2.0), series_spread_pct=2.0, series_medians=[5.0] * 3))
+        found = pg.regressions(base, busy)
+        self.assertEqual([(r["measure"], r["rise_pct"]) for r in found], [("idle_cpu_pct", None)])
+        self.assertIn("idle_cpu_pct rose from 0 (0.0 to 5.0)", pg.problems(base, busy, "0.1.2", "")[0])
+        # a rise under the amount (0.5 points) is not one
+        calm = dict(base, idle_cpu_pct=dict(run(0.3, 2.0), series_spread_pct=2.0, series_medians=[0.3] * 3))
+        self.assertEqual(pg.regressions(base, calm), [])
+
     def test_a_measure_not_measured_is_a_problem(self):
         found = pg.problems(BASE, {k: v for k, v in BASE.items() if k != "idle_cpu_pct"}, "0.1.2", "")
         self.assertEqual(found, ["idle_cpu_pct was not measured for this release"])

@@ -18,9 +18,10 @@ the median of each series and their spread ((max - min) / median of the medians)
 the medians of its series agree within 3 % (or within the floor), whatever single runs did. The release gate
 (tools/qa/perf_gate.py) compares medians, so that is the repeatability it needs; a single run on a PC in use can
 still be thrown off by other work, and the per-run spread stays in the report beside it. The overall median and
-per-run spread are then those of every run of every series.
+per-run spread are then those of every run of every series. The baseline is measured in series, so a release
+benchmark for the gate is too (--series 3); the gate refuses one in single runs.
     py -3 -I tools/qa/bench.py --browser <out>\\thoron.exe --work C:\\thoron-build\\bench --runs 5 --warmup 1
-        [--series 3] --out docs/perf/<name>.json --md docs/perf/<name>.md
+        --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
 """
 import argparse
 import http.server
@@ -196,21 +197,30 @@ def startup_template(browser: Path, work: Path, timeout: float = 60) -> Path:
     the whole profile on the disk first, which added about 280 ms and most of the spread (2026-11-27, A/B on
     this PC: copies 305 to 355 ms in 8 starts of 12, new profiles 444 to 1034 ms)."""
     path = Path(tempfile.mkdtemp(prefix="bench-template-", dir=work))
-    with PingServer() as server:
-        proc = _launch(browser, path, [server.url("page")], devtools=True)
-        try:
+    proc = None
+    try:
+        with PingServer() as server:
+            proc = _launch(browser, path, [server.url("page")], devtools=True)
             if not server.wait(timeout):
                 raise BenchError(f"the page did not load within {timeout} s")
             time.sleep(5)
             _close_by_devtools(_port_file(path, timeout))
             proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
+    except Exception as exc:
+        # the browser's whole tree is stopped and the half-made template removed, whatever failed
+        if proc is not None:
+            _stop(proc, path)
+        else:
+            shutil.rmtree(path, ignore_errors=True)
+        if isinstance(exc, subprocess.TimeoutExpired):
             raise BenchError("the browser did not close") from None
-        finally:
-            if proc.poll() is None:
-                proc.kill()
+        if isinstance(exc, BenchError):
+            raise
+        raise BenchError(f"could not prepare the start-up profile: {exc}") from exc
     time.sleep(2)
-    for name in ("DevToolsActivePort", "lockfile"):
+    # what a running browser leaves: Windows' lockfile; Linux's Singleton links, which point nowhere once it is
+    # closed and would stop copytree
+    for name in ("DevToolsActivePort", "lockfile", "SingletonLock", "SingletonSocket", "SingletonCookie"):
         (path / name).unlink(missing_ok=True)
     return path
 

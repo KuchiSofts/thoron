@@ -1,10 +1,12 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 """Offline benchmark harness (ROADMAP Q.1)."""
 import json
+import tempfile
 import time
 import unittest
 from unittest import mock
 import urllib.request
+from pathlib import Path
 
 from tools.qa import bench
 
@@ -138,6 +140,34 @@ class PingServerTests(unittest.TestCase):
             self.assertEqual(len({profile for _, profile in seen}), 3)          # a copy of its own each time
             self.assertNotIn(template, [profile for _, profile in seen])         # never the prepared one itself
             self.assertFalse(template.exists())                                 # removed at the end
+
+    def test_a_template_that_fails_is_stopped_and_removed(self):
+        # a page that never loads, DevTools that do not answer, a launch that fails: a clear error, the browser's
+        # tree stopped and no half-made profile left in the work folder
+        def no_answer(path, timeout):
+            raise OSError("DevTools did not answer")
+
+        for name, patches, want in (
+                ("never loads", {"_launch": lambda *a, **k: mock.Mock(), "PingServer": None}, "did not load"),
+                ("devtools", {"_launch": lambda *a, **k: mock.Mock(), "_port_file": no_answer}, "DevTools did not"),
+                ("launch", {"_launch": mock.Mock(side_effect=OSError("no such program"))}, "no such program")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                stopped = []
+                server = mock.MagicMock()
+                server.__enter__.return_value.wait.return_value = name != "never loads"
+                server.__enter__.return_value.url.return_value = "http://127.0.0.1:1/page"
+                with mock.patch.object(bench, "PingServer", return_value=server), \
+                        mock.patch.object(bench, "_launch", patches["_launch"]), \
+                        mock.patch.object(bench, "_port_file", patches.get("_port_file", no_answer)), \
+                        mock.patch.object(bench.time, "sleep"), \
+                        mock.patch.object(bench, "_stop", side_effect=lambda proc, profile: (
+                            stopped.append(proc), bench.shutil.rmtree(profile))):
+                    with self.assertRaises(bench.BenchError) as raised:
+                        bench.startup_template(Path("thoron.exe"), work, timeout=1)
+                self.assertIn(want, str(raised.exception))
+                self.assertEqual(list(work.iterdir()), [])
+                self.assertEqual(len(stopped), 0 if name == "launch" else 1)
 
     def test_the_browsers_look_for_no_proxy(self):
         # Windows' proxy detection (WPAD) held some starts 400 ms; the harness's pages are all on 127.0.0.1

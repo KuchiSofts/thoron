@@ -742,7 +742,7 @@ def performance_problems(repo: Path, bench: Path | None, thoron: str) -> list[st
     """Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against
     the baseline and docs/perf/EXPLAINED.md does not explain it for this version."""
     if bench is None:
-        return ["no benchmark of this build: run tools/qa/bench.py on it and give --bench"]
+        return ["no benchmark of this build: run tools/qa/bench.py --series 3 on it and give --bench"]
     try:
         baseline = json.loads((repo / PERF_BASELINE).read_text(encoding="utf-8"))
         results = json.loads(bench.read_text(encoding="utf-8"))
@@ -1784,8 +1784,8 @@ def main(argv: list[str], run=None) -> int:
                     "release's own portable package updated to this build (THREAT_MODEL U14)")
     a_.add_argument("--installed-update-check", type=Path, help="tools/qa/sandbox_browser_update_check.py's "
                     "--report: the last release, installed, updated itself to this build (THREAT_MODEL U14)")
-    a_.add_argument("--bench", type=Path, help="tools/qa/bench.py's result for this build; it is compared "
-                    "with docs/perf/baseline.json (ROADMAP Q.3)")
+    a_.add_argument("--bench", type=Path, help="tools/qa/bench.py --series 3's result for this build; it is "
+                    "compared with docs/perf/baseline.json (ROADMAP Q.3)")
     a_.add_argument("--manifest-key", type=Path, help="the private key file that signs the update manifest")
     a_.add_argument("--manifest-public-key", help="the public key copies of Thoron hold, base64 of 32 bytes")
     a_.add_argument("--gh-repo", help="the repository the draft is made in: its release serves the packages")

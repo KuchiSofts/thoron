@@ -32,8 +32,9 @@ jobs:
         run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.6
       - name: Tests
         run: python -m unittest discover -s tools -t .
+      # The runner's own stable Rust; Cargo.lock pins every library with its checksum.
       - name: Docs and privacy linter
-        run: python -I tools/docs/check_docs.py --private
+        run: cargo run --locked -q -p thoron-docs -- check --private
       - name: No prebuilt or proprietary binaries
         run: python -I tools/audit/binary_policy.py
 

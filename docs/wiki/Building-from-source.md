@@ -127,12 +127,13 @@ before and after.
 
 ## The repository's own tools
 
-The repository's tools (audit, docs and credits checks, release, import and QA tools) need only Python 3.11 or
-newer:
+The repository's tools (audit, release, import and QA tools) need Python 3.11 or newer; the ones already moved to
+Rust (the docs and credits checks among them) need Rust's `cargo`:
 
 ```shell
 py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v   # tests
-py -3 -I tools/docs/check_docs.py                               # docs, links, house style
+cargo test --workspace                                          # tests of the Rust tools
+cargo run -q -p thoron-docs -- check                            # docs, links, house style
 py -3 -I tools/audit/binary_policy.py                            # no prebuilt or proprietary binaries
 ```
 

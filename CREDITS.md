@@ -34,7 +34,7 @@ patches, build tooling and documentation come from the Thorium project.
 
 ### Upstream Thorium contributors
 
-This list is generated from GitHub by `tools/credits/contributors.py`. Bots are excluded, and
+This list is generated from GitHub by `thoron-credits` (`crates/credits`). Bots are excluded, and
 anonymous contributors are credited by name only.
 
 <!-- contributors:start -->

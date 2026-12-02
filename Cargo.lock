@@ -124,6 +124,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-branding"
+version = "0.1.0"
+dependencies = [
+ "thoron-common",
+ "thoron-pytext",
+]
+
+[[package]]
 name = "thoron-chrome-passwords"
 version = "0.1.0"
 

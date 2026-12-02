@@ -7,13 +7,16 @@ does not try. Chrome itself can write them to a CSV file, and Thoron's password 
 tool guides those two steps and makes sure the file, which holds every password in plain text, does not stay:
 
     1. it opens Chrome and names its password settings, where "Export passwords" writes the CSV (a browser opens
-       no chrome:// page given on its command line on Windows: chrome/browser/ui/startup/url_util.cc, so the
-       person types the address);
+       no chrome:// page given on its command line, on Windows, Linux and macOS alike:
+       chrome/browser/ui/startup/url_util.cc, so the person types the address);
     2. it checks the file: Chrome's columns, at least one entry, not in a folder that a cloud service copies
-       (OneDrive, Google Drive, Dropbox, iCloud, Box), and private to this Windows user's own folders;
+       (OneDrive, Google Drive, Dropbox, iCloud, Box, Proton Drive, Nextcloud), and private to this Windows
+       user's own folders;
     3. it opens Thoron and names its password settings, where "Import passwords" reads it;
-    4. when the person says the import is done (or gives up), it overwrites the file with random bytes, flushes
-       it to the disk, and deletes it; it does the same with a copy Chrome leaves beside it ("passwords (1).csv").
+    4. when the person says the import is done (or gives up, or the guide stops on an error), it overwrites the
+       file with random bytes, flushes it to the disk, and deletes it; it does the same with the other copies of
+       Chrome's file beside it ("passwords.csv", "passwords (1).csv"). A file it cannot delete (one that is open
+       in another program) is named, with the command that wipes it.
 
 It reads the file's first line (the column names) and counts the lines; it never prints, logs or keeps a value.
 Overwriting does not reach copies that a disk keeps by itself (flash wear levelling, a snapshot, a backup); the
@@ -24,14 +27,15 @@ guide says so, and that is why step 2 refuses a synced folder before anything is
 """
 import argparse
 import os
+import re
 import secrets
 import subprocess
 import sys
 from pathlib import Path
 
 CHROME_COLUMNS = ("name", "url", "username", "password")
-SYNCED = ("onedrive", "google drive", "googledrive", "my drive", "dropbox", "icloud", "icloud drive", "box",
-          "box sync", "mega", "pcloud")
+SYNCED = ("onedrive", "google drive", "googledrive", "my drive", "dropbox", "icloud", "icloud drive", "iclouddrive",
+          "box", "box sync", "mega", "pcloud", "proton drive", "nextcloud")
 # typed into the address bar by the person: a browser drops it from its command line (see above)
 EXPORT_PAGE = "chrome://password-manager/settings"
 
@@ -61,6 +65,21 @@ def outside_own_folders(path: Path) -> bool:
     return own_folders().resolve() not in path.resolve().parents
 
 
+def chrome_columns(first_line: str) -> bool:
+    """True when `first_line`, the first line of a CSV file, names the columns of Chrome's password file."""
+    columns = tuple(c.strip() for c in first_line.strip().lower().split(","))
+    return columns[:len(CHROME_COLUMNS)] == CHROME_COLUMNS
+
+
+def is_chrome_file(path: Path) -> bool:
+    """True when the file at `path` starts with the columns of Chrome's password file. Only that line is read."""
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as f:
+            return chrome_columns(f.readline(4096))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def check_file(path: Path) -> int:
     """How many entries Chrome's CSV at `path` holds. PasswordFileError when it is not one, or is somewhere it
     should not be. Only the first line and the number of lines are read."""
@@ -72,12 +91,12 @@ def check_file(path: Path) -> int:
                                 "of this PC that is not synced (such as Downloads) first, and delete it there")
     if outside_own_folders(path):
         raise PasswordFileError("the file is not in your own folders, so other accounts of this PC may be able to "
-                                "read it: move it to your Downloads folder first, and delete it there")
+                                f"read it: move it into a folder under {own_folders()} that no cloud service "
+                                "copies, such as Documents, first")
     with path.open("r", encoding="utf-8-sig", newline="") as f:
-        header = f.readline().strip().lower()
+        header = f.readline()
         entries = sum(1 for line in f if line.strip())
-    columns = tuple(c.strip() for c in header.split(","))
-    if columns[:len(CHROME_COLUMNS)] != CHROME_COLUMNS:
+    if not chrome_columns(header):
         raise PasswordFileError("this is not Chrome's password file (its first line names other columns)")
     if entries == 0:
         raise PasswordFileError("the file holds no password")
@@ -108,9 +127,46 @@ def wipe(path: Path, passes: int = 1) -> bool:
 
 
 def leftovers(path: Path) -> list[Path]:
-    """Copies Chrome or the person may have left beside the file: "passwords (1).csv" and the like."""
-    stem = path.stem.split(" (")[0]
-    return sorted(p for p in path.parent.glob(f"{stem} (*).csv") if p != path)
+    """The other copies of Chrome's file beside `path`: given "passwords.csv" or "passwords (1).csv", every one
+    of "passwords.csv", "passwords (1).csv", "passwords (2).csv" and so on that starts with Chrome's columns. A
+    link, a folder or a file of other columns is left alone."""
+    base_stem = re.sub(r" \(\d+\)$", "", path.stem)
+    pattern = re.compile(re.escape(base_stem) + r"( \(\d+\))?\.csv", re.I)
+    found = []
+    with os.scandir(path.parent) as entries:
+        for entry in entries:
+            if not pattern.fullmatch(entry.name) or entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+                continue
+            candidate = path.parent / entry.name
+            if candidate != path and is_chrome_file(candidate):
+                found.append(candidate)
+    return sorted(found)
+
+
+def wipe_found(path: Path) -> tuple[int, list[Path]]:
+    """Wipes `path` and its leftovers(). How many files are gone, and the ones that could not be wiped (open in
+    another program, for example). One file that fails does not stop the others."""
+    try:
+        files = [path] + leftovers(path)
+    except OSError:
+        files = [path]
+    gone, left = 0, []
+    for file in files:
+        try:
+            ok = wipe(file)
+        except OSError:
+            ok = False
+        if ok:
+            gone += 1
+        else:
+            left.append(file)
+    return gone, left
+
+
+def wipe_command(path: Path) -> str:
+    """The command that wipes `path` with this tool, from any folder."""
+    python = "py -3" if os.name == "nt" else "python3"
+    return f"{python} -I \"{Path(__file__).resolve()}\" --wipe \"{path}\""
 
 
 def _open_browser(program: Path) -> None:
@@ -118,6 +174,10 @@ def _open_browser(program: Path) -> None:
 
 
 def guide(chrome: Path, thoron: Path, ask=input, say=print) -> int:
+    for name, flag, program in (("Chrome", "--chrome", chrome), ("Thoron", "--thoron", thoron)):
+        if not program.is_file():
+            say(f"{name}'s program is not at {program}: give its right path with {flag}. Nothing was imported.")
+            return 1
     say(f"1. Chrome opens. Type {EXPORT_PAGE} into its address bar and press Enter, choose \"Export passwords\" "
         "and save the file in Downloads.")
     _open_browser(chrome)
@@ -131,15 +191,21 @@ def guide(chrome: Path, thoron: Path, ask=input, say=print) -> int:
     except PasswordFileError as exc:
         say(f"   {exc}.")
         return 1
-    say(f"2. The file holds {entries} saved password(s).")
-    say(f"3. Thoron opens. Type {EXPORT_PAGE} into its address bar and press Enter, choose \"Import passwords\" "
-        "and pick that file.")
-    _open_browser(thoron)
-    ask("   Press Enter when Thoron has imported them (or when you want to stop): ")
-    gone = [p for p in [path] + leftovers(path) if wipe(p)]
-    say(f"4. The file was overwritten and deleted ({len(gone)} file(s)). A copy a backup or a synced folder made "
-        "on its own is not reached by this; check those if the file was ever there.")
-    return 0
+    # from here on the file is wiped however the guide ends: an error, Ctrl+C, or the end of its input
+    try:
+        say(f"2. The file holds {entries} saved password(s).")
+        say(f"3. Thoron opens. Type {EXPORT_PAGE} into its address bar and press Enter, choose \"Import passwords\" "
+            "and pick that file.")
+        _open_browser(thoron)
+        ask("   Press Enter when Thoron has imported them (or when you want to stop): ")
+    finally:
+        gone, left = wipe_found(path)
+        say(f"4. The file was overwritten and deleted ({gone} file(s)). A copy a backup or a synced folder made "
+            "on its own is not reached by this; check those if the file was ever there.")
+        for file in left:
+            say(f"   This file is still there: {file}. Close the program that has it open (such as Excel), then "
+                f"run: {wipe_command(file)}")
+    return 1 if left else 0
 
 
 def main(argv: list[str]) -> int:
@@ -149,12 +215,20 @@ def main(argv: list[str]) -> int:
     p.add_argument("--wipe", type=Path, help="only overwrite and delete this password file")
     a = p.parse_args(argv)
     if a.wipe:
-        ok = wipe(a.wipe)
-        print("the file was overwritten and deleted" if ok else "the file could not be deleted")
+        try:
+            ok = wipe(a.wipe)
+        except OSError:
+            ok = False
+        print("the file was overwritten and deleted" if ok else
+              "the file could not be deleted: close the program that has it open (such as Excel) and try again")
         return 0 if ok else 1
     if not a.chrome or not a.thoron:
         p.error("--chrome and --thoron, or --wipe")
-    return guide(a.chrome, a.thoron)
+    try:
+        return guide(a.chrome, a.thoron)
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped.")
+        return 1
 
 
 if __name__ == "__main__":

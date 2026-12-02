@@ -1,0 +1,13 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-import-profile"
+version = "0.1.0"
+description = "Copies a Thorium profile into Thoron, checks every file by SHA-256 and reports what came over"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-import-profile"
+path = "src/main.rs"

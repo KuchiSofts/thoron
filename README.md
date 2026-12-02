@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-82%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -198,7 +198,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 184 of 219 tasks done (84%) · roadmap updated 2026-12-02
+**Overall:** `████████████████░░░░` 185 of 226 tasks done (82%) · roadmap updated 2026-12-02
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -208,12 +208,13 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
-| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 74/83 | In progress |
+| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 74/84 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/17 | In progress |
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `███████████████░░░░░` | 6/8 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `███████████████░░░░░` | 8/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 3/4 | In progress |
+| [Rust tools (R)](ROADMAP.md#rust-tools-r) | `███░░░░░░░░░░░░░░░░░` | 1/6 | In progress |
 
 **What's next**
 
@@ -416,6 +417,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [ ] P5.81: Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
 - [ ] P5.82: Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
 - [x] P5.83: Native messaging: programs that talk to their browser extensions (password managers, download managers) register their host under the registry key of each browser they know by name; Thoron finds hosts registered for it, for Thorium and for Chromium, and Chrome's as before
+- [ ] P5.84: A window Thoron opens when it is started again while it runs did not show its page to UI Automation in Windows Sandbox (the page loaded; the first window's did), when the Chrome passwords guide was the Rust program; with the Python one it did. Screen readers rely on the same tree
 - [ ] P5.77: Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - [x] P5.30: Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
 
@@ -482,6 +484,15 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] B.3: Chromium resource integration: product logos, `.ico`, installer images, Linux icons, About page and new-tab logo
 - [ ] B.4: Release-page and social preview visuals
 
+**Rust tools (R)**
+
+- [x] R.1: Rust workspace: `Cargo.toml` and `crates/`, one crate per program, a few libraries pinned with their checksums in `Cargo.lock` (built offline here with Chromium's own Rust toolchain; the runners' stable Rust and crates.io in CI), the C runtime inside every Windows program; CI formats, lints with warnings as errors and tests on Windows and Linux
+- [ ] R.2: The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
+- [ ] R.3: The release and update tools in Rust (release script, manifests and their Ed25519 signing, changelog and notes, the portable packager, versions)
+- [ ] R.4: The build tools in Rust (the patch series tools, the source export and its check)
+- [ ] R.5: The docs, audit, legal, branding and credits tools in Rust
+- [ ] R.6: The QA checks in Rust (`tools/qa`, the largest part: the browser driven through DevTools and UI Automation, Windows Sandbox, the benchmarks)
+
 </details>
 <!-- roadmap:end -->
 
@@ -493,10 +504,13 @@ The build guides were written for Thoron and followed step by step on real build
 [`BUILD_BUDGET.md`](docs/build/BUILD_BUDGET.md). The browser's source is [`source/`](source/README.md): Thoron's
 patches and files on a pinned upstream commit.
 
-The repository's own tools (audit, docs, credits, release and QA) need only Python 3.11 or newer:
+The repository's own tools are moving from Python to Rust, one at a time ([roadmap, R](ROADMAP.md#rust-tools-r)).
+The Rust ones are a Cargo workspace in [`crates/`](crates), with a few libraries pinned in `Cargo.lock`;
+the others need only Python 3.11 or newer:
 
 ```shell
-py -3 -I -m unittest discover -s tools -t . -p "test_*.py"   # the tests
+cargo test --workspace                                       # the Rust tools and their tests
+py -3 -I -m unittest discover -s tools -t . -p "test_*.py"   # the Python tools' tests
 py -3 -I tools/docs/check_docs.py                           # docs, links and house style
 py -3 -I tools/audit/binary_policy.py                       # no prebuilt or proprietary binaries
 ```

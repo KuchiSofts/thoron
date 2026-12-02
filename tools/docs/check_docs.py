@@ -36,7 +36,7 @@ VALID_RELEASE_RE = re.compile(r"^## \[\d+(?:\.\d+)+[^\]]*\] - \d{4}-\d{2}-\d{2}\
 LAST_UPDATED_RE = re.compile(r"Last updated:?\**\s*\d{4}-\d{2}-\d{2}")
 LEGEND_SYMBOLS = ("⬜", "🔄", "✅", "⛔")
 TASK_LINE_RE = re.compile(r"^\s*- \[[ xX]\]")
-TASK_ID_RE = re.compile(r"^\s*- \[[ xX]\] \*\*((?:P\d+b?|S|Q|D|L|B)\.\d+)\*\*")
+TASK_ID_RE = re.compile(r"^\s*- \[[ xX]\] \*\*((?:P\d+b?|S|Q|D|L|B|R)\.\d+)\*\*")
 
 ALLOW_MARKER = "privacy-check: allow"
 # C:\Users\x, c:/users/x, /c/Users/x (Git Bash), /mnt/c/Users/x (WSL), /Users/x (macOS); not URLs.  privacy-check: allow

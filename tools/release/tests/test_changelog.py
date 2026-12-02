@@ -289,6 +289,28 @@ class RenderTests(unittest.TestCase):
                       "- **Release:** the notes are signed.\n\n</details>", folded)
         self.assertNotIn("<details>", self.notes(changes={"Added": ["**Import:** extensions arrive off."]}))
 
+    def test_security_is_never_folded_and_one_change_is_one(self):
+        text = self.notes(changes={"Security": ["**Repository:** a leaked upstream key is removed."],
+                                   "Added": ["**docs:** a guide."]})
+        shown, folded = text.split("<details>", 1)
+        self.assertIn("### Security\n\n- **Repository:** a leaked upstream key is removed.", shown)
+        self.assertIn("<summary>Behind the scenes: 1 change to how Thoron is built, checked and documented"
+                      "</summary>", folded)
+        self.assertIn("- **docs:** a guide.", folded)                 # the label's case does not matter
+
+    def test_every_label_of_the_changelog_that_names_tooling_is_folded(self):
+        # a new label for the people who build Thoron ("Checks", "Test tools") must be added to BEHIND_THE_SCENES,
+        # or it lands on the first screen of the notes
+        import re
+        tooling = re.compile(r"(?i)\b(qa|docs?|release|releases|build|builds|checks?|tests?|tools?|legal|"
+                             r"repository|guides?)\b")
+        text = (Path(__file__).resolve().parents[3] / "CHANGELOG.md").read_text(encoding="utf-8")
+        _, changes = cl.release_changes(text, None)
+        labels = {cl.label_of(line) for lines in changes.values() for line in lines}
+        missed = sorted(label for label in labels if tooling.search(label)
+                        and label.casefold() not in {b.casefold() for b in cl.BEHIND_THE_SCENES})
+        self.assertEqual(missed, [])
+
     def test_a_label_with_many_lines_is_folded_into_a_block_of_its_own(self):
         many = [f"**Ad blocking:** change {i}." for i in range(1, 11)]
         text = self.notes(changes={"Added": ["**Import:** one."] + many + ["**Mail:** two."]})

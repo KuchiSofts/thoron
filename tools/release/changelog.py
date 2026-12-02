@@ -11,7 +11,9 @@ Thoron's changes are the lines of the short changelog: with --changelog, the sec
 when CHANGELOG.md has one, else what waits under [Unreleased]. A changelog that is not in its short form
 (per version, one line per change under Added, Changed, Fixed, Removed and Security), or that lists no
 change for the release, is refused. Without --changelog the commits since --since are grouped by their
-prefix (CONTRIBUTING.md) instead.
+prefix (CONTRIBUTING.md) instead. From the changelog, the lines for the people who build and check Thoron
+(their labels are BEHIND_THE_SCENES) are folded into one closed block at the end, except in Security, and a
+label with more than MOST_SHOWN_PER_LABEL lines in a section into a closed block of its own; nothing is left out.
     py -3 -I tools/release/changelog.py --version 158.0.8127.3000 --chromium-old 156.0.8078.80
         --chromium-new 158.0.8127.30 --repo . --since <last release tag>
         [--changelog CHANGELOG.md] [--thoron-version 0.1.2]
@@ -234,7 +236,9 @@ def series_files(tree: Path) -> dict[str, str]:
 # Entries of the short changelog for the people who build and check Thoron rather than use it, by their label
 # ("- **QA tools:** ..."): the notes keep them, folded into a closed block under the others.
 BEHIND_THE_SCENES = frozenset({"QA tools", "QA", "Docs", "Release", "Release tools", "Releases", "Build", "Quality",
-                               "Legal", "Repository", "Tools", "Guides"})
+                               "Legal", "Repository", "Tools", "Guides", "Checks"})
+# Security lines are never folded: a removed key or binary is news for everyone who runs Thoron.
+NEVER_FOLDED = frozenset({"Security"})
 _LABEL = re.compile(r"^\*\*([^*:]+):?\*\*")
 
 
@@ -259,7 +263,7 @@ def section_lines(lines: list[str]) -> list[str]:
         elif label not in done:
             done.add(label)
             group = [f"- {_clean(x)}" for x in lines if label_of(x) == label]
-            out += ["", "<details>", f"<summary>{label} ({len(group)} changes)</summary>", ""] + group + \
+            out += ["", "<details>", f"<summary>{_clean(label)} ({len(group)} changes)</summary>", ""] + group + \
                    ["", "</details>", ""]
     return out
 
@@ -267,7 +271,10 @@ def section_lines(lines: list[str]) -> list[str]:
 def behind_the_scenes(line: str) -> bool:
     """Whether a line of the short changelog is for those who build and check Thoron (its label says so)."""
     m = _LABEL.match(line.strip())
-    return bool(m) and m.group(1).strip() in BEHIND_THE_SCENES
+    return bool(m) and m.group(1).strip().casefold() in _BEHIND_THE_SCENES
+
+
+_BEHIND_THE_SCENES = frozenset(label.casefold() for label in BEHIND_THE_SCENES)
 
 
 def render(version: str, chromium_old: str, chromium_new: str, repo: Path, since: str,
@@ -302,15 +309,17 @@ def render(version: str, chromium_old: str, chromium_new: str, repo: Path, since
         listed = [(cat, groups[cat]) for cat in CATEGORIES]
     folded = []
     for title, lines in listed:
-        shown = [s for s in lines if changes is None or not behind_the_scenes(s)]
-        folded += [(title, s) for s in lines if changes is not None and behind_the_scenes(s)]
+        foldable = changes is not None and title not in NEVER_FOLDED
+        shown = [s for s in lines if not (foldable and behind_the_scenes(s))]
+        folded += [(title, s) for s in lines if foldable and behind_the_scenes(s)]
         if shown:
             out += ["", f"### {title}", ""] + (section_lines(shown) if changes is not None
                                                 else [f"- {_clean(s)}" for s in shown])
     if folded:
         # every line stays in the notes; those for the people who build and check Thoron are folded away
-        out += ["", "<details>", f"<summary>Behind the scenes: {len(folded)} changes to how Thoron is built, "
-                "checked and documented</summary>", ""]
+        n = len(folded)
+        out += ["", "<details>", f"<summary>Behind the scenes: {n} change{'s' if n != 1 else ''} to how Thoron is "
+                "built, checked and documented</summary>", ""]
         for title in SECTIONS:
             lines = [s for name, s in folded if name == title]
             if lines:

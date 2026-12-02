@@ -16,12 +16,13 @@ Sandbox shows the host's Windows language.
 
 Two WSL distributions, `thoron-test-2404` and `thoron-test-2604`, made from Microsoft's store images of
 Ubuntu 24.04 and 26.04 LTS. Each has a plain user `tester` who may use sudo, and nothing else installed. Right
-after that a clean snapshot of each was exported. `tools/qa/wsl_test_vm.py`:
+after that a clean snapshot of each was exported. `thoron-qa wsl-test-vm` (`crates/qa`; `cargo build --release -p
+thoron-qa` builds it into `target\release`; `tools/qa/wsl_test_vm.py` takes the same arguments):
 
 ```powershell
-py -3 -I tools/qa/wsl_test_vm.py list --root C:\thoron-build\vm
-py -3 -I tools/qa/wsl_test_vm.py restore --root C:\thoron-build\vm --name thoron-test-2404
-py -3 -I tools/qa/wsl_test_vm.py run --root C:\thoron-build\vm --name thoron-test-2604 -- <command>
+.\thoron-qa.exe wsl-test-vm list --root C:\thoron-build\vm
+.\thoron-qa.exe wsl-test-vm restore --root C:\thoron-build\vm --name thoron-test-2404
+.\thoron-qa.exe wsl-test-vm run --root C:\thoron-build\vm --name thoron-test-2604 -- <command>
 ```
 
 `restore` removes the machine and imports its clean snapshot again: one step, about 15 seconds (measured

@@ -53,9 +53,11 @@ inside it:
 | uninstall | puts a file into the profile, runs `setup.exe --uninstall --force-uninstall` | exit 19 (uninstalled), `thoron.exe` and the entry gone, the profile and the file in it kept; for one user the task is gone |
 
 Then the Sandbox shuts itself down; the check closes it if it is still there a minute after the results.
+The check is also a command of `thoron-qa.exe` (`crates/qa`, `cargo build --release -p thoron-qa`), with the
+same arguments and output:
 
 ```
-py -3 -I tools/qa/sandbox_install_check.py --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch folder>
+.\thoron-qa.exe sandbox-install-check --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch folder>
     [--update <newer build>\thoron_AVX2_mini_installer.exe] [--system-level]
 ```
 

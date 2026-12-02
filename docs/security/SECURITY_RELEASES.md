@@ -273,7 +273,7 @@ damages a profile or ships without its sandbox is worse than a late one.
 ### 4.2 May wait until after a class A release
 
 - The online benchmark suites and the soak test (ROADMAP **Q.1**, **Q.4**). The offline run of
-  `tools/qa/bench.py` takes minutes and is still compared with the last release.
+  `thoron-qa bench` (`tools/qa/bench.py`) takes minutes and is still compared with the last release.
 - The long verification of features the update did not touch. What it finds becomes a known issue or
   the next release.
 - The SSE4, Linux and ARM64 variants: they follow the first variant as they pass the same checks.

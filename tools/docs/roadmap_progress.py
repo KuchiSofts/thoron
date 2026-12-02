@@ -56,9 +56,9 @@ def _bar(done: int, total: int) -> str:
 def _status(tasks: list[dict]) -> str:
     done = sum(t["state"] == "done" for t in tasks)
     if done == len(tasks):
-        return "✅ Done"
-    label = "🔄 In progress" if done or any(t["state"] == "in progress" for t in tasks) else "⬜ Not started"
-    return label + (" · ⛔ blocked item" if any(t["state"] == "blocked" for t in tasks) else "")
+        return "Done"
+    label = "In progress" if done or any(t["state"] == "in progress" for t in tasks) else "Not started"
+    return label + (", with a blocked task" if any(t["state"] == "blocked" for t in tasks) else "")
 
 
 def render(sections: list[dict], last_updated: str) -> str:
@@ -75,11 +75,12 @@ def render(sections: list[dict], last_updated: str) -> str:
     upcoming = [t for t in phase_tasks if t["state"] == "in progress"]
     upcoming += [t for t in phase_tasks if t["state"] in ("todo", "blocked")]
     out += ["", "**What's next**", ""]
-    out += [f"- {'🔄' if t['state'] == 'in progress' else '⬜'} **{t['id']}** {t['title']}" for t in upcoming[:NEXT_COUNT]]
+    out += [f"- {t['id']}: {t['title']}{' (in progress)' if t['state'] == 'in progress' else ''}"
+            for t in upcoming[:NEXT_COUNT]]
     out += ["", "<details>", '<summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>', ""]
     for s in sections:
         out += [f"**{s['title']}**", ""]
-        out += [f"- [{'x' if t['state'] == 'done' else ' '}] **{t['id']}** {t['title']}" for t in s["tasks"]]
+        out += [f"- [{'x' if t['state'] == 'done' else ' '}] {t['id']}: {t['title']}" for t in s["tasks"]]
         out.append("")
     out.append("</details>")
     return "\n".join(out) + "\n"

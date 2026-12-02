@@ -1,0 +1,15 @@
+## What changes
+
+<!-- One or two sentences. Name the issue or the roadmap task it is for (for example P3.12 or S.4). -->
+
+## How it was tested
+
+<!-- The commands you ran, the build you tried it on, what you looked at in the browser. -->
+
+## Checklist
+
+- [ ] The tests pass: `py -3 -I -m unittest discover -s tools -t . -p "test_*.py"`
+- [ ] `py -3 -I tools/docs/check_docs.py` reports no problem
+- [ ] README, ROADMAP, CHANGELOG and the docs it touches are updated, as [CONTRIBUTING.md](../CONTRIBUTING.md) asks
+- [ ] New network endpoints, binaries, flags, permissions or data paths are named and explained above
+- [ ] Copyright and licence headers are kept, and work from other projects is credited

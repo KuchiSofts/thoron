@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `tools/docs/demo/record.py`.
 - **Windows ARM64:** an installer and a portable package for Windows on ARM, cross-compiled; every program and library in them checked to be ARM64.
 - **QA tools:** a portable copy on a write-protected drive, and a drive pulled out while Thoron runs, checked in Windows Sandbox.
 - **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
@@ -307,6 +308,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.
+- **Docs:** a new README, with the features, the download files, how to verify them and the platforms, and a roadmap list without symbols.
 - **Docs:** the wiki's ad blocking, mail notifier and home pages and the user guides say things in plain sentences instead of lists of bold headings; the design, security, update and QA documents no longer open list items with bold labels.
 - **Release:** the performance gate's baseline is the installed build measured the new way, and the gate takes how far a measure's series medians spread as its noise, which outliers of single runs no longer inflate.
 - **QA tools:** the benchmark measures start-up 30 times a series (`--startup-runs`), because single starts vary by about 5 % and the median of 5 did not hold within 3 %.

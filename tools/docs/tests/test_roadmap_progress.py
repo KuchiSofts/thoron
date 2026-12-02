@@ -39,7 +39,8 @@ class RoadmapProgressTests(unittest.TestCase):
         self.assertIn("2 of 5 tasks done (40%)", block)
         self.assertIn("[P0 - Foundation](ROADMAP.md#p0---foundation)", block)
         self.assertIn("1/2", block)
-        self.assertIn("- [ ] **P0.2** Write the docs", block)   # full task list
+        self.assertIn("- [ ] P0.2: Write the docs", block)   # full task list
+        self.assertNotIn("**P0.2**", block)                      # task numbers are plain text
         self.assertIn("P1.1", block.split("What's next")[1])   # next open tasks are listed
 
     def test_update_readme_is_idempotent_and_detects_staleness(self):

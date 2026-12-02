@@ -5,7 +5,8 @@
     ThoronPortable/
         Thoron.exe          the launcher (components/thoron_update/launcher, built as thoron_launcher.exe)
         README.txt
-        variant             "win-x64-avx2" or "win-x64-sse4" and a line feed: the processors the build is for
+        variant             "win-x64-avx2", "win-x64-sse4" or "win-arm64-armv8" and a line feed: the processors the
+                            build is for
         Application/
             current         the version that starts, and a line feed
             <version>/      the build's Chrome-bin folder as it is, and thoron_update.exe beside its thoron.exe
@@ -28,7 +29,7 @@ tools/qa/portable_check.py, is in docs/release/PORTABLE.md.
 A package is refused, and nothing is written, when the build's folder fails `package_audit.py`, holds anything
 that looks like a profile or the leftovers of a used browser, holds a link or already holds an updater; when
 the launcher or the updater is not a Windows program for x64 (the launcher a window program); and when the
-variant is not one of the two the launcher knows. A package is never overwritten. The .zip is reproducible:
+variant is not one of those the launcher knows. A package is never overwritten. The .zip is reproducible:
 the same files give the same bytes (sorted names, one fixed time, no host details), with the same Python and
 zlib. `audit` checks a package folder or its .zip, and for a .zip also its name against `variant` and `current`.
     py -3 -I tools/release/portable.py build --chrome-bin <out>\\Chrome-bin --launcher <out>\\thoron_launcher.exe
@@ -61,7 +62,7 @@ PROGRAM = "thoron.exe"
 UPDATER = "thoron_update.exe"       # its name in the build's out dir and in the package
 BUILT_LAUNCHER = "thoron_launcher.exe"  # the launcher's name in the build's out dir
 TOP = (LAUNCHER, README, VARIANT_FILE, BROWSER_DIR)     # and PROFILE_DIR, which only the launcher makes
-VARIANTS = ("win-x64-avx2", "win-x64-sse4")             # the two the launcher knows
+VARIANTS = ("win-x64-avx2", "win-x64-sse4", "win-arm64-armv8")   # the ones the launcher knows
 EPOCH = 315532800                   # 1980-01-01 00:00:00 UTC: the earliest time a .zip can hold
 HEAD = 1 << 16                      # what is read of a program to judge it: its headers are in the first bytes
 _VERSION = re.compile(r"^\d+(\.\d+){3}$")
@@ -71,6 +72,7 @@ _PRIVATE = re.compile(r"(?i)^(user data|local state|preferences|secure preferenc
                       r"web data|bookmarks|first run|last version|lockfile|devtoolsactiveport|crashpad|"
                       r"(new|old)_thoron\.exe|.*\.(log|dmp))$")
 _MACHINE_X64 = 0x8664
+_MACHINE_ARM64 = 0xAA64
 _PE32_PLUS = 0x20B
 _WINDOW_SUBSYSTEM = 2               # IMAGE_SUBSYSTEM_WINDOWS_GUI: no console window
 _EXECUTABLE, _LIBRARY = 0x0002, 0x2000
@@ -93,7 +95,8 @@ def current_text(version: str) -> bytes:
 
 
 def readme_text(version: str, variant: str) -> str:
-    made_for = "processors with AVX2" if variant == "win-x64-avx2" else "older processors too (SSE4.2)"
+    made_for = {"win-x64-avx2": "processors with AVX2", "win-arm64-armv8": "ARM64 computers"}.get(
+        variant, "older processors too (SSE4.2)")
     lines = (
         "Thoron portable for Windows",
         "===========================",
@@ -138,9 +141,14 @@ def readme_text(version: str, variant: str) -> str:
     return "\r\n".join(lines)
 
 
-def program_problems(head: bytes | None, name: str, window: bool = False) -> list[str]:
-    """Why the first bytes of a file are not a Windows program for x64 (empty when they are). `window`: it must
-    be a window program (subsystem 2), which Windows starts without a console."""
+def machine_of(variant: str | None) -> int:
+    """The processor a variant's programs are built for: ARM64 for win-arm64-*, x64 otherwise."""
+    return _MACHINE_ARM64 if variant and variant.startswith("win-arm64-") else _MACHINE_X64
+
+
+def program_problems(head: bytes | None, name: str, window: bool = False, machine: int = _MACHINE_X64) -> list[str]:
+    """Why the first bytes of a file are not a Windows program for `machine` (x64 unless said; empty when they
+    are). `window`: it must be a window program (subsystem 2), which Windows starts without a console."""
     if head is None:
         return [f"{name} is missing"]
     if len(head) < 64 or head[:2] != b"MZ":
@@ -152,10 +160,12 @@ def program_problems(head: bytes | None, name: str, window: bool = False) -> lis
     def word(offset: int) -> int:
         return int.from_bytes(head[at + offset:at + offset + 2], "little")
 
+    machine_wanted = machine
     machine, flags, magic, subsystem = word(4), word(22), word(24), word(24 + 68)
     out = []
-    if machine != _MACHINE_X64 or magic != _PE32_PLUS:
-        out.append(f"{name} is not a program for x64 (machine 0x{machine:04x})")
+    wanted = "ARM64" if machine_wanted == _MACHINE_ARM64 else "x64"
+    if machine != machine_wanted or magic != _PE32_PLUS:
+        out.append(f"{name} is not a program for {wanted} (machine 0x{machine:04x})")
     if not flags & _EXECUTABLE or flags & _LIBRARY:
         out.append(f"{name} is a library or cannot be run, not a program")
     if window and subsystem != _WINDOW_SUBSYSTEM:
@@ -170,10 +180,12 @@ def _head(path: Path) -> bytes | None:
         return f.read(HEAD)
 
 
-def parts_problems(launcher: Path, updater: Path) -> list[str]:
-    """Why the launcher and the updater a package is made with may not go into it (empty when they may)."""
-    return (program_problems(_head(launcher), f"the launcher {launcher.name}", window=True)
-            + program_problems(_head(updater), f"the updater {updater.name}"))
+def parts_problems(launcher: Path, updater: Path, variant: str | None = None) -> list[str]:
+    """Why the launcher and the updater a package is made with may not go into it (empty when they may): they
+    must be built for the variant's processor."""
+    machine = machine_of(variant)
+    return (program_problems(_head(launcher), f"the launcher {launcher.name}", window=True, machine=machine)
+            + program_problems(_head(updater), f"the updater {updater.name}", machine=machine))
 
 
 def files(root: Path) -> list[str]:
@@ -227,8 +239,8 @@ def package_problems(names: list[str], read, variant: str | None = None, version
     `read(name)` gives the first bytes of one of its files. `variant` and `version`, when given, are what the
     package must be (the name of its .zip says them). It covers what `package_audit.py --dir
     <package>/Application/<version> --platform win` checks, and the package's own rules: only the launcher, the
-    readme, `variant` and the browser folder at the top; the launcher a window program for x64; `variant` one of
-    the two the launcher knows; `current` naming the one version folder there is; the updater beside the
+    readme, `variant` and the browser folder at the top; the launcher a window program for the variant's
+    processor (x64, or ARM64 for win-arm64-*), and the updater too; `variant` one of those the launcher knows; `current` naming the one version folder there is; the updater beside the
     browser; no profile.
     """
     out = []
@@ -237,9 +249,11 @@ def package_problems(names: list[str], read, variant: str | None = None, version
                                                       if top.casefold() == PROFILE_DIR.casefold() else ""))
     present = set(names)
     out += [f"{need} is missing" for need in (README, VARIANT_FILE) if need not in present]
-    out += program_problems(read(LAUNCHER) if LAUNCHER in present else None, LAUNCHER, window=True)
+    said = read(VARIANT_FILE) if VARIANT_FILE in present else None
+    told = next((v for v in VARIANTS if said == variant_text(v)), variant)
+    machine = machine_of(told)
+    out += program_problems(read(LAUNCHER) if LAUNCHER in present else None, LAUNCHER, window=True, machine=machine)
     if VARIANT_FILE in present:
-        said = read(VARIANT_FILE)
         if said not in {variant_text(v) for v in VARIANTS}:
             out.append(f"{VARIANT_FILE} must be one of {', '.join(VARIANTS)} and a line feed, as the launcher reads it")
         elif variant is not None and said != variant_text(variant):
@@ -267,7 +281,8 @@ def package_problems(names: list[str], read, variant: str | None = None, version
     except PortableError:
         pass                                                    # said by source_problems
     if UPDATER in below:
-        out += program_problems(read(f"{prefix}{found}/{UPDATER}"), f"{BROWSER_DIR}/{found}/{UPDATER}")
+        out += program_problems(read(f"{prefix}{found}/{UPDATER}"), f"{BROWSER_DIR}/{found}/{UPDATER}",
+                                machine=machine)
     if len({n.casefold() for n in names}) != len(names):
         out.append("two names in the package differ only in upper and lower case")
     return out
@@ -365,12 +380,12 @@ def build(chrome_bin: Path, dist: Path, variant: str, launcher: Path, updater: P
     """Make `dist`/ThoronPortable, and its .zip, from a build's Chrome-bin folder, its launcher and its updater;
     refuse rather than repair."""
     if variant not in VARIANTS:
-        raise PortableError(f"variant must be {' or '.join(VARIANTS)} (the two the launcher knows), got {variant!r}")
+        raise PortableError(f"variant must be {' or '.join(VARIANTS)} (those the launcher knows), got {variant!r}")
     if epoch < EPOCH:
         raise PortableError("a .zip cannot hold a time before 1980")
     if not chrome_bin.is_dir():
         raise PortableError("the browser folder is not there")
-    problems = parts_problems(launcher, updater)
+    problems = parts_problems(launcher, updater, variant)
     names = files(chrome_bin)
     problems += source_problems(names)
     if problems:

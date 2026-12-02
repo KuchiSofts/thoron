@@ -16,7 +16,7 @@ said so.
 ThoronPortable/
     Thoron.exe          the launcher
     README.txt          a short note for the person who unpacks it
-    variant             win-x64-avx2 or win-x64-sse4: the processors the build is made for
+    variant             win-x64-avx2, win-x64-sse4 or win-arm64-armv8: the processors the build is made for
     Application/
         current         the version that starts
         <version>/      the browser as the build made it (thoron.exe and its own version folder),
@@ -57,7 +57,8 @@ updater the build wrote into its out dir, and never changes them. It refuses, an
 - it holds a link, two names that differ only in upper and lower case, or already an updater;
 - the launcher or the updater is not a Windows program for x64 (an `MZ` and a `PE` header, machine `0x8664`,
   a program and not a library), or the launcher is not a window program (subsystem 2, so no console opens);
-- the variant is not `win-x64-avx2` or `win-x64-sse4`, the two the launcher knows;
+- the variant is not `win-x64-avx2`, `win-x64-sse4` or `win-arm64-armv8`, those the launcher knows, or the
+  launcher or the updater is not built for the variant's processor (x64, or ARM64 for `win-arm64-armv8`);
 - the output folder already holds the package or its `.zip`: a package is never overwritten.
 
 Every file is copied with a check (the SHA-256 of what was read against what was written). `Thoron.exe` is the

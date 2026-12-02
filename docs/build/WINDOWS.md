@@ -18,7 +18,11 @@ otherwise.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components
     (`Microsoft.VisualStudio.Workload.NativeDesktop`);
-  - C++ ATL and MFC (`Microsoft.VisualStudio.Component.VC.ATLMFC`).
+  - C++ ATL and MFC (`Microsoft.VisualStudio.Component.VC.ATLMFC`);
+  - for the Windows ARM64 build only: the MSVC ARM64 build tools
+    (`Microsoft.VisualStudio.Component.VC.Tools.ARM64`, which bring the ARM64 runtime folder Chromium copies
+    into the out folder) and ATL for ARM64 (`Microsoft.VisualStudio.Component.VC.ATL.ARM64`, which the
+    DirectX shader compiler links).
 - Windows SDK 10.0.28000 or newer, including **Debugging Tools for Windows** 10.0.26100.3323 or
   newer. The standalone SDK installer includes them.
 
@@ -32,7 +36,10 @@ Get-AuthenticodeSignature .\vs_community.exe | Format-List Status, SignerCertifi
 
 ## 1. Install Visual Studio and the Windows SDK
 
-Each installer shows one administrator prompt.
+Each installer shows one administrator prompt. For the ARM64 build, add
+`--add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.ATL.ARM64`
+(to an installed Visual Studio: `vs_installer.exe modify --installPath <its folder> --add ...`), then run
+`gn gen` again so that the build takes the new library paths.
 
 ```powershell
 .\winsdksetup.exe /features + /quiet /norestart /ceip off

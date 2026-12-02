@@ -28837,10 +28837,10 @@ index 0000000000000000000000000000000000000000..3fffaffeb1eaab12dc19948108a23131
 +}
 diff --git a/components/thoron_update/launcher/thoron_launcher_win.cc b/components/thoron_update/launcher/thoron_launcher_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a37e727b9
+index 0000000000000000000000000000000000000000..78f49ec0dfda59e59666e45c23f945391a137bdf
 --- /dev/null
 +++ b/components/thoron_update/launcher/thoron_launcher_win.cc
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,374 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -28852,7 +28852,9 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +// It is built for every x64 processor and uses nothing of the browser's code:
 +// no base, no C++ library, only Windows. So on a computer whose processor
 +// cannot run the browser's build (an AVX2 copy moved to an older PC) it says
-+// so, where the browser itself would stop before any of its code ran.
++// so, where the browser itself would stop before any of its code ran. The
++// ARM64 package has a launcher built for ARM64, which Windows starts only on
++// an ARM64 computer, where every ARM64 build runs.
 +//
 +// Exit status: 0 the browser was started; 2 no browser was found in the
 +// package; 3 this processor cannot run the package's build; 4 starting it
@@ -28860,7 +28862,12 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +
 +#include <windows.h>
 +
++#if defined(_M_X64) || defined(__x86_64__)
++#define THORON_LAUNCHER_X64 1
 +#include <intrin.h>
++#else
++#define THORON_LAUNCHER_X64 0
++#endif
 +
 +namespace {
 +
@@ -28872,6 +28879,7 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +// Long paths are fine; command lines are limited by Windows to 32767.
 +constexpr DWORD kPath = 32768;
 +
++#if THORON_LAUNCHER_X64
 +// The processor's features the builds are made for (package.h, RunsOn).
 +__attribute__((target("xsave"))) bool HasAvx2() {
 +  int r[4];
@@ -28915,6 +28923,7 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +  __cpuid(r, 1);
 +  return (r[2] & (1 << 19)) && (r[2] & (1 << 20));
 +}
++#endif  // THORON_LAUNCHER_X64
 +
 +size_t Length(const wchar_t* text) {
 +  size_t n = 0;
@@ -28992,7 +29001,7 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +  return dots == 3 && digit;
 +}
 +
-+enum class Build { kAvx2, kSse4, kAvx512, kUnknown };
++enum class Build { kAvx2, kSse4, kAvx512, kArm64, kUnknown };
 +
 +// Whether `text` is `name`, then the end, a line end or a space.
 +bool IsName(const char* text, const char* name) {
@@ -29023,6 +29032,9 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +  }
 +  if (IsName(text, "win-x64-avx512")) {
 +    return Build::kAvx512;
++  }
++  if (IsName(text, "win-arm64-armv8")) {
++    return Build::kArm64;
 +  }
 +  return Build::kUnknown;
 +}
@@ -29063,6 +29075,13 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +  // The processor: an AVX2 build on a processor without it stops at once, so
 +  // this is said before it is started. (Tests may say which processor to
 +  // assume.)
++  const Build build = PackageBuild(folder);
++  if (build == Build::kUnknown) {
++    Tell(L"This copy of Thoron is made for a kind of processor this launcher does not know. "
++         L"Unpack the whole package again, or download the package for this computer.");
++    return kWrongProcessor;
++  }
++#if THORON_LAUNCHER_X64
 +  wchar_t assume[16] = {};
 +  GetEnvironmentVariableW(L"THORON_LAUNCHER_ASSUME_CPU", assume, 16);
 +  const bool sse4_only = StartsWith(assume, L"sse4");
@@ -29071,13 +29090,24 @@ index 0000000000000000000000000000000000000000..08b76d5d583cc39d1d0887386026575a
 +  const bool avx2 = !sse4_only && !too_old && HasAvx2();
 +  const bool avx512 = avx2 && !avx2_only && HasAvx512();
 +  const bool sse4 = !too_old && (sse4_only || HasSse42());
-+  const Build build = PackageBuild(folder);
-+  if (build == Build::kUnknown) {
-+    Tell(L"This copy of Thoron is made for a kind of processor this launcher does not know. "
-+         L"Unpack the whole package again, or download the package for this computer.");
++  if (build == Build::kArm64) {
++    // the package's own launcher is the ARM64 one; this x64 one was put in its place
++    Tell(L"This copy of Thoron is made for ARM64 computers. Download the x64 package of Thoron for "
++         L"this computer.");
 +    return kWrongProcessor;
 +  }
 +  const bool runs = build == Build::kAvx512 ? avx512 : build == Build::kAvx2 ? avx2 : sse4;
++#else
++  // an ARM64 launcher: Windows starts it only on an ARM64 computer, where an
++  // ARM64 build runs; an x64 build would run emulated, slowly, so it is refused
++  if (build != Build::kArm64) {
++    Tell(L"This copy of Thoron is made for x64 computers. Download the ARM64 package of Thoron for "
++         L"this computer.");
++    return kWrongProcessor;
++  }
++  const bool sse4 = true;
++  const bool runs = true;
++#endif
 +  if (!runs) {
 +    Tell(!sse4 ? L"This computer's processor is too old for Thoron: it needs SSE4.2 at least."
 +         : build == Build::kAvx512

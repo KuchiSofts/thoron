@@ -423,7 +423,7 @@ def portable_problems(chrome_bin: Path, version: str, variant: str, launcher: Pa
     if built_for is not None and built_for != variant:
         out.append(f"the build record says the build is for {built_for}, and the release is for {variant}: the "
                    "package would tell its launcher the wrong processors")
-    out += [f"{p} (--launcher and --updater name them)" for p in portable.parts_problems(launcher, updater)]
+    out += [f"{p} (--launcher and --updater name them)" for p in portable.parts_problems(launcher, updater, variant)]
     if not chrome_bin.is_dir():
         return out + [f"the browser folder {chrome_bin.name} is not there (--chrome-bin names it)"]
     try:

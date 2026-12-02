@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Windows ARM64:** an installer and a portable package for Windows on ARM, cross-compiled; every program and library in them checked to be ARM64.
 - **QA tools:** a portable copy on a write-protected drive, and a drive pulled out while Thoron runs, checked in Windows Sandbox.
 - **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
 - **QA tools:** a Windows Sandbox check that follows the import guide's Chrome passwords section from Chrome's export to Thoron's import, Windows' password question included.
@@ -351,6 +352,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Portable:** the launcher now builds for ARM64; it used processor checks that exist only on x64.
 - **Docs:** `CREDITS.md` and `SECURITY.md` no longer say a release bundles uBlock Origin (Thoron adblock replaced it) or that Thoron adblock and the portable passphrase are in development.
 - **Docs:** the update guide said no build had the release key and portable copies did not update themselves; it now says what is true (the key is in every build since 159.0.8154.1300, and both kinds of copies update themselves once releases are out).
 - **Portable:** on a write-protected or full USB drive that already holds its profile, the launcher now says so and starts nothing; before, Thoron ended at once without a word.

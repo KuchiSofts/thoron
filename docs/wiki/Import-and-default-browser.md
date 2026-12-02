@@ -116,7 +116,7 @@ ever in such a place.
   Firefox, open `chrome://settings/importData`, choose Mozilla Firefox and what to bring. It reads the
   passwords with Firefox's own security library, so a Firefox primary password is asked for if you set one.
   Thoron's tests do not cover that importer yet.
-- Open windows, tabs and tab groups come over with a command-line tool, `firefox_sessions.py`. It reads
+- Open windows, tabs and tab groups come over with a command-line program, `thoron-firefox-sessions.exe`. It reads
   Firefox's `sessionstore.jsonlz4`, writes the same windows into Thoron as a session file of Thoron's own,
   and reads that file back to check it. Only web pages come over (addresses that start with `http`, `https`,
   `ftp` or `file`), at most 50 pages of each tab's history, and Firefox's recently closed tabs do not. It
@@ -146,7 +146,7 @@ The command, for an installed Thoron and for a portable copy, is in
 ## Open tabs from the command line
 
 Settings' import brings the open tabs of the Chromium family with Thoron running. With both browsers closed,
-`sessions.py` does the same from Chrome, Thorium or Thoron into a Thoron profile that has started once: the
+`thoron-sessions.exe` does the same from Chrome, Thorium or Thoron into a Thoron profile that has started once: the
 tab order, pinned tabs, tab groups with their names, colours and collapsed state, each tab's history and the
 recently closed tabs. It was tested with Chrome 157, Edge 157, Brave 1.97, Vivaldi 8.3, Opera, Thorium 156
 and Thoron 158.

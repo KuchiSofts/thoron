@@ -197,6 +197,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-firefox-sessions"
+version = "0.1.0"
+dependencies = [
+ "thoron-common",
+ "thoron-import-profile",
+ "thoron-sessions",
+]
+
+[[package]]
 name = "thoron-import-profile"
 version = "0.1.0"
 dependencies = [
@@ -212,6 +221,14 @@ dependencies = [
  "regex",
  "serde_json",
  "thoron-common",
+]
+
+[[package]]
+name = "thoron-sessions"
+version = "0.1.0"
+dependencies = [
+ "thoron-common",
+ "thoron-import-profile",
 ]
 
 [[package]]

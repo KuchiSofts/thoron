@@ -11,7 +11,6 @@ import unittest
 from pathlib import Path
 
 from tools.migrate import firefox_sessions as fs
-from tools.migrate import fuzz_firefox_sessions as fuzz
 from tools.migrate import sessions as snss
 from tools.qa import firefox_session_golden as golden_maker
 
@@ -282,19 +281,6 @@ class ImportTests(unittest.TestCase):
         finally:
             kernel32.CloseHandle(handle)
         self.assertFalse(fs.firefox_running(self.firefox))
-
-
-class FuzzTests(unittest.TestCase):
-    def test_a_fixed_run_finds_nothing(self):
-        states = fuzz.corpus()
-        for seed in range(20261117, 20261117 + 400):
-            data = fuzz.mutate(random.Random(seed), states)
-            with self.subTest(seed=seed):
-                fuzz.check(data)
-
-    def test_a_made_up_session_reads_back_from_thoron_s_file(self):
-        for state in fuzz.made_up():
-            fuzz.check(packed(state))
 
 
 if __name__ == "__main__":

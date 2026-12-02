@@ -23,7 +23,10 @@ groups** is ticked (for Chrome, **Extensions** too) and Import pressed. Then Tho
     the report   the last import's report counts the open tabs, the extension to install and the one left out,
                  and names no address
 
-    py -3 -I tools/qa/sandbox_import_tabs_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+Thoron's session is read at the end by thoron-sessions.exe (`--sessions`, as built: cargo build --release).
+
+    py -3 -I tools/qa/sandbox_import_tabs_check.py --installer <thoron_AVX2_mini_installer.exe>
+        --sessions <thoron-sessions.exe> --work <scratch>
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 """
 from __future__ import annotations
@@ -88,9 +91,10 @@ function Evaluate($tab, $expression) {
   try { return (($text | ConvertFrom-Json).result.result.value) } catch { return $text }
 }
 function Tool($arguments) {
+  # thoron-sessions.exe with these arguments: its exit code and what it printed
   $o = Join-Path $env:TEMP 'tool-out.txt'; $e = Join-Path $env:TEMP 'tool-err.txt'
-  $p = Start-Process $python -ArgumentList (@('-I') + $arguments) -RedirectStandardOutput $o -RedirectStandardError $e `
-         -NoNewWindow -PassThru -WorkingDirectory $tools
+  $p = Start-Process 'C:\ThoronTest\in\thoron-sessions.exe' -ArgumentList $arguments -RedirectStandardOutput $o `
+         -RedirectStandardError $e -NoNewWindow -PassThru
   $null = $p.Handle
   if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
   # the tools write UTF-8; the Sandbox's own code page is the PC's, so it is named
@@ -183,7 +187,7 @@ time.sleep(7200)
   Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 
   Mark 'the tabs'
-  $t = Tool @('tools\migrate\sessions.py', 'read', '--profile', ('"' + (Join-Path $thoron 'Default') + '"'))
+  $t = Tool @('read', '--profile', ('"' + (Join-Path $thoron 'Default') + '"'))
   $r.session_exit = $t.exit
   $r.session = $t.text
   $r.session_errors = $t.errors
@@ -316,12 +320,15 @@ def problems(found: dict) -> dict[str, list[str]]:
     return out
 
 
-def run(installer: Path, work: Path, timeout: float) -> dict:
+def run(installer: Path, sessions: Path, work: Path, timeout: float) -> dict:
+    if not sessions.is_file():
+        raise SystemExit(f"--sessions {sessions} is not there (cargo build --release -p thoron-sessions builds it)")
     if work.exists():
         shutil.rmtree(work)
     for name in ("in/install", "out"):
         (work / name).mkdir(parents=True, exist_ok=True)
     shutil.copy2(installer, work / "in/install" / installer.name)
+    shutil.copy2(sessions, work / "in/thoron-sessions.exe")
     shutil.copytree(REPO / "tools", work / "in/thoron-main/tools", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     copy_python(work / "in/python")
     listed = make_sources(work / "in/sources")
@@ -345,11 +352,12 @@ def run(installer: Path, work: Path, timeout: float) -> dict:
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--installer", type=Path, required=True)
+    p.add_argument("--sessions", type=Path, required=True, help="thoron-sessions.exe as built (target/release)")
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--timeout", type=float, default=1800)
     a = p.parse_args(argv)
     sys.stdout.reconfigure(errors="backslashreplace")
-    found = run(a.installer.resolve(), a.work.resolve(), a.timeout)
+    found = run(a.installer.resolve(), a.sessions.resolve(), a.work.resolve(), a.timeout)
     found_problems = problems(found)
     for step, issues in found_problems.items():
         print(f"{'PASS' if not issues else 'FAIL'}  {step}")

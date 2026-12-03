@@ -39,7 +39,7 @@ fn with(more: &[(&str, &[u8])]) -> Vec<(String, Vec<u8>)> {
 }
 
 /// The headers of a Windows program, as much as the audit reads, and nothing that runs.
-fn program(subsystem: u16, machine: u16, magic: u16, flags: u16, tail: &[u8]) -> Vec<u8> {
+pub fn program(subsystem: u16, machine: u16, magic: u16, flags: u16, tail: &[u8]) -> Vec<u8> {
     let at = 0x80usize;
     let mut head = vec![0u8; at + 24 + 240];
     head[..2].copy_from_slice(b"MZ");

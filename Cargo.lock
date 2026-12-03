@@ -561,7 +561,16 @@ dependencies = [
  "crc32fast",
  "flate2",
  "regex",
+ "serde_json",
+ "thoron-adblock-resources",
+ "thoron-build",
  "thoron-common",
+ "thoron-credits",
+ "thoron-docs",
+ "thoron-key-ceremony",
+ "thoron-legal",
+ "thoron-qa-checks",
+ "thoron-update-manifest",
 ]
 
 [[package]]

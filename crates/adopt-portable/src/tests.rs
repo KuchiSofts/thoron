@@ -584,3 +584,153 @@ fn test_local_state_keys_set_as_python_sets_them() {
         "'list' object has no attribute 'setdefault'"
     );
 }
+
+// --- what the review asked for (2026-12-03) ----------------------------------------------------------------
+
+/// The takeover with the files taken as quiet, `copying` called before each file is copied and `hash` giving the
+/// digest of each file it checks.
+fn adopt_hooked(
+    source: &Path,
+    into: &Path,
+    copying: &mut dyn FnMut(&Path),
+    hash: &mut dyn FnMut(&Path) -> io::Result<thoron_common::sha256::Digest>,
+) -> Result<Adopted, AdoptError> {
+    let mut hooks = Hooks {
+        quiet_seconds: 0.0,
+        hash,
+        copying,
+        reading: &mut |_| Ok(()),
+        stopped: &|| false,
+        replace: None,
+    };
+    adopt_with(source, into, &mut hooks)
+}
+
+#[cfg(windows)]
+#[test]
+fn the_clear_key_never_reaches_the_destination() {
+    let tmp = Temp::new("never-clear");
+    let clear = unprotected(&KEY);
+    let upstream = make_upstream(&tmp.0.join("up"), &clear, None, None);
+    let thoron = make_thoron(&tmp.0.join("ThoronPortable"));
+    // every file the copy holds is looked at while it is checked (the takeover's copy is complete by then): none
+    // holds the key, in base64 as Local State keeps it or as its bytes
+    let mut looked = 0;
+    let mut hash = |path: &Path| {
+        let bytes = fs::read(path)?;
+        if path.starts_with(&thoron) {
+            looked += 1;
+            assert!(
+                !contains(&bytes, clear.as_bytes()) && !contains(&bytes, &KEY),
+                "{}",
+                path.display()
+            );
+        }
+        Ok(sha256::digest(&bytes))
+    };
+    let report = adopt_hooked(&upstream, &thoron, &mut |_| {}, &mut hash).unwrap();
+    assert_eq!(looked, report.files);
+    for file in files_under(&thoron) {
+        let bytes = fs::read(&file).unwrap();
+        assert!(
+            !contains(&bytes, clear.as_bytes()) && !contains(&bytes, &KEY),
+            "{}",
+            file.display()
+        );
+    }
+    // the copy's Local State is the source's with the key protected, written once
+    let written = fs::read_to_string(thoron.join("User Data").join("Local State")).unwrap();
+    assert!(written.starts_with(r#"{"os_crypt":{"encrypted_key":""#), "{written}");
+    assert!(
+        written.ends_with(r#"","audit_enabled":true},"thoron_portable":{"locked":false}}"#),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_takeover_that_panics_leaves_no_unfinished_copy() {
+    let tmp = Temp::new("panics");
+    let upstream = make_upstream(&tmp.0.join("up"), &unprotected(&KEY), None, None);
+    let thoron = make_thoron(&tmp.0.join("ThoronPortable"));
+    let mut copied = 0;
+    let mut copying = |_: &Path| {
+        copied += 1;
+        if copied == 2 {
+            panic!("made up: the takeover panics while it copies");
+        }
+    };
+    let mut hash = |path: &Path| thoron_common::sha256::file(path);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        adopt_hooked(&upstream, &thoron, &mut copying, &mut hash)
+    }));
+    assert!(result.is_err());
+    assert!(!thoron.join(ADOPTING).exists());
+    assert!(!thoron.join("User Data").exists());
+}
+
+#[test]
+fn a_source_inside_the_unfinished_copy_is_refused_before_anything_goes() {
+    let tmp = Temp::new("overlap");
+    let thoron = make_thoron(&tmp.0.join("ThoronPortable"));
+    // the upstream folder given is the very folder a takeover works in, and one that holds it
+    let inside = make_upstream(&thoron.join(ADOPTING).join("up"), &unprotected(&KEY), None, None);
+    let before = files_under(&inside).len();
+    for source in [inside.join("USER_DATA"), thoron.clone()] {
+        if source == thoron {
+            fs::write(
+                thoron.join("Local State"),
+                format!(r#"{{"os_crypt": {{"encrypted_key": "{}"}}}}"#, unprotected(&KEY)),
+            )
+            .unwrap();
+        }
+        let error = adopt(&source, &thoron).unwrap_err();
+        assert!(matches!(error, AdoptError::Import(ImportError::Refused(_))), "{error}");
+        assert_eq!(error.to_string(), "the source and destination folders overlap");
+        assert_eq!(files_under(&inside).len(), before);
+    }
+}
+
+#[test]
+fn a_local_state_that_cannot_be_rewritten_stops_it_after_the_import_s_own_refusals() {
+    let tmp = Temp::new("rewrite");
+    let upstream = make_upstream(&tmp.0.join("up"), &unprotected(&KEY), None, None);
+    let state = upstream.join("USER_DATA").join("Local State");
+    let text = format!(
+        r#"{{"os_crypt": {{"encrypted_key": "{}"}}, "thoron_portable": []}}"#,
+        unprotected(&KEY)
+    );
+    fs::write(&state, text).unwrap();
+    File::options()
+        .write(true)
+        .open(&state)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
+    let thoron = make_thoron(&tmp.0.join("ThoronPortable"));
+    // a database the copy cannot write comes first, as the Python tool's import came first
+    let mut hash = |path: &Path| thoron_common::sha256::file(path);
+    let mut copying = |path: &Path| {
+        if path.ends_with("Preferences") {
+            let _ = fs::remove_file(path);
+        }
+    };
+    let error = adopt_hooked(&upstream, &thoron, &mut copying, &mut hash).unwrap_err();
+    assert!(error.to_string().starts_with("copying Default"), "{error}");
+    assert!(!thoron.join(ADOPTING).exists());
+    fs::write(upstream.join("USER_DATA").join("Default").join("Preferences"), "{}").unwrap();
+    File::options()
+        .write(true)
+        .open(upstream.join("USER_DATA").join("Default").join("Preferences"))
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
+    // then the rewrite's own words (on Windows; elsewhere there is no DPAPI to protect the key with)
+    let error = adopt_hooked(&upstream, &thoron, &mut |_| {}, &mut hash).unwrap_err();
+    let words = if cfg!(windows) {
+        "list indices must be integers or slices, not str"
+    } else {
+        "Windows did not protect the key for this account"
+    };
+    assert_eq!(error.to_string(), words);
+    assert!(!thoron.join(ADOPTING).exists() && !thoron.join("User Data").exists());
+}

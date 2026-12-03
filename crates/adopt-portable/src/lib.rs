@@ -9,8 +9,8 @@
 //!
 //! 1. copies the folder into the Thoron copy's empty `User Data` (the copy of `thoron-import-profile`: every file
 //!    checked by SHA-256, the source read only and found unchanged afterwards);
-//! 2. protects the copy's key at once, the way an unlocked Thoron copy keeps it (Windows' DPAPI for the account
-//!    running the program), so the copy never holds it in the clear;
+//! 2. writes the copy's `Local State` with the key already protected, the way an unlocked Thoron copy keeps it
+//!    (Windows' DPAPI for the account running the program), so the copy never holds it in the clear;
 //! 3. checks that every saved password and cookie of every profile in the copy decrypts with the key the copy
 //!    now holds (AES-256-GCM, done by Windows' own CNG);
 //! 4. only then gives the folder its name, `User Data`.
@@ -20,9 +20,23 @@
 //! file: the passphrase is typed into Thoron only. The report holds counts only, never a value.
 //!
 //! This is `tools/migrate/adopt_portable.py` as a Rust program: the same checks, words, report and exit codes,
-//! and the copy's `Local State` written byte for byte as the Python tool wrote it. The words of an error the
-//! operating system reports are Rust's, and the databases are opened by their path, so a `#` in it is a name
-//! (the Python tool could not read them then).
+//! and the copy's `Local State` written byte for byte as the Python tool wrote it. Where it differs, it is safer
+//! on purpose:
+//! - the Python tool copied `Local State` as it was and rewrote it afterwards, so the clear key reached the
+//!   destination drive (and stayed in its free space); here the copy's `Local State` is written once, with the
+//!   key protected, and the clear key is never written there. That file gets the time it was written, as the
+//!   Python tool's rewrite gave it, and not the source's read-only mark (with one, the Python tool failed);
+//! - the unfinished copy (`User Data.adopting`) also goes when the program panics or its console is closed, and a
+//!   source that is that folder or holds it is refused before anything is removed (the Python tool removed it);
+//! - a `Local State` whose `thoron_portable` is not an object, or nested deeper than Python reads, and a saved
+//!   password or cookie stored as text or as a real number stopped the Python tool with a traceback (exit status
+//!   1); here it is `not taken over: <Python's words>` (exit status 1).
+//!
+//! The key's bytes, the `Local State` files and texts read here and the key's base64 in them are set to zero when
+//! they go; what the JSON reader and the base64 decoder hold for a moment while they work is not.
+//!
+//! The words of an error the operating system reports are Rust's, and the databases are opened by their path, so a
+//! `#` in it is a name (the Python tool could not read them then).
 
 pub mod os;
 pub mod text;
@@ -39,7 +53,7 @@ use thoron_common::paths::resolve;
 use thoron_common::pyjson::{self, Style, Text, Value};
 use thoron_common::python::repr;
 use thoron_common::sqlite::{self, Value as Cell};
-pub use thoron_import_profile::{import_profile, ImportError, STOPPED};
+pub use thoron_import_profile::{import_profile, import_profile_with, overlap, Hooks, ImportError, Replace, STOPPED};
 
 pub const DPAPI_PREFIX: &[u8] = b"DPAPI";
 pub const KEY_BYTES: usize = 32;
@@ -140,7 +154,7 @@ pub fn read_key(local_state: &Value) -> Result<(Key, &'static str), AdoptError> 
     let crypt = local_state
         .get("os_crypt")
         .filter(|crypt| matches!(crypt, Value::Map(_)));
-    let Some(text) = crypt
+    let Some(mut text) = crypt
         .and_then(|crypt| crypt.get("encrypted_key"))
         .and_then(Value::as_text)
         .map(Text::to_string_lossy)
@@ -155,7 +169,9 @@ pub fn read_key(local_state: &Value) -> Result<(Key, &'static str), AdoptError> 
             "its passwords and cookies are locked to the browser that made them (app-bound)",
         ));
     }
-    let Some(stored) = base64::decode_text(&text, true).ok().map(os::Secret) else {
+    let decoded = base64::decode_text(&text, true).ok().map(os::Secret);
+    os::wipe_string(&mut text);
+    let Some(stored) = decoded else {
         return Err(refused("its Local State's key is not readable"));
     };
     let Some(body) = stored.0.strip_prefix(DPAPI_PREFIX) else {
@@ -343,10 +359,14 @@ pub fn source_user_data(given: &Path) -> Result<PathBuf, AdoptError> {
     )))
 }
 
-/// A JSON file as the Python tool read it (`json.loads(path.read_text(encoding="utf-8"))`).
+/// A JSON file as the Python tool read it (`json.loads(path.read_text(encoding="utf-8"))`); the file's bytes and
+/// text are zeroed once read (a `Local State` holds the key).
 fn read_json(path: &Path) -> Result<Value, AdoptError> {
-    let text = text::decode_text(&fs::read(path)?).map_err(AdoptError::Failed)?;
-    pyjson::loads(&text).map_err(|error| AdoptError::Failed(error.to_string()))
+    let bytes = os::Secret(fs::read(path)?);
+    let mut text = text::decode_text(&bytes.0).map_err(AdoptError::Failed)?;
+    let value = pyjson::loads(&text).map_err(|error| AdoptError::Failed(error.to_string()));
+    os::wipe_string(&mut text);
+    value
 }
 
 /// `state.setdefault(outer, {})[key] = value`, with Python's words where it cannot be done.
@@ -388,8 +408,61 @@ pub struct Adopted {
     pub secrets: Secrets,
 }
 
+/// The copy being made: removed when the takeover ends without giving it its name (an error, Ctrl+C, a panic).
+struct Unfinished<'a> {
+    work: &'a Path,
+    named: bool,
+}
+
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        if !self.named {
+            let _ = fs::remove_dir_all(self.work);
+        }
+    }
+}
+
+/// The copy's `Local State`, made from the source's bytes as the import reads them: the key protected for this
+/// account in place of the clear one and the copy marked as not locked, written as the Python tool wrote it
+/// (`json.dumps(state, separators=(",", ":"))`). The clear key's copies this makes are zeroed.
+fn protected_state(bytes: &[u8], key: &Key) -> Result<Vec<u8>, AdoptError> {
+    let mut text = text::decode_text(bytes).map_err(AdoptError::Failed)?;
+    let read = pyjson::loads(&text).map_err(|error| AdoptError::Failed(error.to_string()));
+    os::wipe_string(&mut text);
+    let mut state = read?;
+    // Python evaluates the new key before it looks into the state
+    let protected = protected_key(key)?;
+    if let Some(Value::Str(old)) = state
+        .get_mut("os_crypt")
+        .and_then(|crypt| crypt.get_mut("encrypted_key"))
+    {
+        drop(os::Secret(std::mem::take(old).into_bytes()));
+    }
+    set_in(&mut state, "os_crypt", "encrypted_key", Value::str(&protected))?;
+    set_in(&mut state, "thoron_portable", "locked", Value::Bool(false))?;
+    Ok(text::encode_text(&pyjson::dumps(
+        &state,
+        Style::default().separators(",", ":"),
+    )))
+}
+
 /// Takes the upstream portable folder `source` (or its USER_DATA) over into the Thoron portable copy `into`.
 pub fn adopt(source: &Path, into: &Path) -> Result<Adopted, AdoptError> {
+    let mut hash = |path: &Path| thoron_common::sha256::file(path);
+    let stopped = || STOPPED.load(Ordering::SeqCst);
+    let mut hooks = Hooks {
+        quiet_seconds: thoron_import_profile::QUIET_SECONDS,
+        hash: &mut hash,
+        copying: &mut |_| {},
+        reading: &mut |_| Ok(()),
+        stopped: &stopped,
+        replace: None,
+    };
+    adopt_with(source, into, &mut hooks)
+}
+
+/// [`adopt`] with the import's hooks (the tests'); their `replace` is the takeover's own and is not used.
+pub fn adopt_with(source: &Path, into: &Path, hooks: &mut Hooks) -> Result<Adopted, AdoptError> {
     let source = source_user_data(&resolve(source))?;
     let into = resolve(into);
     if !into.join("Thoron.exe").is_file() || !into.join("Application").is_dir() {
@@ -405,17 +478,33 @@ pub fn adopt(source: &Path, into: &Path) -> Result<Adopted, AdoptError> {
             last.display()
         )));
     }
-    let local_state = read_json(&source.join("Local State"))?;
-    let (key, kept) = read_key(&local_state)?;
+    let mut local_state = read_json(&source.join("Local State"))?;
+    let read = read_key(&local_state);
+    scrub_key(&mut local_state);
+    let (key, kept) = read?;
     let work = into.join(ADOPTING);
+    // the copy's folder is removed first: never when it is the source or holds it (the Python tool removed it)
+    if overlap(&source, &work) {
+        return Err(AdoptError::Import(ImportError::Refused(
+            "the source and destination folders overlap".into(),
+        )));
+    }
     if work.exists() {
         fs::remove_dir_all(&work)?;
     }
-    let taken = take_over(&source, &work, &last, &key);
-    if taken.is_err() {
-        let _ = fs::remove_dir_all(&work);
+    let mut unfinished = Unfinished {
+        work: &work,
+        named: false,
+    };
+    let (copied, secrets) = take_over(&source, &work, &key, hooks)?;
+    if (hooks.stopped)() {
+        return Err(AdoptError::Stopped);
     }
-    let (copied, secrets) = taken?;
+    if last.exists() {
+        fs::remove_dir(&last)?; // empty, checked before
+    }
+    fs::rename(&work, &last)?;
+    unfinished.named = true;
     Ok(Adopted {
         files: copied.files,
         bytes: copied.bytes,
@@ -425,31 +514,62 @@ pub fn adopt(source: &Path, into: &Path) -> Result<Adopted, AdoptError> {
     })
 }
 
+/// The clear key's text in a `Local State` read here, zeroed and removed once the key is read from it.
+fn scrub_key(state: &mut Value) {
+    if let Some(Value::Str(text)) = state
+        .get_mut("os_crypt")
+        .and_then(|crypt| crypt.get_mut("encrypted_key"))
+    {
+        drop(os::Secret(std::mem::take(text).into_bytes()));
+    }
+}
+
 fn take_over(
     source: &Path,
     work: &Path,
-    last: &Path,
     key: &Key,
+    hooks: &mut Hooks,
 ) -> Result<(thoron_import_profile::Copied, Secrets), AdoptError> {
-    let copied = import_profile(source, work).map_err(|error| match STOPPED.load(Ordering::SeqCst) {
+    // Local State is written with the key already protected: the clear key never reaches the copy
+    let mut failed = None;
+    let mut with = |bytes: &[u8]| match protected_state(bytes, key) {
+        Ok(state) => state,
+        Err(error) => {
+            // the import goes on with an empty file, so its own refusals come first, as they did in Python
+            failed = Some(error);
+            Vec::new()
+        }
+    };
+    let copied = import_profile_with(
+        source,
+        work,
+        &mut Hooks {
+            quiet_seconds: hooks.quiet_seconds,
+            hash: &mut *hooks.hash,
+            copying: &mut *hooks.copying,
+            reading: &mut *hooks.reading,
+            stopped: hooks.stopped,
+            replace: Some(Replace {
+                file: Path::new("Local State"),
+                with: &mut with,
+            }),
+        },
+    )
+    .map_err(|error| match (hooks.stopped)() {
         true => AdoptError::Stopped,
         false => AdoptError::Import(error),
     })?;
-    let state_path = work.join("Local State");
-    let mut state = read_json(&state_path)?;
-    let protected = protected_key(key)?;
-    set_in(&mut state, "os_crypt", "encrypted_key", Value::str(&protected))?;
-    set_in(&mut state, "thoron_portable", "locked", Value::Bool(false))?;
-    fs::write(
-        &state_path,
-        text::encode_text(&pyjson::dumps(&state, Style::default().separators(",", ":"))),
-    )?;
+    if let Some(error) = failed {
+        return Err(error);
+    }
     // the copy opens with what it now holds, on this PC and account
-    let (again, how) = read_key(&read_json(&state_path)?)?;
+    let (again, how) = read_key(&read_json(&work.join("Local State"))?)?;
     if again != *key || how != THIS_ACCOUNT {
         return Err(verification_failed("the copy's protected key does not open again"));
     }
-    check_stopped()?;
+    if (hooks.stopped)() {
+        return Err(AdoptError::Stopped);
+    }
     let secrets = check_secrets(work, &again)?;
     let unreadable: Vec<String> = secrets
         .iter()
@@ -462,11 +582,6 @@ fn take_over(
             unreadable.join(", ")
         )));
     }
-    check_stopped()?;
-    if last.exists() {
-        fs::remove_dir(last)?; // empty, checked before
-    }
-    fs::rename(work, last)?;
     Ok((copied, secrets))
 }
 

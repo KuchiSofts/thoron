@@ -195,8 +195,9 @@ portable copy, with the Thoron copy closed and its `User Data` empty, run the pr
 .\thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>
 ```
 
-It copies the folder and checks every file, leaves the original as it was, at once protects the key,
-and checks that every saved password and cookie still opens. Then start the Thoron copy and lock it with a
+It copies the folder and checks every file, leaves the original as it was, writes the copy's key protected
+from the start (it is never unprotected on the copy's drive), and checks that every saved password and cookie
+still opens. Then start the Thoron copy and lock it with a
 passphrase. The original still holds the passwords unprotected: delete it yourself once you are sure, and
 remember that deleted files on a USB drive can often be recovered.
 

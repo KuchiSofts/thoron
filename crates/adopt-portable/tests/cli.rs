@@ -27,7 +27,8 @@ impl Drop for Temp {
 }
 
 fn run(args: &[&std::ffi::OsStr]) -> (Option<i32>, String, String) {
-    let out = Command::new(PROGRAM).args(args).output().unwrap();
+    // the help is wrapped for the terminal's width, as argparse wraps it: a fixed one here
+    let out = Command::new(PROGRAM).args(args).env("COLUMNS", "80").output().unwrap();
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).into(),
@@ -35,27 +36,38 @@ fn run(args: &[&std::ffi::OsStr]) -> (Option<i32>, String, String) {
     )
 }
 
+const USAGE: &str = "usage: thoron-adopt-portable [-h] --from SOURCE --into INTO\n";
+
 #[test]
 fn its_help_and_its_arguments() {
+    // the Python tool's argparse: its usage, help and words, exit status 2 for a wrong command line
     let (code, out, _) = run(&["--help".as_ref()]);
     assert_eq!(code, Some(0));
     assert!(
-        out.starts_with("Take over an upstream Thorium portable folder into a Thoron portable copy"),
+        out.starts_with(&format!(
+            "{USAGE}\nTake over an upstream Thorium portable folder into a Thoron portable copy"
+        )),
         "{out}"
     );
     assert!(out.contains("thoron-adopt-portable --from <Thorium portable folder, or its USER_DATA> --into"));
-    let (code, _, err) = run(&["--from".as_ref(), "x".as_ref()]);
-    assert_eq!(code, Some(2));
     assert!(
-        err.starts_with("thoron-adopt-portable: both --from and --into are needed"),
-        "{err}"
+        out.ends_with(
+            "was changed).\n\noptions:\n  -h, --help     show this help message and exit\n  --from SOURCE\n  \
+             --into INTO\n"
+        ),
+        "{out}"
     );
-    let (code, _, err) = run(&["--to".as_ref(), "x".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(err.starts_with("thoron-adopt-portable: unknown argument --to"), "{err}");
-    let (code, _, err) = run(&["--from=x".as_ref(), "--into".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(err.starts_with("thoron-adopt-portable: --into needs a folder"), "{err}");
+    for (args, error) in [
+        (&["--from", "x"][..], "the following arguments are required: --into"),
+        (&["--to", "x"], "the following arguments are required: --from, --into"),
+        (&["--from=x", "--into"], "argument --into: expected one argument"),
+        (&["--fr", "x", "--in", "y", "--x"], "unrecognized arguments: --x"),
+    ] {
+        let args: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_ref()).collect();
+        let (code, out, err) = run(&args);
+        assert_eq!((code, out.as_str()), (Some(2), ""));
+        assert_eq!(err, format!("{USAGE}thoron-adopt-portable: error: {error}\n"));
+    }
 }
 
 #[test]

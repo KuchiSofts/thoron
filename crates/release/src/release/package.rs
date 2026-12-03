@@ -428,7 +428,7 @@ pub fn older_installed(
     }
     let chrome = thoron_common::paths::resolve(&into.join(CHROME_BIN));
     let prefix = format!("ThoronPortable/Application/{old_version}/");
-    let mut z = zip::open(&zips[0]).map_err(|e| Error::Release(e.to_string()))?;
+    let mut z = zip::open(&zips[0]).map_err(|e| zip_error(e, &zips[0]))?;
     let infos = z.infos.clone();
     for info in infos {
         if info.is_dir() || !info.filename.starts_with(&prefix) {
@@ -448,7 +448,7 @@ pub fn older_installed(
             ));
         }
         make_dirs(&parent_of(&target))?;
-        let data = z.read(&info, None).map_err(|e| Error::Release(e.to_string()))?;
+        let data = z.read(&info, None).map_err(|e| zip_error(e, &zips[0]))?;
         fs::write(&target, data).map_err(|e| open_error(&e, &target))?;
     }
     let setup_dir = chrome.join(&old_version).join("Installer");
@@ -465,6 +465,20 @@ pub fn older_installed(
         return refuse(format!("{} holds no setup.exe", name_of(&exes[0])));
     }
     Ok((old_version, chrome))
+}
+
+/// A .zip that cannot be read, as the Python script met it: an OSError went up to main; zipfile's own errors
+/// (BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) were caught nowhere and stopped it with a
+/// traceback.
+fn zip_error(error: zip::ZipError, path: &Path) -> Error {
+    match error {
+        zip::ZipError::Os(text) => os_text(text, Some(path)),
+        zip::ZipError::Bad(text) => Error::Crash(format!("zipfile.BadZipFile: {text}")),
+        zip::ZipError::Zlib(text) => Error::Crash(format!("zlib.error: {text}")),
+        zip::ZipError::Eof => Error::Crash("EOFError".into()),
+        zip::ZipError::Other(text) if text.starts_with("File ") => Error::Crash(format!("RuntimeError: {text}")),
+        zip::ZipError::Other(text) => Error::Crash(format!("NotImplementedError: {text}")),
+    }
 }
 
 /// The installed copies' deltas (P4.1) from each older release, as published, to this one: made from the older

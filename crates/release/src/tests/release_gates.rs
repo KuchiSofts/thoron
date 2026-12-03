@@ -2209,7 +2209,7 @@ mod update_check_gate_tests {
 
     fn problems(text: &str) -> Vec<String> {
         with_report("update-check.txt", text, |report| {
-            rel::update_check_problems(Some(report), BUILD, LAST_RELEASE, false)
+            rel::update_check_problems(Some(report), BUILD, LAST_RELEASE, false).unwrap()
         })
     }
 
@@ -2221,14 +2221,14 @@ mod update_check_gate_tests {
     #[test]
     fn test_the_first_release_needs_none() {
         assert_eq!(
-            rel::update_check_problems(None, BUILD, LAST_RELEASE, true),
+            rel::update_check_problems(None, BUILD, LAST_RELEASE, true).unwrap(),
             Vec::<String>::new()
         );
     }
 
     #[test]
     fn test_what_is_refused() {
-        assert!(rel::update_check_problems(None, BUILD, LAST_RELEASE, false)[0].contains("--update-check"));
+        assert!(rel::update_check_problems(None, BUILD, LAST_RELEASE, false).unwrap()[0].contains("--update-check"));
         assert!(
             problems(&UPDATE_REPORT.replace(&format!("Build: {BUILD}"), "Build: 1.2.3.4"))[0]
                 .contains(&format!("not {BUILD}"))
@@ -2251,7 +2251,7 @@ mod update_check_gate_tests {
         let failed = with_report(
             "update-check.txt",
             &UPDATE_REPORT.replace("PASSED", "FAILED"),
-            |report| rel::update_check_problems(Some(report), BUILD, LAST_RELEASE, false),
+            |report| rel::update_check_problems(Some(report), BUILD, LAST_RELEASE, false).unwrap(),
         );
         assert!(!failed.is_empty());
     }
@@ -2263,7 +2263,7 @@ mod installed_update_check_gate_tests {
 
     fn problems(text: &str) -> Vec<String> {
         with_report("installed-update-check.txt", text, |report| {
-            rel::installed_update_check_problems(Some(report), BUILD, LAST_RELEASE, false, "win")
+            rel::installed_update_check_problems(Some(report), BUILD, LAST_RELEASE, false, "win").unwrap()
         })
     }
 
@@ -2275,11 +2275,11 @@ mod installed_update_check_gate_tests {
     #[test]
     fn test_the_first_release_and_linux_need_none() {
         assert_eq!(
-            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, true, "win"),
+            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, true, "win").unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
-            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, false, "linux"),
+            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, false, "linux").unwrap(),
             Vec::<String>::new()
         );
     }
@@ -2287,7 +2287,7 @@ mod installed_update_check_gate_tests {
     #[test]
     fn test_what_is_refused() {
         assert!(
-            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, false, "win")[0]
+            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, false, "win").unwrap()[0]
                 .contains("--installed-update-check")
         );
         assert!(
@@ -2328,7 +2328,7 @@ mod sandbox_gate_tests {
 
     fn problems(text: &str) -> Vec<String> {
         with_report("sandbox.txt", text, |evidence| {
-            rel::sandbox_evidence_problems(Some(evidence), BUILD, "win")
+            rel::sandbox_evidence_problems(Some(evidence), BUILD, "win").unwrap()
         })
     }
 
@@ -2339,7 +2339,7 @@ mod sandbox_gate_tests {
 
     #[test]
     fn test_what_is_refused() {
-        assert!(rel::sandbox_evidence_problems(None, BUILD, "win")[0].contains("no sandbox evidence"));
+        assert!(rel::sandbox_evidence_problems(None, BUILD, "win").unwrap()[0].contains("no sandbox evidence"));
         assert_eq!(
             problems(&SANDBOX_EVIDENCE.replace(BUILD, "158.0.8127.2000")),
             [format!("the sandbox evidence is of build 158.0.8127.2000, not {BUILD}")]
@@ -2361,19 +2361,29 @@ mod sandbox_gate_tests {
         let evidence = tmp.join("sandbox.txt");
         fs::write(&evidence, &linux).unwrap();
         assert_eq!(
-            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux"),
+            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux").unwrap(),
             Vec::<String>::new()
         );
         // Windows evidence is no Linux evidence, and the other way round
-        assert_eq!(rel::sandbox_evidence_problems(Some(&evidence), BUILD, "win").len(), 2);
+        assert_eq!(
+            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "win")
+                .unwrap()
+                .len(),
+            2
+        );
         fs::write(&evidence, SANDBOX_EVIDENCE).unwrap();
-        assert_eq!(rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux").len(), 2);
+        assert_eq!(
+            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux")
+                .unwrap()
+                .len(),
+            2
+        );
         fs::write(&evidence, linux.replace("PASSED", "FAILED (1 problem(s))")).unwrap();
         assert_eq!(
-            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux"),
+            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux").unwrap(),
             ["the sandbox check did not pass"]
         );
-        assert!(rel::sandbox_evidence_problems(None, BUILD, "linux")[0].contains("linux-apparmor-vm-check"));
+        assert!(rel::sandbox_evidence_problems(None, BUILD, "linux").unwrap()[0].contains("linux-apparmor-vm-check"));
     }
 }
 
@@ -2453,7 +2463,9 @@ mod soak_gate_tests {
     use super::*;
 
     fn problems(text: &str) -> Vec<String> {
-        with_report("soak.txt", text, |report| rel::soak_problems(Some(report), BUILD))
+        with_report("soak.txt", text, |report| {
+            rel::soak_problems(Some(report), BUILD).unwrap()
+        })
     }
 
     #[test]
@@ -2463,7 +2475,7 @@ mod soak_gate_tests {
 
     #[test]
     fn test_what_is_refused() {
-        assert_eq!(rel::soak_problems(None, BUILD).len(), 1);
+        assert_eq!(rel::soak_problems(None, BUILD).unwrap().len(), 1);
         assert!(problems(&SOAK_REPORT.replace("8.00 h", "0.17 h"))[0].contains("not 8"));
         assert!(problems(&SOAK_REPORT.replace(BUILD, "158.0.8127.2000"))[0].contains(&format!("not {BUILD}")));
         assert!(
@@ -2486,4 +2498,202 @@ fn test_the_command_line_names_the_tool_and_its_commands() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(rel::main(&argv!["ship"], &mut out, &mut err), 2);
     assert!(String::from_utf8_lossy(&err).contains("invalid choice: 'ship'"));
+}
+
+/// What the side-by-side runs with the restored release.py showed (FINAL-CHECK-PLAN, section 2), pinned: where the
+/// script stopped with a traceback, the program stops too, with its last line and exit status 1.
+mod parity_tests {
+    use super::*;
+    use thoron_common::pyjson;
+
+    fn tree(files: &[(&str, &[u8])]) -> Temp {
+        let tmp = Temp::new("release-parity");
+        for (name, data) in files {
+            put(&tmp.join(name), data);
+        }
+        tmp
+    }
+
+    fn arg(tmp: &Temp, name: &str) -> String {
+        tmp.join(name).to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn test_a_version_file_without_its_numbers_stops_with_a_key_error() {
+        let tmp = tree(&[("chrome/VERSION", b"MAJOR=158\nMINOR=0\nBUILD=8127\n")]);
+        assert_eq!(
+            rel::read_version(tmp.path()).unwrap_err(),
+            Error::Crash("KeyError: 'PATCH'".into())
+        );
+    }
+
+    #[test]
+    fn test_an_unknown_platform_stops_with_the_release_args_traceback() {
+        let tmp = tree(&[
+            ("out/args.gn", b""),
+            ("BUILDINFO.json", b"{}"),
+            ("src/chrome/VERSION", b"MAJOR=1\n"),
+        ]);
+        let argv = argv![
+            "prepare",
+            "--src",
+            arg(&tmp, "src"),
+            "--out",
+            arg(&tmp, "out"),
+            "--buildinfo",
+            arg(&tmp, "BUILDINFO.json"),
+            "--dist",
+            arg(&tmp, "dist"),
+            "--repo",
+            arg(&tmp, "repo"),
+            "--platform",
+            "mac",
+            "--variant",
+            "win-x64-avx2",
+            "--previous",
+            "1.2.3.4",
+            "--since",
+            "v0",
+            "--chromium-old",
+            "1.2.3.4"
+        ];
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(rel::main(&argv, &mut out, &mut err), 1);
+        assert_eq!(
+            String::from_utf8_lossy(&err),
+            "tools.build.release_args.ArgsError: unknown platform 'mac' (expected one of win, linux)\n"
+        );
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn test_combine_shows_its_folders_as_sources() {
+        // argparse's metavar is the dest, and --from keeps its folders as `sources`
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(rel::main(&argv!["combine"], &mut out, &mut err), 2);
+        let err = String::from_utf8_lossy(&err);
+        assert!(err.contains("--from SOURCES --dist DIST"), "{err}");
+    }
+
+    #[test]
+    fn test_only_false_itself_is_a_clean_tree() {
+        let record = |dirty: &str| {
+            pyjson::loads(&format!(
+                r#"{{"source_tag": "v0.1.2", "chromium_tag": "158.0.8127.30", "thoron_commit": "{}",
+                    "thoron_dirty": {dirty}}}"#,
+                "0".repeat(40)
+            ))
+            .unwrap()
+        };
+        let problems = |dirty: &str| rel::source_problems(&record(dirty), Some("0.1.2"), Some("158.0.8127.30"));
+        assert!(problems("false").is_empty());
+        for dirty in ["0", "0.0", "null", "\"\"", "[]"] {
+            assert_eq!(
+                problems(dirty),
+                vec![
+                    "the build was not made from a tree with nothing uncommitted (thoron_dirty): the source tag \
+                     would not hold what was built"
+                        .to_string()
+                ],
+                "{dirty}"
+            );
+        }
+    }
+
+    fn network(runs: &str) -> Result<Vec<String>, Error> {
+        let report = format!(r#"{{"build": "{BUILD}", "runs": {runs}}}"#);
+        let tmp = tree(&[
+            ("docs/security/NETWORK.md", b"`a.example.com`\n"),
+            ("net.json", report.as_bytes()),
+        ]);
+        rel::network_report_problems(Some(&tmp.join("net.json")), BUILD, tmp.path())
+    }
+
+    #[test]
+    fn test_the_network_report_is_iterated_as_python_iterates_it() {
+        let crash = |text: &str| Err(Error::Crash(text.into()));
+        assert_eq!(
+            network(r#"{"a": 1}"#),
+            crash("AttributeError: 'str' object has no attribute 'get'")
+        );
+        assert_eq!(network("5"), crash("TypeError: 'int' object is not iterable"));
+        assert_eq!(network("null"), crash("TypeError: 'NoneType' object is not iterable"));
+        let unknown = |hosts: &str| Ok(vec![format!("contacted, but not in docs/security/NETWORK.md: {hosts}")]);
+        assert_eq!(
+            network(r#"[{"hosts": ["b.example.com", "a.example.com"]}]"#),
+            unknown("b.example.com")
+        );
+        assert_eq!(network(r#"[{"hosts": "ab"}]"#), unknown("a, b"));
+        assert_eq!(
+            network(r#"[{"hosts": [1]}]"#),
+            crash("TypeError: sequence item 0: expected str instance, int found")
+        );
+        assert_eq!(
+            network(r#"[{"hosts": [2, 1.5]}]"#),
+            crash("TypeError: sequence item 0: expected str instance, float found")
+        );
+    }
+
+    #[test]
+    fn test_a_report_that_is_not_utf8_stops_prepare() {
+        let tmp = tree(&[("soak.txt", b"\xff"), ("update.txt", b"Build: \xff\n")]);
+        let decode = |at: usize| {
+            Error::Release(format!(
+                "'utf-8' codec can't decode byte 0xff in position {at}: invalid start byte"
+            ))
+        };
+        assert_eq!(
+            rel::soak_problems(Some(&tmp.join("soak.txt")), BUILD).unwrap_err(),
+            decode(0)
+        );
+        assert_eq!(
+            rel::sandbox_evidence_problems(Some(&tmp.join("soak.txt")), BUILD, "win").unwrap_err(),
+            decode(0)
+        );
+        assert_eq!(
+            rel::update_check_problems(Some(&tmp.join("update.txt")), BUILD, "1.2.3.4", false).unwrap_err(),
+            decode(7)
+        );
+        assert_eq!(
+            rel::installed_update_check_problems(Some(&tmp.join("update.txt")), BUILD, "1.2.3.4", false, "win")
+                .unwrap_err(),
+            decode(7)
+        );
+    }
+
+    #[test]
+    fn test_the_soak_s_hours_are_read_as_python_s_float_reads_them() {
+        let eight: String = [0x668, 0x2e, 0x660, 0x660]
+            .iter()
+            .filter_map(|c| char::from_u32(*c))
+            .collect();
+        let text = format!("Soak: {eight} h, x\nBuild: {BUILD}\nSOAK: PASSED\n");
+        let tmp = tree(&[("soak.txt", text.as_bytes())]);
+        assert_eq!(
+            rel::soak_problems(Some(&tmp.join("soak.txt")), BUILD).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_a_benchmark_that_is_not_an_object_stops_with_a_traceback() {
+        let tmp = tree(&[("docs/perf/baseline.json", b"{}"), ("bench.json", b"[]")]);
+        assert_eq!(
+            rel::performance_problems(tmp.path(), Some(&tmp.join("bench.json")), Some("0.1.2")).unwrap_err(),
+            Error::Crash("AttributeError: 'list' object has no attribute 'get'".into())
+        );
+    }
+
+    #[test]
+    fn test_an_older_release_whose_package_is_no_zip_stops_with_a_traceback() {
+        let tmp = tree(&[
+            ("old/thoron-158.0.8127.2900-win-x64-avx2-portable.zip", b"not a zip"),
+            ("old/thoron-158.0.8127.2900-win-x64-avx2-installer.exe", b"old"),
+        ]);
+        let mut run = |_: &[String]| -> Result<(), Error> { Ok(()) };
+        assert_eq!(
+            rel::older_installed(&tmp.join("old"), "win-x64-avx2", "7z", &tmp.join("into"), &mut run).unwrap_err(),
+            Error::Crash("zipfile.BadZipFile: File is not a zip file".into())
+        );
+    }
 }

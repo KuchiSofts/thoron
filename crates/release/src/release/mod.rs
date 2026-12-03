@@ -193,12 +193,14 @@ pub enum Error {
         class: &'static str,
         filename: Option<String>,
     },
+    /// An exception the Python script did not catch (KeyError, ...): its traceback's last line, exit status 1.
+    Crash(String),
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Release(text) => f.write_str(text),
+            Error::Release(text) | Error::Crash(text) => f.write_str(text),
             Error::Manifest(error) => write!(f, "{error}"),
             Error::Os { text, filename, .. } => match filename {
                 Some(name) => write!(f, "{text} ({name})"),
@@ -519,6 +521,10 @@ pub fn class_name(error: &Error) -> &'static str {
         Error::Manifest(mf::Error::Version(_)) => "VersionError",
         Error::Manifest(_) => "ValueError",
         Error::Os { class, .. } => class,
+        Error::Crash(text) => ["KeyError", "AttributeError", "TypeError", "IndexError"]
+            .into_iter()
+            .find(|class| text.starts_with(class))
+            .unwrap_or("Exception"),
     }
 }
 
@@ -697,7 +703,7 @@ fn prepare_parser() -> Parser {
             Opt::value("--security").help("security.json: the fixes the notes name"),
             Opt::value("--highlights").help("a hand-written opening of the notes"),
             Opt::value("--network-report").help(
-                "thoron-qa-linux netlog-hosts' --json of this build (ROADMAP S.10): every host it contacted must be \
+                "thoron-qa-linux netlog-hosts's --json of this build (ROADMAP S.10): every host it contacted must be \
                  in docs/security/NETWORK.md",
             ),
             Opt::value("--sandbox-evidence").help(
@@ -746,6 +752,7 @@ fn combine_parser() -> Parser {
         "",
         vec![
             Opt::append("--from")
+                .dest("sources")
                 .required()
                 .help("a release folder that prepare made, once for each variant"),
             Opt::value("--dist").required(),
@@ -947,6 +954,11 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     };
     match done {
         Ok(code) => code,
+        Err(Error::Crash(text)) => {
+            // the script stopped with a traceback; its last line names the exception
+            let _ = writeln!(err, "{text}");
+            1
+        }
         Err(error) => {
             let _ = writeln!(err, "release: {error}");
             2
@@ -1150,10 +1162,10 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         "performance",
         performance_problems(&a.repo, a.bench.as_deref(), thoron.as_deref())?,
     );
-    add("memory", soak_problems(a.soak.as_deref(), &version));
+    add("memory", soak_problems(a.soak.as_deref(), &version)?);
     add(
         "sandbox",
-        sandbox_evidence_problems(a.sandbox_evidence.as_deref(), &version, &a.platform),
+        sandbox_evidence_problems(a.sandbox_evidence.as_deref(), &version, &a.platform)?,
     );
     add(
         "network",
@@ -1163,7 +1175,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         let first = version::latest_thoron(&tags).is_none();
         add(
             "update",
-            update_check_problems(a.update_check.as_deref(), &version, &a.previous, first),
+            update_check_problems(a.update_check.as_deref(), &version, &a.previous, first)?,
         );
         add(
             "update",
@@ -1173,7 +1185,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 &a.previous,
                 first,
                 &a.platform,
-            ),
+            )?,
         );
     }
     let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;

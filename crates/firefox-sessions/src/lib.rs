@@ -32,8 +32,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use thoron_common::pyjson::{self, Text, Value};
 use thoron_common::sha256;
-pub use thoron_sessions::pyjson::{self, Value};
 pub use thoron_sessions::{
     command, counts, is_link, navigation_pickle, read_bytes, read_session, resolve, restore_on_next_start, running,
     session_files, snss, Counts, Group, Hooks, ImportError, Navigation, PickleWriter, SessionError, SessionReading,
@@ -198,7 +198,7 @@ pub fn encode_mozlz4(contents: &[u8]) -> Vec<u8> {
 /// A string as Thoron can store it: lone surrogates (which JSON allows) become U+FFFD; "" for anything else.
 fn clean_text(value: Option<&Value>) -> String {
     match value {
-        Some(Value::Str(text)) => pyjson::clean_text(text),
+        Some(Value::Str(text)) => text.to_string_lossy(),
         _ => String::new(),
     }
 }
@@ -212,7 +212,7 @@ fn first_chars(text: String, most: usize) -> String {
 
 fn web_url(value: Option<&Value>) -> Option<String> {
     let Some(Value::Str(text)) = value else { return None };
-    let url = pyjson::clean_text(text);
+    let url = text.to_string_lossy();
     let lower = url.to_lowercase();
     if !WEB_SCHEMES.iter().any(|scheme| lower.starts_with(scheme)) || url.len() > MOST_URL_BYTES {
         return None;
@@ -234,7 +234,7 @@ enum Key {
 
 fn group_key(value: Option<&Value>) -> Option<(Key, Vec<u8>)> {
     Some(match value? {
-        Value::Str(text) => (Key::Text(text.clone()), pyjson::utf8_replace(text)),
+        Value::Str(text) => (Key::Text(text.as_bytes().to_vec()), text.utf8_replace()),
         Value::Int(digits) => (Key::Number(digits.clone()), digits.as_bytes().to_vec()),
         Value::Bool(b) => (
             Key::Number(if *b { "1" } else { "0" }.into()),
@@ -410,7 +410,7 @@ pub fn read_firefox_session(data: &[u8]) -> Result<FirefoxReading, SessionError>
     let contents = decode_mozlz4(data)?;
     let not_json = |name: &str| SessionError(format!("the contents are not the JSON Firefox writes ({name})"));
     let text = std::str::from_utf8(&contents).map_err(|_| not_json("UnicodeDecodeError"))?;
-    let state = pyjson::parse(text).map_err(|e| not_json(e.python_name()))?;
+    let state = pyjson::loads(text).map_err(|e| not_json(e.python_name()))?;
     read_state(&state)
 }
 
@@ -495,7 +495,8 @@ pub fn read_state(state: &Value) -> Result<FirefoxReading, SessionError> {
                                 title: first_chars(clean_text(g.get("name")), MOST_TITLE_CHARS),
                                 color: g
                                     .get("color")
-                                    .and_then(Value::text)
+                                    .and_then(Value::as_text)
+                                    .map(Text::as_bytes)
                                     .and_then(colour_of)
                                     .unwrap_or("grey"),
                                 collapsed: matches!(g.get("collapsed"), Some(Value::Bool(true))),
@@ -528,7 +529,8 @@ pub fn read_state(state: &Value) -> Result<FirefoxReading, SessionError> {
             kind: WindowType::Named("normal"),
             show_state: window
                 .get("sizemode")
-                .and_then(Value::text)
+                .and_then(Value::as_text)
+                .map(Text::as_bytes)
                 .and_then(size_mode)
                 .unwrap_or("normal"),
             bounds: Some([bound("screenX"), bound("screenY"), bound("width"), bound("height")]),
@@ -966,7 +968,10 @@ pub fn main_with(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut 
         return 0;
     }
     let print = |value: &Value, out: &mut dyn Write| {
-        let _ = out.write_all(&pyjson::dumps(value, &pyjson::Style::indented(1, false)));
+        let _ = out.write_all(&pyjson::dumps_bytes(
+            value,
+            pyjson::Style::default().indent(1).ensure_ascii(false),
+        ));
         let _ = writeln!(out);
         0
     };

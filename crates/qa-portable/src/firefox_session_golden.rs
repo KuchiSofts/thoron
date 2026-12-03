@@ -11,10 +11,10 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use thoron_common::pyjson::Style;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
-use thoron_sessions::pyjson::Style;
 
 use crate::scripts;
 use crate::session_golden as golden;
@@ -234,7 +234,7 @@ pub fn build(firefox: &Path, work: &Path, out: &Path) -> Result<Built> {
         fs::write(out.join("sessionstore.jsonlz4"), &data)?;
         let reading = thoron_firefox_sessions::read_firefox_session(&data).map_err(|e| Error::Value(e.0))?;
         let value = reading.to_value();
-        let text = thoron_sessions::pyjson::dumps_text(&value, &Style::indented(1, false));
+        let text = thoron_common::pyjson::dumps(&value, Style::default().indent(1).ensure_ascii(false));
         files::write_text_newline(&out.join("expected.json"), &format!("{text}\n"), "\n")?;
         Ok(Built {
             built,

@@ -10,12 +10,12 @@ use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
 use serde_json::{json, Value};
+use thoron_common::pyjson::{self as spyjson, Style};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{self, Server};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
-use thoron_sessions::pyjson::{self as spyjson, Style};
 use thoron_sessions::{self as sessions, Pickle, PickleWriter};
 
 use crate::scripts;
@@ -1040,7 +1040,10 @@ pub fn sanitize_closed(data: &[u8]) -> Result<Vec<u8>> {
 
 /// A reading of the sessions crate as the checks handle it.
 pub fn to_json(value: &spyjson::Value) -> Result<Value> {
-    py::loads(&spyjson::dumps_text(value, &Style::compact()))
+    py::loads(&spyjson::dumps(
+        value,
+        Style::default().separators(",", ":").ensure_ascii(false),
+    ))
 }
 
 /// The newest session files of the profile folder `found`, with what describes the PC taken out, copied to `out`
@@ -1076,7 +1079,10 @@ pub fn write_golden(found: &Path, out: &Path, built_with: &str) -> Result<(Optio
         ("closed", closed_value),
         ("built_with", spyjson::Value::str(built_with)),
     ]);
-    let text = format!("{}\n", spyjson::dumps_text(&reading, &Style::indented(1, false)));
+    let text = format!(
+        "{}\n",
+        spyjson::dumps(&reading, Style::default().indent(1).ensure_ascii(false))
+    );
     files::write_text(&out.join("expected.json"), &text)?;
     Ok((Some(to_json(&reading)?), Vec::new()))
 }

@@ -9,10 +9,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::pyjson::{self as spyjson, Style};
 use thoron_common::sha256;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
-use thoron_sessions::pyjson::{self as spyjson, Style};
 use thoron_sessions::{self as sessions, ImportError};
 
 use crate::session_golden as golden;
@@ -400,7 +400,7 @@ pub fn states_repr(states: &[Option<String>]) -> String {
 pub fn offscreen_firefox(data: &[u8]) -> Result<Vec<u8>> {
     let decoded = thoron_firefox_sessions::decode_mozlz4(data).map_err(|e| Error::Value(e.0))?;
     let text = String::from_utf8(decoded).map_err(|e| Error::Value(e.to_string()))?;
-    let mut state = spyjson::parse(&text).map_err(|e| Error::Value(e.to_string()))?;
+    let mut state = spyjson::loads(&text).map_err(|e| Error::Value(e.to_string()))?;
     let Some(windows) = state.get_mut("windows") else {
         return Err(Error::key("windows"));
     };
@@ -411,13 +411,15 @@ pub fn offscreen_firefox(data: &[u8]) -> Result<Vec<u8>> {
             w.set("screenY", spyjson::Value::int(i64::from(b[1])));
             w.set("width", spyjson::Value::int(i64::from(b[2])));
             w.set("height", spyjson::Value::int(i64::from(b[3])));
-            let mode = w.get("sizemode").and_then(|m| m.text().map(<[u8]>::to_vec));
+            let mode = w
+                .get("sizemode")
+                .and_then(|m| m.as_text().map(|t| t.as_bytes().to_vec()));
             if matches!(mode.as_deref(), Some(b"maximized") | Some(b"fullscreen")) {
                 w.set("sizemode", spyjson::Value::str("normal"));
             }
         }
     }
-    let encoded = spyjson::dumps(&state, &Style::python(false));
+    let encoded = spyjson::dumps_bytes(&state, Style::default().ensure_ascii(false));
     Ok(thoron_firefox_sessions::encode_mozlz4(&encoded))
 }
 

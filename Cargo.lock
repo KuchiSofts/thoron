@@ -712,6 +712,8 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "thoron-common",
+ "thoron-qa",
+ "thoron-release",
 ]
 
 [[package]]
@@ -790,7 +792,6 @@ dependencies = [
  "thoron-docs",
  "thoron-key-ceremony",
  "thoron-legal",
- "thoron-qa-checks",
  "thoron-update-manifest",
 ]
 

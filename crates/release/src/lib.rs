@@ -24,6 +24,7 @@ pub mod delta;
 pub mod elf_check;
 pub mod package_audit;
 pub mod pe_check;
+pub mod perf_gate;
 pub mod portable;
 pub mod portable_linux;
 pub mod py;

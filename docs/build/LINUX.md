@@ -151,9 +151,9 @@ wrote CRLF into the archive, and the identity step then stopped on the launcher 
 wrapper from the processor profile (`other/thor_ver_linux/wrapper-avx2`), not from the packaging patch as the
 Windows tree does. On clean Ubuntu 24.04 and 26.04 the `.deb` passed the package check (24.04's upgrade step
 once failed to see the window and passed when run again); the About page shows its update line, asks github.com
-and says "Based on Chromium" (`linux_about_updater_check.py --expect-key`); and with manifests signed with the
+and says "Based on Chromium" (`thoron-qa-linux linux-about-updater-check --expect-key`); and with manifests signed with the
 release key a portable copy updated itself from its About page, and a per-user install through its daily timer,
-to the next build with one relaunch and the profile 1:1 (`linux_browser_update_check.py`).
+to the next build with one relaunch and the profile 1:1 (`thoron-qa-linux linux-browser-update-check`).
 
 **The package.** After `chrome`, `autoninja -C out/thoron-m158-avx2 chrome/installer/linux:stable_deb` makes
 `thoron-browser_<version>_<variant>.deb` (`AVX2`, `SSE4.2` or `arm64`). Build with `-k 0` so that one failing
@@ -174,12 +174,12 @@ thoron-release portable-linux build --deb out/thoron-m158-avx2/thoron-browser_<v
 A release also gets `thoron-<version>-<variant>-update.zip`, the same version folder as a `.zip`, because the
 browser's updater opens no `.tar.xz` (`thoron-release portable-linux update-zip --archive <the .tar.xz> --dist
 <folder>`, which `release.py` runs too and which checks the `.zip` holds the `.tar.xz`'s files byte for byte);
-the update manifest names it. `tools/qa/linux_browser_update_check.py` updates a portable copy from its About
+the update manifest names it. `thoron-qa-linux linux-browser-update-check` updates a portable copy from its About
 page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
 machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
 
 The launcher sets `BREAKPAD_DUMP_LOCATION`, because Chromium on Linux otherwise keeps crash reports beside the
-default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `tools/qa/linux_portable_check.py` checks the
+default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `thoron-qa-linux linux-portable-check` checks the
 package on a clean Ubuntu machine, the update of a moved copy to a newer version and back included.
 
 **ARM64 (P2b.2)**, cross-compiled on the x64 machine with the Debian arm64 sysroot that `gclient sync` puts into
@@ -193,7 +193,7 @@ autoninja -C out/thoron-m158-arm64 chrome chrome/installer/linux:stable_deb
 thoron-release elf-check --deb out/thoron-m158-arm64/thoron-browser_<version>_arm64.deb --variant linux-arm64
 ```
 
-The smoke test (P2b.3) is `tools/qa/linux_arm64_smoke_check.py`: on a clean x64 Ubuntu test machine it adds
+The smoke test (P2b.3) is `thoron-qa-linux linux-arm64-smoke-check`: on a clean x64 Ubuntu test machine it adds
 Ubuntu's ARM64 libraries from the ports archive (`dpkg --add-architecture arm64`), installs `qemu-user` and the ARM64
 `.deb` with apt, restarts the machine (QEMU's handling of the browser's ARM64 child processes works from the next
 start on) and runs `qemu-aarch64 -L / /opt/kuchisofts/thoron/thoron --headless=new --no-zygote --no-sandbox
@@ -202,7 +202,7 @@ build's sysroot cannot be used for this: its loader is a stub for linking only. 
 check of its own.
 
 **SSE4 (P2.7)**, for processors without AVX: upstream's `other/SSE4.2/args_SSE4.2.gn` composed the same way into
-`out/thoron-m158-sse4`. `tools/qa/linux_sse4_smoke_check.py` installs its `.deb` on a clean test machine and runs
+`out/thoron-m158-sse4`. `thoron-qa-linux linux-sse4-smoke-check` installs its `.deb` on a clean test machine and runs
 every process of it under QEMU's emulation of a processor without AVX (`qemu-x86_64 -cpu Westmere`): the browser
 directly, its renderer, utility and GPU processes through Chromium's own launch prefixes (`--renderer-cmd-prefix`,
 `--utility-cmd-prefix`, `--gpu-launcher`). An AVX instruction outside the code that picks one at run time would
@@ -215,9 +215,10 @@ from its seeds (`tools/qa/update_fuzz.py seeds`; the golden session files of `to
 with `-max_total_time`. On Windows the AddressSanitizer build of these targets stops in the build's own `protoc`,
 so they run on Linux.
 
-**The checks on clean Ubuntu machines** (`tools/qa/wsl_test_vm.py`, [`../qa/TEST_MACHINES.md`](../qa/TEST_MACHINES.md)):
-`linux_package_check.py` (install, names, coexistence with upstream's package, `chrome://sandbox`, lintian,
-upgrade; `--online` Widevine; `--netlog` the hosts a fresh profile contacts), `linux_portable_check.py`,
-`linux_dark_mode_check.py`, `linux_keyring_check.py`, `linux_settings_import_check.py` (Settings' import from upstream
-Thorium, with GNOME's keyring), `linux_arm64_smoke_check.py` and `linux_sse4_smoke_check.py`.
+**The checks on clean Ubuntu machines** (`thoron-qa wsl-test-vm`, [`../qa/TEST_MACHINES.md`](../qa/TEST_MACHINES.md)):
+`thoron-qa linux-package-check` (install, names, coexistence with upstream's package, `chrome://sandbox`, lintian,
+upgrade; `--online` Widevine; `--netlog` the hosts a fresh profile contacts), and the commands of `thoron-qa-linux`:
+`linux-portable-check`, `linux-dark-mode-check`, `linux-keyring-check`, `linux-settings-import-check` (Settings'
+import from upstream Thorium, with GNOME's keyring), `linux-arm64-smoke-check` and `linux-sse4-smoke-check`. What
+runs inside a machine is the Linux build of the same programs, which each check copies in from `--linux-tools`.
 

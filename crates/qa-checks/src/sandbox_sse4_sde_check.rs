@@ -17,7 +17,7 @@
 //! The SSE4 browser does not get to draw the page under SDE: in every child process, and under the emulation of
 //! a Haswell (with AVX2) as well, SDE reports an access fault at one address outside the browser's modules
 //! (checked 2026-11-23), so it is the emulator's, not the build's. On Linux, QEMU's Westmere draws the page
-//! (`tools/qa/linux_sse4_smoke_check.py`).
+//! (`thoron-qa-linux linux-sse4-smoke-check`).
 //!
 //! Intel SDE (free for any use under the Intel Simplified Software License) comes from Intel's download page;
 //! check its SHA-256 there and unpack it as data. It only ever runs inside the Sandbox.
@@ -56,7 +56,7 @@ file per process and lets the process go on (`-chip_check_die 0`), so no process
 The SSE4 browser does not get to draw the page under SDE: in every child process, and under the emulation of a
 Haswell (with AVX2) as well, SDE reports an access fault at one address outside the browser's modules (checked
 2026-11-23), so it is the emulator's, not the build's. On Linux, QEMU's Westmere draws the page
-(`tools/qa/linux_sse4_smoke_check.py`).
+(`thoron-qa-linux linux-sse4-smoke-check`).
 
 Intel SDE (free for any use under the Intel Simplified Software License) comes from Intel's download page; check
 its SHA-256 there and unpack it as data. It only ever runs inside the Sandbox.

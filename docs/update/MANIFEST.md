@@ -4,9 +4,12 @@ The update manifest is the one file that tells a copy of Thoron what the newest 
 packages are. It is signed. This page is the format and the rules for reading it, written for whoever
 builds the updater in the browser (P3.3) and the small installer (P3.19).
 
-The reference is [`tools/update/manifest.py`](../../tools/update/manifest.py): it builds, checks, signs and
-verifies manifests, and its tests ([`tools/update/tests/test_manifest.py`](../../tools/update/tests/test_manifest.py))
-hold this page and the code together. The C++ side gives the same answer as `check_update()` there for
+The reference is the program `thoron-update-manifest` ([`crates/update-manifest`](../../crates/update-manifest)),
+and beside it [`tools/update/manifest.py`](../../tools/update/manifest.py), which the release script still
+imports; the two make the same bytes and the same signatures. They build, check, sign and verify manifests,
+and their tests ([`crates/update-manifest/src/tests.rs`](../../crates/update-manifest/src/tests.rs),
+[`tools/update/tests/test_manifest.py`](../../tools/update/tests/test_manifest.py)) hold this page and the
+code together. The C++ side gives the same answer as `check_update()` there for
 every input. Where this page and the reference differ, that is a bug in one of them.
 
 Background: [design, section 7](../design/2026-11-07-thoron-design.md) and the
@@ -173,7 +176,7 @@ it from the caller, and the command line defaults to `github.com`.
 - Public key: 32 bytes, compiled into the updater and into the small installer of a release build (GN `thoron_update_public_key`, [KEYS.md](../release/KEYS.md), section 1a).
 - Private key: the release key of the key ceremony (P2.11). It is never in the repository, the
   build tree or a log. The tool reads it from a file holding the 32 bytes in base64, the form the ad
-  blocker's tool ([`tools/release/adblock_resources.py`](../../tools/release/adblock_resources.py)) uses.
+  blocker's tool (`thoron-adblock-resources`, [`crates/adblock-resources`](../../crates/adblock-resources)) uses.
 
 The check is the strict one: a signature whose S is not below the group order is refused (BoringSSL's
 `ED25519_verify` does this). The prefix belongs to this schema; a later schema signs under another one.
@@ -266,7 +269,7 @@ current, and says so. The wording on the page is P3.9's.
 
 ## 8. An example
 
-Made by `py -3 -I tools/update/manifest.py example`. The packages and their hashes are made up.
+Made by `thoron-update-manifest example`. The packages and their hashes are made up.
 
 ```json
 {
@@ -414,15 +417,16 @@ py -3 -I tools/release/release.py publish --dist <release folder> --version <Tho
 - `update.json` is not listed in `SHA256SUMS`. It carries its own signature, and it is replaced by a
   newer one while its release is still the newest.
 
-For signing and for checking by hand there is a command line:
+For signing and for checking by hand there is a command line (`cargo build --release -p
+thoron-update-manifest` builds it into `target\release`; `tools/update/manifest.py` takes the same commands):
 
 ```
-py -3 -I tools/update/manifest.py validate update.json
-py -3 -I tools/update/manifest.py sign update.json --key <private key file> --public-key <base64> --previous <the last update.json>
-py -3 -I tools/update/manifest.py renew update.json --out update-renewed.json [--valid-days 30]
-py -3 -I tools/update/manifest.py verify update.json --public-key <base64>
-py -3 -I tools/update/manifest.py verify update.json --public-key <base64> --installed 158.0.8127.3000 --variant win-x64-avx2 --kind installed
-py -3 -I tools/update/manifest.py example --out example.json
+thoron-update-manifest validate update.json
+thoron-update-manifest sign update.json --key <private key file> --public-key <base64> --previous <the last update.json>
+thoron-update-manifest renew update.json --out update-renewed.json [--valid-days 30]
+thoron-update-manifest verify update.json --public-key <base64>
+thoron-update-manifest verify update.json --public-key <base64> --installed 158.0.8127.3000 --variant win-x64-avx2 --kind installed
+thoron-update-manifest example --out example.json
 ```
 
 - `validate` lists every problem of a manifest. `verify` checks the signature first, then the manifest,
@@ -484,8 +488,9 @@ py -3 -I tools/update/manifest.py example --out example.json
   key then trusts the new one too, and keeps it; statements are followed as a chain, at most 8; a statement
   no trusted key signed, or one that introduces no key (section 5), is ignored. The purpose prefix keeps a
   statement from ever being taken for a manifest's signature, and the other way round.
-  `manifest.py key-statement` writes one, `check-key-statement` checks it; the drill is
-  `tools/update/tests/test_key_rotation.py`, and the updater's own check reads a statement made by the tool
+  `thoron-update-manifest key-statement` writes one, `check-key-statement` checks it; the drill is
+  `tools/update/tests/test_key_rotation.py` and its port in `crates/update-manifest/src/tests.rs`, and the
+  updater's own check reads a statement made by the tool
   (`components/thoron_update/key_rotation_unittest.cc`).
 - `critical` speaks for this release only. A copy two releases behind does not learn that the release
   it skipped was critical.

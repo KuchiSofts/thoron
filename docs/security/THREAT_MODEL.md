@@ -62,7 +62,7 @@ How to read the tables:
 6. Portable drive in use. The PC it is plugged into is trusted while the profile is unlocked.
 7. Signing key to the rest. The private key is outside the repository, GitHub and every log. It is
    on the release computer only while a release is signed: unlocked from the encrypted backup, then deleted
-   (`key_ceremony.py unlock` and `lock`, `docs/release/KEYS.md`; open question 2).
+   (`thoron-key-ceremony unlock` and `lock`, `docs/release/KEYS.md`; open question 2).
 
 ## 4. Updater
 

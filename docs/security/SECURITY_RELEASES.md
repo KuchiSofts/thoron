@@ -264,7 +264,7 @@ Commands are run from the repository root in the build window of
 | Package contents | `tools/release/package_audit.py` (also run by `release.py prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
 | A real profile survives the update (ROADMAP **Q.7**) | `tools/qa/profile_rehearsal.py` on a copy of a real profile | The last line says the new build kept everything |
 | Signature | `release.py prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
-| Update manifest | `release.py prepare --manifest-key`, then `tools/update/manifest.py verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
+| Update manifest | `release.py prepare --manifest-key`, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
 | A person publishes | The draft on GitHub | The owner has read the notes and the file list |
 
 A check that fails stops the release. A fix exploited in the wild does not change that: an update that
@@ -333,9 +333,9 @@ and the cause becomes a roadmap task.
 [ ] portable_update_check.py --previous <last release's portable .zip> --report: PASSED
 [ ] release.py prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
 [ ] The release folder holds the installer, the portable .zip, BUILDINFO and the licence bundle
-[ ] The keys unlocked from the backup for this release (key_ceremony.py unlock), locked after (lock)
+[ ] The keys unlocked from the backup for this release (thoron-key-ceremony unlock), locked after (lock)
 [ ] SHA256SUMS signed and the signature verified
-[ ] update.json signed (critical for class A and E) and verified with manifest.py verify
+[ ] update.json signed (critical for class A and E) and verified with thoron-update-manifest verify
 [ ] netlog_hosts.py --json of this build given to prepare --network-report: every host in NETWORK.md
 [ ] Windows, once Thoron has a certificate: the installer built with thoron_authenticode_command_file and
     prepare given --authenticode-command: every program signed and timestamped (docs/release/SIGNING.md)

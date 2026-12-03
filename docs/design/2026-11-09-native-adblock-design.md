@@ -2177,7 +2177,7 @@ response's body. Thoron is the browser, so it does it for every page:
   (ROADMAP P2.11, `docs/release/KEYS.md`); a build without it asks for no update.
   Until then nothing is asked for and only the shipped copy is used. For the offline check a switch gives a
   key made for that run, honoured only while the lists come from a local server.
-- Making one: `tools/release/adblock_resources.py keygen` makes the key (offline; the private key goes to a
+- Making one: `thoron-adblock-resources keygen` (`crates/adblock-resources`) makes the key (offline; the private key goes to a
   file outside the repository, the public key is printed as the C++ array), `sign` signs a resource list with
   a serial, `verify` checks a file as the browser does.
 - With a release: `tools/release/release.py prepare --adblock-key <private key file> --adblock-public-key

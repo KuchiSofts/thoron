@@ -360,6 +360,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Import:** a portable copy that takes over an upstream Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
+- **Checks:** the ad blocking backup check stopped as its Python did where it could pass by mistake.
 - **Release:** a minisign key inside the repository, the build tree or the release folder is refused before anything is packaged, as the other keys already were.
 - **Import:** the import report said no database of the copy could be read when the destination's path held a `#` (such as `Backup #1`); it counts them now.
 - **Import:** the Chrome passwords guide wipes the exported file however it ends (an error, Ctrl+C, a program that does not start), and only touches copies of that file, never other files with a similar name.
@@ -414,6 +416,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** the unused copy of the upstream Thorium M138 tree and the Sponsor button are gone; credits stay.
 
 ### Security
+- **Release:** combining and publishing a release verify its signed `SHA256SUMS` first, and a Linux package refuses member names that lead out of its folder.
 - **Chromium 159.0.8154.34** (from 159.0.8154.13): Chrome's stable update of 2026-11-25, taken the same day. Chrome's early-stable posts name no fixes; Chrome names them when 159 reaches its full stable post.
 - **Upstream:** Thorium's 37 commits after Thoron's base audited (`docs/security/UPSTREAM_AUDIT_M158_2.md`): nothing hidden; its GDI font rendering is left out because it weakens the renderer sandbox.
 - **Portable passphrase:** fixes from a separate read of the lock's code. On Linux only someone who opened the copy can have its lock removed, cards and sign-in tokens are locked too, nothing saved while locked is lost when the lock goes, a value read with another PC's keyring key is never re-encrypted as garbage, a taken key file is noticed and "Forget this PC" deletes the keyring entry; on both systems a locked copy's crash reports stay off its drive (on Windows it writes none) and a damaged key file no longer costs the good copy beside it.

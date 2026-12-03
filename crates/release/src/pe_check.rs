@@ -239,9 +239,30 @@ pub fn system_names(system32: Option<&Path>) -> HashSet<String> {
         .collect()
 }
 
-/// The problems of every program and library in `folder`, and how many files were read.
+/// Why a folder could not be checked: a refusal of the check, or an error of the system reading a file, which
+/// Python did not catch (`path.read_bytes()` outside the `try`).
+#[derive(Debug)]
+pub enum FolderError {
+    Pe(PeError),
+    Os(thoron_common::python::OsError),
+}
+
+/// The problems of every program and library in `folder`, and how many files were read; an error reading a file
+/// is the refusal's text (the release's gate shows it so).
 pub fn check_folder(folder: &Path, variant: &str, system: &HashSet<String>) -> Result<(Vec<String>, usize), PeError> {
-    let want = machine_of(variant)?;
+    check_folder_full(folder, variant, system).map_err(|e| match e {
+        FolderError::Pe(e) => e,
+        FolderError::Os(e) => PeError(e.message),
+    })
+}
+
+/// [`check_folder`], with the system's errors apart.
+pub fn check_folder_full(
+    folder: &Path,
+    variant: &str,
+    system: &HashSet<String>,
+) -> Result<(Vec<String>, usize), FolderError> {
+    let want = machine_of(variant).map_err(FolderError::Pe)?;
     let mut files: Vec<PathBuf> = rglob(folder)
         .into_iter()
         .filter(|p| p.is_file() && [".exe", ".dll"].contains(&suffix(p).to_lowercase().as_str()))
@@ -251,7 +272,8 @@ pub fn check_folder(folder: &Path, variant: &str, system: &HashSet<String>) -> R
     let mut problems = Vec::new();
     for path in &files {
         let rel = relative(path, folder);
-        let data = fs::read(path).map_err(|e| PeError(py::open_error(&e, path)))?;
+        let data =
+            fs::read(path).map_err(|e| FolderError::Os(thoron_common::python::open_error(&e, &py::path_str(path))))?;
         let read = Pe::new(&data).and_then(|pe| pe.imports().map(|imports| (pe.machine, imports)));
         let (machine, imports) = match read {
             Ok(found) => found,
@@ -311,16 +333,21 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     };
     let folder = PathBuf::from(a.get("--folder").unwrap_or_default());
-    let found = check_folder(
+    let found = check_folder_full(
         &folder,
         a.get("--variant").unwrap_or_default(),
         &system_names(Some(&system32)),
     );
     let (problems, count) = match found {
         Ok(found) => found,
-        Err(e) => {
+        Err(FolderError::Pe(e)) => {
             let _ = writeln!(err, "pe check: {}", e.0);
             return 2;
+        }
+        // an OSError Python did not catch: its traceback's last line, exit status 1
+        Err(FolderError::Os(e)) => {
+            let _ = writeln!(err, "{e}");
+            return 1;
         }
     };
     for problem in &problems {

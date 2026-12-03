@@ -72,3 +72,61 @@ fn test_the_tool_that_does_not_end_is_named_as_python_named_it() {
         "Command '['cmd.exe', '/c', 'pause']' timed out after 0.2 seconds"
     );
 }
+
+#[test]
+fn test_the_helpers_are_the_program_inside_with_the_scripts_arguments() {
+    // where the guide ran `powershell -File <in>\click.ps1 ...` and `... setpw.ps1 -Password <password>`
+    let program = r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe";
+    assert_eq!(
+        helper_command(&EXPORT),
+        [
+            program,
+            "guide-click",
+            "-Process",
+            "chrome",
+            "-Id",
+            "exportPasswordsButton",
+            "-Seconds",
+            "90"
+        ]
+    );
+    assert_eq!(
+        helper_command(&IMPORT),
+        [
+            program,
+            "guide-click",
+            "-Process",
+            "thoron",
+            "-Id",
+            "selectFileButtonLinkRow",
+            "-Seconds",
+            "90"
+        ]
+    );
+    assert_eq!(
+        helper_command(&setpw_args("thoron0123456789ab")),
+        [program, "guide-setpw", "-Password", "thoron0123456789ab"]
+    );
+    // each is a command of the program, and its arguments read as the script read them
+    let commands = crate::inside_commands();
+    for line in [
+        helper_command(&EXPORT),
+        helper_command(&IMPORT),
+        helper_command(&setpw_args("pw")),
+    ] {
+        assert!(commands.iter().any(|(name, _)| *name == line[1]), "{}", line[1]);
+    }
+    let read = |args: &[&str]| crate::guide_click::parse(&args[1..].iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let export = read(&EXPORT).unwrap();
+    assert_eq!(
+        (export.process.as_str(), export.id.as_str(), export.seconds),
+        ("chrome", "exportPasswordsButton", 90)
+    );
+    let import = read(&IMPORT).unwrap();
+    assert_eq!(
+        (import.process.as_str(), import.id.as_str(), import.seconds),
+        ("thoron", "selectFileButtonLinkRow", 90)
+    );
+    let password: Vec<String> = setpw_args("pw")[1..].iter().map(|a| a.to_string()).collect();
+    assert_eq!(crate::guide_setpw::parse(&password), Ok("pw".to_string()));
+}

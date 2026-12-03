@@ -72,9 +72,6 @@ fn test_the_sandbox_gets_the_scripts_and_a_password_of_its_own() {
     prepare(&installer, &work, &installer, &tools).unwrap();
     for name in [
         "tools/thoron-qa-sandbox-inside.exe".to_string(),
-        "click.ps1".into(),
-        "setpw.ps1".into(),
-        "run.ps1".into(),
         "known.txt".into(),
         format!("install/{}", installer.file_name().unwrap().to_string_lossy()),
         "thoron-chrome-passwords.exe".into(),
@@ -86,17 +83,43 @@ fn test_the_sandbox_gets_the_scripts_and_a_password_of_its_own() {
     assert!(work.join(WSB).is_file());
     prepare(&installer, &work, &installer, &tools).unwrap(); // a work folder of this check is made again
     assert_ne!(fs::read_to_string(work.join("in/known.txt")).unwrap(), first);
-    let script = fs::read(work.join("in/run.ps1")).unwrap();
-    assert!(script.starts_with(b"\xef\xbb\xbf"));
-    let script = String::from_utf8(script[3..].to_vec()).unwrap();
-    assert!(script.contains("\r\n") && !script.contains("\r\r\n"));
-    // the scripts are copied as they are
-    assert_eq!(fs::read(work.join("in/click.ps1")).unwrap(), SCRIPTS[0].1);
-    assert_eq!(fs::read(work.join("in/setpw.ps1")).unwrap(), SCRIPTS[1].1);
+    // the scripts are the program inside now: no PowerShell is handed in
+    let mut names: Vec<String> = fs::read_dir(work.join("in"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["install", "known.txt", "thoron-chrome-passwords.exe", "tools"]);
     assert_eq!(
         fs::read(work.join("in/tools/thoron-qa-sandbox-inside.exe")).unwrap(),
         b"MZ inside"
     );
+    // the Sandbox starts the program inside at logon
+    let config = fs::read_to_string(work.join(WSB)).unwrap();
+    assert_eq!(config, wsb(&work));
+}
+
+#[test]
+fn test_the_sandbox_starts_the_program_inside_at_logon() {
+    let temp = Temp::new("cc-wsb");
+    let config = wsb(temp.path());
+    assert!(
+        config.contains(
+            "<LogonCommand><Command>C:\\ThoronTest\\in\\tools\\thoron-qa-sandbox-inside.exe guide-logon</Command>\
+             </LogonCommand>"
+        ),
+        "{config}"
+    );
+    assert!(
+        !config.contains("powershell") && !config.contains("run.ps1"),
+        "{config}"
+    );
+    // the rest is thoron-qa's Sandbox with networking on, as before
+    let networking = thoron_qa::sandbox_vivaldi_opera_check::wsb(temp.path());
+    let start = networking.find("<LogonCommand>").unwrap();
+    assert_eq!(config[..start], networking[..start]);
+    assert!(config.contains("<Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>"));
+    assert!(config.ends_with("</LogonCommand></Configuration>"));
 }
 
 #[test]
@@ -264,26 +287,9 @@ fn test_the_report_shows_the_timeline_and_the_verdict() {
 
 // --- InsideTests ---------------------------------------------------------------------------------------------------
 
-/// The scripts that run inside the Sandbox install Chrome, change the account's password, copy a profile over
-/// Chrome's own and shut the PC down: they stop at once anywhere else.
-#[test]
-fn test_run_ps1_checks_the_account_first() {
-    let first = RUN_PS1
-        .lines()
-        .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-        .unwrap();
-    assert_eq!(
-        first.trim_end_matches('\r'),
-        "if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 1 }"
-    );
-}
-
-#[test]
-fn test_run_ps1_starts_the_program_inside() {
-    assert!(RUN_PS1.contains("$guide = Join-Path $in 'tools\\thoron-qa-sandbox-inside.exe'"));
-    assert!(RUN_PS1.contains("$p = Start-Process $guide -ArgumentList 'guide-run' -PassThru"));
-    assert!(!RUN_PS1.contains("python"));
-}
+// What runs inside the Sandbox installs Chrome, changes the account's password, copies a profile over Chrome's own
+// and shuts the PC down: it stops at once anywhere else. run.ps1 is the program's `guide-logon` now; its tests
+// (test_run_ps1_checks_the_account_first, test_run_ps1_starts_the_program_inside) are in guide_logon.rs.
 
 #[test]
 fn test_guide_run_checks_the_account_before_it_reads_anything() {

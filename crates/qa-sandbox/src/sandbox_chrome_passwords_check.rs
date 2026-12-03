@@ -5,9 +5,11 @@
 //! a clean Windows (ROADMAP D.2). Its whole description is [`DOC`], the help of
 //! `thoron-qa-sandbox sandbox-chrome-passwords-check`.
 //!
-//! The Sandbox gets the scripts of tools/qa/sandbox_chrome_passwords/ (run.ps1, click.ps1, setpw.ps1, built into
-//! this program) and, where Python's check copied Python and guide_run.py, the program `thoron-qa-sandbox-inside`
-//! from `--tools`, whose `guide-run` command follows the guide ([`crate::guide_run`]).
+//! The Sandbox gets, where Python's check copied Python, guide_run.py and the PowerShell scripts of
+//! tools/qa/sandbox_chrome_passwords/, the program `thoron-qa-sandbox-inside` from `--tools`. Its configuration
+//! starts that program's `guide-logon` command at logon ([`crate::guide_logon`], run.ps1 was), which runs
+//! `guide-run` ([`crate::guide_run`]), which presses the buttons with `guide-click` and `guide-setpw`
+//! ([`crate::guide_click`], [`crate::guide_setpw`]: click.ps1 and setpw.ps1 were).
 
 use std::fs;
 use std::io::{self, Write};
@@ -15,18 +17,18 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
-use thoron_qa::sandbox_install_check::{self as sb, Results};
-use thoron_qa::sandbox_vivaldi_opera_check::wsb;
+use thoron_qa::sandbox_install_check::{self as sb, Results, INSIDE};
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 use thoron_qa::{files, py};
 
-use crate::shared::{self, SystemExit, INSIDE_PROGRAM};
+use crate::shared::{self, SystemExit, INSIDE_PROGRAM, TOOLS_INSIDE};
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"The import guide, section 4 (Chrome's saved passwords), followed on a clean Windows (ROADMAP D.2). Windows only.
 
 docs/user/IMPORT.md section 4 has a person run thoron-chrome-passwords.exe, export Chrome's passwords
 (Windows asks for the account's password first), give the tool the file, import it in Thoron and let the tool
-wipe it. In Windows Sandbox (a clean Windows, gone when it closes) the script in sandbox_chrome_passwords/:
+wipe it. In Windows Sandbox (a clean Windows, gone when it closes) the program thoron-qa-sandbox-inside:
 
     installs     Thoron for this user (the installer given) and Chrome from Google's own address (so the
                  Sandbox's networking is on), and gives the Sandbox's own account a password made for this run
@@ -55,19 +57,21 @@ pub const USER: &str = "guide-check";
 /// The Sandbox's configuration; it also marks a work folder as this check's own, which prepare() may empty.
 pub const WSB: &str = "chrome-passwords.wsb";
 
-/// The logon script (tools/qa/sandbox_chrome_passwords/run.ps1).
-pub const RUN_PS1: &str = include_str!("../../../tools/qa/sandbox_chrome_passwords/run.ps1");
-/// The scripts the guide run uses, copied as they are.
-pub const SCRIPTS: [(&str, &[u8]); 2] = [
-    (
-        "click.ps1",
-        include_bytes!("../../../tools/qa/sandbox_chrome_passwords/click.ps1"),
-    ),
-    (
-        "setpw.ps1",
-        include_bytes!("../../../tools/qa/sandbox_chrome_passwords/setpw.ps1"),
-    ),
-];
+/// The Sandbox's logon command: the program inside, its `guide-logon` command (where Python's check had
+/// PowerShell run run.ps1).
+pub fn logon_command() -> String {
+    format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe guide-logon")
+}
+
+/// `wsb()`: thoron-qa's Sandbox with networking on (Chrome comes from Google's own address), 6 GB of memory and
+/// the two shared folders, with [`logon_command`] at logon.
+pub fn wsb(work: &Path) -> String {
+    let powershell = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1");
+    networking_wsb(work).replace(
+        &format!("<Command>{powershell}</Command>"),
+        &format!("<Command>{}</Command>", sb::escape(&logon_command())),
+    )
+}
 
 /// Why prepare() did not fill the work folder.
 #[derive(Debug)]
@@ -146,10 +150,6 @@ pub fn prepare(installer: &Path, work: &Path, tool: &Path, tools: &Path) -> Resu
     )?;
     files::copy2(tool, &inside.join(TOOL))?;
     shared::copy_tools(tools, &[(INSIDE_PROGRAM, "thoron-qa-sandbox")], &inside.join("tools"))?;
-    for (name, bytes) in SCRIPTS {
-        fs::write(inside.join(name), bytes)?;
-    }
-    shared::write_script(&inside.join("run.ps1"), &files::universal_newlines(RUN_PS1))?;
     // the Sandbox account's password for this run only; the Sandbox and it are gone when it closes
     fs::write(inside.join("known.txt"), password()?)?;
     Ok(())

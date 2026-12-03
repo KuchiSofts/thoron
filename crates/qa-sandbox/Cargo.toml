@@ -29,3 +29,15 @@ thoron-common = { path = "../common" }
 thoron-qa = { path = "../qa" }
 thoron-release = { path = "../release" }
 thoron-update-manifest = { path = "../update-manifest" }
+
+# UI Automation (the guide's clicks and Windows' password question), the download and the clock of the logon
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Com_Urlmon",
+    "Win32_System_Ole",
+    "Win32_System_SystemInformation",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+] }

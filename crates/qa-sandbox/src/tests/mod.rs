@@ -9,7 +9,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+mod fake_uia;
+mod guide_click;
+mod guide_logon;
 mod guide_run;
+mod guide_setpw;
 mod pages;
 mod sandbox_browser_update_check;
 mod sandbox_chrome_passwords_check;
@@ -29,6 +33,7 @@ mod sandbox_smartscreen_check;
 mod sandbox_thoron_setup_check;
 mod sandbox_vivaldi_opera_check;
 mod shared;
+mod uia;
 
 /// A folder for one test, removed afterwards.
 pub struct Temp(pub PathBuf);

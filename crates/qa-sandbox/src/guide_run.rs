@@ -9,11 +9,12 @@
 //! its default profile, then that profile copied to Chrome's default place). Then the tool runs, and this program
 //! does what the person does: presses Export passwords, answers Windows' password question, saves the file in
 //! Downloads, gives the tool its path, presses Import passwords in Thoron, picks the file, and presses Enter.
-//! Writes guide.json.
+//! Writes guide.json. The buttons and Windows' password question are UI Automation's work, done by this program's
+//! own commands `guide-click` and `guide-setpw` (click.ps1 and setpw.ps1 were), each run as a program of its own.
 
 use std::io::Write;
 
-use crate::shared::Inside;
+use crate::shared::{Inside, INSIDE_PROGRAM, TOOLS_INSIDE};
 
 /// What runs inside the Sandbox for the check.
 pub const INSIDE: &[Inside] = &[("guide-run", main)];
@@ -71,6 +72,41 @@ pub fn tail(text: &str, count: usize) -> String {
     chars[chars.len().saturating_sub(count)..].iter().collect()
 }
 
+/// Export passwords in Chrome, pressed by its HTML id: `guide-click`'s command line (click.ps1's arguments).
+pub const EXPORT: [&str; 7] = [
+    "guide-click",
+    "-Process",
+    "chrome",
+    "-Id",
+    "exportPasswordsButton",
+    "-Seconds",
+    "90",
+];
+/// Import passwords in Thoron, pressed by its HTML id.
+pub const IMPORT: [&str; 7] = [
+    "guide-click",
+    "-Process",
+    "thoron",
+    "-Id",
+    "selectFileButtonLinkRow",
+    "-Seconds",
+    "90",
+];
+
+/// Windows' password question answered with `password`: `guide-setpw`'s command line (setpw.ps1's arguments).
+pub fn setpw_args(password: &str) -> [&str; 3] {
+    ["guide-setpw", "-Password", password]
+}
+
+/// The command line of a helper of the guide: the program inside, from the tools the check copied in, with the
+/// command and its arguments (where the guide ran `powershell -NoProfile -ExecutionPolicy Bypass -File
+/// <IN>\<script> args` with click.ps1 or setpw.ps1).
+pub fn helper_command(args: &[&str]) -> Vec<String> {
+    std::iter::once(format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe"))
+        .chain(args.iter().map(|a| a.to_string()))
+        .collect()
+}
+
 #[cfg(not(windows))]
 mod imp {
     use std::io::Write;
@@ -83,6 +119,8 @@ mod imp {
 
 #[cfg(all(windows, test))]
 pub(crate) use imp::wait_child;
+#[cfg(windows)]
+pub(crate) use imp::{key, pids_of, VK_RETURN};
 
 #[cfg(windows)]
 mod imp {
@@ -99,7 +137,7 @@ mod imp {
     use thoron_qa::win::{self, Hwnd};
     use thoron_qa::{files, http, py};
 
-    use super::{pids_in, tail, CHROME, IN, OUT};
+    use super::{helper_command, pids_in, setpw_args, tail, CHROME, EXPORT, IMPORT, IN, OUT};
     use crate::sandbox_chrome_passwords_check::{SITE, TOOL, USER};
 
     #[repr(C)]
@@ -133,7 +171,7 @@ mod imp {
     const WM_COMMAND: u32 = 0x0111;
     const KEYEVENTF_KEYUP: u32 = 2;
     const KEYEVENTF_UNICODE: u32 = 4;
-    const VK_RETURN: u16 = 0x0D;
+    pub(crate) const VK_RETURN: u16 = 0x0D;
     const VK_CONTROL: u16 = 0x11;
     const VK_MENU: u16 = 0x12;
 
@@ -153,7 +191,7 @@ mod imp {
         unsafe { SendInput(1, &input, std::mem::size_of::<Input>() as i32) };
     }
 
-    fn key(vk: u16, up: bool) {
+    pub(crate) fn key(vk: u16, up: bool) {
         send(vk, 0, if up { KEYEVENTF_KEYUP } else { 0 });
     }
 
@@ -193,7 +231,7 @@ mod imp {
             .collect()
     }
 
-    fn pids_of(name: &str) -> Result<HashSet<u32>> {
+    pub(crate) fn pids_of(name: &str) -> Result<HashSet<u32>> {
         let listing = process::run(
             Command::new("tasklist").args(["/fo", "csv", "/nh", "/fi", &format!("IMAGENAME eq {name}")]),
             None,
@@ -261,13 +299,12 @@ mod imp {
         Ok(false)
     }
 
-    /// `powershell -File <IN>\<script> args`: its exit code, and the end of what it wrote.
-    fn ps(script: &str, args: &[&str]) -> Result<(i64, String)> {
-        let mut command = Command::new("powershell.exe");
-        command
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(Path::new(IN).join(script))
-            .args(args);
+    /// A helper of the guide ([`helper_command`]: `guide-click`, `guide-setpw`) run to its end: its exit code, and
+    /// the end of what it wrote.
+    fn helper(args: &[&str]) -> Result<(i64, String)> {
+        let line = helper_command(args);
+        let mut command = Command::new(&line[0]);
+        command.args(&line[1..]);
         let done = process::run(&mut command, Some(120.0))?;
         let said = format!(
             "{} {}",
@@ -485,10 +522,7 @@ mod imp {
         // step 2: the address typed into Chrome, Export passwords, Windows' password question, the Save dialog
         let typed = address_bar("chrome.exe", "chrome://password-manager/settings", None)?;
         guide.note(json!(["chrome address typed", typed]));
-        let (code, said) = ps(
-            "click.ps1",
-            &["-Process", "chrome", "-Id", "exportPasswordsButton", "-Seconds", "90"],
-        )?;
+        let (code, said) = helper(&EXPORT)?;
         guide.set("export_pressed", json!(code == 0));
         guide.note(json!(["export", code, said]));
         let cred = wait_window("Credential Dialog Xaml Host", None, 40.0)?;
@@ -496,7 +530,7 @@ mod imp {
         guide.note(json!(["password question", cred.is_some()]));
         if cred.is_some() {
             py::sleep(3.0);
-            let (code, said) = ps("setpw.ps1", &["-Password", password])?;
+            let (code, said) = helper(&setpw_args(password))?;
             guide.set("password_answered", json!(code == 0));
             guide.note(json!(["password", code, said]));
         }
@@ -558,10 +592,7 @@ mod imp {
         // step 5: the address typed into Thoron, Import passwords and the same file
         let typed = address_bar("thoron.exe", "chrome://password-manager/settings", Some(&first_thoron))?;
         guide.note(json!(["thoron address typed", typed]));
-        let (code, said) = ps(
-            "click.ps1",
-            &["-Process", "thoron", "-Id", "selectFileButtonLinkRow", "-Seconds", "90"],
-        )?;
+        let (code, said) = helper(&IMPORT)?;
         guide.set("import_pressed", json!(code == 0));
         guide.note(json!(["import", code, said]));
         let dialog = wait_window("#32770", Some("thoron.exe"), 40.0)?;

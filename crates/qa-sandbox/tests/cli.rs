@@ -83,3 +83,37 @@ fn the_program_inside_the_sandbox_has_its_commands() {
     assert_eq!(run(INSIDE, &["drive"]).status.code(), Some(2));
     assert_eq!(run(INSIDE, &["serve-github"]).status.code(), Some(2));
 }
+
+#[test]
+fn the_commands_of_the_passwords_guide_refuse_outside_the_sandbox() {
+    // they install Chrome, set the account's password, press buttons and shut the PC down: anywhere but in
+    // Windows Sandbox they stop before anything is read or started
+    let refused = |args: &[&str]| {
+        Command::new(INSIDE)
+            .args(args)
+            .env("USERNAME", "someone")
+            .output()
+            .unwrap()
+    };
+    let logon = refused(&["guide-logon"]);
+    assert_eq!(logon.status.code(), Some(1));
+    assert_eq!(text(&logon.stdout).trim_end(), "only inside Windows Sandbox");
+    for args in [
+        &["guide-run"][..],
+        &[
+            "guide-click",
+            "-Process",
+            "chrome",
+            "-Id",
+            "exportPasswordsButton",
+            "-Seconds",
+            "90",
+        ],
+        &["guide-setpw", "-Password", "pw"],
+    ] {
+        let out = refused(args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert_eq!(text(&out.stderr).trim_end(), "only inside Windows Sandbox", "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+    }
+}

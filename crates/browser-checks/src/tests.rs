@@ -1024,7 +1024,6 @@ mod mv2_tests {
 
 mod python_tests {
     use super::*;
-    use crate::args::{chunks, wrap};
     use crate::html::unescape;
     use crate::value::{
         dumps, dumps_compact, float_repr, loads, py_int, py_sum, LoadError, PyStr, MOST_DEPTH, MOST_DEPTH_IN_HANDLER,
@@ -1273,99 +1272,6 @@ mod python_tests {
         assert_eq!(unescape(&long_name), Some(long_name.clone()));
         assert_eq!(unescape(&format!("&#{};", "1".repeat(4301))), None);
         assert_eq!(unescape(&format!("&#{}65;", "0".repeat(4298))), Some("A".into()));
-    }
-
-    #[test]
-    fn help_text_wraps_as_argparse_does() {
-        let cases: [(&str, &[&str]); 3] = [
-            (
-                "test Thoron's native ad-blocking engine (no extension) instead of --extension",
-                &[
-                    "test",
-                    " ",
-                    "Thoron's",
-                    " ",
-                    "native",
-                    " ",
-                    "ad-",
-                    "blocking",
-                    " ",
-                    "engine",
-                    " ",
-                    "(no",
-                    " ",
-                    "extension)",
-                    " ",
-                    "instead",
-                    " ",
-                    "of",
-                    " ",
-                    "--extension",
-                ],
-            ),
-            (
-                "a real window (off-screen) instead of headless: needed for cosmetic filtering",
-                &[
-                    "a",
-                    " ",
-                    "real",
-                    " ",
-                    "window",
-                    " ",
-                    "(off-",
-                    "screen)",
-                    " ",
-                    "instead",
-                    " ",
-                    "of",
-                    " ",
-                    "headless:",
-                    " ",
-                    "needed",
-                    " ",
-                    "for",
-                    " ",
-                    "cosmetic",
-                    " ",
-                    "filtering",
-                ],
-            ),
-            (
-                "unpacked extension folder (not with --bundled)",
-                &[
-                    "unpacked",
-                    " ",
-                    "extension",
-                    " ",
-                    "folder",
-                    " ",
-                    "(not",
-                    " ",
-                    "with",
-                    " ",
-                    "--bundled)",
-                ],
-            ),
-        ];
-        for (text, expected) in cases {
-            assert_eq!(chunks(text), expected);
-        }
-        assert_eq!(
-            wrap(
-                "test the browser's own built-in uBlock Origin instead of --extension",
-                11
-            ),
-            [
-                "test the",
-                "browser's",
-                "own built-",
-                "in uBlock",
-                "Origin",
-                "instead of",
-                "--extension"
-            ]
-        );
-        assert_eq!(wrap("abcdefghij-klmnop", 11), ["abcdefghij-", "klmnop"]);
     }
 
     #[test]

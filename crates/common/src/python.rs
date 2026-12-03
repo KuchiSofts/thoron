@@ -22,13 +22,21 @@ use crate::pychars::{DIGIT, LOWERED, UNPRINTABLE, WORD as WORD_RANGES};
 
 /// Python's `repr()` of a string: quoted, with the characters `str.isprintable()` refuses escaped.
 pub fn repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
+    let points: Vec<u32> = text.chars().map(u32::from).collect();
+    repr_points(&points)
+}
+
+/// Python's `repr()` of a string given as its code points, which may hold lone surrogates (a Windows command line
+/// or file name that is not UTF-16): those are escaped as `\udxxx`, as Python escapes them.
+pub fn repr_points(points: &[u32]) -> String {
+    let has = |c: char| points.contains(&u32::from(c));
+    let quote = if has('\'') && !has('"') { '"' } else { '\'' };
     let mut out = String::from(quote);
-    for c in text.chars() {
+    for &point in points {
+        let Some(c) = char::from_u32(point) else {
+            out.push_str(&format!("\\u{point:04x}"));
+            continue;
+        };
         match c {
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),

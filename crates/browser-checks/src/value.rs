@@ -86,35 +86,9 @@ impl PyStr {
         if let Some(text) = self.as_str() {
             return python::repr(text);
         }
-        // lone surrogates: stand-ins that repr leaves alone, then Python's \udxxx in their place
+        // lone surrogates: Python's \udxxx in their place
         let points: Vec<u32> = self.code_points().collect();
-        let marker = (0xF0000..0x110000)
-            .find(|c| !points.contains(c))
-            .and_then(char::from_u32)
-            .unwrap_or('\u{f0000}');
-        let mut text = String::new();
-        let mut surrogates = Vec::new();
-        for cp in points {
-            match char::from_u32(cp) {
-                Some(c) => text.push(c),
-                None => {
-                    surrogates.push(cp);
-                    text.push(marker);
-                }
-            }
-        }
-        let mut next = surrogates.into_iter();
-        let mut out = String::new();
-        for c in python::repr(&text).chars() {
-            if c == marker {
-                if let Some(cp) = next.next() {
-                    out.push_str(&format!("\\u{cp:04x}"));
-                    continue;
-                }
-            }
-            out.push(c);
-        }
-        out
+        python::repr_points(&points)
     }
 }
 

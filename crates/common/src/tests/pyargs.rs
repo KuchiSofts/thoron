@@ -566,3 +566,98 @@ fn test_help_and_the_rest_of_a_command_line() {
     assert_eq!(rest("--root r -- ls -la"), (Some("r".into()), argv("-- ls -la")));
     assert_eq!(rest("--root r ls --root x"), (Some("r".into()), argv("ls --root x")));
 }
+
+/// From browser-checks, whose textwrap port this module's replaced.
+#[test]
+fn help_text_wraps_as_argparse_does() {
+    use crate::pyargs::{chunks, wrap};
+    let cases: [(&str, &[&str]); 3] = [
+        (
+            "test Thoron's native ad-blocking engine (no extension) instead of --extension",
+            &[
+                "test",
+                " ",
+                "Thoron's",
+                " ",
+                "native",
+                " ",
+                "ad-",
+                "blocking",
+                " ",
+                "engine",
+                " ",
+                "(no",
+                " ",
+                "extension)",
+                " ",
+                "instead",
+                " ",
+                "of",
+                " ",
+                "--extension",
+            ],
+        ),
+        (
+            "a real window (off-screen) instead of headless: needed for cosmetic filtering",
+            &[
+                "a",
+                " ",
+                "real",
+                " ",
+                "window",
+                " ",
+                "(off-",
+                "screen)",
+                " ",
+                "instead",
+                " ",
+                "of",
+                " ",
+                "headless:",
+                " ",
+                "needed",
+                " ",
+                "for",
+                " ",
+                "cosmetic",
+                " ",
+                "filtering",
+            ],
+        ),
+        (
+            "unpacked extension folder (not with --bundled)",
+            &[
+                "unpacked",
+                " ",
+                "extension",
+                " ",
+                "folder",
+                " ",
+                "(not",
+                " ",
+                "with",
+                " ",
+                "--bundled)",
+            ],
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(chunks(text), expected);
+    }
+    assert_eq!(
+        wrap(
+            "test the browser's own built-in uBlock Origin instead of --extension",
+            11
+        ),
+        [
+            "test the",
+            "browser's",
+            "own built-",
+            "in uBlock",
+            "Origin",
+            "instead of",
+            "--extension"
+        ]
+    );
+    assert_eq!(wrap("abcdefghij-klmnop", 11), ["abcdefghij-", "klmnop"]);
+}

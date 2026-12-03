@@ -115,15 +115,15 @@ const CASES: &[Case] = &[
         Port::Number(8080),
     ),
     (
-        "HTTP://User:Pw@Ex.COM:80/x",
+        "HTTP://User:Pw@example.ORG:80/x",
         "http",
-        "User:Pw@Ex.COM:80",
+        "User:Pw@example.ORG:80",
         "/x",
         "",
         "",
         Some("User"),
         Some("Pw"),
-        Some("ex.com"),
+        Some("example.org"),
         Port::Number(80),
     ),
     (

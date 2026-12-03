@@ -12,10 +12,8 @@
 //! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`).
 
 pub mod about_updater_states_check;
-pub mod der;
 pub mod guide_run;
 pub mod pages;
-pub mod rsa;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
 pub mod sandbox_first_run_check;
@@ -34,7 +32,6 @@ pub mod sandbox_smartscreen_check;
 pub mod sandbox_thoron_setup_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
-pub mod tls;
 
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
 pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;

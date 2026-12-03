@@ -23,6 +23,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
+use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
 use thoron_qa::args::{Kind, Opt};
@@ -34,7 +35,6 @@ use thoron_update_manifest::json::Value as ManifestValue;
 
 use crate::about_updater_states_check::signed;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
-use crate::tls;
 
 /// The stand-in for github.com, on the Sandbox's own 127.0.0.1.
 pub const PORT: u16 = 4443;

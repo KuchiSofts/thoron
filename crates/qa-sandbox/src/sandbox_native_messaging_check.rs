@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{json, Map, Value};
+use thoron_common::rsa::KeyPair;
 use thoron_qa::args::{Kind, Opt};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -24,7 +25,6 @@ use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_portable_drive_check::sandbox_refusal;
 use thoron_qa::{files, http, py};
 
-use crate::rsa::KeyPair;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.

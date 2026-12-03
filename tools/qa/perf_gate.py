@@ -18,6 +18,8 @@ A regression is explained by a line of `docs/perf/EXPLAINED.md` that names the T
 
     - 0.1.2 memory_20_tabs_mb: the new tab strip keeps its previews; 30 MB more, accepted.
 
+People run the Rust program that does the same, thoron-perf-gate (crates/qa-checks, ROADMAP R track); this
+module stays as the library of the release script (tools/release/release.py) until it moves to Rust.
     py -3 -I tools/qa/perf_gate.py --baseline docs/perf/baseline.json --results <bench.json> --version 0.1.2
         [--explained docs/perf/EXPLAINED.md]
 Exit status 0 when nothing regressed or every regression is explained.

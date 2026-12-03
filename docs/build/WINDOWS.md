@@ -331,9 +331,10 @@ one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q
 4. Only then install over the real Thorium. The installer first asks "Do you want to install
    Thorium?".
 5. When you have used the new version and closed it again, compare the real profile with the
-   snapshot from before:
-   `py -3 -I tools\qa\profile_check.py snapshot "$env:LOCALAPPDATA\Thorium\User Data" --out after.json`,
-   then `py -3 -I tools\qa\profile_check.py compare before.json after.json` must report 1:1.
+   snapshot from before (`cargo build --release -p thoron-qa-checks` builds the program into
+   `target\release`):
+   `target\release\thoron-profile-check.exe snapshot "$env:LOCALAPPDATA\Thorium\User Data" --out after.json`,
+   then `target\release\thoron-profile-check.exe compare before.json after.json` must report 1:1.
 
 The tool refuses to start while the browser of that profile runs or the profile was written a moment
 ago, or when the work folder is inside
@@ -342,7 +343,7 @@ groups are compared for a profile that is set to continue where you left off. Wi
 a start opens a new tab page and the earlier tabs are not expected back, so they are not compared;
 with `--headless` (no window) they are not compared either. In both cases the tools say so. To look
 at the copy yourself instead, copy
-`User Data` by hand, take the two snapshots with `profile_check.py`, and open the copy with:
+`User Data` by hand, take the two snapshots with `thoron-profile-check`, and open the copy with:
 
 ```powershell
 & <out dir>\thoron.exe --user-data-dir="<copy>\User Data" --no-first-run --no-default-browser-check `
@@ -379,14 +380,15 @@ py -3 -I tools\build\smoke.py --browser <out dir>\thoron.exe --work $env:THORON_
 Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
 
 **The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\args_SSE4.2.gn` composed the
-same way into its own out folder. `tools\qa\sandbox_sse4_sde_check.py` runs it in Windows Sandbox with no
-network under Intel SDE emulating a Westmere (SSE4.2, no AVX). SDE follows every child process and logs each
+same way into its own out folder. `thoron-sandbox-sse4-sde-check` (`cargo build --release -p thoron-qa-checks`
+builds it into `target\release`) runs it in Windows Sandbox with no network under Intel SDE emulating a Westmere
+(SSE4.2, no AVX). SDE follows every child process and logs each
 instruction the emulated processor lacks, one file per process; the AVX2 build is the control and must log some.
 SDE is free for any use under the Intel Simplified Software License: download it from Intel's page, check its
 SHA-256 there, and unpack it as data; it only runs inside the Sandbox.
 
 ```powershell
-py -3 -I tools\qa\sandbox_sse4_sde_check.py --sde <sde-external-...-win folder> `
+target\release\thoron-sandbox-sse4-sde-check.exe --sde <sde-external-...-win folder> `
     --sse4 <SSE4 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin `
     --avx2 <AVX2 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin
 ```

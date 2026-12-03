@@ -1,0 +1,349 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Native ad-blocking list updates: the offline end-to-end check (ROADMAP P5.15).
+//! tools/qa/tests/test_adblock_update_check.py, and the list server.
+
+use super::json;
+use crate::adblock_update_check as uc;
+use crate::adblock_update_check::{list, Lists};
+use crate::pyjson::Value;
+use std::io::{Read, Write};
+
+const BUNDLED: &str = "! thoron-list: easylist\n[Adblock Plus 2.0]\n||ads.example^\n||more.example^\n\
+                       ! thoron-list: ublock-filters\n||ub.example^\n";
+
+fn lists(pairs: &[(&str, &str)]) -> Lists {
+    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+fn bundled() -> Lists {
+    uc::split_lists(BUNDLED)
+}
+
+fn sorted_ids(lists: &Lists) -> Vec<&str> {
+    let mut ids: Vec<&str> = lists.iter().map(|(k, _)| k.as_str()).collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn problems(scenario: &str, state: &Value, blocked: bool, requests: usize) -> Vec<String> {
+    uc::problems(scenario, Some(state), blocked, requests, true, &[]).unwrap()
+}
+
+#[test]
+fn test_lists_are_split_at_their_markers() {
+    let found = uc::split_lists(BUNDLED);
+    assert_eq!(sorted_ids(&found), ["easylist", "ublock-filters"]);
+    assert_eq!(
+        list(&found, "easylist"),
+        Some("[Adblock Plus 2.0]\n||ads.example^\n||more.example^\n")
+    );
+    assert!(!list(&found, "ublock-filters").unwrap().contains("thoron-list"));
+}
+
+#[test]
+fn test_text_before_the_first_marker_is_ignored() {
+    assert_eq!(uc::split_lists("junk\n! thoron-list: a\nx\n"), lists(&[("a", "x\n")]));
+}
+
+#[test]
+fn test_good_update_adds_the_probe_rule_to_easylist_only() {
+    let served = uc::served_lists(&bundled(), "good").unwrap();
+    assert!(list(&served, "easylist").unwrap().contains(uc::PROBE_RULE));
+    assert!(list(&served, "easylist")
+        .unwrap()
+        .starts_with(list(&bundled(), "easylist").unwrap()));
+    assert_eq!(list(&served, "ublock-filters"), list(&bundled(), "ublock-filters"));
+}
+
+#[test]
+fn test_shrunk_easylist_keeps_far_less_than_half() {
+    let served = uc::served_lists(&bundled(), "shrunk").unwrap();
+    assert_eq!(crate::py::strip(list(&served, "easylist").unwrap()), uc::PROBE_RULE);
+}
+
+#[test]
+fn test_allow_all_list_holds_the_probe_rule_and_an_allow_everything_rule() {
+    let served = uc::served_lists(&bundled(), "allow-all").unwrap();
+    assert!(list(&served, "easylist").unwrap().contains(uc::PROBE_RULE));
+    assert!(list(&served, "easylist").unwrap().contains("\n@@*\n"));
+}
+
+#[test]
+fn test_web_page_instead_of_a_list() {
+    let served = uc::served_lists(&bundled(), "web-page").unwrap();
+    assert!(crate::py::lstrip(list(&served, "easylist").unwrap()).starts_with('<'));
+}
+
+#[test]
+fn test_unblocks_drops_every_probe_rule_from_every_list() {
+    let bundled = lists(&[
+        ("easylist", "||ads.example^\n||google-analytics.com^\n/analytics.js\n"),
+        ("ublock-filters", "||doubleclick.net^\n||ub.example^\n"),
+    ]);
+    let served = uc::served_lists(&bundled, "unblocks").unwrap();
+    assert_eq!(
+        list(&served, "easylist").unwrap(),
+        format!("||ads.example^\n{}\n", uc::PROBE_RULE)
+    );
+    assert_eq!(list(&served, "ublock-filters"), Some("||ub.example^\n"));
+}
+
+#[test]
+fn test_interrupted_serves_a_valid_easylist_that_takes_long_to_read() {
+    let served = uc::served_lists(&bundled(), "interrupted").unwrap();
+    let easylist = list(&served, "easylist").unwrap();
+    let lines = crate::py::splitlines(easylist, false);
+    assert!(lines.contains(&uc::PROBE_RULE));
+    assert!(lines.len() >= uc::FILLER_RULES);
+    assert!(easylist.len() < 20 * 1024 * 1024); // the browser's size limit
+    assert!(!easylist.contains("@@"));
+    assert_eq!(list(&served, "ublock-filters"), list(&bundled(), "ublock-filters"));
+}
+
+#[test]
+fn test_after_an_interrupted_update_a_good_update_is_on_offer() {
+    assert_eq!(
+        uc::served_lists(&bundled(), "after-interrupt").unwrap(),
+        uc::served_lists(&bundled(), "good").unwrap()
+    );
+}
+
+#[test]
+fn test_restart_serves_nothing() {
+    assert_eq!(uc::served_lists(&bundled(), "restart").unwrap(), Lists::new());
+}
+
+#[test]
+fn test_as_the_browser_reads_it() {
+    assert_eq!(
+        uc::update_hours("! Title: x\n! Expires: 6 days (update frequency)\n"),
+        144
+    );
+    assert_eq!(uc::update_hours("! expires: 36 hours\n"), 36);
+    assert_eq!(uc::update_hours("! Expires: 8h\n"), 12);
+    assert_eq!(uc::update_hours("! Expires: 90 days\n"), 336);
+    assert_eq!(uc::update_hours("! Expires: soon\n"), 96);
+    assert_eq!(uc::update_hours("||a^\n"), 96);
+    assert_eq!(
+        uc::update_hours(&format!("{}! Expires: 1 day\n", "||a^\n".repeat(200))),
+        96
+    );
+}
+
+#[test]
+fn test_times() {
+    let served = lists(&[("easylist", "! Expires: 1 day\n||a^\n"), ("easyprivacy", "||b^\n")]);
+    let mut state = json(
+        r#"{"last_check": 1000.0, "lists": {"easylist": {"next": 87400.0}, "easyprivacy": {"next": 346600.0},
+            "my-filters": {}}}"#,
+    );
+    assert_eq!(uc::times_problems(Some(&state), &served).unwrap(), Vec::<String>::new());
+    let easylist = state
+        .as_dict_mut()
+        .unwrap()
+        .get_mut("lists")
+        .unwrap()
+        .as_dict_mut()
+        .unwrap();
+    easylist
+        .get_mut("easylist")
+        .unwrap()
+        .as_dict_mut()
+        .unwrap()
+        .insert("next", Value::Float(346600.0));
+    let found = uc::times_problems(Some(&state), &served).unwrap();
+    assert_eq!(
+        found,
+        ["easylist is looked for again at 346600.0, not at 87400.0 as its Expires line says"]
+    );
+}
+
+#[test]
+fn test_only_the_due_list_is_downloaded() {
+    let mut state = json(r#"{"lists": {"easylist": {"note": "unchanged", "next": 4000000000}}}"#);
+    let easylist = ["easylist".to_string()];
+    let both = ["easylist".to_string(), "easyprivacy".to_string()];
+    assert_eq!(
+        uc::problems("due-one", Some(&state), true, 1, true, &easylist).unwrap(),
+        Vec::<String>::new()
+    );
+    let found = uc::problems("due-one", Some(&state), true, 2, true, &both).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0],
+        "the lists downloaded were ['easylist', 'easyprivacy'], not only easylist, whose time had come"
+    );
+    assert_eq!(
+        uc::problems("due-one", Some(&state), true, 0, true, &[]).unwrap().len(),
+        1
+    );
+    let record = state
+        .as_dict_mut()
+        .unwrap()
+        .get_mut("lists")
+        .unwrap()
+        .as_dict_mut()
+        .unwrap();
+    record
+        .get_mut("easylist")
+        .unwrap()
+        .as_dict_mut()
+        .unwrap()
+        .insert("next", Value::Int(5));
+    let found = uc::problems("due-one", Some(&state), true, 1, true, &easylist).unwrap();
+    assert_eq!(found, ["easylist is not looked for again later: 5"]);
+}
+
+#[test]
+fn test_due_one_offers_the_good_lists() {
+    let bundled = lists(&[("easylist", "||a^\n"), ("easyprivacy", "||b^\n")]);
+    assert_eq!(
+        uc::served_lists(&bundled, "due-one").unwrap(),
+        uc::served_lists(&bundled, "good").unwrap()
+    );
+}
+
+fn state(note: &str) -> Value {
+    crate::dict! {
+        "version" => "1",
+        "engine" => true,
+        "lists" => crate::dict! {"easylist" => crate::dict! {"note" => note}},
+        "result" => format!("easylist: {note}\n"),
+    }
+}
+
+#[test]
+fn test_good_update_must_block_the_probe_afterwards() {
+    assert_eq!(problems("good", &state("updated"), true, 8), Vec::<String>::new());
+    assert!(!problems("good", &state("updated"), false, 8).is_empty());
+    let kept = problems("good", &state("kept: download failed"), true, 8);
+    assert_eq!(kept, ["easylist was not updated: 'kept: download failed'"]);
+}
+
+#[test]
+fn test_refused_lists_keep_the_previous_engine() {
+    for (scenario, reason) in [
+        ("shrunk", "shrank from"),
+        ("allow-all", "allows every request"),
+        ("web-page", "a web page"),
+    ] {
+        let ok = state(&format!("kept: {reason} x"));
+        assert_eq!(problems(scenario, &ok, false, 8), Vec::<String>::new(), "{scenario}");
+        assert!(!problems(scenario, &ok, true, 8).is_empty(), "{scenario}");
+        assert!(
+            !problems(scenario, &state("updated"), false, 8).is_empty(),
+            "{scenario}"
+        );
+    }
+}
+
+#[test]
+fn test_an_update_that_unblocks_probes_is_refused_whole() {
+    let mut refused = state("updated");
+    refused.as_dict_mut().unwrap().insert(
+        "result",
+        Value::str("all kept: the new engine no longer blocks https://x/\n"),
+    );
+    assert_eq!(problems("unblocks", &refused, false, 8), Vec::<String>::new());
+    assert!(!problems("unblocks", &refused, true, 8).is_empty());
+    assert!(!problems("unblocks", &state("updated"), false, 8).is_empty());
+}
+
+#[test]
+fn test_restart_uses_the_saved_engine_without_downloading() {
+    assert_eq!(problems("restart", &state("updated"), true, 0), Vec::<String>::new());
+    assert!(!problems("restart", &state("updated"), true, 8).is_empty());
+    assert!(!problems("restart", &state("updated"), false, 0).is_empty());
+}
+
+fn interrupted() -> Value {
+    crate::dict! {
+        "version" => "1",
+        "engine" => false,
+        "lists" => crate::pyjson::Dict::new(),
+        "last_check" => 1.0,
+        "result" => format!("{}\n", uc::INTERRUPTED),
+    }
+}
+
+#[test]
+fn test_interrupted_update_must_leave_its_record() {
+    assert_eq!(problems("interrupted", &interrupted(), false, 8), Vec::<String>::new());
+    // the update finished before the browser was stopped: nothing was tested
+    let found = problems("interrupted", &state("updated"), false, 8);
+    assert_eq!(
+        found,
+        [
+            "the browser was not stopped while it read the new lists, or the check was not on record yet: \
+          'easylist: updated\\n'"
+        ]
+    );
+    assert!(!problems("interrupted", &interrupted(), false, 0).is_empty());
+}
+
+#[test]
+fn test_after_an_interrupted_update_nothing_is_downloaded_and_the_old_engine_stays() {
+    let after = |state: &Value, blocked, requests, alive| {
+        uc::problems("after-interrupt", Some(state), blocked, requests, alive, &[]).unwrap()
+    };
+    assert_eq!(after(&interrupted(), false, 0, true), Vec::<String>::new());
+    assert!(!after(&interrupted(), false, 8, true).is_empty());
+    assert!(!after(&state("updated"), true, 8, true).is_empty());
+    assert!(!after(&interrupted(), false, 0, false).is_empty());
+}
+
+#[test]
+fn test_no_state_file_is_a_failure() {
+    let found = uc::problems("good", None, true, 8, true, &[]).unwrap();
+    assert_eq!(found, ["no state file: the update check did not run"]);
+}
+
+#[test]
+fn test_probe_is_blocked_when_the_last_attempts_never_arrived() {
+    // attempts 0..9 were made; the server saw 0..5 (before the update), so 6..9 were blocked
+    assert!(uc::probe_blocked(&[0, 1, 2, 3, 4, 5], 10, 3));
+    assert!(!uc::probe_blocked(&[0, 1, 2, 3, 9], 10, 3));
+    assert!(!uc::probe_blocked(&[], 2, 3)); // too few attempts to tell
+}
+
+fn get(port: u16, target: &str) -> String {
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        stream,
+        "GET {target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    response
+}
+
+#[test]
+fn the_list_server_hands_out_the_lists_and_counts_what_the_page_asks_for() {
+    let server = uc::ListServer::start(lists(&[("easylist", "||a^\n")])).unwrap();
+    let page = get(server.port, "/test.html");
+    assert!(
+        page.starts_with("HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"),
+        "{page}"
+    );
+    assert!(page.contains("s.src = \"http://update-probe.test/probe.js?n=\" + i;"));
+    assert!(page.contains("}, 1000);"));
+    assert!(get(server.port, "/tick?n=4").ends_with("\r\n\r\nok"));
+    get(server.port, "/tick?n=x");
+    get(server.port, "/probe.js?n=2&n=3");
+    let list_text = get(server.port, "/lists/easylist.txt");
+    assert!(
+        list_text.contains("Content-Length: 5\r\nCache-Control: no-store\r\n\r\n||a^\n"),
+        "{list_text}"
+    );
+    assert!(get(server.port, "/lists/other.txt").starts_with("HTTP/1.0 404 Not Found\r\n"));
+    assert!(get(server.port, "/elsewhere").starts_with("HTTP/1.0 404 Not Found\r\n"));
+    assert_eq!(server.made(), 5);
+    assert_eq!(server.probes(), [2]);
+    assert_eq!(
+        (server.list_requests(), server.requested()),
+        (2, vec!["easylist".to_string(), "other".to_string()])
+    );
+}

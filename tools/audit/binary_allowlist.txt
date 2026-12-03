@@ -1,4 +1,4 @@
-# Binary allowlist for tools/audit/binary_policy.py (ROADMAP L.6).
+# Binary allowlist for thoron-audit binary-policy (crates/audit, ROADMAP L.6).
 #
 # The repository carries no prebuilt executables, libraries, packages or archives. An exception
 # needs a reviewed reason and one line here, tab-separated:

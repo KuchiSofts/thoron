@@ -555,3 +555,100 @@ for ($i = 0; $i -lt [int]$env:THORON_TRIES -and $done -eq 'absent'; $i++) {
 }
 $done
 "#;
+
+/// about_updater_check.py: reads the About page's update line.
+pub const READ_STATUS: &str = r#"
+(() => {
+  const all = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      all.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  const leaf = all.find(el => el.children.length === 0 && /^Based on /.test((el.textContent || '').trim()));
+  const based = leaf ? leaf.textContent.trim().slice(0, 80) : '';
+  const line = all.find(el => el.id === 'updateStatusMessage');
+  if (!line) return JSON.stringify({found: false, based});
+  const box = line.getBoundingClientRect();
+  const shown = !line.hidden && box.width > 0 && box.height > 0 &&
+      getComputedStyle(line).display !== 'none' && getComputedStyle(line).visibility !== 'hidden';
+  return JSON.stringify({found: true, shown, text: (line.innerText || '').trim().slice(0, 300), based});
+})()
+"#;
+
+/// linux_keyring_check.py: the KDE machine's set-up, as root.
+pub const KDE_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 Thoron's .deb, $3 upstream's .deb, $4 tools, $5 the
+# check whose probe runs in the KDE session (a file of tools/qa)
+set -u
+W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"; CHECK="${5:-linux_keyring_check.py}"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb; cp "$UP" /tmp/upstream.deb
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+# KWallet 6 where Ubuntu has it (26.04), KWallet 5 otherwise (24.04)
+if apt-cache show kwallet6 > /dev/null 2>&1; then kde=6; wallet="kwallet6"; else kde=5; wallet="libkf5wallet-bin"; fi
+echo "$kde" > "$out/kde"
+apt-get install -y -qq /tmp/thoron.deb /tmp/upstream.deb $wallet dbus-x11 libglib2.0-bin xvfb x11-utils sqlite3 openssl \
+  > "$out/apt-install.txt" 2>&1
+echo $? > "$out/install_exit"
+install -d -m 700 -o tester -g tester /tmp/xdg-tester
+cp "$W/kde-session.sh" /tmp/kde-session.sh; chmod 755 /tmp/kde-session.sh
+runuser -u tester -- env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE HOME=/home/tester XDG_RUNTIME_DIR=/tmp/xdg-tester \
+  DISPLAY=:77 QT_QPA_PLATFORM=xcb XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=$kde \
+  dbus-run-session -- bash /tmp/kde-session.sh "$out" "$TOOLS" "$kde" "$CHECK"
+echo done > "$out/reached"
+"#;
+
+/// linux_keyring_check.py: the KDE session the probe runs in, as the user tester.
+pub const KDE_SESSION: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As the user tester in a D-Bus session: $1 results folder, $2 tools, $3 KWallet's version (5 or 6), $4 the check
+out="$1"; TOOLS="$2"; kde="$3"; CHECK="$4"
+call() { gdbus call --session --dest "$1" --object-path "$2" --method "org.kde.KWallet.$3" "${@:4}" 2>&1; }
+Xvfb :77 -screen 0 1280x800x24 -nolisten tcp > "$out/xvfb.txt" 2>&1 &
+for i in $(seq 20); do xdpyinfo > /dev/null 2>&1 && break; sleep 0.5; done
+mkdir -p ~/.config ~/.local/share/kwalletd
+printf '[Wallet]\nEnabled=true\nFirst Use=false\nUse One Wallet=true\nDefault Wallet=kdewallet\nClose When Idle=false\nPrompt on Open=false\n' \
+  > ~/.config/kwalletrc
+if [ "$kde" = 6 ]; then
+  ksecretd > "$out/ksecretd.txt" 2>&1 &           # KWallet 6 keeps the wallets; kwalletd6 is its front
+  store=org.kde.ksecretd; store_path=/ksecretd; front=org.kde.kwalletd6; front_path=/modules/kwalletd6
+else
+  kwalletd5 > "$out/kwalletd.txt" 2>&1 &
+  store=org.kde.kwalletd5; store_path=/modules/kwalletd5; front=$store; front_path=$store_path
+fi
+for i in $(seq 30); do call $store $store_path isEnabled > /dev/null 2>&1 && break; sleep 1; done
+# what KDE's PAM module does at sign-in: the wallet is opened with a 56-byte hash of the password (made up here)
+hash="@ay [$(for i in $(seq 56); do printf '0x%02x, ' $((i * 7 % 256)); done | sed 's/, $//')]"
+call $store $store_path pamOpen kdewallet "$hash" 0 > "$out/pamopen.txt"
+call $store $store_path isOpen kdewallet > "$out/wallet-open.txt"
+if [ "$kde" = 6 ]; then
+  kwalletd6 > "$out/kwalletd.txt" 2>&1 &
+  for i in $(seq 30); do call $front $front_path isEnabled > /dev/null 2>&1 && break; sleep 1; done
+fi
+python3 -I "$TOOLS/qa/$CHECK" probe --tools "$TOOLS" --out "$out/probe.json" --store desktop > "$out/probe.txt" 2>&1
+handle=$(call $front $front_path open kdewallet 0 thoron-keyring-check | tr -dc '0-9-')
+call $front $front_path folderList "$handle" thoron-keyring-check > "$out/wallet-folders.txt"
+call $front $front_path entryList "$handle" 'Chromium Keys' thoron-keyring-check > "$out/wallet-chromium-keys.txt"
+"#;
+
+/// adblock_update_check.py: the test page.
+pub const UPDATE_PAGE: &str = r#"<!doctype html>
+<meta charset="utf-8"><title>Thoron list update check</title>
+<script>
+let n = 0;
+setInterval(() => {
+  const i = n++;
+  fetch("/tick?n=" + i).catch(() => {});
+  const s = document.createElement("script");
+  s.src = "http://%(host)s/probe.js?n=" + i;
+  document.head.appendChild(s);
+}, %(interval)d);
+</script>
+"#;

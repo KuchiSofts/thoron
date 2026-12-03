@@ -146,3 +146,24 @@ fn test_quote_is_urllib_quote() {
         "http://x.example/%C3%A9_.-~"
     );
 }
+
+#[test]
+fn test_gmtime_and_unquote_are_python_s() {
+    use crate::py::{gmtime, unquote, unquote_plus, Tm};
+    let tm = |year, month, day, hour, minute, second| Tm {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+    };
+    assert_eq!(gmtime(0.0), tm(1970, 1, 1, 0, 0, 0));
+    assert_eq!(gmtime(1794823200.9), tm(2026, 11, 16, 10, 0, 0));
+    // a fraction is dropped toward the past, as time.gmtime() floors it
+    assert_eq!(gmtime(-0.5), tm(1969, 12, 31, 23, 59, 59));
+    assert_eq!(gmtime(951_782_400.0), tm(2000, 2, 29, 0, 0, 0));
+    assert_eq!(unquote("%5Esq_ig_i_personal+x"), "^sq_ig_i_personal+x");
+    assert_eq!(unquote_plus("a+b%20c%zz%4"), "a b c%zz%4");
+    assert_eq!(unquote("caf%C3%A9 %FF"), "caf\u{e9} \u{fffd}");
+}

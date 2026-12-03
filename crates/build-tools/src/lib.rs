@@ -13,6 +13,7 @@
 //! - `rust-crates`: Thoron's Rust crates vendored into a Chromium tree with gnrt;
 //! - `setup`: Thorium's overlays copied over a Chromium tree, its patch series applied and its strings merged (the
 //!   work of upstream's setup.py); `setup-resume` runs its last two steps on a series finished by hand;
+//! - `win-env`: the build environment of a PowerShell window on Windows (the work of tools/build/win_env.ps1);
 //! - `wslconfig`: WSL's memory raised for a Linux build and the owner's .wslconfig restored byte for byte.
 
 pub mod buildinfo;
@@ -25,6 +26,7 @@ pub mod release_args;
 pub mod rust_crates;
 pub mod setup;
 pub mod source_tree;
+pub mod win_env;
 pub mod wslconfig;
 
 /// What `json.loads` raised, as the programs carry an exception.
@@ -44,7 +46,7 @@ pub fn crash(failure: &py::Failure) -> u8 {
 }
 
 /// The commands, with the module that runs each.
-pub const COMMANDS: [&str; 11] = [
+pub const COMMANDS: [&str; 12] = [
     "buildinfo",
     "patch-edit",
     "pipeline",
@@ -55,6 +57,7 @@ pub const COMMANDS: [&str; 11] = [
     "setup",
     "setup-resume",
     "source-tree",
+    "win-env",
     "wslconfig",
 ];
 
@@ -72,6 +75,7 @@ pub fn run(command: &str, argv: &[String]) -> Option<u8> {
         "setup" => setup::main(&prog, argv),
         "setup-resume" => setup::resume_main(&prog, argv),
         "source-tree" => source_tree::main(&prog, argv),
+        "win-env" => win_env::main(&prog, argv),
         "wslconfig" => wslconfig::main(&prog, argv),
         _ => return None,
     })

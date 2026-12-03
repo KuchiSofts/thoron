@@ -190,3 +190,27 @@ fn test_setup_reads_its_command_line_as_setup_py_did() {
     assert_eq!(code, Some(0));
     assert!(out.starts_with("usage: thoron-build setup-resume [-h]"), "{out}");
 }
+
+#[test]
+fn test_win_env_prints_lines_for_powershell_and_writes_its_git_config() {
+    let tmp = Temp::new("win-env");
+    let root = tmp.0.join("build");
+    let (code, out, err) = run(&["win-env", "--build-root", &root.to_string_lossy()]);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    assert!(out.starts_with("$env:THORON_BUILD_ROOT = "), "{out}");
+    let last = out.lines().last().unwrap_or_default();
+    assert!(last.starts_with("Write-Host "), "{out}");
+    assert!(out.is_ascii(), "the window reads it in its own code page");
+    let config = fs::read_to_string(root.join("gitconfig")).unwrap();
+    assert!(config.starts_with("[include]\n\tpath = \"") && config.ends_with("\n\tfscache = true"));
+
+    // a build root that is a file: nothing for PowerShell to run
+    let file = tmp.0.join("a file");
+    fs::write(&file, "").unwrap();
+    let (code, out, err) = run(&["win-env", "--build-root", &file.to_string_lossy()]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    assert!(
+        err.starts_with("thoron-build win-env: cannot make the folder "),
+        "{err}"
+    );
+}

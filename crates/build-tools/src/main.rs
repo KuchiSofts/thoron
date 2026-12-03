@@ -19,6 +19,7 @@ Usage:
     thoron-build rust-crates --src <chromium src>         Thoron's Rust crates vendored with gnrt
     thoron-build setup --chromium-src <src> ...           Thorium's overlays, patch series and strings on a tree
     thoron-build setup-resume --chromium-src <src> ...    the setup's last two steps, after the series by hand
+    thoron-build win-env [--build-root <folder>]          the build environment of a PowerShell window
     thoron-build wslconfig raise|restore|show             WSL's memory for a Linux build, restored after";
 
 fn main() -> ExitCode {

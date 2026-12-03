@@ -15,6 +15,7 @@ mod release_args;
 mod rust_crates;
 mod setup;
 mod source_tree;
+mod win_env;
 mod wslconfig;
 
 use std::fs;

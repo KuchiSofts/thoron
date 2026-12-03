@@ -71,6 +71,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         guide_click::INSIDE,
         guide_setpw::INSIDE,
         sandbox_browser_update_check::INSIDE,
+        sandbox_first_run_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
         sandbox_policy_netlog::INSIDE_COMMANDS,

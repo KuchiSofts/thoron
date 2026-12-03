@@ -60,6 +60,16 @@ pub struct FakeSystem {
     pub names: Vec<(u32, &'static str)>,
     /// How many times a name is looked up before it resolves.
     pub unresolved: Cell<usize>,
+    /// Registry values as PowerShell writes them in a text: key, name and text.
+    pub texts: RefCell<Vec<(String, String, String)>>,
+    /// What `Invoke-RestMethod` gets from an address (None: it throws that it could not connect).
+    #[allow(clippy::type_complexity)]
+    pub rest: Option<Box<dyn Fn(&FakeSystem, &str) -> Result<serde_json::Value, String>>>,
+    /// What a DevTools socket answers to a message (None: the connection fails).
+    #[allow(clippy::type_complexity)]
+    pub devtools: Option<Box<dyn Fn(&FakeSystem, &str, &str) -> Result<String, String>>>,
+    /// Other programs that run, by name (each is one process).
+    pub others: RefCell<Vec<&'static str>>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -117,6 +127,10 @@ impl FakeSystem {
             listening: RefCell::new(Vec::new()),
             names: Vec::new(),
             unresolved: Cell::new(0),
+            texts: RefCell::new(Vec::new()),
+            rest: None,
+            devtools: None,
+            others: RefCell::new(Vec::new()),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -433,6 +447,9 @@ impl System for FakeSystem {
 
     fn kill_named(&self, name: &str) {
         self.log(format!("kill {name}"));
+        self.others
+            .borrow_mut()
+            .retain(|other| !other.eq_ignore_ascii_case(name));
         if name == "thoron" {
             self.browsers.set(0);
             self.windows.borrow_mut().clear();
@@ -467,7 +484,9 @@ impl System for FakeSystem {
         if name == "thoron" {
             (0..self.browsers.get() as u32).map(|i| 4000 + i).collect()
         } else {
-            Vec::new()
+            let others = self.others.borrow();
+            let count = others.iter().filter(|other| other.eq_ignore_ascii_case(name)).count();
+            (0..count as u32).map(|i| 5000 + i).collect()
         }
     }
 
@@ -519,6 +538,31 @@ impl System for FakeSystem {
     fn stop_pages(&self) {
         self.log("stop pages".into());
         self.listening.borrow_mut().clear();
+    }
+
+    fn registry_text(&self, key: &str, name: &str) -> String {
+        self.texts
+            .borrow()
+            .iter()
+            .find(|(k, n, _)| k.eq_ignore_ascii_case(key) && n.eq_ignore_ascii_case(name))
+            .map(|(_, _, text)| text.clone())
+            .unwrap_or_default()
+    }
+
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String> {
+        self.log(format!("GET {url} -TimeoutSec {seconds}"));
+        match &self.rest {
+            Some(rest) => rest(self, url),
+            None => Err("Unable to connect to the remote server".into()),
+        }
+    }
+
+    fn devtools_message(&self, socket: &str, message: &str) -> Result<String, String> {
+        self.log(format!("send {socket} {message}"));
+        match &self.devtools {
+            Some(answer) => answer(self, socket, message),
+            None => Err(crate::logon::SOCKET_FAILED.into()),
+        }
     }
 
     fn http_put(&self, url: &str) -> Result<(), String> {

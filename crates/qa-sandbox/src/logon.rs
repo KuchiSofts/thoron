@@ -168,6 +168,15 @@ pub trait System {
     fn stop_pages(&self);
     /// `Invoke-WebRequest -UseBasicParsing -Method Put <url> | Out-Null`. Err: the message of what it threw.
     fn http_put(&self, url: &str) -> Result<(), String>;
+    /// `"$((Get-ItemProperty <key> -ErrorAction SilentlyContinue).<name>)"`: a registry value as PowerShell writes
+    /// it in a text ([`registry_value_text`]); "" when the key or the value is not there.
+    fn registry_text(&self, key: &str, name: &str) -> String;
+    /// `Invoke-RestMethod <url> -TimeoutSec <seconds>`: the JSON it got. Err: the words of what it threw.
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String>;
+    /// The scripts' `Evaluate` exchange: a ClientWebSocket connected to a DevTools socket, one text message sent,
+    /// and the first message it answers, read into a buffer of [`SOCKET_BUFFER`] bytes; each step may take 10 s.
+    /// Err: the words of what threw ([`SOCKET_FAILED`]).
+    fn devtools_message(&self, socket: &str, message: &str) -> Result<String, String>;
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -447,6 +456,23 @@ impl System for Real {
         }
     }
 
+    fn registry_text(&self, key: &str, name: &str) -> String {
+        registry::text(key, name).unwrap_or_default()
+    }
+
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String> {
+        thoron_qa::http::get_json(url, seconds).map_err(|e| web_failure(&e.to_string()))
+    }
+
+    fn devtools_message(&self, socket: &str, message: &str) -> Result<String, String> {
+        let failed = |_| SOCKET_FAILED.to_string();
+        let mut ws = thoron_qa::cdp::WebSocket::with_timeout(socket, 10.0).map_err(failed)?;
+        ws.send(message).map_err(failed)?;
+        let text = ws.recv().map_err(failed)?;
+        ws.close();
+        Ok(first_bytes(&text, SOCKET_BUFFER))
+    }
+
     fn sleep(&self, ms: u64) {
         std::thread::sleep(Duration::from_millis(ms));
     }
@@ -500,6 +526,100 @@ impl System for Real {
 
     fn stop_computer(&self) {
         let _ = Command::new("shutdown.exe").args(["/s", "/f", "/t", "0"]).status();
+    }
+}
+
+/// What PowerShell gave when a task of the scripts' ClientWebSocket failed: `.Wait()` threw .NET's
+/// AggregateException (its known words, not measured).
+pub const SOCKET_FAILED: &str = "Exception calling \"Wait\" with \"1\" argument(s): \"One or more errors occurred.\"";
+/// What it gave for a page with no DevTools socket: `[Uri]$null` handed to ConnectAsync (.NET's known words).
+pub const NO_SOCKET: &str =
+    "Exception calling \"ConnectAsync\" with \"2\" argument(s): \"Value cannot be null.\r\nParameter name: uri\"";
+/// The bytes of a message the scripts' ClientWebSocket read at most: its buffer.
+pub const SOCKET_BUFFER: usize = 65536;
+
+/// `[Text.Encoding]::UTF8.GetString($buffer, 0, $count)` of a text cut to its first `most` bytes.
+pub fn first_bytes(text: &str, most: usize) -> String {
+    let bytes = text.as_bytes();
+    String::from_utf8_lossy(&bytes[..bytes.len().min(most)]).into_owned()
+}
+
+/// A registry value of this type (REG_SZ is 1) as `"$(...)"` writes what .NET's RegistryKey gave for it: a text as
+/// it is, REG_EXPAND_SZ with its `%variables%` filled in, REG_DWORD and REG_QWORD as signed numbers, the texts of
+/// REG_MULTI_SZ and the bytes of any other type joined by spaces.
+pub fn registry_value_text(kind: u32, data: &[u8]) -> String {
+    let units = || -> Vec<u16> { data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect() };
+    let up_to_nul = |units: &[u16]| {
+        let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
+        String::from_utf16_lossy(&units[..end])
+    };
+    match kind {
+        1 => up_to_nul(&units()),
+        2 => expand_variables(&up_to_nul(&units()), &|name| std::env::var(name).ok()),
+        4 if data.len() >= 4 => i32::from_le_bytes([data[0], data[1], data[2], data[3]]).to_string(),
+        11 if data.len() >= 8 => {
+            let mut b = [0u8; 8];
+            b.copy_from_slice(&data[..8]);
+            i64::from_le_bytes(b).to_string()
+        }
+        7 => {
+            let units = units();
+            let mut texts: Vec<String> = units.split(|u| *u == 0).map(String::from_utf16_lossy).collect();
+            // the list ends with two NULs: the empty texts after the last one are not items
+            while texts.last().is_some_and(String::is_empty) {
+                texts.pop();
+            }
+            texts.join(" ")
+        }
+        _ => data.iter().map(u8::to_string).collect::<Vec<_>>().join(" "),
+    }
+}
+
+/// ExpandEnvironmentStrings: each `%name%` of a variable that is set replaced by its value; one that is not set
+/// kept as it is, its closing `%` able to open the next name.
+pub fn expand_variables(text: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) => match value(&after[..end]).filter(|_| end > 0) {
+                Some(found) => {
+                    out.push_str(&found);
+                    rest = &after[end + 1..];
+                }
+                None => {
+                    out.push('%');
+                    out.push_str(&after[..end]);
+                    rest = &after[end..];
+                }
+            },
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A value of ConvertFrom-Json as PowerShell holds it: an object a `[pscustomobject]`, a whole number an
+/// integer.
+pub fn ps_of_json(value: &serde_json::Value) -> powershell::Ps {
+    use powershell::Ps;
+    use serde_json::Value;
+    match value {
+        Value::Null => Ps::Null,
+        Value::Bool(b) => Ps::Bool(*b),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => Ps::Int(i),
+            None => Ps::Double(n.as_f64().unwrap_or_default()),
+        },
+        Value::String(s) => Ps::Str(s.clone()),
+        Value::Array(items) => Ps::List(items.iter().map(ps_of_json).collect()),
+        Value::Object(map) => Ps::Object(map.iter().map(|(k, v)| (k.clone(), ps_of_json(v))).collect()),
     }
 }
 
@@ -1501,8 +1621,8 @@ mod registry {
     use windows::core::{HSTRING, PWSTR};
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR};
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumValueW, RegOpenKeyExW, RegSetValueExW, HKEY,
-        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD,
+        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD, REG_VALUE_TYPE,
     };
 
     fn split(key: &str) -> io::Result<(HKEY, &str)> {
@@ -1597,6 +1717,30 @@ mod registry {
         }
         Ok(names)
     }
+
+    /// A value read and written in a text as PowerShell writes it ([`super::registry_value_text`]).
+    pub fn text(key: &str, name: &str) -> io::Result<String> {
+        let open = open(key, KEY_READ)?;
+        let name = HSTRING::from(name);
+        let mut kind = REG_VALUE_TYPE::default();
+        let mut size = 0u32;
+        // SAFETY: a query of the type and size only: no buffer is given, both are written by the call.
+        check(unsafe { RegQueryValueExW(open.0, &name, None, Some(&mut kind), None, Some(&mut size)) })?;
+        let mut data = vec![0u8; size as usize];
+        // SAFETY: the buffer holds `size` bytes and the call writes at most that many, then the size it wrote.
+        check(unsafe {
+            RegQueryValueExW(
+                open.0,
+                &name,
+                None,
+                Some(&mut kind),
+                Some(data.as_mut_ptr()),
+                Some(&mut size),
+            )
+        })?;
+        data.truncate(size as usize);
+        Ok(super::registry_value_text(kind.0, &data))
+    }
 }
 
 #[cfg(not(windows))]
@@ -1616,6 +1760,10 @@ mod registry {
     }
 
     pub fn value_names(_key: &str) -> io::Result<Vec<String>> {
+        Err(none())
+    }
+
+    pub fn text(_key: &str, _name: &str) -> io::Result<String> {
         Err(none())
     }
 }

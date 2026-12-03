@@ -20,6 +20,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 thoron-common = { path = "../common" }
 thoron-release = { path = "../release" }
 thoron-update-manifest = { path = "../update-manifest" }
+thoron-win32-process = { path = "../win32-process" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -193,51 +193,27 @@ pub fn integrity_rid(_pid: i64) -> Option<u32> {
     None
 }
 
-/// Python's iteration over a value (`for p in value`).
-fn iterate(value: &Value) -> Result<Vec<Value>, Uncaught> {
-    match value {
-        Value::List(items) => Ok(items.clone()),
-        Value::Dict(pairs) => Ok(pairs.iter().map(|(key, _)| Value::Str(key.clone())).collect()),
-        Value::Str(text) => Ok(text
-            .code_points()
-            .map(|cp| Value::Str(PyStr::from_code_points([cp])))
-            .collect()),
-        other => Err(Uncaught(format!(
-            "TypeError: '{}' object is not iterable",
-            other.type_name()
-        ))),
-    }
-}
-
-/// All processes with pid, parent pid and command line (Windows, via CIM).
+/// All processes with pid, parent pid and command line (Windows, via CIM: WMI's Win32_Process, given 60 s to
+/// answer). When WMI cannot list them there are none, as the PowerShell that read them printed none then.
 pub fn list_processes() -> Result<Vec<Proc>, Uncaught> {
-    let script = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | \
-                  ConvertTo-Json -Compress";
-    let args: Vec<OsString> = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
-        .iter()
-        .map(OsString::from)
-        .collect();
-    let out = match system::run_captured(&args, &[], &Int::new(60))? {
-        Ran::Done { stdout, .. } => stdout,
-        Ran::TimedOut => return Err(system::timeout_expired(&args, 60)),
-    };
-    let text = if out.is_empty() { "[]" } else { out.as_str() };
-    let found = value::loads(text, MOST_DEPTH).map_err(LoadError::uncaught)?;
-    let mut procs = Vec::new();
-    for p in iterate(&found)? {
-        let (pid, ppid) = (p.index("ProcessId")?, p.index("ParentProcessId")?);
-        let cmd = match p.get("CommandLine")? {
-            Some(Value::Str(text)) => text.to_string_lossy(),
-            _ => String::new(),
-        };
-        // the ids are integers; anything else (never seen) cannot be a process of the tree
-        if let (Value::Int(pid), Value::Int(ppid)) = (pid, ppid) {
-            if let (Some(pid), Some(ppid)) = (pid.to_i64(), ppid.to_i64()) {
-                procs.push(Proc { pid, ppid, cmd });
-            }
-        }
+    use thoron_win32_process::{list, Error};
+    match list(Some(std::time::Duration::from_secs(60))) {
+        Ok(found) => Ok(found
+            .into_iter()
+            .map(|p| Proc {
+                pid: i64::from(p.process_id),
+                ppid: i64::from(p.parent_process_id),
+                cmd: p.command_line.unwrap_or_default(),
+            })
+            .collect()),
+        Err(Error::Failed(_)) => Ok(Vec::new()),
+        Err(e @ Error::TimedOut(_)) => Err(Uncaught(format!("subprocess.TimeoutExpired: {e}"))),
+        // elsewhere it ends as it did when no PowerShell could be started for it
+        Err(Error::NotWindows) => Err(system::os_error(
+            &std::io::Error::from_raw_os_error(2),
+            Some("powershell".as_ref()),
+        )),
     }
-    Ok(procs)
 }
 
 /// The processes the browser started, and theirs, in the order Python found them.

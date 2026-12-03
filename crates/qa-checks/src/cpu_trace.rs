@@ -11,7 +11,7 @@
 //! --limit percent of a core for longer than --sustain: that is a runaway, and the trace fails. A browser at work
 //! uses the processor in bursts; a process that does not come down again is what the report describes.
 //!
-//! Windows only (it reads the processes through CIM).
+//! Windows only (it reads the processes through CIM: WMI's Win32_Process, through its COM interfaces).
 //!
 //! ```text
 //! thoron-cpu-trace --browser-dir <folder of thoron.exe> --minutes 60 [--interval 5]
@@ -21,15 +21,14 @@
 //! This is the Rust program that replaced `tools/qa/cpu_trace.py`.
 
 use crate::py::{self, float_repr, format_g, Crash};
-use crate::values::num;
 use crate::{crashed, stop};
 use std::collections::{BTreeSet, HashMap};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
+use thoron_qa::win32_process::{self, starts_with_ignore_case};
 
 pub const PROG: &str = "thoron-cpu-trace";
 pub const DOC: &str = r"Processor use of a running browser, process by process (ROADMAP P5.3: upstream #1313, background processes
@@ -47,23 +46,10 @@ Windows only (it reads the processes through CIM).
         [--limit 50] [--sustain 120] [--csv <file>]
 ";
 
-/// Every process whose program lies in THORON_DIR: its id, kind (from --type=), processor time in 100 ns and
-/// working set, one JSON line per sample.
-pub const SAMPLE: &str = r"
-$dir = $env:THORON_DIR.TrimEnd('\') + '\'
-while ($true) {
-  $now = [DateTime]::UtcNow.Ticks
-  $rows = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } |
-    ForEach-Object {
-      $kind = 'browser'
-      if ($_.CommandLine -match '--type=([a-z-]+)') { $kind = $Matches[1] }
-      @{ pid = [int]$_.ProcessId; kind = $kind; cpu = [int64]$_.KernelModeTime + [int64]$_.UserModeTime;
-         ws = [int64]$_.WorkingSetSize } })
-  [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 3 -InputObject @{ t = $now; rows = $rows }))
-  [Console]::Out.Flush()
-  Start-Sleep -Seconds ([int]$env:THORON_INTERVAL)
-}
-";
+/// .NET's ticks (100 ns) from 0001-01-01 to 1970-01-01.
+const UNIX_EPOCH_TICKS: i64 = 621_355_968_000_000_000;
+/// The longest wait between samples, in seconds (Start-Sleep's limit, which the sampler had).
+pub const MOST_INTERVAL: i64 = 2_147_483;
 
 /// One process in a sample.
 #[derive(Debug, Clone, PartialEq)]
@@ -248,66 +234,96 @@ pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
     }
 }
 
-fn type_error(what: &str, value: &Value) -> Crash {
-    Crash(format!("TypeError: {what}: not {}", value.type_name()))
+/// The folder as the sampler compares programs' paths with it: its path with exactly one `\` at the end (a folder
+/// given with `\` at its end counts once).
+pub fn folder_prefix(browser_dir: &str) -> String {
+    format!("{}\\", browser_dir.trim_end_matches('\\'))
 }
 
-fn int_of(row: &Value, key: &str) -> Result<i64, Crash> {
-    match row.get(key) {
-        Some(n @ Value::Int(_)) => n.as_int().ok_or_else(|| type_error(key, n)),
-        Some(other) => Err(type_error(key, other)),
-        None => Err(Crash(format!("KeyError: {}", py::repr(key)))),
+/// A letter as a match without regard to case sees it: its lower case where that is one letter.
+fn lower(c: char) -> char {
+    let mut low = c.to_lowercase();
+    match (low.next(), low.next()) {
+        (Some(one), None) => one,
+        _ => c,
     }
 }
 
-/// A sample as the PowerShell script prints it: `rows` one object when there is one process, none when none.
-pub fn sample_of(value: &Value) -> Result<Sample, Crash> {
-    let d = value;
-    if !d.is_map() {
-        return Err(Crash(format!(
-            "AttributeError: '{}' object has no attribute 'get'",
-            value.type_name()
-        )));
-    }
-    let t = int_of(d, "t")?;
-    let rows = match d.get("rows") {
-        Some(v) if !v.truthy() => Vec::new(),
-        None => Vec::new(),
-        Some(Value::List(items)) => items.clone(),
-        Some(other) => vec![other.clone()],
+/// The kind a command line names, as `-match '--type=([a-z-]+)'` (without regard to case) found it: the letters
+/// and `-` after the first `--type=` that has any; "browser" for a command line without one (or none at all).
+pub fn raw_kind(command_line: Option<&str>) -> String {
+    let Some(text) = command_line else {
+        return "browser".into();
     };
-    let rows = rows
+    let chars: Vec<char> = text.chars().collect();
+    let wanted: Vec<char> = "--type=".chars().collect();
+    let in_class = |c: char| matches!(lower(c), 'a'..='z' | '-');
+    for start in 0..chars.len() {
+        let rest = &chars[start..];
+        if rest.len() > wanted.len()
+            && rest.iter().zip(&wanted).all(|(c, w)| lower(*c) == *w)
+            && in_class(rest[wanted.len()])
+        {
+            return rest[wanted.len()..].iter().take_while(|c| in_class(**c)).collect();
+        }
+    }
+    "browser".into()
+}
+
+/// The processes of a sample: every one whose program lies in the folder (`prefix`, from [`folder_prefix`],
+/// compared without regard to case), with its id, kind, processor time (kernel and user, in 100 ns) and working
+/// set, in WMI's order.
+pub fn rows_of(processes: &[win32_process::Process], prefix: &str) -> Vec<Row> {
+    processes
         .iter()
-        .map(|row| {
-            if !row.is_map() {
-                return Err(type_error("row", row));
-            }
-            let kind = match row.get("kind") {
-                Some(Value::Str(kind)) => kind.to_string_lossy(),
-                Some(other) => return Err(type_error("kind", other)),
-                None => return Err(Crash("KeyError: 'kind'".into())),
-            };
-            Ok(Row {
-                pid: int_of(row, "pid")?,
-                kind,
-                cpu: int_of(row, "cpu")?,
-                ws: row.get("ws").and_then(num).map_or(0, |n| n.f64() as i64),
-            })
+        .filter(|p| {
+            p.executable_path
+                .as_deref()
+                .is_some_and(|path| !path.is_empty() && starts_with_ignore_case(path, prefix))
         })
-        .collect::<Result<Vec<_>, Crash>>()?;
+        .map(|p| Row {
+            pid: i64::from(p.process_id),
+            kind: raw_kind(p.command_line.as_deref()),
+            cpu: (p.kernel_mode_time as i64).wrapping_add(p.user_mode_time as i64),
+            ws: p.working_set_size as i64,
+        })
+        .collect()
+}
+
+/// .NET's `[DateTime]::UtcNow.Ticks`: 100 ns since 0001-01-01, from the system's precise clock.
+pub fn now_ticks() -> i64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(after) => UNIX_EPOCH_TICKS + (after.as_nanos() / 100) as i64,
+        Err(before) => UNIX_EPOCH_TICKS - (before.duration().as_nanos() / 100) as i64,
+    }
+}
+
+/// The wait between two samples: `interval` seconds, none for one outside 0 to [`MOST_INTERVAL`] (which the
+/// sampler could not wait for, and said so each time).
+pub fn wait_between(interval: i64) -> Option<Duration> {
+    (0..=MOST_INTERVAL)
+        .contains(&interval)
+        .then(|| Duration::from_secs(interval as u64))
+}
+
+/// One sample of the folder's processes: when, and the processes WMI lists. When WMI cannot list them the sample
+/// has none, and why is said on stderr.
+fn sample(prefix: &str) -> Result<Sample, win32_process::Error> {
+    let t = now_ticks();
+    let rows = match win32_process::list(None) {
+        Ok(found) => rows_of(&found, prefix),
+        Err(win32_process::Error::NotWindows) => return Err(win32_process::Error::NotWindows),
+        Err(e) => {
+            eprintln!("{PROG}: {e}");
+            Vec::new()
+        }
+    };
     Ok(Sample { t, rows })
 }
 
 /// Samples the processes of `browser_dir` every `interval` seconds for `minutes`.
 pub fn trace(browser_dir: &Path, minutes: f64, interval: i64) -> Result<Vec<Sample>, Crash> {
-    let program = "powershell.exe";
-    let mut child = Command::new(program)
-        .args(["-NoProfile", "-Command", SAMPLE])
-        .env("THORON_DIR", browser_dir)
-        .env("THORON_INTERVAL", interval.to_string())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|err| crate::process::not_started(program.as_ref(), &err))?;
+    let prefix = folder_prefix(&browser_dir.to_string_lossy());
     // when to stop: never for NaN or a time too far off, at the first sample for none
     let span = minutes * 60.0;
     let end = if span.is_nan() {
@@ -320,33 +336,23 @@ pub fn trace(browser_dir: &Path, minutes: f64, interval: i64) -> Result<Vec<Samp
             .and_then(|d| Instant::now().checked_add(d))
     };
     let mut samples = Vec::new();
-    let found = (|| -> Result<(), Crash> {
-        let Some(stdout) = child.stdout.take() else {
-            return Ok(());
-        };
-        let mut lines = BufReader::new(stdout);
-        let mut raw = Vec::new();
-        loop {
-            raw.clear();
-            match lines.read_until(b'\n', &mut raw) {
-                Ok(0) | Err(_) => return Ok(()),
-                Ok(_) => {}
-            }
-            let text = crate::process::text(&raw);
-            let line = py::strip(&text);
-            if !line.starts_with('{') {
-                continue;
-            }
-            let value = pyjson::loads(line).map_err(|e| Crash(format!("{}: {e}", e.qualified_name())))?;
-            samples.push(sample_of(&value)?);
-            if end.is_some_and(|end| Instant::now() >= end) {
-                return Ok(());
+    loop {
+        match sample(&prefix) {
+            Ok(one) => samples.push(one),
+            // elsewhere the trace ends as it did when no PowerShell could be started for it
+            Err(_) => {
+                let missing = std::io::Error::from_raw_os_error(2);
+                return Err(crate::process::not_started("powershell.exe".as_ref(), &missing));
             }
         }
-    })();
-    let _ = child.kill();
-    let _ = child.wait();
-    found.map(|()| samples)
+        if end.is_some_and(|end| Instant::now() >= end) {
+            return Ok(samples);
+        }
+        match wait_between(interval) {
+            Some(wait) => std::thread::sleep(wait),
+            None => eprintln!("{PROG}: --interval {interval} is not 0 to {MOST_INTERVAL} seconds: no wait"),
+        }
+    }
 }
 
 /// The points as CSV: at, pid, kind, pct, seconds, lines ended by CRLF.

@@ -5,7 +5,7 @@
 //! server and the proxy speak TLS: Windows only).
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use thoron_qa::about_updater_states_check::{bump, entry, signed, test_key, GH_REPO, VARIANT};
@@ -347,15 +347,16 @@ fn test_the_lines_seen_are_printed_as_python_prints_them() {
         "[(0.3, 'Checking for updates'), (3.0, 'Updating (5%)')]"
     );
     assert_eq!(seen_repr(&[]), "[]");
-    let tmp = Temp::new("states-ps");
-    assert_eq!(
-        browsers_script(tmp.path()),
-        format!(
-            "Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -like '{}\\*' }} | ForEach-Object \
-             {{ $_.ProcessId }}",
-            tmp.path().display()
-        )
-    );
+    // the browsers of a copy: the processes whose program lies in its folder, in any case, nowhere else
+    let folder = Path::new(r"C:\qa\states-copy");
+    assert!(runs_inside(Some(r"C:\qa\states-copy\thoron.exe"), folder));
+    assert!(runs_inside(Some(r"c:\QA\STATES-COPY\159.0\thoron_updater.exe"), folder));
+    assert!(!runs_inside(Some(r"C:\qa\states-copy2\thoron.exe"), folder));
+    assert!(!runs_inside(Some(r"C:\qa\states-copy"), folder));
+    assert!(!runs_inside(None, folder));
+    // the folder's text is a name, never a pattern
+    assert!(runs_inside(Some(r"C:\qa\[x]\thoron.exe"), Path::new(r"C:\qa\[x]")));
+    assert!(!runs_inside(Some(r"C:\qa\x\thoron.exe"), Path::new(r"C:\qa\[x]")));
 }
 
 /// The stand-in reads requests as Python's BaseHTTPRequestHandler does (side by side with the Python one): a HEAD

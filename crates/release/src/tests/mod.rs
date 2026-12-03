@@ -8,6 +8,8 @@ mod authenticode;
 mod changelog;
 mod delta;
 mod elf_check;
+#[cfg(windows)]
+mod launcher_run;
 mod package_audit;
 mod pe_check;
 mod portable;

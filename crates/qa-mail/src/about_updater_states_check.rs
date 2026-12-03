@@ -10,7 +10,7 @@
 //! package's entry, `signed`, `certificate`) is in thoron-qa.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,54 +98,10 @@ pub struct Server {
     served: Arc<Mutex<Served>>,
 }
 
-/// A request's method, path, version and headers.
-type Request = (String, String, String, Vec<(String, String)>);
-
-/// A request's line and headers, read; None when the connection ended.
-fn read_request(reader: &mut impl BufRead) -> Option<Request> {
-    let mut line = String::new();
-    if reader.read_line(&mut line).ok()? == 0 {
-        return None;
-    }
-    let request_line = line.trim_end_matches(['\r', '\n']).to_string();
-    let words: Vec<&str> = request_line.split_whitespace().collect();
-    let (method, path, version) = match words.as_slice() {
-        [m, p, v] if v.starts_with("HTTP/") => (m.to_string(), p.to_string(), v.to_string()),
-        [m, p] if *m == "GET" => (m.to_string(), p.to_string(), "HTTP/0.9".to_string()),
-        _ => return None,
-    };
-    let mut headers = Vec::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line).ok()? == 0 {
-            break;
-        }
-        let text = line.trim_end_matches(['\r', '\n']);
-        if text.is_empty() {
-            break;
-        }
-        if let Some((k, v)) = text.split_once(':') {
-            headers.push((k.trim().to_string(), v.trim().to_string()));
-        }
-    }
-    Some((method, path, version, headers))
-}
-
-/// The status line and the headers `send_response` starts an answer with.
-fn head(status: u16, headers: &[(&str, String)]) -> Vec<u8> {
-    let mut out = format!("HTTP/1.1 {status} {}\r\n", http::reason(status));
-    out.push_str("Server: BaseHTTP/0.6 thoron-qa\r\n");
-    out.push_str(&format!("Date: {}\r\n", http::http_date(std::time::SystemTime::now())));
-    for (k, v) in headers {
-        out.push_str(&format!("{k}: {v}\r\n"));
-    }
-    out.push_str("\r\n");
-    out.into_bytes()
-}
-
-/// One request answered: 404 for what is not a release's file; the manifest after its delay; a package at its
-/// rate. False when the connection broke.
-fn answer(stream: &mut dyn Write, path: &str, served: &Mutex<Served>) -> bool {
+/// `do_GET()`: 404 for what is not a release's file; the manifest after its delay; a package at its rate. The
+/// handler's other errors end the connection without an answer (the server's handle_error is silent).
+fn answer(request: &http::Request, reply: &mut http::Responder, served: &Mutex<Served>) {
+    let path = &request.path;
     let name = path.rsplit('/').next().unwrap_or("").to_string();
     let (body, delay, rate) = {
         let s = served.lock().unwrap_or_else(|e| e.into_inner());
@@ -157,10 +113,10 @@ fn answer(stream: &mut dyn Write, path: &str, served: &Mutex<Served>) -> bool {
         (body, s.manifest_delay, s.package_rate)
     };
     let Some(body) = body else {
-        return stream
-            .write_all(&head(404, &[("Content-Length", "0".into())]))
-            .and_then(|_| stream.flush())
-            .is_ok();
+        reply.send_response(404);
+        reply.send_header("Content-Length", "0");
+        let _ = reply.end_headers();
+        return;
     };
     if name == "update.json" && delay != 0.0 {
         py::sleep(delay);
@@ -169,93 +125,50 @@ fn answer(stream: &mut dyn Write, path: &str, served: &Mutex<Served>) -> bool {
         Body::Bytes(bytes) => bytes.len() as u64,
         Body::File(path) => match std::fs::metadata(path) {
             Ok(meta) => meta.len(),
-            Err(_) => return false,
+            Err(_) => return reply.abort(),
         },
     };
-    let headers = [
-        ("Content-Type", "application/octet-stream".to_string()),
-        ("Content-Length", size.to_string()),
-        ("Cache-Control", "no-store".to_string()),
-    ];
-    if stream.write_all(&head(200, &headers)).is_err() {
-        return false;
+    reply.send_response(200);
+    reply.send_header("Content-Type", "application/octet-stream");
+    reply.send_header("Content-Length", &size.to_string());
+    reply.send_header("Cache-Control", "no-store");
+    if reply.end_headers().is_err() {
+        return;
     }
-    let sent = match body {
-        Body::Bytes(bytes) => stream.write_all(&bytes),
-        Body::File(path) => (|| -> std::io::Result<()> {
-            let mut file = std::fs::File::open(path)?;
+    // except (ConnectionError, OSError): pass
+    match body {
+        Body::Bytes(bytes) => {
+            let _ = reply.write(&bytes);
+        }
+        Body::File(path) => {
+            let Ok(mut file) = std::fs::File::open(path) else {
+                return reply.abort();
+            };
             let mut block = vec![0u8; 1 << 20];
             loop {
-                let n = file.read(&mut block)?;
-                if n == 0 {
-                    return Ok(());
+                let n = match file.read(&mut block) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                if reply.write(&block[..n]).is_err() {
+                    break;
                 }
-                stream.write_all(&block[..n])?;
                 if rate != 0 {
                     py::sleep(n as f64 / rate as f64);
                 }
             }
-        })(),
-    };
-    sent.and_then(|_| stream.flush()).is_ok()
-}
-
-/// Whether a request's version is HTTP/1.1 or later.
-fn at_least_1_1(version: &str) -> bool {
-    version
-        .strip_prefix("HTTP/")
-        .and_then(|v| v.split_once('.'))
-        .and_then(|(major, minor)| Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?)))
-        .is_some_and(|v| v >= (1, 1))
-}
-
-/// What `send_error(501)` answers a method the handler has no `do_<METHOD>` for.
-fn unsupported(method: &str) -> Vec<u8> {
-    let message = format!("Unsupported method ({})", thoron_common::python::repr(method));
-    let escape = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let body = format!(
-        "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
-         <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
-         <p>Error code: 501</p>\n        <p>Message: {}.</p>\n        <p>Error code explanation: 501 - {}.</p>\n    \
-         </body>\n</html>\n",
-        escape(&message),
-        escape(http::explanation(501))
-    );
-    let mut out = format!("HTTP/1.1 501 {message}\r\n").into_bytes();
-    out.extend_from_slice(b"Server: BaseHTTP/0.6 thoron-qa\r\n");
-    out.extend_from_slice(format!("Date: {}\r\n", http::http_date(std::time::SystemTime::now())).as_bytes());
-    out.extend_from_slice(b"Connection: close\r\nContent-Type: text/html;charset=utf-8\r\n");
-    out.extend_from_slice(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes());
-    out
-}
-
-/// One connection: the TLS handshake, then requests as `BaseHTTPRequestHandler` with HTTP/1.1 takes them.
-fn serve(stream: TcpStream, server: &tls::Server, served: &Mutex<Served>) {
-    let Ok(secure) = server.accept(stream) else { return };
-    let mut reader = BufReader::new(secure);
-    while let Some((method, path, version, headers)) = read_request(&mut reader) {
-        let mut close = !at_least_1_1(&version);
-        match headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("connection"))
-            .map(|(_, v)| v.to_ascii_lowercase())
-            .as_deref()
-        {
-            Some("close") => close = true,
-            Some("keep-alive") => close = false,
-            _ => {}
-        }
-        if method != "GET" {
-            let _ = reader.get_mut().write_all(&unsupported(&method));
-            let _ = reader.get_mut().flush();
-            break;
-        }
-        if !answer(reader.get_mut(), &path, served) || close {
-            break;
         }
     }
-    let _ = reader.get_mut().get_ref().shutdown(Shutdown::Write);
 }
+
+/// How the server answers: a `BaseHTTPRequestHandler` with HTTP/1.1 and `do_GET` alone, which reads no body.
+const HANDLING: http::Handling = http::Handling {
+    protocol: http::Protocol::Http11,
+    methods: Some(&["GET"]),
+    read_body: false,
+    server: http::SERVER,
+    log: false,
+};
 
 impl Server {
     /// Serving from now on, on 127.0.0.1 and a free port, with `certificate`.
@@ -263,7 +176,15 @@ impl Server {
         let tls = tls::Server::new(certificate)?;
         let served: Arc<Mutex<Served>> = Arc::default();
         let shared = served.clone();
-        let server = http::Server::start_tcp(0, move |stream| serve(stream, &tls, &shared))?;
+        // the listening socket wrapped in TLS: each connection's handshake, then its requests
+        let server = http::Server::start_tcp(0, move |stream| {
+            if let Ok(secure) = tls.accept(stream) {
+                let served = shared.clone();
+                let handler =
+                    move |request: &http::Request, reply: &mut http::Responder| answer(request, reply, &served);
+                http::serve_connection(Box::new(secure), HANDLING, &handler);
+            }
+        })?;
         let port = server.port();
         Ok(Server { server, port, served })
     }

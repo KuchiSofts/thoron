@@ -375,8 +375,8 @@ pub const SIMPLE_SERVER: &str = "SimpleHTTP/0.6 thoron-qa";
 /// The answer a handler writes, the way `BaseHTTPRequestHandler` writes one: `send_response`, `send_header`,
 /// `end_headers`, then the body with `write`.
 pub struct Responder {
-    stream: TcpStream,
-    input: BufReader<TcpStream>,
+    /// The connection: read through the buffer, written through `get_mut()`.
+    input: BufReader<Box<dyn Conn>>,
     head: Vec<u8>,
     protocol: Protocol,
     /// `request_version`: an answer to an HTTP/0.9 request has no status line and no headers.
@@ -616,7 +616,7 @@ impl Responder {
         if self.version != "HTTP/0.9" {
             self.head.extend_from_slice(b"\r\n");
             let head = std::mem::take(&mut self.head);
-            if let Err(e) = self.stream.write_all(&head) {
+            if let Err(e) = self.input.get_mut().write_all(&head) {
                 self.abort();
                 return Err(e);
             }
@@ -629,7 +629,7 @@ impl Responder {
         if self.failed {
             return Err(given_up());
         }
-        let written = self.stream.write_all(bytes);
+        let written = self.input.get_mut().write_all(bytes);
         if written.is_err() {
             self.abort();
         }
@@ -638,7 +638,7 @@ impl Responder {
 
     /// `wfile.flush()`.
     pub fn flush(&mut self) -> io::Result<()> {
-        self.stream.flush()
+        self.input.get_mut().flush()
     }
 
     /// A whole answer: the status, the headers as given (in their order), Content-Length when they have none,
@@ -734,15 +734,17 @@ impl Responder {
     /// between two bytes (`connection.settimeout(timeout)`, then `rfile.read(1)` until it gives nothing).
     pub fn drain(&mut self, timeout: f64) {
         let _ = self
-            .stream
+            .input
+            .get_ref()
+            .tcp()
             .set_read_timeout(Some(Duration::from_secs_f64(timeout.max(0.001))));
         let mut byte = [0u8; 1];
         while matches!(self.input.read(&mut byte), Ok(1)) {}
     }
 
     /// The connection itself, for a handler that writes in its own way.
-    pub fn stream(&mut self) -> &mut TcpStream {
-        &mut self.stream
+    pub fn stream(&mut self) -> &mut dyn Write {
+        self.input.get_mut()
     }
 }
 
@@ -751,7 +753,8 @@ fn html_escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-type Handler = dyn Fn(&Request, &mut Responder) + Send + Sync;
+/// What answers each request.
+pub type Handler = dyn Fn(&Request, &mut Responder) + Send + Sync;
 
 /// A local HTTP server: 127.0.0.1, a free port, a thread a connection; stopped when dropped (connections still
 /// open are left to end by themselves, as with Python's `daemon_threads`).
@@ -886,14 +889,36 @@ impl Drop for Server {
     }
 }
 
+/// A connection a server answers on: a TCP connection, or one in TLS over it.
+pub trait Conn: Read + Write + Send {
+    /// The TCP connection (under the TLS).
+    fn tcp(&self) -> &TcpStream;
+}
+
+impl Conn for TcpStream {
+    fn tcp(&self) -> &TcpStream {
+        self
+    }
+}
+
+impl Conn for thoron_common::tls::TlsStream<TcpStream> {
+    fn tcp(&self) -> &TcpStream {
+        self.get_ref()
+    }
+}
+
 /// `handle()`, `finish()` and `shutdown_request()`: one request, then more while the connection is kept; then
 /// the connection is closed.
 fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
-    let Ok(client) = stream.peer_addr() else { return };
-    let Ok(read_side) = stream.try_clone() else { return };
+    serve_connection(Box::new(stream), handling, handler);
+}
+
+/// [`Server`]'s answering of one connection, for a server that sets the connection up itself (TLS first, as an
+/// `ssl` wrapped server socket): its requests read and answered as `handling` says, until it is closed.
+pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handler) {
+    let Ok(client) = conn.tcp().peer_addr() else { return };
     let mut reply = Responder {
-        stream,
-        input: BufReader::new(read_side),
+        input: BufReader::new(conn),
         head: Vec::new(),
         protocol: handling.protocol,
         version: String::new(),
@@ -911,16 +936,16 @@ fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
             break;
         }
     }
-    let _ = reply.stream.flush();
-    let _ = reply.stream.shutdown(Shutdown::Write);
+    let _ = reply.input.get_mut().flush();
+    let _ = reply.input.get_ref().tcp().shutdown(Shutdown::Write);
     discard_unread(&mut reply.input);
 }
 
 /// What the other end has sent and nothing read (a body nobody asked for) is taken off before the connection is
 /// closed: a socket closed with bytes unread resets the connection, and the other end can lose the answer it has
 /// not read yet.
-fn discard_unread(input: &mut BufReader<TcpStream>) {
-    if input.get_ref().set_nonblocking(true).is_err() {
+fn discard_unread(input: &mut BufReader<Box<dyn Conn>>) {
+    if input.get_ref().tcp().set_nonblocking(true).is_err() {
         return;
     }
     let mut buffer = [0u8; 4096];
@@ -934,7 +959,7 @@ fn discard_unread(input: &mut BufReader<TcpStream>) {
 }
 
 /// `rfile.readline(65537)`: a line with its end, of at most 65537 bytes; empty at the end of the stream.
-fn read_line(input: &mut BufReader<TcpStream>) -> io::Result<Vec<u8>> {
+fn read_line(input: &mut BufReader<Box<dyn Conn>>) -> io::Result<Vec<u8>> {
     let mut line = Vec::new();
     input.take(MAX_LINE as u64 + 1).read_until(b'\n', &mut line)?;
     Ok(line)
@@ -1051,7 +1076,7 @@ fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, han
         }
     }
     handler(&request, reply);
-    let _ = reply.stream.flush();
+    let _ = reply.input.get_mut().flush();
 }
 
 /// A request version's number and the text after "HTTP/", or None for one Python refuses (a part that is not
@@ -1163,7 +1188,7 @@ enum HeaderError {
 /// `http.client.parse_headers(rfile)`: the header lines up to the empty one, then read as `email.parser` reads
 /// them.
 fn read_headers(
-    input: &mut BufReader<TcpStream>,
+    input: &mut BufReader<Box<dyn Conn>>,
 ) -> io::Result<std::result::Result<Vec<(String, String)>, HeaderError>> {
     let mut lines = Vec::new();
     loop {

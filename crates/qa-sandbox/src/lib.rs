@@ -74,6 +74,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_first_run_check::INSIDE,
         sandbox_import_chrome_firefox_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
+        sandbox_import_tabs_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
         sandbox_policy_netlog::INSIDE_COMMANDS,
         sandbox_portable_drive_check::INSIDE,

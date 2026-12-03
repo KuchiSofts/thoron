@@ -5,14 +5,19 @@
 //! P3.14): the browsers made for the Sandbox, the comparison of their windows with Thoron's session, and the
 //! reading of the results; and the page server handed in, not Python.
 
+use std::cell::Cell;
 use std::fs;
+use std::path::Path;
 
 use serde_json::{json, Map, Value};
+use thoron_qa::sandbox_install_check::Results;
 
+use super::fake_system::FakeSystem;
 use super::{object, Temp};
+use crate::logon::{self, System};
+use crate::sandbox_import_extensions_check::{choose_browser, dialog_there, press_import};
 use crate::sandbox_import_guide_check::Steps;
 use crate::sandbox_import_tabs_check::*;
-use thoron_qa::sandbox_install_check::Results;
 
 fn read_json(path: &std::path::Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
@@ -237,11 +242,282 @@ fn test_a_window_is_printed_as_python_prints_its_tuple() {
     ));
 }
 
+// --- inside the Sandbox --------------------------------------------------------------------------------------------
+
+const RESULTS: &str = r"C:\ThoronTest\out\results.json";
+const SOURCES_IN: &str = r"C:\ThoronTest\in\sources";
+
+/// The Sandbox after the installer: Thoron's program, the browsers' folders as the PC side hands them in (and
+/// Edge's own folder already there), the page that DevTools lists going where it is sent, the import's answers,
+/// and the session reader's reading.
+fn sandbox() -> FakeSystem {
+    let mut s = FakeSystem::sandbox();
+    let local = s.env("LOCALAPPDATA");
+    s.put(r"C:\ThoronTest\in\install\thoron_AVX2_mini_installer.exe", b"MZ");
+    s.put(&format!(r"{local}\Thoron\Application\thoron.exe"), b"MZ");
+    let listed: Vec<Value> = SOURCES
+        .iter()
+        .map(|(name, folder, user_data, _)| json!({"name": name, "folder": folder, "user_data": user_data}))
+        .collect();
+    s.put(
+        r"C:\ThoronTest\in\sources.json",
+        Value::Array(listed).to_string().as_bytes(),
+    );
+    for (_, folder, _, single) in SOURCES {
+        let profile = if single { String::new() } else { r"\Default".to_string() };
+        s.put(&format!(r"{SOURCES_IN}\{folder}\Local State"), b"{}");
+        s.put(&format!(r"{SOURCES_IN}\{folder}{profile}\Preferences"), b"new");
+        s.put(&format!(r"{SOURCES_IN}\{folder}{profile}\Sessions\Session_2"), b"s");
+        s.put(&format!(r"{SOURCES_IN}\{folder}{profile}\Sessions\Session_13"), b"s");
+    }
+    // Edge makes its own folder in a new Windows
+    s.put(
+        &format!(r"{local}\Microsoft\Edge\User Data\Default\Preferences"),
+        b"old",
+    );
+    s.put(&format!(r"{local}\Microsoft\Edge\User Data\Default\Old"), b"kept");
+    let report = json!({"format": 1, "imported": {"open_tabs": 7, "extensions_to_install_from_the_store": 1},
+                        "left_out": {"extensions_not_from_the_store": 1}});
+    s.put(
+        &format!(r"{local}\Thoron\Import tabs test\Default\Thoron import report.json"),
+        report.to_string().as_bytes(),
+    );
+    s.window_programs = vec![r"Application\thoron.exe"];
+    s.unresolved.set(2);
+    // the installer, the page server, Thoron, then the session reader
+    s.printed_by_start = vec![(3, thoron_session().to_string().into_bytes(), Vec::new())];
+    s.rest = Some(Box::new(|s: &FakeSystem, url: &str| {
+        if !s.running("thoron") {
+            return Err("Unable to connect to the remote server".into());
+        }
+        if url.ends_with("/json/version") {
+            return Ok(json!({"Browser": "Thoron", "webSocketDebuggerUrl": "ws://127.0.0.1:9334/devtools/browser/b"}));
+        }
+        let sent = s.done.borrow();
+        let last = sent.iter().rev().find(|l| l.contains("\"Page.navigate\""));
+        let url = match last {
+            Some(line) if line.contains("chrome://extensions/") => "chrome://extensions/",
+            Some(_) => "chrome://settings/importData",
+            None => "chrome://newtab/",
+        };
+        Ok(json!([
+            {"type": "service_worker", "url": "chrome-extension://x/sw.js", "webSocketDebuggerUrl": "ws://w"},
+            {"type": "page", "url": url, "webSocketDebuggerUrl": "ws://127.0.0.1:9334/devtools/page/1"},
+        ]))
+    }));
+    let (dialog_asked, status_asked) = (Cell::new(0), Cell::new(0));
+    s.devtools = Some(Box::new(move |s: &FakeSystem, _: &str, message: &str| {
+        let message: Value = serde_json::from_str(message).unwrap();
+        let answer =
+            |value: Value| json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}).to_string();
+        match message["method"].as_str().unwrap() {
+            "Page.navigate" => return Ok(json!({"id": 1, "result": {"frameId": "1"}}).to_string()),
+            "Browser.close" => {
+                s.browsers.set(0);
+                return Ok(json!({"id": 1, "result": {}}).to_string());
+            }
+            _ => {}
+        }
+        assert_eq!(message["params"]["awaitPromise"], json!(true));
+        let expression = message["params"]["expression"].as_str().unwrap();
+        if let Some(i) = SOURCES.iter().position(|(name, ..)| expression == choose_browser(name)) {
+            return Ok(answer(json!(i)));
+        }
+        if let Some((name, ..)) = SOURCES.iter().find(|(name, ..)| expression == tick_boxes(name)) {
+            let ticked = if *name == "Chrome" {
+                "[\"importDialogOpenTabs\",\"importDialogExtensions\"]"
+            } else {
+                "[\"importDialogOpenTabs\"]"
+            };
+            return Ok(answer(json!(ticked)));
+        }
+        Ok(if expression == dialog_there() {
+            dialog_asked.set(dialog_asked.get() + 1);
+            answer(json!(dialog_asked.get() > 1))
+        } else if expression == press_import() {
+            answer(json!("pressed"))
+        } else if expression == import_status() {
+            status_asked.set(status_asked.get() + 1);
+            answer(json!(if status_asked.get() % 2 == 1 {
+                "inProgress"
+            } else {
+                "succeeded"
+            }))
+        } else if expression == EXTENSIONS_READY {
+            answer(json!(true))
+        } else if expression == EXTENSIONS_INFO {
+            let listed = json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE",
+                                 "reasons": {"suspiciousInstall": false, "blockedByPolicy": false}}]);
+            answer(json!(listed.to_string()))
+        } else {
+            panic!("unexpected {expression}")
+        })
+    }));
+    s
+}
+
+fn results(s: &FakeSystem) -> Map<String, Value> {
+    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+}
+
 #[test]
-fn test_the_page_server_is_handed_in_not_python() {
-    assert!(!RUN.to_lowercase().contains("python"));
-    assert!(RUN.contains(
-        "'C:\\ThoronTest\\in\\tools\\thoron-qa-sandbox-inside.exe' -ArgumentList 'serve-pages', '47615', '47640'"
-    ));
+fn test_every_browser_is_imported_and_the_session_read() {
+    let s = sandbox();
+    assert_eq!(logon(&s, &mut Vec::new()), 0);
+    let found = results(&s);
+    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        [
+            "reached",
+            "installed",
+            "made_thorium",
+            "made_edge",
+            "made_brave",
+            "made_vivaldi",
+            "made_opera",
+            "made_chrome",
+            "made",
+            "imports",
+            "extensions",
+            "thoron_left_running",
+            "session_exit",
+            "session",
+            "session_errors",
+            "report",
+            "done"
+        ]
+    );
+    // a folder's files first, then its folders'; capitals' order
+    assert_eq!(
+        found["made_thorium"],
+        json!([r"\Default\Sessions\Session_13", r"\Default\Sessions\Session_2"])
+    );
+    assert_eq!(
+        found["made_opera"],
+        json!([r"\Sessions\Session_13", r"\Sessions\Session_2"])
+    );
+    assert_eq!(found["made"], json!([true, true, true, true, true, true]));
+    let imports = found["imports"].as_object().unwrap();
+    assert_eq!(
+        imports.keys().collect::<Vec<_>>(),
+        SOURCES.iter().map(|s| s.0).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        imports["Chrome"],
+        json!({"chosen": 5, "boxes": "[\"importDialogOpenTabs\",\"importDialogExtensions\"]", "pressed": "pressed",
+               "status": "succeeded", "pages_after": 1})
+    );
+    assert_eq!(found["thoron_left_running"], json!(false));
+    assert_eq!(found["session_exit"], json!(0));
+    assert_eq!(found["session_errors"], json!(""));
+    // and the check finds nothing wrong
+    let steps = problems(&found).unwrap();
+    assert!(steps.iter().all(|(_, v)| v.is_empty()), "{steps:?}");
+
+    // Edge's own folder is taken into, not replaced
+    let local = s.env("LOCALAPPDATA");
+    let edge = format!(r"{local}\Microsoft\Edge\User Data\Default");
+    assert_eq!(s.text(&format!(r"{edge}\Preferences")).unwrap(), "new");
+    assert_eq!(s.text(&format!(r"{edge}\Old")).unwrap(), "kept");
+
+    let done = s.done.borrow();
+    let temp = s.env("TEMP");
+    let inside = logon::inside_program();
+    for line in [
+        format!("start {inside} serve-pages 47615 47640 -WindowStyle Hidden"),
+        format!(
+            r#"start {local}\Thoron\Application\thoron.exe --user-data-dir="{local}\Thoron\Import tabs test" --no-first-run --remote-debugging-port=9334"#
+        ),
+        format!(
+            r#"start C:\ThoronTest\in\thoron-sessions.exe read --profile "{local}\Thoron\Import tabs test\Default" -NoNewWindow > {temp}\tool-out.txt 2> {temp}\tool-err.txt"#
+        ),
+        "kill 1".to_string(),
+    ] {
+        assert!(done.contains(&line), "{line}\n{done:#?}");
+    }
+    // the name was looked up until it was found
+    assert_eq!(done.iter().filter(|l| *l == "resolve clients2.google.com").count(), 3);
+    // the dialog was waited for once, the status asked twice for each browser
+    let asked = |part: &str| {
+        done.iter()
+            .filter(|l| l.starts_with("send ") && l.contains(part))
+            .count()
+    };
+    assert_eq!(asked("return !!d;"), 7);
+    assert_eq!(asked("String(d.importStatus_)"), 12);
+    assert_eq!(asked("\"Browser.close\""), 1);
+    assert_eq!(done.last().unwrap(), "shutdown.exe /s /t 0");
+}
+
+#[test]
+fn test_what_throws_ends_the_steps_with_its_words() {
+    // the page server could not start
+    let mut s = sandbox();
+    s.not_starting = vec![logon::inside_program()];
+    assert_eq!(logon(&s, &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["reached"], json!("the pages"));
+    assert!(
+        found["error"].as_str().unwrap().contains("cannot find the file"),
+        "{:?}",
+        found["error"]
+    );
+
+    // no sources.json: `$null | ForEach-Object` ran once, and ExpandEnvironmentVariables threw
+    let s = sandbox();
+    s.files.borrow_mut().remove(r"C:\ThoronTest\in\sources.json");
+    logon(&s, &mut Vec::new());
+    let found = results(&s);
+    assert_eq!(found["reached"], json!("the browsers"));
+    assert_eq!(found["error"], json!(EXPAND_NULL));
+    assert!(!found.contains_key("made"));
+
+    // DevTools' socket would not open
+    let mut s = sandbox();
+    s.devtools = None;
+    logon(&s, &mut Vec::new());
+    let found = results(&s);
+    assert_eq!(found["reached"], json!("Settings import"));
+    assert_eq!(found["error"], json!(logon::SOCKET_FAILED));
+    assert_eq!(found["imports"], json!({}));
+}
+
+#[test]
+fn test_a_session_reader_that_never_ends_leaves_no_errors() {
+    let mut s = sandbox();
+    s.hanging = vec![r"C:\ThoronTest\in\thoron-sessions.exe".to_string()];
+    logon(&s, &mut Vec::new());
+    let found = results(&s);
+    assert_eq!(found["session_exit"], json!("timeout"));
+    assert_eq!(found["session"], json!(""));
+    assert_eq!(found["session_errors"], Value::Null);
+    assert!(!found.contains_key("error"));
+}
+
+#[test]
+fn test_outside_the_sandbox_it_stops_at_once() {
+    let s = FakeSystem::elsewhere();
+    assert_eq!(logon(&s, &mut Vec::new()), 2);
+    assert!(s.done.borrow().is_empty());
+}
+
+#[test]
+fn test_the_sandbox_starts_the_steps_at_logon_and_the_pages_are_handed_in() {
+    let wsb = logon::with_logon(&crate::sandbox_vivaldi_opera_check::wsb(Path::new("work")), LOGON);
+    assert!(
+        wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-tabs-logon</Command>"),
+        "{wsb}"
+    );
+    assert!(wsb.contains("<Networking>Enable</Networking>"));
+    assert!(crate::inside_commands().iter().any(|(name, _)| *name == LOGON));
     assert_eq!(PORTS, [47615, 47640]);
+}
+
+#[test]
+fn test_chrome_alone_has_its_extensions_ticked() {
+    assert!(tick_boxes("Chrome").contains("const want = ['importDialogOpenTabs', 'importDialogExtensions'];"));
+    assert!(tick_boxes("chrome").contains("'importDialogExtensions'"));
+    assert!(tick_boxes("Edge").contains("const want = ['importDialogOpenTabs'];"));
+    assert!(choose_browser("Opera").contains("startsWith('Opera')"));
 }

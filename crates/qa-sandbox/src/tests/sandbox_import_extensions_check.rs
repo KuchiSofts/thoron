@@ -521,18 +521,18 @@ fn test_what_throws_ends_the_steps_with_its_words() {
 
 #[test]
 fn test_answers_are_read_as_convertfrom_json_reads_them() {
-    assert_eq!(answer_value(&answer(json!("x"))), Ps::from("x"));
+    assert_eq!(logon::answer_value(&answer(json!("x"))), Ps::from("x"));
     assert_eq!(
-        answer_value(r#"{"id":1,"result":{"result":{"type":"number","value":-2}}}"#),
+        logon::answer_value(r#"{"id":1,"result":{"result":{"type":"number","value":-2}}}"#),
         Ps::Int(-2)
     );
     // no value (a promise that threw) is $null, a text that is not JSON is kept, and an empty one is $null
     assert_eq!(
-        answer_value(r#"{"id":1,"result":{"result":{"type":"object"}}}"#),
+        logon::answer_value(r#"{"id":1,"result":{"result":{"type":"object"}}}"#),
         Ps::Null
     );
-    assert_eq!(answer_value("{\"id\":1,\"res"), Ps::from("{\"id\":1,\"res"));
-    assert_eq!(answer_value(""), Ps::Null);
+    assert_eq!(logon::answer_value("{\"id\":1,\"res"), Ps::from("{\"id\":1,\"res"));
+    assert_eq!(logon::answer_value(""), Ps::Null);
 }
 
 #[test]

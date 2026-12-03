@@ -713,6 +713,36 @@ pub fn cdp(
     system.devtools_message(&socket, &message.to_string(), buffer, seconds)
 }
 
+/// The scripts' `Evaluate`: Runtime.evaluate in a tab (a promise waited for), through [`cdp`] with that buffer and
+/// wait, and the value of the answer as ConvertFrom-Json gives it ([`answer_value`]). Err: what threw.
+pub fn evaluate(
+    system: &dyn System,
+    tab: &serde_json::Value,
+    expression: &str,
+    buffer: usize,
+    seconds: f64,
+) -> Result<powershell::Ps, String> {
+    let params = serde_json::json!({"expression": expression, "returnByValue": true, "awaitPromise": true});
+    let text = cdp(system, tab, "Runtime.evaluate", params, buffer, seconds)?;
+    Ok(answer_value(&text))
+}
+
+/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw. An empty
+/// text gives $null (ConvertFrom-Json refused it without throwing).
+pub fn answer_value(text: &str) -> powershell::Ps {
+    if text.trim().is_empty() {
+        return powershell::Ps::Null;
+    }
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(reply) => reply
+            .get("result")
+            .and_then(|r| r.get("result"))
+            .and_then(|r| r.get("value"))
+            .map_or(powershell::Ps::Null, ps_of_json),
+        Err(_) => powershell::Ps::Str(text.to_string()),
+    }
+}
+
 /// The keys SendKeys types for these: `%`, `^` and `+` hold Alt, Ctrl and Shift for the next key; `{ENTER}` (or
 /// `~`), `{ESC}` and `{TAB}`; a letter (a capital one with Shift) or a digit. Each is a virtual key pressed
 /// (false) or let go (true). Err: keys SendKeys would read otherwise, which no script sends.

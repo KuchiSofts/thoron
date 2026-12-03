@@ -294,6 +294,17 @@ pub struct Tool {
 /// and errors to files in %TEMP%, read back as UTF-8; "timeout" when it had not ended after five minutes (then
 /// ended). Err: Start-Process threw.
 pub fn tool(system: &dyn System, programs: &str, program: &str, args: &[String]) -> Result<Tool, String> {
+    tool_in(
+        system,
+        &logon::join(programs, program),
+        args,
+        Some(programs.to_string()),
+    )
+}
+
+/// `Tool` for a program by its path, started in `cwd` (None: where this program started, as Start-Process without
+/// -WorkingDirectory starts it).
+pub fn tool_in(system: &dyn System, program: &str, args: &[String], cwd: Option<String>) -> Result<Tool, String> {
     let temp = system.env("TEMP");
     let out = logon::join(&temp, "tool-out.txt");
     let err = logon::join(&temp, "tool-err.txt");
@@ -301,12 +312,10 @@ pub fn tool(system: &dyn System, programs: &str, program: &str, args: &[String])
         no_new_window: true,
         stdout: Some(out.clone()),
         stderr: Some(err.clone()),
-        cwd: Some(programs.to_string()),
+        cwd,
         hidden: false,
     };
-    let p = system
-        .start(&logon::join(programs, program), args, &how)
-        .map_err(|e| logon::start_failed(&e))?;
+    let p = system.start(program, args, &how).map_err(|e| logon::start_failed(&e))?;
     if !system.wait(p, Some(TOOL_LIMIT)) {
         system.kill(p);
         return Ok(Tool {

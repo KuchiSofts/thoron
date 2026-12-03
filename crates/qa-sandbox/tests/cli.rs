@@ -99,6 +99,7 @@ fn the_logon_commands_refuse_outside_the_sandbox() {
         "first-run-logon",
         "import-chrome-firefox-logon",
         "import-extensions-logon",
+        "import-tabs-logon",
         "thoron-setup-logon",
     ] {
         let out = Command::new(INSIDE)

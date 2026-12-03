@@ -454,7 +454,15 @@ pub fn setup_problems(path: &Path) -> Vec<String> {
 
 // --- credits (ROADMAP L.3) ---------------------------------------------------------------------------------------
 
-fn to_serde(value: &Value) -> serde_json::Value {
+/// Contributors as thoron-credits takes them (Python's values).
+pub fn credits_people(people: &[serde_json::Value]) -> Vec<Value> {
+    people
+        .iter()
+        .map(|person| pyjson::loads(&person.to_string()).unwrap_or_default())
+        .collect()
+}
+
+pub(crate) fn to_serde(value: &Value) -> serde_json::Value {
     match value {
         Value::Null => serde_json::Value::Null,
         Value::Bool(b) => serde_json::Value::Bool(*b),
@@ -532,9 +540,12 @@ pub fn credits_problems(repo: &Path, people: &[serde_json::Value]) -> Result<Vec
         out.push(format!("{PATCH_INVENTORY} lists no patch"));
     }
     if let Some(credits_md) = &credits_md {
-        let made = thoron_credits::render_contributors(people).and_then(|body| {
-            thoron_credits::replace_section(credits_md, &body, thoron_credits::START, thoron_credits::END)
-        });
+        let made = thoron_credits::render_contributors(&credits_people(people))
+            .and_then(|body| {
+                let text = pyjson::Text::from(credits_md.as_str());
+                thoron_credits::replace_section(&text, &body, thoron_credits::START, thoron_credits::END)
+            })
+            .map(|made| made.to_string_lossy());
         match made {
             Ok(made) => {
                 if &made != credits_md {
@@ -545,7 +556,7 @@ pub fn credits_problems(repo: &Path, people: &[serde_json::Value]) -> Result<Vec
                     );
                 }
             }
-            Err(e) => out.push(format!("CREDITS.md: {}", e.0)),
+            Err(e) => out.push(format!("CREDITS.md: {}", e.message)),
         }
         let origins: BTreeSet<String> = rows
             .iter()

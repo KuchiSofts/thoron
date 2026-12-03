@@ -8,8 +8,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use thoron_common::pyargs::{self as args, Kind, Opt, Stop};
 use thoron_demo::{run, Options, DOC, SCENES};
-use thoron_qa::args::{self, Kind, Opt, Outcome};
 
 const PROGRAM: &str = "thoron-demo";
 
@@ -26,21 +26,21 @@ fn main() -> ExitCode {
         Opt::new("--keep-frames", Kind::Flag),
     ];
     let a = match args::parse(PROGRAM, DOC, &opts, &argv, None) {
-        Outcome::Parsed(parsed) => parsed,
-        Outcome::Help(text) => {
+        Ok(parsed) => parsed,
+        Err(Stop::Help(text)) => {
             let _ = io::stdout().write_all(text.as_bytes());
             return ExitCode::SUCCESS;
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             return ExitCode::from(2);
         }
     };
     let options = Options {
-        browser: PathBuf::from(a.text("--browser").unwrap_or_default()),
-        scene: a.text("--scene").unwrap_or_default().to_string(),
-        out: PathBuf::from(a.text("--out").unwrap_or_default()),
-        work: a.text("--work").map(PathBuf::from),
+        browser: PathBuf::from(a.get("--browser").unwrap_or_default()),
+        scene: a.get("--scene").unwrap_or_default().to_string(),
+        out: PathBuf::from(a.get("--out").unwrap_or_default()),
+        work: a.get("--work").map(PathBuf::from),
         keep_frames: a.flag("--keep-frames"),
     };
     let mut out = io::stdout();

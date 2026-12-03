@@ -7,9 +7,11 @@ use std::process::Command;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-demo");
 
-const USAGE: &str =
-    "usage: thoron-demo [-h] --browser BROWSER --scene {probe,adblock,mail,shots} --out OUT [--work WORK] \
-                     [--keep-frames]\n";
+// argparse's own layout (Python 3.12, 80 columns): the second line lines up under the first option
+const USAGE: &str = concat!(
+    "usage: thoron-demo [-h] --browser BROWSER --scene {probe,adblock,mail,shots}\n",
+    "                   --out OUT [--work WORK] [--keep-frames]\n",
+);
 
 fn run(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(PROGRAM).args(args).output().unwrap();
@@ -51,8 +53,7 @@ fn a_scene_it_does_not_know_is_refused() {
     let (code, _, err) = run(&["--browser", "b.exe", "--scene", "video", "--out", "o"]);
     assert_eq!(code, 2);
     assert!(err.ends_with(
-        "thoron-demo: error: argument --scene: invalid choice: 'video' (choose from 'probe', 'adblock', 'mail', \
-         'shots')\n"
+        "thoron-demo: error: argument --scene: invalid choice: 'video' (choose from probe, adblock, mail, shots)\n"
     ));
     let (code, _, err) = run(&[
         "--browser",

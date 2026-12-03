@@ -774,7 +774,7 @@ fn test_a_package_portable_py_built() {
     )
     .unwrap();
     let place = r.tmp.join(&format!("unpacked %TEMP% & 100%! {CJK}"));
-    let mut z = zip::Reader::open(made.zip.as_ref().unwrap()).unwrap();
+    let mut z = zip::open(made.zip.as_ref().unwrap()).unwrap();
     for info in z.infos.clone() {
         let target = place.join(&info.filename);
         if info.is_dir() {

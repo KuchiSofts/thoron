@@ -132,7 +132,11 @@ fn test_a_program_it_runs_reads_this_ones_standard_input() {
     let (seven, platform, path) = {
         use std::os::unix::fs::PermissionsExt;
         let seven = dir.join("7z");
-        std::fs::write(&seven, "#!/bin/sh\nread NAME\necho\necho ----------\necho \"Path = $NAME\"\n").unwrap();
+        std::fs::write(
+            &seven,
+            "#!/bin/sh\nread NAME\necho\necho ----------\necho \"Path = $NAME\"\n",
+        )
+        .unwrap();
         std::fs::set_permissions(&seven, std::fs::Permissions::from_mode(0o755)).unwrap();
         (seven, "linux", "opt/kuchisofts/thoron/thoron")
     };

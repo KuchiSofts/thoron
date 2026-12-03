@@ -370,3 +370,50 @@ fn test_release_args_out_under_a_file_as_python() {
     };
     assert_eq!(err.replace("\r\n", "\n"), expected);
 }
+
+#[test]
+fn test_setup_reads_its_command_line_as_setup_py_did() {
+    let (code, _, err) = run(&["setup", "--mac", "--woa"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        err.ends_with("thoron-build setup: error: argument --woa: not allowed with argument --mac/--macos\n"),
+        "{err}"
+    );
+    let (code, out, _) = run(&["setup-resume", "--help"]);
+    assert_eq!(code, Some(0));
+    assert!(out.starts_with("usage: thoron-build setup-resume [-h]"), "{out}");
+}
+
+#[test]
+fn test_win_env_prints_lines_for_powershell_and_writes_its_git_config() {
+    let tmp = Temp::new("win-env");
+    let root = tmp.0.join("build");
+    let (code, out, err) = run(&["win-env", "--build-root", &root.to_string_lossy()]);
+    if !cfg!(windows) {
+        // elsewhere it refuses, and makes nothing
+        assert_eq!((code, out.as_str()), (Some(1), ""));
+        assert_eq!(
+            err,
+            "thoron-build win-env: the Windows build environment is for Windows only\n"
+        );
+        assert!(!root.exists());
+        return;
+    }
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    assert!(out.starts_with("$env:THORON_BUILD_ROOT = "), "{out}");
+    let last = out.lines().last().unwrap_or_default();
+    assert!(last.starts_with("Write-Host "), "{out}");
+    assert!(out.is_ascii(), "the window reads it in its own code page");
+    let config = fs::read_to_string(root.join("gitconfig")).unwrap();
+    assert!(config.starts_with("[include]\n\tpath = \"") && config.ends_with("\n\tfscache = true"));
+
+    // a build root that is a file: nothing for PowerShell to run
+    let file = tmp.0.join("a file");
+    fs::write(&file, "").unwrap();
+    let (code, out, err) = run(&["win-env", "--build-root", &file.to_string_lossy()]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    assert!(
+        err.starts_with("thoron-build win-env: cannot make the folder "),
+        "{err}"
+    );
+}

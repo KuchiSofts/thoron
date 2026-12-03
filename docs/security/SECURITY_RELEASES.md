@@ -120,12 +120,11 @@ Commands are run from the repository root in the build window of
    `third_party/search_engines_data/resources`, `third_party/zstd/src`); a reset of `src` alone leaves
    their half-applied state behind. When a patch no longer fits, `thoron-build rebase-merge` moves the
    series: each patch on temporary indexes, three-way merged against the older Chromium where it does not
-   apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). Upstream's `setup.py`
-   stops at the first patch that does not apply, before its last two steps: upstream's string step (the
-   product's name and Thorium's translations in the string files) and the copies of the processor
-   profile. After patches fixed by hand, run them from `setup.py` itself
-   (`setup.apply_grd_rebase(<tree>, <src>)` and `setup.execute_profile_plan(setup.profile_copy_plan("avx2",
-   <tree>, <src>))`), then Thoron's identity step (`thoron-identity`), which refuses a tree
+   apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). The setup
+   (`thoron-build setup`, upstream's `setup.py` written again in Rust) stops at the first patch that does not
+   apply, before its last two steps: upstream's string step (the product's name and Thorium's translations in
+   the string files) and the copies of the processor profile. After patches fixed by hand, run them with
+   `thoron-build setup-resume --chromium-src <src> --thorium-root <tree> --avx2`, then Thoron's identity step (`thoron-identity`), which refuses a tree
    where upstream's string step has not run. A change made later in the built tree goes into its patch with
    `thoron-build patch-edit`: `snapshot` before the change, `push --patch <its series path>` after.
 8. Set the versions. A new Chromium starts at rebuild 0; a Thoron-only fix on the same Chromium is the
@@ -149,6 +148,16 @@ Commands are run from the repository root in the build window of
    ```
 
    The checks of `.github/workflows/checks.yml` must pass on that change.
+
+   When the new upstream commit changes `setup.py`, `export`, `verify` and `materialize` stop and name its
+   blob. Thoron runs `thoron-build setup`, written from one `setup.py` (its blob is `UPSTREAM_SETUP_BLOB` in
+   `crates/build-tools/src/setup.rs`). Port the change: `git diff <old blob> <new blob>` in the upstream
+   clone shows it. Make the same change in `setup.rs` with its tests, record the new blob, and have it
+   reviewed like any change of the build tools. When a fix cannot wait for that, keep upstream's new
+   `setup.py` in the work tree (take theirs in the rebase, so `source/REMOVED.txt` no longer lists it) and
+   add Thoron's step to it (the merge of `config/thoron_xtb_additions.tsv`, as `apply_grd_rebase` in
+   `setup.rs` does it). `thoron-build pipeline apply` then runs that script itself, as it ran every
+   `setup.py` before. Remove it again once `setup.rs` has caught up.
 
 **Build**
 

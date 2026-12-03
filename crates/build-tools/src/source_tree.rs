@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::py::{self, Failure, Result};
+use crate::setup;
 use thoron_common::pyargs::{self, Opt, Parser};
 use thoron_common::pyjson::{self, Style, Text, Value};
 
@@ -82,6 +83,22 @@ fn utf8(data: &[u8]) -> Result<String> {
     crate::rebase_merge::decode(data)
 }
 
+/// Thoron's setup is `thoron-build setup`, written from one setup.py of upstream. A source folder that leaves
+/// upstream's setup.py out is only good on a commit that carries that very file: another one means upstream changed
+/// its setup, and the change is carried into crates/build-tools/src/setup.rs before the pin moves.
+fn check_setup_script(repo: &Path, commit: &str, removed: &[String]) -> Result<()> {
+    if !removed.iter().any(|path| path == setup::UPSTREAM_SCRIPT) {
+        return Ok(());
+    }
+    // "<mode> blob <hash>	<path>", or nothing when the commit has no such file
+    let listed = text(repo, &["ls-tree", commit, "--", setup::UPSTREAM_SCRIPT], &[])?;
+    let blob = py::split(&listed).get(2).copied();
+    match setup::upstream_script_problem(blob) {
+        Some(problem) => Err(source_error(problem)),
+        None => Ok(()),
+    }
+}
+
 /// A path inside the tree, in git's form; anything else is refused.
 pub fn safe(path: &str) -> Result<String> {
     let pure = py::posix_path_str(path);
@@ -141,6 +158,7 @@ pub fn export(
             ours.push(safe(path)?);
         }
     }
+    check_setup_script(tree, &commit, &removed)?;
     let mut modes: Vec<(String, String)> = Vec::new();
     let listing = utf8(&git(tree, &["ls-tree", "-r", "-z", "HEAD"], &[], None)?)?;
     for entry in listing.split('\0').filter(|e| !e.is_empty()) {
@@ -446,6 +464,7 @@ pub fn build_index(upstream: &Path, source: &Path, index_file: &Path) -> Result<
             shown
         )));
     }
+    check_setup_script(upstream, &commit, &removed)?;
     git(upstream, &["read-tree", &commit], &env, None)?;
     for path in &removed {
         git(upstream, &["update-index", "--force-remove", "--", path], &env, None)?;

@@ -97,10 +97,20 @@ switch the rule to audit mode or turn it off.
 
 ## 3. depot_tools and the build environment
 
-`tools/build/win_env.ps1` prepares the current PowerShell window only; it changes nothing
-machine-wide. It:
+Thoron's own build tools are Rust programs in this repository (`crates/`). Build them once with Rust's own
+toolchain (rustup, stable) and put them on the window's `PATH`; the steps below run them by name:
 
-- sets `THORON_BUILD_ROOT` (default `C:\thoron-build`);
+```powershell
+cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks
+$env:PATH = "$PWD\target\release;$env:PATH"
+```
+
+`thoron-build win-env` prepares the current PowerShell window only; it changes nothing
+machine-wide. A program cannot set the variables of the window that started it, so it prints the
+PowerShell lines that do, and `Invoke-Expression` runs them. When it cannot make a folder or write
+the git config, it prints nothing for the window and says why. It:
+
+- sets `THORON_BUILD_ROOT` (default `C:\thoron-build`, or `--build-root <folder>`);
 - moves `TEMP` and `TMP` into the build folder, to keep build files off the system drive;
 - puts depot_tools first on `PATH`;
 - uses the installed Visual Studio (`DEPOT_TOOLS_WIN_TOOLCHAIN=0`, `vs2026_install`);
@@ -110,21 +120,13 @@ machine-wide. It:
   `core.longpaths=true`, `core.preloadindex=true`, `core.fscache=true`.
 
 ```powershell
-. .\tools\build\win_env.ps1
+thoron-build win-env | Invoke-Expression
 git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git $env:THORON_BUILD_ROOT\depot_tools
 gclient --version
 ```
 
 The first `gclient` run downloads its own tools (CIPD client, Python, Git) and should print the
 `gclient` help text with exit code 0.
-
-Thoron's own build tools are Rust programs in this repository (`crates/`). Build them once with Rust's own
-toolchain (rustup, stable) and put them on the window's `PATH`; the steps below run them by name:
-
-```powershell
-cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks
-$env:PATH = "$PWD\target\release;$env:PATH"
-```
 
 ## 4. Preflight
 
@@ -152,7 +154,7 @@ solutions = [
 target_os = ["win"]
 ```
 
-Then, in the same `win_env` window:
+Then, in the same `win-env` window:
 
 ```powershell
 cd $env:THORON_BUILD_ROOT\chromium
@@ -180,7 +182,7 @@ Expected: `Done. Made ... targets`.
 
 Phase P1 first reproduces upstream Thorium M156: tag `M156.0.8078.28` of
 [gz83/thorium](https://github.com/gz83/thorium), commit `de9a1bc6`. Check it out into its own folder
-as a local worktree of your Thoron clone; nothing from it is ever pushed. Run these in the `win_env`
+as a local worktree of your Thoron clone; nothing from it is ever pushed. Run these in the `win-env`
 window, so the patches keep their LF line endings:
 
 ```powershell

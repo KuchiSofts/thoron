@@ -75,7 +75,8 @@ can block the tools the build makes; the guide shows how to exclude only the bui
 The Windows guide, in short:
 
 1. Install Visual Studio and the Windows SDK.
-2. Prepare the PowerShell window with `tools/build/win_env.ps1`. It changes nothing machine-wide: it sets the
+2. Build Thoron's own build tools (`cargo build --release --locked -p thoron-build`) and prepare the PowerShell
+   window with `thoron-build win-env | Invoke-Expression`. It changes nothing machine-wide: it sets the
    build folder, moves `TEMP` into it, puts depot_tools first on `PATH` and pins depot_tools.
 3. Get depot_tools, and run the preflight check (`thoron-build pipeline preflight`): free space, cloud-synced
    paths and spaces in the path.

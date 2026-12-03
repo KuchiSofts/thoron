@@ -607,7 +607,13 @@ pub fn run_checked(command: &[String]) -> Result<(), Error> {
             Error::Os { text, class, filename }
         })?;
     if !status.success() {
-        let code = status.code().map(i64::from).unwrap_or(-1);
+        // Python's returncode: unsigned on Windows (a crash is 3221225477), minus the signal on Unix
+        let code = run::Done {
+            code: run::status_code(status),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        }
+        .returncode();
         return refuse(run::called_process_error(command, code));
     }
     Ok(())

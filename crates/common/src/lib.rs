@@ -6,8 +6,9 @@
 //! give them, text, numbers, files and errors as Python 3.12 has them, its argparse, tar archives as Python's
 //! `tarfile` reads and writes them, xz read by its own decoder and written by the system's, DER, RSA keys made by
 //! Windows' CNG, TLS servers for local stand-ins by Windows' SChannel, random bytes from the system's generator,
-//! Python's `random.Random` for seeded fuzzing, its list sort, and zip files, gzip and deflate as Python's zipfile,
-//! gzip and zlib write and read them (deflate read with zlib's own checks and words, and zlib's CRC-32).
+//! Python's `random.Random` for seeded fuzzing, its list sort, `urllib.parse.urlsplit` and `parse_qs`, and zip
+//! files, gzip and deflate as Python's zipfile, gzip and zlib write and read them (deflate read with zlib's own
+//! checks and words, and zlib's CRC-32).
 
 pub mod base64;
 pub mod deflate;
@@ -31,6 +32,7 @@ pub mod sha512;
 pub mod sqlite;
 pub mod tar;
 pub mod tls;
+pub mod urllib;
 pub mod xz;
 pub mod zip;
 

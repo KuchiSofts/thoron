@@ -641,7 +641,10 @@ impl ProofServer {
                 send(reply, 200, "text/plain", b"ok");
                 return;
             }
-            let (path, query) = split_target(&request.path);
+            let Some((path, query)) = split_target(&request.path) else {
+                return;
+            };
+            let (path, query) = (path.as_str(), query.as_str());
             let run = query_values(query, "r").into_iter().next().unwrap_or_default();
             if local {
                 match path {

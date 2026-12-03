@@ -962,7 +962,9 @@ fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, re
         send(reply, 200, "text/plain", b"ok", &[]);
         return;
     }
-    let (path, query) = common::urlsplit(&request.path);
+    let Ok((path, query)) = common::urlsplit(&request.path) else {
+        return;
+    };
     let host = common::host_of(request);
     if host == PARAM_HOST && found.contains_key("removeparam") {
         lock(state).seen.insert(path.clone(), json!(query));

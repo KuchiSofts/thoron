@@ -95,7 +95,7 @@ fn test_only_sites_that_serve_their_own_page_are_picked() {
         "b.org",
         "c.com",
     ]);
-    let picked = ab::pick_sites(&order, &|d| answers[d].clone(), 5, 16, &no_exclude());
+    let picked = ab::pick_sites(&order, &|d| answers[d].clone(), 5, 16, &no_exclude()).unwrap();
     assert_eq!(picked, ["a.com", "b.org"]);
 }
 
@@ -115,7 +115,7 @@ fn answer(d: &str) -> Option<Answer> {
 #[test]
 fn test_domains_can_be_left_out_on_request_without_being_named_in_the_list() {
     let exclude: BTreeSet<String> = ["b.com".to_string()].into_iter().collect();
-    let picked = ab::pick_sites(&texts(&["a.com", "b.com", "c.com"]), &answer, 5, 16, &exclude);
+    let picked = ab::pick_sites(&texts(&["a.com", "b.com", "c.com"]), &answer, 5, 16, &exclude).unwrap();
     assert_eq!(picked, ["a.com", "c.com"]);
     let text = ab::site_list_text(&picked, "Y895G", "2026-11-10", 1);
     assert!(text.contains("1 more"));
@@ -127,7 +127,7 @@ fn test_domains_can_be_left_out_on_request_without_being_named_in_the_list() {
 #[test]
 fn test_picking_stops_at_n() {
     assert_eq!(
-        ab::pick_sites(&texts(&["a.com", "b.com", "c.com"]), &answer, 2, 16, &no_exclude()),
+        ab::pick_sites(&texts(&["a.com", "b.com", "c.com"]), &answer, 2, 16, &no_exclude()).unwrap(),
         ["a.com", "b.com"]
     );
 }
@@ -156,7 +156,7 @@ fn events() -> Vec<Value> {
 
 #[test]
 fn test_summary_counts_blocked_first_party_and_errors() {
-    let s = ab::summarise("a.com", &events(), 1234);
+    let s = ab::summarise("a.com", &events(), 1234).unwrap();
     assert_eq!(s["blocked"], json!(2));
     assert_eq!(s["first_party_blocked"], json!(["static.a.com/ads/banner.js"]));
     assert_eq!(s["exceptions"], json!(1));
@@ -185,7 +185,7 @@ fn test_first_party_urls_are_kept_without_query() {
         json!({"method": "Network.loadingFailed", "params": {"requestId": "9", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}),
     ];
     assert_eq!(
-        ab::summarise("a.com", &ev, 0)["first_party_blocked"],
+        ab::summarise("a.com", &ev, 0).unwrap()["first_party_blocked"],
         json!(["a.com/t.gif"])
     );
 }
@@ -319,8 +319,11 @@ fn test_a_list_holds_domains_or_addresses() {
         ab::page_url("https://news.example.com/a/story-1"),
         "https://news.example.com/a/story-1"
     );
-    assert_eq!(ab::entry_host("https://news.example.com/a/story-1"), "news.example.com");
-    assert_eq!(ab::entry_host("example.com"), "example.com");
+    assert_eq!(
+        ab::entry_host("https://news.example.com/a/story-1").unwrap(),
+        "news.example.com"
+    );
+    assert_eq!(ab::entry_host("example.com").unwrap(), "example.com");
 }
 
 #[test]
@@ -352,10 +355,10 @@ fn test_the_public_report_names_no_page() {
         "more script errors (5 vs 1)"
     );
     assert_eq!(
-        ab::public_name("https://news.example.com/xx-yy/story"),
+        ab::public_name("https://news.example.com/xx-yy/story").unwrap(),
         "news.example.com (a page beyond the home page)"
     );
-    assert_eq!(ab::public_name("example.com"), "example.com");
+    assert_eq!(ab::public_name("example.com").unwrap(), "example.com");
     let results = json!({"sites": 1, "list": "a list", "browser_version": "", "modes": ["ubo", "native"],
                          "judged": {"native": 1},
                          "flags": {"native": {"https://news.example.com/xx-yy/story": [flag]}},
@@ -445,7 +448,7 @@ fn test_the_texts_are_the_python_checks() {
         json!({"method": "Network.loadingFailed", "params": {"requestId": "9", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}),
     ];
     assert_eq!(
-        py::dumps(&Value::Object(ab::summarise("a.com", &events, 7))),
+        py::dumps(&Value::Object(ab::summarise("a.com", &events, 7).unwrap())),
         golden::BREAKAGE_SUMMARY
     );
     let titles: Vec<Value> = [

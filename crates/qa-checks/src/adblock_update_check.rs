@@ -45,6 +45,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
+use thoron_qa::adblock_update_check::query_value;
 use thoron_qa::http::{Handling, Protocol, Request, Responder, Server};
 
 pub const PROG: &str = "thoron-adblock-update-check";
@@ -484,22 +485,6 @@ impl ListServer {
     }
 }
 
-/// `parse_qs(query).get(name, [default])[0]`.
-fn query_value(query: &str, name: &str) -> Option<String> {
-    for pair in query.split('&') {
-        let Some((key, value)) = pair.split_once('=') else {
-            continue;
-        };
-        if value.is_empty() {
-            continue;
-        }
-        if thoron_common::python::unquote_plus(key) == name {
-            return Some(thoron_common::python::unquote_plus(value));
-        }
-    }
-    None
-}
-
 fn number(n: &str) -> i64 {
     if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
         n.parse().unwrap_or(i64::MAX)
@@ -519,11 +504,12 @@ fn handle(request: &Request, reply: &mut Responder, lists: &Lists, seen: &Mutex<
             let _ = reply.write(body);
         }
     };
-    let target = request.path.as_str();
-    // urlsplit: the path before "?" (and "#"), the query after it
-    let target = target.split('#').next().unwrap_or("");
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let n = query_value(query, "n").unwrap_or_else(|| "-1".to_string());
+    // urlsplit; its ValueError: Python's handler raised, its server closed the connection unanswered
+    let Ok(split) = thoron_common::urllib::urlsplit(&request.path) else {
+        return;
+    };
+    let (path, query) = (split.path.as_str(), split.query.as_str());
+    let n = query_value(query, "n", "-1");
     let seen = |change: &dyn Fn(&mut Seen)| {
         let mut seen = seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         change(&mut seen);

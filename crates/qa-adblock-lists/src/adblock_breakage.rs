@@ -152,47 +152,25 @@ pub fn probe(domain: &str, timeout: f64) -> Option<Answer> {
     None
 }
 
-/// `urllib.parse.urlsplit(url)`: its host name (in lower case) and its path.
-pub fn split_url(url: &str) -> (Option<String>, String) {
-    let mut rest = url;
-    if let Some(i) = url.find(':') {
-        let scheme = &url[..i];
-        if scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-            && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-        {
-            rest = &url[i + 1..];
-        }
-    }
-    let mut host = None;
-    if let Some(after) = rest.strip_prefix("//") {
-        let end = after.find(['/', '?', '#']).unwrap_or(after.len());
-        let netloc = &after[..end];
-        rest = &after[end..];
-        let hostport = netloc.rsplit_once('@').map(|(_, h)| h).unwrap_or(netloc);
-        let name = match hostport.strip_prefix('[') {
-            Some(inner) => inner.split(']').next().unwrap_or(""),
-            None => hostport.split(':').next().unwrap_or(""),
-        };
-        if !name.is_empty() {
-            host = Some(name.to_lowercase());
-        }
-    }
-    let path = rest.split(['?', '#']).next().unwrap_or("").to_string();
-    (host, path)
+/// `urllib.parse.urlsplit(url)`: its host name (in lower case) and its path; a ValueError for an address it
+/// refuses.
+pub fn split_url(url: &str) -> Result<(Option<String>, String)> {
+    let split = thoron_common::urllib::urlsplit(url).map_err(Error::Value)?;
+    Ok((split.hostname(), split.path))
 }
 
 /// Whether `answer` is a real page on the same site as `domain`.
-pub fn is_page(domain: &str, answer: Option<&Answer>) -> bool {
-    let Some(a) = answer else { return false };
+pub fn is_page(domain: &str, answer: Option<&Answer>) -> Result<bool> {
+    let Some(a) = answer else { return Ok(false) };
     if EXCLUDED.iter().any(|(d, _)| *d == domain) {
-        return false;
+        return Ok(false);
     }
-    let host = split_url(&a.url).0.unwrap_or_default();
-    a.status == 200
+    let host = split_url(&a.url)?.0.unwrap_or_default();
+    Ok(a.status == 200
         && a.content_type.to_lowercase().contains("text/html")
         && site_of(&host) == site_of(domain)
         && a.size >= MIN_PAGE_BYTES
-        && !a.title.is_empty()
+        && !a.title.is_empty())
 }
 
 /// The first `n` domains, in rank order, whose home page is a real page (probed `workers` at a time). Domains in
@@ -203,7 +181,7 @@ pub fn pick_sites(
     n: usize,
     workers: usize,
     exclude: &BTreeSet<String>,
-) -> Vec<String> {
+) -> Result<Vec<String>> {
     let domains: Vec<&String> = domains.iter().filter(|d| !exclude.contains(*d)).collect();
     let (mut picked, mut start) = (Vec::new(), 0);
     while picked.len() < n && start < domains.len() {
@@ -225,12 +203,12 @@ pub fn pick_sites(
         });
         for (d, answer) in batch.iter().zip(answers) {
             let answer = answer.into_inner().unwrap_or_else(|p| p.into_inner());
-            if picked.len() < n && is_page(d, answer.as_ref()) {
+            if picked.len() < n && is_page(d, answer.as_ref())? {
                 picked.push((*d).clone());
             }
         }
     }
-    picked
+    Ok(picked)
 }
 
 /// The site list `list` writes.
@@ -277,8 +255,8 @@ pub fn page_url(entry: &str) -> String {
 }
 
 /// The host of an entry of a list.
-pub fn entry_host(entry: &str) -> String {
-    split_url(&page_url(entry)).0.unwrap_or_else(|| entry.to_string())
+pub fn entry_host(entry: &str) -> Result<String> {
+    Ok(split_url(&page_url(entry))?.0.unwrap_or_else(|| entry.to_string()))
 }
 
 /// The list `inner` writes: for each site, the page it found (sites without one are named).
@@ -412,7 +390,7 @@ fn method(e: &Value) -> Option<&str> {
 }
 
 /// One site's load as the events of its tab show it.
-pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Map<String, Value> {
+pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Result<Map<String, Value>> {
     let mut urls: Vec<(Value, String)> = Vec::new();
     let (mut blocked, mut first_party, mut exceptions, mut loaded) = (0, BTreeSet::new(), 0, false);
     for e in events {
@@ -437,7 +415,7 @@ pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Map<String, 
                     .find(|(k, _)| py::eq(k, &id))
                     .map(|(_, u)| u.clone())
                     .unwrap_or_default();
-                let (host, path) = split_url(&url);
+                let (host, path) = split_url(&url)?;
                 if let Some(host) = host {
                     if site_of(&host) == site_of(site) {
                         first_party.insert(format!("{host}{}", id_free(&path)));
@@ -459,7 +437,7 @@ pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Map<String, 
     out.insert("exceptions".into(), json!(exceptions));
     out.insert("text".into(), json!(text_length));
     out.insert("error".into(), Value::Null);
-    out
+    Ok(out)
 }
 
 /// True when a request was blocked or sent to an extension's stand-in.
@@ -625,7 +603,7 @@ pub fn load_site(port: u16, site: &str) -> Result<Value> {
             "Runtime.evaluate",
             json!({"expression": LOAD_MS_JS, "returnByValue": true}),
         ))?;
-        let mut out = summarise(&entry_host(site), tab.events(), text);
+        let mut out = summarise(&entry_host(site)?, tab.events(), text)?;
         out.insert("error".into(), error);
         out.insert("load_ms".into(), json!(load_ms));
         Ok(out)
@@ -788,13 +766,13 @@ pub fn public_flag(flag: &str) -> String {
 }
 
 /// A site of the report: its domain, never the address of an inner page (see [`public_flag`]).
-pub fn public_name(entry: &str) -> String {
+pub fn public_name(entry: &str) -> Result<String> {
     let more = if entry.contains("://") {
         " (a page beyond the home page)"
     } else {
         ""
     };
-    format!("{}{more}", entry_host(entry))
+    Ok(format!("{}{more}", entry_host(entry)?))
 }
 
 fn key<'a>(value: &'a Value, name: &str) -> Result<&'a Value> {
@@ -847,7 +825,7 @@ pub fn to_markdown(results: &Value) -> Result<String> {
                 let shown: Vec<String> = items(Some(fl)).iter().map(|f| public_flag(&py::str(f))).collect();
                 lines.push(format!(
                     "| {} | {} | {} / {} |",
-                    public_name(site),
+                    public_name(site)?,
                     shown.join("; "),
                     py::str(key(key(ps, REFERENCE)?, "blocked")?),
                     py::str(key(key(ps, mode)?, "blocked")?)
@@ -929,7 +907,7 @@ fn cmd_list(
         .filter(|d| !py::strip(d).is_empty())
         .map(|d| py::strip(d).to_lowercase())
         .collect();
-    let sites = pick_sites(&domains, &|d| probe(d, 15.0), n.max(0) as usize, 16, &exclude);
+    let sites = pick_sites(&domains, &|d| probe(d, 15.0), n.max(0) as usize, 16, &exclude)?;
     let left_out = exclude.iter().filter(|d| domains.contains(d)).count();
     common::write_lf(Path::new(out_path), &site_list_text(&sites, list_id, date, left_out))?;
     let _ = writeln!(out, "{} sites -> {out_path}", sites.len());
@@ -1078,7 +1056,7 @@ fn cmd_time(
                     r + 1,
                     i + 1,
                     pages.len(),
-                    entry_host(page),
+                    entry_host(page)?,
                     last(0),
                     last(1)
                 );

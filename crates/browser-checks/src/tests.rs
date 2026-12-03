@@ -972,7 +972,7 @@ mod mv2_tests {
                 Some((status, rest)) if status.starts_with("HTTP/1.0 ") => {
                     let (server_line, rest) = rest.split_once("\r\n").unwrap();
                     let (date_line, rest) = rest.split_once("\r\n").unwrap();
-                    assert_eq!(server_line, "Server: BaseHTTP/0.6 thoron-browser-checks");
+                    assert_eq!(server_line, "Server: BaseHTTP/0.6 thoron-qa");
                     assert!(
                         date_line.starts_with("Date: ") && date_line.ends_with(" GMT"),
                         "{date_line}"
@@ -1065,6 +1065,33 @@ mod mv2_tests {
         assert_eq!(at(0), "Thu, 01 Jan 1970 00:00:00 GMT");
         assert_eq!(at(1_700_000_000), "Tue, 14 Nov 2023 22:13:20 GMT");
         assert_eq!(at(1_796_299_200), "Thu, 03 Dec 2026 12:00:00 GMT");
+    }
+
+    /// An answer starts as http.server's send_response starts it: the status line, then Server (the house value
+    /// of thoron-qa's servers) and Date, before the handler's own headers.
+    #[test]
+    fn an_answer_starts_with_server_and_date_as_http_server() {
+        let mut out = Vec::new();
+        crate::http::send(&mut out, "HTTP/1.1", 200, "text/plain", b"ok").unwrap();
+        let text = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = text.split("\r\n").collect();
+        assert_eq!(lines[0], "HTTP/1.0 200 OK");
+        assert_eq!(lines[1], "Server: BaseHTTP/0.6 thoron-qa");
+        let date = lines[2].strip_prefix("Date: ").unwrap();
+        assert!(
+            date.ends_with(" GMT") && date.len() == "Thu, 03 Dec 2026 12:00:00 GMT".len(),
+            "{date}"
+        );
+        assert_eq!(
+            &lines[3..],
+            [
+                "Content-Type: text/plain",
+                "Content-Length: 2",
+                "Cache-Control: no-store",
+                "",
+                "ok"
+            ]
+        );
     }
 }
 

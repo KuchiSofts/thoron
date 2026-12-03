@@ -9,8 +9,9 @@ use crate::value::{split_whitespace, PyStr};
 use std::io::{self, BufRead, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The `Server` header: BaseHTTPRequestHandler's version string, with this program in place of Python's version.
-pub const SERVER: &str = "BaseHTTP/0.6 thoron-browser-checks";
+/// The `Server` header: BaseHTTPRequestHandler's version string, with the house value of thoron-qa's servers in place
+/// of Python's version (`BaseHTTP/0.6 Python/3.12.8`).
+pub const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
 
 /// `email.utils.formatdate(t, usegmt=True)`, the `Date` header send_response adds: `Wed, 03 Dec 2026 12:00:00 GMT`.
 pub fn http_date(time: SystemTime) -> String {

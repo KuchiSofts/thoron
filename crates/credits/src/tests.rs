@@ -175,6 +175,19 @@ fn what_stops_it_is_what_stopped_python() {
         error(r#"[{"login": "n", "contributions": "x"}]"#),
         "ValueError: invalid literal for int() with base 10: 'x'"
     );
+    // int() of a text exactly as Python's: U+001C is no space to it, and a NUL ends what it reads
+    assert_eq!(
+        error(r#"[{"login": "n", "contributions": "\u001c5"}]"#),
+        r"ValueError: invalid literal for int() with base 10: '\x1c5'"
+    );
+    assert_eq!(
+        error(&format!(
+            r#"[{{"login": "n", "contributions": "{}\u0000"}}]"#,
+            "1".repeat(5000)
+        )),
+        "ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits; use \
+         sys.set_int_max_str_digits() to increase the limit"
+    );
     assert_eq!(
         error(r#"[{"login": "n", "contributions": NaN}]"#),
         "ValueError: cannot convert float NaN to integer"

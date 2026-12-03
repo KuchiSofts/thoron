@@ -281,7 +281,7 @@ pub fn linux_processes() -> Result<Vec<Proc>, Uncaught> {
         let name = system::os_to_py(&entry.file_name());
         let Some(name) = name
             .as_str()
-            .filter(|n| !n.is_empty() && n.chars().all(|c| value::decimal(c as u32).is_some()))
+            .filter(|n| !n.is_empty() && n.chars().all(|c| thoron_common::python::digit(c).is_some()))
         else {
             continue;
         };
@@ -344,7 +344,7 @@ pub fn linux_sandbox_report(
             problems.push(format!("renderer {}: sandbox state could not be read", r.pid));
             continue;
         };
-        if info.seccomp != Int::new(2) {
+        if info.seccomp != Int::from(2i64) {
             problems.push(format!(
                 "renderer {} has no seccomp-BPF filter (Seccomp: {})",
                 r.pid, info.seccomp

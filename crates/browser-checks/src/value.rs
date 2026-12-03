@@ -5,9 +5,7 @@
 //! tools built around it, and what Python does with them: json.dumps, repr(), str(), ==, truth, sum() and int().
 //! JSON is read and written by thoron-common's pyjson.
 
-use crate::tables::{DIGIT_ZEROS, SPACES};
 use crate::Uncaught;
-use std::cmp::Ordering;
 use std::fmt;
 use thoron_common::{pyjson, python};
 
@@ -18,8 +16,6 @@ pub const MOST_DEPTH_IN_HANDLER: usize = 2992;
 /// How deep `json.dumps(..., indent=2)` in the tools' main() goes before Python's recursion limit stops it: a
 /// container counts one, a float one more (Python formats it in a function of its own).
 pub const MOST_DUMPS_DEPTH: usize = 995;
-/// The longest integer Python reads (`sys.get_int_max_str_digits()`).
-use thoron_common::python::MOST_INT_DIGITS;
 
 /// A Python str. Its code points are held as UTF-8 holds them, a lone surrogate (JSON's "\ud800" makes one, and
 /// so can a file name) written the way UTF-8 writes any other code point of its size.
@@ -156,249 +152,18 @@ fn push_code_point(out: &mut Vec<u8>, cp: u32) {
     }
 }
 
-/// A Python int, of any size.
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub struct Int {
-    negative: bool,
-    /// The digits without leading zeros: "0" for zero, which is never negative.
-    digits: String,
-}
-
-impl Int {
-    pub fn new(value: i64) -> Int {
-        Int::from_digits(value < 0, &value.unsigned_abs().to_string())
-    }
-
-    /// The number written with ASCII `digits` (leading zeros allowed).
-    pub fn from_digits(negative: bool, digits: &str) -> Int {
-        let digits = digits.trim_start_matches('0');
-        if digits.is_empty() {
-            return Int {
-                negative: false,
-                digits: "0".into(),
-            };
-        }
-        Int {
-            negative,
-            digits: digits.into(),
-        }
-    }
-
-    pub fn is_zero(&self) -> bool {
-        self.digits == "0"
-    }
-
-    pub fn is_negative(&self) -> bool {
-        self.negative
-    }
-
-    pub fn to_i64(&self) -> Option<i64> {
-        self.to_string().parse().ok()
-    }
-
-    /// float(self), correctly rounded; None where Python raises OverflowError (int too large to convert to float).
-    pub fn to_f64(&self) -> Option<f64> {
-        let value: f64 = self.to_string().parse().ok()?;
-        value.is_finite().then_some(value)
-    }
-
-    pub fn add(&self, other: &Int) -> Int {
-        if self.negative == other.negative {
-            return Int::from_digits(self.negative, &add_digits(&self.digits, &other.digits));
-        }
-        match cmp_digits(&self.digits, &other.digits) {
-            Ordering::Equal => Int::new(0),
-            Ordering::Greater => Int::from_digits(self.negative, &sub_digits(&self.digits, &other.digits)),
-            Ordering::Less => Int::from_digits(other.negative, &sub_digits(&other.digits, &self.digits)),
-        }
-    }
-
-    /// Whether Python's `self == value` holds: exactly, as Python compares an int with a float.
-    pub fn equals_float(&self, value: f64) -> bool {
-        if !value.is_finite() || value.fract() != 0.0 {
-            return false;
-        }
-        let text = format!("{value:.0}");
-        let (negative, digits) = match text.strip_prefix('-') {
-            Some(digits) => (true, digits),
-            None => (false, text.as_str()),
-        };
-        *self == Int::from_digits(negative, digits)
-    }
-}
-
-fn cmp_digits(a: &str, b: &str) -> Ordering {
-    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
-}
-
-fn add_digits(a: &str, b: &str) -> String {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    let mut out = Vec::new();
-    let mut carry = 0;
-    for i in 0..a.len().max(b.len()) {
-        let x = if i < a.len() { a[a.len() - 1 - i] - b'0' } else { 0 };
-        let y = if i < b.len() { b[b.len() - 1 - i] - b'0' } else { 0 };
-        let sum = x + y + carry;
-        out.push(b'0' + sum % 10);
-        carry = sum / 10;
-    }
-    if carry > 0 {
-        out.push(b'0' + carry);
-    }
-    out.reverse();
-    String::from_utf8(out).unwrap_or_default()
-}
-
-/// `a - b` for `a >= b`.
-fn sub_digits(a: &str, b: &str) -> String {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    let mut out = Vec::new();
-    let mut borrow = 0;
-    for i in 0..a.len() {
-        let x = i16::from(a[a.len() - 1 - i] - b'0');
-        let y = if i < b.len() {
-            i16::from(b[b.len() - 1 - i] - b'0')
-        } else {
-            0
-        };
-        let mut diff = x - y - borrow;
-        borrow = 0;
-        if diff < 0 {
-            diff += 10;
-            borrow = 1;
-        }
-        out.push(b'0' + diff as u8);
-    }
-    out.reverse();
-    String::from_utf8(out).unwrap_or_default()
-}
-
-impl Ord for Int {
-    fn cmp(&self, other: &Int) -> Ordering {
-        match (self.negative, other.negative) {
-            (false, true) => Ordering::Greater,
-            (true, false) => Ordering::Less,
-            (false, false) => cmp_digits(&self.digits, &other.digits),
-            (true, true) => cmp_digits(&other.digits, &self.digits),
-        }
-    }
-}
-
-impl PartialOrd for Int {
-    fn partial_cmp(&self, other: &Int) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl fmt::Display for Int {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        if self.negative {
-            f.write_str("-")?;
-        }
-        f.write_str(&self.digits)
-    }
-}
-
-impl fmt::Debug for Int {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        fmt::Display::fmt(self, f)
-    }
-}
-
-fn is_space(cp: u32) -> bool {
-    SPACES.binary_search(&cp).is_ok()
-}
-
-/// The value of a Unicode decimal digit (what Python's \d and int() take).
-pub fn decimal(cp: u32) -> Option<u8> {
-    let at = match DIGIT_ZEROS.binary_search(&cp) {
-        Ok(at) => at,
-        Err(0) => return None,
-        Err(after) => after - 1,
-    };
-    let offset = cp - DIGIT_ZEROS[at];
-    (offset < 10).then_some(offset as u8)
-}
+/// A Python int, of any size (thoron-common's).
+pub use thoron_common::pyint::Int;
 
 /// The text as Python's str.split() splits it: on runs of white space.
 pub fn split_whitespace(text: &[u32]) -> Vec<&[u32]> {
-    text.split(|cp| is_space(*cp)).filter(|word| !word.is_empty()).collect()
+    let space = |cp: &u32| char::from_u32(*cp).is_some_and(python::is_space);
+    text.split(space).filter(|word| !word.is_empty()).collect()
 }
 
-/// Python's `int(text)`: the number, or the text of the ValueError it raises.
+/// Python's `int(text)`: the number, or the text of the ValueError it raises (thoron-common's).
 pub fn py_int(text: &PyStr) -> Result<Int, String> {
-    // as Python does: Unicode white space and digits made ASCII first, the rest of a non-ASCII text cut off
-    let mut ascii = Vec::new();
-    for cp in text.code_points() {
-        if cp < 127 {
-            ascii.push(cp as u8);
-        } else if is_space(cp) {
-            ascii.push(b' ');
-        } else if let Some(digit) = decimal(cp) {
-            ascii.push(b'0' + digit);
-        } else {
-            ascii.push(b'?');
-            break;
-        }
-    }
-    let invalid = || {
-        let repr: String = text.repr().chars().take(200).collect();
-        format!("invalid literal for int() with base 10: {repr}")
-    };
-    let c_space = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r');
-    // the C string ends at a NUL
-    let end = ascii.iter().position(|c| *c == 0).unwrap_or(ascii.len());
-    let s = &ascii[..end];
-    let mut i = s.iter().position(|c| !c_space(c)).unwrap_or(s.len());
-    let negative = match s.get(i) {
-        Some(b'-') => {
-            i += 1;
-            true
-        }
-        Some(b'+') => {
-            i += 1;
-            false
-        }
-        _ => false,
-    };
-    if s.get(i) == Some(&b'_') {
-        return Err(invalid());
-    }
-    let mut digits = String::new();
-    let mut prev = 0u8;
-    while let Some(&c) = s.get(i) {
-        if c == b'_' {
-            if prev == b'_' {
-                return Err(invalid());
-            }
-        } else if c.is_ascii_digit() {
-            digits.push(c as char);
-        } else {
-            break;
-        }
-        prev = c;
-        i += 1;
-    }
-    if prev == b'_' || digits.is_empty() {
-        return Err(invalid());
-    }
-    while s.get(i).is_some_and(c_space) {
-        i += 1;
-    }
-    if i != s.len() {
-        return Err(invalid());
-    }
-    if digits.len() > MOST_INT_DIGITS {
-        return Err(format!(
-            "Exceeds the limit ({MOST_INT_DIGITS} digits) for integer string conversion: value has {} digits; use \
-             sys.set_int_max_str_digits() to increase the limit",
-            digits.len()
-        ));
-    }
-    if end != ascii.len() {
-        return Err(invalid());
-    }
-    Ok(Int::from_digits(negative, &digits))
+    thoron_common::pyint::int(&pyjson::Text::from_wtf8(text.as_bytes().to_vec()))
 }
 
 /// repr() of a float, which str() and json.dumps also write: the shortest digits that read back as the same
@@ -472,7 +237,7 @@ impl From<Int> for Value {
 
 impl From<i64> for Value {
     fn from(value: i64) -> Value {
-        Value::Int(Int::new(value))
+        Value::Int(Int::from(value))
     }
 }
 
@@ -536,7 +301,7 @@ impl Num {
 
 fn number(value: &Value) -> Option<Num> {
     match value {
-        Value::Bool(value) => Some(Num::Int(Int::new(i64::from(*value)))),
+        Value::Bool(value) => Some(Num::Int(Int::from(*value))),
         Value::Int(value) => Some(Num::Int(value.clone())),
         Value::Float(value) => Some(Num::Float(*value)),
         _ => None,
@@ -555,7 +320,7 @@ impl Value {
     }
 
     pub fn int(value: i64) -> Value {
-        Value::Int(Int::new(value))
+        Value::Int(Int::from(value))
     }
 
     /// The name of the value's Python type.
@@ -624,7 +389,9 @@ impl Value {
         if let (Some(a), Some(b)) = (number(self), number(other)) {
             return match (a, b) {
                 (Num::Int(a), Num::Int(b)) => a == b,
-                (Num::Int(a), Num::Float(b)) | (Num::Float(b), Num::Int(a)) => a.equals_float(b),
+                (Num::Int(a), Num::Float(b)) | (Num::Float(b), Num::Int(a)) => {
+                    a.cmp_f64(b) == Some(std::cmp::Ordering::Equal)
+                }
                 (Num::Float(a), Num::Float(b)) => a == b,
             };
         }
@@ -733,7 +500,7 @@ pub fn py_sum(items: &[&Value]) -> Result<Value, Uncaught> {
                 continue;
             }
         }
-        break add(Num::Int(Int::new(i_result)), item)?;
+        break add(Num::Int(Int::from(i_result)), item)?;
     };
     if let Num::Float(start) = result {
         let (mut f_result, mut c) = (start, 0.0f64);
@@ -855,10 +622,7 @@ fn from_json(value: &pyjson::Value) -> Value {
             }
             Step::Visit(scalar) => made.push(match scalar {
                 pyjson::Value::Bool(value) => Value::Bool(*value),
-                pyjson::Value::Int(digits) => Value::Int(Int::from_digits(
-                    digits.starts_with('-'),
-                    digits.trim_start_matches('-'),
-                )),
+                pyjson::Value::Int(digits) => Value::Int(Int::from_decimal(digits).unwrap_or_default()),
                 pyjson::Value::Float(value) => Value::Float(*value),
                 pyjson::Value::Str(text) => Value::Str(PyStr(text.as_bytes().to_vec())),
                 _ => Value::None,

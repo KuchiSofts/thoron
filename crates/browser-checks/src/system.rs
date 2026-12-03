@@ -510,7 +510,7 @@ fn limit(timeout: &Int) -> Result<Duration, Uncaught> {
     if timeout.is_negative() {
         return Ok(Duration::ZERO);
     }
-    if *timeout > Int::new(9_223_372_036) {
+    if *timeout > Int::from(9_223_372_036i64) {
         return Err(Uncaught(
             "OverflowError: timestamp out of range for platform time_t".into(),
         ));

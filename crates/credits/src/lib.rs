@@ -9,7 +9,6 @@
 //! The JSON is read as Python's json module reads it and every value is taken as Python takes it (integers of any
 //! length, `int()` of a text or a float, `str.lower()`), so what stops the tool stops it with Python's exception.
 
-use std::cmp::Ordering;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -17,6 +16,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use regex::Regex;
+use thoron_common::pyint::{self, Int};
 use thoron_common::pyjson::{self, Text, Value};
 use thoron_common::python::{
     self, is_decode_error, lower, open_error, read_text, repr, spawn_error, splitlines, strip, universal_newlines,
@@ -97,135 +97,6 @@ fn is_bot(entry: &Value) -> Result<bool, Error> {
         && text_of(get(entry, "name")?).is_some_and(|n| bot_name_re().is_match(&n)))
 }
 
-/// A Python int of any size: its sign and its decimal digits (no leading zero; zero is not negative).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Int {
-    negative: bool,
-    digits: String,
-}
-
-impl Int {
-    fn new(negative: bool, digits: &str) -> Int {
-        let digits = digits.trim_start_matches('0');
-        let digits = if digits.is_empty() { "0" } else { digits };
-        Int {
-            negative: negative && digits != "0",
-            digits: digits.to_string(),
-        }
-    }
-
-    fn small(value: i64) -> Int {
-        Int::new(value < 0, &value.unsigned_abs().to_string())
-    }
-
-    fn is_one(&self) -> bool {
-        !self.negative && self.digits == "1"
-    }
-
-    /// The order of `-self` against `-other`.
-    fn cmp_negated(&self, other: &Int) -> Ordering {
-        other.cmp_value(self)
-    }
-
-    fn cmp_value(&self, other: &Int) -> Ordering {
-        match (self.negative, other.negative) {
-            (false, true) => Ordering::Greater,
-            (true, false) => Ordering::Less,
-            (negative, _) => {
-                let size = self
-                    .digits
-                    .len()
-                    .cmp(&other.digits.len())
-                    .then(self.digits.cmp(&other.digits));
-                if negative {
-                    size.reverse()
-                } else {
-                    size
-                }
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for Int {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}{}", if self.negative { "-" } else { "" }, self.digits)
-    }
-}
-
-/// The exact whole part of a finite float, in decimal (`int(3.9)` is 3, `int(1e30)` is 1000000000000000019884624838656).
-fn float_whole(x: f64) -> Int {
-    let whole = x.trunc();
-    if whole.abs() < 1e38 {
-        let value = whole as i128;
-        return Int::new(value < 0, &value.unsigned_abs().to_string());
-    }
-    let bits = whole.abs().to_bits();
-    let exponent = ((bits >> 52) & 0x7ff) as i32 - 1075;
-    let mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
-    // little-endian decimal digits of mantissa * 2^exponent (exponent is positive this far out)
-    let mut digits: Vec<u8> = mantissa.to_string().bytes().rev().map(|b| b - b'0').collect();
-    for _ in 0..exponent {
-        let mut carry = 0;
-        for d in digits.iter_mut() {
-            let v = *d * 2 + carry;
-            *d = v % 10;
-            carry = v / 10;
-        }
-        if carry > 0 {
-            digits.push(carry);
-        }
-    }
-    let text: String = digits.iter().rev().map(|d| char::from(b'0' + d)).collect();
-    Int::new(whole < 0.0, &text)
-}
-
-/// Python's `int(text)` of a str: white space around it, a sign, decimal digits of any script, single `_` between
-/// digits, at most 4300 digits.
-fn int_of_text(text: &Text) -> Result<Int, Error> {
-    let shown = text.to_string_lossy();
-    let invalid = || {
-        Error::new(
-            "ValueError",
-            format!("invalid literal for int() with base 10: {}", text.repr()),
-        )
-    };
-    let body = strip(&shown);
-    let (negative, rest) = match body.chars().next() {
-        Some('-') => (true, &body[1..]),
-        Some('+') => (false, &body[1..]),
-        _ => (false, body),
-    };
-    let mut digits = String::new();
-    let mut last_digit = false;
-    for c in rest.chars() {
-        if c == '_' {
-            if !last_digit {
-                return Err(invalid());
-            }
-            last_digit = false;
-            continue;
-        }
-        let d = python::digit(c).ok_or_else(invalid)?;
-        digits.push(char::from_digit(d, 10).expect("a digit"));
-        last_digit = true;
-    }
-    if digits.is_empty() || !last_digit {
-        return Err(invalid());
-    }
-    if digits.len() > 4300 {
-        return Err(Error::new(
-            "ValueError",
-            format!(
-                "Exceeds the limit (4300 digits) for integer string conversion: value has {} digits; use \
-                 sys.set_int_max_str_digits() to increase the limit",
-                digits.len()
-            ),
-        ));
-    }
-    Ok(Int::new(negative, &digits))
-}
-
 /// `int(c.get("contributions", 0))`.
 fn contributions(entry: &Value) -> Result<Int, Error> {
     let not_a_number = |name: &str| {
@@ -235,18 +106,15 @@ fn contributions(entry: &Value) -> Result<Int, Error> {
         )
     };
     match get(entry, "contributions")? {
-        None => Ok(Int::small(0)),
-        Some(Value::Int(digits)) => Ok(match digits.strip_prefix('-') {
-            Some(rest) => Int::new(true, rest),
-            None => Int::new(false, digits),
-        }),
-        Some(Value::Bool(b)) => Ok(Int::small(i64::from(*b))),
+        None => Ok(Int::zero()),
+        Some(Value::Int(digits)) => Ok(Int::from_decimal(digits).unwrap_or_default()),
+        Some(Value::Bool(b)) => Ok(Int::from(*b)),
         Some(Value::Float(x)) if x.is_nan() => Err(Error::new("ValueError", "cannot convert float NaN to integer")),
         Some(Value::Float(x)) if x.is_infinite() => {
             Err(Error::new("OverflowError", "cannot convert float infinity to integer"))
         }
-        Some(Value::Float(x)) => Ok(float_whole(*x)),
-        Some(Value::Str(text)) => int_of_text(text),
+        Some(Value::Float(x)) => Ok(Int::from_f64(*x).unwrap_or_default()),
+        Some(Value::Str(text)) => pyint::int(text).map_err(|text| Error::new("ValueError", text)),
         Some(other) => Err(not_a_number(other.type_name())),
     }
 }
@@ -302,10 +170,11 @@ pub fn render_contributors(contribs: &[Value]) -> Result<Text, Error> {
     for c in people {
         keyed.push((contributions(c)?, lowered_name(c)?, c));
     }
-    keyed.sort_by(|a, b| a.0.cmp_negated(&b.0).then_with(|| a.1.cmp(&b.1)));
+    // key=(-int(...), name.lower()): the most commits first
+    keyed.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let mut out = Text::new();
     for (count, _, c) in keyed {
-        let unit = if count.is_one() { "commit" } else { "commits" };
+        let unit = if count == Int::from(1i64) { "commit" } else { "commits" };
         let login = get(c, "login")?.filter(|v| v.truthy());
         let (prefix, name, middle, suffix) = match login {
             Some(Value::Str(login)) if is_text(get(c, "type")?, "User") => (

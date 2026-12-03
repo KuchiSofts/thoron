@@ -1,0 +1,226 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/tests/test_adblock_icon_check.py: Thoron adblock, its shield in the address bar and the toolbar: the
+//! offline check (ROADMAP P5.52, P5.71, P5.72).
+
+use serde_json::{json, Value};
+
+use super::{golden, repr};
+use crate::adblock_icon_check::{self as ic, Picture};
+
+// StepTests
+
+#[test]
+fn test_icon_and_count() {
+    let before = json!({"name": "Thoron adblock: 0 blocked on this page"});
+    let after = json!({"name": "Thoron adblock: 1 blocked on this page"});
+    assert!(ic::icon_problems(&before, &after).is_empty());
+    assert!(ic::icon_problems(&json!({}), &after)[0].contains("icon:"));
+    assert!(ic::icon_problems(&before, &before)[0].contains("count:"));
+    assert!(ic::icon_problems(&before, &json!({"name": "Thoron adblock: off on this site"}))[0].contains("count:"));
+}
+
+#[test]
+fn test_a_closed_menu_opens_on_every_click() {
+    // in turn: open, closed by the next click, open again
+    assert!(ic::menu_problems(&[(false, true), (true, false), (false, true)], &[true; 3]).is_empty());
+    // it closes by itself (lost focus off the screen): every click opens it again
+    assert!(ic::menu_problems(&[(false, true); 6], &[true; 6]).is_empty());
+    assert!(ic::menu_problems(&[(false, false); 6], &[true; 6])[0].contains("did not open"));
+    // what the browser did: opened once, then the kept page never showed again
+    let mut clicks = vec![(false, true)];
+    clicks.extend([(false, false); 5]);
+    let stuck = ic::menu_problems(&clicks, &[true; 6]);
+    assert_eq!(stuck.len(), 1);
+    assert!(stuck[0].contains("click(s) [2, 3, 4, 5, 6]"));
+    assert!(ic::menu_problems(&[(false, true), (true, false)], &[true, false])[0].contains("did not answer"));
+}
+
+#[test]
+fn test_the_ad_image() {
+    assert!(ic::ad_image("ads.example").contains("http://ads.example/ad.png"));
+}
+
+#[test]
+fn test_the_two_shields_are_told_apart_by_where_they_are() {
+    // as seen in a test browser: the address bar's (24 px wide), then the toolbar's (34 px)
+    let address = json!({"name": "Thoron adblock: 0 blocked on this page", "x": -3383, "w": 24});
+    let toolbar = json!({"name": "Thoron adblock: 0 blocked on this page", "x": -3269, "w": 34});
+    assert!(ic::is_toolbar(&toolbar, Some(&toolbar)));
+    assert!(!ic::is_toolbar(&address, Some(&toolbar)));
+    assert!(!ic::is_toolbar(&toolbar, None));
+    assert_eq!(
+        ic::where_(&[address.clone(), toolbar.clone()], Some(&toolbar)),
+        (true, true)
+    );
+    assert_eq!(
+        ic::where_(std::slice::from_ref(&toolbar), Some(&toolbar)),
+        (false, true)
+    );
+    // without the toolbar's, the address bar's moves right, still not where the toolbar's was
+    let mut moved = address.clone();
+    moved["x"] = json!(-3347);
+    assert_eq!(ic::where_(&[moved], Some(&toolbar)), (true, false));
+    assert_eq!(ic::where_(&[], Some(&toolbar)), (false, false));
+    assert!(toolbar["name"].as_str().unwrap().starts_with(ic::ICON));
+}
+
+#[test]
+fn test_where_the_shield_is() {
+    assert!(ic::place_problems("both", true, true).is_empty());
+    assert!(ic::place_problems("address", true, false).is_empty());
+    assert!(ic::place_problems("toolbar", false, true).is_empty());
+    assert!(ic::place_problems("toolbar", true, true)[0].contains("still has a"));
+    assert!(ic::place_problems("address", false, false)[0].contains("has no"));
+    assert_eq!(ic::place_problems("both", false, false).len(), 2);
+    // the last place set is the default, both
+    assert_eq!(ic::PLACES[ic::PLACES.len() - 1], "both");
+    assert!(ic::set_place("toolbar").contains("'toolbar'"));
+}
+
+/// The buttons of a test browser's window as seen with the defaults (P5.73).
+fn row() -> Vec<Value> {
+    vec![
+        json!({"name": "Not secure", "x": -3838, "y": -3949, "w": 91, "h": 24}),
+        json!({"name": "Thoron adblock: 0 blocked on this page", "x": -3395, "y": -3949, "w": 24, "h": 24}),
+        json!({"name": "Share", "x": -3363, "y": -3949, "w": 24, "h": 24}),
+        json!({"name": "Bookmark this tab", "x": -3331, "y": -3949, "w": 24, "h": 24}),
+        json!({"name": "Thoron adblock: 0 blocked on this page", "x": -3286, "y": -3954, "w": 34, "h": 34}),
+        json!({"name": "Thoron Labs - pinned", "x": -3250, "y": -3954, "w": 34, "h": 34}),
+        json!({"name": "Sign in to Thoron?", "x": -3193, "y": -3954, "w": 146, "h": 34}),
+        json!({"name": "Thoron", "x": -3042, "y": -3955, "w": 36, "h": 36}),
+        json!({"name": "Minimize", "x": -3137, "y": -3999, "w": 45, "h": 39}),
+    ]
+}
+
+fn moved(index: usize, x: i64) -> Vec<Value> {
+    let mut row = row();
+    row[index]["x"] = json!(x);
+    row
+}
+
+fn position(setting: &str, value: &str, buttons: &[Value]) -> Vec<String> {
+    ic::position_problems(setting, value, buttons).unwrap()
+}
+
+#[test]
+fn test_where_in_the_toolbar() {
+    assert!(position("toolbar-position", "address", &row()).is_empty());
+    assert!(position("toolbar-position", "extensions", &row()).is_empty());
+    assert!(position("toolbar-position", "menu", &row())[0].contains("next to the menu"));
+    // moved next to the menu: last but one
+    assert!(position("toolbar-position", "menu", &moved(4, -3080)).is_empty());
+    assert!(position("toolbar-position", "address", &moved(4, -3220))[0].contains("button 2"));
+}
+
+#[test]
+fn test_where_in_the_address_bar() {
+    assert!(position("address-position", "start", &row()).is_empty());
+    assert!(position("address-position", "icons", &row()).is_empty());
+    assert!(position("address-position", "end", &row())[0].contains("far end"));
+    let at_end = moved(1, -3300);
+    assert!(position("address-position", "end", &at_end).is_empty());
+    assert!(position("address-position", "icons", &at_end)[0].contains("far end"));
+    assert!(position("address-position", "end", &row()[2..4])[0].contains("no shield"));
+}
+
+/// A picture of `width` x `height` px, grey, with white boxes (x, y, w, h) drawn on it.
+fn capture(boxes: &[(i64, i64, i64, i64)], width: i64, height: i64) -> Picture {
+    let mut data: Vec<u8> = [60u8, 60, 60, 255].repeat((width * height) as usize);
+    for (x0, y0, w, h) in boxes {
+        for y in *y0..y0 + h {
+            for x in *x0..x0 + w {
+                let i = ((y * width + x) * 4) as usize;
+                data[i..i + 3].copy_from_slice(b"\xff\xff\xff");
+            }
+        }
+    }
+    Picture {
+        left: 0,
+        top: 0,
+        w: width,
+        h: height,
+        data,
+    }
+}
+
+#[test]
+fn test_the_size_and_the_line() {
+    let shield = json!({"name": "Thoron adblock: 2 blocked on this page", "x": 4, "y": 8, "w": 24, "h": 24});
+    let star = json!({"name": "Bookmark this tab", "x": 36, "y": 8, "w": 24, "h": 24});
+    let tool = json!({"name": "Thoron adblock: 2 blocked on this page", "x": 66, "y": 3, "w": 34, "h": 34});
+    let pin = json!({"name": "Thoron Labs - pinned", "x": 104, "y": 3, "w": 34, "h": 34});
+    let row = vec![shield.clone(), star.clone(), tool, pin];
+    let toolbar_ink = [(76, 12, 14, 16), (113, 12, 16, 16)];
+    let with = |boxes: &[(i64, i64, i64, i64)]| {
+        let mut all = boxes.to_vec();
+        all.extend(toolbar_ink);
+        capture(&all, 150, 40)
+    };
+    // all of them about 16 px tall, in the middle of their place
+    let good = with(&[(9, 12, 14, 16), (42, 12, 12, 16)]);
+    assert!(ic::size_problems(&row, &good).is_empty());
+    // what Thoron did before P5.73: 2 px right of and below its place
+    let low = with(&[(11, 14, 14, 16), (42, 12, 12, 16)]);
+    let found = ic::size_problems(&row, &low);
+    assert!(
+        found
+            .iter()
+            .any(|f| f.contains("address bar's shield is drawn +2.0 px off the line")),
+        "{found:?}"
+    );
+    assert!(found.iter().any(|f| f.contains("sideways")), "{found:?}");
+    assert!(!found.iter().any(|f| f.contains("toolbar")), "{found:?}");
+    // smaller than the icon next to it
+    let small = with(&[(11, 15, 10, 10), (42, 12, 12, 16)]);
+    assert!(ic::size_problems(&row, &small).iter().any(|f| f.contains("10 px tall")));
+    let ink = ic::ink(&good, &shield).unwrap();
+    assert_eq!((ink.2, ink.3), (14, 16));
+    assert!(ic::size_summary(&row, &good).contains("address bar 14x16 px"));
+    assert!(ic::size_problems(&[shield, star], &good)[0].contains("no shield in the toolbar"));
+}
+
+#[test]
+fn test_a_slow_menu() {
+    assert!(ic::slow_problems(&[40, 120, 900]).is_empty());
+    assert!(ic::slow_problems(&[40, 1400])[0].contains("[1400]"));
+    assert!(ic::slow_problems(&[]).is_empty());
+}
+
+// what the Python check gave
+
+#[test]
+fn test_the_texts_are_the_python_checks() {
+    let all: Vec<String> = ic::POSITIONS
+        .iter()
+        .map(|(setting, value)| repr(&position(setting, value, &row())))
+        .collect();
+    assert_eq!(format!("[{}]", all.join(", ")), golden::ICON_POSITIONS);
+    let mut clicks = vec![(false, true)];
+    clicks.extend([(false, false); 5]);
+    assert_eq!(repr(&ic::menu_problems(&clicks, &[true, false])), golden::ICON_MENU);
+    assert_eq!(repr(&ic::slow_problems(&[1400, 20, 1001])), golden::ICON_SLOW);
+    assert_eq!(repr(&ic::place_problems("toolbar", true, false)), golden::ICON_PLACE);
+    assert_eq!(ic::set_place("toolbar"), golden::ICON_SET_PLACE);
+    assert_eq!(ic::set_choice("toolbar-position", "menu"), golden::ICON_SET_CHOICE);
+    assert_eq!(ic::ad_image("ads.example"), golden::ICON_AD_IMAGE);
+    // a shield that is not among the buttons of its own line is Python's ValueError
+    let mut odd = row();
+    odd[4]["x"] = json!(-4000);
+    assert!(ic::position_problems("toolbar-position", "menu", &odd).is_err());
+}
+
+#[test]
+fn test_buttons_are_read_and_sorted_as_ui_automation_gives_them() {
+    let one = ic::uia_list(r#"{"name": "a", "x": 1, "y": 2, "w": 3, "h": 4}"#).unwrap();
+    assert_eq!(one.len(), 1);
+    assert!(ic::uia_list("").unwrap().is_empty());
+    let mut buttons = ic::uia_list(
+        r#"[{"name": "b", "x": 9, "y": 1}, {"name": "c", "x": 1, "y": 5}, {"name": "a", "x": 2, "y": 1}]"#,
+    )
+    .unwrap();
+    ic::sort_buttons(&mut buttons);
+    let names: Vec<&str> = buttons.iter().map(|b| b["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["a", "b", "c"]);
+}

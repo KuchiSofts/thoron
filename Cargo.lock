@@ -315,6 +315,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-qa-adblock-lists"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "crc32fast",
+ "flate2",
+ "regex",
+ "serde_json",
+ "thoron-common",
+ "thoron-qa",
+ "thoron-qa-checks",
+]
+
+[[package]]
 name = "thoron-qa-checks"
 version = "0.1.0"
 dependencies = [

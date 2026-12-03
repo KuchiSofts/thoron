@@ -228,3 +228,51 @@ fn test_a_signtool_failure_or_a_bad_result_stops_it() {
         Ok(Err(_))
     ));
 }
+
+#[test]
+fn test_a_signtool_that_cannot_start_ends_as_python_did() {
+    // sign() did not catch the OSError of subprocess.run: Python's traceback ended with its class and text
+    let dir = files_dir();
+    let mut gone = |_: &[String], _: u64| Err("[WinError 2] The system cannot find the file specified".to_string());
+    let argv: Vec<String> = [
+        "sign",
+        "--thumbprint",
+        THUMB,
+        "--timestamp",
+        TS,
+        "--signtool",
+        "nothere.exe",
+        &dir.join("thoron.exe").to_string_lossy(),
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(ac::main_with(&argv, &mut out, &mut err, &mut gone), 1);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "FileNotFoundError: [WinError 2] The system cannot find the file specified\n"
+    );
+    assert!(out.is_empty());
+}
+
+#[test]
+fn test_the_class_of_an_uncaught_error() {
+    use crate::run::exception_line;
+    assert_eq!(
+        exception_line("[WinError 5] Access is denied"),
+        "PermissionError: [WinError 5] Access is denied"
+    );
+    assert_eq!(
+        exception_line("[Errno 2] No such file or directory: 'x'"),
+        "FileNotFoundError: [Errno 2] No such file or directory: 'x'"
+    );
+    assert_eq!(
+        exception_line("Command '['a']' timed out after 3600 seconds"),
+        "subprocess.TimeoutExpired: Command '['a']' timed out after 3600 seconds"
+    );
+    assert_eq!(
+        exception_line("[WinError 193] %1 is not a valid Win32 application"),
+        "OSError: [WinError 193] %1 is not a valid Win32 application"
+    );
+}

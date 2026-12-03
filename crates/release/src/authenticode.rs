@@ -371,8 +371,9 @@ pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write, run:
         let _ = writeln!(err, "authenticode: {}", e.0);
         1
     };
+    // an error Python did not catch: its traceback's last line
     let uncaught = |err: &mut dyn Write, text: String| {
-        let _ = writeln!(err, "{text}");
+        let _ = writeln!(err, "{}", run::exception_line(&text));
         1
     };
     let files = match files_of(&paths) {

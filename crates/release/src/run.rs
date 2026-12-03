@@ -98,6 +98,31 @@ pub fn output(command: &[String], input: Option<&[u8]>) -> Result<Done, String> 
     })
 }
 
+/// The last line of Python's traceback for an error of running a program that a tool did not catch: the
+/// exception's class before its text (`FileNotFoundError: [WinError 2] ...`, `subprocess.TimeoutExpired: ...`).
+pub fn exception_line(text: &str) -> String {
+    let number = |prefix: &str| -> Option<i32> {
+        let rest = text.strip_prefix(prefix)?;
+        rest[..rest.find(']')?].parse().ok()
+    };
+    let class = if let Some(code) = number("[WinError ") {
+        match code {
+            2 | 3 => "FileNotFoundError",
+            5 => "PermissionError",
+            _ => "OSError",
+        }
+    } else if let Some(errno) = number("[Errno ") {
+        thoron_common::python::os_error_class(errno)
+    } else if text.starts_with("Command '") && text.contains("' timed out after ") {
+        "subprocess.TimeoutExpired"
+    } else if text.starts_with("Command '") && text.contains("' returned non-zero exit status ") {
+        "subprocess.CalledProcessError"
+    } else {
+        "OSError"
+    };
+    format!("{class}: {text}")
+}
+
 /// Python's `CalledProcessError` text.
 pub fn called_process_error(command: &[String], code: i64) -> String {
     format!(

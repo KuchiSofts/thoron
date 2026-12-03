@@ -5,7 +5,7 @@
 //! offline part. Three ad-heavy local test pages loaded in four configurations (no blocker, uBlock Origin, the
 //! native engine, both) on throwaway profiles: ads and trackers that got through, needed resources blocked,
 //! stand-ins served, load time, CPU and memory, compared with uBlock Origin alone. The whole text and the command
-//! line: [`crate::texts::PROOF_DOC`]. Its [`settle`] (waiting for a quiet browser) is the breakage check's too.
+//! line: [`crate::texts::PROOF_DOC`]. Waiting for a quiet browser (`settle`) is thoron-qa's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -14,6 +14,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
+use thoron_qa::adblock_proof::settle;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::GIF;
 use thoron_qa::bench::{self, Proc};
@@ -806,36 +807,6 @@ fn close_tab(port: u16, target: &Value) -> Result<()> {
         Err(e) if e.is_os() => Ok(()),
         other => other.map(|_| ()),
     }
-}
-
-/// True when the last `window` steps of total CPU time each grew by less than `limit_s`.
-pub fn quiet(samples: &[f64], window: usize, limit_s: f64) -> bool {
-    let steps: Vec<f64> = samples.windows(2).map(|pair| pair[1] - pair[0]).collect();
-    // steps[-window:], where steps[-0:] is every step
-    let last = if window == 0 {
-        &steps[..]
-    } else {
-        &steps[steps.len().saturating_sub(window)..]
-    };
-    steps.len() >= window && last.iter().all(|d| *d < limit_s)
-}
-
-/// `_settle(proc, timeout_s)`: waits until the browser has finished its start-up work (a new profile, an extension
-/// building its filters), so that work is not counted as page load.
-pub fn settle(proc: &Process, timeout_s: f64) -> Result<()> {
-    let mut samples = Vec::new();
-    let deadline = py::monotonic() + timeout_s;
-    while py::monotonic() < deadline {
-        samples.push(bench::total(&bench::processes()?, u64::from(proc.pid()), "cpu")?);
-        if quiet(&samples, 3, 0.15) {
-            return Ok(());
-        }
-        py::sleep(2.0);
-    }
-    Err(Error::Bench(format!(
-        "the browser was still busy {} s after its start",
-        py::num(timeout_s)
-    )))
 }
 
 /// A browser started for the measurements: its process, profile and DevTools port.

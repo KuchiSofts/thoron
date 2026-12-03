@@ -20,9 +20,9 @@ use thoron_qa::cdp::{Pump, WebSocket};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{bench, http, py};
 
-use crate::adblock_proof::settle;
 use crate::common::{self, float, get, items, number_of};
 use crate::texts::BREAKAGE_INNER_LINK_JS as INNER_LINK_JS;
+use thoron_qa::adblock_proof::settle;
 
 pub const MODES: [&str; 3] = ["ubo", "native", "native+ubo"];
 pub const REFERENCE: &str = "ubo";

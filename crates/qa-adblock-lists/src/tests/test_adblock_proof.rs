@@ -211,13 +211,6 @@ fn test_reached_counts_split_ads_trackers_and_missing_needed() {
 
 // SettleTests
 
-#[test]
-fn test_quiet_needs_three_small_steps_in_a_row() {
-    assert!(!ap::quiet(&[1.0, 1.05, 1.1], 3, 0.15));
-    assert!(ap::quiet(&[1.0, 3.0, 3.05, 3.1, 3.12], 3, 0.15));
-    assert!(!ap::quiet(&[1.0, 1.05, 1.1, 2.0], 3, 0.15));
-}
-
 // VerdictTests
 
 fn mode(reached: i64, load: f64, cpu: f64, mem1: f64, mem20: f64, missing: i64) -> Value {

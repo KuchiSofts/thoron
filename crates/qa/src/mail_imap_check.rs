@@ -201,6 +201,14 @@ impl Conn {
         line
     }
 
+    /// `say(text)`: the text encoded as ASCII, which fails (and ends the session) for any other character.
+    fn say(&mut self, text: &str) -> io::Result<()> {
+        if !text.is_ascii() {
+            return Err(io::Error::other("'ascii' codec can't encode the answer"));
+        }
+        self.write(text.as_bytes())
+    }
+
     fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
         match self {
             Conn::Plain(r) => r.get_mut().write_all(bytes),
@@ -251,24 +259,26 @@ fn handle(stream: TcpStream, state: &Mutex<ImapState>) -> io::Result<()> {
         let command = rest.to_uppercase();
         if plain {
             if command == "STARTTLS" {
-                conn.write(format!("{tag} OK Begin TLS negotiation now\r\n").as_bytes())?;
+                conn.say(&format!("{tag} OK Begin TLS negotiation now\r\n"))?;
                 match start_tls(conn, state) {
                     Some(secure) => conn = secure,
                     None => return Ok(()),
                 }
                 plain = false;
             } else if command == "CAPABILITY" {
-                conn.write(format!("* CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED\r\n{tag} OK\r\n").as_bytes())?;
+                conn.say(&format!(
+                    "* CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED\r\n{tag} OK\r\n"
+                ))?;
             } else if command == "LOGOUT" {
-                conn.write(format!("* BYE\r\n{tag} OK\r\n").as_bytes())?;
+                conn.say(&format!("* BYE\r\n{tag} OK\r\n"))?;
                 return Ok(());
             } else {
-                conn.write(format!("{tag} BAD start TLS first\r\n").as_bytes())?;
+                conn.say(&format!("{tag} BAD start TLS first\r\n"))?;
             }
             continue;
         }
         if command == "CAPABILITY" {
-            conn.write(format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK\r\n").as_bytes())?;
+            conn.say(&format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK\r\n"))?;
         } else if command.starts_with("AUTHENTICATE PLAIN") {
             let mut given = py::strip(&rest.chars().skip("AUTHENTICATE PLAIN".len()).collect::<String>()).to_string();
             if given.is_empty() {
@@ -286,22 +296,21 @@ fn handle(stream: TcpStream, state: &Mutex<ImapState>) -> io::Result<()> {
             signed_in = !user.is_empty() && s.users.get(&user) == Some(&password);
             s.logins.push((user, signed_in));
             drop(s);
-            conn.write(
-                if signed_in {
-                    format!("{tag} OK signed in\r\n")
-                } else {
-                    format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
-                }
-                .as_bytes(),
-            )?;
+            conn.say(&if signed_in {
+                format!("{tag} OK signed in\r\n")
+            } else {
+                format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
+            })?;
         } else if command == "LOGOUT" {
-            conn.write(format!("* BYE\r\n{tag} OK\r\n").as_bytes())?;
+            conn.say(&format!("* BYE\r\n{tag} OK\r\n"))?;
             return Ok(());
         } else if !signed_in {
-            conn.write(format!("{tag} BAD sign in first\r\n").as_bytes())?;
+            conn.say(&format!("{tag} BAD sign in first\r\n"))?;
         } else if command.starts_with("EXAMINE") {
             let n = state.lock().unwrap_or_else(|e| e.into_inner()).messages.len();
-            conn.write(format!("* {n} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY] done\r\n").as_bytes())?;
+            conn.say(&format!(
+                "* {n} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY] done\r\n"
+            ))?;
         } else if command == "UID SEARCH UNSEEN" {
             let uids: Vec<String> = state
                 .lock()
@@ -310,20 +319,23 @@ fn handle(stream: TcpStream, state: &Mutex<ImapState>) -> io::Result<()> {
                 .iter()
                 .map(|m| m.0.to_string())
                 .collect();
-            conn.write(format!("* SEARCH {}\r\n{tag} OK\r\n", uids.join(" ")).as_bytes())?;
+            conn.say(&format!("* SEARCH {}\r\n{tag} OK\r\n", uids.join(" ")))?;
         } else if command.starts_with("UID FETCH") {
             // rest.split()[2]: without it the session ends, as the Python handler fails there
             let Some(set) = py::split(rest).get(2).map(|s| s.to_string()) else {
                 return Ok(());
             };
-            let wanted: Vec<i64> = set
-                .split(',')
-                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-                .filter_map(|n| n.parse().ok())
-                .collect();
+            // {int(n) for n in ... if n.isdigit()}: a digit int() refuses (a superscript) ends the session
+            let mut wanted: Vec<i128> = Vec::new();
+            for n in set.split(',').filter(|n| thoron_common::python::isdigit(n)) {
+                let Some(number) = thoron_common::python::int(n) else {
+                    return Ok(());
+                };
+                wanted.push(number);
+            }
             let messages = state.lock().unwrap_or_else(|e| e.into_inner()).messages.clone();
             for (seq, (uid, date, data)) in messages.iter().enumerate() {
-                if wanted.contains(uid) {
+                if wanted.contains(&i128::from(*uid)) {
                     let mut out = format!(
                         "* {} FETCH (UID {uid} INTERNALDATE \"{date}\" BODY[HEADER.FIELDS (FROM SUBJECT)] {{{}}}\r\n",
                         seq + 1,
@@ -335,9 +347,9 @@ fn handle(stream: TcpStream, state: &Mutex<ImapState>) -> io::Result<()> {
                     conn.write(&out)?;
                 }
             }
-            conn.write(format!("{tag} OK\r\n").as_bytes())?;
+            conn.say(&format!("{tag} OK\r\n"))?;
         } else {
-            conn.write(format!("{tag} BAD\r\n").as_bytes())?;
+            conn.say(&format!("{tag} BAD\r\n"))?;
         }
     }
 }

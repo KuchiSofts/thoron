@@ -87,8 +87,8 @@ pub fn delta_lists() -> Vec<Vec<u8>> {
 /// `write_seeds(out)`: the seeds written as `seed-<sha1>` into `out/manifest` and `out/delta_list`; how many of
 /// each.
 pub fn write_seeds(out: &Path) -> Result<Value> {
-    std::fs::create_dir_all(out.join("manifest"))?;
-    std::fs::create_dir_all(out.join("delta_list"))?;
+    files::mkdir(&out.join("manifest"), true, true)?;
+    files::mkdir(&out.join("delta_list"), true, true)?;
     let (mut manifests_written, mut lists_written) = (0, 0);
     for data in manifests()? {
         for pick in PICKS {
@@ -215,7 +215,7 @@ pub fn run(
     seconds: i64,
     artifacts: &Path,
 ) -> Result<(Found, String)> {
-    std::fs::create_dir_all(artifacts)?;
+    files::mkdir(artifacts, true, true)?;
     let args = command(fuzzer, corpus, dictionary, seconds, artifacts);
     let started = py::monotonic();
     let done = process::run(Command::new(&args[0]).args(&args[1..]), Some((seconds + 600) as f64))?;

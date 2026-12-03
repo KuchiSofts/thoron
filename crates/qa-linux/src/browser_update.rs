@@ -201,7 +201,7 @@ pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, schedule
         if texts.last().is_none_or(|t| !relaunch().is_match(t)) {
             out.push(format!(
                 "update: the line never asked for a relaunch ({shown}; {})",
-                py::repr_of(drive.get("errors"))
+                py::str_of(drive.get("errors"))
             ));
         }
         if texts.iter().any(|t| t.contains("Chromium")) {

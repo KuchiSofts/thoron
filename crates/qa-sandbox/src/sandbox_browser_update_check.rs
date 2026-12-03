@@ -820,6 +820,7 @@ pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
         protocol: http::Protocol::Http11,
         methods: Some(&["GET"]),
         read_body: false,
+        ..http::Handling::default()
     };
     let (www, log) = (www.to_path_buf(), log.to_path_buf());
     http::Server::start_handling(0, handling, move |request, reply| {

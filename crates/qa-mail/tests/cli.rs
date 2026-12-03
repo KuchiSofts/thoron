@@ -126,7 +126,14 @@ fn the_fuzzers_commands_are_seeds_and_run() {
     );
     let out = run(&["update-fuzz", "fuzz"]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(text(&out.stderr).ends_with("argument command: invalid choice: 'fuzz' (choose from 'seeds', 'run')\n"));
+    assert!(text(&out.stderr).ends_with("argument command: invalid choice: 'fuzz' (choose from seeds, run)\n"));
+    // argparse looks for the required command before it names what it did not know
+    let out = run(&["update-fuzz", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).ends_with("error: the following arguments are required: command\n"));
+    let out = run(&["update-fuzz", "-h"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out.stdout).ends_with("\noptions:\n  -h, --help   show this help message and exit\n"));
     let out = run(&["update-fuzz", "run", "--fuzzer", "f.exe"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).contains("the following arguments are required: --corpus, --artifacts"));

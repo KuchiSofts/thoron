@@ -79,25 +79,28 @@ pub struct Gmail {
     state: Arc<Mutex<GmailState>>,
 }
 
-/// The answer of a feed's address.
-fn answer(state: &GmailState, path: &str) -> (u16, String) {
+/// The answer of a feed's address; None where the Python handler failed (nothing is answered).
+fn answer(state: &GmailState, path: &str) -> Option<(u16, String)> {
     let parts: Vec<&str> = path.split('/').collect();
     if parts.len() >= 6 && parts[1..3] == ["mail", "u"] && parts[4..6] == ["feed", "atom"] {
-        let index = if !parts[3].is_empty() && parts[3].bytes().all(|b| b.is_ascii_digit()) {
-            parts[3].parse().unwrap_or(-1)
+        // int(parts[3]) if parts[3].isdigit() else -1: a digit int() refuses (a superscript) ends the handler
+        let index = if thoron_common::python::isdigit(parts[3]) {
+            thoron_common::python::int(parts[3])?.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
         } else {
             -1
         };
         if parts.len() > 6 && !parts[6].is_empty() {
-            return state
-                .labels
-                .get(&(index, py::unquote(parts[6])))
-                .cloned()
-                .unwrap_or((404, "no such label".into()));
+            return Some(
+                state
+                    .labels
+                    .get(&(index, py::unquote(parts[6])))
+                    .cloned()
+                    .unwrap_or((404, "no such label".into())),
+            );
         }
-        return state.answers.get(&index).cloned().unwrap_or((401, "sign in".into()));
+        return Some(state.answers.get(&index).cloned().unwrap_or((401, "sign in".into())));
     }
-    (404, "no".into())
+    Some((404, "no".into()))
 }
 
 impl Gmail {
@@ -105,11 +108,17 @@ impl Gmail {
     pub fn start() -> Result<Gmail> {
         let state: Arc<Mutex<GmailState>> = Arc::default();
         let shared = state.clone();
-        let server = http::Server::start_with(0, Protocol::Http11, move |request, reply| {
-            if http::unsupported(request, reply, &["GET"]) {
-                return;
-            }
-            let (status, body) = answer(&shared.lock().unwrap_or_else(|e| e.into_inner()), &request.path);
+        // a BaseHTTPRequestHandler with protocol_version "HTTP/1.1" and do_GET alone, which reads no body
+        let handling = http::Handling {
+            protocol: Protocol::Http11,
+            methods: Some(&["GET"]),
+            read_body: false,
+            ..http::Handling::default()
+        };
+        let server = http::Server::start_handling(0, handling, move |request, reply| {
+            let Some((status, body)) = answer(&shared.lock().unwrap_or_else(|e| e.into_inner()), &request.path) else {
+                return reply.abort();
+            };
             reply.send_response(status);
             reply.send_header(
                 "Content-Type",

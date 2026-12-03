@@ -125,6 +125,14 @@ impl From<io::Error> for Error {
 /// Windows, `[Errno 2] No such file or directory` elsewhere; other errors keep their own text.
 pub fn os_text(e: &io::Error) -> String {
     let Some(code) = e.raw_os_error() else {
+        // a program Command could not find: Python's CreateProcess (or exec) error
+        if e.kind() == io::ErrorKind::NotFound && e.to_string() == "program not found" {
+            return if cfg!(windows) {
+                "[WinError 2] The system cannot find the file specified".into()
+            } else {
+                "[Errno 2] No such file or directory".into()
+            };
+        }
         return e.to_string();
     };
     let text = e.to_string();

@@ -336,6 +336,12 @@ pub struct Handling {
     /// The body (by its Content-Length, up to 1 MiB) read before the handler is called, into [`Request::body`].
     /// False leaves it to the handler, as a Python handler reads `rfile` itself ([`Responder::read_body`]).
     pub read_body: bool,
+    /// `version_string()`, the Server header: [`SERVER`] for a `BaseHTTPRequestHandler`, [`SIMPLE_SERVER`] for a
+    /// `SimpleHTTPRequestHandler`.
+    pub server: &'static str,
+    /// `log_message()` kept as Python has it (not silenced, as the checks' handlers silence it): each answer and
+    /// each error written on the error stream ([`log_line`]).
+    pub log: bool,
 }
 
 impl Default for Handling {
@@ -344,6 +350,8 @@ impl Default for Handling {
             protocol: Protocol::Http10,
             methods: None,
             read_body: true,
+            server: SERVER,
+            log: false,
         }
     }
 }
@@ -358,14 +366,17 @@ const MAX_LINE: usize = 65536;
 /// `http.client._MAXHEADERS`: the most header lines, the empty one after them counted.
 const MAX_HEADERS: usize = 100;
 
-/// `version_string()`.
-const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
+/// `version_string()` of a `BaseHTTPRequestHandler` (Python's own version is not named: the Rust is not Python).
+pub const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
+
+/// `version_string()` of a `SimpleHTTPRequestHandler`.
+pub const SIMPLE_SERVER: &str = "SimpleHTTP/0.6 thoron-qa";
 
 /// The answer a handler writes, the way `BaseHTTPRequestHandler` writes one: `send_response`, `send_header`,
 /// `end_headers`, then the body with `write`.
 pub struct Responder {
-    stream: TcpStream,
-    input: BufReader<TcpStream>,
+    /// The connection: read through the buffer, written through `get_mut()`.
+    input: BufReader<Box<dyn Conn>>,
     head: Vec<u8>,
     protocol: Protocol,
     /// `request_version`: an answer to an HTTP/0.9 request has no status line and no headers.
@@ -376,6 +387,12 @@ pub struct Responder {
     close: bool,
     /// The handler raised, in Python: nothing more is sent, and the connection ends.
     failed: bool,
+    /// The Server header ([`Handling::server`]).
+    server: &'static str,
+    /// [`Handling::log`], the client's address and `requestline`, for the log lines.
+    log: bool,
+    client: Option<SocketAddr>,
+    requestline: String,
 }
 
 /// The reason Python 3.12 gives each status (`BaseHTTPRequestHandler.responses`); "" for one it does not know.
@@ -541,8 +558,11 @@ impl Responder {
 
     /// `send_response(status, message)`: `message` (the status's own reason when None) in the status line.
     pub fn send_response_message(&mut self, status: u16, message: Option<&str>) {
+        // log_request(code): '"<request line>" <code> -'
+        self.log_message(&format!("\"{}\" {status} -", self.requestline));
         self.send_response_only(status, message);
-        self.send_header("Server", SERVER);
+        let server = self.server;
+        self.send_header("Server", server);
         self.send_header("Date", &http_date(SystemTime::now()));
     }
 
@@ -596,7 +616,7 @@ impl Responder {
         if self.version != "HTTP/0.9" {
             self.head.extend_from_slice(b"\r\n");
             let head = std::mem::take(&mut self.head);
-            if let Err(e) = self.stream.write_all(&head) {
+            if let Err(e) = self.input.get_mut().write_all(&head) {
                 self.abort();
                 return Err(e);
             }
@@ -609,7 +629,7 @@ impl Responder {
         if self.failed {
             return Err(given_up());
         }
-        let written = self.stream.write_all(bytes);
+        let written = self.input.get_mut().write_all(bytes);
         if written.is_err() {
             self.abort();
         }
@@ -618,7 +638,7 @@ impl Responder {
 
     /// `wfile.flush()`.
     pub fn flush(&mut self) -> io::Result<()> {
-        self.stream.flush()
+        self.input.get_mut().flush()
     }
 
     /// A whole answer: the status, the headers as given (in their order), Content-Length when they have none,
@@ -656,6 +676,7 @@ impl Responder {
         };
         let message = message.unwrap_or(short);
         let explain = explain.unwrap_or(long);
+        self.log_message(&format!("code {status}, message {message}"));
         self.send_response_message(status, Some(message));
         self.send_header("Connection", "close");
         // no body for 1xx, 204, 205 and 304
@@ -677,6 +698,14 @@ impl Responder {
         match body {
             Some(body) if self.method != "HEAD" => self.write(body.as_bytes()),
             _ => Ok(()),
+        }
+    }
+
+    /// `log_message(text)` when the server logs ([`Handling::log`]): [`log_line`] on the error stream.
+    fn log_message(&self, text: &str) {
+        if let (true, Some(client)) = (self.log, self.client) {
+            let line = log_line(&client.ip().to_string(), &local_time(SystemTime::now()), text);
+            let _ = io::stderr().write_all(line.as_bytes());
         }
     }
 
@@ -705,15 +734,17 @@ impl Responder {
     /// between two bytes (`connection.settimeout(timeout)`, then `rfile.read(1)` until it gives nothing).
     pub fn drain(&mut self, timeout: f64) {
         let _ = self
-            .stream
+            .input
+            .get_ref()
+            .tcp()
             .set_read_timeout(Some(Duration::from_secs_f64(timeout.max(0.001))));
         let mut byte = [0u8; 1];
         while matches!(self.input.read(&mut byte), Ok(1)) {}
     }
 
     /// The connection itself, for a handler that writes in its own way.
-    pub fn stream(&mut self) -> &mut TcpStream {
-        &mut self.stream
+    pub fn stream(&mut self) -> &mut dyn Write {
+        self.input.get_mut()
     }
 }
 
@@ -722,7 +753,8 @@ fn html_escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-type Handler = dyn Fn(&Request, &mut Responder) + Send + Sync;
+/// What answers each request.
+pub type Handler = dyn Fn(&Request, &mut Responder) + Send + Sync;
 
 /// A local HTTP server: 127.0.0.1, a free port, a thread a connection; stopped when dropped (connections still
 /// open are left to end by themselves, as with Python's `daemon_threads`).
@@ -769,7 +801,7 @@ impl Server {
         let handling = Handling {
             protocol,
             methods: Some(methods),
-            read_body: true,
+            ..Handling::default()
         };
         Server::start_handling(0, handling, handler)
     }
@@ -787,7 +819,28 @@ impl Server {
     /// `socketserver.ThreadingTCPServer` on 127.0.0.1 and `port` (0: a free one): each connection is handed to
     /// `handler` on a thread of its own, and closed when the handler returns.
     pub fn start_tcp(port: u16, handler: impl Fn(TcpStream) + Send + Sync + 'static) -> io::Result<Server> {
-        let listener = TcpListener::bind(("127.0.0.1", port))?;
+        Server::start_tcp_at("127.0.0.1", port, handler)
+    }
+
+    /// Starts serving on `address` and `port` (0: a free one), set up as `handling` says (`http.server`'s
+    /// command line binds where it is told).
+    pub fn start_handling_at(
+        address: &str,
+        port: u16,
+        handling: Handling,
+        handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let handler: Arc<Handler> = Arc::new(handler);
+        Server::start_tcp_at(address, port, move |stream| serve(stream, handling, &*handler))
+    }
+
+    /// [`Server::start_tcp`] on `address`.
+    pub fn start_tcp_at(
+        address: &str,
+        port: u16,
+        handler: impl Fn(TcpStream) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let listener = TcpListener::bind((address, port))?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let handler: Arc<dyn Fn(TcpStream) + Send + Sync> = Arc::new(handler);
@@ -836,20 +889,46 @@ impl Drop for Server {
     }
 }
 
+/// A connection a server answers on: a TCP connection, or one in TLS over it.
+pub trait Conn: Read + Write + Send {
+    /// The TCP connection (under the TLS).
+    fn tcp(&self) -> &TcpStream;
+}
+
+impl Conn for TcpStream {
+    fn tcp(&self) -> &TcpStream {
+        self
+    }
+}
+
+impl Conn for thoron_common::tls::TlsStream<TcpStream> {
+    fn tcp(&self) -> &TcpStream {
+        self.get_ref()
+    }
+}
+
 /// `handle()`, `finish()` and `shutdown_request()`: one request, then more while the connection is kept; then
 /// the connection is closed.
 fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
-    let Ok(client) = stream.peer_addr() else { return };
-    let Ok(read_side) = stream.try_clone() else { return };
+    serve_connection(Box::new(stream), handling, handler);
+}
+
+/// [`Server`]'s answering of one connection, for a server that sets the connection up itself (TLS first, as an
+/// `ssl` wrapped server socket): its requests read and answered as `handling` says, until it is closed.
+pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handler) {
+    let Ok(client) = conn.tcp().peer_addr() else { return };
     let mut reply = Responder {
-        stream,
-        input: BufReader::new(read_side),
+        input: BufReader::new(conn),
         head: Vec::new(),
         protocol: handling.protocol,
         version: String::new(),
         method: String::new(),
         close: true,
         failed: false,
+        server: handling.server,
+        log: handling.log,
+        client: None,
+        requestline: String::new(),
     };
     loop {
         handle_one(&mut reply, client, handling, handler);
@@ -857,16 +936,16 @@ fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
             break;
         }
     }
-    let _ = reply.stream.flush();
-    let _ = reply.stream.shutdown(Shutdown::Write);
+    let _ = reply.input.get_mut().flush();
+    let _ = reply.input.get_ref().tcp().shutdown(Shutdown::Write);
     discard_unread(&mut reply.input);
 }
 
 /// What the other end has sent and nothing read (a body nobody asked for) is taken off before the connection is
 /// closed: a socket closed with bytes unread resets the connection, and the other end can lose the answer it has
 /// not read yet.
-fn discard_unread(input: &mut BufReader<TcpStream>) {
-    if input.get_ref().set_nonblocking(true).is_err() {
+fn discard_unread(input: &mut BufReader<Box<dyn Conn>>) {
+    if input.get_ref().tcp().set_nonblocking(true).is_err() {
         return;
     }
     let mut buffer = [0u8; 4096];
@@ -880,10 +959,72 @@ fn discard_unread(input: &mut BufReader<TcpStream>) {
 }
 
 /// `rfile.readline(65537)`: a line with its end, of at most 65537 bytes; empty at the end of the stream.
-fn read_line(input: &mut BufReader<TcpStream>) -> io::Result<Vec<u8>> {
+fn read_line(input: &mut BufReader<Box<dyn Conn>>) -> io::Result<Vec<u8>> {
     let mut line = Vec::new();
     input.take(MAX_LINE as u64 + 1).read_until(b'\n', &mut line)?;
     Ok(line)
+}
+
+/// A line of `log_message()`: "<address> - - [<local time>] <text>", the control characters of the text (and
+/// its backslashes) escaped as Python 3.12 escapes them.
+pub fn log_line(address: &str, when: &str, text: &str) -> String {
+    let mut shown = String::new();
+    for c in text.chars() {
+        match c as u32 {
+            0..=0x1f | 0x7f..=0x9f => shown.push_str(&format!("\\x{:02x}", c as u32)),
+            0x5c => shown.push_str("\\\\"),
+            _ => shown.push(c),
+        }
+    }
+    format!("{address} - - [{when}] {shown}\n")
+}
+
+/// `log_date_time_string()`: "03/Dec/2026 14:05:09" in the local time (UTC on Windows, where this is only
+/// built: the program that logs runs in a Linux test machine).
+pub fn local_time(time: SystemTime) -> String {
+    let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (year, month, day, hour, minute, second) = civil(secs + local_offset(secs));
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    format!(
+        "{day:02}/{}/{year:04} {hour:02}:{minute:02}:{second:02}",
+        MONTHS[(month - 1) as usize]
+    )
+}
+
+/// The date and time of `secs` seconds after 1970 (UTC): year, month, day, hour, minute, second.
+fn civil(secs: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day, rest / 3600, rest % 3600 / 60, rest % 60)
+}
+
+/// The local time's distance from UTC at `secs`, in seconds (`time.localtime`).
+#[cfg(unix)]
+fn local_offset(secs: i64) -> i64 {
+    let t = secs as libc::time_t;
+    // SAFETY: localtime_r reads `t` and fills `tm`, both owned here; it keeps no pointer to either.
+    unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return 0;
+        }
+        tm.tm_gmtoff as i64
+    }
+}
+
+#[cfg(not(unix))]
+fn local_offset(_secs: i64) -> i64 {
+    0
 }
 
 /// `str(bytes, "iso-8859-1")`.
@@ -894,6 +1035,8 @@ fn latin1(bytes: &[u8]) -> String {
 /// `handle_one_request()`: one request read and answered (or refused). A failed read ends the connection without
 /// an answer, as Python's exception does.
 fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, handler: &Handler) {
+    reply.client = Some(client);
+    reply.requestline.clear();
     reply.head.clear();
     reply.failed = false;
     reply.close = true;
@@ -933,7 +1076,7 @@ fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, han
         }
     }
     handler(&request, reply);
-    let _ = reply.stream.flush();
+    let _ = reply.input.get_mut().flush();
 }
 
 /// A request version's number and the text after "HTTP/", or None for one Python refuses (a part that is not
@@ -957,6 +1100,7 @@ fn version_number(version: &str) -> Option<(&str, (u64, u64))> {
 fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Option<Request> {
     let line = latin1(raw);
     let request_line = line.trim_end_matches(['\r', '\n']);
+    reply.requestline = request_line.to_string();
     let words: Vec<&str> = request_line.split(py::is_space).filter(|w| !w.is_empty()).collect();
     if words.is_empty() {
         return None;
@@ -1044,7 +1188,7 @@ enum HeaderError {
 /// `http.client.parse_headers(rfile)`: the header lines up to the empty one, then read as `email.parser` reads
 /// them.
 fn read_headers(
-    input: &mut BufReader<TcpStream>,
+    input: &mut BufReader<Box<dyn Conn>>,
 ) -> io::Result<std::result::Result<Vec<(String, String)>, HeaderError>> {
     let mut lines = Vec::new();
     loop {

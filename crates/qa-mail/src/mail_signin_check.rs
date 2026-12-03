@@ -196,8 +196,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         step(out, &mut problems, "quiet", found, &state)?;
 
         let preferences = profile.join("Default").join("Preferences");
-        let current = loads(&files::read_text(&preferences)?)?;
-        files::write_text(&preferences, &py::dumps(&with_list(&current, &[ACCOUNT])?))?;
+        let current = loads(&files::read_text_py(&preferences)?)?;
+        files::write_text_py(&preferences, &py::dumps(&with_list(&current, &[ACCOUNT])?))?;
         let state = look(browser, &profile, false)?;
         step(out, &mut problems, "asked", asked_problems(&state), &state)?;
         Ok(())

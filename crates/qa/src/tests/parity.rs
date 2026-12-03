@@ -233,3 +233,57 @@ fn reading_a_file_fails_as_python_open_fails() {
         format!("a{sep}b{sep}c")
     });
 }
+
+/// `path.write_text(...)` into a folder that is not there fails as Python's open() fails, with the path.
+#[test]
+fn writing_a_file_fails_as_python_open_fails() {
+    let tmp = Temp::new("parity-write");
+    let missing = tmp.0.join("Default").join("Preferences");
+    let e = files::write_text_py(&missing, "{}").unwrap_err();
+    assert_eq!(e.kind(), "FileNotFoundError");
+    let name = thoron_common::python::repr(&files::py_path(&missing));
+    assert_eq!(e.to_string(), format!("[Errno 2] No such file or directory: {name}"));
+    let fine = tmp.0.join("fine.txt");
+    files::write_text_py(&fine, "a\n").unwrap();
+    assert_eq!(files::read_text_py(&fine).unwrap(), "a\n");
+}
+
+/// pathlib's `mkdir(parents=True, exist_ok=True)`: the parents made, a folder that is there kept, and the error of
+/// the part that is a file, with its path; a program that is not there fails as Python's CreateProcess fails.
+#[test]
+fn folders_are_made_as_pathlib_makes_them() {
+    let tmp = Temp::new("parity-mkdir");
+    let deep = tmp.0.join("a").join("b").join("c");
+    files::mkdir(&deep, true, true).unwrap();
+    files::mkdir(&deep, true, true).unwrap();
+    assert!(deep.is_dir());
+    let file = tmp.0.join("f");
+    std::fs::write(&file, b"x").unwrap();
+    let e = files::mkdir(&file.join("manifest"), true, true).unwrap_err();
+    assert_eq!(
+        e.kind(),
+        if cfg!(windows) {
+            "FileExistsError"
+        } else {
+            "NotADirectoryError"
+        }
+    );
+    let name = thoron_common::python::repr(&files::py_path(&file));
+    if cfg!(windows) {
+        assert_eq!(
+            e.to_string(),
+            format!("[WinError 183] Cannot create a file when that file already exists: {name}")
+        );
+    }
+    let e = files::mkdir(&tmp.0.join("x").join("y"), false, true).unwrap_err();
+    assert_eq!(e.kind(), "FileNotFoundError");
+    let missing = std::process::Command::new(tmp.0.join("no-such-program.exe"))
+        .output()
+        .unwrap_err();
+    if cfg!(windows) {
+        assert_eq!(
+            crate::error::os_text(&missing),
+            "[WinError 2] The system cannot find the file specified"
+        );
+    }
+}

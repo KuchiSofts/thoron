@@ -227,6 +227,18 @@ fn test_the_lines_are_shown_as_python_shows_them() {
             "update: the line never asked for a relaunch (['Checking']; ['x'])"
         ]
     );
+    // the errors as str() shows them (an f-string's {}), so a text has no quotes
+    let found = problems(
+        &reader(with(&[("drive-update.json", "{\"texts\": [], \"errors\": \"tls\"}")])),
+        OLDER,
+        NEWER,
+        false,
+        false,
+    );
+    assert!(
+        found.contains(&"update: the line never asked for a relaunch ([]; tls)".to_string()),
+        "{found:?}"
+    );
 }
 
 /// A connection in memory: what the browser sends, and what the stand-in answers.

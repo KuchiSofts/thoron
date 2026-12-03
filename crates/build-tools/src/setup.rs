@@ -175,7 +175,11 @@ fn child(command: &[String], cwd: Option<&Path>, env: Option<&[(String, String)]
 
 fn captured(mut cmd: Command) -> io::Result<(i64, Vec<u8>)> {
     // standard input as Python left it: the child's own, not closed (output() would close it)
-    let out = cmd.stdin(Stdio::inherit()).stdout(Stdio::piped()).stderr(Stdio::piped()).output()?;
+    let out = cmd
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()?;
     Ok((returncode(out.status), out.stdout))
 }
 

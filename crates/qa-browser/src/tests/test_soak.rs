@@ -547,6 +547,15 @@ fn test_server_serves_the_pages_and_counts_the_finished_ones() {
             .unwrap()
             .contains(&format!("<title>soak {kind}</title>")));
     }
+    // soak.py's handler answers in HTTP/1.1 (its protocol_version) and has do_GET alone
+    let page = std::net::TcpStream::connect(pages.base.trim_start_matches("http://")).unwrap();
+    let mut page = (page.try_clone().unwrap(), std::io::BufReader::new(page));
+    std::io::Write::write_all(&mut page.0, b"GET /dom HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    let mut status = String::new();
+    std::io::BufRead::read_line(&mut page.1, &mut status).unwrap();
+    assert_eq!(status, "HTTP/1.1 200 OK\r\n");
+    let posted = http::fetch("POST", &pages.url("dom"), Some(b"x"), &[], 5.0).unwrap();
+    assert_eq!(posted.status, 501);
     let picture = http::fetch("GET", &pages.url("image/7.png"), None, &[], 5.0).unwrap();
     assert_eq!(picture.header("Content-Type"), Some("image/png"));
     assert_eq!(&picture.body[..8], b"\x89PNG\r\n\x1a\n");

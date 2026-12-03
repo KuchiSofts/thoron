@@ -413,28 +413,45 @@ fn test_what_the_setup_before_wrote_and_this_one_does_not_is_taken_out() {
         "--",
         ":(literal)chrome/deep/b.txt",
     ]);
+    // on Linux the avx2 profile also published the Linux installer's wrapper, which this one does not
+    let wrapper = if cfg!(windows) {
+        String::new()
+    } else {
+        let path = trees
+            .src
+            .join("chrome")
+            .join("installer")
+            .join("linux")
+            .join("common")
+            .join("wrapper");
+        format!("Removing {}\n", show(&path))
+    };
     let start = format!(
-        "\nCleaning files no longer published by thoron-build setup\nRemoving {}\n\n[{}] {}\nRemoving {}\n\nCopying \
-         Thorium source overlays over the Chromium tree\n",
+        "\nCleaning files no longer published by thoron-build setup\nRemoving {}\n\n[{}] {}\n{wrapper}Removing \
+         {}\n\nCopying Thorium source overlays over the Chromium tree\n",
         show(&stale_shell),
         show(&trees.src),
         setup::printable(&restore),
         show(&version),
     );
     assert!(console.out.starts_with(&start), "{}", console.out);
-    assert_eq!(
-        console.captures,
-        vec![strings(&[
-            "found-git",
-            "-C",
-            &show(&trees.src),
-            "ls-files",
-            "-z",
-            "--",
-            ":(literal)chrome/deep/b.txt",
-            ":(literal)ui/webui/resources/text/thorium_version.txt",
-        ])]
-    );
+    let mut asked = vec![
+        "found-git",
+        "-C",
+        &show(&trees.src),
+        "ls-files",
+        "-z",
+        "--",
+        ":(literal)chrome/deep/b.txt",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect::<Vec<_>>();
+    if !cfg!(windows) {
+        asked.push(":(literal)chrome/installer/linux/common/wrapper".into());
+    }
+    asked.push(":(literal)ui/webui/resources/text/thorium_version.txt".into());
+    assert_eq!(console.captures, vec![asked]);
     assert_eq!(console.runs[0], (restore, trees.src.clone()));
     assert!(!stale_shell.exists());
     assert!(!version.exists(), "a file git does not know is removed");

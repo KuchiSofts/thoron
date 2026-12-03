@@ -117,9 +117,14 @@ pub fn plays_problems(samples: &[Value]) -> Vec<String> {
     Vec::new()
 }
 
-/// A local page (a secure context) for the page's own requests.
+/// A local page (a secure context) for the page's own requests: a BaseHTTPRequestHandler with do_GET alone.
 pub fn local() -> Result<Server> {
-    Ok(Server::start(|request, reply| {
+    let handling = thoron_qa::http::Handling {
+        methods: Some(&["GET"]),
+        read_body: false,
+        ..thoron_qa::http::Handling::default()
+    };
+    Ok(Server::start_handling(0, handling, |request, reply| {
         let body: Vec<u8> = if request.path == "/play" {
             PLAYER_PAGE.as_bytes().to_vec()
         } else {

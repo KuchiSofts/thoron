@@ -172,3 +172,53 @@ fn the_refusals_of_the_checks_come_first() {
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).ends_with("error: argument --pref: 'no-value' is not NAME=VALUE\n"));
 }
+
+/// argparse's subparsers: a word that is not `probe` is an invalid choice, and a probe's `--deb` is checked by its
+/// type as it is read, before the required options are looked for.
+#[test]
+fn a_probe_is_argparses_subcommand() {
+    for check in [
+        "linux-apt-repo-check",
+        "linux-dark-mode-check",
+        "linux-keyring-check",
+        "linux-portable-lock-check",
+        "linux-settings-import-check",
+    ] {
+        let out = run(&[check, "bad"]);
+        assert_eq!(out.status.code(), Some(2), "{check}");
+        let said = text(&out.stderr);
+        assert!(said.contains("[--linux-tools LINUX_TOOLS]"), "{said}");
+        assert!(
+            said.ends_with(&format!(
+                "thoron-qa-linux {check}: error: argument command: invalid choice: 'bad' (choose from probe)\n"
+            )),
+            "{said}"
+        );
+    }
+    let out = run(&["linux-apt-repo-check", "probe", "--deb", "x"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).ends_with(
+        "thoron-qa-linux linux-apt-repo-check probe: error: argument --deb: --deb is avx2=<path>, sse4=<path> or \
+         arm64=<path>\n"
+    ));
+    let out = run(&["linux-dark-mode-check", "-h"]);
+    assert!(text(&out.stdout).contains("\npositional arguments:\n  {probe}\n    probe               inside a test"));
+}
+
+/// netlog_hosts.py's metavars, and its `--pref` checked as argparse reads it (before the required options).
+#[test]
+fn the_netlog_options_are_named_as_in_python() {
+    let out = run(&["netlog-hosts", "--pref", "x"]);
+    assert_eq!(out.status.code(), Some(2));
+    let said = text(&out.stderr);
+    assert!(
+        said.contains("[--pref NAME=VALUE]") && said.contains("[--absent HOST]"),
+        "{said}"
+    );
+    assert!(said.ends_with("thoron-qa-linux netlog-hosts: error: argument --pref: 'x' is not NAME=VALUE\n"));
+    let help = text(&run(&["netlog-hosts", "-h"]).stdout);
+    assert!(
+        help.contains("\n  --switch SWITCH       one more browser switch"),
+        "{help}"
+    );
+}

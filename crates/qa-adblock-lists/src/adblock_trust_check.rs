@@ -5,7 +5,7 @@
 //! checked end to end and offline (ROADMAP P5.48). My filters hold a rule with a scriptlet any list may use and
 //! one with a scriptlet that needs trust; with the setting off only the first sets its item, with it on both do.
 //! The steps and the command line: [`crate::texts::TRUST_DOC`]. Its [`Server`] (a test page under a name of its
-//! own) is the i18n and icon checks' too.
+//! own), which the i18n and icon checks use too, is thoron-qa's.
 
 use std::io::Write;
 use std::path::Path;
@@ -13,9 +13,9 @@ use std::path::Path;
 use serde_json::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
+pub use thoron_qa::adblock_trust_check::{Server, PAGE};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
-use thoron_qa::http;
 use thoron_qa::py;
 
 use crate::common::{self, eval, get, Steps};
@@ -26,7 +26,6 @@ pub const BUILD_S: f64 = 5.0;
 pub const SETTLE_S: f64 = 2.5;
 pub const MY_FILTERS: &str = "trust-check.test##+js(set-local-storage-item, thoron-plain, yes)\n\
                               trust-check.test##+js(trusted-set-local-storage-item, thoron-trusted, yes)\n";
-pub const PAGE: &str = "<!doctype html><title>Thoron trust check</title><p>trust</p>";
 pub const READ: &str =
     "JSON.stringify({plain: localStorage.getItem('thoron-plain'), trusted: localStorage.getItem('thoron-trusted')})";
 pub const CLEAR: &str = "localStorage.clear(); 1";
@@ -50,34 +49,6 @@ pub fn step_problems(step: &str, trusted_on: bool, seen: &Value) -> Vec<String> 
         ));
     }
     out
-}
-
-/// The local server (HTTP/1.1): every GET is answered with [`PAGE`]; stopped when dropped.
-pub struct Server {
-    server: http::Server,
-    pub port: u16,
-}
-
-impl Server {
-    pub fn start() -> Result<Server> {
-        let server = common::start_server(http::Protocol::Http11, &["GET"], |_, reply| {
-            let body = PAGE.as_bytes();
-            reply.send_response(200);
-            reply.send_header("Content-Type", "text/html; charset=utf-8");
-            reply.send_header("Content-Length", &body.len().to_string());
-            reply.send_header("Cache-Control", "no-store");
-            if reply.end_headers().is_ok() {
-                let _ = reply.write(body);
-            }
-        })?;
-        let port = server.port();
-        Ok(Server { server, port })
-    }
-
-    /// Stops serving (dropping it does too).
-    pub fn shutdown(&mut self) {
-        self.server.shutdown();
-    }
 }
 
 fn checked(settings: &mut WebSocket) -> Result<Value> {

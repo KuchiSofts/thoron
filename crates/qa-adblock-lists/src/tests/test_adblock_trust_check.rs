@@ -52,32 +52,3 @@ fn test_the_texts_are_the_python_checks() {
         golden::TRUST_STEP
     );
 }
-
-#[test]
-fn test_the_server_answers_every_page_and_keeps_the_connection() {
-    use std::io::{BufRead, BufReader, Read, Write};
-    let server = tc::Server::start().unwrap();
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
-    // two requests on one connection, as a browser sends them to an HTTP/1.1 server
-    for path in ["/page.html", "/other"] {
-        write!(stream, "GET {path} HTTP/1.1\r\nHost: trust-check.test\r\n\r\n").unwrap();
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        assert_eq!(line, "HTTP/1.1 200 OK\r\n");
-        let mut length = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(n) = line.strip_prefix("Content-Length: ") {
-                length = n.trim().parse().unwrap();
-            }
-        }
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).unwrap();
-        assert_eq!(body, tc::PAGE.as_bytes());
-    }
-}

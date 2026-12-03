@@ -601,7 +601,7 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
     use thoron_qa_checks::{perf_gate, py as qa_py, pyjson as qa_json};
     let Some(bench) = bench else {
         return Ok(vec![
-            "no benchmark of this build: run tools/qa/bench.py --series 3 on it and give --bench".into(),
+            "no benchmark of this build: run thoron-qa bench --series 3 on it and give --bench".into(),
         ]);
     };
     let load = |path: &Path| -> Result<qa_json::Value, &'static str> {
@@ -650,7 +650,7 @@ pub fn soak_problems(soak: Option<&Path>, version: &str) -> Vec<String> {
     static PASSED: OnceLock<Regex> = OnceLock::new();
     let Some(soak) = soak else {
         return vec![format!(
-            "no soak test of this build: run tools/qa/soak.py on it for {} h and give --soak",
+            "no soak test of this build: run thoron-qa-browser soak on it for {} h and give --soak",
             hours_text()
         )];
     };
@@ -692,11 +692,11 @@ fn hours_text() -> String {
 }
 
 /// Why the release's sandbox evidence forbids it (ROADMAP S.5): there is none, it is of another build, or the check
-/// did not pass. Windows: tools/qa/sandbox_check.py (what Windows says about each process, what chrome://sandbox
-/// and chrome://gpu say, and the negative control with --no-sandbox). Linux: tools/qa/linux_apparmor_vm_check.py
-/// (on Ubuntu's own kernel with AppArmor: the .deb's chrome://sandbox, the portable copy refused without a profile
-/// and sandboxed with the README's). The evidence stays with the build's records; it is not published (it holds
-/// the process numbers and how the browser was started there).
+/// did not pass. Windows: thoron-qa-browser sandbox-check (what Windows says about each process, what
+/// chrome://sandbox and chrome://gpu say, and the negative control with --no-sandbox). Linux: thoron-qa-linux
+/// linux-apparmor-vm-check (on Ubuntu's own kernel with AppArmor: the .deb's chrome://sandbox, the portable copy
+/// refused without a profile and sandboxed with the README's). The evidence stays with the build's records; it is
+/// not published (it holds the process numbers and how the browser was started there).
 pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platform: &str) -> Vec<String> {
     static LINUX_SEEN: OnceLock<Regex> = OnceLock::new();
     static WIN_SEEN: OnceLock<Regex> = OnceLock::new();
@@ -704,9 +704,9 @@ pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platfor
     static WIN_PASSED: OnceLock<Regex> = OnceLock::new();
     let linux = platform == "linux";
     let tool = if linux {
-        "tools/qa/linux_apparmor_vm_check.py"
+        "thoron-qa-linux linux-apparmor-vm-check"
     } else {
-        "tools/qa/sandbox_check.py"
+        "thoron-qa-browser sandbox-check"
     };
     let Some(evidence) = evidence else {
         return vec![format!(
@@ -759,8 +759,8 @@ fn doc_hosts(text: &str) -> BTreeSet<String> {
 pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path) -> Result<Vec<String>, Error> {
     let Some(report) = report else {
         return Ok(vec![
-            "no network measurement of this build: run tools/qa/netlog_hosts.py --seconds 240 --json <file> on it \
-             and give --network-report"
+            "no network measurement of this build: run thoron-qa-linux netlog-hosts --seconds 240 --json <file> on \
+             it and give --network-report"
                 .into(),
         ]);
     };
@@ -822,8 +822,8 @@ pub fn update_check_problems(report: Option<&Path>, version: &str, previous: &st
     }
     let Some(report) = report else {
         return vec![
-            "no check that the last release's updater installs this build: run tools/qa/portable_update_check.py \
-             --previous <its portable package> --report on it and give --update-check"
+            "no check that the last release's updater installs this build: run thoron-qa-portable \
+             portable-update-check --previous <its portable package> --report on it and give --update-check"
                 .into(),
         ];
     };
@@ -876,8 +876,8 @@ pub fn installed_update_check_problems(
     let Some(report) = report else {
         return vec![
             "no check that the last release, installed, updates itself to this build: run \
-             tools/qa/sandbox_browser_update_check.py --installer <its installer> --newer <this build's> --report on \
-             it and give --installed-update-check"
+             thoron-qa-sandbox sandbox-browser-update-check --installer <its installer> --newer <this build's> \
+             --report on it and give --installed-update-check"
                 .into(),
         ];
     };

@@ -54,7 +54,7 @@ fn test_each_failure_is_named() {
         ("new_exe_left", json!(true), "still there"),
         ("text_after", json!("Thoron could not update"), "not up to date"),
         ("marker_kept", json!(false), "profile: the file"),
-        ("compare_exit", json!(1), "profile_check.py"),
+        ("compare_exit", json!(1), "thoron-profile-check"),
     ];
     for (field, value, words) in cases {
         let found = problems(&with(field, value), OLDER, NEWER, false);
@@ -110,7 +110,7 @@ fn test_the_report_passes_release_prepares_gate() {
     assert!(!release_gate(&failed, NEWER, OLDER).is_empty());
     assert_eq!(
         failed,
-        "Installed update check (tools/qa/sandbox_browser_update_check.py)\nBuild: 159.0.8154.1301\n\
+        "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)\nBuild: 159.0.8154.1301\n\
          From: 159.0.8154.1300\nPrevious installer: x.exe\nRoute: a proxy that asks for a Windows (NTLM) sign-in\n\
          Problem: update: no relaunch\nSANDBOX BROWSER UPDATE CHECK: FAILED\n"
     );

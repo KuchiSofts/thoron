@@ -414,7 +414,7 @@ it off everywhere. The setting lives in the profile with the person's other site
 Each mode starts the browser headless on a throwaway profile (sandbox on, DevTools on 127.0.0.1 only)
 with the ThoronNativeAdblock feature, makes the choice the way the Settings page does (its own
 `chrome.send` handlers on chrome://settings), then opens the local ad test page of
-`tools/build/mv2_check.py` (offline: only the ad host and 127.0.0.1 resolve):
+`thoron-browser-checks mv2-check` (offline: only the ad host and 127.0.0.1 resolve):
 
     none        no choice made: every ad request is blocked; the page's blocked count (behind the address bar
                 badge) covers every blocked request; the Ads page in Settings uses Thoron's labels

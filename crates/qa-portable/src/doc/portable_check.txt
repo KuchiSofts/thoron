@@ -1,6 +1,6 @@
 The Windows portable package, started for real and offline (ROADMAP P2.8, P3.12). Windows only.
 
-The package is built from a build's Chrome-bin folder, its launcher and its updater (tools/release/portable.py)
+The package is built from a build's Chrome-bin folder, its launcher and its updater (thoron-release portable)
 and its .zip is unpacked into folders whose names are hard on a launcher. The browser is started there through
 the launcher Thoron.exe only, as a double click starts it: headless, with DevTools on 127.0.0.1, with no network
 (every host name resolves to nothing), and with its temporary folder pointed into the scratch folder, so that

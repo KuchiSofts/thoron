@@ -44,12 +44,12 @@ use std::sync::LazyLock;
 pub const PROG: &str = "thoron-perf-gate";
 pub const DOC: &str = r"The performance gate of a release (ROADMAP Q.3): a regression blocks the release until it is explained.
 
-A release's benchmark (`tools/qa/bench.py --out`) is compared with the baseline in `docs/perf/baseline.json`, a
+A release's benchmark (`thoron-qa bench --out`) is compared with the baseline in `docs/perf/baseline.json`, a
 result of the same tool. Every measure is lower-is-better (start-up time, memory, idle CPU). A measure has
 regressed when its median rose by more than its limit, both as a share and as an amount, and by more than twice
 the larger spread of the two (of their series' medians when measured in series, else of their runs), so that noise
 is not called a regression. A baseline measured in series needs a release measured in series too
-(`bench.py --series 3`); a measure whose baseline median is 0 (idle CPU) regresses by its amount alone:
+(`thoron-qa bench --series 3`); a measure whose baseline median is 0 (idle CPU) regresses by its amount alone:
 
     startup_ms          10 % and 30 ms
     memory_1_tab_mb     10 % and 20 MB
@@ -203,7 +203,7 @@ pub fn unlike(baseline: &Value, results: &Value) -> Result<Vec<String>, Crash> {
             let series = if series == 0 { 3 } else { series };
             out.push(format!(
                 "{name} was measured in single runs and the baseline in series: measure the release with \
-                 bench.py --series {series}, like the baseline"
+                 thoron-qa bench --series {series}, like the baseline"
             ));
         }
     }

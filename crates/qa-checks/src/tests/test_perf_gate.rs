@@ -115,7 +115,7 @@ fn test_a_release_measured_in_single_runs_against_a_baseline_in_series_is_refuse
     let found = pg::problems(&base_series, &single, "0.1.2", "").unwrap();
     assert_eq!(found.len(), 1);
     assert!(found[0].contains("startup_ms was measured in single runs and the baseline in series"));
-    assert!(found[0].contains("bench.py --series 3"));
+    assert!(found[0].contains("thoron-qa bench --series 3"));
     // both in series, or both in single runs: compared as before
     assert_eq!(
         pg::problems(&base_series, &base_series, "0.1.2", "").unwrap(),

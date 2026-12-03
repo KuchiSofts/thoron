@@ -28,7 +28,7 @@ page, chrome://gpu and chrome://sandbox open. Three witnesses are then heard, an
     switch   no process of the browser's tree carries --no-sandbox on its command line
     system   what Windows itself says about each child process, read with the Windows API and not from the
              browser: every renderer runs below Medium integrity (the build smoke test's proof,
-             tools/build/smoke.py) on a restricted token, with fewer privileges than the browser, inside a
+             thoron-browser-checks smoke) on a restricted token, with fewer privileges than the browser, inside a
              job object and with win32k system calls shut off; the GPU process and every utility process that
              declares a sandbox run below Medium integrity on a restricted token (or in an AppContainer)
     pages    what the browser says: chrome://sandbox lists the renderers and the GPU process as sandboxed, the
@@ -53,7 +53,7 @@ weakened in one place.
 Linux is not checked yet (there is no Linux package to check). Its half is a second entry in SYSTEMS, in this
 same shape (facts from the system, the browser's pages, the negative control). It needs: from /proc/<pid>/status
 of every renderer "Seccomp: 2" and "NoNewPrivs: 1"; its user, PID and network namespaces differing from the
-browser's (tools/build/smoke.py already reads the first and the PID namespace); the AppArmor label of the
+browser's (thoron-browser-checks smoke already reads the first and the PID namespace); the AppArmor label of the
 processes of the installed package (/proc/<pid>/attr/current) and the profile the package installs, because
 where unprivileged user namespaces are restricted the sandbox depends on that profile or on a setuid helper; and
 the status list of chrome://sandbox on Linux, which differs from the table read here.

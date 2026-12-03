@@ -25,9 +25,9 @@ use crate::shared::{self, caught, eval, verdict, Options};
 
 pub const DOC: &str = r#"Native ad blocking, the settings uBlock Origin has that came last: "Auto-update filter lists", "I am an
 advanced user" and "Block media elements larger than N kB", checked end to end and offline (ROADMAP P5.46).
-("Make use of the context menu" is checked by adblock_context_check.py, which needs a window.)
+("Make use of the context menu" is checked by thoron-qa-adblock-lists adblock-context-check, which needs a window.)
 
-A local server serves the filter lists (the updater is pointed at it, as in adblock_update_check.py) and a test
+A local server serves the filter lists (the updater is pointed at it, as in thoron-adblock-update-check) and a test
 page under a name of its own with a WAV sound of about 88 kB (host-resolver rules; every other name fails, so
 nothing leaves the PC). The profile starts with "Auto-update filter lists" off. Steps:
 

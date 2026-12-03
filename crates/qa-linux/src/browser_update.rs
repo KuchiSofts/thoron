@@ -263,7 +263,7 @@ pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, schedule
     }
     if read("compare_exit") != "0" {
         out.push(format!(
-            "profile: profile_check.py found a difference: {}",
+            "profile: thoron-profile-check found a difference: {}",
             tail(&read("compare.txt"), 300)
         ));
     }

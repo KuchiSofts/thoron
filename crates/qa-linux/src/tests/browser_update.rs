@@ -165,7 +165,7 @@ fn test_each_failure_is_named() {
     let cases: [(&'static str, &str, &str); 5] = [
         ("current-after.txt", OLDER, "current names"),
         ("running-exe.txt", &older_exe, "ran from"),
-        ("compare_exit", "1", "profile_check.py"),
+        ("compare_exit", "1", "thoron-profile-check"),
         ("root-asked.txt", "123 pkexec", "asked for root"),
         ("folders-after-update.txt", OLDER, "folder after the update"),
     ];

@@ -52,10 +52,10 @@ pub const NETWORK_REPORT: &str = "{\"label\": \"Thoron\", \"build\": \"158.0.812
                                   [], \"prefs\": {}, \"page\": null, \"runs\": [{\"hosts\": {\"update.googleapis.com\": \
                                   3, \"edgedl.me.gvt1.com\": 2}, \"build\": \"158.0.8127.3000\"}]}";
 pub const LAST_RELEASE: &str = "156.0.8078.28";
-pub const UPDATE_REPORT: &str = "Portable update check (tools/qa/portable_update_check.py)\nBuild: 158.0.8127.3000\n\
+pub const UPDATE_REPORT: &str = "Portable update check (thoron-qa-portable portable-update-check)\nBuild: 158.0.8127.3000\n\
                                  From: 156.0.8078.28\nPrevious package: thoron-156.0.8078.28-win-x64-avx2-portable.zip\n\
                                  PORTABLE UPDATE CHECK: PASSED\n";
-pub const INSTALLED_REPORT: &str = "Installed update check (tools/qa/sandbox_browser_update_check.py)\nBuild: \
+pub const INSTALLED_REPORT: &str = "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)\nBuild: \
                                     158.0.8127.3000\nFrom: 156.0.8078.28\nPrevious installer: \
                                     thoron_156.0.8078.28_AVX2_mini_installer.exe\nRoute: direct\n\
                                     SANDBOX BROWSER UPDATE CHECK: PASSED\n";

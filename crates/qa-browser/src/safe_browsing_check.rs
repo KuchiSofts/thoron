@@ -26,7 +26,7 @@ Starts the browser headless on a throwaway profile and opens Google's Safe Brows
 (testsafebrowsing.appspot.com) one after the other, as a person who follows a bad link would. The tool sends
 nothing of its own: the only requests it causes are the browser's visits to those pages. What the browser asks
 for by itself in that time (its Safe Browsing list, Thoron adblock's lists) is the build's doing;
-`netlog_hosts.py` measures that. For every page it says who stopped it:
+`thoron-qa-linux netlog-hosts` measures that. For every page it says who stopped it:
 
     safe-browsing  the browser's Safe Browsing warning is shown instead of the page
     adblock        Thoron adblock's "Thoron blocked this page" is shown instead of the page

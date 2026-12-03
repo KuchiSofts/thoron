@@ -1,0 +1,39 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Thoron's checks in Windows Sandbox (a clean Windows, gone when it closes), 1:1 with the Python checks of
+//! tools/qa they come from: one module a check, under the Python module's name, each with its docstring as
+//! [`DOC`](sandbox_browser_update_check::DOC) and its command line as `main`. The program `thoron-qa-sandbox` runs
+//! them, one command a check (`sandbox-smartscreen-check` is tools/qa/sandbox_smartscreen_check.py, and so on).
+//!
+//! Where a Python check copied Python into the Sandbox to run a tool there, the check now copies Thoron's Rust
+//! programs (`--tools`, the folder cargo builds them into) and the small program `thoron-qa-sandbox-inside`
+//! (src/inside.rs: the page server, the Chrome passwords guide, ...), so the Sandbox needs no Python.
+//! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`).
+
+pub mod about_updater_states_check;
+pub mod der;
+pub mod sandbox_browser_update_check;
+pub mod shared;
+pub mod tls;
+
+/// A check's command line: the arguments after its command, stdout and stderr; the exit status.
+pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;
+
+/// Every check: its command, the Python script it comes from, its docstring and its main.
+#[rustfmt::skip]
+pub const CHECKS: &[(&str, &str, &str, Main)] = &[
+    ("sandbox-browser-update-check", "sandbox_browser_update_check.py", sandbox_browser_update_check::DOC, sandbox_browser_update_check::main),
+];
+
+/// Every command of the program inside the Sandbox.
+#[rustfmt::skip]
+pub fn inside_commands() -> Vec<shared::Inside> {
+    [
+        sandbox_browser_update_check::INSIDE,
+    ]
+    .concat()
+}
+
+#[cfg(test)]
+mod tests;

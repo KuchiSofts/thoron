@@ -1,0 +1,30 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-sandbox"
+version = "0.1.0"
+description = "Thoron's checks in Windows Sandbox (a clean Windows, gone when it closes), and the small program they run inside it"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# the checks' texts (their --help and the PowerShell they send) are the crate's docs; their command lines are no Rust
+[lib]
+doctest = false
+
+[[bin]]
+name = "thoron-qa-sandbox"
+path = "src/main.rs"
+
+# what runs inside the Sandbox in place of Python: the checks copy it in
+[[bin]]
+name = "thoron-qa-sandbox-inside"
+path = "src/inside.rs"
+
+[dependencies]
+base64 = "0.22"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+thoron-common = { path = "../common" }
+thoron-qa = { path = "../qa" }
+thoron-update-manifest = { path = "../update-manifest" }

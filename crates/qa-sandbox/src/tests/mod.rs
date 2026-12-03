@@ -12,7 +12,14 @@ use serde_json::{Map, Value};
 mod guide_run;
 mod sandbox_browser_update_check;
 mod sandbox_chrome_passwords_check;
+mod sandbox_first_run_check;
+mod sandbox_guides_check;
 mod sandbox_native_messaging_check;
+mod sandbox_policy_netlog;
+mod sandbox_portable_drive_check;
+mod sandbox_portable_passphrase_check;
+mod sandbox_portable_traces;
+mod sandbox_smartscreen_check;
 mod sandbox_thoron_setup_check;
 mod shared;
 

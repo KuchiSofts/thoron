@@ -228,8 +228,8 @@ Google contacts of ROADMAP S.15 are in NETWORK_REDUCTION.md.
 
 ### 5.1 Policies, measured in Windows Sandbox
 
-`tools/qa/sandbox_policy_netlog.py` installs the build in Windows Sandbox (a clean Windows, gone when it
-closes, here with its network on) and runs it twice for 240 s, each time on a new profile, headless with
+`thoron-qa-sandbox sandbox-policy-netlog` installs the build in Windows Sandbox (a clean Windows, gone when
+it closes, here with its network on) and runs it twice for 240 s, each time on a new profile, headless with
 `about:blank`: once without policies, once with five set in `HKLM\SOFTWARE\Policies\Chromium`, the key a
 Thoron build reads (Chromium's, which Thorium and Chromium read as well). Measured 2026-11-17 on the build
 158.0.8127.6500:

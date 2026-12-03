@@ -1,6 +1,29 @@
-#!/usr/bin/env python3
-# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
-"""The Windows user guides followed step by step on a clean Windows (ROADMAP D.2). Windows only.
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/sandbox_guides_check.py: the Windows user guides followed step by step on a clean Windows, in Windows
+//! Sandbox (ROADMAP D.2). Its whole description is [`DOC`], the help of `thoron-qa-sandbox sandbox-guides-check`.
+//!
+//! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
+//! tools/release/portable.py.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Map, Value};
+use thoron_common::sha256;
+use thoron_qa::args::{Kind, Opt};
+use thoron_qa::error::Result;
+use thoron_qa::files;
+use thoron_qa::py;
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
+
+use crate::sandbox_portable_traces::make_package;
+use crate::shared;
+
+/// The docstring: the help of the command.
+pub const DOC: &str = r#"The Windows user guides followed step by step on a clean Windows (ROADMAP D.2). Windows only.
 
 Windows Sandbox (a clean Windows, gone when it closes; networking off) gets the installer, the portable
 package and a SHA256SUMS for both. A script in it does what docs/user/INSTALL.md and UPDATES.md tell a
@@ -11,7 +34,7 @@ default button of the uninstall question), never by their words; UI Automation r
     install, step 3   the installer started from a folder it may not write to stops with a message that
                       names the code 109
     install, steps 3 to 7  copied to Downloads and started: it asks (an Install button), installs, says so
-                      (an OK button); then Thoron is in %LOCALAPPDATA%\\Thoron\\Application, in the list of
+                      (an OK button); then Thoron is in %LOCALAPPDATA%\Thoron\Application, in the list of
                       installed apps with its version, and its daily update task is there
     first start       Thoron starts with a window and makes its profile
     updates, section 4  the guide's Set-Content command writes `update-mode`; the daily look then does
@@ -28,24 +51,10 @@ and "Windows protected your PC" (the files carry no mark of a download in the Sa
 
     py -3 -I tools/qa/sandbox_guides_check.py --installer <thoron_AVX2_mini_installer.exe>
         --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe> --updater <thoron_update.exe> --work <scratch>
-"""
-from __future__ import annotations
+"#;
 
-import argparse
-import hashlib
-import json
-import shutil
-import subprocess
-import sys
-import time
-from pathlib import Path
-
-if __package__ in (None, ""):  # running as a script under `py -3 -I`: make `tools` importable
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.qa import sandbox_install_check as sb  # noqa: E402
-
-REPO = Path(__file__).resolve().parents[2]
-RUN = r"""$ErrorActionPreference = 'Continue'
+/// The script that runs in the Sandbox at logon.
+pub const RUN: &str = r##"$ErrorActionPreference = 'Continue'
 $out = 'C:\ThoronTest\out'
 $r = [ordered]@{}
 function Save { $r | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
@@ -270,109 +279,272 @@ $r.done = $true
 Save
 Trace 'done'
 Stop-Computer -Force
-"""
+"##;
 
+/// What each step found wrong, by step, in the order the steps were checked.
+pub type Problems = Vec<(String, Vec<String>)>;
 
-def problems(r: dict) -> dict[str, list[str]]:
-    """What each guide step showed that the guide does not say, by step."""
-    out: dict[str, list[str]] = {}
+/// What each guide step showed that the guide does not say, by step.
+pub fn problems(r: &Results) -> Problems {
+    let mut out: Problems = Vec::new();
+    let mut check = |step: &str, ok: bool, text: String| {
+        let at = match out.iter().position(|(s, _)| s == step) {
+            Some(at) => at,
+            None => {
+                out.push((step.to_string(), Vec::new()));
+                out.len() - 1
+            }
+        };
+        if !ok {
+            out[at].1.push(text);
+        }
+    };
+    let mut errors: Vec<&String> = r.keys().filter(|k| k.starts_with("error")).collect();
+    errors.sort();
+    for key in errors {
+        check("script", false, format!("{key}: {}", py::str_of(r.get(key))));
+    }
+    check(
+        "install, step 3: read-only folder",
+        py::str_of(r.get("readonly_result")).contains("109"),
+        format!(
+            "the message does not name the code 109: {}",
+            py::repr_of(r.get("readonly_result"))
+        ),
+    );
+    check(
+        "install, step 3: read-only folder",
+        !(py::eq_of(r.get("readonly_exit"), &json!(0)) || py::eq_of(r.get("readonly_exit"), &json!("timeout"))),
+        format!(
+            "from a read-only folder the installer ended with {}",
+            py::str_of(r.get("readonly_exit"))
+        ),
+    );
+    check(
+        "install, step 4",
+        py::truthy_of(r.get("install_question_found")),
+        "no question before installing".into(),
+    );
+    check(
+        "install, step 4",
+        py::truthy_of(r.get("install_done_found")),
+        "no message at the end".into(),
+    );
+    check(
+        "install, step 4",
+        py::eq_of(r.get("install_exit"), &json!(0)),
+        format!("the installer ended with {}", py::str_of(r.get("install_exit"))),
+    );
+    check(
+        "install, step 5",
+        py::truthy_of(r.get("install_folder")),
+        "no thoron.exe in %LOCALAPPDATA%\\Thoron\\Application".into(),
+    );
+    let entry = r
+        .get("install_entry")
+        .filter(|e| py::truthy(e))
+        .map(py::str)
+        .unwrap_or_default();
+    check(
+        "install, step 6",
+        entry.starts_with("Thoron "),
+        format!(
+            "the list of installed apps shows {}",
+            py::repr_of(r.get("install_entry"))
+        ),
+    );
+    check(
+        "install, step 7",
+        py::truthy_of(r.get("install_task")),
+        "no daily update task".into(),
+    );
+    check(
+        "first start",
+        py::truthy_of(r.get("first_window")) && py::truthy_of(r.get("first_profile")),
+        "Thoron did not start with a window and make its profile".into(),
+    );
+    check(
+        "updates, section 4",
+        py::eq_of(r.get("mode_file"), &json!("off")),
+        format!("update-mode holds {}", py::repr_of(r.get("mode_file"))),
+    );
+    check(
+        "updates, section 4",
+        py::str_of(r.get("mode_scheduled_exit")) == "9",
+        format!(
+            "the daily look ended with {} (9: not automatic)",
+            py::str_of(r.get("mode_scheduled_exit"))
+        ),
+    );
+    check(
+        "remove, installed, step 2",
+        py::truthy_of(r.get("remove_backup")),
+        "the profile was not copied".into(),
+    );
+    check(
+        "remove, installed, step 3",
+        py::truthy_of(r.get("remove_question")),
+        "no Uninstall question".into(),
+    );
+    let boxes: Vec<Value> = match r.get("remove_boxes").filter(|b| py::truthy(b)) {
+        Some(Value::String(b)) => vec![Value::String(b.clone())],
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
+        _ => Vec::new(),
+    };
+    check(
+        "remove, installed, step 4",
+        !boxes.is_empty() && boxes.iter().all(|b| b.as_str().is_some_and(|b| b.ends_with("= Off"))),
+        format!(
+            "the box that deletes browsing data is not unticked: {}",
+            py::repr(&Value::Array(boxes.clone()))
+        ),
+    );
+    for (key, text) in [
+        ("remove_program_gone", "the program is still there"),
+        ("remove_entry_gone", "the entry is still in the list of installed apps"),
+        ("remove_task_gone", "the daily task is still there"),
+        ("remove_profile_kept", "the profile was not kept"),
+    ] {
+        check("remove, installed", py::truthy_of(r.get(key)), text.into());
+    }
+    check(
+        "portable, step 2",
+        py::truthy_of(r.get("portable_hash_matches")),
+        "the SHA-256 is not the one in SHA256SUMS".into(),
+    );
+    check(
+        "portable, step 3",
+        py::truthy_of(r.get("portable_extracted")),
+        "Extract All gave no ThoronPortable\\Thoron.exe".into(),
+    );
+    check(
+        "portable, step 4",
+        py::truthy_of(r.get("portable_window")) && py::truthy_of(r.get("portable_profile")),
+        "Thoron.exe did not start with a window and make User Data in the folder".into(),
+    );
+    check(
+        "remove, portable",
+        py::truthy_of(r.get("portable_gone")),
+        "the folder could not be deleted".into(),
+    );
+    out
+}
 
-    def check(step: str, ok: bool, text: str) -> None:
-        out.setdefault(step, [])
-        if not ok:
-            out[step].append(text)
+/// The Sandbox run: the installer, the portable package and their SHA256SUMS put in, the Sandbox started, its
+/// findings read until it is done or `timeout` seconds have passed, then the Sandbox closed.
+pub fn run(
+    installer: &Path,
+    chrome_bin: &Path,
+    launcher: &Path,
+    updater: &Path,
+    work: &Path,
+    timeout: f64,
+) -> Result<Results> {
+    if work.exists() {
+        fs::remove_dir_all(work)?;
+    }
+    for name in ["in/install", "in/portable", "out"] {
+        fs::create_dir_all(work.join(name))?;
+    }
+    let installed = work.join("in/install").join(installer.file_name().unwrap_or_default());
+    files::copy2(installer, &installed)?;
+    let made = match make_package(chrome_bin, launcher, updater, &work.join("dist"), true) {
+        Ok(made) => made,
+        Err(why) => {
+            let mut found = Map::new();
+            found.insert("error".into(), json!(why));
+            return Ok(found);
+        }
+    };
+    let package = made.zip.unwrap_or_default();
+    let portable = work.join("in/portable").join(package.file_name().unwrap_or_default());
+    files::copy2(&package, &portable)?;
+    let mut sums = String::new();
+    for file in [&installed, &portable] {
+        let digest = sha256::digest(&fs::read(file)?);
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        sums.push_str(&format!("{}  {name}\n", sha256::hex(&digest)));
+    }
+    fs::write(work.join("in/SHA256SUMS"), sums)?;
+    shared::write_script(&work.join("in/run.ps1"), RUN)?;
+    let config = work.join("thoron-guides.wsb");
+    fs::write(&config, wsb(work))?;
+    shared::start(&config)?;
+    let results = work.join("out/results.json");
+    let end = py::monotonic() + timeout;
+    let mut found = read_results(&results);
+    while py::monotonic() < end && !py::truthy_of(found.get("done")) {
+        py::sleep(5.0);
+        found = read_results(&results);
+    }
+    close_sandbox(60.0);
+    Ok(found)
+}
 
-    for key in sorted(k for k in r if k.startswith("error")):
-        check("script", False, f"{key}: {r[key]}")
-    check("install, step 3: read-only folder", "109" in str(r.get("readonly_result")),
-          f"the message does not name the code 109: {r.get('readonly_result')!r}")
-    check("install, step 3: read-only folder", r.get("readonly_exit") not in (0, "timeout"),
-          f"from a read-only folder the installer ended with {r.get('readonly_exit')}")
-    check("install, step 4", bool(r.get("install_question_found")), "no question before installing")
-    check("install, step 4", bool(r.get("install_done_found")), "no message at the end")
-    check("install, step 4", r.get("install_exit") == 0, f"the installer ended with {r.get('install_exit')}")
-    check("install, step 5", bool(r.get("install_folder")), "no thoron.exe in %LOCALAPPDATA%\\Thoron\\Application")
-    check("install, step 6", str(r.get("install_entry") or "").startswith("Thoron "),
-          f"the list of installed apps shows {r.get('install_entry')!r}")
-    check("install, step 7", bool(r.get("install_task")), "no daily update task")
-    check("first start", bool(r.get("first_window")) and bool(r.get("first_profile")),
-          "Thoron did not start with a window and make its profile")
-    check("updates, section 4", r.get("mode_file") == "off", f"update-mode holds {r.get('mode_file')!r}")
-    check("updates, section 4", str(r.get("mode_scheduled_exit")) == "9",
-          f"the daily look ended with {r.get('mode_scheduled_exit')} (9: not automatic)")
-    check("remove, installed, step 2", bool(r.get("remove_backup")), "the profile was not copied")
-    check("remove, installed, step 3", bool(r.get("remove_question")), "no Uninstall question")
-    boxes = r.get("remove_boxes") or []
-    boxes = [boxes] if isinstance(boxes, str) else boxes
-    check("remove, installed, step 4", bool(boxes) and all(b.endswith("= Off") for b in boxes),
-          f"the box that deletes browsing data is not unticked: {boxes}")
-    for key, text in (("remove_program_gone", "the program is still there"),
-                      ("remove_entry_gone", "the entry is still in the list of installed apps"),
-                      ("remove_task_gone", "the daily task is still there"),
-                      ("remove_profile_kept", "the profile was not kept")):
-        check("remove, installed", bool(r.get(key)), text)
-    check("portable, step 2", bool(r.get("portable_hash_matches")), "the SHA-256 is not the one in SHA256SUMS")
-    check("portable, step 3", bool(r.get("portable_extracted")), "Extract All gave no ThoronPortable\\Thoron.exe")
-    check("portable, step 4", bool(r.get("portable_window")) and bool(r.get("portable_profile")),
-          "Thoron.exe did not start with a window and make User Data in the folder")
-    check("remove, portable", bool(r.get("portable_gone")), "the folder could not be deleted")
-    return out
+/// What the run found (`json.dumps(found, indent=1)`), then each step's verdict and problems and the total; the
+/// exit status.
+pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Object(found.clone()), 1));
+    if !py::truthy_of(found.get("done")) {
+        let error = found.get("error").map(py::str).unwrap_or_default();
+        let _ = writeln!(
+            out,
+            "GUIDES CHECK: NOT FINISHED (reached {}; {error})",
+            py::str_of(found.get("reached"))
+        );
+        return 1;
+    }
+    let by_step = problems(found);
+    for (step, issues) in &by_step {
+        let _ = writeln!(out, "{}  {step}", if issues.is_empty() { "PASS" } else { "FAIL" });
+        for issue in issues {
+            let _ = writeln!(out, "      {issue}");
+        }
+    }
+    let count: usize = by_step.iter().map(|(_, v)| v.len()).sum();
+    let verdict = if count == 0 {
+        "PASSED".to_string()
+    } else {
+        format!("FAILED ({count} problem(s))")
+    };
+    let _ = writeln!(out, "GUIDES CHECK: {verdict}");
+    if count == 0 {
+        0
+    } else {
+        1
+    }
+}
 
-
-def run(installer: Path, chrome_bin: Path, launcher: Path, updater: Path, work: Path, timeout: float) -> dict:
-    if work.exists():
-        shutil.rmtree(work)
-    for name in ("in/install", "in/portable", "out"):
-        (work / name).mkdir(parents=True)
-    shutil.copy2(installer, work / "in/install" / installer.name)
-    made = subprocess.run([sys.executable, "-I", str(REPO / "tools/release/portable.py"), "build", "--chrome-bin",
-                           str(chrome_bin), "--launcher", str(launcher), "--updater", str(updater), "--dist",
-                           str(work / "dist"), "--variant", "win-x64-avx2"], capture_output=True, text=True)
-    if made.returncode:
-        return {"error": f"the portable package could not be made: {made.stdout[-300:]} {made.stderr[-300:]}"}
-    package = next((work / "dist").glob("*-portable.zip"))
-    shutil.copy2(package, work / "in/portable" / package.name)
-    sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                   for p in (work / "in/install" / installer.name, work / "in/portable" / package.name))
-    (work / "in/SHA256SUMS").write_text(sums, encoding="utf-8", newline="\n")
-    (work / "in/run.ps1").write_text(RUN, encoding="utf-8-sig", newline="\r\n")
-    config = work / "thoron-guides.wsb"
-    config.write_text(sb.wsb(work), encoding="utf-8")
-    subprocess.Popen([sb.SANDBOX, str(config)])
-    results = work / "out/results.json"
-    end = time.monotonic() + timeout
-    found = sb.read_results(results)
-    while time.monotonic() < end and not found.get("done"):
-        time.sleep(5)
-        found = sb.read_results(results)
-    sb.close_sandbox()
-    return found
-
-
-def main(argv: list[str]) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--installer", type=Path, required=True)
-    p.add_argument("--chrome-bin", type=Path, required=True)
-    p.add_argument("--launcher", type=Path, required=True)
-    p.add_argument("--updater", type=Path, required=True)
-    p.add_argument("--work", type=Path, required=True)
-    p.add_argument("--timeout", type=float, default=1500)
-    a = p.parse_args(argv)
-    found = run(a.installer.resolve(), a.chrome_bin.resolve(), a.launcher.resolve(), a.updater.resolve(),
-                a.work.resolve(), a.timeout)
-    print(json.dumps(found, indent=1))
-    if not found.get("done"):
-        print(f"GUIDES CHECK: NOT FINISHED (reached {found.get('reached')}; {found.get('error', '')})")
-        return 1
-    found_problems = problems(found)
-    for step, issues in found_problems.items():
-        print(f"{'PASS' if not issues else 'FAIL'}  {step}")
-        for issue in issues:
-            print(f"      {issue}")
-    count = sum(len(v) for v in found_problems.values())
-    print(f"GUIDES CHECK: {'PASSED' if not count else f'FAILED ({count} problem(s))'}")
-    return 1 if count else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+/// The command line of the check; the exit status.
+pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let opts = [
+        Opt::new("--installer", Kind::Text).required(),
+        Opt::new("--chrome-bin", Kind::Text).required(),
+        Opt::new("--launcher", Kind::Text).required(),
+        Opt::new("--updater", Kind::Text).required(),
+        Opt::new("--work", Kind::Text).required(),
+        Opt::new("--timeout", Kind::Float),
+    ];
+    let command = "sandbox-guides-check";
+    let help = shared::doc(DOC, "sandbox_guides_check.py", command);
+    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
+    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.text(name).unwrap_or_default()));
+    match run(
+        &path("--installer"),
+        &path("--chrome-bin"),
+        &path("--launcher"),
+        &path("--updater"),
+        &path("--work"),
+        a.float("--timeout", 1500.0),
+    ) {
+        Ok(found) => report(&found, out),
+        Err(e) => {
+            let _ = writeln!(err, "{}: {e}", e.kind());
+            1
+        }
+    }
+}

@@ -21,9 +21,8 @@
 //!
 //! Beside them: [`server`], a local HTTP server as Python's `http.server` (HTTP/1.1 with kept connections, or
 //! HTTP/1.0); [`adblock_earlyhints_check`], the ad host the icon check uses (a part of group 1's check);
-//! [`adblock_resources`], the signing of tools/release/adblock_resources.py with [`ed25519`] and [`sha512`]
-//! (copies of thoron-common's on the release signing branch, until the two meet); [`html`], Python's
-//! `html.unescape`; [`https`], an HTTPS client for the breakage check's site list (WinHTTP, Windows only);
+//! [`adblock_resources`], the signing of tools/release/adblock_resources.py with thoron-common's Ed25519;
+//! [`html`], Python's `html.unescape`; [`https`], an HTTPS client for the breakage check's site list (WinHTTP, Windows only);
 //! [`pngfile`], the pictures the UI check writes; [`common`], what the checks do alike; [`texts`], their long
 //! texts. The list server and the list splitter are thoron-qa-checks' (crates/qa-checks).
 
@@ -40,13 +39,11 @@ pub mod adblock_resources;
 pub mod adblock_resources_check;
 pub mod adblock_trust_check;
 pub mod common;
-pub mod ed25519;
 pub mod html;
 pub mod html_entities;
 pub mod https;
 pub mod pngfile;
 pub mod server;
-pub mod sha512;
 pub mod texts;
 pub mod ui_look_check;
 pub mod windows_security_check;

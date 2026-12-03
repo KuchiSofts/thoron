@@ -32,7 +32,6 @@ pub mod py;
 pub mod pyjson;
 pub mod release;
 pub mod run;
-pub mod sha512;
 pub mod tar;
 pub mod version;
 pub mod xz;

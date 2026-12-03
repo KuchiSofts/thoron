@@ -7,11 +7,10 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use thoron_common::sha256;
+use thoron_common::{sha256, sha512};
 
 use crate::args::{subcommand, Opt, Parser};
 use crate::elf_check::{self, lstrip_dot_slash};
-use crate::sha512;
 use crate::tar::{self, Member};
 use crate::{deflate, py, run, xz};
 
@@ -275,7 +274,7 @@ pub fn packages_stanza(deb: &[u8], filename: &str) -> Result<String, AptError> {
     fields.push(("Filename".into(), format!("{TAG}/{filename}")));
     fields.push(("Size".into(), deb.len().to_string()));
     fields.push(("SHA256".into(), sha256::hex(&sha256::digest(deb))));
-    fields.push(("SHA512".into(), sha512::hex(deb)));
+    fields.push(("SHA512".into(), sha512::hex(&sha512::digest(deb))));
     Ok(format_fields(&fields))
 }
 
@@ -320,7 +319,7 @@ pub fn release_text(files: &[(String, Vec<u8>)], architectures: &[String], now: 
             let digest = if algo == "SHA256" {
                 sha256::hex(&sha256::digest(data))
             } else {
-                sha512::hex(data)
+                sha512::hex(&sha512::digest(data))
             };
             lines.push(format!(" {digest} {:>10} {name}", data.len()));
         }

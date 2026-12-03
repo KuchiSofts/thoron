@@ -21,10 +21,9 @@ use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, STAN
 use base64::engine::DecodePaddingMode;
 use base64::Engine;
 use serde_json::Value;
+use thoron_common::ed25519;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
-
-use crate::ed25519;
 
 pub const HEADER: &str = "thoron-adblock-resources 1";
 

@@ -3,11 +3,11 @@
 
 //! The signed flat APT repository (ROADMAP P2.10): package names per variant, the index, Release and signing.
 
-use thoron_common::sha256;
+use thoron_common::{sha256, sha512};
 
 use super::portable_linux::{deb, the_deb};
 use crate::apt_repo as ar;
-use crate::{deflate, elf_check, sha512};
+use crate::{deflate, elf_check};
 
 /// 2026-11-21 12:00:00 UTC
 const NOW: i64 = 1_795_262_400;
@@ -122,7 +122,10 @@ fn test_a_stanza_names_the_file_beside_the_index_and_its_hashes() {
         get(&stanza, "SHA256"),
         Some(sha256::hex(&sha256::digest(&data)).as_str())
     );
-    assert_eq!(get(&stanza, "SHA512"), Some(sha512::hex(&data).as_str()));
+    assert_eq!(
+        get(&stanza, "SHA512"),
+        Some(sha512::hex(&sha512::digest(&data)).as_str())
+    );
     assert_eq!(get(&stanza, "MD5sum"), None);
 }
 

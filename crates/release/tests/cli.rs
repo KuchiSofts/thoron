@@ -31,6 +31,7 @@ fn test_the_tools_are_listed_and_an_unknown_one_is_refused() {
         "elf-check",
         "authenticode",
         "apt-repo",
+        "release",
     ] {
         assert!(out.contains(&format!("    {tool} ")), "{tool}");
     }

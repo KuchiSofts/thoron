@@ -233,12 +233,16 @@ impl Parser {
     }
 
     pub fn help(&self) -> String {
-        // the texts may come with Windows line ends from a checkout
-        let mut out = format!(
-            "{}\n\n{}\n",
-            self.usage(),
-            self.description.trim_end().replace("\r\n", "\n")
-        );
+        // the texts may come with Windows line ends from a checkout; argparse leaves out a description it has not
+        let mut out = if self.description.trim().is_empty() {
+            format!("{}\n", self.usage())
+        } else {
+            format!(
+                "{}\n\n{}\n",
+                self.usage(),
+                self.description.trim_end().replace("\r\n", "\n")
+            )
+        };
         if let Some(name) = self.positional {
             out.push_str(&format!("\npositional arguments:\n  {name}\n"));
         }

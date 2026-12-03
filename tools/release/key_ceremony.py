@@ -21,8 +21,8 @@ in a backup encrypted with a passphrase, and unlocked only for the time a releas
 
 The keys:
     update-manifest.key    Ed25519, 32 bytes in base64: signs update.json (docs/update/MANIFEST.md). Its public
-                           half is built into Thoron (GN thoron_update_public_key) and is release.py's
-                           --manifest-public-key
+                           half is built into Thoron (GN thoron_update_public_key) and is thoron-release
+                           release's --manifest-public-key
     adblock-resources.key  Ed25519, the same form: signs Thoron adblock's scriptlets and stand-ins
                            (GN thoron_adblock_resources_public_key, components/thoron_adblock/args.gni)
     minisign.key           minisign: signs SHA256SUMS (SHA256SUMS.minisig); public key minisign.pub, in the
@@ -642,9 +642,10 @@ def lock(keys: Path) -> None:
 def where_they_go(info: dict) -> list[str]:
     lines = [
         f"update manifest key (base64): {info['update_manifest']}",
-        f"    GN: thoron_update_public_key = \"{info['update_manifest']}\" and release.py --manifest-public-key",
+        f"    GN: thoron_update_public_key = \"{info['update_manifest']}\" and thoron-release release "
+        "--manifest-public-key",
         f"Thoron adblock resources key (base64): {info['adblock_resources']}",
-        f"    GN: thoron_adblock_resources_public_key = \"{info['adblock_resources']}\" and release.py "
+        f"    GN: thoron_adblock_resources_public_key = \"{info['adblock_resources']}\" and thoron-release release "
         "--adblock-public-key",
         f"minisign public key: {info['minisign']}   (README, release notes: minisign -Vm SHA256SUMS -P <key>)",
         f"APT key fingerprint: {info['apt_fingerprint']}   (README; {KEYRING} beside the APT repository)",
@@ -708,7 +709,8 @@ def main(argv: list[str]) -> int:
         elif a.command == "unlock":
             info = unlock(a.backup, a.out, getpass.getpass("passphrase: "))
             print(f"key ceremony: the release keys are in {a.out} (the APT root stayed in the backup):")
-            print(f"    release.py --minisign-key {a.out / MINISIGN_KEY} --manifest-key {a.out / UPDATE_KEY} "
+            print(f"    thoron-release release prepare --minisign-key {a.out / MINISIGN_KEY} "
+                  f"--manifest-key {a.out / UPDATE_KEY} "
                   f"--adblock-key {a.out / ADBLOCK_KEY}")
             print(f"    apt_repo.py --gnupg-home {a.out / APT_HOME} --key {info['apt_fingerprint']}")
             print(f"when the release is signed: key_ceremony.py lock --keys {a.out}")

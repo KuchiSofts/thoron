@@ -451,7 +451,8 @@ pub struct Commit {
     pub body: String,
 }
 
-fn log(repo: &Path, since: &str) -> Result<Vec<Commit>, String> {
+/// The commits of `repo` since the tag `since`, oldest first (git log).
+pub fn log(repo: &Path, since: &str) -> Result<Vec<Commit>, String> {
     let command: Vec<String> = [
         "git",
         "-C",
@@ -670,6 +671,14 @@ impl std::fmt::Display for RenderError {
 }
 
 pub fn render(r: &Release) -> Result<String, RenderError> {
+    render_with(r, &log)
+}
+
+/// What reads the commits of a repository since a tag (git log); the release program's tests give their own.
+pub type Log<'a> = &'a dyn Fn(&Path, &str) -> Result<Vec<Commit>, String>;
+
+/// `render`, with the commits read by `log`.
+pub fn render_with(r: &Release, log: Log) -> Result<String, RenderError> {
     let thoron_version = r.thoron_version.as_deref().filter(|v| !v.is_empty());
     let built = match thoron_version {
         Some(t) => format!("Thoron {t} (build {})", r.version),

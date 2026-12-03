@@ -144,7 +144,9 @@ pub fn tree_problems(tree: &Path, inventory_md: &str) -> Result<Vec<String>, Str
     let names: BTreeSet<String> = series.iter().map(|rel| path_name(rel)).collect();
     let mut out: Vec<String> = names
         .difference(&rows)
-        .map(|name| format!("{name}: in the series, but the inventory has no row for it; run patch_licenses.py"))
+        .map(|name| {
+            format!("{name}: in the series, but the inventory has no row for it; run thoron-legal patch-licenses")
+        })
         .collect();
     out.extend(
         rows.difference(&names)

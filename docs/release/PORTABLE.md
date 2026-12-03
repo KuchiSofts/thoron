@@ -64,7 +64,7 @@ updater the build wrote into its out dir, and never changes them. It refuses, an
 Every file is copied with a check (the SHA-256 of what was read against what was written). `Thoron.exe` is the
 bytes of `thoron_launcher.exe`. The readme, `variant` and `current` are written by the tool.
 
-`tools/release/release.py prepare` makes the package with the launcher and updater of its out dir
+`thoron-release release prepare` makes the package with the launcher and updater of its out dir
 (`--launcher` and `--updater` name others, for example signed copies), and refuses before packaging anything
 when they, the browser folder or the variant would be refused here, or when the variant is not the one the
 build record names: the package's `variant` file tells the launcher which processors the build runs on.
@@ -93,7 +93,7 @@ and the package's own rules:
 Measured: two builds from the same inputs gave the same bytes (about 231 MB, 267 files). The bytes depend on
 the Python and zlib that compress; with another zlib the compressed bytes may differ while the files inside
 are the same. The tool prints the SHA-256 of the `.zip`. Checksums and signatures of a release are the
-release script's work (P2.12): `release.py prepare` keeps only the `.zip` in the release folder, lists it in
+release script's work (P2.12): `thoron-release release prepare` keeps only the `.zip` in the release folder, lists it in
 `SHA256SUMS` and names it in the update manifest as the `portable` package of its variant.
 
 ## 3. The launcher
@@ -345,7 +345,7 @@ writes: `thoron_update.exe --root <package>\Application --status` answered `curr
 | Taking over an upstream Thorium portable folder | `thoron-adopt-portable` (`crates/adopt-portable`: copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
 | The browser started without the launcher from a portable folder | It uses the PC's profile | no stage yet; it belongs with the launcher |
 | The first run's offers (import, P3.21) in a portable copy | Not adapted to a portable copy | P3.21 |
-| A signed `.zip` of a real release | `release.py prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); no release is published yet | P2.15 |
+| A signed `.zip` of a real release | `thoron-release release prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); no release is published yet | P2.15 |
 | Signed program files, the launcher among them | Windows may warn about an unknown publisher | S.8 |
 | An ARM64 portable package on a real device | Built since 2026-12-02 (`win-arm64-armv8`: an ARM64 launcher and updater, every program checked to be ARM64), not yet run on an ARM64 computer | P2b.4, P2b.5 |
 | A test on a real USB drive, by a person | Section 4.2 | P2.8, P3.12 |

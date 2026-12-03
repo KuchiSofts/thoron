@@ -50,7 +50,7 @@ TAG = "apt"
 KEYRING = "thoron-archive-keyring.gpg"
 KEYRING_PATH = "/usr/share/keyrings/" + KEYRING
 DEFAULT_VALID_DAYS = 30
-# variant -> package name (tools/release/release.py's variants)
+# variant -> package name (thoron-release release's variants)
 PACKAGES = {"linux-x64-avx2": PACKAGE, "linux-x64-sse4": SSE4_PACKAGE, "linux-arm64-armv8": PACKAGE}
 INDEX_FILES = ("Packages", "Packages.gz")
 

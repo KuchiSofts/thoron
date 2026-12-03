@@ -4,9 +4,6 @@
 //! Thoron's release build configuration (ROADMAP P2.17): upstream Thorium's args file for the platform with
 //! Thoron's deliberate choices applied. `compose` writes each choice's reason next to its value; `check` refuses an
 //! args file that differs from them or carries Google API keys. The full review is in docs/build/RELEASE_ARGS.md.
-//!
-//! The same table is still in tools/build/release_args.py, which tools/release/release.py reads: a change to
-//! DECISIONS is made in both until the release tool moves.
 
 use std::path::PathBuf;
 

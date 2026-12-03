@@ -12,5 +12,7 @@ mod package_audit;
 mod pe_check;
 mod portable;
 mod portable_linux;
+mod release;
+mod release_gates;
 mod support;
 mod version;

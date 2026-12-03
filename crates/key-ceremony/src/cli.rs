@@ -31,8 +31,8 @@ in a backup encrypted with a passphrase, and unlocked only for the time a releas
 
 The keys:
     update-manifest.key    Ed25519, 32 bytes in base64: signs update.json (docs/update/MANIFEST.md). Its public
-                           half is built into Thoron (GN thoron_update_public_key) and is release.py's
-                           --manifest-public-key
+                           half is built into Thoron (GN thoron_update_public_key) and is thoron-release
+                           release's --manifest-public-key
     adblock-resources.key  Ed25519, the same form: signs Thoron adblock's scriptlets and stand-ins
                            (GN thoron_adblock_resources_public_key, components/thoron_adblock/args.gni)
     minisign.key           minisign: signs SHA256SUMS (SHA256SUMS.minisig); public key minisign.pub, in the
@@ -180,7 +180,7 @@ fn run(name: &str, a: &args::Parsed, env: &mut Env) -> crate::Result<()> {
             );
             let _ = writeln!(
                 env.out,
-                "    release.py --minisign-key {} --manifest-key {} --adblock-key {}",
+                "    thoron-release release prepare --minisign-key {} --manifest-key {} --adblock-key {}",
                 shown(&out.join(MINISIGN_KEY)),
                 shown(&out.join(UPDATE_KEY)),
                 shown(&out.join(ADBLOCK_KEY))

@@ -12,6 +12,7 @@
 //! - `package-audit`, `pe-check`, `elf-check`: what a package holds, and what its programs are built for
 //! - `authenticode`: Windows signatures (with signtool), and their check
 //! - `apt-repo`: the signed flat APT repository (with gpg)
+//! - `release`: the release itself: its checks, its folder, its signatures and its draft on GitHub
 //!
 //! The archives are written and read by this crate itself: zip and tar as Python's zipfile and tarfile write and
 //! read them, deflate as zlib does, so the same files give the same bytes; xz goes through the `xz` program.
@@ -29,6 +30,7 @@ pub mod portable;
 pub mod portable_linux;
 pub mod py;
 pub mod pyjson;
+pub mod release;
 pub mod run;
 pub mod sha512;
 pub mod tar;
@@ -54,6 +56,10 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("elf-check", "what a Linux package's programs are built for"),
     ("authenticode", "Windows signatures with signtool, and their check"),
     ("apt-repo", "the signed flat APT repository, with gpg"),
+    (
+        "release",
+        "the release: its checks, its folder, its signatures and its draft",
+    ),
 ];
 
 /// Runs one tool with its arguments (`argv` without the program's name), as its Python tool's `main` did.
@@ -81,6 +87,7 @@ pub fn main(argv: &[String], out: &mut dyn std::io::Write, err: &mut dyn std::io
         "elf-check" => elf_check::main(rest, out, err),
         "authenticode" => authenticode::main(rest, out, err),
         "apt-repo" => apt_repo::main(rest, out, err),
+        "release" => release::main(rest, out, err),
         "-h" | "--help" => {
             let _ = write!(out, "{usage}");
             0

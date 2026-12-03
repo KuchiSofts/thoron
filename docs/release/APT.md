@@ -39,7 +39,7 @@ The AVX2 and the SSE4.2 builds share the architecture `amd64`, and one index can
 the SSE4.2 build is the package `thoron-browser-sse4`, and each x64 package conflicts with and replaces the
 other. `apt upgrade` therefore never swaps one for the other: the AVX2 build would stop on a processor without
 AVX2. Only the control file differs from the build's `.deb`; the program files are the build's, byte for byte.
-`tools/release/release.py` writes the release's own `.deb` the same way, so a package downloaded by hand and the
+`thoron-release release` writes the release's own `.deb` the same way, so a package downloaded by hand and the
 one in the repository are the same file.
 
 ## 3. What apt checks

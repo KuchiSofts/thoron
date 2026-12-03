@@ -6,7 +6,7 @@
 //!
 //! The keys:
 //! - `update-manifest.key`: Ed25519, 32 bytes in base64; signs update.json (docs/update/MANIFEST.md). Its public half
-//!   is built into Thoron (GN thoron_update_public_key) and is release.py's --manifest-public-key.
+//!   is built into Thoron (GN thoron_update_public_key) and is thoron-release release's --manifest-public-key.
 //! - `adblock-resources.key`: Ed25519, the same form; signs Thoron adblock's scriptlets and stand-ins (GN
 //!   thoron_adblock_resources_public_key, components/thoron_adblock/args.gni).
 //! - `minisign.key`: minisign; signs SHA256SUMS (SHA256SUMS.minisig); public key minisign.pub, in the README. Not
@@ -1298,9 +1298,9 @@ pub fn where_they_go(info: &Value) -> Vec<String> {
     let adblock = field(info, "adblock_resources");
     let mut lines = vec![
         format!("update manifest key (base64): {update}"),
-        format!("    GN: thoron_update_public_key = \"{update}\" and release.py --manifest-public-key"),
+        format!("    GN: thoron_update_public_key = \"{update}\" and thoron-release release --manifest-public-key"),
         format!("Thoron adblock resources key (base64): {adblock}"),
-        format!("    GN: thoron_adblock_resources_public_key = \"{adblock}\" and release.py --adblock-public-key"),
+        format!("    GN: thoron_adblock_resources_public_key = \"{adblock}\" and thoron-release release --adblock-public-key"),
         format!(
             "minisign public key: {}   (README, release notes: minisign -Vm SHA256SUMS -P <key>)",
             field(info, "minisign")

@@ -185,7 +185,7 @@ Commands are run from the repository root in the build window of
     10); `--critical` goes with class A and E.
 
     ```powershell
-    py -3 -I tools\release\release.py prepare --src <chromium src> --out <out dir> --platform win `
+    thoron-release release prepare --src <chromium src> --out <out dir> --platform win `
         --variant win-x64-avx2 --previous <last build version> --buildinfo <out dir>\BUILDINFO.json `
         --dist <release folder> --repo . --since <last release tag> --chromium-old <old version> `
         --security security.json --highlights highlights.md --minisign-key <key file> `
@@ -196,7 +196,7 @@ Commands are run from the repository root in the build window of
 
     - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
       the same commit and with the same options, then make the release from them:
-      `py -3 -I tools\release\release.py combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
+      `thoron-release release combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
       --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>`. It refuses
       folders of different builds or commits, of the same variant, with notes or manifests that differ
       beyond their files, or with a file that is not what their `SHA256SUMS` lists; it makes one
@@ -227,7 +227,7 @@ Commands are run from the repository root in the build window of
     commit the build record names, so that commit must be on GitHub.
 
     ```powershell
-    py -3 -I tools\release\release.py publish --dist <release folder> --version <Thoron version> `
+    thoron-release release publish --dist <release folder> --version <Thoron version> `
         --gh-repo KuchiSofts/thoron --manifest-public-key <public key>
     ```
 
@@ -248,23 +248,23 @@ Commands are run from the repository root in the build window of
 | The release is built from what `main` holds | `thoron-build source-tree verify` | The tree hash matches the one on record |
 | Every patch names its origin, author and licence | `thoron-legal patch-headers lint` | Nothing is reported |
 | Anything taken from upstream is audited | `thoron-audit audit-diff --strict` | A person has reviewed every finding |
-| Release configuration | `thoron-build release-args check` (also run by `release.py prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
-| Version | `thoron-release version check` (also run by `release.py prepare`) | Higher than the last release |
-| Sandbox (ROADMAP S.5) | `thoron-qa-browser sandbox-check --evidence <file>`, given to `release.py prepare --sandbox-evidence` | Every renderer, the GPU process and each utility process that declares a sandbox run sandboxed as Windows itself reports it, `chrome://sandbox` and `chrome://gpu` agree, and the control run with `--no-sandbox` is caught; the evidence is of this build. It stays with the build's records and is not published |
-| Network contacts (ROADMAP S.10) | `tools/qa/netlog_hosts.py --seconds 240 --json <file>` on the build, given to `release.py prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
-| Sandbox on Linux (ROADMAP S.5) | `thoron-qa-linux linux-apparmor-vm-check --evidence <file>`, given to `release.py prepare --sandbox-evidence` for a Linux release | On Ubuntu's own kernel with AppArmor (its cloud image in a VM): the `.deb`'s `chrome://sandbox` reads "You are adequately sandboxed", the portable copy without a profile refuses to run without its sandbox, and with the README's profile it is sandboxed; the evidence is of this build. It stays with the build's records |
-| The product's name, no build for tests | `release.py prepare` | The English strings name Thoron and none of the About page's lines name Chromium; the browser does not trust the updater's test key |
-| Thoron version | `release.py prepare` (the next one: `thoron-release version next`) | The next version after the newest release tag; `0.1.1` when there is none |
-| Source and licences (ROADMAP **L.2**) | `release.py prepare` and `publish` | The build record names the source tag, its commit and the Chromium tag; the licence bundle holds the GPL text |
-| Credits (ROADMAP **L.3**) | `release.py prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
-| Changelog and wiki (ROADMAP **D.10**, **D.9**) | `release.py prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
+| Release configuration | `thoron-build release-args check` (also run by `thoron-release release prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
+| Version | `thoron-release version check` (also run by `thoron-release release prepare`) | Higher than the last release |
+| Sandbox (ROADMAP S.5) | `thoron-qa-browser sandbox-check --evidence <file>`, given to `thoron-release release prepare --sandbox-evidence` | Every renderer, the GPU process and each utility process that declares a sandbox run sandboxed as Windows itself reports it, `chrome://sandbox` and `chrome://gpu` agree, and the control run with `--no-sandbox` is caught; the evidence is of this build. It stays with the build's records and is not published |
+| Network contacts (ROADMAP S.10) | `tools/qa/netlog_hosts.py --seconds 240 --json <file>` on the build, given to `thoron-release release prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
+| Sandbox on Linux (ROADMAP S.5) | `thoron-qa-linux linux-apparmor-vm-check --evidence <file>`, given to `thoron-release release prepare --sandbox-evidence` for a Linux release | On Ubuntu's own kernel with AppArmor (its cloud image in a VM): the `.deb`'s `chrome://sandbox` reads "You are adequately sandboxed", the portable copy without a profile refuses to run without its sandbox, and with the README's profile it is sandboxed; the evidence is of this build. It stays with the build's records |
+| The product's name, no build for tests | `thoron-release release prepare` | The English strings name Thoron and none of the About page's lines name Chromium; the browser does not trust the updater's test key |
+| Thoron version | `thoron-release release prepare` (the next one: `thoron-release version next`) | The next version after the newest release tag; `0.1.1` when there is none |
+| Source and licences (ROADMAP **L.2**) | `thoron-release release prepare` and `publish` | The build record names the source tag, its commit and the Chromium tag; the licence bundle holds the GPL text |
+| Credits (ROADMAP **L.3**) | `thoron-release release prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
+| Changelog and wiki (ROADMAP **D.10**, **D.9**) | `thoron-release release prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
-| The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `release.py prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
-| The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `release.py prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
-| Package contents | `thoron-release package-audit` (also run by `release.py prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
+| The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
+| The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
+| Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
 | A real profile survives the update (ROADMAP **Q.7**) | `thoron-qa-portable profile-rehearsal` on a copy of a real profile | The last line says the new build kept everything |
-| Signature | `release.py prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
-| Update manifest | `release.py prepare --manifest-key`, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
+| Signature | `thoron-release release prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
+| Update manifest | `thoron-release release prepare --manifest-key`, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
 | A person publishes | The draft on GitHub | The owner has read the notes and the file list |
 
 A check that fails stops the release. A fix exploited in the wild does not change that: an update that
@@ -283,7 +283,7 @@ Each thing left out is named in the tracking issue and done within 14 days.
 
 ## 5. How the release notes name the fixes
 
-- `security.json` is given to `release.py prepare --security` (and read the same way by
+- `security.json` is given to `thoron-release release prepare --security` (and read the same way by
   `thoron-release changelog`): a list of
   `{"cve": "CVE-YYYY-NNNNN", "severity": "High", "title": "..."}`, one entry per fix, copied from the
   Chrome Releases post. The severity is Chrome's own word: `Critical`, `High`, `Medium` or `Low`. The
@@ -331,7 +331,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] bench.py (offline) compared with the last release
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
-[ ] release.py prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
+[ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
 [ ] The release folder holds the installer, the portable .zip, BUILDINFO and the licence bundle
 [ ] The keys unlocked from the backup for this release (thoron-key-ceremony unlock), locked after (lock)
 [ ] SHA256SUMS signed and the signature verified
@@ -341,7 +341,7 @@ and the cause becomes a roadmap task.
     prepare given --authenticode-command: every program signed and timestamped (docs/release/SIGNING.md)
 [ ] Linux: thoron-qa linux-package-check PASSED; thoron-qa-linux linux-apparmor-vm-check --evidence PASSED, given to prepare --sandbox-evidence
 [ ] Linux: apt_repo.py build from the release's .deb files; its files ready for the release `apt` (docs/release/APT.md)
-[ ] release.py publish --version <Thoron version>: draft created
+[ ] thoron-release release publish --version <Thoron version>: draft created
 [ ] The owner has read and published the draft
 [ ] Wiki published; advisory published (class E, F); issue closed
 [ ] Deferred checks listed, with a date; section 8 filled in

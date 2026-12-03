@@ -178,7 +178,7 @@ they do not exist.
 The release configuration has `symbol_level = 0` (from upstream's args file, recorded in
 `docs/build/RELEASE_ARGS.md`). On Windows the build still writes a `.pdb` for every program, with the
 names of the functions but no source lines: enough to read a stack by function, which is what triage
-needs first. `tools/release/release.py prepare` keeps the `.pdb` files of every program the release
+needs first. `thoron-release release prepare` keeps the `.pdb` files of every program the release
 ships, with the release's build record and a `SHA256SUMS`, in `<release folder>-symbols/<variant>/`
 beside the release folder, never in it (every file of the release folder is uploaded); about 680 MB
 for the Windows x64 build. `symbol_level = 1` would add source lines, at the price of a longer link

@@ -1,0 +1,1524 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one Thoron build as a draft.
+//!
+//! - `prepare` checks the build before anything is packaged and stops on any problem (the release args, the
+//!   version, the installer's contents, Thoron's own version, the source record, the portable package, the
+//!   credits, the changelog, the wiki and the evidence of the QA checks), then fills the release folder:
+//!   the packages, SHA256SUMS, the notes, the licence bundle, and with their keys the minisign signature,
+//!   the signed update manifest and Thoron adblock's signed resources.
+//! - `combine` makes one release folder from the folders `prepare` made for several variants of one build.
+//! - `publish` creates the GitHub release, always as a draft, once the folder is whole and signed.
+//!
+//! A private key is read from the file named on the command line and from nowhere else. It is never written,
+//! printed or copied, and a key file inside the repository, the build tree or the release folder is refused.
+//! The full text is in `doc/release.txt`, the program's `--help`.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use regex::Regex;
+use thoron_update_manifest as mf;
+
+use crate::args::{self, Opt, Parser};
+use crate::pyjson::Value;
+use crate::{changelog, package_audit, portable, py, run, version};
+
+mod gates;
+mod package;
+mod publish;
+
+pub use gates::*;
+pub use package::*;
+pub use publish::*;
+
+pub const DOC: &str = include_str!("../doc/release.txt");
+/// The program's name and command, as its messages and its help name it.
+pub const PROG: &str = "thoron-release release";
+
+/// The installer the build writes (chrome/installer/mini_installer/BUILD.gn): `thoron_mini_installer.exe`, or
+/// with the variant's label in the name (`thoron_AVX2_mini_installer.exe`, `thoron_ARM64_installer.exe`);
+/// `mini_installer.exe` is what a build without Thoron's names writes. On Linux, the .deb
+/// chrome/installer/linux:stable_deb writes (ROADMAP P2.9).
+pub const INSTALLERS: &[(&str, &[&str])] = &[
+    ("win", &["thoron_*installer.exe", "mini_installer.exe"]),
+    ("linux", &["thoron-browser_*.deb"]),
+];
+/// The updater's command line in a Linux build's out dir, put beside the program in the portable package.
+pub const LINUX_UPDATER: &str = "thoron_update";
+pub const SYMBOLS_SUFFIX: &str = "-symbols";
+/// In the out dir: what the installer's chrome.7z holds.
+pub const CHROME_BIN: &str = "Chrome-bin";
+/// The GPL text in the build tree: the file the browser's chrome://credits page is made from.
+pub const GPL_TEXT: &str = "third_party/thoron_notices/LICENSE.GPL-3.0";
+pub const GPL_MARKS: [&str; 3] = [
+    "GNU GENERAL PUBLIC LICENSE",
+    "Version 3, 29 June 2007",
+    "END OF TERMS AND CONDITIONS",
+];
+/// The GPL text's name in the licence bundle.
+pub const GPL_NAME: &str = "GPL-3.0.txt";
+pub const PATCH_INVENTORY: &str = "docs/legal/PATCH_LICENSES.md";
+/// The licence bundle of a release: these files of the repository beside the GPL text, in one folder.
+pub const LICENCE_FILES: [(&str, &str); 4] = [
+    ("LICENSE.md", "LICENSE.md"),
+    ("NOTICE", "NOTICE"),
+    ("CREDITS.md", "CREDITS.md"),
+    ("PATCH_LICENSES.md", PATCH_INVENTORY),
+];
+pub const LICENCE_FOLDER: &str = "licenses";
+/// Whose contributors CREDITS.md lists.
+pub const UPSTREAM_REPO: &str = "Alex313031/thorium";
+/// The wiki page that names the newest version.
+pub const WIKI_VERSIONS: &str = "Versions.md";
+/// The packages of a release are its GitHub assets.
+pub const MANIFEST_HOSTS: [&str; 1] = ["github.com"];
+/// Thoron adblock's resources as the build writes them into the out dir.
+pub const ADBLOCK_RESOURCES: &str = "thoron_adblock_resources.json";
+/// As copies of Thoron ask for it.
+pub const ADBLOCK_BUNDLE: &str = "thoron_adblock_resources.signed";
+/// The release whose asset the bundle is.
+pub const ADBLOCK_TAG: &str = "adblock-resources";
+pub const REQUIRED: [(&str, &str); 3] = [
+    ("SHA256SUMS", "checksums"),
+    ("SHA256SUMS.minisig", "signature"),
+    ("NOTES.md", "notes"),
+];
+/// Not files of the draft: the notes are its text, and the bundle goes to its own release, by hand.
+pub const NOT_UPLOADED: [&str; 2] = ["NOTES.md", ADBLOCK_BUNDLE];
+/// What a release folder holds besides the files SHA256SUMS lists.
+pub const UNLISTED: [&str; 6] = [
+    "SHA256SUMS",
+    "SHA256SUMS.minisig",
+    "NOTES.md",
+    mf::MANIFEST_NAME,
+    mf::SIGNATURE_NAME,
+    ADBLOCK_BUNDLE,
+];
+/// Made again for a combined release as a whole; everything else is taken over as it is.
+pub const REMADE: [&str; 5] = [
+    "SHA256SUMS",
+    "SHA256SUMS.minisig",
+    "NOTES.md",
+    mf::MANIFEST_NAME,
+    mf::SIGNATURE_NAME,
+];
+pub const RELEASE_BANNER: &str = "branding/thoron/social/thoron-release-banner.png";
+pub const MINISIGN_PUBLIC: &str = "docs/release/keys/minisign.pub";
+pub const PERF_BASELINE: &str = "docs/perf/baseline.json";
+pub const SOAK_HOURS: f64 = 8.0;
+/// ROADMAP P4.1: deltas from each of the previous 3 releases.
+pub const MOST_DELTAS: usize = 3;
+/// ROADMAP P3.19: the one installer for good, the same name in every release.
+pub const SETUP: &str = "ThoronSetup.exe";
+/// The English strings of a Thoron build name Thoron where Chromium names itself (upstream's string step and
+/// Thoron's identity step have run; the drill of 2026-11-17 built a browser without the first, which called
+/// itself Chromium), and none of the About page's lines name Chromium.
+pub const BRANDED_STRINGS: [&[u8]; 3] = [
+    b"About Thoron",
+    b"Thoron is up to date",
+    b"Relaunch Thoron to finish updating",
+];
+pub const UNBRANDED_STRINGS: [&[u8]; 3] = [b"About Chromium", b"Chromium is up to date", b"Updating Chromium"];
+/// The About page names the Chromium the build is based on; renamed, it would claim a "Thoron 159" that is not.
+pub const MISNAMED_BASE: [&[u8]; 2] = [b"Based on Thoron", b"Based on Thorium"];
+/// The public half of the published test key of the updater: only builds for tests trust it.
+pub const TEST_UPDATE_KEY: &[u8] = b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=";
+/// What only the build of ThoronSetup for tests holds: its switches and the published test key.
+pub const SETUP_TEST_MARKS: [&[u8]; 6] = [
+    b"from-folder",
+    b"assume-cpu",
+    b"message-file",
+    b"program-folder",
+    b"assume-metered",
+    b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=",
+];
+
+fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
+    cell.get_or_init(|| Regex::new(pattern).expect("a valid pattern"))
+}
+
+// Python's `re.match(... $)`: a line end may follow at the very end.
+fn variant_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    regex(&R, r"^(win|linux)-(x64|arm64)-[a-z0-9]+\n?\z")
+}
+
+fn gh_repo_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    regex(&R, r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\n?\z")
+}
+
+fn sum_line_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    regex(&R, r"^([0-9a-f]{64})  ([A-Za-z0-9._+~-]+)\n?\z")
+}
+
+fn commit_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    regex(&R, r"^[0-9a-f]{40}\n?\z")
+}
+
+fn buildinfo_name_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    regex(&R, r"^BUILDINFO-([0-9.]+)-([a-z0-9-]+)\.json\n?\z")
+}
+
+/// Whether `variant` looks like win-x64-avx2 (the release's own check, which the manifest's tests share).
+pub fn is_variant(variant: &str) -> bool {
+    variant_re().is_match(variant)
+}
+
+/// Whether a text is a whole commit hash.
+pub fn is_commit(text: &str) -> bool {
+    commit_re().is_match(text)
+}
+
+// --- errors ----------------------------------------------------------------------------------------------------
+
+/// Why a step stopped: what the Python tool's `main` printed after `release: `, with exit status 2.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    /// ReleaseError, and the other refusals the program says in one line (a version, the notes, a package).
+    Release(String),
+    /// The update manifest's ManifestError, SignatureError and ValueError.
+    Manifest(mf::Error),
+    /// OSError: its text, its class (FileExistsError, ...) and, for a file that is not there, its name.
+    Os {
+        text: String,
+        class: &'static str,
+        filename: Option<String>,
+    },
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Release(text) => f.write_str(text),
+            Error::Manifest(error) => write!(f, "{error}"),
+            Error::Os { text, filename, .. } => match filename {
+                Some(name) => write!(f, "{text} ({name})"),
+                None => f.write_str(text),
+            },
+        }
+    }
+}
+
+impl Error {
+    /// The error's own text, as `str(exc)` gives it (main adds the name of a missing file).
+    pub fn text(&self) -> String {
+        match self {
+            Error::Os { text, .. } => text.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
+impl From<mf::Error> for Error {
+    fn from(error: mf::Error) -> Error {
+        match error {
+            mf::Error::Os(text) => Error::Os {
+                class: class_of(&text),
+                text,
+                filename: None,
+            },
+            other => Error::Manifest(other),
+        }
+    }
+}
+
+/// A ReleaseError.
+pub fn refuse<T>(text: impl Into<String>) -> Result<T, Error> {
+    Err(Error::Release(text.into()))
+}
+
+/// The class of an OSError from its text: FileNotFoundError, PermissionError, FileExistsError or OSError.
+pub fn class_of(text: &str) -> &'static str {
+    let starts = |prefixes: &[&str]| prefixes.iter().any(|p| text.starts_with(p));
+    if starts(&["[Errno 2]", "[WinError 2]", "[WinError 3]"]) {
+        "FileNotFoundError"
+    } else if starts(&["[Errno 13]", "[WinError 5]"]) {
+        "PermissionError"
+    } else if starts(&["[Errno 17]", "[WinError 80]", "[WinError 183]"]) {
+        "FileExistsError"
+    } else if starts(&["[Errno 21]"]) {
+        "IsADirectoryError"
+    } else if starts(&["[Errno 20]", "[WinError 267]"]) {
+        "NotADirectoryError"
+    } else {
+        "OSError"
+    }
+}
+
+fn os_from_text(text: String, path: Option<&Path>) -> Error {
+    let class = class_of(&text);
+    let filename = (class == "FileNotFoundError").then(|| path.map(py::path_str)).flatten();
+    Error::Os { text, class, filename }
+}
+
+/// An error of `open()` (reading or writing a file) as Python says it.
+pub fn open_error(error: &io::Error, path: &Path) -> Error {
+    os_from_text(py::open_error(error, path), Some(path))
+}
+
+/// An error of one of `os`'s calls (a folder listed, made or removed) as Python says it.
+pub fn os_error(error: &io::Error, path: &Path) -> Error {
+    os_from_text(py::os_error(error, path), Some(path))
+}
+
+/// An OSError from the text another tool gave for it.
+pub fn os_text(text: String, path: Option<&Path>) -> Error {
+    os_from_text(text, path)
+}
+
+/// `Path.read_text(encoding="utf-8")` (`utf-8-sig` with `sig`): the OSError, or the UnicodeDecodeError's text.
+pub fn read_text(path: &Path, sig: bool) -> Result<String, Error> {
+    py::read_text(path, sig).map_err(|e| match e {
+        py::ReadError::Os(text) => os_from_text(text, Some(path)),
+        py::ReadError::Decode(text) => Error::Release(text),
+    })
+}
+
+/// `Path.read_bytes()`.
+pub fn read_bytes(path: &Path) -> Result<Vec<u8>, Error> {
+    fs::read(path).map_err(|e| open_error(&e, path))
+}
+
+/// `Path.write_text(text, encoding="utf-8", newline="\n")`.
+pub fn write_lf(path: &Path, text: &str) -> Result<(), Error> {
+    fs::write(path, text).map_err(|e| open_error(&e, path))
+}
+
+/// The name of a path (its last part), as `Path.name` gives it.
+pub fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// `str(path)`.
+pub fn shown(path: &Path) -> String {
+    py::path_str(path)
+}
+
+/// A path's parent as `Path.parent` gives it: `.` for a bare name.
+pub fn parent_of(path: &Path) -> PathBuf {
+    match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
+/// The parts of a path as pathlib compares and sorts them: without regard to case on Windows.
+pub fn path_key(path: &Path) -> Vec<String> {
+    path.components()
+        .filter(|c| !matches!(c, Component::CurDir))
+        .map(|c| {
+            let text = c.as_os_str().to_string_lossy();
+            if cfg!(windows) {
+                text.to_lowercase()
+            } else {
+                text.into_owned()
+            }
+        })
+        .collect()
+}
+
+/// `sorted(paths)`.
+pub fn sort_paths(paths: &mut [PathBuf]) {
+    paths.sort_by_cached_key(|p| path_key(p));
+}
+
+/// `fnmatch` of one name against a pattern of `*` and `?`, as pathlib's glob matches it (without regard to case
+/// on Windows).
+pub fn fnmatch(name: &str, pattern: &str) -> bool {
+    let fold = |s: &str| -> Vec<char> {
+        if cfg!(windows) {
+            s.to_lowercase().chars().collect()
+        } else {
+            s.chars().collect()
+        }
+    };
+    let (name, pattern) = (fold(name), fold(pattern));
+    let (mut n, mut p) = (0usize, 0usize);
+    let (mut star, mut mark) = (None::<usize>, 0usize);
+    while n < name.len() {
+        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == name[n]) {
+            n += 1;
+            p += 1;
+        } else if p < pattern.len() && pattern[p] == '*' {
+            star = Some(p);
+            mark = n;
+            p += 1;
+        } else if let Some(s) = star {
+            p = s + 1;
+            mark += 1;
+            n = mark;
+        } else {
+            return false;
+        }
+    }
+    while p < pattern.len() && pattern[p] == '*' {
+        p += 1;
+    }
+    p == pattern.len()
+}
+
+/// `folder.glob(pattern)` for a pattern without folders, sorted as `sorted()` sorts paths. A folder that cannot
+/// be read has nothing in it.
+pub fn glob(folder: &Path, pattern: &str) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| fnmatch(&e.file_name().to_string_lossy(), pattern))
+                .map(|e| folder.join(e.file_name()))
+                .collect()
+        })
+        .unwrap_or_default();
+    sort_paths(&mut found);
+    found
+}
+
+/// `sorted(folder.iterdir())`.
+pub fn iterdir(folder: &Path) -> Result<Vec<PathBuf>, Error> {
+    let entries = fs::read_dir(folder).map_err(|e| os_error(&e, folder))?;
+    let mut found: Vec<PathBuf> = entries.flatten().map(|e| folder.join(e.file_name())).collect();
+    sort_paths(&mut found);
+    Ok(found)
+}
+
+/// `folder.exists() and any(folder.iterdir())`.
+pub fn not_empty(folder: &Path) -> Result<bool, Error> {
+    if !folder.exists() {
+        return Ok(false);
+    }
+    let mut entries = fs::read_dir(folder).map_err(|e| os_error(&e, folder))?;
+    Ok(entries.next().is_some())
+}
+
+/// `Path.mkdir(parents=True, exist_ok=True)`.
+pub fn make_dirs(folder: &Path) -> Result<(), Error> {
+    fs::create_dir_all(folder).map_err(|e| os_error(&e, folder))
+}
+
+/// `shutil.copy2`: the bytes and the time of the last change.
+pub fn copy2(source: &Path, target: &Path) -> Result<(), Error> {
+    fs::copy(source, target).map_err(|e| open_error(&e, if source.is_file() { target } else { source }))?;
+    if let Ok(modified) = fs::metadata(source).and_then(|m| m.modified()) {
+        if let Ok(file) = fs::OpenOptions::new().write(true).open(target) {
+            let _ = file.set_modified(modified);
+        }
+    }
+    Ok(())
+}
+
+/// `shutil.copytree(source, target)`: the target must not exist yet.
+pub fn copytree(source: &Path, target: &Path) -> Result<(), Error> {
+    fs::create_dir_all(parent_of(target)).map_err(|e| os_error(&e, target))?;
+    fs::create_dir(target).map_err(|e| os_error(&e, target))?;
+    for path in iterdir(source)? {
+        let to = target.join(name_of(&path));
+        if path.is_dir() {
+            copytree(&path, &to)?;
+        } else {
+            copy2(&path, &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// `shutil.rmtree(folder)`.
+pub fn rmtree(folder: &Path) -> Result<(), Error> {
+    fs::remove_dir_all(folder).map_err(|e| os_error(&e, folder))
+}
+
+/// The SHA-256 of a file, as hex.
+pub fn sha256_file(path: &Path) -> Result<String, Error> {
+    thoron_common::sha256::file(path)
+        .map(|d| thoron_common::sha256::hex(&d))
+        .map_err(|e| open_error(&e, path))
+}
+
+/// A file that must not exist yet, byte for byte (Python's `open(path, "xb")`).
+pub fn write_new(path: &Path, content: &[u8]) -> Result<PathBuf, Error> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| open_error(&e, path))?;
+    if let Err(e) = file.write_all(content) {
+        drop(file);
+        let _ = fs::remove_file(path); // nothing half written stays
+        return Err(open_error(&e, path));
+    }
+    Ok(path.to_path_buf())
+}
+
+/// At most `limit` bytes of a file.
+pub fn read_at_most(path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
+    use std::io::Read;
+    let file = fs::File::open(path).map_err(|e| open_error(&e, path))?;
+    let mut out = Vec::new();
+    file.take(limit as u64)
+        .read_to_end(&mut out)
+        .map_err(|e| open_error(&e, path))?;
+    Ok(out)
+}
+
+/// Whether `needle` is in `haystack`.
+pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let first = needle[0];
+    let mut at = 0;
+    while at + needle.len() <= haystack.len() {
+        match haystack[at..=haystack.len() - needle.len()]
+            .iter()
+            .position(|b| *b == first)
+        {
+            None => return false,
+            Some(skip) => {
+                at += skip;
+                if &haystack[at..at + needle.len()] == needle {
+                    return true;
+                }
+                at += 1;
+            }
+        }
+    }
+    false
+}
+
+/// `str(value)` of a JSON value, as an f-string writes it.
+pub fn py_str(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => "None".into(),
+        Some(Value::Str(text)) => text.clone(),
+        Some(other) => py_repr(other),
+    }
+}
+
+/// `repr(value)` of a JSON value.
+pub fn py_repr(value: &Value) -> String {
+    match value {
+        Value::Null => "None".into(),
+        Value::Bool(b) => (if *b { "True" } else { "False" }).into(),
+        Value::Int(n) => n.to_string(),
+        Value::Float(_) => crate::pyjson::dumps(value, None, false),
+        Value::Str(text) => py::repr(text),
+        Value::List(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
+        Value::Map(pairs) => format!(
+            "{{{}}}",
+            pairs
+                .iter()
+                .map(|(k, v)| format!("{}: {}", py::repr(k), py_repr(v)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+/// The class of the exception Python raised for an I/O error.
+pub fn io_class(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::NotFound => "FileNotFoundError",
+        io::ErrorKind::PermissionDenied => "PermissionError",
+        io::ErrorKind::AlreadyExists => "FileExistsError",
+        _ => "OSError",
+    }
+}
+
+/// The class of the exception behind an Error, as `type(exc).__name__` names it.
+pub fn class_name(error: &Error) -> &'static str {
+    match error {
+        Error::Release(_) => "ReleaseError",
+        Error::Manifest(mf::Error::Manifest(_)) => "ManifestError",
+        Error::Manifest(mf::Error::Signature(_)) => "SignatureError",
+        Error::Manifest(mf::Error::Version(_)) => "VersionError",
+        Error::Manifest(_) => "ValueError",
+        Error::Os { class, .. } => class,
+    }
+}
+
+// --- what the tests change ---------------------------------------------------------------------------------------
+
+/// Everything the program asks of the world outside: the clock, the key files, git, gh, 7-Zip, and the calls the
+/// tests make fail. `Hooks::default()` is the real world.
+pub struct Hooks<'a> {
+    /// `time.time()`, in whole seconds.
+    pub now: Box<dyn Fn() -> i64 + 'a>,
+    /// The manifest tool's `read_private_key`: a key file read.
+    pub read_private_key: KeyRead<'a>,
+    /// The commits of a repository since a tag (git log), for the notes.
+    pub log: GitLog<'a>,
+    /// The repository's tags (git tag).
+    pub release_tags: Tags<'a>,
+    /// Upstream's contributors as GitHub lists them (gh, read only); the error is the Python exception's class.
+    pub fetch_contributors: Contributors<'a>,
+    /// The docs linter's list of private strings.
+    pub private_strings_file: Box<dyn Fn() -> PathBuf + 'a>,
+    /// What an archive holds, listed with 7-Zip: (archive, 7-Zip).
+    pub list_archive: ArchiveList<'a>,
+    /// The release args' check of an args.gn text for a platform.
+    pub check_args: ArgsCheck<'a>,
+    /// The `gh` command that creates the draft.
+    pub gh: Gh<'a>,
+    /// The manifest tool's `sign`.
+    pub sign_manifest: ManifestSign<'a>,
+    /// The manifest tool's `verify` of what was just written.
+    pub verify_manifest: ManifestVerify<'a>,
+    /// Thoron adblock's `verify` of a signed copy.
+    pub verify_adblock: AdblockVerify<'a>,
+    /// The portable package's `build`: (browser folder, release folder, variant, launcher, updater).
+    pub build_portable: PortableBuild<'a>,
+}
+
+pub type KeyRead<'a> = Box<dyn Fn(&Path) -> Result<[u8; 32], mf::Error> + 'a>;
+pub type GitLog<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<changelog::Commit>, String> + 'a>;
+pub type Tags<'a> = Box<dyn Fn(&Path) -> Result<Vec<String>, String> + 'a>;
+pub type Contributors<'a> = Box<dyn Fn(&str) -> Result<Vec<serde_json::Value>, String> + 'a>;
+pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String> + 'a>;
+pub type ArgsCheck<'a> = Box<dyn Fn(&str, &str) -> Result<Vec<String>, String> + 'a>;
+pub type Gh<'a> = Box<dyn Fn(&[String]) -> Result<(), Error> + 'a>;
+pub type ManifestSign<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts, i64) -> Result<Vec<u8>, mf::Error> + 'a>;
+pub type ManifestVerify<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<mf::json::Value, mf::Error> + 'a>;
+pub type AdblockVerify<'a> = Box<dyn Fn(&str, &[u8]) -> Option<String> + 'a>;
+pub type PortableBuild<'a> =
+    Box<dyn Fn(&Path, &Path, &str, &Path, &Path) -> Result<portable::Made, portable::PortableError> + 'a>;
+
+/// The contributors asked from GitHub with gh; the error is the class of what Python's call raised.
+pub fn fetch_contributors(repo: &str) -> Result<Vec<serde_json::Value>, String> {
+    thoron_credits::fetch(repo).map_err(|error| {
+        let text = error.0;
+        if let Some(rest) = text.strip_prefix("gh: ") {
+            let missing = rest.contains("not found") || rest.contains("os error 2") || rest.contains("os error 3");
+            (if missing { "FileNotFoundError" } else { "OSError" }).to_string()
+        } else if text.starts_with("gh api failed") {
+            "CalledProcessError".to_string()
+        } else {
+            "JSONDecodeError".to_string()
+        }
+    })
+}
+
+/// A program run as `subprocess.run(command, check=True)`, its output on this program's own.
+pub fn run_checked(command: &[String]) -> Result<(), Error> {
+    let status = std::process::Command::new(&command[0])
+        .args(&command[1..])
+        .status()
+        .map_err(|e| {
+            let text = run::spawn_error(&e, &command[0]);
+            let class = io_class(&e);
+            let filename = (cfg!(unix) && class == "FileNotFoundError").then(|| command[0].clone());
+            Error::Os { text, class, filename }
+        })?;
+    if !status.success() {
+        let code = status.code().map(i64::from).unwrap_or(-1);
+        return refuse(run::called_process_error(command, code));
+    }
+    Ok(())
+}
+
+fn clock() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+impl Default for Hooks<'_> {
+    fn default() -> Self {
+        Hooks {
+            now: Box::new(clock),
+            read_private_key: Box::new(mf::read_private_key),
+            log: Box::new(changelog::log),
+            release_tags: Box::new(version::release_tags),
+            fetch_contributors: Box::new(fetch_contributors),
+            private_strings_file: Box::new(thoron_docs::check::private_strings_file),
+            list_archive: Box::new(package_audit::list_archive),
+            check_args: Box::new(|text, platform| {
+                thoron_build::release_args::check(text, platform).map_err(|f| f.message)
+            }),
+            gh: Box::new(run_checked),
+            sign_manifest: Box::new(mf::sign),
+            verify_manifest: Box::new(mf::verify),
+            verify_adblock: Box::new(thoron_adblock_resources::verify),
+            build_portable: Box::new(|chrome_bin, dist, variant, launcher, updater| {
+                portable::build(chrome_bin, dist, variant, launcher, updater, portable::EPOCH, true)
+            }),
+        }
+    }
+}
+
+/// The hosts a release's manifest may name.
+pub fn manifest_hosts() -> mf::Hosts {
+    mf::Hosts::new(&MANIFEST_HOSTS).expect("github.com is a host")
+}
+
+// --- the command line ------------------------------------------------------------------------------------------
+
+const COMMANDS: [(&str, &str); 3] = [
+    ("prepare", ""),
+    (
+        "combine",
+        "one release from several single-variant release folders of one build",
+    ),
+    ("publish", ""),
+];
+
+fn prepare_parser() -> Parser {
+    let mut parser = Parser::new(
+        format!("{PROG} prepare"),
+        "",
+        vec![
+            Opt::value("--src").required(),
+            Opt::value("--out").required(),
+            Opt::value("--buildinfo").required(),
+            Opt::value("--dist").required(),
+            Opt::value("--repo").required(),
+            Opt::value("--platform").required(),
+            Opt::value("--variant").required(),
+            Opt::value("--previous").required(),
+            Opt::value("--since").required(),
+            Opt::value("--chromium-old").required(),
+            Opt::value("--sevenzip").help(
+                "7-Zip, to list the installer's contents; default: the one in the Chromium tree \
+                 (third_party/lzma_sdk), else 7z on the PATH",
+            ),
+            Opt::value("--chrome-bin").help(
+                "the build's browser folder, which becomes the portable package; default: Chrome-bin in the out dir",
+            ),
+            Opt::value("--launcher")
+                .help("the portable package's launcher; default: thoron_launcher.exe in the out dir"),
+            Opt::value("--updater").help(
+                "the updater put beside the browser in the portable package; default: thoron_update.exe in the out dir",
+            ),
+            Opt::append("--delta-from").help(
+                "an older release's browser folder (Chrome-bin) to make a delta package from; up to 3 times \
+                 (ROADMAP P4.1)",
+            ),
+            Opt::append("--installed-delta-from").help(
+                "an older release's folder as published (its portable package and installer) to make an installed \
+                 copy's delta from; up to 3 times (ROADMAP P4.1)",
+            ),
+            Opt::value("--zucchini").help("Chromium's zucchini.exe; default: the one in the out dir"),
+            Opt::value("--contributors").help(
+                "a saved list of upstream's contributors, as thoron-credits --from-json reads it; default: ask \
+                 GitHub (read only)",
+            ),
+            Opt::value("--minisign-key"),
+            Opt::value("--authenticode-command").help(
+                "a file holding the Authenticode signing command as a JSON list (thoron-release authenticode sign \
+                 ...), the same file the installer was built with (thoron_authenticode_command_file); Windows \
+                 releases only (ROADMAP S.8)",
+            ),
+            Opt::value("--security").help("security.json: the fixes the notes name"),
+            Opt::value("--highlights").help("a hand-written opening of the notes"),
+            Opt::value("--network-report").help(
+                "tools/qa/netlog_hosts.py's --json of this build (ROADMAP S.10): every host it contacted must be \
+                 in docs/security/NETWORK.md",
+            ),
+            Opt::value("--sandbox-evidence").help(
+                "the sandbox evidence of this build: tools/qa/sandbox_check.py's (Windows) or \
+                 linux_apparmor_vm_check.py's (Linux) (ROADMAP S.5); kept with the build's records, not published",
+            ),
+            Opt::value("--soak").help("tools/qa/soak.py's report of an 8 h run of this build (ROADMAP Q.4)"),
+            Opt::value("--update-check").help(
+                "tools/qa/portable_update_check.py's --report: the last release's own portable package updated to \
+                 this build (THREAT_MODEL U14)",
+            ),
+            Opt::value("--installed-update-check").help(
+                "tools/qa/sandbox_browser_update_check.py's --report: the last release, installed, updated itself \
+                 to this build (THREAT_MODEL U14)",
+            ),
+            Opt::value("--bench").help(
+                "tools/qa/bench.py --series 3's result for this build; it is compared with docs/perf/baseline.json \
+                 (ROADMAP Q.3)",
+            ),
+            Opt::value("--manifest-key").help("the private key file that signs the update manifest"),
+            Opt::value("--manifest-public-key").help("the public key copies of Thoron hold, base64 of 32 bytes"),
+            Opt::value("--gh-repo").help("the repository the draft is made in: its release serves the packages"),
+            Opt::value("--previous-manifest").help("the manifest this one replaces on the channel"),
+            Opt::flag("--first-manifest").help("the channel has no manifest yet"),
+            Opt::value("--min-updater-version").help(
+                "the oldest updater (build version) that may apply the release; default: as in the manifest before",
+            ),
+            Opt::flag("--critical").help("a security release that should not wait"),
+            Opt::value("--channel").help("default: stable"),
+            Opt::value("--manifest-days")
+                .int()
+                .help("how long the manifest is good for; default: 30"),
+            Opt::value("--adblock-key").help("the private key file that signs Thoron adblock's resources"),
+            Opt::value("--adblock-public-key").help("the public key copies of Thoron hold for them, in base64"),
+            Opt::value("--adblock-serial").help("YYYYMMDDNN, higher than the copy in use"),
+            Opt::value("--adblock-resources").help("default: thoron_adblock_resources.json in the out dir"),
+        ],
+    );
+    parser.exclusive = vec![(vec!["--previous-manifest", "--first-manifest"], false)];
+    parser
+}
+
+fn combine_parser() -> Parser {
+    Parser::new(
+        format!("{PROG} combine"),
+        "",
+        vec![
+            Opt::append("--from")
+                .required()
+                .help("a release folder that prepare made, once for each variant"),
+            Opt::value("--dist").required(),
+            Opt::value("--repo"),
+            Opt::value("--manifest-key").required(),
+            Opt::value("--manifest-public-key").required(),
+            Opt::value("--minisign-key"),
+        ],
+    )
+}
+
+fn publish_parser() -> Parser {
+    Parser::new(
+        format!("{PROG} publish"),
+        "",
+        vec![
+            Opt::value("--dist").required(),
+            Opt::value("--version").required(),
+            Opt::value("--gh-repo").required(),
+            Opt::value("--manifest-public-key")
+                .required()
+                .help("the public key copies of Thoron hold, base64 of 32 bytes"),
+        ],
+    )
+}
+
+/// A path given on the command line, as `Path(text)` makes it (an empty one is `.`).
+fn path_arg(text: &str) -> PathBuf {
+    if text.is_empty() {
+        PathBuf::from(".")
+    } else {
+        PathBuf::from(text)
+    }
+}
+
+/// What `prepare` was told.
+#[derive(Clone, Debug, Default)]
+pub struct PrepareArgs {
+    pub src: PathBuf,
+    pub out: PathBuf,
+    pub buildinfo: PathBuf,
+    pub dist: PathBuf,
+    pub repo: PathBuf,
+    pub platform: String,
+    pub variant: String,
+    pub previous: String,
+    pub since: String,
+    pub chromium_old: String,
+    pub sevenzip: Option<String>,
+    pub chrome_bin: Option<PathBuf>,
+    pub launcher: Option<PathBuf>,
+    pub updater: Option<PathBuf>,
+    pub delta_from: Vec<PathBuf>,
+    pub installed_delta_from: Vec<PathBuf>,
+    pub zucchini: Option<PathBuf>,
+    pub contributors: Option<PathBuf>,
+    pub minisign_key: Option<PathBuf>,
+    pub authenticode_command: Option<PathBuf>,
+    pub security: Option<PathBuf>,
+    pub highlights: Option<PathBuf>,
+    pub network_report: Option<PathBuf>,
+    pub sandbox_evidence: Option<PathBuf>,
+    pub soak: Option<PathBuf>,
+    pub update_check: Option<PathBuf>,
+    pub installed_update_check: Option<PathBuf>,
+    pub bench: Option<PathBuf>,
+    pub manifest_key: Option<PathBuf>,
+    pub manifest_public_key: Option<String>,
+    pub gh_repo: Option<String>,
+    pub previous_manifest: Option<PathBuf>,
+    pub first_manifest: bool,
+    pub min_updater_version: Option<String>,
+    pub critical: bool,
+    pub channel: Option<String>,
+    pub manifest_days: Option<i64>,
+    pub adblock_key: Option<PathBuf>,
+    pub adblock_public_key: Option<String>,
+    pub adblock_serial: Option<String>,
+    pub adblock_resources: Option<PathBuf>,
+}
+
+impl PrepareArgs {
+    fn from(a: &args::Parsed) -> PrepareArgs {
+        let text = |name: &str| a.get(name).map(String::from);
+        let path = |name: &str| a.get(name).map(path_arg);
+        let paths = |name: &str| a.all(name).iter().map(|p| path_arg(p)).collect();
+        PrepareArgs {
+            src: path("--src").unwrap_or_default(),
+            out: path("--out").unwrap_or_default(),
+            buildinfo: path("--buildinfo").unwrap_or_default(),
+            dist: path("--dist").unwrap_or_default(),
+            repo: path("--repo").unwrap_or_default(),
+            platform: text("--platform").unwrap_or_default(),
+            variant: text("--variant").unwrap_or_default(),
+            previous: text("--previous").unwrap_or_default(),
+            since: text("--since").unwrap_or_default(),
+            chromium_old: text("--chromium-old").unwrap_or_default(),
+            sevenzip: text("--sevenzip"),
+            chrome_bin: path("--chrome-bin"),
+            launcher: path("--launcher"),
+            updater: path("--updater"),
+            delta_from: paths("--delta-from"),
+            installed_delta_from: paths("--installed-delta-from"),
+            zucchini: path("--zucchini"),
+            contributors: path("--contributors"),
+            minisign_key: path("--minisign-key"),
+            authenticode_command: path("--authenticode-command"),
+            security: path("--security"),
+            highlights: path("--highlights"),
+            network_report: path("--network-report"),
+            sandbox_evidence: path("--sandbox-evidence"),
+            soak: path("--soak"),
+            update_check: path("--update-check"),
+            installed_update_check: path("--installed-update-check"),
+            bench: path("--bench"),
+            manifest_key: path("--manifest-key"),
+            manifest_public_key: text("--manifest-public-key"),
+            gh_repo: text("--gh-repo"),
+            previous_manifest: path("--previous-manifest"),
+            first_manifest: a.flag("--first-manifest"),
+            min_updater_version: text("--min-updater-version"),
+            critical: a.flag("--critical"),
+            channel: text("--channel"),
+            manifest_days: a.int("--manifest-days"),
+            adblock_key: path("--adblock-key"),
+            adblock_public_key: text("--adblock-public-key"),
+            adblock_serial: text("--adblock-serial"),
+            adblock_resources: path("--adblock-resources"),
+        }
+    }
+}
+
+/// What `combine` was told.
+#[derive(Clone, Debug, Default)]
+pub struct CombineArgs {
+    pub sources: Vec<PathBuf>,
+    pub dist: PathBuf,
+    pub repo: PathBuf,
+    pub manifest_key: PathBuf,
+    pub manifest_public_key: String,
+    pub minisign_key: Option<PathBuf>,
+}
+
+/// What `publish` was told.
+#[derive(Clone, Debug, Default)]
+pub struct PublishArgs {
+    pub dist: PathBuf,
+    pub version: String,
+    pub gh_repo: String,
+    pub manifest_public_key: String,
+}
+
+/// The program, as the Python tool's `main`: the exit status.
+pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    main_with(&Hooks::default(), argv, out, err)
+}
+
+/// `main` with the outside world of `hooks` (the tests' seam).
+pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (command, rest) = match args::subcommand(PROG, DOC, "cmd", &COMMANDS, argv, out, err) {
+        Ok(found) => found,
+        Err(code) => return code,
+    };
+    let done = match command.as_str() {
+        "prepare" => match prepare_parser().parse(rest, out, err) {
+            Ok(a) => prepare(&PrepareArgs::from(&a), hooks, out, err),
+            Err(code) => return code,
+        },
+        "combine" => match combine_parser().parse(rest, out, err) {
+            Ok(a) => {
+                let a = CombineArgs {
+                    sources: a.all("--from").iter().map(|p| path_arg(p)).collect(),
+                    dist: path_arg(a.get("--dist").unwrap_or_default()),
+                    repo: path_arg(a.get("--repo").unwrap_or(".")),
+                    manifest_key: path_arg(a.get("--manifest-key").unwrap_or_default()),
+                    manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+                    minisign_key: a.get("--minisign-key").map(path_arg),
+                };
+                combine_command(&a, hooks, out, err)
+            }
+            Err(code) => return code,
+        },
+        _ => match publish_parser().parse(rest, out, err) {
+            Ok(a) => {
+                let a = PublishArgs {
+                    dist: path_arg(a.get("--dist").unwrap_or_default()),
+                    version: a.get("--version").unwrap_or_default().to_string(),
+                    gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
+                    manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+                };
+                publish_command(&a, hooks, out, err)
+            }
+            Err(code) => return code,
+        },
+    };
+    match done {
+        Ok(code) => code,
+        Err(error) => {
+            let _ = writeln!(err, "release: {error}");
+            2
+        }
+    }
+}
+
+/// Every problem said on stderr, the count on stdout, and the exit status 1.
+fn report_problems(problems: &[String], what: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    for problem in problems {
+        let _ = writeln!(err, "release: {problem}");
+    }
+    let _ = writeln!(out, "release: {} problem(s); nothing was {what}", problems.len());
+    1
+}
+
+/// The options of one step are given together, and none is given that would be ignored.
+pub fn check_prepare_options(a: &PrepareArgs) -> Result<(), Error> {
+    let manifest: [(&str, bool); 8] = [
+        ("--manifest-public-key", a.manifest_public_key.is_some()),
+        ("--gh-repo", a.gh_repo.is_some()),
+        ("--previous-manifest", a.previous_manifest.is_some()),
+        ("--first-manifest", a.first_manifest),
+        ("--min-updater-version", a.min_updater_version.is_some()),
+        ("--critical", a.critical),
+        ("--channel", a.channel.is_some()),
+        ("--manifest-days", a.manifest_days.is_some()),
+    ];
+    let adblock: [(&str, bool); 3] = [
+        ("--adblock-public-key", a.adblock_public_key.is_some()),
+        ("--adblock-serial", a.adblock_serial.is_some()),
+        ("--adblock-resources", a.adblock_resources.is_some()),
+    ];
+    type Step<'s> = (bool, &'s str, &'s [(&'s str, bool)], &'s [&'s str]);
+    let steps: [Step; 2] = [
+        (
+            a.manifest_key.is_some(),
+            "--manifest-key",
+            &manifest,
+            &["--manifest-public-key", "--gh-repo"],
+        ),
+        (
+            a.adblock_key.is_some(),
+            "--adblock-key",
+            &adblock,
+            &["--adblock-public-key", "--adblock-serial"],
+        ),
+    ];
+    for (key, key_option, options, needed) in steps {
+        let given: Vec<&str> = options.iter().filter(|(_, g)| *g).map(|(n, _)| *n).collect();
+        if !key && !given.is_empty() {
+            return refuse(format!("{}: only with {key_option}", given.join(", ")));
+        }
+        let missing: Vec<&str> = needed
+            .iter()
+            .filter(|n| !options.iter().any(|(name, g)| name == *n && *g))
+            .copied()
+            .collect();
+        if key && !missing.is_empty() {
+            return refuse(format!("{key_option} needs {}", missing.join(", ")));
+        }
+    }
+    if a.manifest_key.is_some() && a.previous_manifest.is_none() && !a.first_manifest {
+        return refuse(
+            "--manifest-key needs --previous-manifest <the last update.json>, or --first-manifest when the channel \
+             has no manifest yet",
+        );
+    }
+    Ok(())
+}
+
+/// `prepare`: every check, then the release folder.
+pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
+    check_prepare_options(a)?;
+    if a.platform == "linux" && a.manifest_key.is_some() {
+        return refuse(
+            "a Linux copy does not update itself from an update manifest yet (ROADMAP P3.23): prepare a Linux \
+             release without --manifest-key",
+        );
+    }
+    let now = (hooks.now)();
+    let keep_out_of: Vec<&Path> = vec![&a.repo, &a.src, &a.out, &a.dist];
+    // the minisign key too, before anything is packaged (the Python script read it wherever it was)
+    if let Some(key) = &a.minisign_key {
+        check_key_place(key, "--minisign-key", &keep_out_of)?;
+    }
+    let security = match &a.security {
+        Some(path) => match changelog::read_security(path) {
+            Ok(Ok(fixes)) => Some(fixes),
+            Ok(Err(notes)) => return refuse(notes.0),
+            Err(text) => return Err(os_text(text, Some(path))),
+        },
+        None => None,
+    };
+    let highlights = match &a.highlights {
+        Some(path) => Some(read_highlights(path)?),
+        None => None,
+    };
+    let info = read_buildinfo(&a.buildinfo)?;
+    let mut bundle = None;
+    if let Some(adblock_key) = &a.adblock_key {
+        // signed in memory before anything is packaged; written with the rest
+        let resources_path = a
+            .adblock_resources
+            .clone()
+            .unwrap_or_else(|| a.out.join(ADBLOCK_RESOURCES));
+        let resources = read_text(&resources_path, false)?;
+        let private_key = read_signing_key(adblock_key, "--adblock-key", &keep_out_of, hooks)?;
+        let public_key = public_key_from(a.adblock_public_key.as_deref().unwrap_or(""), "--adblock-public-key")?;
+        bundle = Some(sign_adblock_bundle(
+            &resources,
+            a.adblock_serial.as_deref().unwrap_or(""),
+            &private_key,
+            &public_key,
+            hooks,
+        )?);
+    }
+    let sevenzip = sevenzip_for(a.sevenzip.as_deref(), &a.src);
+    let lister = |archive: &Path| (hooks.list_archive)(archive, &sevenzip);
+    let (version, mut problems) = preflight_with(hooks, &a.src, &a.out, &a.platform, &a.previous, &lister)?;
+    let thoron = read_thoron_version(&a.src)?;
+    let chromium_new = if read_version(&a.src)?.1 {
+        Some(version::split(&version).map_err(|e| Error::Release(e.0))?.0)
+    } else {
+        None
+    };
+    let chrome_bin = (a.platform == "win").then(|| a.chrome_bin.clone().unwrap_or_else(|| a.out.join(CHROME_BIN)));
+    let launcher = a
+        .launcher
+        .clone()
+        .unwrap_or_else(|| a.out.join(portable::BUILT_LAUNCHER));
+    let updater = a.updater.clone().unwrap_or_else(|| {
+        a.out.join(if a.platform == "win" {
+            portable::UPDATER
+        } else {
+            LINUX_UPDATER
+        })
+    });
+    let tags = (hooks.release_tags)(&a.repo).map_err(Error::Release)?;
+    let mut add =
+        |prefix: &str, found: Vec<String>| problems.extend(found.into_iter().map(|p| format!("{prefix}: {p}")));
+    add("Thoron version", thoron_version_problems(thoron.as_deref(), &tags));
+    add(
+        "BUILDINFO",
+        source_problems(&info, thoron.as_deref(), chromium_new.as_deref()),
+    );
+    let (licences, found) = licence_texts(&a.repo, &a.src)?;
+    add("licences", found);
+    add(
+        "keys",
+        built_in_key_problems(
+            &a.out,
+            a.manifest_public_key.as_deref(),
+            a.adblock_public_key.as_deref(),
+        ),
+    );
+    if let Some(chrome_bin) = &chrome_bin {
+        add(
+            "portable package",
+            portable_problems(
+                chrome_bin,
+                &version,
+                &a.variant,
+                &launcher,
+                &updater,
+                info.get("variant"),
+            )?,
+        );
+        add("browser", browser_problems(chrome_bin, &version));
+        add(
+            "programs",
+            programs_problems(chrome_bin, &a.variant, &[launcher.clone(), updater.clone()])?,
+        );
+    }
+    let mut signer = None;
+    if let Some(command_file) = &a.authenticode_command {
+        if a.platform != "win" {
+            add(
+                "authenticode",
+                vec!["Authenticode signing is for a Windows release".into()],
+            );
+        } else {
+            signer = Some(authenticode_signer(command_file, Box::new(real_signing_run))?);
+            // what the installer holds was signed in its archive step (GN's thoron_authenticode_command_file)
+            if let Some(chrome_bin) = chrome_bin.as_ref().filter(|c| c.is_dir()) {
+                let found = signature_problems(std::slice::from_ref(chrome_bin), &mut real_signature_check)?;
+                add(
+                    "authenticode",
+                    found
+                        .into_iter()
+                        .map(|p| format!("{p} (build the installer with thoron_authenticode_command_file)"))
+                        .collect(),
+                );
+            }
+        }
+    }
+    let people = upstream_contributors(a.contributors.as_deref(), hooks)?;
+    add("credits", credits_problems(&a.repo, &people)?);
+    add("patch licences", licence_record_problems(&a.repo));
+    add(
+        "performance",
+        performance_problems(&a.repo, a.bench.as_deref(), thoron.as_deref())?,
+    );
+    add("memory", soak_problems(a.soak.as_deref(), &version));
+    add(
+        "sandbox",
+        sandbox_evidence_problems(a.sandbox_evidence.as_deref(), &version, &a.platform),
+    );
+    add(
+        "network",
+        network_report_problems(a.network_report.as_deref(), &version, &a.repo)?,
+    );
+    if chrome_bin.is_some() {
+        let first = version::latest_thoron(&tags).is_none();
+        add(
+            "update",
+            update_check_problems(a.update_check.as_deref(), &version, &a.previous, first),
+        );
+        add(
+            "update",
+            installed_update_check_problems(
+                a.installed_update_check.as_deref(),
+                &version,
+                &a.previous,
+                first,
+                &a.platform,
+            ),
+        );
+    }
+    let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
+    if audit_lines.is_empty() {
+        add(
+            "upstream audit",
+            vec![match &audit_doc {
+                None => "no docs/security/UPSTREAM_AUDIT_*.md with lines \"For the release notes\" (ROADMAP P2.2)"
+                    .to_string(),
+                Some(doc) => format!("{doc} has no lines \"For the release notes\" (ROADMAP P2.2)"),
+            }],
+        );
+    }
+    let private_list = (hooks.private_strings_file)();
+    add("wiki", wiki_problems(&a.repo, thoron.as_deref(), &private_list)?);
+    let mut changes = None;
+    let changelog_file = a.repo.join("CHANGELOG.md");
+    if !changelog_file.is_file() {
+        add("changelog", vec!["CHANGELOG.md is not in the repository".into()]);
+    } else {
+        match changelog::release_changes(&read_text(&changelog_file, true)?, thoron.as_deref()) {
+            Ok(found) => changes = Some(found),
+            Err(notes) => add("changelog", vec![notes.0]),
+        }
+    }
+    let mut manifest = None;
+    if let Some(manifest_key) = &a.manifest_key {
+        let private_key = read_signing_key(manifest_key, "--manifest-key", &keep_out_of, hooks)?;
+        let public_key = public_key_from(a.manifest_public_key.as_deref().unwrap_or(""), "--manifest-public-key")?;
+        let plan = manifest_plan(
+            &a.src,
+            &PlanOptions {
+                channel: a.channel.as_deref().filter(|c| !c.is_empty()).unwrap_or("stable"),
+                critical: a.critical,
+                min_updater_version: a.min_updater_version.as_deref(),
+                previous_manifest: a.previous_manifest.as_deref(),
+                gh_repo: a.gh_repo.as_deref().unwrap_or(""),
+                published: now,
+                valid_days: a.manifest_days.unwrap_or(mf::DEFAULT_VALID_DAYS),
+            },
+        )?;
+        add(
+            "update manifest",
+            manifest_problems(&plan, &version, &a.variant, &private_key, &public_key)?,
+        );
+        manifest = Some((plan, private_key, public_key));
+    }
+    if !problems.is_empty() {
+        return Ok(report_problems(&problems, "packaged", out, err));
+    }
+    if not_empty(&a.dist)? {
+        return refuse(format!(
+            "{} is not empty; a release folder is never overwritten",
+            shown(&a.dist)
+        ));
+    }
+    let (section, changes) = changes.unwrap_or_default();
+    let packaged = (|| -> Result<Vec<PathBuf>, Error> {
+        let mut assembly = Assembly {
+            chrome_bin: chrome_bin.clone(),
+            licences: Some(licences),
+            launcher: Some(launcher.clone()),
+            updater: Some(updater.clone()),
+            deltas_from: a.delta_from.clone(),
+            zucchini: a.zucchini.clone(),
+            installed_from: a.installed_delta_from.clone(),
+            sevenzip: Some(sevenzip.clone()),
+            work: Some(parent_of(&a.dist)),
+            ..Assembly::default()
+        };
+        let signer_ref: SignerRef = match signer.as_mut() {
+            Some(s) => Some(s.as_mut()),
+            None => None,
+        };
+        let mut files = assemble(
+            &a.out,
+            &a.dist,
+            &version,
+            &a.variant,
+            &a.buildinfo,
+            &mut assembly,
+            signer_ref,
+            hooks,
+        )?;
+        if signer.is_some() {
+            let programs: Vec<PathBuf> = files
+                .iter()
+                .filter(|f| py_suffix(&name_of(f)).to_lowercase() == ".exe")
+                .cloned()
+                .collect();
+            let unsigned = signature_problems(&programs, &mut real_signature_check)?;
+            if !unsigned.is_empty() {
+                return refuse(format!("authenticode: {}", unsigned.join("; ")));
+            }
+            let _ = writeln!(
+                out,
+                "release: every program of the release is signed with Authenticode and timestamped"
+            );
+        } else if a.platform == "win" {
+            let _ = writeln!(
+                out,
+                "release: the programs are not signed with Authenticode (no --authenticode-command; ROADMAP S.8)"
+            );
+        }
+        let installer = built_installer(&a.out, &a.platform)?;
+        let mut programs: Vec<String> = installer
+            .iter()
+            .chain([&launcher, &updater])
+            .map(|p| name_of(p))
+            .collect();
+        programs.push(SETUP.into());
+        match keep_symbols(&a.out, &a.dist, &version, &a.variant, chrome_bin.as_deref(), &programs)? {
+            Some(kept) => {
+                let _ = writeln!(
+                    out,
+                    "release: the symbols of this build are kept in {}; they are not uploaded \
+                     (docs/qa/CRASH_TRIAGE.md, section 8)",
+                    shown(&kept)
+                );
+            }
+            None => {
+                let _ = writeln!(
+                    out,
+                    "release: the build wrote no symbols (.pdb) for its programs; a crash in this release can only \
+                     be read by offsets"
+                );
+            }
+        }
+        let text_of = |key: &str| info.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+        let source = changelog::Source {
+            tag: text_of("source_tag"),
+            commit: text_of("thoron_commit"),
+            chromium_tag: text_of("chromium_tag"),
+            licences: licence_bundle_name(&version),
+            banner: a
+                .gh_repo
+                .as_deref()
+                .filter(|r| !r.is_empty())
+                .map(|r| release_banner_url(r, &text_of("source_tag"))),
+        };
+        let sums = read_text(&a.dist.join("SHA256SUMS"), false)?;
+        let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
+        let release = changelog::Release {
+            version: version.clone(),
+            chromium_old: a.chromium_old.clone(),
+            chromium_new: chromium_new.clone().unwrap_or_default(),
+            repo: a.repo.clone(),
+            since: a.since.clone(),
+            artifacts: Some(py::splitlines(&sums).into_iter().map(String::from).collect()),
+            security: security.clone(),
+            highlights: highlights.clone(),
+            changes: Some(changes.clone()),
+            thoron_version: thoron.clone(),
+            source: Some(source),
+            audit: Some((audit_doc.unwrap_or_default(), audit_lines)),
+            ..changelog::Release::default()
+        };
+        let mut notes = changelog::render_with(&release, &*hooks.log).map_err(|e| Error::Release(e.to_string()))?;
+        let portable_zip = a.dist.join(portable_name(&version, &a.variant));
+        let installer_file = a.dist.join(installer_name(&version, &a.variant));
+        let reports = &assembly.delta_reports;
+        if !reports.is_empty() && (portable_zip.is_file() || installer_file.is_file()) {
+            let size = |p: &Path| {
+                if p.is_file() {
+                    fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+                } else {
+                    0
+                }
+            };
+            notes += &update_sizes(reports, size(&portable_zip), size(&installer_file));
+            for r in reports {
+                let _ = writeln!(
+                    out,
+                    "release: delta from {}: {} bytes ({} same, {} patched, {} whole), applied and checked",
+                    r.from, r.delta_bytes, r.same, r.patch, r.whole
+                );
+            }
+        }
+        write_lf(&a.dist.join("NOTES.md"), &notes)?;
+        let _ = writeln!(
+            out,
+            "release: the notes list the changes under [{section}] of CHANGELOG.md"
+        );
+        match &a.minisign_key {
+            Some(key) => files.push(sign(&a.dist, key, Some(&a.repo), Some((hooks.now)()))?),
+            None => {
+                let _ = writeln!(
+                    out,
+                    "release: SHA256SUMS is not signed (no --minisign-key); publish will refuse it"
+                );
+            }
+        }
+        match &manifest {
+            Some((plan, private_key, public_key)) => {
+                files.extend(write_manifest(
+                    &a.dist,
+                    plan,
+                    &version,
+                    &a.variant,
+                    private_key,
+                    public_key,
+                    now,
+                    hooks,
+                )?);
+                let _ = writeln!(
+                    out,
+                    "release: {} is signed: Thoron {} (build {version}), channel {}, good for {} days; publish it \
+                     with --version {}",
+                    mf::MANIFEST_NAME,
+                    plan.thoron_version,
+                    plan.channel,
+                    plan.valid_days,
+                    plan.thoron_version
+                );
+            }
+            None => {
+                let _ = writeln!(
+                    out,
+                    "release: no update manifest was made (no --manifest-key); publish will refuse this release"
+                );
+            }
+        }
+        if let Some(bundle) = bundle.as_deref().filter(|b| !b.is_empty()) {
+            files.push(write_new(&a.dist.join(ADBLOCK_BUNDLE), bundle.as_bytes())?);
+            let _ = writeln!(
+                out,
+                "release: {ADBLOCK_BUNDLE} is signed (serial {}); it is no part of the draft: the owner uploads it \
+                 to the release tagged {ADBLOCK_TAG}",
+                a.adblock_serial.as_deref().unwrap_or("")
+            );
+        }
+        Ok(files)
+    })();
+    let files = match packaged {
+        Ok(files) => files,
+        Err(error) => {
+            if a.dist.exists() {
+                let _ = writeln!(
+                    err,
+                    "release: {} is incomplete; remove it before running prepare again",
+                    shown(&a.dist)
+                );
+            }
+            return Err(error);
+        }
+    };
+    let _ = writeln!(out, "release {version}: {} file(s) in {}", files.len(), shown(&a.dist));
+    Ok(0)
+}
+
+/// `publish`: the checks, then the draft.
+pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
+    let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
+    let problems = publish_problems(&a.dist, &a.version, &a.gh_repo, &public_key, (hooks.now)())?;
+    if !problems.is_empty() {
+        return Ok(report_problems(&problems, "published", out, err));
+    }
+    publish(&a.dist, &a.version, &a.gh_repo, &*hooks.gh)?;
+    let _ = writeln!(
+        out,
+        "draft release v{} created; review it on GitHub and publish it by hand",
+        a.version
+    );
+    if a.dist.join(ADBLOCK_BUNDLE).is_file() {
+        let _ = writeln!(
+            out,
+            "release: {ADBLOCK_BUNDLE} is not in the draft; the owner uploads it to the release tagged {ADBLOCK_TAG}"
+        );
+    }
+    let _ = writeln!(
+        out,
+        "release: the wiki is not published from here. Once the draft is published, see what would change in the \
+         wiki and then publish the pages of {}:",
+        thoron_docs::check::WIKI_DIR
+    );
+    for command in wiki_commands(&a.gh_repo) {
+        let _ = writeln!(out, "    {command}");
+    }
+    Ok(0)
+}
+
+/// `combine`: one release from the single-variant folders.
+pub fn combine_command(a: &CombineArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
+    let mut keep_out_of: Vec<&Path> = vec![&a.repo, &a.dist];
+    keep_out_of.extend(a.sources.iter().map(PathBuf::as_path));
+    if let Some(key) = &a.minisign_key {
+        check_key_place(key, "--minisign-key", &keep_out_of)?;
+    }
+    let private_key = read_signing_key(&a.manifest_key, "--manifest-key", &keep_out_of, hooks)?;
+    let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
+    let now = (hooks.now)();
+    let problems = combine_problems(&a.sources, &public_key, now)?;
+    if !problems.is_empty() {
+        return Ok(report_problems(&problems, "combined", out, err));
+    }
+    let mut files = combine(&a.sources, &a.dist, &private_key, &public_key, now, hooks)?;
+    match &a.minisign_key {
+        Some(key) => files.push(sign(&a.dist, key, Some(&a.repo), Some((hooks.now)()))?),
+        None => {
+            let _ = writeln!(
+                out,
+                "release: SHA256SUMS is not signed (no --minisign-key); publish will refuse it"
+            );
+        }
+    }
+    let mut variants: Vec<String> = a
+        .sources
+        .iter()
+        .filter_map(|s| variant_of(s).map(|(_, variant)| variant))
+        .collect();
+    variants.sort();
+    let _ = writeln!(
+        out,
+        "release: {} file(s) in {}, variants {}; the update manifest names them all",
+        files.len(),
+        shown(&a.dist),
+        variants.join(", ")
+    );
+    Ok(0)
+}
+
+/// pathlib's `suffix` of a name: from its last dot, unless the name starts with it or ends with it.
+pub fn py_suffix(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(at) if at > 0 && at < name.len() - 1 => &name[at..],
+        _ => "",
+    }
+}

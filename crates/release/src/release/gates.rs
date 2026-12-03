@@ -1,0 +1,1069 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! What `prepare` checks before anything is packaged: the build, its source, its licences, its programs, the
+//! credits, the evidence of the QA checks, the wiki and the keys.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use regex::Regex;
+use thoron_update_manifest as mf;
+
+use super::*;
+use crate::pyjson::{self, Value};
+use crate::{pe_check, portable, version};
+
+// --- the build tree ----------------------------------------------------------------------------------------------
+
+/// The build version of chrome/VERSION, and whether it is a Thoron version (THORON_REBUILD is set).
+pub fn read_version(src: &Path) -> Result<(String, bool), Error> {
+    let text = read_text(&src.join("chrome").join("VERSION"), false)?;
+    let mut values: Vec<(String, String)> = Vec::new();
+    for line in py::splitlines(&text) {
+        if let Some((key, value)) = line.split_once('=') {
+            match values.iter_mut().find(|(k, _)| k == key) {
+                Some(pair) => pair.1 = value.to_string(),
+                None => values.push((key.to_string(), value.to_string())),
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    for key in ["MAJOR", "MINOR", "BUILD", "PATCH"] {
+        match values.iter().find(|(k, _)| k == key) {
+            Some((_, value)) => parts.push(py::strip(value).to_string()),
+            None => return refuse(py::repr(key)),
+        }
+    }
+    let converted = values.iter().any(|(k, _)| k == "THORON_REBUILD");
+    Ok((parts.join("."), converted))
+}
+
+/// Thoron's own version (three numbers) from chrome/VERSION; None while it is not set.
+pub fn read_thoron_version(src: &Path) -> Result<Option<String>, Error> {
+    let text = read_text(&src.join("chrome").join("VERSION"), false)?;
+    Ok(py::splitlines(&text)
+        .into_iter()
+        .find_map(|line| line.strip_prefix("THORON_VERSION="))
+        .map(|v| py::strip(v).to_string()))
+}
+
+/// What lists an archive's files (7-Zip).
+pub type Lister<'a> = &'a dyn Fn(&Path) -> Result<Vec<String>, String>;
+
+/// The release args, the version and the installer's contents; the version and the problems.
+pub fn preflight(
+    src: &Path,
+    out: &Path,
+    platform: &str,
+    previous: &str,
+    lister: Lister,
+) -> Result<(String, Vec<String>), Error> {
+    preflight_with(&Hooks::default(), src, out, platform, previous, lister)
+}
+
+/// `preflight` with the release args checked by `hooks`.
+pub fn preflight_with(
+    hooks: &Hooks,
+    src: &Path,
+    out: &Path,
+    platform: &str,
+    previous: &str,
+    lister: Lister,
+) -> Result<(String, Vec<String>), Error> {
+    let args = read_text(&out.join("args.gn"), false)?;
+    let mut problems: Vec<String> = (hooks.check_args)(&args, platform)
+        .map_err(Error::Release)?
+        .into_iter()
+        .map(|p| format!("release args: {p}"))
+        .collect();
+    let (version, converted) = read_version(src)?;
+    if !converted {
+        problems.push("chrome/VERSION is not a Thoron version: run thoron-release version set first".into());
+    }
+    problems.extend(
+        version::check_new(&version, previous)
+            .into_iter()
+            .map(|p| format!("version: {p}")),
+    );
+    if platform == "win" {
+        let archive = out.join("chrome.7z");
+        if !archive.is_file() {
+            problems.push(format!("missing {}", name_of(&archive)));
+        } else {
+            let names = lister(&archive).map_err(Error::Release)?;
+            problems.extend(
+                package_audit::audit(&names, platform)
+                    .into_iter()
+                    .map(|p| format!("package: {p}")),
+            );
+        }
+    }
+    Ok((version, problems))
+}
+
+/// The 7-Zip program to list an archive with: the one given, else the one Chromium keeps in its tree.
+pub fn sevenzip_for(given: Option<&str>, src: &Path) -> String {
+    if let Some(given) = given.filter(|g| !g.is_empty()) {
+        return given.to_string();
+    }
+    for relative in [
+        "third_party/lzma_sdk/bin/win64/7za.exe",
+        "third_party/lzma_sdk/bin/host_platform/7za",
+    ] {
+        if src.join(relative).is_file() {
+            return shown(&src.join(relative));
+        }
+    }
+    "7z".into()
+}
+
+// --- Thoron's own version (ROADMAP P2.24) ------------------------------------------------------------------------
+
+/// Why the build may not be released under its Thoron version: it has none, or it is not the next one after the
+/// newest release among `tags` (the tags of the repository; with none, the first is 0.1.1).
+pub fn thoron_version_problems(thoron: Option<&str>, tags: &[String]) -> Vec<String> {
+    match thoron.filter(|t| !t.is_empty()) {
+        None => vec!["chrome/VERSION has no THORON_VERSION: run thoron-release version thoron first".into()],
+        Some(thoron) => version::check_next_thoron(thoron, version::latest_thoron(tags).as_deref()),
+    }
+}
+
+// --- the source and the licences (ROADMAP L.2) -------------------------------------------------------------------
+
+/// The build record, as thoron-build buildinfo writes it.
+pub fn read_buildinfo(path: &Path) -> Result<Value, Error> {
+    let name = name_of(path);
+    let text = match py::read_text(path, true) {
+        Ok(text) => text,
+        Err(py::ReadError::Os(text)) => return Err(os_text(text, Some(path))),
+        Err(py::ReadError::Decode(text)) => return refuse(format!("{name} is not JSON: {text}")),
+    };
+    match pyjson::loads(&text) {
+        Ok(info @ Value::Map(_)) => Ok(info),
+        Ok(_) => refuse(format!("{name} is not a build record")),
+        Err(text) => refuse(format!("{name} is not JSON: {text}")),
+    }
+}
+
+/// The tag a release of this Thoron version is made under.
+pub fn release_tag(version: &str) -> String {
+    format!("v{version}")
+}
+
+/// Why a build record does not name the source of the build. The GPL asks for the exact source of what is handed
+/// out: the tag of this repository the build is released under, on a commit that holds all it was built from,
+/// and Chromium's tag. `thoron` and `chromium` are what the build tree says, when known.
+pub fn source_problems(info: &Value, thoron: Option<&str>, chromium: Option<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    let text = |key: &str| info.get(key).and_then(Value::as_str).filter(|t| !t.is_empty());
+    match text("source_tag") {
+        None => out.push(
+            "no source tag (source_tag): set Thoron's version and write the record again with thoron-build \
+             buildinfo"
+                .to_string(),
+        ),
+        Some(tag) => {
+            if let Some(thoron) = thoron.filter(|t| !t.is_empty()) {
+                if tag != release_tag(thoron) {
+                    out.push(format!(
+                        "the source tag is {tag}, and the build is Thoron {thoron} ({})",
+                        release_tag(thoron)
+                    ));
+                }
+            }
+        }
+    }
+    match text("chromium_tag") {
+        None => out.push("no Chromium tag (chromium_tag)".into()),
+        Some(tag) => {
+            if let Some(chromium) = chromium.filter(|c| !c.is_empty()) {
+                if tag != chromium {
+                    out.push(format!(
+                        "the Chromium tag is {tag}, and the build is made of Chromium {chromium}"
+                    ));
+                }
+            }
+        }
+    }
+    if !info.get("thoron_commit").and_then(Value::as_str).is_some_and(is_commit) {
+        out.push("no commit (thoron_commit) for the source tag to stand on".into());
+    }
+    if info.get("thoron_dirty") != Some(&Value::Bool(false)) {
+        out.push(
+            "the build was not made from a tree with nothing uncommitted (thoron_dirty): the source tag would not \
+             hold what was built"
+                .into(),
+        );
+    }
+    out
+}
+
+/// Why a text is not the whole GNU General Public License version 3.
+pub fn gpl_problems(text: &str) -> Vec<String> {
+    let missing: Vec<String> = GPL_MARKS
+        .iter()
+        .filter(|mark| !text.contains(*mark))
+        .map(|mark| py::repr(mark))
+        .collect();
+    if missing.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "not the whole GNU GPL version 3: it lacks {}",
+            missing.join(", ")
+        )]
+    }
+}
+
+/// The texts of a licence bundle, by their names inside it, in the order they were read.
+pub type Texts = Vec<(String, Vec<u8>)>;
+
+/// What the licence bundle of a release holds, by the names inside it, and why it cannot be made. The GPL text is
+/// the build tree's own, the one the browser shows at chrome://credits, so the bundle and the packages carry the
+/// same text. Line ends are those of the repository, not of the checkout.
+pub fn licence_texts(repo: &Path, src: &Path) -> Result<(Texts, Vec<String>), Error> {
+    let mut texts: Texts = Vec::new();
+    let mut problems = Vec::new();
+    let gpl = src.join(GPL_TEXT);
+    if gpl.is_file() {
+        let data = read_bytes(&gpl)?;
+        problems.extend(
+            gpl_problems(&String::from_utf8_lossy(&data))
+                .into_iter()
+                .map(|p| format!("{GPL_TEXT} is {p}")),
+        );
+        texts.push((GPL_NAME.into(), data));
+    } else {
+        problems.push(format!(
+            "the build tree has no {GPL_TEXT}: the browser and the release would go out without the text of the GPL"
+        ));
+    }
+    for (name, rel) in LICENCE_FILES {
+        let path = repo.join(rel);
+        if path.is_file() {
+            texts.push((name.into(), read_bytes(&path)?));
+        } else {
+            problems.push(format!("{rel} is not in the repository; the licence bundle holds it"));
+        }
+    }
+    let texts = texts
+        .into_iter()
+        .map(|(name, data)| (name, replace_crlf(&data)))
+        .collect();
+    Ok((texts, problems))
+}
+
+fn replace_crlf(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut i = 0;
+    while i < data.len() {
+        if data[i] == b'\r' && data.get(i + 1) == Some(&b'\n') {
+            i += 1;
+            continue;
+        }
+        out.push(data[i]);
+        i += 1;
+    }
+    out
+}
+
+// --- the portable package (ROADMAP P2.8) -------------------------------------------------------------------------
+
+/// Why the build's browser folder, launcher and updater cannot become the portable package of this release, as
+/// the portable tool judges them; empty when they can. Found before anything is packaged. `built_for`: the variant
+/// the build record names; the package's `variant` file tells the launcher which processors the build runs on, so
+/// it must be the build's own.
+pub fn portable_problems(
+    chrome_bin: &Path,
+    version: &str,
+    variant: &str,
+    launcher: &Path,
+    updater: &Path,
+    built_for: Option<&Value>,
+) -> Result<Vec<String>, Error> {
+    let mut out = Vec::new();
+    if !portable::VARIANTS.contains(&variant) {
+        out.push(format!(
+            "the variant {variant} has no portable package: its launcher knows {}",
+            portable::VARIANTS.join(" and ")
+        ));
+    }
+    if let Some(built_for) = built_for.filter(|v| **v != Value::Null) {
+        if built_for.as_str() != Some(variant) {
+            out.push(format!(
+                "the build record says the build is for {}, and the release is for {variant}: the package would \
+                 tell its launcher the wrong processors",
+                py_str(Some(built_for))
+            ));
+        }
+    }
+    let parts = portable::parts_problems(launcher, updater, Some(variant)).map_err(|e| Error::Release(e.0))?;
+    out.extend(
+        parts
+            .into_iter()
+            .map(|p| format!("{p} (--launcher and --updater name them)")),
+    );
+    if !chrome_bin.is_dir() {
+        out.push(format!(
+            "the browser folder {} is not there (--chrome-bin names it)",
+            name_of(chrome_bin)
+        ));
+        return Ok(out);
+    }
+    let found = (|| -> Result<Vec<String>, portable::PortableError> {
+        let names = portable::files(chrome_bin)?;
+        let mut found = portable::source_problems(&names, false);
+        if found.is_empty() {
+            let built = portable::browser_version(&names)?;
+            if built != version {
+                found.push(format!(
+                    "the browser folder holds version {built}, and the build is {version}"
+                ));
+            }
+        }
+        Ok(found)
+    })();
+    match found {
+        Ok(found) => out.extend(found),
+        Err(e) => out.push(e.0),
+    }
+    Ok(out)
+}
+
+/// Why the build's browser may not ship: its English strings do not name Thoron, or it trusts the updater's test
+/// key (a browser built for tests).
+pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
+    let folder = chrome_bin.join(version);
+    let mut pak = folder.join("Locales").join("en-US.pak");
+    if !pak.is_file() {
+        pak = folder.join("locales").join("en-US.pak");
+    }
+    let mut out = Vec::new();
+    match fs::read(&pak) {
+        Err(_) => out.push(format!(
+            "{version}/Locales/en-US.pak cannot be read, so its product name cannot be checked"
+        )),
+        Ok(strings) => {
+            let text = |s: &[u8]| py::repr(&String::from_utf8_lossy(s));
+            out.extend(BRANDED_STRINGS.iter().filter(|s| !contains(&strings, s)).map(|s| {
+                format!(
+                    "en-US.pak lacks {}: the product is not named Thoron (run upstream's string step and \
+                             thoron-identity)",
+                    text(s)
+                )
+            }));
+            out.extend(MISNAMED_BASE.iter().filter(|s| contains(&strings, s)).map(|s| {
+                format!(
+                    "en-US.pak holds {}: the About page must say 'Based on Chromium'",
+                    text(s)
+                )
+            }));
+            out.extend(
+                UNBRANDED_STRINGS
+                    .iter()
+                    .filter(|s| contains(&strings, s))
+                    .map(|s| format!("en-US.pak holds {}: the product is still named Chromium", text(s))),
+            );
+        }
+    }
+    for name in ["chrome.dll", "thoron.exe"] {
+        let path = if name == "chrome.dll" {
+            folder.join(name)
+        } else {
+            chrome_bin.join(name)
+        };
+        match fs::read(&path) {
+            Ok(data) => {
+                if contains(&data, TEST_UPDATE_KEY) {
+                    out.push(format!("{name} trusts the updater's test key: it is a build for tests"));
+                }
+            }
+            Err(_) => out.push(format!("{name} cannot be read")),
+        }
+    }
+    out
+}
+
+/// ROADMAP P2b.1: every program and library of the browser folder, and the launcher and updater the portable
+/// package adds, are built for the variant's processor and load nothing a clean Windows lacks (thoron-release
+/// pe-check).
+pub fn programs_problems(chrome_bin: &Path, variant: &str, extras: &[PathBuf]) -> Result<Vec<String>, Error> {
+    let system32 = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+        .join("System32");
+    let checked = pe_check::check_folder(chrome_bin, variant, &pe_check::system_names(Some(&system32)))
+        .and_then(|(found, _)| pe_check::machine_of(variant).map(|want| (found, want)));
+    let (mut found, want) = match checked {
+        Ok(checked) => checked,
+        Err(e) => return Ok(vec![e.0]),
+    };
+    for path in extras {
+        if !path.is_file() {
+            continue;
+        }
+        let machine = match pe_check::file_machine(&read_bytes(path)?) {
+            Ok(machine) => machine,
+            Err(e) => {
+                found.push(format!(
+                    "{}: not a PE file this check can read ({})",
+                    name_of(path),
+                    e.0
+                ));
+                continue;
+            }
+        };
+        if machine != want {
+            found.push(format!(
+                "{}: built for {}, not {}",
+                name_of(path),
+                pe_check::machine_name(machine),
+                pe_check::machine_name(want)
+            ));
+        }
+    }
+    Ok(found)
+}
+
+/// Why a ThoronSetup.exe may not ship: not a program, or the build for tests (its switches or the test key in it).
+pub fn setup_problems(path: &Path) -> Vec<String> {
+    let name = name_of(path);
+    let Ok(data) = fs::read(path) else {
+        return vec![format!("{name} cannot be read")];
+    };
+    let mut out = Vec::new();
+    if !data.starts_with(b"MZ") {
+        out.push(format!("{name} is not a Windows program"));
+    }
+    out.extend(
+        SETUP_TEST_MARKS
+            .iter()
+            .filter(|mark| contains(&data, mark))
+            .map(|mark| {
+                format!(
+                    "{name} holds {}: it is the build for tests",
+                    py::repr(&String::from_utf8_lossy(mark))
+                )
+            }),
+    );
+    out
+}
+
+// --- credits (ROADMAP L.3) ---------------------------------------------------------------------------------------
+
+fn to_serde(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(n) => match i64::try_from(*n) {
+            Ok(n) => serde_json::Value::from(n),
+            Err(_) => serde_json::Value::from(*n as f64),
+        },
+        Value::Float(x) => serde_json::Number::from_f64(*x)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null),
+        Value::Str(text) => serde_json::Value::String(text.clone()),
+        Value::List(items) => serde_json::Value::Array(items.iter().map(to_serde).collect()),
+        Value::Map(pairs) => serde_json::Value::Object(pairs.iter().map(|(k, v)| (k.clone(), to_serde(v))).collect()),
+    }
+}
+
+/// A saved list of upstream's contributors, as GitHub gives it (thoron-credits --from-json).
+pub fn read_contributors(path: &Path) -> Result<Vec<serde_json::Value>, Error> {
+    let name = name_of(path);
+    let text = match py::read_text(path, true) {
+        Ok(text) => text,
+        Err(py::ReadError::Os(text)) => return Err(os_text(text, Some(path))),
+        Err(py::ReadError::Decode(text)) => return refuse(format!("{name} is not JSON: {text}")),
+    };
+    let people = pyjson::loads(&text).map_err(|text| Error::Release(format!("{name} is not JSON: {text}")))?;
+    match &people {
+        Value::List(items) if !items.is_empty() && items.iter().all(|p| matches!(p, Value::Map(_))) => {
+            Ok(items.iter().map(to_serde).collect())
+        }
+        _ => refuse(format!("{name} is not a list of contributors")),
+    }
+}
+
+/// The contributors of upstream Thorium as GitHub lists them: from a saved list, or asked now with gh. Asking only
+/// reads; nothing is written there.
+pub fn upstream_contributors(saved: Option<&Path>, hooks: &Hooks) -> Result<Vec<serde_json::Value>, Error> {
+    if let Some(saved) = saved {
+        return read_contributors(saved);
+    }
+    (hooks.fetch_contributors)(UPSTREAM_REPO).map_err(|class| {
+        Error::Release(format!(
+            "the contributors of {UPSTREAM_REPO} could not be read from GitHub with gh ({class}); --contributors \
+             takes a saved list instead"
+        ))
+    })
+}
+
+fn repo_text(path: &Path) -> Result<Option<String>, Error> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(read_text(path, false)?.replace("\r\n", "\n")))
+}
+
+/// Why CREDITS.md and NOTICE of the tree are not current; nothing is rewritten here. The list of upstream's
+/// contributors is made again from `people` and must be the one in CREDITS.md. Every origin the patch licence
+/// inventory names must be credited in CREDITS.md, and every licence it lists named in NOTICE.
+pub fn credits_problems(repo: &Path, people: &[serde_json::Value]) -> Result<Vec<String>, Error> {
+    let credits_md = repo_text(&repo.join("CREDITS.md"))?;
+    let notice = repo_text(&repo.join("NOTICE"))?;
+    let inventory = repo_text(&repo.join(PATCH_INVENTORY))?;
+    let mut out: Vec<String> = [
+        ("CREDITS.md", &credits_md),
+        ("NOTICE", &notice),
+        (PATCH_INVENTORY, &inventory),
+    ]
+    .iter()
+    .filter(|(_, text)| text.is_none())
+    .map(|(name, _)| format!("{name} is not in the repository"))
+    .collect();
+    let rows = thoron_legal::licenses::read_table(inventory.as_deref().unwrap_or(""));
+    if inventory.is_some() && rows.is_empty() {
+        out.push(format!("{PATCH_INVENTORY} lists no patch"));
+    }
+    if let Some(credits_md) = &credits_md {
+        let made = thoron_credits::render_contributors(people).and_then(|body| {
+            thoron_credits::replace_section(credits_md, &body, thoron_credits::START, thoron_credits::END)
+        });
+        match made {
+            Ok(made) => {
+                if &made != credits_md {
+                    out.push(
+                        "CREDITS.md: the list of upstream contributors is out of date: run thoron-credits and \
+                         commit the result"
+                            .into(),
+                    );
+                }
+            }
+            Err(e) => out.push(format!("CREDITS.md: {}", e.0)),
+        }
+        let origins: BTreeSet<String> = rows
+            .iter()
+            .flat_map(|row| thoron_legal::licenses::origin_names(&row.origin))
+            .collect();
+        let lower = credits_md.to_lowercase();
+        out.extend(
+            origins
+                .into_iter()
+                .filter(|name| !lower.contains(&name.to_lowercase()))
+                .map(|name| format!("CREDITS.md does not credit {name}, an origin in {PATCH_INVENTORY}")),
+        );
+    }
+    if let Some(notice) = &notice {
+        let licences: BTreeSet<String> = rows
+            .iter()
+            .flat_map(|row| {
+                row.license
+                    .split(" AND ")
+                    .map(|p| py::strip(p).to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        out.extend(
+            licences
+                .into_iter()
+                .filter(|licence| !notice.contains(licence.as_str()))
+                .map(|licence| format!("NOTICE does not name the licence {licence}, which {PATCH_INVENTORY} lists")),
+        );
+    }
+    Ok(out)
+}
+
+/// Why the patch licence records forbid a release (ROADMAP L.1): they disagree, or a patch whose author publishes
+/// no licence is still in the series.
+pub fn licence_record_problems(repo: &Path) -> Vec<String> {
+    match thoron_legal::unlicensed::check(repo, None, true) {
+        Ok((_, found)) => found,
+        Err(text) => {
+            let class = if text.contains("codec can't decode") {
+                "UnicodeDecodeError"
+            } else {
+                "OSError"
+            };
+            vec![format!("the licence records could not be read ({class})")]
+        }
+    }
+}
+
+// --- the QA checks' evidence (ROADMAP Q.3, Q.4, S.5, S.10, THREAT_MODEL U14) --------------------------------------
+
+/// Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against the
+/// baseline and docs/perf/EXPLAINED.md does not explain it for this version.
+pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&str>) -> Result<Vec<String>, Error> {
+    use thoron_qa_checks::{perf_gate, py as qa_py, pyjson as qa_json};
+    let Some(bench) = bench else {
+        return Ok(vec![
+            "no benchmark of this build: run tools/qa/bench.py --series 3 on it and give --bench".into(),
+        ]);
+    };
+    let load = |path: &Path| -> Result<qa_json::Value, &'static str> {
+        let text = qa_py::read_text(path).map_err(|e| match e {
+            qa_py::ReadError::Os(text) => class_of(&text),
+            qa_py::ReadError::Decode(_) => "UnicodeDecodeError",
+        })?;
+        qa_json::loads(&text).map_err(|_| "JSONDecodeError")
+    };
+    let loaded = load(&repo.join(PERF_BASELINE)).and_then(|baseline| load(bench).map(|results| (baseline, results)));
+    let (baseline, results) = match loaded {
+        Ok(loaded) => loaded,
+        Err(class) => {
+            return Ok(vec![format!(
+                "the benchmark or {PERF_BASELINE} could not be read ({class})"
+            )])
+        }
+    };
+    let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
+    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained).map_err(|c| Error::Release(c.0))
+}
+
+fn search<'t>(pattern: &'static OnceLock<Regex>, text: &str, haystack: &'t str) -> Option<regex::Captures<'t>> {
+    pattern
+        .get_or_init(|| Regex::new(text).expect("a valid pattern"))
+        .captures(haystack)
+}
+
+fn found(pattern: &'static OnceLock<Regex>, text: &str, haystack: &str) -> bool {
+    search(pattern, text, haystack).is_some()
+}
+
+/// A report's text, or why it could not be read (its class).
+fn report_text(path: &Path) -> Result<String, &'static str> {
+    py::read_text(path, false).map_err(|e| match e {
+        py::ReadError::Os(text) => class_of(&text),
+        py::ReadError::Decode(_) => "UnicodeDecodeError",
+    })
+}
+
+/// Why the release's soak test forbids it: there is none, it is of another build, shorter than 8 hours, or it did
+/// not pass (tools/qa/soak.py: memory growing by more than its limit, a crash, an exit).
+pub fn soak_problems(soak: Option<&Path>, version: &str) -> Vec<String> {
+    static HOURS: OnceLock<Regex> = OnceLock::new();
+    static BUILD: OnceLock<Regex> = OnceLock::new();
+    static PASSED: OnceLock<Regex> = OnceLock::new();
+    let Some(soak) = soak else {
+        return vec![format!(
+            "no soak test of this build: run tools/qa/soak.py on it for {} h and give --soak",
+            hours_text()
+        )];
+    };
+    let text = match report_text(soak) {
+        Ok(text) => text,
+        Err(class) => return vec![format!("the soak report could not be read ({class})")],
+    };
+    let mut out = Vec::new();
+    let hours = search(&HOURS, r"(?m)^Soak: (\d+(?:\.\d+)?) h,", &text);
+    let ran = hours.as_ref().map(|c| c[1].to_string());
+    let long_enough = ran
+        .as_deref()
+        .and_then(|h| h.parse::<f64>().ok())
+        .is_some_and(|h| h >= SOAK_HOURS - 0.05);
+    if !long_enough {
+        out.push(format!(
+            "the soak test ran {} h, not {}",
+            ran.as_deref().unwrap_or("an unknown time"),
+            hours_text()
+        ));
+    }
+    let build = search(&BUILD, r"(?m)^Build: (\S+)", &text).map(|c| c[1].to_string());
+    if build.as_deref() != Some(version) {
+        out.push(format!(
+            "the soak test is of build {}, not {version}",
+            build.as_deref().unwrap_or("unknown")
+        ));
+    }
+    if !found(&PASSED, r"(?m)^SOAK: PASSED$", &text) {
+        out.push("the soak test did not pass".into());
+    }
+    out
+}
+
+/// `f"{SOAK_HOURS:g}"`.
+fn hours_text() -> String {
+    let text = format!("{SOAK_HOURS}");
+    text.strip_suffix(".0").map(String::from).unwrap_or(text)
+}
+
+/// Why the release's sandbox evidence forbids it (ROADMAP S.5): there is none, it is of another build, or the check
+/// did not pass. Windows: tools/qa/sandbox_check.py (what Windows says about each process, what chrome://sandbox
+/// and chrome://gpu say, and the negative control with --no-sandbox). Linux: tools/qa/linux_apparmor_vm_check.py
+/// (on Ubuntu's own kernel with AppArmor: the .deb's chrome://sandbox, the portable copy refused without a profile
+/// and sandboxed with the README's). The evidence stays with the build's records; it is not published (it holds
+/// the process numbers and how the browser was started there).
+pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platform: &str) -> Vec<String> {
+    static LINUX_SEEN: OnceLock<Regex> = OnceLock::new();
+    static WIN_SEEN: OnceLock<Regex> = OnceLock::new();
+    static LINUX_PASSED: OnceLock<Regex> = OnceLock::new();
+    static WIN_PASSED: OnceLock<Regex> = OnceLock::new();
+    let linux = platform == "linux";
+    let tool = if linux {
+        "tools/qa/linux_apparmor_vm_check.py"
+    } else {
+        "tools/qa/sandbox_check.py"
+    };
+    let Some(evidence) = evidence else {
+        return vec![format!(
+            "no sandbox evidence of this build: run {tool} --evidence <file> on it and give --sandbox-evidence"
+        )];
+    };
+    let text = match report_text(evidence) {
+        Ok(text) => text,
+        Err(class) => return vec![format!("the sandbox evidence could not be read ({class})")],
+    };
+    let mut out = Vec::new();
+    let seen = if linux {
+        search(&LINUX_SEEN, r"\ASandbox on \(linux/(\d+(?:\.\d+){3})\)", &text).map(|c| c[1].to_string())
+    } else {
+        // Python's (?!linux/): the part before the slash is not "linux"
+        search(&WIN_SEEN, r"\ASandbox on \(([^/()]*)/(\d+(?:\.\d+){3})\)", &text)
+            .filter(|c| &c[1] != "linux")
+            .map(|c| c[2].to_string())
+    };
+    if seen.as_deref() != Some(version) {
+        out.push(format!(
+            "the sandbox evidence is of build {}, not {version}",
+            seen.as_deref().unwrap_or("unknown")
+        ));
+    }
+    let passed = if linux {
+        found(&LINUX_PASSED, r"(?m)^LINUX SANDBOX CHECK: PASSED$", &text)
+    } else {
+        found(&WIN_PASSED, r"(?m)^SANDBOX CHECK: PASSED$", &text)
+    };
+    if !passed {
+        out.push("the sandbox check did not pass".into());
+    }
+    out
+}
+
+/// A host as NETWORK.md writes one in backquotes, or the one name Windows' proxy detection looks up.
+fn doc_hosts(text: &str) -> BTreeSet<String> {
+    static HOST: OnceLock<Regex> = OnceLock::new();
+    HOST.get_or_init(|| Regex::new(r"`((?:[a-z0-9-]+\.)+[a-z]{2,}|wpad)`").expect("a valid pattern"))
+        .captures_iter(text)
+        .map(|c| c[1].to_string())
+        .collect()
+}
+
+/// Why the release's network measurement forbids it (ROADMAP S.10): there is none, it is of another build, or a
+/// fresh profile of this build contacted a host that docs/security/NETWORK.md does not list (the page must say what
+/// reaches out, and why, before a release ships). The report is tools/qa/netlog_hosts.py's --json of this build,
+/// with its defaults (no switch, no preference, the local page).
+pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path) -> Result<Vec<String>, Error> {
+    let Some(report) = report else {
+        return Ok(vec![
+            "no network measurement of this build: run tools/qa/netlog_hosts.py --seconds 240 --json <file> on it \
+             and give --network-report"
+                .into(),
+        ]);
+    };
+    let loaded = report_text(report).and_then(|text| pyjson::loads(&text).map_err(|_| "JSONDecodeError"));
+    let data = match loaded {
+        Ok(data @ Value::Map(_)) if data.get("runs").is_some() => data,
+        Ok(Value::Map(_)) => return Ok(vec!["the network report could not be read (KeyError)".into()]),
+        Ok(_) => return Ok(vec!["the network report could not be read (TypeError)".into()]),
+        Err(class) => return Ok(vec![format!("the network report could not be read ({class})")]),
+    };
+    let runs = data.get("runs").cloned().unwrap_or(Value::Null);
+    let mut out = Vec::new();
+    if data.get("build").and_then(Value::as_str) != Some(version) {
+        out.push(format!(
+            "the network report is of build {}, not {version}",
+            py_str(data.get("build"))
+        ));
+    }
+    let truthy = |key: &str| data.get(key).is_some_and(Value::truthy);
+    if truthy("switches") || truthy("prefs") || truthy("page") {
+        out.push(
+            "the network report was measured with switches, preferences or another page: measure the build as it \
+             starts for a person"
+                .into(),
+        );
+    }
+    if !runs.truthy() {
+        out.push("the network report holds no run".into());
+    }
+    let documented = doc_hosts(&read_text(&repo.join("docs/security/NETWORK.md"), false)?);
+    let mut seen = BTreeSet::new();
+    for run in runs.as_list().unwrap_or(&[]) {
+        match run.get("hosts") {
+            Some(Value::Map(hosts)) => seen.extend(hosts.iter().map(|(h, _)| h.clone())),
+            Some(Value::List(hosts)) => seen.extend(hosts.iter().map(|h| py_str(Some(h)))),
+            _ => {}
+        }
+    }
+    let unknown: Vec<String> = seen.into_iter().filter(|h| !documented.contains(h)).collect();
+    if !unknown.is_empty() {
+        out.push(format!(
+            "contacted, but not in docs/security/NETWORK.md: {}",
+            unknown.join(", ")
+        ));
+    }
+    Ok(out)
+}
+
+/// Why it is not shown that the last release's own updater installs this build (THREAT_MODEL U14):
+/// tools/qa/portable_update_check.py --previous <the last release's portable package> --report, run on this build.
+/// The first release has no last release, so it needs none.
+pub fn update_check_problems(report: Option<&Path>, version: &str, previous: &str, first: bool) -> Vec<String> {
+    static BUILD: OnceLock<Regex> = OnceLock::new();
+    static FROM: OnceLock<Regex> = OnceLock::new();
+    static PACKAGE: OnceLock<Regex> = OnceLock::new();
+    static PASSED: OnceLock<Regex> = OnceLock::new();
+    if first {
+        return Vec::new();
+    }
+    let Some(report) = report else {
+        return vec![
+            "no check that the last release's updater installs this build: run tools/qa/portable_update_check.py \
+             --previous <its portable package> --report on it and give --update-check"
+                .into(),
+        ];
+    };
+    let text = match report_text(report) {
+        Ok(text) => text,
+        Err(class) => return vec![format!("the update check could not be read ({class})")],
+    };
+    let mut out = Vec::new();
+    let build = search(&BUILD, r"(?m)^Build: (\S+)$", &text).map(|c| c[1].to_string());
+    if build.as_deref() != Some(version) {
+        out.push(format!(
+            "the update check installed build {}, not {version}",
+            build.as_deref().unwrap_or("unknown")
+        ));
+    }
+    let source = search(&FROM, r"(?m)^From: (\S+)$", &text).map(|c| c[1].to_string());
+    if source.as_deref() != Some(previous) {
+        out.push(format!(
+            "the update check started from {}, not the last release {previous}",
+            source.as_deref().unwrap_or("an unknown build")
+        ));
+    }
+    if !found(&PACKAGE, r"(?m)^Previous package: \S+\.zip$", &text) {
+        out.push("the update check did not start from the last release's own package (--previous)".into());
+    }
+    if !found(&PASSED, r"(?m)^PORTABLE UPDATE CHECK: PASSED$", &text) {
+        out.push("the update check did not pass".into());
+    }
+    out
+}
+
+/// THREAT_MODEL U14 for installed copies: the last release, installed in a clean Windows, updated itself from its
+/// About page to this build (Chromium's installer, run by the last release's browser), relaunched into it and kept
+/// its profile (tools/qa/sandbox_browser_update_check.py --report, run on this build). The first release has no
+/// last release; a Linux installed copy updates through apt.
+pub fn installed_update_check_problems(
+    report: Option<&Path>,
+    version: &str,
+    previous: &str,
+    first: bool,
+    platform: &str,
+) -> Vec<String> {
+    static BUILD: OnceLock<Regex> = OnceLock::new();
+    static FROM: OnceLock<Regex> = OnceLock::new();
+    static INSTALLER: OnceLock<Regex> = OnceLock::new();
+    static PASSED: OnceLock<Regex> = OnceLock::new();
+    if first || platform != "win" {
+        return Vec::new();
+    }
+    let Some(report) = report else {
+        return vec![
+            "no check that the last release, installed, updates itself to this build: run \
+             tools/qa/sandbox_browser_update_check.py --installer <its installer> --newer <this build's> --report on \
+             it and give --installed-update-check"
+                .into(),
+        ];
+    };
+    let text = match report_text(report) {
+        Ok(text) => text,
+        Err(class) => return vec![format!("the installed update check could not be read ({class})")],
+    };
+    let mut out = Vec::new();
+    let build = search(&BUILD, r"(?m)^Build: (\S+)$", &text).map(|c| c[1].to_string());
+    if build.as_deref() != Some(version) {
+        out.push(format!(
+            "the installed update check updated to {}, not {version}",
+            build.as_deref().unwrap_or("an unknown build")
+        ));
+    }
+    let source = search(&FROM, r"(?m)^From: (\S+)$", &text).map(|c| c[1].to_string());
+    if source.as_deref() != Some(previous) {
+        out.push(format!(
+            "the installed update check started from {}, not the last release {previous}",
+            source.as_deref().unwrap_or("an unknown build")
+        ));
+    }
+    if !found(&INSTALLER, r"(?m)^Previous installer: \S+\.exe$", &text) {
+        out.push("the installed update check did not start from the last release's own installer".into());
+    }
+    if !found(&PASSED, r"(?m)^SANDBOX BROWSER UPDATE CHECK: PASSED$", &text) {
+        out.push("the installed update check did not pass".into());
+    }
+    out
+}
+
+// --- the wiki (ROADMAP D.9) --------------------------------------------------------------------------------------
+
+/// Whether `text` names the version `thoron` as a whole (no digit or dot before it, no digit or dot and digit after
+/// it): Python's `(?<![\d.])0\.1\.2(?!\.?\d)`.
+pub fn names_version(text: &str, thoron: &str) -> bool {
+    if thoron.is_empty() {
+        return true;
+    }
+    static DIGIT: OnceLock<Regex> = OnceLock::new();
+    let decimal = DIGIT.get_or_init(|| Regex::new(r"^\d$").expect("a valid pattern"));
+    // Python's \d: a decimal digit of any script
+    let digit = |c: Option<char>| c.is_some_and(|c| decimal.is_match(c.encode_utf8(&mut [0u8; 4])));
+    for (at, _) in text.match_indices(thoron) {
+        let before = text[..at].chars().next_back();
+        if digit(before) || before == Some('.') {
+            continue;
+        }
+        let mut after = text[at + thoron.len()..].chars();
+        let (first, second) = (after.next(), after.next());
+        if digit(first) || (first == Some('.') && digit(second)) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+/// Why the wiki pages of the tree may not go out with this release: they fail the docs linter (links between pages,
+/// long dashes, private data), or the page about versions does not name the version being released. Publishing
+/// them stays a step a person takes; `publish` prints its command.
+pub fn wiki_problems(repo: &Path, thoron: Option<&str>, private_list: &Path) -> Result<Vec<String>, Error> {
+    use thoron_docs::check;
+    let folder = repo.join(check::WIKI_DIR);
+    if !folder.is_dir() {
+        return Ok(vec![format!("{} is not in the repository", check::WIKI_DIR)]);
+    }
+    let pages: Vec<PathBuf> = glob(&folder, "*.md").into_iter().filter(|p| p.is_file()).collect();
+    let io = |e: std::io::Error| os_text(e.to_string(), None);
+    let mut out = check::check_wiki(repo).map_err(io)?;
+    out.extend(check::check_dashes(repo, &pages).map_err(io)?);
+    out.extend(check::check_private(repo, &pages, Some(private_list)).map_err(io)?);
+    if let Some(thoron) = thoron.filter(|t| !t.is_empty()) {
+        let versions = folder.join(WIKI_VERSIONS);
+        let named = versions.is_file() && names_version(&read_text(&versions, false)?, thoron);
+        if !named {
+            out.push(format!(
+                "{}/{WIKI_VERSIONS} does not name Thoron {thoron}: the wiki is updated with every release",
+                check::WIKI_DIR
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// The commands that publish the wiki, the one that only looks first. They are printed, never run.
+pub fn wiki_commands(gh_repo: &str) -> [String; 2] {
+    let tool = format!("thoron-docs publish-wiki --repo {gh_repo}");
+    [format!("{tool} --dry-run"), tool]
+}
+
+// --- the notes and the keys --------------------------------------------------------------------------------------
+
+/// The hand-written opening of the notes; a file with nothing in it is a mistake, not an opening.
+pub fn read_highlights(path: &Path) -> Result<String, Error> {
+    let text = read_text(path, true)?; // a byte order mark is not content
+    let text = py::strip(&text);
+    if text.is_empty() {
+        return refuse(format!(
+            "{} is empty: leave --highlights out when there is nothing to say",
+            name_of(path)
+        ));
+    }
+    Ok(text.to_string())
+}
+
+fn inside(path: &Path, folder: &Path) -> bool {
+    let (path, folder) = (path_key(path), path_key(folder));
+    path.starts_with(&folder)
+}
+
+/// Refuses, unread, a key file inside one of the folders of `keep_out_of` (the repository, the build tree, the
+/// release folder): from there a key is one command away from being committed, packaged or uploaded.
+pub fn check_key_place(path: &Path, option: &str, keep_out_of: &[&Path]) -> Result<(), Error> {
+    let at = thoron_common::paths::resolve(path);
+    for folder in keep_out_of {
+        if inside(&at, &thoron_common::paths::resolve(folder)) {
+            return refuse(format!(
+                "{option}: the key file is inside {}; a key is kept outside the repository, the build tree and the \
+                 release folder",
+                shown(folder)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A private key from the file named on the command line: 32 bytes in base64, as the key ceremony writes it. A file
+/// inside one of the folders of `keep_out_of` (the repository, the build tree, the release folder) is refused
+/// unread: from there a key is one command away from being committed, packaged or uploaded.
+pub fn read_signing_key(path: &Path, option: &str, keep_out_of: &[&Path], hooks: &Hooks) -> Result<[u8; 32], Error> {
+    check_key_place(path, option, keep_out_of)?;
+    (hooks.read_private_key)(path).map_err(|e| match e {
+        mf::Error::Value(text) => Error::Release(format!("{option}: {text}")),
+        mf::Error::Os(text) => os_text(text, Some(path)),
+        other => Error::Manifest(other),
+    })
+}
+
+/// A public key given for signing that is not the one the build holds inside (args.gn): its copies would refuse
+/// what is signed (docs/release/KEYS.md).
+pub fn built_in_key_problems(
+    out: &Path,
+    manifest_public_key: Option<&str>,
+    adblock_public_key: Option<&str>,
+) -> Vec<String> {
+    let Ok(text) = py::read_text(&out.join("args.gn"), false) else {
+        return Vec::new(); // preflight says what is wrong with args.gn
+    };
+    let Ok(args) = thoron_build::release_args::parse(&text) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (given, name, option) in [
+        (manifest_public_key, "thoron_update_public_key", "--manifest-public-key"),
+        (
+            adblock_public_key,
+            "thoron_adblock_resources_public_key",
+            "--adblock-public-key",
+        ),
+    ] {
+        let Some(given) = given else { continue };
+        let held = args
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+            .unwrap_or("\"\"");
+        if held.trim_matches('"') != given {
+            found.push(format!("{option} is not the key this build holds ({name} in args.gn)"));
+        }
+    }
+    found
+}
+
+/// A public key as given on the command line: 32 bytes in base64 that are a usable key.
+pub fn public_key_from(text: &str, option: &str) -> Result<[u8; 32], Error> {
+    let Ok(key) = mf::base64::decode_text(text, true) else {
+        return refuse(format!("{option} is not base64"));
+    };
+    if !mf::usable_key(&key) {
+        return refuse(format!(
+            "{option} is {} bytes in base64, not all zero and not of small order",
+            mf::KEY_BYTES
+        ));
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&key);
+    Ok(out)
+}

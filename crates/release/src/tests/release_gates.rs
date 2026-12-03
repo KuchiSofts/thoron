@@ -1,0 +1,2488 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The release script from end to end on a fake build (P3.2), and the gates of prepare: Thoron's version (P2.24),
+//! the source and the licences (L.2), the portable package (P2.8), the credits (L.3), the changelog (D.10), the
+//! wiki (D.9), and the evidence of the QA checks (Q.3, Q.4, S.5, S.10, THREAT_MODEL U14).
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use thoron_update_manifest as mf;
+use thoron_update_manifest::json::Value as Json;
+
+use super::pe_check::make_pe;
+use super::portable::program;
+use super::portable_linux::{deb_with, the_deb};
+use super::release::*;
+use super::support::{put, Temp};
+use crate::changelog;
+use crate::pyjson::Value;
+use crate::release::{self as rel, Error, Hooks};
+use crate::zip::{self, ZipInfo};
+
+type Calls = RefCell<Vec<Vec<String>>>;
+
+/// P3.2 from end to end on a fake build: prepare with a throwaway key, the manifest it wrote checked with the
+/// public key, a changed byte refused, and publish's checks up to the gh command, which is taken here and never run.
+mod dry_run_tests {
+    use super::*;
+
+    fn prepared(f: &ReleaseFixture, more: &[String]) -> PathBuf {
+        let mut args = f.with_manifest(&[]);
+        args.extend(more.iter().cloned());
+        let (code, out, err) = f.prepare(&args);
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(None);
+        f.dist.clone()
+    }
+
+    fn publish_refused_with(f: &ReleaseFixture, says: &str, version: &str, public: Option<&[u8]>, clock: i64) {
+        let calls: Calls = RefCell::new(Vec::new());
+        let (code, out, err) = f.publish_with(None, version, public, clock, &calls);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err.contains(says), "{says} in {err}");
+        assert!(out.contains("nothing was published"), "{out}");
+        assert!(calls.borrow().is_empty()); // gh was never asked for anything
+    }
+
+    fn publish_refused(f: &ReleaseFixture, says: &str) {
+        publish_refused_with(f, says, THORON, None, now());
+    }
+
+    #[test]
+    fn test_prepare_writes_a_signed_manifest_of_the_files_it_packaged() {
+        let f = ReleaseFixture::new();
+        let (code, out, err) = f.prepare(&f.with_manifest(&[]));
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            names(&f.dist),
+            [
+                record_name(),
+                "NOTES.md".into(),
+                "SHA256SUMS".into(),
+                licences(),
+                installer(),
+                portable_zip(),
+                "update.json".into(),
+                "update.json.sig".into()
+            ]
+        );
+        assert!(out.contains(
+            "update.json is signed: Thoron 0.1.2 (build 158.0.8127.3000), channel stable, good for 30 days; publish \
+             it with --version 0.1.2"
+        ));
+        assert!(out.contains(&format!("release {BUILD}: 7 file(s) in ")), "{out}");
+        let (raw, signature) = f.manifest(None);
+        let data = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        let installer_bytes = fs::read(f.dist.join(installer())).unwrap();
+        let portable_bytes = fs::read(f.dist.join(portable_zip())).unwrap();
+        assert_eq!(installer_bytes, b"installer bytes");
+        let full = |url: String, data: &[u8]| {
+            Json::map([(
+                "full",
+                Json::map([
+                    ("url", Json::from(url)),
+                    ("size", Json::from(data.len() as i64)),
+                    ("sha256", Json::from(sha(data))),
+                ]),
+            )])
+        };
+        let expected = Json::map([
+            ("schema", Json::from(1i64)),
+            ("channel", Json::from("stable")),
+            ("serial", Json::from(2026120100i64)),
+            ("published", Json::from("2026-12-01T12:00:00Z")),
+            ("expires", Json::from("2026-12-31T12:00:00Z")),
+            ("version", Json::from(BUILD)),
+            ("thoron_version", Json::from(THORON)),
+            ("chromium_version", Json::from("158.0.8127.30")),
+            ("critical", Json::from(false)),
+            ("min_updater_version", Json::from(BUILD)),
+            (
+                "packages",
+                Json::map([(
+                    VARIANT,
+                    Json::map([
+                        ("installed", full(installer_url(), &installer_bytes)),
+                        ("portable", full(portable_url(), &portable_bytes)),
+                    ]),
+                )]),
+            ),
+        ]);
+        assert_eq!(data, expected);
+        let sums = read(&f.dist.join("SHA256SUMS"));
+        for (kind, name) in [("installed", installer()), ("portable", portable_zip())] {
+            let digest = data
+                .get("packages")
+                .unwrap()
+                .get(VARIANT)
+                .unwrap()
+                .get(kind)
+                .unwrap()
+                .get("full")
+                .unwrap();
+            let digest = digest.get("sha256").unwrap().as_str().unwrap();
+            assert!(sums.contains(&format!("{digest}  {name}\n")));
+        }
+        let listed: Vec<&str> = sums.lines().map(|l| l.split("  ").nth(1).unwrap()).collect();
+        assert_eq!(listed, [record_name(), licences(), installer(), portable_zip()]);
+        assert!(!sums.contains("update.json")); // it carries its own signature
+    }
+
+    #[test]
+    fn test_copies_of_thoron_take_the_manifest_prepare_wrote() {
+        let f = ReleaseFixture::new();
+        prepared(&f, &[]);
+        let (raw, signature) = f.manifest(None);
+        let copy = |installed: &str, updater: &str, variant: &str, kind: &str, at: i64| {
+            let state = mf::CopyState::new("stable", installed, updater, variant, kind, at);
+            mf::check_update(&raw, &signature, &f.public, &hosts(), &state).unwrap()
+        };
+        let older = copy("158.0.8127.2900", BUILD, VARIANT, "installed", now() + DAY);
+        assert_eq!(older.outcome, mf::UPDATE);
+        assert_eq!(
+            older.full.as_ref().unwrap().get("url").unwrap().as_str(),
+            Some(installer_url().as_str())
+        );
+        // the small installer
+        assert_eq!(
+            copy("0.0.0.0", BUILD, VARIANT, "installed", now() + DAY).outcome,
+            mf::UPDATE
+        );
+        assert_eq!(
+            copy(BUILD, BUILD, VARIANT, "installed", now() + DAY).outcome,
+            mf::UP_TO_DATE
+        );
+        assert_eq!(
+            copy("158.0.8127.2900", "158.0.8127.2900", VARIANT, "installed", now() + DAY).outcome,
+            mf::UPDATER_TOO_OLD
+        );
+        assert_eq!(
+            copy("158.0.8127.2900", BUILD, "win-x64-sse4", "installed", now() + DAY).outcome,
+            mf::NO_PACKAGE
+        );
+        assert_eq!(
+            copy("158.0.8127.2900", BUILD, VARIANT, "installed", now() + 32 * DAY).outcome,
+            mf::EXPIRED
+        );
+        // a portable copy gets the portable package
+        let carried = copy("158.0.8127.2900", BUILD, VARIANT, "portable", now() + DAY);
+        assert_eq!(
+            (
+                carried.outcome,
+                carried.full.as_ref().unwrap().get("url").unwrap().as_str()
+            ),
+            (mf::UPDATE, Some(portable_url().as_str()))
+        );
+    }
+
+    #[test]
+    fn test_a_critical_release_says_so_in_its_manifest() {
+        let f = ReleaseFixture::new();
+        let mut args = f.with_manifest(&[]);
+        args.extend(argv!["--critical", "--manifest-days", "14", "--channel", "stable"]);
+        let (code, out, err) = f.prepare(&args);
+        assert_eq!(code, 0, "{out}{err}");
+        let (raw, signature) = f.manifest(None);
+        let data = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        assert_eq!(
+            (
+                data.get("critical").cloned(),
+                data.get("expires").and_then(Json::as_str)
+            ),
+            (Some(Json::Bool(true)), Some("2026-12-15T12:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn test_publish_checks_the_folder_and_makes_a_draft_of_it() {
+        // The dry run from a fake build to the draft command, with every step of prepare on the way.
+        let f = ReleaseFixture::new();
+        let dist = prepared(&f, &argv!["--security", f.security, "--highlights", f.highlights]);
+        assert_eq!(*f.fetches.borrow(), ["Alex313031/thorium"]); // the contributors were made again
+        let notes = read(&dist.join("NOTES.md"));
+        let parts = [
+            "# Thoron 0.1.2\n".to_string(),
+            "Thoron 0.1.2 (build 158.0.8127.3000) is based on Chromium 158.0.8127.30".into(),
+            "## Highlights".into(),
+            "### Security fixes".into(),
+            "## Thoron changes\n\n### Added\n\n- **Updates:** Thoron updates itself from inside.\n- **Portable:** a \
+             package that runs without installing.\n\n### Fixed\n\n- **Tabs:** tab groups are kept.\n"
+                .into(),
+            format!("| `{}` |", portable_zip()),
+            format!(
+                "## Source and licences\n\nThe source of this release is the tag `v0.1.2` of this repository (commit \
+                 `{COMMIT}`), applied to Chromium at its tag `158.0.8127.30`"
+            ),
+            format!("the other licence texts are in `{}`", licences()),
+            "## Credits".into(),
+        ];
+        let order: Vec<usize> = parts
+            .iter()
+            .map(|p| notes.find(p.as_str()).unwrap_or_else(|| panic!("{p} in {notes}")))
+            .collect();
+        let mut sorted = order.clone();
+        sorted.sort();
+        assert_eq!(order, sorted);
+        assert!(!notes.contains("keep tab groups")); // a commit's subject is no line of the notes
+        assert_eq!(zip_read(&dist.join(licences()), "licenses/GPL-3.0.txt"), GPL.as_bytes());
+        let inside = zip_names(&dist.join(portable_zip()));
+        assert!(inside.contains(&format!("ThoronPortable/Application/{BUILD}/thoron.exe")));
+        assert!(inside.contains(&"ThoronPortable/Thoron.exe".to_string()));
+        assert_eq!(
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+        let calls: Calls = RefCell::new(Vec::new());
+        let (code, out, err) = f.publish(&calls);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("draft release v0.1.2 created"));
+        let calls = calls.into_inner();
+        assert_eq!(calls.len(), 1); // the draft, and nothing else
+        let cmd = &calls[0];
+        assert_eq!(
+            cmd[..6],
+            argv!["gh", "release", "create", "v0.1.2", "--draft", "--repo"]
+        );
+        let after = |flag: &str| cmd.iter().position(|c| c == flag).unwrap() + 1;
+        assert_eq!(cmd[after("--target")], COMMIT);
+        assert_eq!(cmd[after("--title")], "Thoron 0.1.2");
+        assert_eq!(cmd[after("--notes-file")], rel::shown(&dist.join("NOTES.md")));
+        let uploaded: Vec<String> = cmd[after("--notes-file") + 1..].to_vec();
+        let expected: Vec<String> = [
+            record_name(),
+            "SHA256SUMS".into(),
+            "SHA256SUMS.minisig".into(),
+            licences(),
+            installer(),
+            portable_zip(),
+            "update.json".into(),
+            "update.json.sig".into(),
+        ]
+        .iter()
+        .map(|name| rel::shown(&dist.join(name)))
+        .collect();
+        assert_eq!(uploaded, expected);
+        assert!(out.contains("release: the wiki is not published from here."));
+        assert!(out.ends_with(
+            "    thoron-docs publish-wiki --repo KuchiSofts/thoron --dry-run\n    thoron-docs publish-wiki --repo \
+             KuchiSofts/thoron\n"
+        ));
+    }
+
+    #[test]
+    fn test_any_changed_byte_of_the_manifest_or_the_signature_is_refused() {
+        let f = ReleaseFixture::new();
+        let dist = prepared(&f, &[]);
+        let (raw, signature) = f.manifest(None);
+        for (name, content) in [("update.json", &raw), ("update.json.sig", &signature)] {
+            for offset in 0..content.len() {
+                let mut flipped = content.clone();
+                flipped[offset] ^= 0x01;
+                let verified = if name == "update.json" {
+                    mf::verify(&flipped, &signature, &f.public, &hosts())
+                } else {
+                    mf::verify(&raw, &flipped, &f.public, &hosts())
+                };
+                assert!(matches!(verified, Err(mf::Error::Signature(_))), "{name} {offset}");
+                fs::write(dist.join(name), &flipped).unwrap();
+                let found = rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap();
+                assert_eq!(found.len(), 1, "{name} {offset} {found:?}");
+                assert!(found[0].contains("update manifest: the signature does not hold with the public key given"));
+            }
+            fs::write(dist.join(name), content).unwrap();
+        }
+        assert_eq!(
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+        assert!(raw.len() > 500);
+    }
+
+    #[test]
+    fn test_publish_refuses_a_manifest_with_a_changed_byte() {
+        let f = ReleaseFixture::new();
+        let dist = prepared(&f, &[]);
+        let (raw, _) = f.manifest(None);
+        let text = String::from_utf8(raw.clone()).unwrap();
+        fs::write(
+            dist.join("update.json"),
+            text.replace("\"critical\": false", "\"critical\": true "),
+        )
+        .unwrap();
+        publish_refused(
+            &f,
+            "update manifest: the signature does not hold with the public key given",
+        );
+        fs::write(dist.join("update.json"), [raw.clone(), b"\n".to_vec()].concat()).unwrap();
+        publish_refused(&f, "update manifest: the signature does not hold");
+        fs::write(dist.join("update.json"), &raw).unwrap();
+        let calls: Calls = RefCell::new(Vec::new());
+        assert_eq!(f.publish(&calls).0, 0);
+    }
+
+    #[test]
+    fn test_publish_refuses_a_manifest_that_is_missing_unsigned_or_signed_by_another_key() {
+        let f = ReleaseFixture::new();
+        let dist = prepared(&f, &[]);
+        let (_, signature) = f.manifest(None);
+        publish_refused_with(
+            &f,
+            "update manifest: the signature does not hold",
+            THORON,
+            Some(&keygen().1),
+            now(),
+        );
+        fs::remove_file(dist.join("update.json.sig")).unwrap();
+        publish_refused(&f, "update manifest: update.json is not signed (no update.json.sig)");
+        // a signature in another form
+        fs::write(dist.join("update.json.sig"), b64(&signature)).unwrap();
+        publish_refused(&f, "update manifest: the signature does not hold");
+        fs::write(dist.join("update.json.sig"), &signature).unwrap();
+        fs::remove_file(dist.join("update.json")).unwrap();
+        publish_refused(&f, "update manifest: there is none (update.json)");
+        fs::write(dist.join("update.json"), b"").unwrap();
+        publish_refused(&f, "update manifest: a manifest is 1 to 262144 bytes, not 0");
+    }
+
+    #[test]
+    fn test_publish_takes_no_public_key_that_is_none() {
+        let f = ReleaseFixture::new();
+        prepared(&f, &[]);
+        for (name, key) in [("zeros", vec![0u8; 32]), ("a short key", f.public[..31].to_vec())] {
+            let calls: Calls = RefCell::new(Vec::new());
+            let (code, _, err) = f.publish_with(None, THORON, Some(&key), now(), &calls);
+            assert_eq!(code, 2, "{name}");
+            assert!(err.contains("--manifest-public-key"), "{name}: {err}");
+            assert!(calls.borrow().is_empty());
+        }
+        // and none at all
+        let (code, _, err) = f.main(
+            &argv!["publish", "--dist", f.dist, "--version", THORON, "--gh-repo", GH_REPO],
+            now(),
+            |_| {},
+        );
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("error: the following arguments are required: --manifest-public-key"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_publish_refuses_a_manifest_whose_packages_are_not_the_folders() {
+        let f = ReleaseFixture::new();
+        let dist = prepared(&f, &[]);
+        // the draft would get another tag
+        publish_refused_with(
+            &f,
+            &format!(
+                "{VARIANT}/installed/full is at {}, which is no file of release v{BUILD} of {GH_REPO}",
+                installer_url()
+            ),
+            BUILD,
+            None,
+            now(),
+        );
+        let installer_file = dist.join(installer());
+        fs::write(&installer_file, b"installer bytez").unwrap(); // the same length, another content
+        publish_refused(
+            &f,
+            &format!(
+                "update manifest: {VARIANT}/installed/full: the size and SHA-256 are not those of {} in the folder",
+                installer()
+            ),
+        );
+        publish_refused(
+            &f,
+            &format!("{} does not have the SHA-256 that SHA256SUMS lists", installer()),
+        );
+        fs::remove_file(&installer_file).unwrap();
+        publish_refused(
+            &f,
+            &format!(
+                "update manifest: {VARIANT}/installed/full names {}, which is not in the folder",
+                installer()
+            ),
+        );
+        publish_refused(&f, &format!("{} is in SHA256SUMS and not in the folder", installer()));
+    }
+
+    #[test]
+    fn test_publish_refuses_a_manifest_no_copy_would_take_today() {
+        let f = ReleaseFixture::new();
+        prepared(&f, &[]);
+        publish_refused_with(
+            &f,
+            "update manifest: expired 2026-12-31T12:00:00Z",
+            THORON,
+            None,
+            now() + 32 * DAY,
+        );
+        publish_refused_with(
+            &f,
+            "update manifest: published 2026-12-01T12:00:00Z is after this computer's clock",
+            THORON,
+            None,
+            now() - 2 * DAY,
+        );
+    }
+
+    #[test]
+    fn test_publish_refuses_a_folder_with_a_file_prepare_did_not_write() {
+        let f = ReleaseFixture::new();
+        let dist = prepared(&f, &[]);
+        fs::write(dist.join("notes for myself.txt"), "x").unwrap();
+        publish_refused(
+            &f,
+            "notes for myself.txt is not in SHA256SUMS; only what prepare wrote belongs in the folder",
+        );
+        fs::remove_file(dist.join("notes for myself.txt")).unwrap();
+        fs::create_dir(dist.join("old")).unwrap();
+        publish_refused(&f, "old is a folder; a release folder holds files only");
+        fs::remove_dir(dist.join("old")).unwrap();
+        fs::remove_file(dist.join("SHA256SUMS.minisig")).unwrap();
+        publish_refused(&f, "no signature (SHA256SUMS.minisig)");
+    }
+
+    #[test]
+    fn test_without_the_key_there_is_no_manifest_and_prepare_and_publish_say_so() {
+        let f = ReleaseFixture::new();
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.contains("release: no update manifest was made (no --manifest-key); publish will refuse this release")
+        );
+        assert!(out.contains("release: SHA256SUMS is not signed (no --minisign-key); publish will refuse it"));
+        assert_eq!(
+            names(&f.dist),
+            [
+                record_name(),
+                "NOTES.md".into(),
+                "SHA256SUMS".into(),
+                licences(),
+                installer(),
+                portable_zip()
+            ]
+        );
+        assert!(f.key_reads.borrow().is_empty());
+        f.minisign_stand_in(None);
+        publish_refused(
+            &f,
+            "update manifest: there is none (update.json); prepare makes it when it is given --manifest-key",
+        );
+    }
+
+    #[test]
+    fn test_the_private_key_is_read_from_the_path_given_and_written_nowhere() {
+        let f = ReleaseFixture::new();
+        let mut args = f.with_manifest(&[]);
+        args.extend(f.with_adblock(SERIAL));
+        let (code, out, err) = f.prepare(&args);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            *f.key_reads.borrow(),
+            [f.keys.join("adblock.key"), f.keys.join("manifest.key")]
+        );
+        assert!(!f.keys.exists());
+        let mut written = Vec::new();
+        fn every(folder: &Path, into: &mut Vec<u8>) {
+            for entry in fs::read_dir(folder).unwrap().flatten() {
+                if entry.path().is_dir() {
+                    every(&entry.path(), into);
+                } else {
+                    into.extend(fs::read(entry.path()).unwrap());
+                }
+            }
+        }
+        every(&f.root(), &mut written);
+        let said = format!("{out}{err}").into_bytes();
+        let found = |haystack: &[u8], needle: &[u8]| haystack.windows(needle.len()).any(|w| w == needle);
+        for key in [f.private, f.adblock_private] {
+            let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+            for form in [key.to_vec(), b64(&key).into_bytes(), hex.into_bytes()] {
+                assert!(!found(&written, &form));
+                assert!(!found(&said, &form));
+            }
+        }
+    }
+
+    #[test]
+    fn test_a_key_file_in_the_repository_stops_prepare_before_anything_is_packaged() {
+        let f = ReleaseFixture::new();
+        for folder in [f.repo.clone(), f.dist.clone(), f.out.clone()] {
+            let (code, _, err) = f.prepare(&argv![
+                "--manifest-key",
+                folder.join("manifest.key"),
+                "--manifest-public-key",
+                b64(&f.public),
+                "--gh-repo",
+                GH_REPO,
+                "--first-manifest",
+                "--min-updater-version",
+                BUILD,
+            ]);
+            assert_eq!(code, 2, "{folder:?}");
+            assert!(err.contains("--manifest-key: the key file is inside"), "{err}");
+            assert!(f.key_reads.borrow().is_empty());
+            f.assert_nothing_packaged(None);
+        }
+    }
+
+    #[test]
+    fn test_a_minisign_key_inside_the_repository_or_the_build_is_refused_unread() {
+        // stricter than the Python script, which read the minisign key wherever it was
+        let f = ReleaseFixture::new();
+        for folder in [f.repo.clone(), f.src.clone(), f.out.clone()] {
+            let key = folder.join("minisign.key");
+            fs::write(&key, "never read").unwrap();
+            let (code, _, err) = f.prepare(&argv!["--minisign-key", key]);
+            assert_eq!(code, 2, "{folder:?}");
+            assert!(err.contains("--minisign-key: the key file is inside"), "{err}");
+            f.assert_nothing_packaged(None);
+            fs::remove_file(&key).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_a_key_that_is_not_the_one_copies_hold_stops_prepare_before_anything_is_packaged() {
+        let f = ReleaseFixture::new();
+        let (code, out, err) = f.prepare(&argv![
+            "--manifest-key",
+            f.keys.join("manifest.key"),
+            "--manifest-public-key",
+            b64(&keygen().1),
+            "--gh-repo",
+            GH_REPO,
+            "--first-manifest",
+            "--min-updater-version",
+            BUILD,
+        ]);
+        assert_eq!(code, 1);
+        assert!(err.contains("release: update manifest: --manifest-key does not belong to the public key"));
+        assert!(err.contains("release: keys: --manifest-public-key is not the key this build holds"));
+        assert!(out.contains("2 problem(s); nothing was packaged"), "{out}");
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_a_build_without_thorons_version_gets_no_manifest() {
+        let f = ReleaseFixture::new();
+        f.set_version(BUILD, None);
+        let (code, _, err) = f.prepare(&f.with_manifest(&[]));
+        assert_eq!(code, 2);
+        assert!(err.contains("chrome/VERSION has no THORON_VERSION"), "{err}");
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_the_options_of_the_manifest_go_together() {
+        let f = ReleaseFixture::new();
+        let key = argv!["--manifest-key", f.keys.join("manifest.key")];
+        let public = argv!["--manifest-public-key", b64(&f.public)];
+        let join = |parts: &[&[String]]| -> Vec<String> { parts.concat() };
+        for (name, args, says) in [
+            (
+                "no public key",
+                join(&[&key, &argv!["--gh-repo", GH_REPO, "--first-manifest"]]),
+                "--manifest-key needs --manifest-public-key",
+            ),
+            (
+                "no repository",
+                join(&[&key, &public, &argv!["--first-manifest"]]),
+                "--manifest-key needs --gh-repo",
+            ),
+            (
+                "nothing about the manifest before",
+                join(&[&key, &public, &argv!["--gh-repo", GH_REPO]]),
+                "--manifest-key needs --previous-manifest <the last update.json>, or --first-manifest",
+            ),
+            (
+                "a first manifest without the oldest updater",
+                join(&[&key, &public, &argv!["--gh-repo", GH_REPO, "--first-manifest"]]),
+                "the first manifest of a channel needs --min-updater-version",
+            ),
+            (
+                "options without the key",
+                join(&[&public, &argv!["--critical", "--manifest-days", "0"]]),
+                "--manifest-public-key, --critical, --manifest-days: only with --manifest-key",
+            ),
+            (
+                "the ad blocker's options without its key",
+                argv!["--adblock-serial", SERIAL],
+                "--adblock-serial: only with --adblock-key",
+            ),
+            (
+                "the ad blocker's key alone",
+                argv!["--adblock-key", f.keys.join("adblock.key")],
+                "--adblock-key needs --adblock-public-key, --adblock-serial",
+            ),
+        ] {
+            let (code, _, err) = f.prepare(&args);
+            assert_eq!(code, 2, "{name}");
+            assert!(err.contains(says), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+        }
+        // both said about the manifest before
+        let (code, _, err) = f.prepare(&join(&[
+            &key,
+            &public,
+            &argv!["--gh-repo", GH_REPO, "--first-manifest", "--previous-manifest", "x"],
+        ]));
+        assert_eq!(code, 2);
+        assert!(err.contains("not allowed with argument"), "{err}");
+    }
+
+    #[test]
+    fn test_a_folder_left_half_made_says_so_and_is_not_published() {
+        let f = ReleaseFixture::new();
+        let (code, _, err) = f.prepare_with(&f.with_manifest(&[]), Prep::default(), |h| {
+            h.sign_manifest = Box::new(
+                |_: &[u8], _: &[u8], _: &[u8], _: &mf::Hosts, _: i64| -> Result<Vec<u8>, mf::Error> {
+                    Err(mf::Error::Signature("the signature just made does not verify".into()))
+                },
+            )
+        });
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("is incomplete; remove it before running prepare again"),
+            "{err}"
+        );
+        assert!(!names(&f.dist).contains(&"update.json".to_string()));
+        f.minisign_stand_in(None);
+        publish_refused(&f, "update manifest: there is none");
+    }
+
+    // test_without_the_package_that_signs_prepare_says_so is not here: the Python tool needed the package
+    // cryptography to sign; this program signs with its own Ed25519 code and needs nothing besides.
+
+    #[test]
+    fn test_the_next_release_follows_the_manifest_of_the_one_before() {
+        let f = ReleaseFixture::new();
+        let first = prepared(&f, &[]);
+        let second = first.with_file_name("dist-next");
+        f.tags.borrow_mut().push(format!("v{THORON}")); // the first draft was published
+        f.set_version(NEXT_BUILD, Some(NEXT_THORON));
+        let (code, out, err) = f.prepare_with(
+            &f.with_manifest(&argv!["--previous-manifest", first.join("update.json")]),
+            Prep {
+                dist: Some(second.clone()),
+                previous: Some(BUILD.into()),
+                clock: Some(now() + 3600),
+                soak: Some(SOAK_REPORT.replace(BUILD, NEXT_BUILD)),
+                sandbox: Some(SANDBOX_EVIDENCE.replace(BUILD, NEXT_BUILD)),
+                network: Some(NETWORK_REPORT.replace(BUILD, NEXT_BUILD)),
+                update: Some(UPDATE_REPORT.replace(&format!("Build: {BUILD}"), &format!("Build: {NEXT_BUILD}"))),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let (raw, sig) = f.manifest(Some(&second));
+        let data = mf::verify(&raw, &sig, &f.public, &hosts()).unwrap();
+        let text = |key: &str| data.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+        assert_eq!(
+            (
+                data.get("serial").and_then(Json::as_int),
+                text("version"),
+                text("thoron_version"),
+                text("min_updater_version")
+            ),
+            (Some(2026120101), NEXT_BUILD.into(), NEXT_THORON.into(), BUILD.into())
+        );
+        let (raw, sig) = f.manifest(None);
+        let before = mf::verify(&raw, &sig, &f.public, &hosts()).unwrap();
+        assert_eq!(mf::succession_problems(&data, &before), Vec::<String>::new());
+        let url = data
+            .get("packages")
+            .unwrap()
+            .get(VARIANT)
+            .unwrap()
+            .get("installed")
+            .unwrap();
+        let url = url.get("full").unwrap().get("url").unwrap().as_str().unwrap();
+        assert!(url.contains(&format!(
+            "/releases/download/v{NEXT_THORON}/thoron-{NEXT_BUILD}-{VARIANT}-installer.exe"
+        )));
+        f.minisign_stand_in(Some(&second));
+        let calls: Calls = RefCell::new(Vec::new());
+        assert_eq!(
+            f.publish_with(Some(&second), NEXT_THORON, None, now() + 3600, &calls).0,
+            0
+        );
+    }
+
+    #[test]
+    fn test_a_release_that_does_not_follow_the_manifest_before_is_not_packaged() {
+        let f = ReleaseFixture::new();
+        let first = prepared(&f, &[]);
+        let second = first.with_file_name("dist-next");
+        f.set_version(NEXT_BUILD, Some(THORON)); // a new build under the old Thoron version
+        let (code, out, err) = f.prepare_with(
+            &f.with_manifest(&argv!["--previous-manifest", first.join("update.json")]),
+            Prep {
+                dist: Some(second.clone()),
+                previous: Some(BUILD.into()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err
+            .contains("release: update manifest: thoron_version: 0.1.2 is not higher than the previous release 0.1.2"));
+        assert!(out.contains("nothing was packaged"));
+        f.assert_nothing_packaged(Some(&second));
+    }
+}
+
+/// P2.24: a release gets the next Thoron version after the newest release tag, and no other.
+mod version_gate_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_next_version_after_the_last_release_tag_passes() {
+        let f = ReleaseFixture::new();
+        f.passes(&[]); // 0.1.2 after v0.1.1
+        f.tags
+            .borrow_mut()
+            .extend(argv!["adblock-resources", "v158.0.8127.3000", "vNext"]); // no releases
+        f.passes(&[]);
+        f.set_version(BUILD, Some("0.2.0")); // the next minor version
+        f.passes(&[]);
+    }
+
+    #[test]
+    fn test_a_version_that_is_not_the_next_one_is_refused() {
+        let f = ReleaseFixture::new();
+        for (thoron, tags, says) in [
+            (
+                "0.1.3",
+                vec!["v0.1.1"],
+                "Thoron 0.1.3 is not the next version: after the last release 0.1.1 comes 0.1.2 or 0.2.0",
+            ),
+            (
+                "0.1.2",
+                vec!["v0.1.1", "v0.1.2"],
+                "Thoron 0.1.2 is not the next version: after the last release 0.1.2 comes 0.1.3 or 0.2.0",
+            ),
+            (
+                "0.1.2",
+                vec!["v0.1.2", "v0.1.10", "v0.1.9"],
+                "Thoron 0.1.2 is not the next version: after the last release 0.1.10 comes 0.1.11 or 0.2.0",
+            ),
+            ("0.2.1", vec!["v0.1.1"], "Thoron 0.2.1 is not the next version"),
+            ("1.0.0", vec!["v0.1.1"], "Thoron 1.0.0 is not the next version"),
+        ] {
+            f.set_version(BUILD, Some(thoron));
+            *f.tags.borrow_mut() = tags.iter().map(|t| t.to_string()).collect();
+            f.refused(&format!("Thoron version: {says}"), &[]);
+        }
+    }
+
+    #[test]
+    fn test_with_no_release_tag_the_first_version_is_0_1_1() {
+        let f = ReleaseFixture::new();
+        f.tags.borrow_mut().clear();
+        f.refused(
+            "Thoron version: Thoron 0.1.2 is not the next version: no release is tagged yet, and the first is 0.1.1",
+            &[],
+        );
+        f.set_version(BUILD, Some("0.1.1"));
+        f.passes(&[]);
+    }
+
+    #[test]
+    fn test_a_build_without_thorons_version_is_refused() {
+        let f = ReleaseFixture::new();
+        f.set_version(BUILD, None);
+        f.refused(
+            "Thoron version: chrome/VERSION has no THORON_VERSION: run thoron-release version thoron first",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_the_tags_asked_for_are_those_of_the_repository_given() {
+        let f = ReleaseFixture::new();
+        f.passes(&[]);
+        assert_eq!(f.tag_asks.borrow().as_slice(), std::slice::from_ref(&f.repo));
+    }
+}
+
+/// L.2: no release without the source tag and the Chromium tag in BUILDINFO and the text of the GPL.
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn test_a_build_record_that_names_its_source_has_no_problem() {
+        let f = ReleaseFixture::new();
+        let info = rel::read_buildinfo(&f.buildinfo).unwrap();
+        assert_eq!(
+            rel::source_problems(&info, Some(THORON), Some("158.0.8127.30")),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_a_build_record_without_its_source_is_refused() {
+        let f = ReleaseFixture::new();
+        for (name, changes, says) in [
+            (
+                "no source tag",
+                vec![("source_tag", Value::Null)],
+                "BUILDINFO: no source tag (source_tag)",
+            ),
+            (
+                "another release's tag",
+                vec![("source_tag", str_value("v0.1.1"))],
+                "BUILDINFO: the source tag is v0.1.1, and the build is Thoron 0.1.2 (v0.1.2)",
+            ),
+            (
+                "no Chromium tag",
+                vec![("chromium_tag", str_value(""))],
+                "BUILDINFO: no Chromium tag (chromium_tag)",
+            ),
+            (
+                "the build number for Chromium's tag",
+                vec![("chromium_tag", str_value(BUILD))],
+                "BUILDINFO: the Chromium tag is 158.0.8127.3000, and the build is made of Chromium 158.0.8127.30",
+            ),
+            (
+                "no commit",
+                vec![("thoron_commit", Value::Null)],
+                "BUILDINFO: no commit (thoron_commit) for the source tag",
+            ),
+            (
+                "a short commit",
+                vec![("thoron_commit", str_value(&COMMIT[..12]))],
+                "BUILDINFO: no commit (thoron_commit)",
+            ),
+            (
+                "uncommitted changes",
+                vec![("thoron_dirty", Value::Bool(true))],
+                "BUILDINFO: the build was not made from a tree with nothing uncommitted (thoron_dirty)",
+            ),
+        ] {
+            f.record(changes);
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+        }
+    }
+
+    #[test]
+    fn test_a_record_as_it_was_written_before_names_nothing_and_is_refused() {
+        let f = ReleaseFixture::new();
+        fs::write(
+            &f.buildinfo,
+            "{\"variant\": \"win-x64-avx2\", \"chromium_version\": \"158.0.8127.3000\"}",
+        )
+        .unwrap();
+        let (code, _, err) = f.prepare(&[]);
+        assert_eq!(code, 1);
+        for says in [
+            "no source tag",
+            "no Chromium tag",
+            "no commit",
+            "the build was not made from a tree with nothing uncommitted",
+        ] {
+            assert!(err.contains(&format!("release: BUILDINFO: {says}")), "{says}: {err}");
+        }
+        fs::write(&f.buildinfo, "not a record").unwrap();
+        let (code, _, err) = f.prepare(&[]);
+        assert_eq!(code, 2);
+        assert!(err.contains("BUILDINFO.json is not JSON"), "{err}");
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_a_build_tree_without_the_whole_gpl_text_is_refused() {
+        let f = ReleaseFixture::new();
+        fs::write(&f.gpl, GPL.replace("END OF TERMS AND CONDITIONS", "")).unwrap();
+        f.refused(
+            "licences: third_party/thoron_notices/LICENSE.GPL-3.0 is not the whole GNU GPL version 3: it lacks 'END \
+             OF TERMS AND CONDITIONS'",
+            &[],
+        );
+        fs::write(&f.gpl, "BSD 3-Clause License\n").unwrap();
+        f.refused(
+            "licences: third_party/thoron_notices/LICENSE.GPL-3.0 is not the whole GNU GPL version 3",
+            &[],
+        );
+        fs::remove_file(&f.gpl).unwrap();
+        f.refused(
+            "licences: the build tree has no third_party/thoron_notices/LICENSE.GPL-3.0",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_a_licence_file_missing_from_the_repository_is_refused() {
+        let f = ReleaseFixture::new();
+        fs::remove_file(f.repo.join("LICENSE.md")).unwrap();
+        f.refused(
+            "licences: LICENSE.md is not in the repository; the licence bundle holds it",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_the_release_carries_the_licence_bundle_with_the_gpl_text() {
+        let f = ReleaseFixture::new();
+        fs::write(
+            f.repo.join("NOTICE"),
+            b"Thoron - third-party notices\r\n\r\nBSD-3-Clause and GPL-3.0.\r\n",
+        )
+        .unwrap();
+        assert_eq!(f.prepare(&[]).0, 0);
+        let bundle = f.dist.join(licences());
+        assert_eq!(
+            zip_names(&bundle),
+            [
+                "licenses/CREDITS.md",
+                "licenses/GPL-3.0.txt",
+                "licenses/LICENSE.md",
+                "licenses/NOTICE",
+                "licenses/PATCH_LICENSES.md"
+            ]
+        );
+        assert_eq!(zip_read(&bundle, "licenses/GPL-3.0.txt"), fs::read(&f.gpl).unwrap());
+        // the repository's line ends, not the checkout's
+        assert_eq!(
+            zip_read(&bundle, "licenses/NOTICE"),
+            b"Thoron - third-party notices\n\nBSD-3-Clause and GPL-3.0.\n"
+        );
+        assert_eq!(
+            zip_read(&bundle, "licenses/PATCH_LICENSES.md"),
+            inventory().into_bytes()
+        );
+        let digest = sha(&fs::read(&bundle).unwrap());
+        assert!(read(&f.dist.join("SHA256SUMS")).contains(&format!("{digest}  {}\n", licences())));
+        assert_eq!(rel::licence_bundle_problems(&f.dist), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_the_same_texts_give_the_same_bundle() {
+        let f = ReleaseFixture::new();
+        let (texts, problems) = rel::licence_texts(&f.repo, &f.src).unwrap();
+        assert_eq!(problems, Vec::<String>::new());
+        let first = rel::write_licence_bundle(&f.root().join("a.zip"), &texts).unwrap();
+        let reversed: Vec<(String, Vec<u8>)> = texts.iter().rev().cloned().collect();
+        let second = rel::write_licence_bundle(&f.root().join("b.zip"), &reversed).unwrap();
+        assert_eq!(fs::read(&first).unwrap(), fs::read(&second).unwrap());
+        // never over another file
+        let error = error_of(rel::write_licence_bundle(&first, &texts));
+        assert!(
+            matches!(
+                error,
+                Error::Os {
+                    class: "FileExistsError",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn test_publish_refuses_a_folder_whose_source_is_not_the_drafts_tag() {
+        let f = ReleaseFixture::new();
+        let dist = f.dist.clone();
+        assert_eq!(f.prepare(&f.with_manifest(&[])).0, 0);
+        f.minisign_stand_in(None);
+        assert_eq!(rel::source_tag_problems(&dist, "v0.1.2"), Vec::<String>::new());
+        assert_eq!(
+            rel::source_tag_problems(&dist, "v0.1.3"),
+            [format!(
+                "{} names the source tag v0.1.2, and the draft would be tagged v0.1.3",
+                record_name()
+            )]
+        );
+        let calls: Calls = RefCell::new(Vec::new());
+        let (code, _, err) = f.publish_with(None, "0.1.3", None, now(), &calls);
+        assert_eq!((code, calls.borrow().len()), (1, 0));
+        assert!(err.contains(&format!(
+            "release: source: {} names the source tag v0.1.2, and the draft would be tagged v0.1.3",
+            record_name()
+        )));
+        fs::remove_file(dist.join(record_name())).unwrap();
+        assert_eq!(
+            rel::source_tag_problems(&dist, "v0.1.2"),
+            ["no build record (BUILDINFO-*.json) in the folder names the source of the release"]
+        );
+    }
+
+    #[test]
+    fn test_publish_refuses_a_folder_without_the_gpl_text() {
+        let f = ReleaseFixture::new();
+        let dist = f.dist.clone();
+        assert_eq!(f.prepare(&f.with_manifest(&[])).0, 0);
+        f.minisign_stand_in(None);
+        let bundle = dist.join(licences());
+        fs::remove_file(&bundle).unwrap();
+        let calls: Calls = RefCell::new(Vec::new());
+        let (code, _, err) = f.publish(&calls);
+        assert_eq!((code, calls.borrow().len()), (1, 0));
+        assert!(err.contains("release: licences: no licence bundle (thoron-<version>-licenses.zip) in the folder"));
+        rel::write_licence_bundle(&bundle, &[("NOTICE".into(), b"notices\n".to_vec())]).unwrap();
+        assert_eq!(
+            rel::licence_bundle_problems(&dist),
+            [format!("{} holds no licenses/GPL-3.0.txt", licences())]
+        );
+        fs::remove_file(&bundle).unwrap();
+        rel::write_licence_bundle(
+            &bundle,
+            &[("GPL-3.0.txt".into(), b"GNU GENERAL PUBLIC LICENSE\n".to_vec())],
+        )
+        .unwrap();
+        assert!(rel::licence_bundle_problems(&dist)[0].contains(&format!(
+            "GPL-3.0.txt in {} is not the whole GNU GPL version 3",
+            licences()
+        )));
+    }
+}
+
+/// P2.8, P3.12: prepare calls the portable tool with the build's launcher and updater, and the release holds the
+/// portable .zip.
+mod portable_step_tests {
+    use super::*;
+
+    fn good() -> Vec<(&'static str, Vec<u8>)> {
+        vec![
+            ("thoron.exe", b"program".to_vec()),
+            ("158.0.8127.3000/chrome.dll", b"dll".to_vec()),
+        ]
+    }
+
+    #[test]
+    fn test_the_release_holds_the_portable_zip_and_no_unpacked_package() {
+        let f = ReleaseFixture::new();
+        assert_eq!(f.prepare(&[]).0, 0);
+        assert!(names(&f.dist).contains(&portable_zip()));
+        assert!(!fs::read_dir(&f.dist).unwrap().flatten().any(|e| e.path().is_dir()));
+        let package = f.dist.join(portable_zip());
+        assert_eq!(
+            zip_names(&package),
+            [
+                format!("ThoronPortable/Application/{BUILD}/{BUILD}/Locales/en-US.pak"),
+                format!("ThoronPortable/Application/{BUILD}/{BUILD}/chrome.dll"),
+                format!("ThoronPortable/Application/{BUILD}/thoron.exe"),
+                format!("ThoronPortable/Application/{BUILD}/thoron_update.exe"),
+                "ThoronPortable/Application/current".into(),
+                "ThoronPortable/README.txt".into(),
+                "ThoronPortable/Thoron.exe".into(),
+                "ThoronPortable/variant".into(),
+            ]
+        );
+        assert!(zip_read(&package, &format!("ThoronPortable/Application/{BUILD}/thoron.exe")).ends_with(b"program"));
+        assert_eq!(
+            zip_read(&package, "ThoronPortable/Thoron.exe"),
+            fs::read(f.out.join("thoron_launcher.exe")).unwrap()
+        );
+        assert_eq!(
+            zip_read(
+                &package,
+                &format!("ThoronPortable/Application/{BUILD}/thoron_update.exe")
+            ),
+            fs::read(f.out.join("thoron_update.exe")).unwrap()
+        );
+        assert_eq!(
+            zip_read(&package, "ThoronPortable/Application/current"),
+            format!("{BUILD}\n").into_bytes()
+        );
+        assert_eq!(
+            zip_read(&package, "ThoronPortable/variant"),
+            format!("{VARIANT}\n").into_bytes()
+        );
+        assert_eq!(crate::portable::audit(&package, None).unwrap(), Vec::<String>::new());
+        let digest = sha(&fs::read(&package).unwrap());
+        assert!(read(&f.dist.join("SHA256SUMS")).contains(&format!("{digest}  {}\n", portable_zip())));
+        assert_eq!(
+            rel::package_files(&f.dist, BUILD, VARIANT),
+            [("installed", f.dist.join(installer())), ("portable", package.clone())]
+        );
+        assert_eq!(names(&f.out.join(rel::CHROME_BIN)), [BUILD, "thoron.exe"]);
+    }
+
+    #[test]
+    fn test_a_launcher_or_an_updater_that_may_not_be_packaged_is_refused() {
+        let f = ReleaseFixture::new();
+        let (launcher, updater) = (f.out.join("thoron_launcher.exe"), f.out.join("thoron_update.exe"));
+        let good = (fs::read(&launcher).unwrap(), fs::read(&updater).unwrap());
+        for (name, launcher_bytes, updater_bytes, says) in [
+            (
+                "a console launcher",
+                good.1.clone(),
+                good.1.clone(),
+                "portable package: the launcher thoron_launcher.exe must be a window program",
+            ),
+            (
+                "a 32-bit launcher",
+                program(2, 0x14C, 0x20B, 0x22, b""),
+                good.1.clone(),
+                "portable package: the launcher thoron_launcher.exe is not a program for x64",
+            ),
+            (
+                "a script for an updater",
+                good.0.clone(),
+                b"@echo off\r\n".to_vec(),
+                "portable package: the updater thoron_update.exe is not a Windows program",
+            ),
+        ] {
+            fs::write(&launcher, launcher_bytes).unwrap();
+            fs::write(&updater, updater_bytes).unwrap();
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+        }
+        fs::write(&launcher, &good.0).unwrap();
+        fs::remove_file(&updater).unwrap();
+        f.refused(
+            "portable package: the updater thoron_update.exe is missing (--launcher and --updater name them)",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_the_launcher_and_the_updater_can_be_named() {
+        let f = ReleaseFixture::new();
+        let elsewhere = f.root().join("parts");
+        fs::create_dir(&elsewhere).unwrap();
+        for name in ["thoron_launcher.exe", "thoron_update.exe"] {
+            fs::rename(f.out.join(name), elsewhere.join(format!("signed {name}"))).unwrap();
+        }
+        f.refused("portable package: the launcher thoron_launcher.exe is missing", &[]);
+        let args = argv![
+            "--launcher",
+            elsewhere.join("signed thoron_launcher.exe"),
+            "--updater",
+            elsewhere.join("signed thoron_update.exe"),
+        ];
+        assert_eq!(f.prepare(&args).0, 0);
+        assert_eq!(
+            zip_read(&f.dist.join(portable_zip()), "ThoronPortable/Thoron.exe"),
+            fs::read(elsewhere.join("signed thoron_launcher.exe")).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_a_variant_the_launcher_does_not_know_gets_no_portable_package() {
+        let f = ReleaseFixture::new();
+        f.refused(
+            "portable package: the variant win-x64-avx512 has no portable package: its launcher knows win-x64-avx2 \
+             and win-x64-sse4",
+            &argv!["--variant", "win-x64-avx512"],
+        );
+    }
+
+    #[test]
+    fn test_the_variant_must_be_the_one_the_build_was_made_for() {
+        let f = ReleaseFixture::new();
+        f.record(vec![("variant", str_value("win-x64-sse4"))]);
+        f.refused(
+            "portable package: the build record says the build is for win-x64-sse4, and the release is for \
+             win-x64-avx2: the package would tell its launcher the wrong processors",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_a_browser_that_is_not_named_thoron_is_refused() {
+        let f = ReleaseFixture::new();
+        f.browser(
+            &good(),
+            Some(b"About Chromium\0Chromium is up to date\0Updating Chromium"),
+        );
+        f.refused(
+            "browser: en-US.pak holds 'Chromium is up to date': the product is still named Chromium",
+            &[],
+        );
+        f.browser(&good(), Some(b"About Thoron"));
+        f.refused(
+            "browser: en-US.pak lacks 'Thoron is up to date': the product is not named Thoron",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_the_about_page_must_name_the_chromium_it_is_based_on() {
+        // upstream's string step and the identity step once made it "Based on Thoron 159.0.8154.34"
+        let f = ReleaseFixture::new();
+        f.browser(
+            &good(),
+            Some(b"About Thoron\0Thoron is up to date\0Updating Thoron\0Based on Thoron $1"),
+        );
+        f.refused(
+            "browser: en-US.pak holds 'Based on Thoron': the About page must say 'Based on Chromium'",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_a_program_for_another_processor_is_refused() {
+        let f = ReleaseFixture::new();
+        f.browser(
+            &[
+                ("thoron.exe", make_pe(0xAA64, &[], &[])),
+                ("158.0.8127.3000/chrome.dll", b"dll".to_vec()),
+            ],
+            None,
+        );
+        f.refused("programs: thoron.exe: built for arm64, not x64", &[]);
+    }
+
+    #[test]
+    fn test_a_browser_built_for_tests_is_refused() {
+        let f = ReleaseFixture::new();
+        f.browser(
+            &[
+                ("thoron.exe", b"program".to_vec()),
+                (
+                    "158.0.8127.3000/chrome.dll",
+                    [&b"dll "[..], rel::TEST_UPDATE_KEY].concat(),
+                ),
+            ],
+            None,
+        );
+        f.refused(
+            "browser: chrome.dll trusts the updater's test key: it is a build for tests",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_a_browser_folder_that_already_holds_an_updater_is_refused() {
+        let f = ReleaseFixture::new();
+        let mut files = good();
+        files.push(("thoron_update.exe", b"x".to_vec()));
+        f.browser(&files, None);
+        f.refused(
+            "portable package: the browser folder already holds thoron_update.exe",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_a_browser_folder_that_may_not_be_packaged_is_refused() {
+        let f = ReleaseFixture::new();
+        let with = |name: &'static str, data: &[u8]| {
+            let mut files = good();
+            files.push((name, data.to_vec()));
+            files
+        };
+        let next = format!("{NEXT_BUILD}/chrome.dll");
+        for (name, files, says) in [
+            (
+                "a profile",
+                with("User Data/Default/Preferences", b"{}"),
+                "portable package: profile data or a leftover of a used browser: User Data/Default/Preferences"
+                    .to_string(),
+            ),
+            (
+                "Widevine",
+                with("158.0.8127.3000/WidevineCdm/manifest.json", b"{}"),
+                "portable package: package audit: Widevine must not be bundled".to_string(),
+            ),
+            (
+                "no program",
+                vec![("158.0.8127.3000/chrome.dll", b"dll".to_vec())],
+                "portable package: package audit: the program thoron.exe is missing".to_string(),
+            ),
+            (
+                "another build",
+                vec![("thoron.exe", b"program".to_vec()), (next.as_str(), b"dll".to_vec())],
+                format!("portable package: the browser folder holds version {NEXT_BUILD}, and the build is {BUILD}"),
+            ),
+        ] {
+            f.browser(&files, None);
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+        }
+        fs::remove_dir_all(f.out.join(rel::CHROME_BIN)).unwrap();
+        f.refused(
+            "portable package: the browser folder Chrome-bin is not there (--chrome-bin names it)",
+            &[],
+        );
+    }
+
+    #[test]
+    fn test_the_browser_folder_can_be_named() {
+        let f = ReleaseFixture::new();
+        let elsewhere = f.root().join("staging").join("Chrome-bin");
+        fs::create_dir(elsewhere.parent().unwrap()).unwrap();
+        fs::rename(f.out.join(rel::CHROME_BIN), &elsewhere).unwrap();
+        assert_eq!(f.prepare(&argv!["--chrome-bin", elsewhere]).0, 0);
+        assert!(names(&f.dist).contains(&portable_zip()));
+    }
+
+    #[test]
+    fn test_a_package_that_fails_while_it_is_made_stops_prepare_and_the_folder_is_called_incomplete() {
+        let f = ReleaseFixture::new();
+        let (code, _, err) = f.prepare_with(&[], Prep::default(), |h| {
+            h.build_portable = Box::new(
+                |_: &Path,
+                 _: &Path,
+                 _: &str,
+                 _: &Path,
+                 _: &Path|
+                 -> Result<crate::portable::Made, crate::portable::PortableError> {
+                    Err(crate::portable::PortableError(
+                        "the .zip does not hold the package's files".into(),
+                    ))
+                },
+            )
+        });
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("release: portable package: the .zip does not hold the package's files"),
+            "{err}"
+        );
+        assert!(
+            err.contains("is incomplete; remove it before running prepare again"),
+            "{err}"
+        );
+        assert!(!names(&f.dist).contains(&"SHA256SUMS".to_string()));
+    }
+
+    #[test]
+    fn test_a_linux_release_folder_gets_no_windows_package() {
+        let f = ReleaseFixture::new();
+        fs::write(
+            f.out.join(format!("thoron-browser_{BUILD}_AVX2.deb")),
+            deb_with(&the_deb(), BUILD, &[], &[]),
+        )
+        .unwrap();
+        fs::write(f.out.join("thoron_update"), super::super::elf_check::elf64(62, None)).unwrap();
+        let files = rel::assemble(
+            &f.out,
+            &f.dist,
+            BUILD,
+            "linux-x64-avx2",
+            &f.buildinfo,
+            &mut rel::Assembly {
+                chrome_bin: Some(f.out.join(rel::CHROME_BIN)),
+                ..rel::Assembly::default()
+            },
+            None,
+            &Hooks::default(),
+        )
+        .unwrap();
+        let mut found: Vec<String> = files.iter().map(|p| rel::name_of(p)).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                format!("BUILDINFO-{BUILD}-linux-x64-avx2.json"),
+                "SHA256SUMS".into(),
+                format!("thoron-{BUILD}-linux-x64-avx2-portable.tar.xz"),
+                format!("thoron-{BUILD}-linux-x64-avx2-update.zip"),
+                format!("thoron-{BUILD}-linux-x64-avx2.deb"),
+            ]
+        );
+    }
+}
+
+/// L.3: the contributors are made again, and CREDITS.md and NOTICE must be current; nothing is rewritten.
+mod credits_tests {
+    use super::*;
+
+    #[test]
+    fn test_current_files_have_no_problem() {
+        let f = ReleaseFixture::new();
+        assert_eq!(rel::credits_problems(&f.repo, &people()).unwrap(), Vec::<String>::new());
+        let credits_file = f.repo.join("CREDITS.md");
+        let windows = read(&credits_file).replace('\n', "\r\n"); // a Windows checkout
+        fs::write(&credits_file, windows).unwrap();
+        assert_eq!(rel::credits_problems(&f.repo, &people()).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_a_contributor_list_that_is_out_of_date_stops_the_release_and_is_not_rewritten() {
+        let f = ReleaseFixture::new();
+        let before = fs::read(f.repo.join("CREDITS.md")).unwrap();
+        let mut one_more = people();
+        one_more[0]["contributions"] = serde_json::json!(4906);
+        let mut newcomer = people();
+        newcomer.push(serde_json::json!({"type": "User", "login": "newcomer", "contributions": 2}));
+        let gone = people()[..2].to_vec();
+        for (name, list) in [
+            ("one more commit", one_more),
+            ("a new contributor", newcomer),
+            ("one gone", gone),
+        ] {
+            *f.people.borrow_mut() = Ok(list);
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            assert!(err.contains(
+                "release: credits: CREDITS.md: the list of upstream contributors is out of date: run thoron-credits \
+                 and commit the result"
+            ));
+            f.assert_nothing_packaged(None);
+            assert_eq!(fs::read(f.repo.join("CREDITS.md")).unwrap(), before);
+        }
+        assert_eq!(*f.fetches.borrow(), ["Alex313031/thorium"; 3]);
+    }
+
+    #[test]
+    fn test_no_email_is_read_into_the_list() {
+        let made = thoron_credits::render_contributors(&people()).unwrap();
+        assert!(made.contains("- Someone Else (1 commit)"));
+        assert!(!made.contains("@example.com"));
+    }
+
+    #[test]
+    fn test_a_saved_list_is_used_instead_of_asking_github() {
+        let f = ReleaseFixture::new();
+        let saved = f.root().join("contributors.json");
+        fs::write(&saved, serde_json::to_string(&people()).unwrap()).unwrap();
+        f.passes(&argv!["--contributors", saved]);
+        assert!(f.fetches.borrow().is_empty());
+        fs::write(&saved, serde_json::to_string(&people()[..2]).unwrap()).unwrap();
+        f.refused(
+            "credits: CREDITS.md: the list of upstream contributors is out of date",
+            &argv!["--contributors", saved],
+        );
+        for (content, says) in [
+            ("{}", "contributors.json is not a list of contributors"),
+            ("[", "contributors.json is not JSON"),
+        ] {
+            fs::write(&saved, content).unwrap();
+            let (code, _, err) = f.prepare(&argv!["--contributors", saved]);
+            assert_eq!(code, 2);
+            assert!(err.contains(says), "{err}");
+        }
+        assert!(f.fetches.borrow().is_empty());
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_when_github_cannot_be_asked_prepare_says_how_to_go_on() {
+        let f = ReleaseFixture::new();
+        *f.people.borrow_mut() = Err("FileNotFoundError".into());
+        let (code, _, err) = f.prepare(&[]);
+        assert_eq!(code, 2);
+        assert!(err.contains(
+            "the contributors of Alex313031/thorium could not be read from GitHub with gh (FileNotFoundError); \
+             --contributors takes a saved list instead"
+        ));
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_credits_without_the_markers_are_a_problem() {
+        let f = ReleaseFixture::new();
+        f.repo_file("CREDITS.md", "# Credits\n\nThorium, ungoogled-chromium and Bromite.\n");
+        assert_eq!(
+            rel::credits_problems(&f.repo, &people()).unwrap(),
+            ["CREDITS.md: markers <!-- contributors:start --> ... <!-- contributors:end --> not found"]
+        );
+    }
+
+    #[test]
+    fn test_every_origin_and_licence_of_the_patch_inventory_is_credited_and_named() {
+        let f = ReleaseFixture::new();
+        let mut rows = thoron_legal::licenses::read_table(&inventory());
+        rows.push(row(
+            "c.patch",
+            "Thorium (Alex313031, gz83); idea from Iridium",
+            "MIT",
+            "z",
+        ));
+        f.repo_file("docs/legal/PATCH_LICENSES.md", &render_table(&rows));
+        assert_eq!(
+            rel::credits_problems(&f.repo, &people()).unwrap(),
+            [
+                "CREDITS.md does not credit Iridium, an origin in docs/legal/PATCH_LICENSES.md",
+                "NOTICE does not name the licence MIT, which docs/legal/PATCH_LICENSES.md lists"
+            ]
+        );
+        f.refused(
+            "credits: CREDITS.md does not credit Iridium, an origin in docs/legal/PATCH_LICENSES.md",
+            &[],
+        );
+        f.repo_file("CREDITS.md", &format!("{}\nIridium.\n", credits()));
+        f.repo_file("NOTICE", "Licences: BSD-3-Clause, GPL-3.0 and MIT.\n");
+        assert_eq!(rel::credits_problems(&f.repo, &people()).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_the_audit_summary_is_read_for_the_notes() {
+        let f = ReleaseFixture::new();
+        let audit = changelog::audit_lines(&f.repo).unwrap();
+        assert_eq!(
+            audit,
+            (
+                Some("UPSTREAM_AUDIT_M158.md".to_string()),
+                vec![
+                    "Every upstream change was read.".to_string(),
+                    "Nothing hidden came in.".to_string()
+                ]
+            )
+        );
+        // the commits of the repository do not matter here
+        let release = changelog::Release {
+            version: BUILD.into(),
+            chromium_old: "156.0.8078.80".into(),
+            chromium_new: "158.0.8127.30".into(),
+            repo: f.repo.clone(),
+            since: "v0.1.1".into(),
+            audit: Some((audit.0.unwrap(), audit.1)),
+            ..changelog::Release::default()
+        };
+        let notes = changelog::render_with(&release, &|_: &Path, _: &str| Ok(Vec::new())).unwrap();
+        assert!(notes.contains("## Upstream audit"));
+        assert!(notes.contains("- Nothing hidden came in."));
+        fs::remove_file(f.repo.join("docs/security/UPSTREAM_AUDIT_M158.md")).unwrap();
+        assert_eq!(changelog::audit_lines(&f.repo).unwrap(), (None, Vec::new()));
+    }
+
+    #[test]
+    fn test_an_injected_regression_blocks_a_dry_run_release_until_it_is_explained() {
+        let f = ReleaseFixture::new();
+        let slower = BENCH.replace(
+            "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
+            "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
+        );
+        let found = rel::performance_problems(&f.repo, None, Some(THORON)).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].contains("no benchmark"));
+        let bench = f.root().join("slower.json");
+        fs::write(&bench, slower).unwrap();
+        let found = rel::performance_problems(&f.repo, Some(&bench), Some(THORON)).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].contains("startup_ms rose 20.0 %"), "{found:?}");
+        f.repo_file(
+            "docs/perf/EXPLAINED.md",
+            &format!("# Explained\n\n- {THORON} startup_ms: the lists load at start; 80 ms, accepted.\n"),
+        );
+        assert_eq!(
+            rel::performance_problems(&f.repo, Some(&bench), Some(THORON)).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_a_patch_without_a_licence_stops_a_release() {
+        let f = ReleaseFixture::new();
+        assert_eq!(rel::licence_record_problems(&f.repo), Vec::<String>::new());
+        let mut rows = thoron_legal::licenses::read_table(&inventory());
+        rows.push(row("c.patch", "Someone", thoron_legal::licenses::NOT_STATED, "z"));
+        f.repo_file("docs/legal/PATCH_LICENSES.md", &render_table(&rows));
+        let found = rel::licence_record_problems(&f.repo);
+        assert!(!found.is_empty());
+        assert!(found.iter().any(|p| p.contains("c.patch")), "{found:?}");
+    }
+
+    #[test]
+    fn test_licence_records_that_cannot_be_read_stop_a_release() {
+        let f = ReleaseFixture::new();
+        fs::remove_file(f.repo.join("tools/legal/patch_origins.tsv")).unwrap();
+        assert_eq!(
+            rel::licence_record_problems(&f.repo),
+            ["tools/legal/patch_origins.tsv is not in the repository"]
+        );
+    }
+
+    #[test]
+    fn test_missing_files_are_problems() {
+        let f = ReleaseFixture::new();
+        for name in ["CREDITS.md", "NOTICE", "docs/legal/PATCH_LICENSES.md"] {
+            fs::remove_file(f.repo.join(name)).unwrap();
+        }
+        assert_eq!(
+            rel::credits_problems(&f.repo, &people()).unwrap(),
+            [
+                "CREDITS.md is not in the repository",
+                "NOTICE is not in the repository",
+                "docs/legal/PATCH_LICENSES.md is not in the repository"
+            ]
+        );
+        f.repo_file("docs/legal/PATCH_LICENSES.md", "# Patch licence inventory\n");
+        assert!(rel::credits_problems(&f.repo, &people())
+            .unwrap()
+            .contains(&"docs/legal/PATCH_LICENSES.md lists no patch".to_string()));
+    }
+}
+
+/// D.10, D.4: the notes' changes are the lines of the short changelog, and a release has some.
+mod changelog_step_tests {
+    use super::*;
+
+    fn notes(f: &ReleaseFixture) -> String {
+        read(&f.dist.join("NOTES.md"))
+    }
+
+    #[test]
+    fn test_what_waits_under_unreleased_becomes_the_notes() {
+        let f = ReleaseFixture::new();
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("release: the notes list the changes under [Unreleased] of CHANGELOG.md"));
+        assert!(notes(&f).contains(
+            "## Thoron changes\n\n### Added\n\n- **Updates:** Thoron updates itself from inside.\n- **Portable:** a \
+             package that runs without installing.\n\n### Fixed\n\n- **Tabs:** tab groups are kept.\n\n## Upstream \
+             Thorium"
+        ));
+        assert!(notes(&f)
+            .starts_with("# Thoron 0.1.2\n\nThoron 0.1.2 (build 158.0.8127.3000) is based on Chromium 158.0.8127.30"));
+    }
+
+    #[test]
+    fn test_the_section_of_the_version_is_taken_when_there_is_one() {
+        let f = ReleaseFixture::new();
+        f.repo_file(
+            "CHANGELOG.md",
+            "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- **Later:** not yet.\n\n## [0.1.2] - 2026-12-01\n\n\
+             Built on Chromium 158.0.8127.30.\n\n### Security\n\n- **Updates:** the manifest is signed.\n\n## [0.1.1] - \
+             2026-11-20\n\n### Added\n\n- **First:** the first release.\n",
+        );
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("the notes list the changes under [0.1.2] of CHANGELOG.md"));
+        assert!(notes(&f)
+            .contains("## Thoron changes\n\n### Security\n\n- **Updates:** the manifest is signed.\n\n## Upstream"));
+        for other in ["not yet", "the first release"] {
+            assert!(!notes(&f).contains(other));
+        }
+    }
+
+    #[test]
+    fn test_a_release_without_a_line_in_the_changelog_is_refused() {
+        let f = ReleaseFixture::new();
+        for (name, text, says) in [
+            (
+                "nothing waits",
+                "# Changelog\n\n## [Unreleased]\n\n## [0.1.1] - 2026-11-20\n\n### Added\n\n- x\n",
+                "changelog: the changelog lists no change under [Unreleased]",
+            ),
+            (
+                "headings only",
+                "# Changelog\n\n## [Unreleased]\n\n### Added\n\n### Fixed\n",
+                "changelog: the changelog lists no change under [Unreleased]",
+            ),
+            (
+                "its own section is empty",
+                "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- x\n\n## [0.1.2] - 2026-12-01\n",
+                "changelog: the changelog lists no change under [0.1.2]",
+            ),
+            (
+                "no section to take",
+                "# Changelog\n\n## [0.1.1] - 2026-11-20\n\n### Added\n\n- x\n",
+                "changelog: the changelog has no [Unreleased] section",
+            ),
+        ] {
+            f.repo_file("CHANGELOG.md", text);
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+        }
+        fs::remove_file(f.repo.join("CHANGELOG.md")).unwrap();
+        f.refused("changelog: CHANGELOG.md is not in the repository", &[]);
+    }
+
+    #[test]
+    fn test_a_changelog_that_is_not_in_its_short_form_is_refused() {
+        let f = ReleaseFixture::new();
+        for (name, text, says) in [
+            (
+                "a paragraph for a change",
+                format!("{CHANGELOG}\nThis one took a while to get right.\n"),
+                "line 17: not a change (`- text`, one line per change) and not a section heading",
+            ),
+            (
+                "a section of its own",
+                CHANGELOG.replace("### Fixed", "### Bug fixes"),
+                "line 13: `### Bug fixes`: the sections are Added, Changed, Fixed, Removed, Security",
+            ),
+            (
+                "a change under no section",
+                CHANGELOG.replace("### Added\n\n", ""),
+                "line 7: a change outside Added, Changed, Fixed, Removed, Security",
+            ),
+            (
+                "a list inside a change",
+                CHANGELOG.replace("  installing.", "  - installing."),
+                "line 11: not a change (`- text`, one line per change) and not a section heading",
+            ),
+        ] {
+            f.repo_file("CHANGELOG.md", &text);
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            let wanted = format!("release: changelog: the changelog is not in its short form: {says}");
+            assert!(err.contains(&wanted), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+        }
+    }
+}
+
+/// D.9: the wiki pages are linted and name the version; publishing them is never done from here.
+mod wiki_step_tests {
+    use super::*;
+
+    fn wiki_problems(f: &ReleaseFixture) -> Vec<String> {
+        rel::wiki_problems(&f.repo, Some(THORON), &f.repo.join("no-such-list")).unwrap()
+    }
+
+    #[test]
+    fn test_the_wiki_of_the_tree_has_no_problem() {
+        let f = ReleaseFixture::new();
+        assert_eq!(wiki_problems(&f), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_pages_that_fail_the_linter_stop_the_release() {
+        let f = ReleaseFixture::new();
+        let dash = '\u{2014}';
+        for (name, page, text, says) in [
+            (
+                "a link to no page",
+                "Home.md",
+                "# Thoron\n\n[Install](Install)\n".to_string(),
+                "wiki: docs/wiki/Home.md:3: no wiki page -> Install",
+            ),
+            (
+                "a link to no heading",
+                "Home.md",
+                "# Thoron\n\n[Versions](Versions#history)\n".to_string(),
+                "wiki: docs/wiki/Home.md:3: broken anchor -> Versions#history",
+            ),
+            (
+                "a long dash",
+                "Home.md",
+                format!("# Thoron\n\nFast {dash} and private.\n"),
+                "wiki: docs/wiki/Home.md:3: long dash, use '-' (house style)",
+            ),
+            (
+                "a path of one PC",
+                "Install.md",
+                "# Install\n\nUnpack it to C:\\Users\\someone\\Thoron.\n".to_string(), // privacy-check: allow
+                "wiki: docs/wiki/Install.md:3: private data (user directory path)",
+            ),
+        ] {
+            let path = f.repo.join("docs/wiki").join(page);
+            let before = fs::read(&path).ok();
+            f.repo_file(&format!("docs/wiki/{page}"), &text);
+            let (code, out, err) = f.prepare(&[]);
+            assert_eq!(code, 1, "{name}: {out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{name}: {err}");
+            f.assert_nothing_packaged(None);
+            match before {
+                None => fs::remove_file(&path).unwrap(),
+                Some(data) => fs::write(&path, data).unwrap(),
+            }
+        }
+    }
+
+    #[test]
+    fn test_a_wiki_without_its_home_page_or_its_folder_stops_the_release() {
+        let f = ReleaseFixture::new();
+        fs::remove_file(f.repo.join("docs/wiki/Home.md")).unwrap();
+        f.refused("wiki: docs/wiki: no Home.md; a wiki needs its home page", &[]);
+        fs::remove_dir_all(f.repo.join("docs/wiki")).unwrap();
+        f.refused("wiki: docs/wiki is not in the repository", &[]);
+    }
+
+    #[test]
+    fn test_the_wiki_names_the_version_being_released() {
+        let f = ReleaseFixture::new();
+        for text in [
+            "# Versions\n\nThe newest version is **0.1.1**.\n",
+            "# Versions\n\nNow 0.1.20 and 10.1.2.\n",
+        ] {
+            f.repo_file("docs/wiki/Versions.md", text);
+            f.refused(
+                "wiki: docs/wiki/Versions.md does not name Thoron 0.1.2: the wiki is updated with every release",
+                &[],
+            );
+        }
+        f.repo_file("docs/wiki/Versions.md", "# Versions\n\nThe newest version is 0.1.2.\n");
+        assert_eq!(wiki_problems(&f), Vec::<String>::new());
+        fs::remove_file(f.repo.join("docs/wiki/Versions.md")).unwrap();
+        f.repo_file("docs/wiki/Home.md", "# Thoron\n");
+        f.refused("wiki: docs/wiki/Versions.md does not name Thoron 0.1.2", &[]);
+    }
+
+    #[test]
+    fn test_the_commands_that_publish_the_wiki_are_printed_and_never_run() {
+        let f = ReleaseFixture::new();
+        assert_eq!(
+            rel::wiki_commands(GH_REPO),
+            [
+                "thoron-docs publish-wiki --repo KuchiSofts/thoron --dry-run",
+                "thoron-docs publish-wiki --repo KuchiSofts/thoron"
+            ]
+        );
+        assert_eq!(f.prepare(&f.with_manifest(&[])).0, 0);
+        f.minisign_stand_in(None);
+        let calls: Calls = RefCell::new(Vec::new());
+        let (code, out, _) = f.publish(&calls);
+        assert_eq!(code, 0);
+        let firsts: Vec<Vec<String>> = calls.borrow().iter().map(|c| c[..3].to_vec()).collect();
+        assert_eq!(firsts, [argv!["gh", "release", "create"]]);
+        for command in rel::wiki_commands(GH_REPO) {
+            assert!(out.contains(&format!("    {command}\n")));
+        }
+    }
+}
+
+mod checksum_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_folder_must_be_what_sha256sums_lists() {
+        let f = ReleaseFixture::new();
+        let dist = f.dist.clone();
+        f.assemble(&dist, BUILD, VARIANT).unwrap();
+        assert_eq!(rel::checksum_problems(&dist).unwrap(), Vec::<String>::new());
+        // what a finished folder holds besides
+        for name in rel::UNLISTED {
+            if name != "SHA256SUMS" {
+                fs::write(dist.join(name), b"x").unwrap();
+            }
+        }
+        assert_eq!(rel::checksum_problems(&dist).unwrap(), Vec::<String>::new());
+        fs::write(dist.join("release.key"), b"x").unwrap(); // and what it must never hold
+        assert_eq!(
+            rel::checksum_problems(&dist).unwrap(),
+            ["release.key is not in SHA256SUMS; only what prepare wrote belongs in the folder"]
+        );
+        fs::remove_file(dist.join("release.key")).unwrap();
+        let sums = dist.join("SHA256SUMS");
+        let good = read(&sums);
+        fs::write(&sums, format!("{good}{}  ../outside.exe\n", "0".repeat(64))).unwrap();
+        assert_eq!(
+            rel::checksum_problems(&dist).unwrap(),
+            ["SHA256SUMS has a line that is not `<sha256>  <file name>`"]
+        );
+        fs::write(&sums, format!("{good}{}  gone.exe\n", "0".repeat(64))).unwrap();
+        assert_eq!(
+            rel::checksum_problems(&dist).unwrap(),
+            ["gone.exe is in SHA256SUMS and not in the folder"]
+        );
+    }
+}
+
+/// ROADMAP P4.1: the release's delta packages, their place in the manifest and their sizes in the notes.
+mod delta_release_tests {
+    use super::*;
+
+    fn report(
+        from: &str,
+        delta_bytes: u64,
+        same: usize,
+        patch: usize,
+        whole: usize,
+        installed: bool,
+    ) -> rel::DeltaReport {
+        rel::DeltaReport {
+            from: from.into(),
+            delta_bytes,
+            same,
+            patch,
+            whole,
+            installed,
+        }
+    }
+
+    #[test]
+    fn test_names_and_the_sizes_section() {
+        assert_eq!(
+            rel::delta_name("158.0.8127.3000", "158.0.8127.3010", "win-x64-avx2"),
+            "thoron-158.0.8127.3000-to-158.0.8127.3010-win-x64-avx2-portable.delta"
+        );
+        assert_eq!(rel::update_sizes(&[], 100, 0), "");
+        let text = rel::update_sizes(
+            &[report("158.0.8127.3000", 8 * 1024 * 1024, 233, 29, 0, false)],
+            220 * 1024 * 1024,
+            0,
+        );
+        assert!(text.contains("## Update sizes"));
+        assert!(text.contains(
+            "- From 158.0.8127.3000: 8.0 MiB, 3.6 % of the whole package (233 files the same, 29 patched, 0 whole)."
+        ));
+        assert!(!text.contains('\u{2014}')); // no long dash in the notes
+    }
+
+    #[test]
+    fn test_the_manifest_names_the_portable_deltas() {
+        let tmp = Temp::new("release-delta");
+        let dist = tmp.path();
+        let (version, variant) = ("158.0.8127.3010", "win-x64-avx2");
+        fs::write(dist.join(rel::portable_name(version, variant)), b"zip").unwrap();
+        fs::write(
+            dist.join(rel::delta_name("158.0.8127.3000", version, variant)),
+            b"delta",
+        )
+        .unwrap();
+        fs::write(
+            dist.join(rel::delta_name("158.0.8127.2000", "158.0.8127.2500", variant)),
+            b"other",
+        )
+        .unwrap();
+        let packages = rel::manifest_packages(dist, version, variant, "KuchiSofts/thoron", "v0.1.2").unwrap();
+        let deltas = packages
+            .get(variant)
+            .unwrap()
+            .get("portable")
+            .unwrap()
+            .get("deltas")
+            .unwrap();
+        let keys: Vec<String> = deltas
+            .as_map()
+            .unwrap()
+            .iter()
+            .map(|(k, _)| k.as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(keys, ["158.0.8127.3000"]);
+        let entry = deltas.get("158.0.8127.3000").unwrap();
+        assert_eq!(entry.get("size").unwrap().as_int(), Some(5));
+        assert!(entry.get("url").unwrap().as_str().unwrap().ends_with(&rel::delta_name(
+            "158.0.8127.3000",
+            version,
+            variant
+        )));
+    }
+
+    #[test]
+    fn test_at_most_three_deltas() {
+        let tmp = Temp::new("release-delta");
+        let d = tmp.path().to_path_buf();
+        let four = vec![d.clone(); 4];
+        let error = error_of(rel::add_deltas(
+            &d,
+            &d,
+            "158.0.8127.3010",
+            "win-x64-avx2",
+            &four,
+            Path::new("zucchini.exe"),
+        ));
+        assert!(matches!(error, Error::Release(_)));
+        let mut seven_zip = seven_zip;
+        let error = error_of(rel::add_installed_deltas(
+            &d,
+            &d,
+            &d,
+            "158.0.8127.3010",
+            "win-x64-avx2",
+            &four,
+            Path::new("zucchini.exe"),
+            "7z",
+            &d,
+            &mut seven_zip,
+        ));
+        assert!(matches!(error, Error::Release(_)));
+    }
+
+    /// An older release's folder as published: its portable package and its installer.
+    fn older_release(folder: &Path, version: &str, variant: &str, extra: &[(&str, &[u8])]) -> PathBuf {
+        fs::create_dir_all(folder).unwrap();
+        let mut z = zip::Writer::create(&folder.join(rel::portable_name(version, variant)), false).unwrap();
+        let mut entries: Vec<(String, Vec<u8>)> = vec![
+            ("ThoronPortable/Thoron.exe".into(), b"launcher".to_vec()),
+            (
+                format!("ThoronPortable/Application/{version}/thoron.exe"),
+                b"browser".to_vec(),
+            ),
+            (
+                format!("ThoronPortable/Application/{version}/thoron_update.exe"),
+                b"the package's updater".to_vec(),
+            ),
+            (
+                format!("ThoronPortable/Application/{version}/{version}/chrome.dll"),
+                b"engine".to_vec(),
+            ),
+        ];
+        entries.extend(extra.iter().map(|(n, d)| (n.to_string(), d.to_vec())));
+        for (name, data) in entries {
+            z.writestr(
+                ZipInfo::new(&name, zip::date_time(crate::portable::EPOCH)).unwrap(),
+                &data,
+            )
+            .unwrap();
+        }
+        z.close().unwrap();
+        fs::write(folder.join(rel::installer_name(version, variant)), b"MZ installer").unwrap();
+        folder.to_path_buf()
+    }
+
+    /// 7-Zip taking setup.exe out of an installer: here it writes one.
+    fn seven_zip(cmd: &[String]) -> Result<(), Error> {
+        let out = cmd.iter().find(|a| a.starts_with("-o")).unwrap()[2..].to_string();
+        fs::write(Path::new(&out).join("setup.exe"), b"the older setup").unwrap();
+        Ok(())
+    }
+
+    fn files_below(root: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        fn walk(root: &Path, folder: &Path, out: &mut Vec<String>) {
+            for entry in fs::read_dir(folder).unwrap().flatten() {
+                if entry.path().is_dir() {
+                    walk(root, &entry.path(), out);
+                } else {
+                    let rel = entry.path().strip_prefix(root).unwrap().to_path_buf();
+                    out.push(
+                        rel.components()
+                            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                            .collect::<Vec<_>>()
+                            .join("/"),
+                    );
+                }
+            }
+        }
+        walk(root, root, &mut out);
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn test_an_older_release_s_installed_files() {
+        let tmp = Temp::new("release-delta");
+        let release = older_release(&tmp.join("release"), "158.0.8127.3000", "win-x64-avx2", &[]);
+        let mut run = seven_zip;
+        let (version, chrome) =
+            rel::older_installed(&release, "win-x64-avx2", "7z", &tmp.join("old"), &mut run).unwrap();
+        assert_eq!(version, "158.0.8127.3000");
+        assert_eq!(
+            files_below(&chrome),
+            [
+                "158.0.8127.3000/Installer/setup.exe",
+                "158.0.8127.3000/chrome.dll",
+                "thoron.exe"
+            ]
+        );
+        assert_eq!(
+            fs::read(chrome.join("158.0.8127.3000/Installer/setup.exe")).unwrap(),
+            b"the older setup"
+        );
+    }
+
+    #[test]
+    fn test_an_older_release_that_is_not_one_is_refused() {
+        let tmp = Temp::new("release-delta");
+        let mut run = seven_zip;
+        let release = older_release(&tmp.join("mixed"), "158.0.8127.3000", "win-x64-avx2", &[]);
+        fs::rename(
+            release.join(rel::installer_name("158.0.8127.3000", "win-x64-avx2")),
+            release.join(rel::installer_name("158.0.8127.2000", "win-x64-avx2")),
+        )
+        .unwrap();
+        assert_raises_regex(
+            rel::older_installed(&release, "win-x64-avx2", "7z", &tmp.join("a"), &mut run),
+            "not of one version",
+        );
+        let climbing = older_release(
+            &tmp.join("climbing"),
+            "158.0.8127.3000",
+            "win-x64-avx2",
+            &[("ThoronPortable/Application/158.0.8127.3000/../../outside.txt", b"x")],
+        );
+        assert_raises_regex(
+            rel::older_installed(&climbing, "win-x64-avx2", "7z", &tmp.join("b"), &mut run),
+            "leaves its folder",
+        );
+        assert!(!tmp.join("outside.txt").exists());
+        let empty = tmp.join("empty");
+        fs::create_dir(&empty).unwrap();
+        assert_raises_regex(
+            rel::older_installed(&empty, "win-x64-avx2", "7z", &tmp.join("c"), &mut run),
+            "one portable package and one installer",
+        );
+    }
+
+    #[test]
+    fn test_the_newer_installed_files_carry_this_build_s_setup() {
+        let tmp = Temp::new("release-delta");
+        let chrome_bin = tmp.join("Chrome-bin");
+        fs::create_dir_all(chrome_bin.join("158.0.8127.3010")).unwrap();
+        fs::write(chrome_bin.join("thoron.exe"), b"browser").unwrap();
+        fs::write(chrome_bin.join("158.0.8127.3010/chrome.dll"), b"engine").unwrap();
+        let setup = tmp.join("setup.exe");
+        fs::write(&setup, b"the newer setup").unwrap();
+        let new = rel::installed_folder(&chrome_bin, &setup, "158.0.8127.3010", &tmp.join("new")).unwrap();
+        assert_eq!(
+            fs::read(new.join("158.0.8127.3010/Installer/setup.exe")).unwrap(),
+            b"the newer setup"
+        );
+        assert_eq!(fs::read(new.join("thoron.exe")).unwrap(), b"browser");
+        // the build's folder is untouched
+        assert!(!chrome_bin.join("158.0.8127.3010/Installer").exists());
+    }
+
+    #[test]
+    fn test_the_manifest_names_the_installed_deltas_and_the_notes_their_sizes() {
+        let tmp = Temp::new("release-delta");
+        let dist = tmp.path();
+        let (version, variant) = ("158.0.8127.3010", "win-x64-avx2");
+        fs::write(dist.join(rel::installer_name(version, variant)), b"installer").unwrap();
+        assert_eq!(
+            rel::installed_delta_name("158.0.8127.3000", version, variant),
+            "thoron-158.0.8127.3000-to-158.0.8127.3010-win-x64-avx2-installed.delta"
+        );
+        fs::write(
+            dist.join(rel::installed_delta_name("158.0.8127.3000", version, variant)),
+            b"delta!",
+        )
+        .unwrap();
+        let packages = rel::manifest_packages(dist, version, variant, "KuchiSofts/thoron", "v0.1.2").unwrap();
+        let deltas = packages
+            .get(variant)
+            .unwrap()
+            .get("installed")
+            .unwrap()
+            .get("deltas")
+            .unwrap();
+        let keys: Vec<String> = deltas
+            .as_map()
+            .unwrap()
+            .iter()
+            .map(|(k, _)| k.as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(keys, ["158.0.8127.3000"]);
+        assert_eq!(
+            deltas.get("158.0.8127.3000").unwrap().get("size").unwrap().as_int(),
+            Some(6)
+        );
+        let mib = 1024 * 1024;
+        let text = rel::update_sizes(&[report("158.0.8127.3000", 31 * mib, 200, 60, 3, true)], 0, 143 * mib);
+        assert!(text.contains("- The installer: 143.0 MiB."));
+        assert!(text.contains(
+            "- An installed copy from 158.0.8127.3000: 31.0 MiB, 21.7 % of the installer (200 files the same, 60 \
+             patched, 3 whole)."
+        ));
+        assert!(!text.contains("portable package"));
+    }
+}
+
+/// ROADMAP P3.19: the ThoronSetup.exe a release ships.
+mod setup_release_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_setup_for_tests_never_ships() {
+        let tmp = Temp::new("release-setup");
+        let shipped = tmp.join("ThoronSetup.exe");
+        let program = |tail: &[u8]| [&b"MZ"[..], &[0u8; 100], tail].concat();
+        fs::write(&shipped, program(b"a program")).unwrap();
+        assert_eq!(rel::setup_problems(&shipped), Vec::<String>::new());
+        for mark in rel::SETUP_TEST_MARKS {
+            fs::write(&shipped, program(mark)).unwrap();
+            assert_eq!(rel::setup_problems(&shipped).len(), 1, "{mark:?}");
+        }
+        fs::write(&shipped, b"not a program").unwrap();
+        assert!(rel::setup_problems(&shipped)[0].contains("is not a Windows program"));
+    }
+}
+
+mod seven_zip_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_one_in_the_chromium_tree_unless_one_is_given() {
+        let tmp = Temp::new("release-7z");
+        let src = tmp.path();
+        assert_eq!(rel::sevenzip_for(None, src), "7z");
+        let tool = src.join("third_party/lzma_sdk/bin/win64/7za.exe");
+        put(&tool, b"MZ");
+        assert_eq!(rel::sevenzip_for(None, src), rel::shown(&tool));
+        assert_eq!(rel::sevenzip_for(Some("C:/tools/7z.exe"), src), "C:/tools/7z.exe");
+    }
+}
+
+/// A report of a QA check in a file, for a gate to read.
+fn with_report<T>(name: &str, text: &str, read: impl FnOnce(&Path) -> T) -> T {
+    let tmp = Temp::new("release-report");
+    let path = tmp.join(name);
+    fs::write(&path, text).unwrap();
+    read(&path)
+}
+
+/// THREAT_MODEL U14: a release after the first needs the last release's own updater to have installed it.
+mod update_check_gate_tests {
+    use super::*;
+
+    fn problems(text: &str) -> Vec<String> {
+        with_report("update-check.txt", text, |report| {
+            rel::update_check_problems(Some(report), BUILD, LAST_RELEASE, false)
+        })
+    }
+
+    #[test]
+    fn test_a_passing_check_from_the_last_release() {
+        assert_eq!(problems(UPDATE_REPORT), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_the_first_release_needs_none() {
+        assert_eq!(
+            rel::update_check_problems(None, BUILD, LAST_RELEASE, true),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_what_is_refused() {
+        assert!(rel::update_check_problems(None, BUILD, LAST_RELEASE, false)[0].contains("--update-check"));
+        assert!(
+            problems(&UPDATE_REPORT.replace(&format!("Build: {BUILD}"), "Build: 1.2.3.4"))[0]
+                .contains(&format!("not {BUILD}"))
+        );
+        assert!(
+            problems(&UPDATE_REPORT.replace(&format!("From: {LAST_RELEASE}"), "From: 158.0.8127.3000"))[0]
+                .contains("not the last release")
+        );
+        let same = UPDATE_REPORT.replace(
+            &format!("thoron-{LAST_RELEASE}-win-x64-avx2-portable.zip"),
+            "none (the same package, one version older)",
+        );
+        assert!(problems(&same)[0].contains("own package"));
+        assert!(problems(&UPDATE_REPORT.replace("PASSED", "FAILED"))[0].contains("did not pass"));
+        assert_eq!(problems("nothing").len(), 4);
+    }
+
+    #[test]
+    fn test_prepare_refuses_a_release_without_it() {
+        let failed = with_report(
+            "update-check.txt",
+            &UPDATE_REPORT.replace("PASSED", "FAILED"),
+            |report| rel::update_check_problems(Some(report), BUILD, LAST_RELEASE, false),
+        );
+        assert!(!failed.is_empty());
+    }
+}
+
+/// THREAT_MODEL U14 for installed copies: the last release, installed, updated itself to this build.
+mod installed_update_check_gate_tests {
+    use super::*;
+
+    fn problems(text: &str) -> Vec<String> {
+        with_report("installed-update-check.txt", text, |report| {
+            rel::installed_update_check_problems(Some(report), BUILD, LAST_RELEASE, false, "win")
+        })
+    }
+
+    #[test]
+    fn test_a_passing_check_from_the_last_release() {
+        assert_eq!(problems(INSTALLED_REPORT), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_the_first_release_and_linux_need_none() {
+        assert_eq!(
+            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, true, "win"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, false, "linux"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_what_is_refused() {
+        assert!(
+            rel::installed_update_check_problems(None, BUILD, LAST_RELEASE, false, "win")[0]
+                .contains("--installed-update-check")
+        );
+        assert!(
+            problems(&INSTALLED_REPORT.replace(&format!("Build: {BUILD}"), "Build: 1.2.3.4"))[0]
+                .contains(&format!("not {BUILD}"))
+        );
+        assert!(
+            problems(&INSTALLED_REPORT.replace(&format!("From: {LAST_RELEASE}"), "From: 158.0.8127.3000"))[0]
+                .contains("not the last release")
+        );
+        assert!(problems(&INSTALLED_REPORT.replace(".exe\n", "\n"))[0].contains("own installer"));
+        assert!(problems(&INSTALLED_REPORT.replace("CHECK: PASSED", "CHECK: FAILED"))[0].contains("did not pass"));
+        assert_eq!(problems("nothing").len(), 4);
+    }
+
+    #[test]
+    fn test_the_report_of_the_sandbox_browser_update_check_passes() {
+        // the report as tools/qa/sandbox_browser_update_check.py writes it (its report_text), for --installed-update-check
+        let report = format!(
+            "Installed update check (tools/qa/sandbox_browser_update_check.py)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n\
+             Previous installer: thoron_{LAST_RELEASE}_AVX2_mini_installer.exe\nRoute: direct\n\
+             SANDBOX BROWSER UPDATE CHECK: PASSED\n"
+        );
+        assert_eq!(problems(&report), Vec::<String>::new());
+        let failed = format!(
+            "Installed update check (tools/qa/sandbox_browser_update_check.py)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n\
+             Previous installer: x.exe\nRoute: a proxy that asks for a Windows (NTLM) sign-in\nProblem: update: no \
+             relaunch\nSANDBOX BROWSER UPDATE CHECK: FAILED\n"
+        );
+        assert!(!problems(&failed).is_empty());
+    }
+}
+
+/// ROADMAP S.5: a release needs passing sandbox evidence of its own build.
+mod sandbox_gate_tests {
+    use super::*;
+
+    fn problems(text: &str) -> Vec<String> {
+        with_report("sandbox.txt", text, |evidence| {
+            rel::sandbox_evidence_problems(Some(evidence), BUILD, "win")
+        })
+    }
+
+    #[test]
+    fn test_passing_evidence_of_this_build() {
+        assert_eq!(problems(SANDBOX_EVIDENCE), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_what_is_refused() {
+        assert!(rel::sandbox_evidence_problems(None, BUILD, "win")[0].contains("no sandbox evidence"));
+        assert_eq!(
+            problems(&SANDBOX_EVIDENCE.replace(BUILD, "158.0.8127.2000")),
+            [format!("the sandbox evidence is of build 158.0.8127.2000, not {BUILD}")]
+        );
+        assert_eq!(
+            problems(&SANDBOX_EVIDENCE.replace("PASSED", "FAILED (2 problem(s))")),
+            ["the sandbox check did not pass"]
+        );
+        assert_eq!(problems("Started with --no-sandbox (Chrome/1.2.3.4)").len(), 2);
+    }
+
+    #[test]
+    fn test_linux_needs_the_apparmor_checks_evidence() {
+        let linux = format!(
+            "Sandbox on (linux/{BUILD}) under AppArmor\nrestrict=1\n== the .deb's chrome://sandbox\nYou are adequately \
+             sandboxed.\nLINUX SANDBOX CHECK: PASSED\n"
+        );
+        let tmp = Temp::new("release-sandbox");
+        let evidence = tmp.join("sandbox.txt");
+        fs::write(&evidence, &linux).unwrap();
+        assert_eq!(
+            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux"),
+            Vec::<String>::new()
+        );
+        // Windows evidence is no Linux evidence, and the other way round
+        assert_eq!(rel::sandbox_evidence_problems(Some(&evidence), BUILD, "win").len(), 2);
+        fs::write(&evidence, SANDBOX_EVIDENCE).unwrap();
+        assert_eq!(rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux").len(), 2);
+        fs::write(&evidence, linux.replace("PASSED", "FAILED (1 problem(s))")).unwrap();
+        assert_eq!(
+            rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux"),
+            ["the sandbox check did not pass"]
+        );
+        assert!(rel::sandbox_evidence_problems(None, BUILD, "linux")[0].contains("linux_apparmor_vm_check.py"));
+    }
+}
+
+/// ROADMAP S.10: every host a fresh profile of the release's build contacts is in NETWORK.md.
+mod network_gate_tests {
+    use super::*;
+
+    fn problems(report: Option<&str>, doc: &str) -> Vec<String> {
+        let tmp = Temp::new("release-network");
+        let repo = tmp.path();
+        put(&repo.join("docs/security/NETWORK.md"), doc.as_bytes());
+        let Some(report) = report else {
+            return rel::network_report_problems(None, BUILD, repo).unwrap();
+        };
+        let path = repo.join("network.json");
+        fs::write(&path, report).unwrap();
+        rel::network_report_problems(Some(&path), BUILD, repo).unwrap()
+    }
+
+    fn report(changes: Vec<(&str, Value)>) -> String {
+        updated(NETWORK_REPORT, changes)
+    }
+
+    fn runs(hosts: &[(&str, i128)]) -> Value {
+        Value::List(vec![Value::Map(vec![(
+            "hosts".into(),
+            Value::Map(hosts.iter().map(|(h, n)| (h.to_string(), Value::Int(*n))).collect()),
+        )])])
+    }
+
+    #[test]
+    fn test_a_measurement_of_this_build_within_the_page_passes() {
+        assert_eq!(problems(Some(NETWORK_REPORT), NETWORK_DOC), Vec::<String>::new());
+        // a host the page lists that this build no longer contacts is fine
+        let fewer = report(vec![("runs", runs(&[("update.googleapis.com", 1)]))]);
+        assert_eq!(problems(Some(&fewer), NETWORK_DOC), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_what_is_refused() {
+        assert!(problems(None, NETWORK_DOC)[0].contains("no network measurement"));
+        assert_eq!(
+            problems(
+                Some(&report(vec![("build", str_value("158.0.8127.2000"))])),
+                NETWORK_DOC
+            ),
+            [format!("the network report is of build 158.0.8127.2000, not {BUILD}")]
+        );
+        let unknown = report(vec![(
+            "runs",
+            runs(&[("update.googleapis.com", 1), ("tracker.example.net", 2)]),
+        )]);
+        assert_eq!(
+            problems(Some(&unknown), NETWORK_DOC),
+            ["contacted, but not in docs/security/NETWORK.md: tracker.example.net"]
+        );
+        let switched = report(vec![(
+            "switches",
+            Value::List(vec![str_value("--disable-component-update")]),
+        )]);
+        assert!(problems(Some(&switched), NETWORK_DOC)[0].contains("switches"));
+        assert!(problems(Some(&report(vec![("runs", Value::List(Vec::new()))])), NETWORK_DOC)[0].contains("no run"));
+        assert!(problems(Some("not json"), NETWORK_DOC)[0].contains("could not be read"));
+    }
+
+    #[test]
+    fn test_hosts_are_read_from_backquotes_only() {
+        // a host named in prose without backquotes is not taken as listed
+        let doc = "Thoron asks tracker.example.net nothing.\n| `update.googleapis.com` | x |\n";
+        let unknown = report(vec![("runs", runs(&[("tracker.example.net", 1)]))]);
+        assert_eq!(problems(Some(&unknown), doc).len(), 1);
+    }
+}
+
+/// ROADMAP Q.4: a release needs a passing 8-hour soak test of its own build.
+mod soak_gate_tests {
+    use super::*;
+
+    fn problems(text: &str) -> Vec<String> {
+        with_report("soak.txt", text, |report| rel::soak_problems(Some(report), BUILD))
+    }
+
+    #[test]
+    fn test_a_passing_run_of_this_build() {
+        assert_eq!(problems(SOAK_REPORT), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_what_is_refused() {
+        assert_eq!(rel::soak_problems(None, BUILD).len(), 1);
+        assert!(problems(&SOAK_REPORT.replace("8.00 h", "0.17 h"))[0].contains("not 8"));
+        assert!(problems(&SOAK_REPORT.replace(BUILD, "158.0.8127.2000"))[0].contains(&format!("not {BUILD}")));
+        assert!(
+            problems(&SOAK_REPORT.replace("SOAK: PASSED", "SOAK: FAILED (1 problem(s))"))[0].contains("did not pass")
+        );
+        assert_eq!(problems("nothing").len(), 3);
+    }
+}
+
+#[test]
+fn test_the_command_line_names_the_tool_and_its_commands() {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(rel::main(&argv!["--help"], &mut out, &mut err), 0);
+    let help = String::from_utf8_lossy(&out);
+    assert!(
+        help.starts_with("usage: thoron-release release [-h] {prepare,combine,publish} ..."),
+        "{help}"
+    );
+    assert!(help.contains("thoron-release release prepare --src <chromium src>"));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(rel::main(&argv!["ship"], &mut out, &mut err), 2);
+    assert!(String::from_utf8_lossy(&err).contains("invalid choice: 'ship'"));
+}

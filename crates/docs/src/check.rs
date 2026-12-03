@@ -696,9 +696,7 @@ pub fn run(root: &Path, private: bool, private_list: &Path, out: &mut dyn Write)
             _ => Err(()),
         };
         match stale {
-            Ok(true) => problems.push(
-                "README.md: roadmap section is out of date; run py -3 -I tools/docs/roadmap_progress.py".to_string(),
-            ),
+            Ok(true) => problems.push("README.md: roadmap section is out of date; run thoron-docs roadmap".to_string()),
             Ok(false) => {}
             Err(()) => problems.push(
                 "README.md: missing <!-- roadmap:start/end --> markers for the generated roadmap section".to_string(),

@@ -14,7 +14,6 @@ from pathlib import Path
 from unittest import mock
 
 from tools.release import adblock_resources as ar
-from tools.release import release
 from tools.release import version as ver
 from tools.update import manifest as mf
 
@@ -334,8 +333,8 @@ class SchemaTests(unittest.TestCase):
     def test_the_variants_are_names_the_release_script_takes(self):
         self.assertEqual(mf.VARIANTS, ("win-x64-avx2", "win-x64-sse4", "win-x64-avx512", "win-arm64-armv8",
                                        "linux-x64-avx2", "linux-x64-sse4", "linux-x64-avx512", "linux-arm64-armv8"))
-        for variant in mf.VARIANTS:
-            self.assertTrue(release._VARIANT.match(variant), variant)
+        for variant in mf.VARIANTS:     # as thoron-release release checks a variant
+            self.assertTrue(re.match(r"^(win|linux)-(x64|arm64)-[a-z0-9]+$", variant), variant)
 
     def test_times_are_utc_to_the_second_in_one_written_form(self):
         self.assertEqual(mf.parse_time("1970-01-01T00:00:00Z"), 0)

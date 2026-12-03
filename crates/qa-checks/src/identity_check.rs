@@ -595,7 +595,7 @@ pub fn scan_pak(
         if blob.starts_with(b"\x1f\x8b") {
             match gunzip(&blob) {
                 Ok(unpacked) => blob = unpacked,
-                Err(GzipError::Zlib) => return Err(GzipError::Zlib.crash()),
+                Err(e @ GzipError::Zlib(_)) => return Err(e.crash()),
                 Err(_) => {}
             }
         } else if blob.starts_with(BROTLI_MAGIC) {

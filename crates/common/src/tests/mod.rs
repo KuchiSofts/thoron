@@ -3,6 +3,7 @@
 
 //! SHA-256, the JSON reader and Python's text.
 
+mod inflate;
 mod paths;
 mod pyargs;
 mod pyargs_cases;

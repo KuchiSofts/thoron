@@ -112,10 +112,8 @@ pub fn normcase(path: &str) -> String {
     }
 }
 
-/// `str.casefold()`: small letters, with the few letters that fold to more than one.
-pub fn casefold(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss")
-}
+/// `str.casefold()` (thoron-common's: Python 3.12's full case folding).
+pub use thoron_common::python::casefold;
 
 /// `base64.b64decode(text)` as it reads by default: what is not of the alphabet is passed over, a complete pad
 /// ends the data, and a length the alphabet cannot give is a ValueError (binascii.Error).

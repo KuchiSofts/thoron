@@ -37,16 +37,15 @@
 use crate::py::{self, Crash};
 use crate::values::{num, Num};
 use crate::{crashed, stop};
-use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
+use thoron_qa::http::{Handling, Protocol, Request, Responder, Server};
 
 pub const PROG: &str = "thoron-adblock-update-check";
 pub const DOC: &str = r#"Native ad-blocking list updates, checked end to end and offline (ROADMAP P5.15).
@@ -430,39 +429,35 @@ struct Seen {
     probes: Vec<i64>,
 }
 
-/// The local server: the lists, the test page, its ticks and the probe script, on 127.0.0.1.
+/// The local server: the lists, the test page, its ticks and the probe script, on 127.0.0.1 (thoron-qa's
+/// `http.server`: a request it cannot read, or of a method other than GET, is answered as Python's is).
 pub struct ListServer {
     pub port: u16,
     pub lists: Lists,
     seen: Arc<Mutex<Seen>>,
-    stopping: Arc<AtomicBool>,
-    accepting: Option<JoinHandle<()>>,
+    _server: Server,
 }
 
 impl ListServer {
     pub fn start(lists: Lists) -> std::io::Result<ListServer> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))?;
-        let port = listener.local_addr()?.port();
         let seen = Arc::new(Mutex::new(Seen::default()));
-        let stopping = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(lists.clone());
-        let (seen2, stopping2) = (Arc::clone(&seen), Arc::clone(&stopping));
-        let accepting = thread::spawn(move || {
-            for stream in listener.incoming() {
-                if stopping2.load(Ordering::SeqCst) {
-                    break;
-                }
-                let Ok(stream) = stream else { continue };
-                let (seen, lists) = (Arc::clone(&seen2), Arc::clone(&shared));
-                thread::spawn(move || handle(stream, &lists, &seen));
-            }
-        });
+        let (seen2, lists2) = (Arc::clone(&seen), Arc::clone(&shared));
+        // a BaseHTTPRequestHandler with do_GET alone, answering in HTTP/1.0; it never reads a body
+        let handling = Handling {
+            protocol: Protocol::Http10,
+            methods: Some(&["GET"]),
+            read_body: false,
+            ..Handling::default()
+        };
+        let server = Server::start_handling(0, handling, move |request, reply| {
+            handle(request, reply, &lists2, &seen2)
+        })?;
         Ok(ListServer {
-            port,
+            port: server.port(),
             lists,
             seen,
-            stopping,
-            accepting: Some(accepting),
+            _server: server,
         })
     }
 
@@ -489,35 +484,6 @@ impl ListServer {
     }
 }
 
-impl Drop for ListServer {
-    fn drop(&mut self) {
-        self.stopping.store(true, Ordering::SeqCst);
-        // wakes the accepting thread, which then sees that it is to stop
-        let _ = TcpStream::connect(("127.0.0.1", self.port));
-        if let Some(accepting) = self.accepting.take() {
-            let _ = accepting.join();
-        }
-    }
-}
-
-/// `urllib.parse.unquote`: %XX decoded, as UTF-8 with what is no UTF-8 replaced.
-fn unquote(text: &str) -> String {
-    let b = text.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit() {
-            let hex = |d: u8| (d as char).to_digit(16).unwrap_or(0) as u8;
-            out.push(hex(b[i + 1]) * 16 + hex(b[i + 2]));
-            i += 3;
-            continue;
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// `parse_qs(query).get(name, [default])[0]`.
 fn query_value(query: &str, name: &str) -> Option<String> {
     for pair in query.split('&') {
@@ -527,8 +493,8 @@ fn query_value(query: &str, name: &str) -> Option<String> {
         if value.is_empty() {
             continue;
         }
-        if unquote(&key.replace('+', " ")) == name {
-            return Some(unquote(&value.replace('+', " ")));
+        if thoron_common::python::unquote_plus(key) == name {
+            return Some(thoron_common::python::unquote_plus(value));
         }
     }
     None
@@ -542,107 +508,21 @@ fn number(n: &str) -> i64 {
     }
 }
 
-/// `email.utils.formatdate(usegmt=True)`: "Wed, 03 Dec 2026 10:00:00 GMT" (thoron-qa's http_date: this crate
-/// cannot use thoron-qa, which needs thoron-release, which needs this crate).
-fn http_date(time: std::time::SystemTime) -> String {
-    let secs = time
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0) as i64;
-    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    // the civil date of a day number (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    format!(
-        "{}, {day:02} {} {year:04} {:02}:{:02}:{:02} GMT",
-        DAYS[days.rem_euclid(7) as usize],
-        MONTHS[(month - 1) as usize],
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
-}
-
-fn handle(mut stream: TcpStream, lists: &Lists, seen: &Mutex<Seen>) {
-    let mut head = Vec::new();
-    let mut buf = [0u8; 4096];
-    while !head.windows(4).any(|w| w == b"\r\n\r\n") && !head.windows(2).any(|w| w == b"\n\n") {
-        match stream.read(&mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => head.extend_from_slice(&buf[..n]),
+fn handle(request: &Request, reply: &mut Responder, lists: &Lists, seen: &Mutex<Seen>) {
+    // _send(): send_response (with the server's name and the date), the three headers, the body
+    let send = |reply: &mut Responder, code: u16, ctype: &str, body: &[u8]| {
+        reply.send_response(code);
+        reply.send_header("Content-Type", ctype);
+        reply.send_header("Content-Length", &body.len().to_string());
+        reply.send_header("Cache-Control", "no-store");
+        if reply.end_headers().is_ok() {
+            let _ = reply.write(body);
         }
-        if head.len() > 65536 {
-            break;
-        }
-    }
-    let head = String::from_utf8_lossy(&head);
-    let line = head.lines().next().unwrap_or("");
-    let mut words = line.split_whitespace();
-    let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
-    // send_response(): the status line, then the server's name and the date, as BaseHTTPRequestHandler writes them
-    let status = |code: u16, reason: &str| {
-        format!(
-            "HTTP/1.0 {code} {reason}\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: {}\r\n",
-            http_date(std::time::SystemTime::now())
-        )
     };
-    let respond = |stream: &mut TcpStream, response: &[u8]| {
-        let _ = stream.write_all(response);
-        let _ = stream.flush();
-        let _ = stream.shutdown(Shutdown::Write);
-    };
-    let send = |stream: &mut TcpStream, code: u16, ctype: &str, body: &[u8]| {
-        let reason = if code == 200 { "OK" } else { "Not Found" };
-        let mut response = format!(
-            "{}Content-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\r\n",
-            status(code, reason),
-            body.len()
-        )
-        .into_bytes();
-        response.extend_from_slice(body);
-        respond(stream, &response);
-    };
-    if method != "GET" {
-        // no do_<method>: send_error(501, "Unsupported method (%r)"), its page left out for HEAD
-        let message = format!("Unsupported method ({})", thoron_common::python::repr(method));
-        let escaped = message.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-        let page = format!(
-            "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
-             <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
-             <p>Error code: 501</p>\n        <p>Message: {escaped}.</p>\n        <p>Error code explanation: \
-             501 - Server does not support this operation.</p>\n    </body>\n</html>\n"
-        );
-        let mut response = format!(
-            "{}Connection: close\r\nContent-Type: text/html;charset=utf-8\r\nContent-Length: {}\r\n\r\n",
-            status(501, &message),
-            page.len()
-        )
-        .into_bytes();
-        if method != "HEAD" {
-            response.extend_from_slice(page.as_bytes());
-        }
-        respond(&mut stream, &response);
-        return;
-    }
+    let target = request.path.as_str();
     // urlsplit: the path before "?" (and "#"), the query after it
     let target = target.split('#').next().unwrap_or("");
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let path = if path.starts_with("//") {
-        format!("/{}", path.trim_start_matches('/'))
-    } else {
-        path.to_string()
-    };
     let n = query_value(query, "n").unwrap_or_else(|| "-1".to_string());
     let seen = |change: &dyn Fn(&mut Seen)| {
         let mut seen = seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -652,13 +532,13 @@ fn handle(mut stream: TcpStream, lists: &Lists, seen: &Mutex<Seen>) {
         let page = PAGE
             .replace("%(host)s", PROBE_HOST)
             .replace("%(interval)d", &INTERVAL_MS.to_string());
-        send(&mut stream, 200, "text/html; charset=utf-8", page.as_bytes());
+        send(reply, 200, "text/html; charset=utf-8", page.as_bytes());
     } else if path == "/tick" {
         seen(&|s| s.ticks.push(number(&n)));
-        send(&mut stream, 200, "text/plain", b"ok");
+        send(reply, 200, "text/plain", b"ok");
     } else if path == "/probe.js" {
         seen(&|s| s.probes.push(number(&n)));
-        send(&mut stream, 200, "text/javascript", b"window.__probe = 1;");
+        send(reply, 200, "text/javascript", b"window.__probe = 1;");
     } else if let Some(id) = path.strip_prefix("/lists/").and_then(|rest| rest.strip_suffix(".txt")) {
         let id = id.to_string();
         seen(&|s| {
@@ -666,11 +546,11 @@ fn handle(mut stream: TcpStream, lists: &Lists, seen: &Mutex<Seen>) {
             s.requested.push(id.clone());
         });
         match list(lists, &id) {
-            None => send(&mut stream, 404, "text/plain", b"not found"),
-            Some(text) => send(&mut stream, 200, "text/plain; charset=utf-8", text.as_bytes()),
+            None => send(reply, 404, "text/plain", b"not found"),
+            Some(text) => send(reply, 200, "text/plain; charset=utf-8", text.as_bytes()),
         }
     } else {
-        send(&mut stream, 404, "text/plain", b"not found");
+        send(reply, 404, "text/plain", b"not found");
     }
 }
 

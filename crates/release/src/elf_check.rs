@@ -349,8 +349,8 @@ fn tar_read_at(data: &[u8]) -> TarRead {
 /// the archive, a stream that is not gzip is tarfile's "not a gzip file"; zlib's error under a header is tarfile's
 /// "zlib error: ..."; an end inside the data, and zlib's error under a member's data, were not caught.
 fn gunzip_for_tar(member: &[u8]) -> Result<Vec<u8>, ElfError> {
-    use crate::py_gzip::Stop;
-    let read = crate::py_gzip::decompress(member);
+    use thoron_common::py_gzip::Stop;
+    let read = thoron_common::py_gzip::decompress(member);
     let Some(stop) = read.stop else {
         return Ok(read.data);
     };

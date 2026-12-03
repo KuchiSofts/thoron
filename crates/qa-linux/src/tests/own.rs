@@ -5,7 +5,6 @@
 //! (P-256, DER, PEM), the AppArmor VM's results read from its serial port, the APT check's command line, the file
 //! server of the AppArmor check's machine, and Python's slices.
 
-use std::io::Write;
 use std::path::Path;
 
 use base64::Engine;
@@ -161,9 +160,7 @@ mod apparmor {
             }
             t.finish().unwrap();
         }
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-        gz.write_all(&raw).unwrap();
-        let packed = base64::engine::general_purpose::STANDARD.encode(gz.finish().unwrap());
+        let packed = base64::engine::general_purpose::STANDARD.encode(thoron_common::deflate::gzip(&raw));
         let lines: Vec<String> = packed
             .as_bytes()
             .chunks(76)

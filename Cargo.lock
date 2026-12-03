@@ -513,7 +513,6 @@ dependencies = [
 name = "thoron-audit"
 version = "0.1.0"
 dependencies = [
- "miniz_oxide 0.8.9",
  "num-bigint",
  "regex",
  "thoron-common",
@@ -555,7 +554,6 @@ name = "thoron-common"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
- "flate2",
  "regex",
 ]
 
@@ -713,9 +711,10 @@ dependencies = [
 name = "thoron-qa-checks"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "regex",
  "thoron-common",
+ "thoron-qa",
+ "thoron-release",
 ]
 
 [[package]]
@@ -723,7 +722,6 @@ name = "thoron-qa-linux"
 version = "0.1.0"
 dependencies = [
  "base64",
- "flate2",
  "libc",
  "num-bigint",
  "regex",
@@ -756,7 +754,6 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "crc32fast",
- "flate2",
  "libc",
  "regex",
  "serde_json",
@@ -787,7 +784,6 @@ dependencies = [
 name = "thoron-release"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "regex",
  "serde_json",
  "thoron-adblock-resources",
@@ -797,7 +793,6 @@ dependencies = [
  "thoron-docs",
  "thoron-key-ceremony",
  "thoron-legal",
- "thoron-qa-checks",
  "thoron-update-manifest",
 ]
 

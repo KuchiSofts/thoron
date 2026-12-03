@@ -11,11 +11,10 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
-use thoron_qa::adblock_update_check::split_lists;
+use thoron_qa::adblock_update_check::{split_lists, ListServer};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{bench, py};
-use thoron_qa_checks::adblock_update_check::ListServer;
 
 use crate::common::{self, get, items, Steps};
 use crate::texts::{MENULISTS_CALL as CALL, MENULISTS_READ as READ};
@@ -161,7 +160,7 @@ fn menu_steps(menu: &mut WebSocket, server: &ListServer, steps: &mut Steps) -> R
     }
     steps.report("off", found, &py::repr(&json!([off_state_line])));
 
-    let before = server.list_requests();
+    let before = server.state().list_requests;
     eval(menu, "document.getElementById('lists-update').click(); 1")?;
     let mut state = String::new();
     for _ in 0..40 {
@@ -176,7 +175,7 @@ fn menu_steps(menu: &mut WebSocket, server: &ListServer, steps: &mut Steps) -> R
             break;
         }
     }
-    let asked = server.list_requests() as i64 - before as i64;
+    let asked = server.state().list_requests as i64 - before as i64;
     let found = if asked > 0 && state == "Looked for newer lists." {
         Vec::new()
     } else {
@@ -234,7 +233,7 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
     let mut report = Steps::new(out);
     let mut lists = split_lists(&common::read_text(lists_file)?);
     lists.insert(EXTRA.to_string(), EXTRA_TEXT.to_string());
-    let server = ListServer::start(lists.into_iter().collect())?;
+    let server = ListServer::start(lists)?;
     let mut proc = bench::spawn(&launch_command(browser, &profile, server.port), false)?;
     let mut port = None;
     let result = (|| -> Result<()> {

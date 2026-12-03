@@ -21,9 +21,8 @@
 //!
 //! Beside them: [`html`], Python's `html.unescape`; [`https`], an HTTPS client for the breakage check's site list
 //! (WinHTTP, Windows only); [`pngfile`], the pictures the UI check writes; [`common`], what the checks do alike;
-//! [`texts`], their long texts. The local HTTP server and the ad host the icon check uses are thoron-qa's; the list
-//! server and the list splitter are thoron-qa-checks' (crates/qa-checks); the signing of the resources is
-//! thoron-adblock-resources'.
+//! [`texts`], their long texts. The local HTTP server, the ad host the icon check uses, the list server and the
+//! list splitter are thoron-qa's; the signing of the resources is thoron-adblock-resources'.
 
 pub mod adblock_backup_check;
 pub mod adblock_breakage;

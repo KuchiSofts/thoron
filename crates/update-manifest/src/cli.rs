@@ -5,12 +5,12 @@
 //! them: 0 done, 1 refused, 2 a mistake in what it was given.
 
 use crate::args::{self, flag, value, ArgError, Opt, Parsed};
-use crate::json::Value;
 use crate::python::{os_error, path_name, path_text};
 use crate::{Error, Hosts, BAD_SIGNATURE, DEFAULT_HOSTS, KEY_BYTES, UPDATE, UP_TO_DATE};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use thoron_common::base64;
+use thoron_common::pyjson::Value;
 
 pub const USAGE: &str = "\
 The update manifest, schema 1: build, check, sign and verify (ROADMAP P3.1, P3.2).

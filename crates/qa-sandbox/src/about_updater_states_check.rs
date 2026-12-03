@@ -6,9 +6,9 @@
 //! Rust ones of thoron-update-manifest). The other fixtures (the test key, versions counted up, a package's entry)
 //! are thoron-qa's `about_updater_states_check`.
 
+use thoron_common::pyjson::Value;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
-use thoron_update_manifest::json::Value;
 use thoron_update_manifest::{self as mf, Hosts, NewManifest};
 
 /// `signed(version, packages, min_updater=..., key=..., thoron_version=...)`: a manifest of the stable channel

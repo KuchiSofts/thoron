@@ -9,8 +9,8 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::pyjson::Value as Json;
 use thoron_update_manifest as mf;
-use thoron_update_manifest::json::Value as Json;
 
 use super::pe_check::make_pe;
 use super::portable::program;

@@ -22,8 +22,8 @@
 
 use std::io::Write;
 use std::path::Path;
+use thoron_common::pyjson::{self, Value};
 use thoron_common::{base64, ed25519, random};
-use thoron_update_manifest::json::{self, Value};
 use thoron_update_manifest::python;
 
 pub const HEADER: &str = "thoron-adblock-resources 1";
@@ -91,19 +91,14 @@ fn type_name(value: &Value) -> &'static str {
 
 /// Refuses what is not a resource list as the build writes it (the browser refuses it too).
 pub fn check_resources(text: &str) -> Result<(), Error> {
-    let items = match json::loads(text, json::Strict::default()) {
+    let items = match pyjson::loads(text) {
         Ok(items) => items,
-        Err(json::ReadError::NotJson(message)) => {
-            let kind = if message.starts_with("maximum recursion") {
-                "RecursionError"
-            } else if message.starts_with("Exceeds the limit") {
-                "ValueError"
-            } else {
-                "json.decoder.JSONDecodeError"
-            };
-            return Err(Error { kind, text: message });
+        Err(error) => {
+            return Err(Error {
+                kind: error.qualified_name(),
+                text: error.to_string(),
+            })
         }
-        Err(other) => return Err(value_error(format!("{other:?}"))),
     };
     let list = match &items {
         Value::List(list) if !list.is_empty() => list,
@@ -115,7 +110,7 @@ pub fn check_resources(text: &str) -> Result<(), Error> {
             && item.get("content").is_some()
             && item.get("kind").is_some();
         if !resource {
-            let shown: String = json::repr(item).chars().take(80).collect();
+            let shown: String = pyjson::repr(item).chars().take(80).collect();
             return Err(value_error(format!("not a resource: {shown}")));
         }
         match item.get("content") {

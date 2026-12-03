@@ -14,9 +14,9 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use thoron_common::pyjson::{self, Value};
 use thoron_common::random;
 use thoron_update_manifest::args::{self, every, value, ArgError};
-use thoron_update_manifest::json::{self, Value};
 
 pub const SANDBOX: &str = r"C:\Windows\System32\WindowsSandbox.exe";
 pub const INSIDE: &str = r"C:\Ceremony";
@@ -157,7 +157,7 @@ pub fn sandbox_running() -> bool {
 pub fn read_result(out: &Path) -> Value {
     std::fs::read_to_string(out.join(RESULT))
         .ok()
-        .and_then(|text| json::loads(&text, json::Strict::default()).ok())
+        .and_then(|text| pyjson::loads(&text).ok())
         .filter(Value::is_map)
         .unwrap_or(Value::Map(Vec::new()))
 }
@@ -631,11 +631,7 @@ type Stop = (&'static str, String);
 
 impl Inside {
     fn save(&self) {
-        let style = json::Style {
-            indent: Some(1),
-            sort_keys: false,
-        };
-        let text = json::dumps(&self.result, style).unwrap_or_default();
+        let text = pyjson::dumps(&self.result, pyjson::Style::default().indent(1));
         let text = if cfg!(windows) {
             text.replace('\n', "\r\n")
         } else {

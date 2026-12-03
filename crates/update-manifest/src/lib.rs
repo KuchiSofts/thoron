@@ -14,13 +14,12 @@
 
 pub mod args;
 pub mod cli;
-pub mod json;
 pub mod python;
 
-use json::{Text, Value};
 use std::fmt;
 use std::io::Read;
 use std::path::Path;
+use thoron_common::pyjson::{self, Text, Value};
 use thoron_common::{base64, ed25519, sha256};
 
 pub const SCHEMA: i64 = 1;
@@ -369,7 +368,7 @@ impl Hosts {
 
 /// A key of the manifest for a message: escaped, in ASCII, and cut short.
 fn quoted(name: &Text) -> String {
-    let text = json::quote(name);
+    let text = pyjson::quote_text(name, pyjson::Style::default());
     if text.len() <= 60 {
         text
     } else {
@@ -679,11 +678,7 @@ fn is_channel(text: &str) -> bool {
 
 /// The one way a manifest is written: keys sorted, two spaces a level, LF, ASCII, one LF at the end.
 pub fn canonical(data: &Value) -> Result<Vec<u8>, Error> {
-    let style = json::Style {
-        indent: Some(2),
-        sort_keys: true,
-    };
-    match json::dumps(data, style) {
+    match pyjson::dumps_finite(data, pyjson::Style::default().indent(2).sort_keys(true)) {
         Some(text) => Ok(format!("{text}\n").into_bytes()),
         None => Err(Error::Value("Out of range float values are not JSON compliant".into())),
     }
@@ -726,16 +721,17 @@ pub fn parse(manifest: &[u8], hosts: &Hosts) -> Result<Value, Error> {
         )));
     }
     let text = std::str::from_utf8(manifest).unwrap_or("");
-    let strict = json::Strict {
+    let strict = pyjson::Read {
         whole_numbers: true,
         single_keys: true,
+        ..pyjson::Read::default()
     };
-    let data = match json::loads(text, strict) {
+    let data = match pyjson::loads_with(text, strict) {
         Ok(data) => data,
-        Err(json::ReadError::NotJson(message)) => return Err(refused(format!("not JSON: {message}"))),
         // the number itself is not repeated: the file may be something else, given by mistake
-        Err(json::ReadError::NotWhole) => return Err(refused("a number that is not a whole number written in digits")),
-        Err(json::ReadError::Duplicate(key)) => return Err(refused(format!("duplicate key {}", quoted(&key)))),
+        Err(pyjson::Error::NotWhole) => return Err(refused("a number that is not a whole number written in digits")),
+        Err(pyjson::Error::Duplicate(key)) => return Err(refused(format!("duplicate key {}", quoted(&key)))),
+        Err(error) => return Err(refused(format!("not JSON: {error}"))),
     };
     let found = problems(&data, hosts);
     if !found.is_empty() {

@@ -442,7 +442,7 @@ fn test_a_refused_work_folder_ends_the_check() {
 #[test]
 fn test_signed_makes_a_manifest_its_key_signs() {
     use crate::about_updater_states_check::signed;
-    use thoron_update_manifest::json::Value as Manifest;
+    use thoron_common::pyjson::Value as Manifest;
     let packages = Manifest::map([(
         VARIANT,
         Manifest::map([(

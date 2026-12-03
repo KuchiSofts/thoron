@@ -7,9 +7,9 @@
 
 use super::*;
 use crate::cli::{main_with, Env};
-use crate::json::{loads, Strict};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use thoron_common::pyjson::{self, loads};
 
 const HOSTS: &[&str] = &["github.com"];
 const NEW: &str = "158.0.8127.4500";
@@ -68,7 +68,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn sample() -> Value {
-    loads(std::str::from_utf8(&example()).unwrap(), Strict::default()).unwrap()
+    loads(std::str::from_utf8(&example()).unwrap()).unwrap()
 }
 
 type Change = Box<dyn Fn(&mut Value)>;
@@ -937,8 +937,8 @@ fn test_names_from_a_manifest_are_shown_escaped_and_short() {
 fn test_keys_that_json_cannot_give_are_problems_not_errors() {
     // In Python a caller's dict could hold bytes, numbers or None as keys; here a key is always text, so the
     // keys that come nearest are the odd texts: empty, a lone surrogate, a very long one.
-    let surrogate = match loads("\"\\ud800\"", Strict::default()).unwrap() {
-        Value::Str(text) => text,
+    let surrogate = match &loads("\"\\ud800\"").unwrap() {
+        Value::Str(text) => text.clone(),
         _ => unreachable!(),
     };
     for key in [Text::from(""), surrogate, Text::from("k".repeat(300))] {
@@ -1083,11 +1083,12 @@ fn test_the_example_reads_back_byte_for_byte() {
 fn test_one_content_has_one_written_form() {
     let (raw, data) = (example(), sample());
     let flat = |sort: bool, indent: Option<usize>| {
-        let style = json::Style {
+        let style = pyjson::Style {
             indent,
             sort_keys: sort,
+            ..pyjson::Style::default()
         };
-        format!("{}\n", json::dumps(&data, style).unwrap()).into_bytes()
+        format!("{}\n", pyjson::dumps_finite(&data, style).unwrap()).into_bytes()
     };
     let no_spaces = String::from_utf8(flat(true, None))
         .unwrap()
@@ -1100,11 +1101,12 @@ fn test_one_content_has_one_written_form() {
         let back = Value::Map(pairs.iter().rev().cloned().collect());
         format!(
             "{}\n",
-            json::dumps(
+            pyjson::dumps_finite(
                 &back,
-                json::Style {
+                pyjson::Style {
                     indent: Some(2),
-                    sort_keys: false
+                    sort_keys: false,
+                    ..pyjson::Style::default()
                 }
             )
             .unwrap()
@@ -1781,11 +1783,12 @@ fn test_a_signature_of_the_ad_blockers_resources_is_none_of_a_manifest_and_the_r
 fn test_signed_bytes_that_are_no_manifest_are_refused_after_the_signature() {
     let s = signed_example();
     let compact = {
-        let style = json::Style {
+        let style = pyjson::Style {
             indent: None,
             sort_keys: true,
+            ..pyjson::Style::default()
         };
-        format!("{}\n", json::dumps(&sample(), style).unwrap()).into_bytes()
+        format!("{}\n", pyjson::dumps_finite(&sample(), style).unwrap()).into_bytes()
     };
     let extra = canonical(&changed(&[put(&["notes"], "x".into())])).unwrap();
     for (name, manifest, message) in [
@@ -1806,11 +1809,12 @@ fn test_signed_bytes_that_are_no_manifest_are_refused_after_the_signature() {
 #[test]
 fn test_only_a_valid_manifest_in_its_written_form_is_signed() {
     let s = signed_example();
-    let one_line = json::dumps(
+    let one_line = pyjson::dumps_finite(
         &sample(),
-        json::Style {
+        pyjson::Style {
             indent: None,
             sort_keys: false,
+            ..pyjson::Style::default()
         },
     )
     .unwrap()
@@ -3211,11 +3215,12 @@ fn test_sign_refuses_what_is_not_valid_or_goes_back() {
         "{err}"
     );
     assert!(!t.signature().exists());
-    let one_line = json::dumps(
+    let one_line = pyjson::dumps_finite(
         &sample(),
-        json::Style {
+        pyjson::Style {
             indent: None,
             sort_keys: false,
+            ..pyjson::Style::default()
         },
     )
     .unwrap();

@@ -14,6 +14,7 @@ pub mod der;
 pub mod ed25519;
 pub mod json;
 pub mod paths;
+pub mod pyjson;
 pub mod pyrandom;
 pub mod python;
 pub mod random;

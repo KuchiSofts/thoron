@@ -23,6 +23,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
+use thoron_common::pyjson::Value as ManifestValue;
 use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
@@ -31,7 +32,6 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, process, py};
-use thoron_update_manifest::json::Value as ManifestValue;
 
 use crate::about_updater_states_check::signed;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};

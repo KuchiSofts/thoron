@@ -12,13 +12,13 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::pyjson::Value as Manifest;
 use thoron_qa::about_updater_states_check as st;
 use thoron_qa::args::{Kind, Opt};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::{files, py};
 use thoron_update_manifest as mf;
-use thoron_update_manifest::json::Value as Manifest;
 
 use crate::about_updater_states_check::signed;
 use crate::shared;

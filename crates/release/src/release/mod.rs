@@ -587,7 +587,8 @@ pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String
 pub type ArgsCheck<'a> = Box<dyn Fn(&str, &str) -> Result<Vec<String>, String> + 'a>;
 pub type Gh<'a> = Box<dyn Fn(&[String]) -> Result<(), Error> + 'a>;
 pub type ManifestSign<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts, i64) -> Result<Vec<u8>, mf::Error> + 'a>;
-pub type ManifestVerify<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<mf::json::Value, mf::Error> + 'a>;
+pub type ManifestVerify<'a> =
+    Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<thoron_common::pyjson::Value, mf::Error> + 'a>;
 pub type AdblockVerify<'a> = Box<dyn Fn(&str, &[u8]) -> Option<String> + 'a>;
 pub type PortableBuild<'a> =
     Box<dyn Fn(&Path, &Path, &str, &Path, &Path) -> Result<portable::Made, portable::PortableError> + 'a>;

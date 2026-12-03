@@ -105,7 +105,7 @@ fn manifest_error(e: mf::Error) -> Error {
 /// `st.signed(version, packages, min_updater=..., thoron_version=..., key=...)`: a manifest and its signature.
 pub fn signed(
     version: &str,
-    packages: mf::json::Value,
+    packages: thoron_common::pyjson::Value,
     min_updater: &str,
     thoron_version: &str,
     key: &[u8; 32],
@@ -159,9 +159,9 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
         .unwrap_or_default();
     let url = format!("https://github.com/{GH_REPO}/releases/download/v{NEWER_THORON}/{name}");
     let full = mf::file_entry(&package, &url)?;
-    let entry = mf::json::Value::map([(
+    let entry = thoron_common::pyjson::Value::map([(
         VARIANT,
-        mf::json::Value::map([("portable", mf::json::Value::map([("full", full)]))]),
+        thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
     )]);
     let (raw, sig) = signed(&newer, entry, &older, NEWER_THORON, key)?;
     fs::write(folder.join("www/update.json"), raw)?;

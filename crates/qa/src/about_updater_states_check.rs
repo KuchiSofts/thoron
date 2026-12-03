@@ -89,8 +89,8 @@ pub fn entry(path: &Path, tag: &str) -> Result<Value> {
 }
 
 /// A JSON value of serde_json as the manifest library holds it.
-pub fn manifest_value(value: &Value) -> mf::json::Value {
-    use mf::json::Value as M;
+pub fn manifest_value(value: &Value) -> thoron_common::pyjson::Value {
+    use thoron_common::pyjson::Value as M;
     match value {
         Value::Null => M::Null,
         Value::Bool(b) => M::Bool(*b),

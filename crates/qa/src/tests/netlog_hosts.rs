@@ -395,3 +395,22 @@ fn test_preferences_a_profile_starts_with() {
         r#"{"signin": {"allowed_on_next_startup": false, "allowed": false}, "plain": 2}"#
     );
 }
+
+// from qa-browser, which had a copy of seed_prefs
+#[test]
+fn preferences_are_seeded_as_a_tree() {
+    let tmp = super::Temp::new("prefs");
+    let prefs: Map<String, Value> = serde_json::from_value(json!({
+        "download.default_directory": "x",
+        "download.prompt_for_download": false,
+        "safebrowsing.enabled": false,
+    }))
+    .unwrap();
+    seed_prefs(tmp.path(), &prefs).unwrap();
+    let text = std::fs::read_to_string(tmp.path().join("Default").join("Preferences")).unwrap();
+    assert_eq!(
+        text,
+        "{\"download\": {\"default_directory\": \"x\", \"prompt_for_download\": false}, \
+         \"safebrowsing\": {\"enabled\": false}}"
+    );
+}

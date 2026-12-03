@@ -9,14 +9,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::netlog_hosts::seed_prefs;
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 
-use crate::{netlog_hosts, util};
+use crate::util;
 
 /// The module's docstring: the help of `thoron-qa-browser safe-browsing-check`.
 pub const DOC: &str = r#"Phishing and malware test pages are blocked, and by what (ROADMAP S.14). ONLINE, unlike the other checks:
@@ -423,14 +424,13 @@ pub struct Setup<'a> {
 pub fn run(s: &Setup) -> Result<(Vec<Visit>, Vec<String>)> {
     let profile = files::mkdtemp("safe-browsing-", s.work)?;
     let folder = profile.join("saved");
-    let mut prefs = vec![
-        ("download.default_directory", json!(util::text(&folder))),
-        ("download.prompt_for_download", json!(false)),
-    ];
+    let mut prefs = Map::new();
+    prefs.insert("download.default_directory".into(), json!(util::text(&folder)));
+    prefs.insert("download.prompt_for_download".into(), json!(false));
     if !s.safe_browsing {
-        prefs.push(("safebrowsing.enabled", json!(false)));
+        prefs.insert("safebrowsing.enabled".into(), json!(false));
     }
-    netlog_hosts::seed_prefs(&profile, &prefs)?;
+    seed_prefs(&profile, &prefs)?;
     let mut results = Vec::new();
     let mut failures = Vec::new();
     let started = py::monotonic();

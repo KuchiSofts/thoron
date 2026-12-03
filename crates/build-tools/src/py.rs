@@ -261,9 +261,31 @@ pub fn write_bytes(path: &Path, data: &[u8]) -> Result<()> {
     fs::write(path, data).map_err(|e| os_error(&e, path))
 }
 
-/// `Path.mkdir(parents=True, exist_ok=True)`.
+/// `str(OSError)` of Python's `os` functions (os.mkdir, os.unlink, os.scandir) on `path`: on Windows
+/// `[WinError 3] The system cannot find the path specified: 'path'`, elsewhere as [`os_error`].
+pub fn os_call_error(error: &io::Error, path: &Path) -> Failure {
+    let error = thoron_common::python::os_error(error, &show(path));
+    Failure::new(error.class, error.message)
+}
+
+/// `Path.mkdir(parents=True, exist_ok=True)`: the folders made from the top down, and a failure named as
+/// os.mkdir names it, on the folder Python's error names (a file in the way: that file).
 pub fn mkdirs(path: &Path) -> Result<()> {
-    fs::create_dir_all(path).map_err(|e| os_error(&e, path))
+    match fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty() && *p != path) else {
+                return Err(os_call_error(&e, path));
+            };
+            mkdirs(parent)?;
+            match fs::create_dir(path) {
+                Err(e) if !path.is_dir() => Err(os_call_error(&e, path)),
+                _ => Ok(()),
+            }
+        }
+        Err(_) if path.is_dir() => Ok(()),
+        Err(e) => Err(os_call_error(&e, path)),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -273,7 +295,7 @@ pub use thoron_common::python::{remove_tree, TempDir};
 
 /// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder named prefix and eight random characters.
 pub fn mkdtemp(prefix: &str, dir: &Path) -> Result<PathBuf> {
-    thoron_common::python::try_mkdtemp(prefix, Some(dir)).map_err(|(e, path)| os_error(&e, &path))
+    thoron_common::python::try_mkdtemp(prefix, Some(dir)).map_err(|(e, path)| os_call_error(&e, &path))
 }
 
 /// `tempfile.TemporaryDirectory(prefix=...)`: removed when dropped.

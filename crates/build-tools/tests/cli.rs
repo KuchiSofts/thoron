@@ -333,3 +333,36 @@ fn test_wslconfig_without_home_as_python() {
         assert_eq!(out.status.code(), Some(1));
     }
 }
+
+/// A file where a folder must be made: Path.mkdir's error names that file, os.mkdir's way (Windows: WinError 183).
+#[test]
+fn test_release_args_out_under_a_file_as_python() {
+    let t = Temp::new("underfile");
+    fs::write(t.0.join("up.gn"), "a = 1\n").unwrap();
+    fs::write(t.0.join("f"), "x").unwrap();
+    let p = |name: &str| t.0.join(name).to_string_lossy().into_owned();
+    let out = t.0.join("f").join("x").join("args.gn");
+    let (code, stdout, err) = run(&[
+        "release-args",
+        "compose",
+        "--upstream",
+        &p("up.gn"),
+        "--platform",
+        "win",
+        "--source",
+        "s",
+        "--out",
+        &out.to_string_lossy(),
+    ]);
+    assert_eq!((code, stdout.as_str()), (Some(2), ""));
+    let file = p("f");
+    let expected = if cfg!(windows) {
+        format!(
+            "release_args: [WinError 183] Cannot create a file when that file already exists: '{}'\n",
+            file.replace('\\', "\\\\")
+        )
+    } else {
+        format!("release_args: [Errno 17] File exists: '{file}'\n")
+    };
+    assert_eq!(err.replace("\r\n", "\n"), expected);
+}

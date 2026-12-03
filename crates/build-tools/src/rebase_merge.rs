@@ -54,7 +54,7 @@ impl Scratch {
     pub fn new(repo: &Path, tmp: &Path, name: &str, tree: Option<&Path>) -> Result<Scratch> {
         let git_dir = py::strip(&rr::git(&strs(&["rev-parse", "--absolute-git-dir"]), repo, None)?.stdout).to_string();
         let objects = tmp.join(format!("objects-{name}"));
-        fs::create_dir(&objects).map_err(|e| py::os_error(&e, &objects))?;
+        fs::create_dir(&objects).map_err(|e| py::os_call_error(&e, &objects))?;
         let scratch = Scratch {
             repo: repo.to_path_buf(),
             env: rr::scratch_env(tmp, name, &git_dir),

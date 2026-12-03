@@ -257,7 +257,7 @@ pub fn restore(path: &Path, backup: &Path) -> Result<()> {
     }
     if py::name_of(backup).ends_with(".absent") {
         match fs::remove_file(path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(py::os_error(&e, path)),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(py::os_call_error(&e, path)),
             _ => {}
         }
     } else {
@@ -274,7 +274,7 @@ pub fn restore(path: &Path, backup: &Path) -> Result<()> {
             ));
         }
     }
-    fs::remove_file(backup).map_err(|e| py::os_error(&e, backup))
+    fs::remove_file(backup).map_err(|e| py::os_call_error(&e, backup))
 }
 
 /// The keys of the [wsl2] section and their values, in order.

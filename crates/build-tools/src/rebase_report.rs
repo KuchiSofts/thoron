@@ -237,7 +237,7 @@ pub fn check_series(tree: &Path, src: &Path, conditions: &BTreeSet<String>) -> R
             let git_dir =
                 py::strip(&git(&strs(&["rev-parse", "--absolute-git-dir"]), &repo_path, None)?.stdout).to_string();
             let objects = tmp.path().join(format!("objects-{n}"));
-            std::fs::create_dir(&objects).map_err(|e| py::os_error(&e, &objects))?;
+            std::fs::create_dir(&objects).map_err(|e| py::os_call_error(&e, &objects))?;
             let env = scratch_env(tmp.path(), &n.to_string(), &git_dir);
             if git(&strs(&["read-tree", "HEAD"]), &repo_path, Some(&env))?.code != 0 {
                 return Err(Failure::new("RuntimeError", format!("cannot read HEAD of {}", e.root)));

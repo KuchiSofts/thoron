@@ -219,8 +219,31 @@ fn test_the_host_answers_with_the_message_and_its_name() {
 #[test]
 fn test_the_host_refuses_a_message_without_its_length() {
     let mut output = Vec::new();
-    assert!(host("thoron", &mut [1u8, 0].as_slice(), &mut output).is_err());
+    assert_eq!(
+        host("thoron", &mut [1u8, 0].as_slice(), &mut output),
+        Err("struct.error: unpack requires a buffer of 4 bytes".to_string())
+    );
     assert!(output.is_empty());
+}
+
+#[test]
+fn test_the_host_echoes_what_python_s_json_keeps() {
+    // integers of any size, NaN and lone surrogates come back as host.py's json.loads and json.dumps gave them
+    let message = br#"{"b": 12345678901234567890123, "n": NaN, "s": "\ud800", "f": 1e5}"#;
+    let mut input = (message.len() as u32).to_le_bytes().to_vec();
+    input.extend_from_slice(message);
+    let mut output = Vec::new();
+    host("chrome", &mut input.as_slice(), &mut output).unwrap();
+    let reply =
+        br#"{"echo": {"b": 12345678901234567890123, "n": NaN, "s": "\ud800", "f": 100000.0}, "host": "chrome"}"#;
+    assert_eq!(&output[4..], reply);
+    let message = br#"{"bad"#;
+    let mut input = (message.len() as u32).to_le_bytes().to_vec();
+    input.extend_from_slice(message);
+    assert_eq!(
+        host("chrome", &mut input.as_slice(), &mut Vec::new()),
+        Err("json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 2 (char 1)".to_string())
+    );
 }
 
 #[test]

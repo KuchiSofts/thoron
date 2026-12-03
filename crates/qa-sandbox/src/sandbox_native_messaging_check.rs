@@ -17,6 +17,7 @@ use std::process::Command;
 
 use serde_json::{json, Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson;
 use thoron_common::rsa::KeyPair;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -579,8 +580,8 @@ pub fn host_main(args: &[String]) -> u8 {
     let answer = args.first().cloned().unwrap_or_default();
     match host(&answer, &mut io::stdin().lock(), &mut io::stdout().lock()) {
         Ok(()) => 0,
-        Err(e) => {
-            eprintln!("{}: {e}", e.kind());
+        Err(line) => {
+            eprintln!("{line}");
             1
         }
     }
@@ -588,21 +589,25 @@ pub fn host_main(args: &[String]) -> u8 {
 
 /// One message read from `input` and answered on `output`: `{"echo": <message>, "host": <answer>}`, framed the
 /// same way.
-pub fn host(answer: &str, input: &mut dyn Read, output: &mut dyn Write) -> Result<()> {
+pub fn host(answer: &str, input: &mut dyn Read, output: &mut dyn Write) -> std::result::Result<(), String> {
     let mut size = [0u8; 4];
     input
         .read_exact(&mut size)
-        .map_err(|_| Error::Value("unpack requires a buffer of 4 bytes".into()))?;
+        .map_err(|_| "struct.error: unpack requires a buffer of 4 bytes".to_string())?;
     let mut message = Vec::new();
+    let os = |e: io::Error| Error::from(e).line();
     input
         .take(u64::from(u32::from_le_bytes(size)))
-        .read_to_end(&mut message)?;
-    let message = py::loads_bytes(&message)?;
-    let reply = py::dumps(&json!({"echo": message, "host": answer}));
+        .read_to_end(&mut message)
+        .map_err(os)?;
+    // json.loads and json.dumps of the host: what the extension sent, kept as Python kept it
+    let message = pyjson::loads_bytes(&message).map_err(|e| format!("{}: {e}", e.qualified_name()))?;
+    let reply = pyjson::Value::map([("echo", message), ("host", pyjson::Value::str(answer))]);
+    let reply = pyjson::dumps(&reply, pyjson::Style::default());
     let mut framed = (reply.len() as u32).to_le_bytes().to_vec();
     framed.extend_from_slice(reply.as_bytes());
-    output.write_all(&framed)?;
-    output.flush()?;
+    output.write_all(&framed).map_err(os)?;
+    output.flush().map_err(os)?;
     Ok(())
 }
 

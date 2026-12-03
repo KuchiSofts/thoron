@@ -10,7 +10,6 @@ mod test_delta_apply_check;
 mod test_identity_check;
 mod test_perf_gate;
 mod test_profile_check;
-mod test_python;
 mod test_sandbox_sse4_sde_check;
 mod test_updater_handoff_check;
 mod test_xn_file;

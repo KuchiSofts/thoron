@@ -37,7 +37,6 @@
 //! result.
 
 use crate::archive::{gunzip, GzipError};
-use crate::args::{optional, Parser};
 use crate::py::{self, Crash};
 use crate::{crashed, stop};
 use regex::bytes::Regex as BytesRegex;
@@ -48,6 +47,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
 pub const PROG: &str = "thoron-identity-check";
@@ -879,32 +879,22 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            optional("--build", "the unpacked build: the folder that holds thoron.exe"),
-            optional("--installer", "the mini installer of the same build"),
-            optional(
-                "--sevenzip",
-                "7-Zip program, to read the setup program inside the installer",
-            ),
-            optional(
-                "--brotli",
-                "brotli program of the build tree, to read the pages packed with it",
-            ),
-            optional("--work", "scratch folder (a temporary one when not given)"),
-            optional("--json", "write everything found to this file"),
+            Opt::value("--build").help("the unpacked build: the folder that holds thoron.exe"),
+            Opt::value("--installer").help("the mini installer of the same build"),
+            Opt::value("--sevenzip").help("7-Zip program, to read the setup program inside the installer"),
+            Opt::value("--brotli").help("brotli program of the build tree, to read the pages packed with it"),
+            Opt::value("--work").help("scratch folder (a temporary one when not given)"),
+            Opt::value("--json").help("write everything found to this file"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let build = a.get("build").map(py::path);
     let installer = a.get("installer").map(py::path);
     if build.is_none() && installer.is_none() {
-        let _ = writeln!(
-            err,
-            "{}{PROG}: error: give --build, --installer or both",
-            parser.usage()
-        );
+        let _ = write!(err, "{}", parser.error("give --build, --installer or both"));
         return 2;
     }
     let given_work = a.get("work").map(py::path);

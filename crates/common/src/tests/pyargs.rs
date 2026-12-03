@@ -345,3 +345,115 @@ fn test_arguments_as_argparse_reads_them() {
     assert_eq!(error(&["--src", "x", "y"]), "prog: error: unrecognized arguments: y");
     assert!(matches!(p.parse_for(&args(&["-h"]), 80), Err(Stop::Help(_))));
 }
+
+fn thoron_test() -> Parser {
+    Parser::new(
+        "thoron-test",
+        "A test program.\n\n    thoron-test --work <dir>\n",
+        vec![
+            Opt::value("--work").required().help("a scratch folder"),
+            Opt::value("--limit").help("percent of one core").float(),
+            Opt::value("--interval").int(),
+        ],
+    )
+}
+
+fn strings(text: &[&str]) -> Vec<String> {
+    text.iter().map(|t| t.to_string()).collect()
+}
+
+/// From qa-checks, whose argparse copy this module replaced.
+#[test]
+fn command_lines_are_read_as_argparse_reads_them() {
+    let p = thoron_test();
+    let a = p
+        .parse_for(
+            &strings(&["--wo=x", "--limit", "-5", "--interval", "7", "--work", "y"]),
+            80,
+        )
+        .unwrap();
+    assert_eq!(
+        (a.get("work"), a.float("limit"), a.int("interval")),
+        (Some("y"), Some(-5.0), Some(7))
+    );
+    let usage = "usage: thoron-test [-h] --work WORK [--limit LIMIT] [--interval INTERVAL]\n";
+    let refused = |argv: &[&str]| p.parse_for(&strings(argv), 80).unwrap_err();
+    let error = |text: &str| Stop::Error(format!("{usage}thoron-test: error: {text}\n"));
+    assert_eq!(refused(&[]), error("the following arguments are required: --work"));
+    assert_eq!(refused(&["--work"]), error("argument --work: expected one argument"));
+    assert_eq!(
+        refused(&["--work", "x", "--limit", "abc"]),
+        error("argument --limit: invalid float value: 'abc'")
+    );
+    assert_eq!(
+        refused(&["--work", "x", "--interval", "1.5"]),
+        error("argument --interval: invalid int value: '1.5'")
+    );
+    assert_eq!(
+        refused(&["--work", "x", "extra", "--other"]),
+        error("unrecognized arguments: extra --other")
+    );
+    let help = refused(&["--work", "x", "--he"]);
+    assert_eq!(help.code(), 0);
+    assert_eq!(
+        help,
+        Stop::Help(format!(
+            "{usage}\nA test program.\n\n    thoron-test --work <dir>\n\noptions:\n  -h, --help           show this help \
+             message and exit\n  --work WORK          a scratch folder\n  --limit LIMIT        percent of one core\n  \
+             --interval INTERVAL\n"
+        ))
+    );
+}
+
+/// From qa-checks, whose argparse copy this module replaced.
+#[test]
+fn subcommands_are_read_as_argparse_reads_them() {
+    let p = Parser::new("thoron-test", "", Vec::new()).commands(
+        Some("cmd"),
+        true,
+        vec![
+            Command::new(
+                "thoron-test",
+                "snapshot",
+                "",
+                vec![Opt::positional("user_data"), Opt::value("--out").required()],
+            ),
+            Command::new(
+                "thoron-test",
+                "compare",
+                "",
+                vec![Opt::positional("before"), Opt::positional("after")],
+            ),
+        ],
+    );
+    let parse = |argv: &[&str]| p.parse_for(&strings(argv), 80);
+    let a = parse(&["snapshot", "ud", "--out", "o.json"]).unwrap();
+    assert_eq!(
+        (a.get("cmd"), a.get("user_data"), a.get("out")),
+        (Some("snapshot"), Some("ud"), Some("o.json"))
+    );
+    let a = parse(&["compare", "a.json", "b.json"]).unwrap();
+    assert_eq!((a.get("before"), a.get("after")), (Some("a.json"), Some("b.json")));
+    let usage = "usage: thoron-test [-h] {snapshot,compare} ...\n";
+    let stderr = |stop: Stop| match stop {
+        Stop::Error(text) => text,
+        Stop::Help(text) => panic!("help: {text}"),
+    };
+    assert_eq!(
+        stderr(parse(&[]).unwrap_err()),
+        format!("{usage}thoron-test: error: the following arguments are required: cmd\n")
+    );
+    assert_eq!(
+        stderr(parse(&["other"]).unwrap_err()),
+        format!("{usage}thoron-test: error: argument cmd: invalid choice: 'other' (choose from snapshot, compare)\n")
+    );
+    assert_eq!(
+        stderr(parse(&["compare", "a.json"]).unwrap_err()),
+        "usage: thoron-test compare [-h] before after\nthoron-test compare: error: the following arguments are \
+         required: after\n"
+    );
+    assert_eq!(
+        stderr(parse(&["compare", "a", "b", "c"]).unwrap_err()),
+        format!("{usage}thoron-test: error: unrecognized arguments: c\n")
+    );
+}

@@ -24,7 +24,6 @@
 //! Exit status 0 only when every step passes. This is the Rust program that replaced
 //! `tools/qa/updater_handoff_check.py`.
 
-use crate::args::{required, Parser};
 use crate::py::{self, Crash};
 use crate::{crashed, stop};
 use std::collections::BTreeMap;
@@ -32,6 +31,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{dumps, Style, Value};
 use thoron_common::sha256;
 
@@ -184,13 +184,17 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--updater", "the thoron_update.exe to check"),
-            required("--work", "a scratch folder; a folder `handoff` is made in it"),
+            Opt::value("--updater")
+                .required()
+                .help("the thoron_update.exe to check"),
+            Opt::value("--work")
+                .required()
+                .help("a scratch folder; a folder `handoff` is made in it"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let updater = py::path(a.get("updater").unwrap_or_default());
     let work = py::path(a.get("work").unwrap_or_default());

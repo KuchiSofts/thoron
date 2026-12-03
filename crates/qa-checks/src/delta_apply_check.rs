@@ -22,7 +22,6 @@
 //! This is the Rust program that replaced `tools/qa/delta_apply_check.py`.
 
 use crate::archive;
-use crate::args::{required, Parser};
 use crate::py::{self, Crash};
 use crate::{crashed, stop};
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +29,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 use thoron_common::sha256;
 
@@ -249,16 +249,18 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--old", ""),
-            required("--new", ""),
-            required("--delta", ""),
-            required("--updater", ""),
-            required("--work", "a scratch folder; `delta-apply` is made in it"),
+            Opt::value("--old").required(),
+            Opt::value("--new").required(),
+            Opt::value("--delta").required(),
+            Opt::value("--updater").required(),
+            Opt::value("--work")
+                .required()
+                .help("a scratch folder; `delta-apply` is made in it"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let arg = |name: &str| py::path(a.get(name).unwrap_or_default());
     let found = run(

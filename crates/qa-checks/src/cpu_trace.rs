@@ -20,7 +20,6 @@
 //!
 //! This is the Rust program that replaced `tools/qa/cpu_trace.py`.
 
-use crate::args::{optional, required, Parser};
 use crate::py::{self, float_repr, format_g, Crash};
 use crate::values::num;
 use crate::{crashed, stop};
@@ -29,6 +28,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
 pub const PROG: &str = "thoron-cpu-trace";
@@ -389,17 +389,23 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--browser-dir", "the folder the browser's programs are in"),
-            optional("--minutes", "").float(),
-            optional("--interval", "seconds between samples").int(),
-            optional("--limit", "percent of one core a process may use for long").float(),
-            optional("--sustain", "seconds above --limit that make a runaway").float(),
-            optional("--csv", ""),
+            Opt::value("--browser-dir")
+                .required()
+                .help("the folder the browser's programs are in"),
+            Opt::value("--minutes").float(),
+            Opt::value("--interval").help("seconds between samples").int(),
+            Opt::value("--limit")
+                .help("percent of one core a process may use for long")
+                .float(),
+            Opt::value("--sustain")
+                .help("seconds above --limit that make a runaway")
+                .float(),
+            Opt::value("--csv"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let browser_dir = thoron_common::paths::resolve(&py::path(a.get("browser_dir").unwrap_or_default()));
     let minutes = a.float("minutes").unwrap_or(60.0);

@@ -31,7 +31,6 @@
 //! the Windows Sandbox and Linux test machine checks run it inside their machines. The update rehearsal
 //! (`thoron-qa-portable profile-rehearsal`) uses this module.
 
-use crate::args::{positional, required, Parser};
 use crate::py::{self, Crash};
 use crate::values::Num;
 use crate::{crashed, stop};
@@ -39,6 +38,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use thoron_common::pyargs::{Command, Opt, Parser};
 use thoron_common::pyjson::{self, Style, Text, Value};
 use thoron_common::sqlite::{self, Value as Cell};
 
@@ -877,15 +877,30 @@ fn load(path: &Path) -> Result<Value, Crash> {
 
 /// The program: `snapshot` or `compare`.
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let parser = Parser::with_subcommands(PROG, DOC, "cmd")
-        .subcommand("snapshot", vec![positional("user_data"), required("--out", "")])
-        .subcommand("compare", vec![positional("before"), positional("after")]);
+    let parser = Parser::new(PROG, DOC, Vec::new()).commands(
+        Some("cmd"),
+        true,
+        vec![
+            Command::new(
+                PROG,
+                "snapshot",
+                "",
+                vec![Opt::positional("user_data"), Opt::value("--out").required()],
+            ),
+            Command::new(
+                PROG,
+                "compare",
+                "",
+                vec![Opt::positional("before"), Opt::positional("after")],
+            ),
+        ],
+    );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let arg = |name: &str| -> PathBuf { py::path(a.get(name).unwrap_or_default()) };
-    if a.command.as_deref() == Some("snapshot") {
+    if a.get("cmd") == Some("snapshot") {
         let snap = match snapshot(&arg("user_data")) {
             Ok(snap) => snap,
             Err(Failure::Refused(text)) => {

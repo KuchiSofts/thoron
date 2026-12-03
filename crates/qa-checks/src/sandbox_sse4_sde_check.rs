@@ -30,7 +30,6 @@
 //! Exit status 0 only when every step passes. This is the Rust program that replaced
 //! `tools/qa/sandbox_sse4_sde_check.py`.
 
-use crate::args::{optional, required, Parser};
 use crate::py::{self, Crash};
 use crate::values::num;
 use crate::{crashed, stop};
@@ -40,6 +39,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 
 pub const PROG: &str = "thoron-sandbox-sse4-sde-check";
@@ -275,15 +275,15 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--sde", ""),
-            required("--sse4", ""),
-            required("--avx2", ""),
-            optional("--timeout", "").float(),
+            Opt::value("--sde").required(),
+            Opt::value("--sse4").required(),
+            Opt::value("--avx2").required(),
+            Opt::value("--timeout").float(),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let folder = |name: &str| thoron_common::paths::resolve(&py::path(a.get(name).unwrap_or_default()));
     let timeout = a.float("timeout").unwrap_or(3600.0);

@@ -34,7 +34,6 @@
 //! Exit status 0 only when every scenario passes. The Rust program of `tools/qa/adblock_update_check.py`, which
 //! stays: other ad blocker checks import its list server and its list splitter.
 
-use crate::args::{optional, required, Parser};
 use crate::py::{self, Crash};
 use crate::values::{num, Num};
 use crate::{crashed, stop};
@@ -46,6 +45,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
 pub const PROG: &str = "thoron-adblock-update-check";
@@ -812,17 +812,16 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--browser", ""),
-            required("--work", "scratch folder for the throwaway profiles"),
-            optional(
-                "--lists",
-                "bundled lists (default: thoron_adblock_lists.txt next to it)",
-            ),
+            Opt::value("--browser").required(),
+            Opt::value("--work")
+                .required()
+                .help("scratch folder for the throwaway profiles"),
+            Opt::value("--lists").help("bundled lists (default: thoron_adblock_lists.txt next to it)"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let browser = py::path(a.get("browser").unwrap_or_default());
     let lists_file = match a.get("lists") {

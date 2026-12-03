@@ -31,7 +31,6 @@
 //! Exit status 0 when nothing regressed or every regression is explained. The Rust program of
 //! `tools/qa/perf_gate.py`; the release program (thoron-release release) calls this one as a library.
 
-use crate::args::{optional, required, Parser};
 use crate::py::{self, float_repr, Crash};
 use crate::values::num;
 use crate::{crashed, stop};
@@ -40,6 +39,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 use std::sync::LazyLock;
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 
 pub const PROG: &str = "thoron-perf-gate";
@@ -93,7 +93,7 @@ pub struct Regression {
 /// `float(value)`.
 pub fn float(value: &Value) -> Result<f64, Crash> {
     match value {
-        Value::Str(text) => crate::args::parse_float(&text.to_string_lossy()).ok_or_else(|| {
+        Value::Str(text) => thoron_common::python::float(&text.to_string_lossy()).ok_or_else(|| {
             Crash(format!(
                 "ValueError: could not convert string to float: {}",
                 text.repr()
@@ -258,15 +258,17 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--baseline", ""),
-            required("--results", ""),
-            required("--version", "the Thoron version of the release, such as 0.1.2"),
-            optional("--explained", ""),
+            Opt::value("--baseline").required(),
+            Opt::value("--results").required(),
+            Opt::value("--version")
+                .required()
+                .help("the Thoron version of the release, such as 0.1.2"),
+            Opt::value("--explained"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let baseline = load(&py::path(a.get("baseline").unwrap_or_default()));
     let results = baseline.and_then(|b| Ok((b, load(&py::path(a.get("results").unwrap_or_default()))?)));

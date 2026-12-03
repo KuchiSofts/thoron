@@ -558,6 +558,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-qa-adblock-ui"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "thoron-common",
+ "thoron-qa",
+]
+
+[[package]]
 name = "thoron-qa-checks"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,77 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The programs as a person (or a Sandbox's script) runs them: their commands, their help, and the refusals
+//! that come before anything is started (no Sandbox or browser is ever started here).
+
+use std::process::{Command, Output};
+
+use thoron_qa_sandbox::CHECKS;
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-sandbox");
+const INSIDE: &str = env!("CARGO_BIN_EXE_thoron-qa-sandbox-inside");
+
+fn run(program: &str, args: &[&str]) -> Output {
+    Command::new(program).args(args).output().unwrap()
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[test]
+fn without_a_command_it_says_what_there_is() {
+    let out = run(PROGRAM, &[]);
+    assert_eq!(out.status.code(), Some(2));
+    let usage = text(&out.stderr);
+    for (command, ..) in CHECKS {
+        assert!(usage.contains(&format!("    {command} ")), "{command}");
+    }
+    assert_eq!(run(PROGRAM, &["nothing"]).status.code(), Some(2));
+    assert_eq!(run(PROGRAM, &["--help"]).status.code(), Some(0));
+}
+
+#[test]
+fn each_check_has_its_docstring_as_help() {
+    for (command, script, doc, _) in CHECKS {
+        let out = run(PROGRAM, &[command, "-h"]);
+        assert_eq!(out.status.code(), Some(0), "{command}");
+        let help = text(&out.stdout);
+        assert!(
+            help.starts_with(&format!("usage: thoron-qa-sandbox {command} ")),
+            "{command}: {help}"
+        );
+        let first = doc.lines().next().unwrap();
+        assert!(help.contains(first), "{command}");
+        assert!(
+            !help.contains(&format!("tools/qa/{script}")),
+            "{command} names the Python script"
+        );
+        // the Python script's name works as the command too
+        assert_eq!(run(PROGRAM, &[script, "-h"]).status.code(), Some(0), "{script}");
+    }
+}
+
+#[test]
+fn a_check_without_its_arguments_ends_with_2() {
+    for (command, ..) in CHECKS {
+        let out = run(PROGRAM, &[command, "--no-such-option"]);
+        assert_eq!(out.status.code(), Some(2), "{command}");
+        assert!(text(&out.stderr).contains("error:"), "{command}");
+    }
+}
+
+#[test]
+fn the_program_inside_the_sandbox_has_its_commands() {
+    let out = run(INSIDE, &["--help"]);
+    assert_eq!(out.status.code(), Some(0));
+    let usage = text(&out.stdout);
+    for (command, _) in thoron_qa_sandbox::inside_commands() {
+        assert!(usage.contains(command), "{command}: {usage}");
+    }
+    assert_eq!(run(INSIDE, &[]).status.code(), Some(2));
+    assert_eq!(run(INSIDE, &["nothing"]).status.code(), Some(2));
+    // a command without its arguments says how it is used
+    assert_eq!(run(INSIDE, &["drive"]).status.code(), Some(2));
+    assert_eq!(run(INSIDE, &["serve-github"]).status.code(), Some(2));
+}

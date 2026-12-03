@@ -2,11 +2,10 @@
 // LICENSE file.
 
 //! The tests of the other checks' shared parts, under the names of their Python tests: the updater's
-//! (test_about_updater_states_check.py), the Sandbox checks' (test_sandbox_import_guide_check.py,
-//! test_sandbox_vivaldi_opera_check.py), the Linux checks' (test_linux_keyring_check.py,
-//! test_linux_settings_import_check.py), the session pages' (test_session_import_check.py), the portable copy's
-//! (test_portable_passphrase_check.py) and the online benchmark's (test_online_bench.py); and what this crate's
-//! ports do beyond them.
+//! (test_about_updater_states_check.py), the Sandbox checks' (test_sandbox_vivaldi_opera_check.py), the Linux
+//! checks' (test_linux_keyring_check.py, test_linux_settings_import_check.py), the session pages'
+//! (test_session_import_check.py), the portable copy's (test_portable_passphrase_check.py) and the online
+//! benchmark's (test_online_bench.py); and what this crate's ports do beyond them.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -24,7 +23,6 @@ use crate::linux_keyring_check::{self as keyring, KDE_SCRIPT, KDE_SESSION};
 use crate::linux_settings_import_check::{self as settings_import, FIXED_PASSWORD, V10_KEY};
 use crate::online_bench::KEEP_RENDERING;
 use crate::portable_passphrase_check::{CookieServer, KEY_FILE, PAGE_URL, PASSPHRASE};
-use crate::sandbox_import_guide_check::{copy_python_from, PYTHON_SKIP};
 use crate::sandbox_vivaldi_opera_check::{tab_urls, wsb};
 use crate::session_golden::{name_re, page, PageServer, TITLE};
 
@@ -76,65 +74,6 @@ fn test_the_about_page_s_line_is_read_as_json() {
     assert!(READ_STATUS.contains(
         "return JSON.stringify({found: true, shown, text: (line.innerText || '').trim().slice(0, 300), based});"
     ));
-}
-
-/// A made-up Python folder: the interpreter, a DLL, Tk, the standard library with what is left out of the copy.
-fn made_up_python(base: &Path) {
-    for file in [
-        "python.exe",
-        "pythonw.exe",
-        "python312.dll",
-        "VCRUNTIME140.DLL",
-        "LICENSE.txt",
-    ] {
-        std::fs::create_dir_all(base).unwrap();
-        std::fs::write(base.join(file), file).unwrap();
-    }
-    for (folder, file) in [
-        ("DLLs", "_sqlite3.pyd"),
-        ("DLLs", "tcl86t.dll"),
-        ("DLLs", "TK86T.DLL"),
-        ("DLLs", "_tkinter.pyd"),
-        ("Lib/sqlite3", "__init__.py"),
-        ("Lib/sqlite3/__pycache__", "x.pyc"),
-        ("Lib/site-packages/pip", "__init__.py"),
-        ("Lib/email/tests", "t.py"),
-        ("Lib/tkinter", "__init__.py"),
-        ("Lib", "os.py"),
-        ("Scripts", "pip.exe"),
-    ] {
-        std::fs::create_dir_all(base.join(folder)).unwrap();
-        std::fs::write(base.join(folder).join(file), file).unwrap();
-    }
-}
-
-#[test]
-fn test_only_the_interpreter_and_its_standard_library_go_in() {
-    // from a made-up Python folder, not this PC's own (the Python test copies the one it runs with)
-    let tmp = super::Temp::new("python-copy");
-    let base = tmp.path().join("base");
-    made_up_python(&base);
-    let dest = tmp.path().join("python");
-    copy_python_from(&base, &dest).unwrap();
-    assert!(dest.join("python.exe").is_file());
-    assert!(dest.join("pythonw.exe").is_file());
-    assert!(dest.join("python312.dll").is_file());
-    assert_eq!(dest.join("VCRUNTIME140.DLL").is_file(), cfg!(windows));
-    assert!(!dest.join("LICENSE.txt").exists());
-    assert!(dest.join("Lib").join("sqlite3").is_dir());
-    assert!(dest.join("Lib").join("os.py").is_file());
-    assert!(!dest.join("Lib").join("site-packages").exists());
-    assert!(!dest.join("Lib").join("sqlite3").join("__pycache__").exists());
-    assert!(!dest.join("Lib").join("email").join("tests").exists());
-    assert!(!dest.join("Lib").join("tkinter").exists());
-    assert!(dest.join("DLLs").join("_sqlite3.pyd").is_file());
-    assert!(!dest.join("DLLs").join("tcl86t.dll").exists());
-    assert!(!dest.join("DLLs").join("_tkinter.pyd").exists());
-    assert_eq!(dest.join("DLLs").join("TK86T.DLL").exists(), !cfg!(windows));
-    assert!(!dest.join("Scripts").exists());
-    assert!(PYTHON_SKIP.contains(&"__pycache__"));
-    // the folder must be new
-    assert!(matches!(copy_python_from(&base, &dest), Err(Error::Os(_))));
 }
 
 fn reading(urls: &[&str]) -> String {

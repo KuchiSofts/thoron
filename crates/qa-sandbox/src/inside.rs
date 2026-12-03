@@ -1,0 +1,41 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! thoron-qa-sandbox-inside: what Thoron's Sandbox checks run inside Windows Sandbox, where the Python checks ran
+//! Python. The checks copy it in (with the other programs they run there) and their PowerShell starts it with a
+//! command: `serve-pages` (the named test pages), `guide-run` (Chrome's passwords guide followed), and the
+//! helpers of the native messaging and updater checks.
+
+use std::process::ExitCode;
+
+fn usage(commands: &[thoron_qa_sandbox::shared::Inside]) -> String {
+    let names: Vec<&str> = commands.iter().map(|(name, _)| *name).collect();
+    format!(
+        "usage: {} <command> [arguments]\n\nWhat Thoron's Sandbox checks run inside Windows Sandbox. Commands: {}",
+        thoron_qa_sandbox::shared::INSIDE_PROGRAM,
+        names.join(", ")
+    )
+}
+
+fn main() -> ExitCode {
+    let argv: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let commands = thoron_qa_sandbox::inside_commands();
+    let Some(command) = argv.first() else {
+        eprintln!("{}", usage(&commands));
+        return ExitCode::from(2);
+    };
+    if command == "-h" || command == "--help" {
+        println!("{}", usage(&commands));
+        return ExitCode::SUCCESS;
+    }
+    match commands.iter().find(|(name, _)| name == command) {
+        Some((_, run)) => ExitCode::from(run(&argv[1..])),
+        None => {
+            eprintln!("unknown command {command}\n\n{}", usage(&commands));
+            ExitCode::from(2)
+        }
+    }
+}

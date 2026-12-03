@@ -1,12 +1,13 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
-# The logon script of tools/qa/sandbox_chrome_passwords_check.py. It installs Chrome, sets the account's password
-# and shuts the PC down, so it stops at once anywhere but in Windows Sandbox (whose account is WDAGUtilityAccount).
+# The logon script of thoron-qa-sandbox sandbox-chrome-passwords-check. It installs Chrome, sets the account's
+# password and shuts the PC down, so it stops at once anywhere but in Windows Sandbox (whose account is
+# WDAGUtilityAccount).
 if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 1 }
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $in = 'C:\ThoronTest\in'
 $out = 'C:\ThoronTest\out'
-$python = Join-Path $in 'python\python.exe'
+$guide = Join-Path $in 'tools\thoron-qa-sandbox-inside.exe'
 # not `R`: that is PowerShell's alias of Invoke-History, which wins over a function of the same name
 function Write-Reached($text) { Add-Content -Encoding utf8 (Join-Path $out 'reached.txt') "$(Get-Date -Format HH:mm:ss) $text" }
 Write-Reached 'start'
@@ -31,7 +32,7 @@ Write-Reached "chrome msiexec exit $($p.ExitCode); chrome.exe: $(Test-Path 'C:\P
 $known = (Get-Content (Join-Path $in 'known.txt')).Trim()
 net user $env:USERNAME $known | Out-Null
 Write-Reached "account password set: $LASTEXITCODE"
-$p = Start-Process $python -ArgumentList '-I', (Join-Path $in 'guide_run.py') -PassThru -NoNewWindow -RedirectStandardError (Join-Path $out 'guide-err.txt')
+$p = Start-Process $guide -ArgumentList 'guide-run' -PassThru -NoNewWindow -RedirectStandardError (Join-Path $out 'guide-err.txt')
 $null = $p.WaitForExit(1200000)
 Write-Reached 'done'
 Start-Sleep -Seconds 2

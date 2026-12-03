@@ -608,6 +608,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-qa-sandbox"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "regex",
+ "serde_json",
+ "thoron-common",
+ "thoron-qa",
+ "thoron-release",
+ "thoron-update-manifest",
+]
+
+[[package]]
 name = "thoron-release"
 version = "0.1.0"
 dependencies = [

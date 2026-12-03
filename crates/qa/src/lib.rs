@@ -29,8 +29,8 @@
 //!   notifier's page), [`mail_manage_check`] (its #manage page);
 //! - Linux: [`linux_keyring_check`] (the KDE scripts, a browser on its password page), [`linux_settings_import_check`]
 //!   (a "v10" password written in, DevTools calls), [`netlog_hosts`] (a network log read, preferences seeded);
-//! - Windows Sandbox: [`sandbox_import_guide_check`] (a copy of Python), [`sandbox_portable_drive_check`] (why the
-//!   Sandbox cannot start), [`sandbox_vivaldi_opera_check`] (a Sandbox with networking, the tabs of a reading);
+//! - Windows Sandbox: [`sandbox_portable_drive_check`] (why the Sandbox cannot start),
+//!   [`sandbox_vivaldi_opera_check`] (a Sandbox with networking, the tabs of a reading);
 //! - the rest: [`online_bench`] (switches that keep a covered window rendering), [`portable_passphrase_check`]
 //!   (a cookie server, one start of the browser), [`session_golden`] (the named page server).
 
@@ -65,7 +65,6 @@ pub mod package_audit;
 pub mod portable_passphrase_check;
 pub mod process;
 pub mod py;
-pub mod sandbox_import_guide_check;
 pub mod sandbox_install_check;
 pub mod sandbox_portable_drive_check;
 pub mod sandbox_vivaldi_opera_check;

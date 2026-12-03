@@ -608,7 +608,6 @@ dependencies = [
 name = "thoron-qa-checks"
 version = "0.1.0"
 dependencies = [
- "crc32fast",
  "flate2",
  "regex",
  "thoron-common",
@@ -681,7 +680,6 @@ dependencies = [
 name = "thoron-release"
 version = "0.1.0"
 dependencies = [
- "crc32fast",
  "flate2",
  "regex",
  "serde_json",

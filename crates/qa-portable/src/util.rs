@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use thoron_qa::error::{Error, Result};
 
-use thoron_release::zip::{Reader, ZipError};
+use thoron_release::zip::ZipError;
 
 /// `repr()` of a list of texts: `['a', 'b']`.
 pub fn list(items: &[String]) -> String {
@@ -210,7 +210,7 @@ fn zip_error(e: ZipError) -> Error {
 
 /// `zipfile.ZipFile(archive).extractall(place)`: every member inside `place`, whatever its name says.
 pub fn extractall(archive: &Path, place: &Path) -> Result<()> {
-    let mut reader = Reader::open(archive).map_err(zip_error)?;
+    let mut reader = thoron_release::zip::open(archive).map_err(zip_error)?;
     let infos = reader.infos.clone();
     for info in &infos {
         let arcname = member_path(&info.filename);

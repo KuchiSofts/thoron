@@ -358,7 +358,7 @@ fn test_the_package_passes_the_audits() {
 fn test_the_zip_holds_the_package_in_one_folder_in_a_stable_order() {
     let s = Setup::new();
     let made = s.build("win-x64-avx2").unwrap();
-    let mut z = zip::Reader::open(made.zip.as_ref().unwrap()).unwrap();
+    let mut z = zip::open(made.zip.as_ref().unwrap()).unwrap();
     let infos = z.infos.clone();
     assert_eq!(z.testzip().unwrap(), None);
     let dll = z
@@ -451,7 +451,7 @@ fn test_the_time_can_be_set_and_not_before_1980() {
         true,
     )
     .unwrap();
-    let z = zip::Reader::open(&made.zip.unwrap()).unwrap();
+    let z = zip::open(&made.zip.unwrap()).unwrap();
     assert!(z.infos.iter().all(|i| i.date_time == [2026, 1, 1, 0, 0, 0]));
     assert!(po::build(
         &s.src,
@@ -850,7 +850,7 @@ fn test_the_audit_hook() {
 fn remade(made: &Path, target: &Path, extra: &[(&str, &[u8])], stored: bool) {
     let _ = fs::remove_dir_all(target.parent().unwrap());
     fs::create_dir_all(target.parent().unwrap()).unwrap();
-    let mut z = zip::Reader::open(made).unwrap();
+    let mut z = zip::open(made).unwrap();
     let mut out = zip::Writer::create(target, false).unwrap();
     let now = zip::date_time(1_767_225_600);
     let entry = |name: &str| {

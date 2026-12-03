@@ -289,7 +289,7 @@ fn test_it_holds_the_version_folder_with_its_modes() {
         format!("thoron-{VERSION}-linux-x64-avx2-update.zip")
     );
     let prefix = format!("ThoronPortable/Application/{VERSION}/");
-    let z = zip::Reader::open(&made).unwrap();
+    let z = zip::open(&made).unwrap();
     let names: Vec<&str> = z
         .infos
         .iter()
@@ -326,7 +326,7 @@ fn test_a_zip_with_other_bytes_or_files_is_found() {
     let bad = u.dir.join("bad").join(made.file_name().unwrap());
     fs::create_dir_all(bad.parent().unwrap()).unwrap();
     let prefix = format!("ThoronPortable/Application/{VERSION}/");
-    let mut z = zip::Reader::open(&made).unwrap();
+    let mut z = zip::open(&made).unwrap();
     let mut out = zip::Writer::create(&bad, false).unwrap();
     for info in z.infos.clone() {
         let data = z.read(&info, None).unwrap();

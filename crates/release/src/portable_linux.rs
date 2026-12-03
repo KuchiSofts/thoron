@@ -193,7 +193,7 @@ pub fn update_zip_problems(update: &Path, archive: &Path) -> Result<Vec<String>,
             }
         }
     }
-    let mut z = zip::Reader::open(update).map_err(|e| PackageError(e.to_string()))?;
+    let mut z = zip::open(update).map_err(|e| PackageError(e.to_string()))?;
     let mut got: Vec<(String, Vec<u8>)> = Vec::new();
     for info in z.infos.clone() {
         if info.is_dir() {

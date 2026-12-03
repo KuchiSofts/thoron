@@ -118,7 +118,7 @@ fn test_the_delta_is_reproducible_and_holds_what_its_list_says() {
         outs.push(fs::read(&out).unwrap());
     }
     assert_eq!(outs[0], outs[1]);
-    let mut z = zip::Reader::open(&tmp.join("d0.delta")).unwrap();
+    let mut z = zip::open(&tmp.join("d0.delta")).unwrap();
     let info = z.getinfo("delta.json").unwrap().clone();
     let data = pyjson::loads(&String::from_utf8(z.read(&info, None).unwrap()).unwrap()).unwrap();
     assert_eq!(

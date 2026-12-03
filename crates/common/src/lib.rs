@@ -5,7 +5,8 @@
 //! SHA-512 and Ed25519, the system's own SQLite, paths resolved as Python's pathlib resolves them, text printed as
 //! Python prints it, tar archives as Python's `tarfile` reads and writes them, xz read by its own decoder and
 //! written by the system's, DER, RSA keys made by Windows' CNG, TLS servers for local stand-ins by Windows'
-//! SChannel, random bytes from the system's generator, and Python's `random.Random` for seeded fuzzing.
+//! SChannel, random bytes from the system's generator, Python's `random.Random` for seeded fuzzing, and zip files
+//! and deflate as Python's zipfile and zlib write and read them (with zlib's CRC-32).
 
 pub mod deflate;
 pub mod der;
@@ -23,6 +24,7 @@ pub mod sqlite;
 pub mod tar;
 pub mod tls;
 pub mod xz;
+pub mod zip;
 
 #[cfg(test)]
 mod tests;

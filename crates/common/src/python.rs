@@ -33,3 +33,42 @@ pub fn repr(text: &str) -> String {
     out.push(quote);
     out
 }
+
+/// Why `data` is not UTF-8, as Python's codec says it.
+pub fn utf8_error(data: &[u8], error: std::str::Utf8Error) -> String {
+    let at = error.valid_up_to();
+    let (length, reason) = match error.error_len() {
+        None => (data.len() - at, "unexpected end of data"),
+        Some(length) => {
+            let first = data[at];
+            let start = matches!(first, 0xC2..=0xF4);
+            (
+                length,
+                if start {
+                    "invalid continuation byte"
+                } else {
+                    "invalid start byte"
+                },
+            )
+        }
+    };
+    if length <= 1 {
+        format!(
+            "'utf-8' codec can't decode byte 0x{:02x} in position {at}: {reason}",
+            data[at]
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {at}-{}: {reason}",
+            at + length - 1
+        )
+    }
+}
+
+/// UTF-8 bytes as text, or Python's error.
+pub fn decode(data: &[u8]) -> Result<String, String> {
+    match std::str::from_utf8(data) {
+        Ok(text) => Ok(text.to_string()),
+        Err(error) => Err(utf8_error(data, error)),
+    }
+}

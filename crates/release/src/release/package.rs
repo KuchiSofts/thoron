@@ -193,7 +193,7 @@ pub fn licence_bundle_problems(dist: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let inside = format!("{LICENCE_FOLDER}/{GPL_NAME}");
     for path in bundles {
-        let read = zip::Reader::open(&path).ok().and_then(|mut z| {
+        let read = zip::open(&path).ok().and_then(|mut z| {
             let info = z.getinfo(&inside)?.clone();
             z.read(&info, None).ok()
         });
@@ -428,7 +428,7 @@ pub fn older_installed(
     }
     let chrome = thoron_common::paths::resolve(&into.join(CHROME_BIN));
     let prefix = format!("ThoronPortable/Application/{old_version}/");
-    let mut z = zip::Reader::open(&zips[0]).map_err(|e| Error::Release(e.to_string()))?;
+    let mut z = zip::open(&zips[0]).map_err(|e| Error::Release(e.to_string()))?;
     let infos = z.infos.clone();
     for info in infos {
         if info.is_dir() || !info.filename.starts_with(&prefix) {

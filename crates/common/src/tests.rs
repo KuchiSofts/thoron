@@ -301,3 +301,27 @@ fn file_uris_are_pathlib_s() {
         assert!(uri.starts_with(&format!("file:///{drive}/")), "{uri}");
     }
 }
+
+#[test]
+fn test_utf8_errors_in_pythons_words() {
+    let check = |data: &[u8], want: &str| {
+        let error = std::str::from_utf8(data).unwrap_err();
+        assert_eq!(crate::python::utf8_error(data, error), want);
+    };
+    check(
+        b"\xff",
+        "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+    );
+    check(
+        b"ab\xe4A",
+        "'utf-8' codec can't decode byte 0xe4 in position 2: invalid continuation byte",
+    );
+    check(
+        b"\xf0\x9fA",
+        "'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte",
+    );
+    check(
+        b"\xe4\xb8",
+        "'utf-8' codec can't decode bytes in position 0-1: unexpected end of data",
+    );
+}

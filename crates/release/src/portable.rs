@@ -492,7 +492,7 @@ pub fn zip_problems(archive: &Path) -> Vec<String> {
     if named.is_none() {
         out.push(format!("{name} is not named thoron-<version>-<variant>-portable.zip"));
     }
-    let mut z = match zip::Reader::open(archive) {
+    let mut z = match zip::open(archive) {
         Ok(z) => z,
         Err(e) => {
             out.push(zip_error(&e));
@@ -657,7 +657,7 @@ pub fn write_zip(package: &Path, archive: &Path, epoch: i64) -> Result<(), Porta
         let mut source = File::open(&path).map_err(|e| PortableError(py::open_error(&e, &path)))?;
         z.write_from(info, &mut source).map_err(fail)?;
     }
-    z.close().map_err(fail)
+    z.close().map(drop).map_err(fail)
 }
 
 /// What `build` made.
@@ -749,7 +749,7 @@ pub fn build_with(
         }
         if zipped {
             write_zip(&package, &archive, epoch)?;
-            let z = zip::Reader::open(&archive).map_err(|e| PortableError(e.to_string()))?;
+            let z = zip::open(&archive).map_err(|e| PortableError(e.to_string()))?;
             let mut packed: Vec<(String, u64)> = z.infos.iter().map(|i| (i.filename.clone(), i.file_size)).collect();
             packed.sort();
             packed.dedup_by(|a, b| a.0 == b.0);

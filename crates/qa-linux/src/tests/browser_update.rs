@@ -136,7 +136,7 @@ fn test_the_machine_folder_has_a_manifest_for_the_next_version() {
         .to_string();
     // the .zip the browser's updater takes
     assert!(url.ends_with(&format!("thoron-{NEWER}-{VARIANT}-update.zip")));
-    let z = zip::Reader::open(&www.join(format!("thoron-{NEWER}-{VARIANT}-update.zip"))).unwrap();
+    let z = zip::open(&www.join(format!("thoron-{NEWER}-{VARIANT}-update.zip"))).unwrap();
     assert!(z
         .getinfo(&format!("ThoronPortable/Application/{NEWER}/thoron"))
         .is_some());

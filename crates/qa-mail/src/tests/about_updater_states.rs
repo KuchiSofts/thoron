@@ -150,7 +150,7 @@ fn test_the_newer_package_is_the_same_files_under_the_newer_folder() {
         &tmp.path().join("new.zip"),
     )
     .unwrap();
-    let mut z = zip::Reader::open(&target).unwrap();
+    let mut z = zip::open(&target).unwrap();
     let mut names: Vec<String> = z.infos.iter().map(|i| i.filename.clone()).collect();
     names.sort();
     assert_eq!(

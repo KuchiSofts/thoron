@@ -271,7 +271,7 @@ pub fn read(path: &Path) -> String {
 }
 
 pub fn zip_names(path: &Path) -> Vec<String> {
-    crate::zip::Reader::open(path)
+    crate::zip::open(path)
         .unwrap()
         .infos
         .iter()
@@ -280,7 +280,7 @@ pub fn zip_names(path: &Path) -> Vec<String> {
 }
 
 pub fn zip_read(path: &Path, name: &str) -> Vec<u8> {
-    let mut z = crate::zip::Reader::open(path).unwrap();
+    let mut z = crate::zip::open(path).unwrap();
     let info = z.getinfo(name).unwrap().clone();
     z.read(&info, None).unwrap()
 }

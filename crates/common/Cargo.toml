@@ -10,6 +10,4 @@ rust-version.workspace = true
 
 [dependencies]
 crc32fast = "1.5"
-
-[dev-dependencies]
 flate2 = "1.1"

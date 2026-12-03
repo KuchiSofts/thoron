@@ -140,44 +140,8 @@ pub fn os_error(error: &io::Error, path: &Path) -> String {
     open_error(error, path)
 }
 
-/// Why `data` is not UTF-8, as Python's codec says it.
-pub fn utf8_error(data: &[u8], error: std::str::Utf8Error) -> String {
-    let at = error.valid_up_to();
-    let (length, reason) = match error.error_len() {
-        None => (data.len() - at, "unexpected end of data"),
-        Some(length) => {
-            let first = data[at];
-            let start = matches!(first, 0xC2..=0xF4);
-            (
-                length,
-                if start {
-                    "invalid continuation byte"
-                } else {
-                    "invalid start byte"
-                },
-            )
-        }
-    };
-    if length <= 1 {
-        format!(
-            "'utf-8' codec can't decode byte 0x{:02x} in position {at}: {reason}",
-            data[at]
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't decode bytes in position {at}-{}: {reason}",
-            at + length - 1
-        )
-    }
-}
-
-/// UTF-8 bytes as text, or Python's error.
-pub fn decode(data: &[u8]) -> Result<String, String> {
-    match std::str::from_utf8(data) {
-        Ok(text) => Ok(text.to_string()),
-        Err(error) => Err(utf8_error(data, error)),
-    }
-}
+/// Why bytes are not UTF-8, as Python's codec says it, and UTF-8 bytes as text or that error.
+pub use thoron_common::python::{decode, utf8_error};
 
 /// Text read as `Path.read_text(encoding="utf-8")` reads it: line ends made `\n`; with `sig` a byte order mark
 /// at the start is left out (`utf-8-sig`). The error is Python's, for an `OSError` or a `UnicodeDecodeError`.
@@ -284,30 +248,6 @@ mod tests {
         assert_eq!(normalize("a//b/./c/", false), "a/b/c");
         assert_eq!(normalize("/x/", false), "/x");
         assert_eq!(normalize("./", false), ".");
-    }
-
-    #[test]
-    fn test_utf8_errors_in_pythons_words() {
-        let check = |data: &[u8], want: &str| {
-            let error = std::str::from_utf8(data).unwrap_err();
-            assert_eq!(utf8_error(data, error), want);
-        };
-        check(
-            b"\xff",
-            "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
-        );
-        check(
-            b"ab\xe4A",
-            "'utf-8' codec can't decode byte 0xe4 in position 2: invalid continuation byte",
-        );
-        check(
-            b"\xf0\x9fA",
-            "'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte",
-        );
-        check(
-            b"\xe4\xb8",
-            "'utf-8' codec can't decode bytes in position 0-1: unexpected end of data",
-        );
     }
 
     #[test]

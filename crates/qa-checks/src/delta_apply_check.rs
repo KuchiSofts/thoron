@@ -89,8 +89,8 @@ pub fn link_tree(source: &Path, target: &Path) -> Result<(), Crash> {
 pub fn damaged(delta: &Path, out: &Path, change: impl Fn(&str, &[u8]) -> Vec<u8>) -> Result<(), Crash> {
     let data = fs::read(delta).map_err(|e| io_crash(e, delta))?;
     let mut entries = archive::entries(&data)?;
-    for entry in &mut entries {
-        entry.data = change(&entry.name, &entry.data);
+    for (info, data) in &mut entries {
+        *data = change(&info.filename, data);
     }
     fs::write(out, archive::write(&entries)?).map_err(|e| io_crash(e, out))
 }

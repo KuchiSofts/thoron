@@ -250,7 +250,7 @@ pub fn write(
             z.write_from(info, &mut source).map_err(fail)?;
         }
     }
-    z.close().map_err(fail)
+    z.close().map(drop).map_err(fail)
 }
 
 fn text_of(value: Option<&Value>) -> String {
@@ -270,7 +270,7 @@ pub fn apply_with_tool(
     tool: Tool,
 ) -> Result<Vec<String>, DeltaError> {
     let mut problems = Vec::new();
-    let mut z = zip::Reader::open(delta).map_err(|e| DeltaError(e.to_string()))?;
+    let mut z = zip::open(delta).map_err(|e| DeltaError(e.to_string()))?;
     let read = |z: &mut zip::Reader, name: &str| -> Result<Vec<u8>, DeltaError> {
         let info = z.getinfo(name).cloned().ok_or_else(|| {
             DeltaError(format!(

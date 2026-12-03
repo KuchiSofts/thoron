@@ -53,7 +53,7 @@ one in the repository are the same file.
 and a local server that redirects the way GitHub does: the update, an install of `thoron-browser-sse4`, an
 upgrade that brings the newer SSE4.2 build and never the AVX2 one, and four refusals (a changed `InRelease`, an
 index signed with another key, an expired index, a package list that is not the one `InRelease` names).
-With `--gnupg-home` and `--key` it signs with a key of `key_ceremony.py unlock` instead: on 2026-11-23, with
+With `--gnupg-home` and `--key` it signs with a key of `thoron-key-ceremony unlock` instead: on 2026-11-23, with
 Thoron's own APT signing subkey on Ubuntu 26.04, whose apt verifies with Sequoia's `sqv`, all seven steps passed.
 
 ## 4. For the release
@@ -72,5 +72,5 @@ py -3 -I tools/release/apt_repo.py resign --repo <apt folder> --gnupg-home <...>
 ```
 
 `resign` checks first that every package is the one the index names. The signing key is the APT key's signing
-subkey, unlocked from the encrypted backup for the time it signs (`key_ceremony.py unlock`, [KEYS.md](KEYS.md),
+subkey, unlocked from the encrypted backup for the time it signs (`thoron-key-ceremony unlock`, [KEYS.md](KEYS.md),
 ROADMAP P2.11); the key's root stays in the backup, and its fingerprint goes in the README.

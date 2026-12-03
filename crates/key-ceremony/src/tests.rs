@@ -1,0 +1,713 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The key ceremony (ROADMAP P2.11): minisign's formats, the offline check, the encrypted backup, the restore test
+//! and unlock; then the Sandbox's folders. The tests of tools/release/tests/test_key_ceremony.py and
+//! test_key_ceremony_sandbox.py under their names. Every key here is made for a test, in a temporary folder.
+//! GnuPG runs for real on Linux; elsewhere a stand-in plays the APT key, as in the Python tests.
+
+use super::*;
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+const PASSPHRASE: &str = "correct horse battery staple again";
+const FAST: Scrypt = Scrypt { n: 1 << 14, r: 8, p: 1 };
+
+fn real_gpg() -> bool {
+    cfg!(unix) && which("gpg").is_some()
+}
+
+/// A stand-in APT key where GnuPG is not run: a fixed keyring, its "secret" a file in the home.
+struct FakeApt;
+
+impl Apt for FakeApt {
+    fn make(&self, home: &Path, public: &Path, _when: i64) -> Result<String> {
+        std::fs::create_dir(home).unwrap();
+        let mut secret = [0u8; 16];
+        random::fill(&mut secret).unwrap();
+        std::fs::write(home.join("secret"), secret).unwrap();
+        std::fs::write(public.join(KEYRING), [&b"keyring of "[..], &secret].concat()).unwrap();
+        Ok("A".repeat(40))
+    }
+
+    fn check(&self, home: &Path, keyring: &Path, fingerprint: &str, _root_needed: bool) -> Result<String> {
+        let secret = std::fs::read(home.join("secret")).unwrap_or_default();
+        if std::fs::read(keyring).unwrap_or_default() != [&b"keyring of "[..], &secret].concat() {
+            return refused("the APT key's signature does not verify under the published keyring");
+        }
+        Ok(format!("APT key {fingerprint}: stand-in"))
+    }
+
+    fn unlock(&self, source: &Path, target: &Path, _fingerprint: &str) -> Result<()> {
+        copy_tree(source, target)
+    }
+
+    fn stop_agent(&self, _home: &Path) {}
+}
+
+static FAKE: FakeApt = FakeApt;
+
+/// A folder of its own for one test, removed after it.
+struct Case {
+    root: PathBuf,
+}
+
+impl Case {
+    fn new() -> Case {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNT.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!("kc-test-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        Case { root }
+    }
+
+    fn ceremony(&self) -> Ceremony<'static> {
+        Ceremony {
+            apt: if real_gpg() { &Gpg } else { &FAKE },
+            scrypt: FAST,
+        }
+    }
+
+    fn made(&self, name: &str) -> PathBuf {
+        self.ceremony().make(&self.root.join(name), true, None).unwrap();
+        self.root.join(name)
+    }
+}
+
+impl Drop for Case {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut found: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    found.sort();
+    found
+}
+
+fn top_sorted() -> Vec<String> {
+    let mut top: Vec<String> = TOP.iter().map(|s| s.to_string()).collect();
+    top.sort();
+    top
+}
+
+fn error_of<T: std::fmt::Debug>(result: Result<T>) -> String {
+    result.unwrap_err().0
+}
+
+/// The public folder as the repository holds it: the keyring armored (RFC 4880, CRC-24 included).
+fn armored_public(keys: &Path, folder: &Path) -> PathBuf {
+    std::fs::create_dir(folder).unwrap();
+    for name in [PUBLIC_JSON, MINISIGN_PUB] {
+        std::fs::copy(keys.join(PUBLIC).join(name), folder.join(name)).unwrap();
+    }
+    let raw = std::fs::read(keys.join(PUBLIC).join(KEYRING)).unwrap();
+    let mut crc: u32 = 0xB704CE;
+    for byte in &raw {
+        crc ^= (*byte as u32) << 16;
+        for _ in 0..8 {
+            crc <<= 1;
+            if crc & 0x1000000 != 0 {
+                crc ^= 0x1864CFB;
+            }
+        }
+    }
+    let body = b64(&raw);
+    let lines: Vec<&str> = body
+        .as_bytes()
+        .chunks(64)
+        .map(|c| std::str::from_utf8(c).unwrap())
+        .collect();
+    let text = format!(
+        "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n{}\n={}\n-----END PGP PUBLIC KEY BLOCK-----\n",
+        lines.join("\n"),
+        b64(&(crc & 0xFFFFFF).to_be_bytes()[1..])
+    );
+    write_text_native(&folder.join(ARMORED), &text).unwrap();
+    folder.to_path_buf()
+}
+
+// --- MinisignTests -------------------------------------------------------------------------------------------------
+
+#[test]
+fn test_a_key_signs_and_its_public_key_verifies() {
+    let (secret, public) = minisign_new().unwrap();
+    let signature = minisign_sign(&secret, b"SHA256SUMS", "timestamp:0").unwrap();
+    assert!(minisign_verifies(&public, b"SHA256SUMS", &signature).unwrap());
+    assert!(!minisign_verifies(&public, b"SHA256SUMs", &signature).unwrap());
+    let (_, other) = minisign_new().unwrap();
+    assert!(!minisign_verifies(&other, b"SHA256SUMS", &signature).unwrap());
+    let changed = signature.replace("timestamp:0", "timestamp:1");
+    assert!(!minisign_verifies(&public, b"SHA256SUMS", &changed).unwrap());
+}
+
+#[test]
+fn test_the_file_forms_are_minisign_s() {
+    let (secret, public) = minisign_new().unwrap();
+    let raw_secret = base64::decode_text(py_splitlines(&secret)[1], true).unwrap();
+    let raw_public = base64::decode_text(py_splitlines(&public)[1], true).unwrap();
+    assert_eq!((raw_secret.len(), &raw_secret[..6]), (158, &b"Ed\0\0B2"[..]));
+    assert_eq!((raw_public.len(), &raw_public[..2]), (42, &b"Ed"[..]));
+    assert_eq!(raw_secret[54..62], raw_public[2..10]); // the same key id
+    assert_eq!(raw_secret[94..126], raw_public[10..]); // libsodium's secret key ends with the public
+    assert!(public.starts_with("untrusted comment: minisign public key "));
+}
+
+#[test]
+fn test_a_damaged_or_encrypted_secret_key_is_refused() {
+    let (secret, _) = minisign_new().unwrap();
+    let mut raw = base64::decode_text(py_splitlines(&secret)[1], true).unwrap();
+    raw[100] ^= 1;
+    let text = |raw: &[u8]| format!("c\n{}\n", b64(raw));
+    assert!(error_of(minisign_sign(&text(&raw), b"x", "t")).contains("checksum"));
+    raw[100] ^= 1;
+    raw[2..4].copy_from_slice(b"Sc");
+    assert!(error_of(minisign_sign(&text(&raw), b"x", "t")).contains("encrypted by minisign"));
+}
+
+// --- PlaceTests ----------------------------------------------------------------------------------------------------
+
+#[test]
+fn test_a_route_is_seen_without_sending() {
+    let connected = RefCell::new(Vec::new());
+    let mut unreachable = |address: SocketAddr| {
+        connected.borrow_mut().push(address.ip().to_string());
+        Err(io::Error::other("unreachable"))
+    };
+    assert!(!network_route_with(&mut unreachable));
+    assert_eq!(*connected.borrow(), ["192.0.2.1", "2001:db8::1"]);
+    assert!(network_route_with(&mut |_| Ok(())));
+}
+
+#[test]
+fn test_synced_folders_and_repositories_are_refused() {
+    let case = Case::new();
+    let root = &case.root;
+    assert_eq!(private_place_problem(&root.join("keys")), None);
+    assert!(private_place_problem(&root.join("Google Drive").join("keys"))
+        .unwrap()
+        .contains("cloud"));
+    assert!(private_place_problem(&root.join("OneDrive - Work").join("keys"))
+        .unwrap()
+        .contains("cloud"));
+    std::fs::create_dir_all(root.join("repo").join(".git")).unwrap();
+    let problem = private_place_problem(&root.join("repo").join("sub").join("keys")).unwrap();
+    assert!(problem.contains("git repository"), "{problem}");
+}
+
+#[test]
+fn test_a_gnupg_folder_too_deep_for_its_sockets_is_refused() {
+    let deep = std::env::temp_dir().join("d".repeat(90));
+    assert!(error_of(gpg(&deep, &["--version"], None)).contains("too long for GnuPG"));
+}
+
+#[test]
+fn test_the_gpg_creation_time_is_midnight_utc() {
+    assert_eq!(midnight_utc(Some(1795375800.5)), 1795305600); // 2026-11-22 19:30:00.5 UTC
+}
+
+// --- CeremonyTests -------------------------------------------------------------------------------------------------
+
+#[test]
+fn test_make_writes_four_keys_and_their_public_halves() {
+    let case = Case::new();
+    let keys = case.made("keys");
+    assert_eq!(names(&keys), top_sorted());
+    let info = read_public(&keys.join(PUBLIC)).unwrap();
+    assert_eq!(info.get("made_offline"), Some(&Value::Bool(true)));
+    let private = thoron_update_manifest::read_private_key(&keys.join(UPDATE_KEY)).unwrap();
+    assert_eq!(
+        b64(&thoron_update_manifest::public_key_of(&private)),
+        field(&info, "update_manifest")
+    );
+    assert_ne!(field(&info, "update_manifest"), field(&info, "adblock_resources"));
+    let published: Vec<u8> = std::fs::read_dir(keys.join(PUBLIC))
+        .unwrap()
+        .flatten()
+        .flat_map(|e| std::fs::read(e.path()).unwrap())
+        .collect();
+    let contains = |needle: &[u8]| published.windows(needle.len()).any(|w| w == needle);
+    for secret in [UPDATE_KEY, ADBLOCK_KEY] {
+        let text = std::fs::read_to_string(keys.join(secret)).unwrap();
+        assert!(!contains(text.trim().as_bytes()));
+    }
+    let minisign = std::fs::read_to_string(keys.join(MINISIGN_KEY)).unwrap();
+    assert!(!contains(py_splitlines(&minisign)[1].as_bytes()));
+    assert_eq!(
+        case.ceremony()
+            .check_keys(&keys, &keys.join(PUBLIC), true)
+            .unwrap()
+            .len(),
+        4
+    );
+    // the key files are as the Python tool wrote them: base64 and the system's line end
+    let written = std::fs::read(keys.join(UPDATE_KEY)).unwrap();
+    assert!(written.ends_with(if cfg!(windows) { b"=\r\n" } else { b"=\n" }));
+}
+
+#[test]
+fn test_make_never_writes_into_a_folder_that_holds_something() {
+    let case = Case::new();
+    let busy = case.root.join("busy");
+    std::fs::create_dir(&busy).unwrap();
+    std::fs::write(busy.join("note.txt"), "mine").unwrap();
+    assert!(error_of(case.ceremony().make(&busy, true, None)).contains("not an empty folder"));
+    assert_eq!(std::fs::read_to_string(busy.join("note.txt")).unwrap(), "mine");
+}
+
+#[test]
+fn test_backup_then_restore_test() {
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let keys = case.made("keys");
+    let sealed = case.root.join("keys.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let public = case.root.join("published");
+    copy_tree(&keys.join(PUBLIC), &public).unwrap();
+    ceremony.lock(&keys).unwrap();
+    assert!(!keys.exists());
+    assert_eq!(ceremony.restore_test(&sealed, &public, PASSPHRASE).unwrap().len(), 4);
+    let again = case.made("again");
+    assert!(error_of(ceremony.backup(&again, &sealed, PASSPHRASE)).contains("backup is never written over"));
+}
+
+#[test]
+fn test_the_backup_holds_no_key_in_the_clear() {
+    let case = Case::new();
+    let keys = case.made("keys");
+    let sealed = case.root.join("keys.thoronkeys");
+    case.ceremony().backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let raw = std::fs::read(&sealed).unwrap();
+    assert!(raw.starts_with(MAGIC));
+    let contains = |needle: &[u8]| raw.windows(needle.len()).any(|w| w == needle);
+    for name in [UPDATE_KEY, ADBLOCK_KEY] {
+        let key = std::fs::read_to_string(keys.join(name)).unwrap();
+        assert!(!contains(key.trim().as_bytes()));
+        assert!(!contains(&base64::decode_text(key.trim(), true).unwrap()));
+    }
+    assert!(!contains(b"minisign"));
+}
+
+#[test]
+fn test_a_wrong_passphrase_or_a_changed_byte_is_refused() {
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let keys = case.made("keys");
+    let sealed = case.root.join("keys.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let wrong = format!("{PASSPHRASE}!");
+    assert!(error_of(ceremony.restore_test(&sealed, &keys.join(PUBLIC), &wrong)).contains("passphrase is wrong"));
+    let mut raw = std::fs::read(&sealed).unwrap();
+    let at = raw.len() - 20;
+    raw[at] ^= 1;
+    std::fs::write(case.root.join("changed"), &raw).unwrap();
+    let refused = error_of(ceremony.restore_test(&case.root.join("changed"), &keys.join(PUBLIC), PASSPHRASE));
+    assert!(refused.contains("changed or damaged"), "{refused}");
+    let header = String::from_utf8_lossy(&std::fs::read(&sealed).unwrap()[..200]).into_owned();
+    assert!(header.contains("\"r\": 8"));
+    let mut changed = std::fs::read(&sealed).unwrap();
+    let at = changed.windows(6).position(|w| w == b"\"r\": 8").unwrap();
+    changed[at + 5] = b'9';
+    std::fs::write(case.root.join("header"), &changed).unwrap();
+    let refused = error_of(ceremony.restore_test(&case.root.join("header"), &keys.join(PUBLIC), PASSPHRASE));
+    assert!(refused.contains("settings"), "{refused}");
+}
+
+#[test]
+fn test_a_backup_of_other_keys_fails_the_restore_test() {
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let (keys, other) = (case.made("one"), case.made("two"));
+    let sealed = case.root.join("one.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    assert!(ceremony.restore_test(&sealed, &other.join(PUBLIC), PASSPHRASE).is_err());
+}
+
+#[test]
+fn test_a_path_out_of_the_folder_is_refused() {
+    let case = Case::new();
+    let packed = zip::pack(&[("../outside.txt".to_string(), b"x".to_vec())]);
+    let sealed = case.ceremony().seal_packed(&packed, PASSPHRASE).unwrap();
+    assert!(error_of(opened(&sealed, PASSPHRASE)).contains("unexpected path"));
+}
+
+#[test]
+fn test_unlock_gives_what_a_release_signs_with() {
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let keys = case.made("keys");
+    let sealed = case.root.join("keys.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let out = case.root.join("unlocked");
+    let info = ceremony.unlock(&sealed, &out, PASSPHRASE).unwrap();
+    assert_eq!(names(&out), top_sorted());
+    assert_eq!(
+        std::fs::read(out.join(MINISIGN_KEY)).unwrap(),
+        std::fs::read(keys.join(MINISIGN_KEY)).unwrap()
+    );
+    let published = read_public(&keys.join(PUBLIC)).unwrap();
+    assert_eq!(field(&info, "apt_fingerprint"), field(&published, "apt_fingerprint"));
+    ceremony.lock(&out).unwrap();
+    assert!(!out.exists());
+}
+
+#[test]
+fn test_lock_deletes_only_a_key_folder() {
+    let case = Case::new();
+    let other = case.root.join("photos");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("a.jpg"), b"x").unwrap();
+    assert!(error_of(case.ceremony().lock(&other)).contains("nothing was deleted"));
+    assert!(other.join("a.jpg").exists());
+}
+
+#[test]
+fn test_the_repository_s_armored_keyring_reads_as_the_exported_one() {
+    let case = Case::new();
+    let keys = case.made("keys");
+    let public = armored_public(&keys, &case.root.join("repo-public"));
+    assert_eq!(public_keyring(&public).unwrap().file_name().unwrap(), ARMORED);
+    assert_eq!(read_public(&public).unwrap(), read_public(&keys.join(PUBLIC)).unwrap());
+    write_text_native(&public.join(ARMORED), "not a key\n").unwrap();
+    assert!(error_of(read_public(&public)).contains("not an armored"));
+}
+
+#[test]
+fn test_test_keys_are_marked() {
+    let case = Case::new();
+    case.ceremony().make(&case.root.join("online"), false, None).unwrap();
+    let info = read_public(&case.root.join("online").join(PUBLIC)).unwrap();
+    assert!(where_they_go(&info)[0].contains("TEST KEYS"));
+    assert!(where_they_go(&info)
+        .join("\n")
+        .contains("thoron_adblock_resources_public_key"));
+}
+
+#[test]
+fn test_make_refuses_with_a_network_route() {
+    let case = Case::new();
+    let target = case.root.join("k").to_string_lossy().into_owned();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut ask = |_: &str| -> io::Result<String> { panic!("nothing is asked") };
+    let code = cli::main_with(
+        &["make".to_string(), "--out".to_string(), target],
+        &mut cli::Env {
+            ceremony: case.ceremony(),
+            ask: &mut ask,
+            network_route: &|| true,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    assert_eq!(code, 1);
+    assert!(String::from_utf8(err)
+        .unwrap()
+        .starts_with("key ceremony: this computer has a network route"));
+    assert!(!case.root.join("k").exists());
+}
+
+// --- GnuPGTests (Linux with GnuPG) ---------------------------------------------------------------------------------
+
+#[test]
+fn test_the_apt_root_only_certifies_and_stays_in_the_backup() {
+    if !real_gpg() {
+        return; // GnuPG on Linux
+    }
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let keys = case.made("keys");
+    let rows = colons(&keys.join(APT_HOME), true).unwrap();
+    let own: Vec<(String, String)> = rows
+        .iter()
+        .filter(|r| r[0] == "sec" || r[0] == "ssb")
+        .map(|r| (r[11].chars().filter(char::is_ascii_lowercase).collect(), r[0].clone()))
+        .collect();
+    assert_eq!(own, [("c".into(), "sec".into()), ("s".into(), "ssb".into())]); // the root only certifies
+    let created: Vec<&str> = rows
+        .iter()
+        .filter(|r| r[0] == "sec" || r[0] == "ssb")
+        .map(|r| r[5].as_str())
+        .collect();
+    let midnight = midnight_utc(None).to_string();
+    assert_eq!(created, [midnight.as_str(), midnight.as_str()]);
+    let expiry: Vec<&str> = rows
+        .iter()
+        .filter(|r| r[0] == "sec" || r[0] == "ssb")
+        .map(|r| r[6].as_str())
+        .collect();
+    assert_eq!(expiry, ["", ""]); // no expiry
+    let sealed = case.root.join("keys.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let out = case.root.join("unlocked");
+    ceremony.unlock(&sealed, &out, PASSPHRASE).unwrap();
+    let unlocked = colons(&out.join(APT_HOME), true).unwrap();
+    let stubs: Vec<&str> = unlocked
+        .iter()
+        .filter(|r| r[0] == "sec")
+        .map(|r| r[14].as_str())
+        .collect();
+    assert_eq!(stubs, ["#"]); // only the root's stub
+    assert!(!out.join(APT_HOME).join("openpgp-revocs.d").exists());
+    ceremony.lock(&out).unwrap();
+}
+
+#[test]
+fn test_the_restore_test_takes_the_repository_s_public_folder() {
+    if !real_gpg() {
+        return; // GnuPG on Linux
+    }
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let keys = case.made("keys");
+    let sealed = case.root.join("keys.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let public = armored_public(&keys, &case.root.join("repo-public"));
+    assert_eq!(ceremony.restore_test(&sealed, &public, PASSPHRASE).unwrap().len(), 4);
+}
+
+#[test]
+fn test_apt_repo_signs_with_the_unlocked_subkey() {
+    // apt_repo.py signs InRelease; here the unlocked home signs with gpg itself as apt_repo does, and gpgv checks
+    if !real_gpg() {
+        return; // GnuPG on Linux
+    }
+    let case = Case::new();
+    let ceremony = case.ceremony();
+    let keys = case.made("keys");
+    let sealed = case.root.join("keys.thoronkeys");
+    ceremony.backup(&keys, &sealed, PASSPHRASE).unwrap();
+    let out = case.root.join("unlocked");
+    let info = ceremony.unlock(&sealed, &out, PASSPHRASE).unwrap();
+    let release = case.root.join("Release");
+    std::fs::write(&release, b"Origin: Thoron\n").unwrap();
+    let detached = case.root.join("Release.gpg");
+    gpg(
+        &out.join(APT_HOME),
+        &[
+            "--local-user",
+            &field(&info, "apt_fingerprint"),
+            "--digest-algo",
+            "SHA512",
+            "--detach-sign",
+            "--output",
+            &gnupg_path(&detached),
+            &gnupg_path(&release),
+        ],
+        None,
+    )
+    .unwrap();
+    if which("gpgv").is_some() {
+        let done = Command::new("gpgv")
+            .arg("--keyring")
+            .arg(out.join(PUBLIC).join(KEYRING))
+            .arg(&detached)
+            .arg(&release)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    }
+    ceremony.lock(&out).unwrap();
+}
+
+// --- the backups of the Python tool --------------------------------------------------------------------------------
+
+#[test]
+fn a_backup_the_python_tool_made_opens_and_one_made_here_has_its_form() {
+    // made by tools/release/key_ceremony.py's seal with scrypt at n = 2^14 (its tests' setting)
+    let python = base64::decode_text(
+        "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6\
+         IDE2Mzg0LCAibm9uY2UiOiAiNjBzN3VqK0Joemhad3FtdiIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICJMWmU0bzJhd0xJ\
+         QTNZUmQxWnpPZHZBPT0ifQqpSeSzEbl4ZQT0O8TkxdZ3VR9A/lRw8BJ7CX0Od1pHGTN8Mm5reABU5A5xZLw8tQkIJF2R2+6v\
+         DduL+AnqrOODoR3gK3UzcCO+9HC51oLm0FIy995rat9Ksl232CxFIjlo7OkY7KxAlzQl9lixgf9Xxg1gTroygAG3l8m9H/Oz\
+         eX7pVUol//J/f7jkTufZjld5MCqOJXmM3N/CkJ8DOo8o5JdY5F9ARbUuypENKN9ZJizX4lDWJpZ3xoAptMhlbHCj2V8A64Kk\
+         iH0fLSBeLZsZ1zftczy/24fpG6GiP0o7+60AZe/a7C0aswvmhPWRsansj4DgW2Oekn3NlCVY+MMwcE3SBCthkj4SUrwcko96\
+         Q7C8gyAQb/3GVbxzgs2+RWW6piQVFu4663BkxARpz/srXT+4QOhH22TxUGlRZPsyhDr+4v8alzXqJBkrFSPg/kr7+F0hvJEB\
+         DCr03XlmHJjVZWdgo3aXDmAJKW82qnA5kDQtm2pHevpa0s+BaVcAvd5uPd2uJ1/APJQGZyss8c8TblAXnwXN1PcYGENScWjd\
+         +lGcoa5E7zLuEbeLEG3vLCombuJqvhW0BKjCrOZn4hcZSrS1//TIWX7T81ebZprs3qwahmDbY2v9/7l7+Z6/i5ipU+Sc0mdv\
+         C5xb+sfgyCfF9wHdEYNMP67G+4HozBqKVAHw+w79BwsiBQVYB21AbrM=",
+        true,
+    )
+    .unwrap();
+    let files = opened(&python, PASSPHRASE).unwrap();
+    let want = vec![
+        (
+            "update-manifest.key".to_string(),
+            b"bm90IGEga2V5LCBhIHRlc3Qgb2YgdGhlIGJhY2t1cCBmb3JtYXQ=\r\n".to_vec(),
+        ),
+        ("apt-gnupg/private-keys-v1.d/x.key".to_string(), (0..40).collect()),
+        (
+            "public/PUBLIC-KEYS.json".to_string(),
+            b"{\n  \"format\": 1\n}\n".to_vec(),
+        ),
+    ];
+    assert_eq!(files, want);
+    assert!(error_of(opened(&python, "correct horse battery staple agaim")).contains("passphrase is wrong"));
+    // a passphrase is taken in its NFC form: one typed decomposed opens with the same typed composed
+    let decomposed = base64::decode_text(
+        "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6\
+         IDE2Mzg0LCAibm9uY2UiOiAia1B4eDlmb294V1J4TzJlVyIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICIzMWpQNW1JV3dn\
+         d0hXbHhVUjJ0N0hRPT0ifQov8W41+qsTZpCHOSWK2BPpqekAVOgrN1xrih0Jemn4aXr1tXmEbxcBlk5fA6EpXCV7Vj6RU1Wt\
+         jtBFfcJJwqp1w9wXGZDVt6Hd9jrECMSsBzf/AQMSklLdkLiBYr5O1OTocdqA88ae5IAaHv9u2QoPPYSvTKfojjYhTHQsrEo1\
+         WS+lHAtMGvgm2rPw",
+        true,
+    )
+    .unwrap();
+    let composed = "caf\u{e9} cr\u{e8}me br\u{fb}l\u{e9}e, a test only";
+    assert_eq!(
+        opened(&decomposed, composed).unwrap(),
+        [("minisign.key".to_string(), b"x".to_vec())]
+    );
+    // the header of a backup made here, in the Python tool's form
+    let case = Case::new();
+    let sealed = case.ceremony().seal(&want, PASSPHRASE).unwrap();
+    let head_end = sealed.iter().skip(MAGIC.len()).position(|b| *b == b'\n').unwrap() + MAGIC.len();
+    let head = std::str::from_utf8(&sealed[MAGIC.len()..head_end]).unwrap();
+    assert!(head
+        .starts_with("{\"cipher\": \"AES-256-GCM\", \"format\": 1, \"kdf\": \"scrypt\", \"n\": 16384, \"nonce\": \""));
+    assert!(head.contains("\", \"p\": 1, \"r\": 8, \"salt\": \"") && head.ends_with("==\"}"));
+    assert_eq!(opened(&sealed, PASSPHRASE).unwrap(), want);
+}
+
+#[test]
+fn what_is_no_backup_is_refused_in_the_python_tool_s_words() {
+    assert_eq!(error_of(opened(b"PK\x03\x04", PASSPHRASE)), "not a Thoron key backup");
+    let header = |text: &str| [MAGIC, text.as_bytes(), b"\nrest"].concat();
+    assert_eq!(
+        error_of(opened(&header("[1]"), PASSPHRASE)),
+        "the backup's header is damaged"
+    );
+    assert_eq!(
+        error_of(opened(&header("{\"salt\": 1}"), PASSPHRASE)),
+        "the backup's header is damaged"
+    );
+    let settings = "{\"cipher\": \"AES-256-GCM\", \"format\": 1, \"kdf\": \"scrypt\", \"n\": 1024, \"nonce\": \
+                    \"AAAAAAAAAAAAAAAA\", \"p\": 1, \"r\": 8, \"salt\": \"AAAAAAAAAAAAAAAAAAAAAA==\"}";
+    assert_eq!(
+        error_of(opened(&header(settings), PASSPHRASE)),
+        "the backup's header names settings this tool does not use"
+    );
+    // n as text and format as true are what Python's int() and == take
+    let loose = settings
+        .replace("\"n\": 1024", "\"n\": \"16384\"")
+        .replace("\"format\": 1", "\"format\": true");
+    assert_eq!(
+        error_of(opened(&header(&loose), PASSPHRASE)),
+        "the passphrase is wrong, or the backup was changed or damaged"
+    );
+}
+
+// --- the Sandbox (test_key_ceremony_sandbox.py) ----------------------------------------------------------------------
+
+#[test]
+fn test_no_network_and_only_the_out_folder_is_writable() {
+    let config = sandbox::wsb(
+        &[("in", PathBuf::from(r"C:\w\in")), ("git", PathBuf::from(r"C:\git"))],
+        Path::new(r"C:\o"),
+    );
+    assert!(config.contains("<Networking>Disable</Networking>"));
+    assert!(config.contains("<ClipboardRedirection>Disable</ClipboardRedirection>"));
+    for name in ["in", "git"] {
+        assert!(config.contains(&format!(
+            "<SandboxFolder>C:\\Ceremony\\{name}</SandboxFolder><ReadOnly>true</ReadOnly>"
+        )));
+    }
+    if cfg!(windows) {
+        assert!(config.contains(
+            "<HostFolder>C:\\o</HostFolder><SandboxFolder>C:\\Ceremony\\out</SandboxFolder><ReadOnly>false</ReadOnly>"
+        ));
+    }
+    assert_eq!(config.matches("<ReadOnly>false</ReadOnly>").count(), 1);
+    assert!(config.contains(r"C:\Ceremony\in\thoron-key-ceremony-sandbox.exe --in-sandbox</Command>"));
+}
+
+#[test]
+fn test_the_sandbox_gets_the_ceremony_and_a_passphrase_only_when_given() {
+    let case = Case::new();
+    let program = case.root.join("program.exe");
+    std::fs::write(&program, b"MZ the program").unwrap();
+    let folders = sandbox::stage(&case.root.join("w"), None, None, &program, PathBuf::from(r"C:\git")).unwrap();
+    let inside = &folders[0].1;
+    assert_eq!(folders[0].0, "in");
+    assert_eq!(std::fs::read(inside.join(sandbox::PROGRAM)).unwrap(), b"MZ the program");
+    assert!(!inside.join("passphrase.txt").exists());
+    sandbox::stage(
+        &case.root.join("t"),
+        Some("a test passphrase"),
+        None,
+        &program,
+        PathBuf::from(r"C:\git"),
+    )
+    .unwrap();
+    assert!(case.root.join("t").join("in").join("passphrase.txt").is_file());
+}
+
+#[test]
+fn test_a_made_passphrase_is_long_random_and_never_written_over() {
+    let case = Case::new();
+    let file = case.root.join("pass").join("passphrase.txt");
+    let made = sandbox::make_passphrase(&file).unwrap();
+    assert_eq!(made.len(), 39);
+    assert_eq!(made.matches('-').count(), 7);
+    assert!(made
+        .replace('-', "")
+        .chars()
+        .all(|c| sandbox::PASSPHRASE_LETTERS.contains(c)));
+    assert!(made.replace('-', "").len() as f64 * 4.95 >= 158.0); // bits: 32 letters of 31
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("{made}\n"));
+    assert_ne!(
+        made,
+        sandbox::make_passphrase(&case.root.join("pass").join("other.txt")).unwrap()
+    );
+    assert!(error_of(sandbox::make_passphrase(&file)).contains("never written over"));
+    let synced = case.root.join("Google Drive").join("passphrase.txt");
+    assert!(error_of(sandbox::make_passphrase(&synced)).contains("the passphrase"));
+}
+
+#[test]
+fn test_backup_copies_are_checked_and_never_written_over() {
+    let case = Case::new();
+    let backup = case.root.join("thoron-keys-2026-11-23.thoronkeys");
+    std::fs::write(&backup, [MAGIC, &(0..=255).collect::<Vec<u8>>()].concat()).unwrap();
+    let copies = sandbox::copy_backup(&backup, &[case.root.join("a"), case.root.join("b")]).unwrap();
+    let content = std::fs::read(&backup).unwrap();
+    assert!(copies.iter().all(|c| std::fs::read(c).unwrap() == content));
+    assert_eq!(copies.len(), 2);
+    assert!(error_of(sandbox::copy_backup(&backup, &[case.root.join("a")])).contains("never written over"));
+}
+
+#[test]
+fn test_a_folder_that_holds_something_is_refused() {
+    let case = Case::new();
+    std::fs::write(case.root.join("note.txt"), "mine").unwrap();
+    let machine = sandbox::Machine {
+        sandbox: case.root.join("note.txt"), // a file that is there stands in for Windows Sandbox
+        running: &|| false,
+    };
+    let refused = error_of(sandbox::run(&case.root, 1.0, None, None, &machine));
+    assert!(refused.contains("not an empty folder"), "{refused}");
+    assert_eq!(std::fs::read_to_string(case.root.join("note.txt")).unwrap(), "mine");
+}
+
+#[test]
+fn the_ceremony_runs_only_in_a_sandbox_and_times_are_written_as_python_writes_them() {
+    assert_eq!(sandbox::g_for_tests(7200.0), "7200");
+    assert_eq!(sandbox::g_for_tests(1.5), "1.5");
+    assert_eq!(sandbox::g_for_tests(1e7), "1e+07");
+    assert_eq!(sandbox::g_for_tests(0.25), "0.25");
+    // here (a test, not C:\Ceremony\in as the Sandbox's account) the ceremony refuses and shuts nothing down
+    assert_eq!(sandbox::inside(), 1);
+}
+
+#[test]
+fn python_s_text_helpers() {
+    assert_eq!(py_splitlines("a\r\nb\rc\n"), ["a", "b", "c"]);
+    assert_eq!(py_splitlines("a\n\nb"), ["a", "", "b"]);
+    assert_eq!(py_strip("\u{1f} x \t"), "x");
+    assert_eq!(midnight_utc(Some(-0.5)), -86400);
+}

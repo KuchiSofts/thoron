@@ -142,7 +142,7 @@ fn utf8(data: &[u8]) -> Result<String, AptError> {
 
 /// `gzip.decompress(data)` with Python's errors.
 fn gunzip(data: &[u8]) -> Result<Vec<u8>, AptError> {
-    let read = crate::py_gzip::decompress(data);
+    let read = thoron_common::py_gzip::decompress(data);
     match read.stop {
         None => Ok(read.data),
         Some(stop) => Err(AptError::other(stop.class(), stop.text())),

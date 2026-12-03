@@ -89,8 +89,19 @@ password or any other value.
 
 1. Get the programs. Every section uses small programs that need nothing else installed:
    `thoron-detect.exe`, `thoron-import-profile.exe`, `thoron-sessions.exe`, `thoron-firefox-sessions.exe` and
-   `thoron-chrome-passwords.exe`. Releases will carry them beside the installer (ROADMAP R.2); until then
-   build them from this repository with `cargo build --release` (Rust), which puts them in `target\release`.
+   `thoron-chrome-passwords.exe`. From the first release on, each
+   [release](https://github.com/KuchiSofts/thoron/releases) carries them beside the installer in one file,
+   `thoron-<version>-win-x64-tools.zip` (`win-arm64` instead for an ARM64 PC, when the release has that
+   file; for Linux `thoron-<version>-linux-x64-tools.tar.xz`, the same programs without `.exe`). On Windows
+   it also holds `thoron-adopt-portable.exe` and `thoron-exe-rename.exe`, the portable takeover
+   ([PORTABLE_PASSPHRASE.md](PORTABLE_PASSPHRASE.md)) and the program rename. Download
+   it with `SHA256SUMS` and `SHA256SUMS.minisig` from the same release and check it as
+   [INSTALL.md, section 5](INSTALL.md#5-check-a-download) shows (on Linux
+   [INSTALL_LINUX.md, section 1a](INSTALL_LINUX.md#1a-check-a-download)): the signed list covers the
+   programs inside it. Then unpack it (on Windows right-click it and choose **Extract All**) and open the
+   `ThoronTools` folder in it; its `README.txt` says what each program does. Until a release is out, build
+   them from this repository with `cargo build --release --locked` (Rust), which puts them in
+   `target\release`.
 2. Open the folder that holds the programs in File Explorer, right-click an empty place in it and choose
    **Open in Terminal**. Type every command below there.
 3. Close the browser you import from and Thoron, **completely**. The tools refuse while either one runs,

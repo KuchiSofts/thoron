@@ -12,9 +12,9 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Set by Ctrl+C: what is waiting stops, and the check ends as Python's did on KeyboardInterrupt.
 pub static STOPPED: AtomicBool = AtomicBool::new(false);
@@ -461,53 +461,17 @@ fn error_class_of(error: &io::Error) -> &'static str {
     error_class(code)
 }
 
-/// A name no other call of this program has used: time, process and a counter, mixed (SplitMix64).
-fn random_name() -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos() as u64);
-    let here = &nanos as *const u64 as u64;
-    let mut x = nanos ^ (u64::from(std::process::id()) << 32) ^ here ^ COUNTER.fetch_add(1, Ordering::SeqCst);
-    let mut next = || {
-        x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = x;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    };
-    const CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    (0..8)
-        .map(|_| CHARACTERS[(next() % CHARACTERS.len() as u64) as usize] as char)
-        .collect()
-}
-
-/// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder named prefix and 8 characters of [a-z0-9_], made
-/// by this call alone (only its owner may use it, on Linux); its absolute path.
+/// `tempfile.mkdtemp(prefix=prefix, dir=dir)` as Python 3.12.4 and later make it (thoron-common's): a new folder
+/// named prefix and 8 characters of [a-z0-9_], made by this call alone, that only its owner may use (on Windows
+/// too); its absolute path.
 pub fn mkdtemp(prefix: &str, dir: &Path) -> Result<PathBuf, Uncaught> {
-    for _ in 0..10000 {
-        let file = dir.join(format!("{prefix}{}", random_name()));
-        #[cfg(unix)]
-        let made = {
-            use std::os::unix::fs::DirBuilderExt;
-            fs::DirBuilder::new().mode(0o700).create(&file)
-        };
-        #[cfg(not(unix))]
-        let made = fs::create_dir(&file);
-        match made {
-            Ok(()) => return Ok(abspath(&file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) if cfg!(windows) && error_class_of(&error) == "PermissionError" && writable_dir(dir) => continue,
-            Err(error) => return Err(os_error(&error, Some(file.as_os_str()))),
+    thoron_common::python::try_mkdtemp(prefix, Some(dir)).map_err(|(error, file)| {
+        if error.kind() == io::ErrorKind::AlreadyExists && file == dir {
+            Uncaught("FileExistsError: [Errno 17] No usable temporary directory name found".into())
+        } else {
+            os_error(&error, Some(file.as_os_str()))
         }
-    }
-    Err(Uncaught(
-        "FileExistsError: [Errno 17] No usable temporary directory name found".into(),
-    ))
-}
-
-fn writable_dir(dir: &Path) -> bool {
-    fs::metadata(dir).is_ok_and(|meta| meta.is_dir() && !meta.permissions().readonly())
+    })
 }
 
 /// `shutil.rmtree(path, ignore_errors=True)`: as much as can go, links not followed.

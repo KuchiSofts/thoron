@@ -22,7 +22,7 @@ pub fn zip_file(members: &[(&str, &[u8], bool)]) -> Vec<u8> {
     let mut central = Vec::new();
     for (name, content, deflated) in members {
         let packed = if *deflated {
-            miniz_oxide::deflate::compress_to_vec(content, 6)
+            thoron_common::deflate::compress(content, 6)
         } else {
             content.to_vec()
         };

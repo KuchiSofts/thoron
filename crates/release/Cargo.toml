@@ -24,8 +24,6 @@ thoron-credits = { path = "../credits" }
 thoron-docs = { path = "../docs" }
 thoron-key-ceremony = { path = "../key-ceremony" }
 thoron-legal = { path = "../legal" }
-thoron-qa-checks = { path = "../qa-checks" }
 thoron-update-manifest = { path = "../update-manifest" }
-flate2 = "1.1"
 regex = "1.13"
 serde_json = "1"

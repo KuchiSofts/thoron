@@ -7,6 +7,8 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Release:** a release carries the tools a person runs beside Thoron next to the installer, in `thoron-<version>-win-x64-tools.zip` (`.tar.xz` for Linux, an archive of its own for ARM64): the import guide's five programs, and on Windows the portable takeover and the program rename; listed in `SHA256SUMS`, signed with Authenticode when the release is, and refused when a program is missing, built for another processor or fails `--help` (`docs/release/TOOLS.md`).
+- **Release:** a release of several variants can be combined when it is signed: ThoronSetup.exe, which each build makes on its own, and the tools come from one variant (`prepare --without-setup` for the others), and `combine` says so when they differ.
 - **Native messaging:** Thoron finds the helpers programs register for it, for Thorium and for Chromium, as well as Chrome's, so a password manager or a download manager reaches it; its own key comes first.
 - **QA tools:** a check that plays every common video and audio format to its end, at 1080p and 4K, and counts dropped frames; and a Windows Sandbox check of native messaging.
 - **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `tools/docs/demo/record.py`.
@@ -304,13 +306,13 @@ Explanations live in the design docs under `docs/design/`.
 - **QA tools:** `adblock_menu_check.py` drives the menu, its switches, the picker and the zapper offline.
 - **QA tools:** `fuzz_lists` feeds changed filter list lines to the engine to check that list reading survives any text.
 - **Docs:** README, `ROADMAP.md`, `SECURITY.md` and `CONTRIBUTING.md` describe Thoron; designs live in `docs/design/`.
-- **Docs:** build guides cover Windows 11 and Linux with measured build times; `win_env.ps1` prepares a build window.
+- **Docs:** build guides cover Windows 11 and Linux with measured build times; `thoron-build win-env` prepares a build window.
 - **Docs:** `check_docs.py` checks the docs for broken links, house style and private data.
 - **Docs:** release program: Thoron versions from 0.1.1, GitHub releases, self-update, one installer, first run.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
-- **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools, and the QA checks. The profile import is about twice as fast. The checks workflow runs on Rust alone; Chromium's own build still uses Python.
+- **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools (upstream's `setup.py` too, as `thoron-build setup`), and the QA checks, which reach UI Automation and Windows' signature check through Windows' own interfaces instead of PowerShell. The profile import is about twice as fast. The checks workflow runs on Rust alone; Chromium's own build still uses Python.
 - **Docs:** the guides agree with each other and with what is built: profile snapshots and rollback (a portable copy's command line today), each filter list's own update schedule, Safe Browsing without a key, and the scope of the first release (Windows x64).
 - **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
 - **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.
@@ -416,6 +418,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** the unused copy of the upstream Thorium M138 tree and the Sponsor button are gone; credits stay.
 
 ### Security
+- **Tools:** every Rust tool makes its temporary and private folders usable only by their owner, SYSTEM and the Administrators on Windows, as Python 3.12.4 and later do (CVE-2024-4030), and reads deflate, zip and gzip data with zlib's own checks, so damaged data is refused where zlib refuses it.
 - **Release:** combining and publishing a release verify its signed `SHA256SUMS` first, and a Linux package refuses member names that lead out of its folder.
 - **Chromium 159.0.8154.34** (from 159.0.8154.13): Chrome's stable update of 2026-11-25, taken the same day. Chrome's early-stable posts name no fixes; Chrome names them when 159 reaches its full stable post.
 - **Upstream:** Thorium's 37 commits after Thoron's base audited (`docs/security/UPSTREAM_AUDIT_M158_2.md`): nothing hidden; its GDI font rendering is left out because it weakens the renderer sandbox.

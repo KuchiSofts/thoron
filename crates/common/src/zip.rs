@@ -11,6 +11,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use crate::deflate::{crc32, Deflater};
+use crate::inflate::Decompress;
 use crate::python::repr;
 
 pub const STORED: u16 = 0;
@@ -641,6 +642,21 @@ impl<R: Read + Seek> Reader<R> {
         limit: Option<usize>,
         sink: &mut dyn FnMut(&[u8]),
     ) -> Result<(), ZipError> {
+        let mut member = self.open(info)?;
+        match limit {
+            // read(): _read1(MAX_N) until the end
+            None => {
+                while !member.eof {
+                    sink(&member.read1(MAX_N)?);
+                }
+            }
+            Some(n) => sink(&member.read(n)?),
+        }
+        Ok(())
+    }
+
+    /// `ZipFile.open(info)`: the local header checked, the data ready to be read.
+    fn open<'a>(&'a mut self, info: &'a ZipInfo) -> Result<ExtFile<'a>, ZipError> {
         self.file.seek(SeekFrom::Start(info.header_offset)).map_err(os)?;
         let mut head = [0u8; 30];
         let got = read_full(&mut self.file, &mut head).map_err(os)?;
@@ -687,43 +703,30 @@ impl<R: Read + Seek> Reader<R> {
                 repr(&info.filename)
             )));
         }
-        let want = limit.map(|l| l as u64).unwrap_or(u64::MAX).min(info.file_size);
-        let whole = limit.is_none_or(|l| l as u64 >= info.file_size);
-        let compressed = (&mut self.file).take(info.compress_size);
-        let mut crc = 0u32;
-        let mut done = 0u64;
-        let mut buffer = vec![0u8; 1 << 20];
-        let mut source: Box<dyn Read + '_> = match info.compress_type {
-            STORED => Box::new(compressed),
-            DEFLATED => Box::new(flate2::read::DeflateDecoder::new(compressed)),
+        let inflate = match info.compress_type {
+            STORED => None,
+            DEFLATED => Some(Decompress::new()),
             // bzip2 and LZMA, which Python reads, are refused; any other method Python refuses with these words too
             _ => return Err(ZipError::Other("That compression method is not supported".into())),
         };
-        while done < want {
-            let room = ((want - done) as usize).min(buffer.len());
-            match source.read(&mut buffer[..room]) {
-                Ok(0) => break,
-                Ok(n) => {
-                    crc = crc32(&buffer[..n], crc);
-                    sink(&buffer[..n]);
-                    done += n as u64;
-                }
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Err(ZipError::Eof),
-                Err(_) if info.compress_type == STORED => return Err(ZipError::Eof),
-                Err(_) => {
-                    return Err(ZipError::Zlib(
-                        "Error -3 while decompressing data: invalid block type".into(),
-                    ))
-                }
-            }
-        }
-        if done < want && info.compress_type == STORED {
-            return Err(ZipError::Eof);
-        }
-        if whole && crc != info.crc {
-            return Err(ZipError::Bad(format!("Bad CRC-32 for file {}", repr(&info.filename))));
-        }
+        Ok(ExtFile {
+            file: &mut self.file,
+            compress_left: info.compress_size,
+            left: info.file_size,
+            eof: false,
+            crc: 0,
+            expected_crc: info.crc,
+            name: &info.filename,
+            inflate,
+            readbuffer: Vec::new(),
+            offset: 0,
+        })
+    }
+
+    /// What testzip() does with an entry: `while f.read(2 ** 20): pass`.
+    fn testread(&mut self, info: &ZipInfo) -> Result<(), ZipError> {
+        let mut member = self.open(info)?;
+        while !member.read(1 << 20)?.is_empty() {}
         Ok(())
     }
 
@@ -732,13 +735,119 @@ impl<R: Read + Seek> Reader<R> {
         let infos = self.infos.clone();
         for info in &infos {
             let found = self.getinfo(&info.filename).cloned().unwrap_or_else(|| info.clone());
-            match self.stream(&found, None, &mut |_| {}) {
+            match self.testread(&found) {
                 Ok(_) => {}
                 Err(ZipError::Bad(_)) => return Ok(Some(info.filename.clone())),
                 Err(e) => return Err(e),
             }
         }
         Ok(None)
+    }
+}
+
+/// zipfile's ZipExtFile.MIN_READ_SIZE and MAX_N.
+const MIN_READ_SIZE: usize = 4096;
+const MAX_N: usize = (1 << 31) - 1;
+
+/// `ZipExtFile`: an entry's data read as zipfile reads it, from the start of its data: the compressed bytes taken
+/// at least 4096 at a time, inflated as zlib inflates them, cut at the entry's size, the CRC-32 checked at the end.
+struct ExtFile<'a> {
+    file: &'a mut dyn Read,
+    compress_left: u64,
+    left: u64,
+    eof: bool,
+    crc: u32,
+    expected_crc: u32,
+    name: &'a str,
+    inflate: Option<Decompress>,
+    readbuffer: Vec<u8>,
+    offset: usize,
+}
+
+impl ExtFile<'_> {
+    /// `_read2(n)`: at least MIN_READ_SIZE bytes of the compressed data, EOFError when the file ends first.
+    fn read2(&mut self, n: usize) -> Result<Vec<u8>, ZipError> {
+        if self.compress_left == 0 {
+            return Ok(Vec::new());
+        }
+        let n = (n.max(MIN_READ_SIZE) as u64).min(self.compress_left) as usize;
+        let mut data = vec![0u8; n];
+        let got = read_full(self.file, &mut data).map_err(os)?;
+        data.truncate(got);
+        self.compress_left -= got as u64;
+        if got == 0 {
+            return Err(ZipError::Eof);
+        }
+        Ok(data)
+    }
+
+    /// `_read1(n)`: one read of the compressed data, inflated.
+    fn read1(&mut self, n: usize) -> Result<Vec<u8>, ZipError> {
+        if self.eof || n == 0 {
+            return Ok(Vec::new());
+        }
+        let mut data = if self.inflate.is_some() {
+            let mut data = self
+                .inflate
+                .as_ref()
+                .map(|d| d.unconsumed_tail.clone())
+                .unwrap_or_default();
+            if n > data.len() {
+                let more = self.read2(n - data.len())?;
+                data.extend(more);
+            }
+            let Some(inflate) = self.inflate.as_mut() else {
+                return Ok(Vec::new());
+            };
+            let mut out = inflate
+                .decompress(&data, n.max(MIN_READ_SIZE))
+                .map_err(|e| ZipError::Zlib(e.0))?;
+            self.eof = inflate.eof || (self.compress_left == 0 && inflate.unconsumed_tail.is_empty());
+            if self.eof {
+                out.extend(inflate.flush());
+            }
+            out
+        } else {
+            let data = self.read2(n)?;
+            self.eof = self.compress_left == 0;
+            data
+        };
+        data.truncate(usize::try_from(self.left).unwrap_or(usize::MAX).min(data.len()));
+        self.left -= data.len() as u64;
+        if self.left == 0 {
+            self.eof = true;
+        }
+        self.crc = crc32(&data, self.crc);
+        if self.eof && self.crc != self.expected_crc {
+            return Err(ZipError::Bad(format!("Bad CRC-32 for file {}", repr(self.name))));
+        }
+        Ok(data)
+    }
+
+    /// `read(n)`.
+    fn read(&mut self, n: usize) -> Result<Vec<u8>, ZipError> {
+        let end = n + self.offset;
+        if end < self.readbuffer.len() {
+            let out = self.readbuffer[self.offset..end].to_vec();
+            self.offset = end;
+            return Ok(out);
+        }
+        let mut n = end - self.readbuffer.len();
+        let mut out = self.readbuffer[self.offset..].to_vec();
+        self.readbuffer.clear();
+        self.offset = 0;
+        while n > 0 && !self.eof {
+            let data = self.read1(n)?;
+            if n < data.len() {
+                out.extend_from_slice(&data[..n]);
+                self.readbuffer = data;
+                self.offset = n;
+                break;
+            }
+            n -= data.len();
+            out.extend(data);
+        }
+        Ok(out)
     }
 }
 

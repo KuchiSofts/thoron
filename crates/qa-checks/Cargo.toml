@@ -10,8 +10,8 @@ rust-version.workspace = true
 
 [dependencies]
 thoron-common = { path = "../common" }
-thoron-win32-process = { path = "../win32-process" }
-flate2 = "1"
+thoron-qa = { path = "../qa" }
+thoron-release = { path = "../release" }
 regex = "1"
 
 [[bin]]

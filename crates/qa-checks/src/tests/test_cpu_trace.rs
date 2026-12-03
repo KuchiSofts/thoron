@@ -6,7 +6,7 @@
 use crate::cpu_trace as ct;
 use crate::cpu_trace::{Point, Row, Sample};
 use thoron_common::pyjson::{dumps, Style, Value};
-use thoron_win32_process::Process;
+use thoron_qa::win32_process::Process;
 
 /// Processor time and timestamps come in 100 ns.
 const SECOND: f64 = 10_000_000.0;

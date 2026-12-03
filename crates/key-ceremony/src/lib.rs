@@ -204,35 +204,15 @@ fn write_text_native(path: &Path, text: &str) -> io::Result<()> {
     std::fs::write(path, text)
 }
 
-/// A new folder in the system's temporary folder, named `prefix` and eight random letters (tempfile.mkdtemp).
+/// A new folder in the system's temporary folder, named `prefix` and eight random letters (tempfile.mkdtemp, as
+/// Python 3.12.4 and later make it: only its owner may use it, on Windows too).
 pub fn temp_folder(prefix: &str) -> io::Result<PathBuf> {
-    const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    loop {
-        let mut noise = [0u8; 8];
-        random::fill(&mut noise)?;
-        let name: String = noise
-            .iter()
-            .map(|b| LETTERS[*b as usize % LETTERS.len()] as char)
-            .collect();
-        let path = std::env::temp_dir().join(format!("{prefix}{name}"));
-        match make_private_dir(&path) {
-            Ok(()) => return Ok(path),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
+    thoron_common::python::mkdtemp(prefix, None)
 }
 
-/// A new folder only this account may enter (mode 700 where there are modes).
+/// A new folder only this account may enter (`Path.mkdir(mode=0o700)`: mode 700, on Windows an owner-only ACL).
 fn make_private_dir(path: &Path) -> io::Result<()> {
-    #[allow(unused_mut)]
-    let mut builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(path)
+    thoron_common::python::mkdir_private(path)
 }
 
 // --- where keys may be ---------------------------------------------------------------------------------------------
@@ -1326,14 +1306,8 @@ pub fn write_files(files: &[(String, Vec<u8>)], keys: &Path) -> Result<()> {
             path.push(part);
         }
         if let Some(parent) = path.parent() {
-            let mut builder = std::fs::DirBuilder::new();
-            builder.recursive(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
-            builder.create(parent).map_err(|error| os(&error, parent))?;
+            // path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            thoron_common::python::path_mkdir(parent, true, true, true).map_err(|error| os(&error, parent))?;
         }
         std::fs::write(&path, content).map_err(|error| os(&error, &path))?;
     }

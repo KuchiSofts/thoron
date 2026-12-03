@@ -325,3 +325,46 @@ fn test_utf8_errors_in_pythons_words() {
         "'utf-8' codec can't decode bytes in position 0-1: unexpected end of data",
     );
 }
+
+fn two_stored_entries() -> Vec<u8> {
+    let mut writer = crate::zip::Writer::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in [("a.txt", &b"first entry"[..]), ("b.txt", &b"second"[..])] {
+        let info = crate::zip::ZipInfo::new(name, [1980, 1, 1, 0, 0, 0]).unwrap();
+        writer.writestr(info, data).unwrap();
+    }
+    writer.close().unwrap().into_inner()
+}
+
+#[test]
+fn zip_entries_that_overlap_are_refused_as_python_3_12_refuses_them() {
+    // the audit tool's copy checked this; thoron-release's did not
+    let mut zip = two_stored_entries();
+    let mut reader = crate::zip::Reader::new(std::io::Cursor::new(&zip[..])).unwrap();
+    let infos = reader.infos.clone();
+    assert_eq!(reader.read(&infos[0], None).unwrap(), b"first entry");
+    assert_eq!(infos[0].end_offset, Some(infos[1].header_offset));
+    // the first entry says it is longer than the room before the second
+    let central = zip.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    zip[central + 20] = 40;
+    let mut reader = crate::zip::Reader::new(std::io::Cursor::new(&zip[..])).unwrap();
+    let infos = reader.infos.clone();
+    assert_eq!(
+        reader.read(&infos[0], None).unwrap_err(),
+        crate::zip::ZipError::Bad("Overlapped entries: 'a.txt' (possible zip bomb)".into())
+    );
+}
+
+#[test]
+fn zip_methods_python_does_not_know_are_refused_in_its_words() {
+    // the audit tool's copy said this for them; thoron-release's named the method ("compression type 1 (shrink)"),
+    // which Python never says when reading (its _check_compression refuses first)
+    let mut zip = two_stored_entries();
+    let central = zip.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    zip[central + 10] = 1;
+    let mut reader = crate::zip::Reader::new(std::io::Cursor::new(&zip[..])).unwrap();
+    let infos = reader.infos.clone();
+    assert_eq!(
+        reader.read(&infos[0], None).unwrap_err(),
+        crate::zip::ZipError::Other("That compression method is not supported".into())
+    );
+}

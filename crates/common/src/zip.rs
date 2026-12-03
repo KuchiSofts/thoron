@@ -43,6 +43,8 @@ pub struct ZipInfo {
     pub external_attr: u32,
     pub extra: Vec<u8>,
     pub comment: Vec<u8>,
+    /// Where the next entry (by place) or the central directory starts, for an entry read (`_end_offset`).
+    pub end_offset: Option<u64>,
 }
 
 impl ZipInfo {
@@ -74,6 +76,7 @@ impl ZipInfo {
             external_attr: 0,
             extra: Vec::new(),
             comment: Vec::new(),
+            end_offset: None,
         })
     }
 
@@ -607,6 +610,14 @@ impl<R: Read + Seek> Reader<R> {
             infos.push(x);
             at += 46 + name_len + extra_len + comment_len;
         }
+        // each entry ends where the next one by place starts, the last where the directory starts (Python 3.12)
+        let mut order: Vec<usize> = (0..infos.len()).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(infos[i].header_offset));
+        let mut end_offset = start_dir as u64;
+        for i in order {
+            infos[i].end_offset = Some(end_offset);
+            end_offset = infos[i].header_offset;
+        }
         Ok(infos)
     }
 
@@ -659,6 +670,13 @@ impl<R: Read + Seek> Reader<R> {
                 bytes_repr(&raw_name)
             )));
         }
+        let data_start = self.file.stream_position().map_err(os)?;
+        if info.end_offset.is_some_and(|end| data_start + info.compress_size > end) {
+            return Err(ZipError::Bad(format!(
+                "Overlapped entries: {} (possible zip bomb)",
+                repr(&info.orig_filename)
+            )));
+        }
         if info.flag_bits & 0x1 != 0 {
             return Err(ZipError::Other(format!(
                 "File {} is encrypted, password required for extraction",
@@ -674,13 +692,8 @@ impl<R: Read + Seek> Reader<R> {
         let mut source: Box<dyn Read + '_> = match info.compress_type {
             STORED => Box::new(compressed),
             DEFLATED => Box::new(flate2::read::DeflateDecoder::new(compressed)),
-            12 | 14 => return Err(ZipError::Other("That compression method is not supported".into())),
-            other => {
-                return Err(ZipError::Other(format!(
-                    "compression type {other} ({})",
-                    method_name(other)
-                )));
-            }
+            // bzip2 and LZMA, which Python reads, are refused; any other method Python refuses with these words too
+            _ => return Err(ZipError::Other("That compression method is not supported".into())),
         };
         while done < want {
             let room = ((want - done) as usize).min(buffer.len());
@@ -722,22 +735,6 @@ impl<R: Read + Seek> Reader<R> {
             }
         }
         Ok(None)
-    }
-}
-
-fn method_name(kind: u16) -> &'static str {
-    match kind {
-        1 => "shrink",
-        2..=5 => "reduce",
-        6 => "implode",
-        7 => "tokenize",
-        9 => "deflate64",
-        10 => "implode",
-        18 => "terse",
-        19 => "lz77",
-        97 => "wavpack",
-        98 => "ppmd",
-        _ => "unknown",
     }
 }
 

@@ -397,6 +397,7 @@ Measured on the build, one run each:
 
 Two offline checks hold what a log of a fresh profile cannot show:
 [`mail_signin_check.py`](../../tools/qa/mail_signin_check.py) (Gmail is asked with a Google account in the
-browser's list and not without) and [`language_detect_check.py`](../../tools/qa/language_detect_check.py)
+browser's list and not without) and [`thoron-qa-browser
+language-detect-check`](../../crates/qa-browser/src/language_detect_check.rs)
 (a page's language is found with no model). Not checked by a run: the bar, the doodle and "AI Mode" of a
 profile that is signed in to Google.

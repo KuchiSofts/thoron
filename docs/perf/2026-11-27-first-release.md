@@ -7,7 +7,7 @@
 
 All on this PC while it was in use, one browser after the other, nothing else of the measurement beside them.
 
-## Online suites (`tools/qa/online_bench.py`, a real window)
+## Online suites (`thoron-qa-browser online-bench`, a real window)
 
 Blocks of 2 runs in the order Thoron, Thorium, Chrome, Chrome, Thorium, Thoron. Higher is better.
 

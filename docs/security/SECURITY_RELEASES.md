@@ -189,7 +189,7 @@ Commands are run from the repository root in the build window of
         --variant win-x64-avx2 --previous <last build version> --buildinfo <out dir>\BUILDINFO.json `
         --dist <release folder> --repo . --since <last release tag> --chromium-old <old version> `
         --security security.json --highlights highlights.md --minisign-key <key file> `
-        --sandbox-evidence <sandbox_check.py's evidence file> `
+        --sandbox-evidence <thoron-qa-browser sandbox-check's evidence file> `
         --manifest-key <key file> --manifest-public-key <public key> --gh-repo KuchiSofts/thoron `
         --previous-manifest <the last update.json> --critical
     ```
@@ -250,7 +250,7 @@ Commands are run from the repository root in the build window of
 | Anything taken from upstream is audited | `thoron-audit audit-diff --strict` | A person has reviewed every finding |
 | Release configuration | `thoron-build release-args check` (also run by `release.py prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
 | Version | `thoron-release version check` (also run by `release.py prepare`) | Higher than the last release |
-| Sandbox (ROADMAP S.5) | `tools/qa/sandbox_check.py --evidence <file>`, given to `release.py prepare --sandbox-evidence` | Every renderer, the GPU process and each utility process that declares a sandbox run sandboxed as Windows itself reports it, `chrome://sandbox` and `chrome://gpu` agree, and the control run with `--no-sandbox` is caught; the evidence is of this build. It stays with the build's records and is not published |
+| Sandbox (ROADMAP S.5) | `thoron-qa-browser sandbox-check --evidence <file>`, given to `release.py prepare --sandbox-evidence` | Every renderer, the GPU process and each utility process that declares a sandbox run sandboxed as Windows itself reports it, `chrome://sandbox` and `chrome://gpu` agree, and the control run with `--no-sandbox` is caught; the evidence is of this build. It stays with the build's records and is not published |
 | Network contacts (ROADMAP S.10) | `tools/qa/netlog_hosts.py --seconds 240 --json <file>` on the build, given to `release.py prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
 | Sandbox on Linux (ROADMAP S.5) | `tools/qa/linux_apparmor_vm_check.py --evidence <file>`, given to `release.py prepare --sandbox-evidence` for a Linux release | On Ubuntu's own kernel with AppArmor (its cloud image in a VM): the `.deb`'s `chrome://sandbox` reads "You are adequately sandboxed", the portable copy without a profile refuses to run without its sandbox, and with the README's profile it is sandboxed; the evidence is of this build. It stays with the build's records |
 | The product's name, no build for tests | `release.py prepare` | The English strings name Thoron and none of the About page's lines name Chromium; the browser does not trust the updater's test key |
@@ -403,7 +403,7 @@ A real fast track: Chromium 159.0.8154.34 was Chrome's newest stable build on 20
 | How the series fits (step 4) | 1 min | `rebase_report.py`: all 154 patches apply as they are; nothing to refresh (step 5) |
 | Apply, identity, crates, versions (steps 7, 8) | 10 min | `0 rejects`. The identity step stopped once: the series' Linux packaging patch (since 159) brings a launcher comment naming Thorium, which its rules did not know; one rule added and tested, the step run again. `rust_crates.py` was missed at first, which `gn gen` caught. Versions: 159.0.8154.3400, Thoron 0.1.1 |
 | Release build, AVX2 (step 10) | 3 h 58 min | A clean build in the new checkout at `-j 9`, beside other work on the PC |
-| Checks (section 4.1) | about 1 h | The smoke test; the full verification (55 of 55); the updater's 120 unit tests; `sandbox_check.py` and `netlog_hosts.py` (every host named in NETWORK.md), both as `prepare` reads them; in a clean Windows the installed 159.0.8154.1301 updated itself to this build from its About page with manifests signed with the release key (`sandbox_browser_update_check.py`, one relaunch, profile 1:1); the import checks of extensions and start settings; the passphrase memory check (3 of 3) |
+| Checks (section 4.1) | about 1 h | The smoke test; the full verification (55 of 55); the updater's 120 unit tests; `sandbox_check.py` (now `thoron-qa-browser sandbox-check`) and `netlog_hosts.py` (every host named in NETWORK.md), both as `prepare` reads them; in a clean Windows the installed 159.0.8154.1301 updated itself to this build from its About page with manifests signed with the release key (`sandbox_browser_update_check.py`, one relaunch, profile 1:1); the import checks of extensions and start settings; the passphrase memory check (3 of 3) |
 | Into the owner's daily browser | 15 min | Frozen, pinned, the pre-flight on a copy of the newest backup kept everything; installed with a verified backup and a rehearsal, reopened with every tab. The check of the earlier install first stopped on a tab group that had gained a tab; `profile_check.py` now counts only losses there |
 
 From day 0 to the owner's browser: 5 h 27 min.
@@ -430,9 +430,9 @@ component of authors who publish no licence; `unlicensed_patches.py check --rele
 | Step | Took | What happened |
 |---|---|---|
 | The variant built | 3 h 16 min | In an out folder of its own on the 159.0.8154.34 tree; the smoke test passed; measured against the build with the original patch ([docs/perf/2026-11-26-l1-variant.md](../perf/2026-11-26-l1-variant.md)) |
-| Evidence | 15 min | `sandbox_check.py` and `netlog_hosts.py` of the variant, both as `prepare` reads them; the offline benchmark |
+| Evidence | 15 min | `sandbox_check.py` (now `thoron-qa-browser sandbox-check`) and `netlog_hosts.py` of the variant, both as `prepare` reads them; the offline benchmark |
 | A first `prepare` without the soak | minutes | Refused for three things: upstream's contributor list in `CREDITS.md` had grown (two counts), the newest upstream audit had no lines for the notes, and no soak. The first two were fixed in the repository itself |
-| The soak, 8 hours | 16 h | The first run passed (+2.5 MB an hour), but its report said "Build: unknown": it had run the program in the out folder, which has no version folder beside it. `soak.py` now reads the program's own file version too, and the second run, on the unpacked package, passed and named the build |
+| The soak, 8 hours | 16 h | The first run passed (+2.5 MB an hour), but its report said "Build: unknown": it had run the program in the out folder, which has no version folder beside it. `soak.py` (now `thoron-qa-browser soak`) reads the program's own file version too, and the second run, on the unpacked package, passed and named the build |
 | `prepare` with the release keys | minutes | The keys unlocked for the run and locked again. 10 files: the installer, the small installer, the portable `.zip`, the licence bundle, the build record, the notes, `SHA256SUMS` and its minisign signature (now made by the repository's own minisign code, checked with the published key before it is written; this PC has no minisign program), and the first update manifest with its signature; Thoron adblock's signed resources beside them. Both signatures were checked afterwards. Not signed with Authenticode: Thoron's certificate is the owner's (S.8) |
 
 What it showed: from the Chrome update to a complete, signed release folder took a day and a half, most of it the

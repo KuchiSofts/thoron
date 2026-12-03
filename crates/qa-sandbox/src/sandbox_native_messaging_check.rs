@@ -8,7 +8,8 @@
 //! What ran inside the Sandbox with a copy of Python is now `thoron-qa-sandbox-inside`, copied in from `--tools`:
 //! `native-messaging` registers the hosts, starts the browser and asks each host through the test extension
 //! (Python's nm.py), and `native-host <answer>` is the stand-in host itself (Python's host.py), started by a .bat
-//! file as before.
+//! file as before. The Sandbox starts `native-messaging-logon` at logon, which runs `native-messaging` and shuts
+//! the PC down (PowerShell's run.ps1 was).
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -26,6 +27,7 @@ use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_portable_drive_check::sandbox_refusal;
 use thoron_qa::{files, http, py};
 
+use crate::logon;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
@@ -55,7 +57,11 @@ Exit status 0 only when every step passes.
 "#;
 
 /// What runs inside the Sandbox for this check.
-pub const INSIDE: &[Inside] = &[("native-messaging", inside_main), ("native-host", host_main)];
+pub const INSIDE: &[Inside] = &[
+    ("native-messaging-logon", logon_main),
+    ("native-messaging", inside_main),
+    ("native-host", host_main),
+];
 
 pub const OWN: [&str; 2] = ["in", "out"];
 /// Where the build's output folder is shared into the Sandbox (read-only).
@@ -71,12 +77,26 @@ pub const HOSTS: [(&str, &str, &str); 5] = [
 /// Under Thoron's key (answers "thoron") and Chrome's ("chrome").
 pub const BOTH: &str = "dev.thoron.test.both";
 
-/// The script the Sandbox runs at logon: the program inside, its output kept.
-pub const RUN: &str = r#"if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 2 }
-$in = 'C:\ThoronTest\in'
-& "$in\tools\thoron-qa-sandbox-inside.exe" native-messaging *> 'C:\ThoronTest\out\inside.txt'
-Stop-Computer -Force
-"#;
+/// What the Sandbox starts at logon (the .wsb's LogonCommand).
+pub const LOGON: &str = "native-messaging-logon";
+
+/// `native-messaging-logon`, what the Sandbox runs at logon (run.ps1 was): `native-messaging` run with all it
+/// writes kept in out\inside.txt, then the PC shut down. Anywhere but in Windows Sandbox it stops at once.
+pub fn logon(system: &dyn logon::System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    logon::run_then_stop(
+        system,
+        &["native-messaging"],
+        &logon::inside_path(&["out", "inside.txt"]),
+    );
+    0
+}
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real, &mut io::stdout())
+}
 
 /// A test extension with a key of its own (so its id is known before it is loaded); its id.
 pub fn extension(dest: &Path) -> io::Result<String> {
@@ -186,7 +206,7 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
 }
 
 /// The Sandbox's input in `work`: the program inside (from `tools`), the test extension, what it is to register,
-/// the script and the configuration that shares the browser's folder.
+/// and the configuration that shares the browser's folder and starts the program inside at logon.
 pub fn prepare(browser_dir: &Path, work: &Path, tools: &Path) -> std::result::Result<(), SystemExit> {
     let os = |e: io::Error| SystemExit(format!("OSError: {}", thoron_qa::error::os_text(&e)));
     if work.exists() {
@@ -207,19 +227,20 @@ pub fn prepare(browser_dir: &Path, work: &Path, tools: &Path) -> std::result::Re
         .collect();
     let config = json!({"id": ext_id, "browser": BROWSER_INSIDE, "both": BOTH, "hosts": hosts});
     files::write_text(&work.join("in").join("config.json"), &py::dumps(&config)).map_err(os)?;
-    shared::write_script(&work.join("in").join("run.ps1"), RUN).map_err(os)?;
     files::write_text(&work.join("native-messaging.wsb"), &wsb(browser_dir, work)).map_err(os)?;
     Ok(())
 }
 
-/// The Sandbox's configuration: thoron-qa's, with the browser's folder shared read-only as well.
+/// The Sandbox's configuration: thoron-qa's, with the browser's folder shared read-only as well and [`LOGON`] at
+/// logon.
 pub fn wsb(browser_dir: &Path, work: &Path) -> String {
     let share = format!(
         "<MappedFolder><HostFolder>{}</HostFolder><SandboxFolder>{BROWSER_INSIDE}</SandboxFolder>\
          <ReadOnly>true</ReadOnly></MappedFolder>",
         browser_dir.display()
     );
-    sb::wsb(work).replace("</MappedFolders>", &format!("{share}</MappedFolders>"))
+    let wsb = sb::wsb(work).replace("</MappedFolders>", &format!("{share}</MappedFolders>"));
+    logon::with_logon(&wsb, LOGON)
 }
 
 /// `str(Path(text))`: a path as pathlib writes it (this system's separators, no empty or "." steps, no trailing

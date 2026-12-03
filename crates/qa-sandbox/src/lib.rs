@@ -15,6 +15,7 @@ pub mod guide_click;
 pub mod guide_logon;
 pub mod guide_run;
 pub mod guide_setpw;
+pub mod logon;
 pub mod pages;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;

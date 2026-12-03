@@ -184,7 +184,12 @@ fn test_cng_makes_a_key_of_2048_bits() {
 
 #[test]
 fn test_the_sandbox_script_refuses_outside_the_sandbox() {
-    assert!(RUN.starts_with("if ($env:USERNAME -ne 'WDAGUtilityAccount')"));
+    // the logon stops at once, as run.ps1's first line did (exit 2)
+    let system = Logon::new("someone");
+    let mut out = Vec::new();
+    assert_eq!(logon(&system, &mut out), 2);
+    assert_eq!(String::from_utf8(out).unwrap(), "only inside Windows Sandbox\n");
+    assert!(system.done.borrow().is_empty(), "{:?}", system.done.borrow());
     assert_eq!(refusal("someone"), Some("only inside Windows Sandbox"));
     assert_eq!(refusal("WDAGUtilityAccount"), None);
     assert_eq!(refusal("wdagutilityaccount"), None);
@@ -192,16 +197,67 @@ fn test_the_sandbox_script_refuses_outside_the_sandbox() {
 
 // --- inside the Sandbox --------------------------------------------------------------------------------------------
 
+/// The system as the logon sees it: who runs it, and what it did, in order.
+struct Logon {
+    user: &'static str,
+    starts: bool,
+    done: std::cell::RefCell<Vec<String>>,
+}
+
+impl Logon {
+    fn new(user: &'static str) -> Logon {
+        Logon {
+            user,
+            starts: true,
+            done: Default::default(),
+        }
+    }
+}
+
+impl crate::logon::System for Logon {
+    fn user(&self) -> String {
+        self.user.to_string()
+    }
+
+    fn run_logged(&self, program: &str, args: &[&str], log: &str) -> std::io::Result<i64> {
+        self.done
+            .borrow_mut()
+            .push(format!("{program} {} *> {log}", args.join(" ")));
+        if self.starts {
+            Ok(1)
+        } else {
+            Err(std::io::ErrorKind::NotFound.into())
+        }
+    }
+
+    fn stop_computer(&self) {
+        self.done.borrow_mut().push("Stop-Computer -Force".to_string());
+    }
+}
+
 #[test]
 fn test_the_script_runs_the_program_inside_not_python() {
-    assert!(RUN.contains(&format!(
-        "& \"$in\\tools\\{}.exe\" native-messaging *> '{}\\out\\inside.txt'",
-        crate::shared::INSIDE_PROGRAM,
-        thoron_qa::sandbox_install_check::INSIDE
-    )));
-    assert!(!RUN.contains("python"));
+    // run.ps1: & "$in\tools\thoron-qa-sandbox-inside.exe" native-messaging *> 'C:\ThoronTest\out\inside.txt', then
+    // Stop-Computer -Force, whatever came of the program
+    for starts in [true, false] {
+        let system = Logon {
+            starts,
+            ..Logon::new("WDAGUtilityAccount")
+        };
+        let mut out = Vec::new();
+        assert_eq!(logon(&system, &mut out), 0);
+        assert!(out.is_empty());
+        assert_eq!(
+            *system.done.borrow(),
+            [
+                r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe native-messaging *> C:\ThoronTest\out\inside.txt",
+                "Stop-Computer -Force"
+            ]
+        );
+    }
     let names: Vec<&str> = INSIDE.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, ["native-messaging", "native-host"]);
+    assert_eq!(names, ["native-messaging-logon", "native-messaging", "native-host"]);
+    assert_eq!(LOGON, names[0]);
 }
 
 #[test]
@@ -296,4 +352,28 @@ fn test_the_configuration_shares_the_browser_read_only() {
         r"<MappedFolder><HostFolder>C:\out\Release</HostFolder><SandboxFolder>C:\ThoronTest\browser</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder></MappedFolders>"
     ));
     assert!(text.contains("<Networking>Disable</Networking>"));
+    // the program inside starts at logon, where PowerShell ran run.ps1
+    assert!(text.contains(
+        r"<LogonCommand><Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe native-messaging-logon</Command></LogonCommand>"
+    ));
+    assert!(!text.to_lowercase().contains("powershell"), "{text}");
+}
+
+#[cfg(windows)]
+#[test]
+fn test_prepare_writes_no_script() {
+    let temp = Temp::new("nm-prepare-all");
+    let tools = temp.path().join("release");
+    fs::create_dir_all(&tools).unwrap();
+    fs::write(tools.join("thoron-qa-sandbox-inside.exe"), b"MZ").unwrap();
+    let work = temp.path().join("work");
+    prepare(&temp.path().join("browser"), &work, &tools).unwrap();
+    assert!(!work.join("in").join("run.ps1").exists());
+    assert!(work
+        .join("in")
+        .join("tools")
+        .join("thoron-qa-sandbox-inside.exe")
+        .is_file());
+    let text = fs::read_to_string(work.join("native-messaging.wsb")).unwrap();
+    assert!(text.contains("native-messaging-logon</Command>"), "{text}");
 }

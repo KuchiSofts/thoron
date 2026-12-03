@@ -11,18 +11,36 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use thoron_chrome_passwords::{browser_command, own_folders, wipe, Answer, Ended, Guide};
+use thoron_common::paths::path_str;
+use thoron_common::pyargs::{Opt, Parser};
 
-const USAGE: &str = "\
-Guided import of Chrome's saved passwords into Thoron.
+/// The help's description: the Python tool's docstring, its command lines as this program has them.
+pub const DESCRIPTION: &str = "\
+Guided import of Chrome's saved passwords into Thoron (ROADMAP P3.17).
 
-Chrome writes its saved passwords to a CSV file, Thoron reads that file, and this guide then overwrites the file
-with random bytes and deletes it, with any copy of it beside it. It never prints, logs or keeps a password.
+Chrome locks its saved passwords to itself (app-bound encryption): another program cannot read them, and Thoron
+does not try. Chrome itself can write them to a CSV file, and Thoron's password manager can read such a file. This
+tool guides those two steps and makes sure the file, which holds every password in plain text, does not stay:
 
-Usage:
+    1. it opens Chrome and names its password settings, where \"Export passwords\" writes the CSV (a browser opens
+       no chrome:// page given on its command line, on Windows, Linux and macOS alike:
+       chrome/browser/ui/startup/url_util.cc, so the person types the address);
+    2. it checks the file: Chrome's columns, at least one entry, not in a folder that a cloud service copies
+       (OneDrive, Google Drive, Dropbox, iCloud, Box, Proton Drive, Nextcloud), and private to this Windows
+       user's own folders;
+    3. it opens Thoron and names its password settings, where \"Import passwords\" reads it;
+    4. when the person says the import is done (or gives up, or the guide stops on an error), it overwrites the
+       file with random bytes, flushes it to the disk, and deletes it; it does the same with the other copies of
+       Chrome's file beside it (\"passwords.csv\", \"passwords (1).csv\"). A file it cannot delete (one that is open
+       in another program) is named, with the command that wipes it.
+
+It reads the file's first line (the column names) and counts the lines; it never prints, logs or keeps a value.
+Overwriting does not reach copies that a disk keeps by itself (flash wear levelling, a snapshot, a backup); the
+guide says so, and that is why step 2 refuses a synced folder before anything is imported.
+
     thoron-chrome-passwords --chrome <chrome.exe> --thoron <thoron.exe>
-    thoron-chrome-passwords --wipe <file.csv>        only overwrite and delete this password file
-
-Exit status: 0 when the passwords were handed over and the file is gone (or, with --wipe, when it is gone).";
+    thoron-chrome-passwords --wipe <file.csv>       only step 4
+";
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
@@ -114,36 +132,33 @@ fn ask(prompt: &str) -> Answer {
     }
 }
 
+/// The command line as the Python tool's argparse read it.
+pub fn parser() -> Parser {
+    Parser::new(
+        "thoron-chrome-passwords",
+        DESCRIPTION,
+        vec![
+            Opt::value("--chrome").help("Chrome's program, chrome.exe"),
+            Opt::value("--thoron").help("Thoron's program, thoron.exe"),
+            Opt::value("--wipe").help("only overwrite and delete this password file"),
+        ],
+    )
+}
+
 fn main() -> ExitCode {
     stop::catch();
-    let mut args = std::env::args_os().skip(1);
-    let (mut chrome, mut thoron, mut wipe_file): (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) =
-        (None, None, None);
-    while let Some(arg) = args.next() {
-        let slot = match arg.to_str() {
-            Some("--chrome") => &mut chrome,
-            Some("--thoron") => &mut thoron,
-            Some("--wipe") => &mut wipe_file,
-            Some("-h" | "--help") => {
-                println!("{USAGE}");
-                return ExitCode::SUCCESS;
-            }
-            _ => {
-                eprintln!(
-                    "thoron-chrome-passwords: unknown argument {}\n\n{USAGE}",
-                    arg.to_string_lossy()
-                );
-                return ExitCode::from(2);
-            }
-        };
-        match args.next() {
-            Some(value) => *slot = Some(PathBuf::from(value)),
-            None => {
-                eprintln!("thoron-chrome-passwords: {} needs a path", arg.to_string_lossy());
-                return ExitCode::from(2);
-            }
-        }
-    }
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let p = parser();
+    let a = match p.parse(&args) {
+        Ok(a) => a,
+        Err(stop) => return ExitCode::from(stop.print() as u8),
+    };
+    // `type=Path`: str(Path(text)), so an empty one is the current folder
+    let path = |name: &str| a.get(name).map(|text| PathBuf::from(path_str(text)));
+    let (chrome, thoron, wipe_file) = (path("--chrome"), path("--thoron"), path("--wipe"));
     if let Some(file) = wipe_file {
         if std::fs::symlink_metadata(&file).is_err() {
             println!("there is no such file: {}", file.display());
@@ -161,7 +176,8 @@ fn main() -> ExitCode {
         return if gone { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
     let (Some(chrome), Some(thoron)) = (chrome, thoron) else {
-        eprintln!("thoron-chrome-passwords: give --chrome and --thoron, or --wipe\n\n{USAGE}");
+        // parser.error(...): the usage and the words on stderr, exit status 2
+        eprint!("{}", p.error("--chrome and --thoron, or --wipe"));
         return ExitCode::from(2);
     };
     let mut ask = ask;

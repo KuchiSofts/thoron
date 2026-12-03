@@ -668,7 +668,12 @@ mod windows {
                 both.len()
             ));
         }
-        let places: &[&str] = if toolbar_ref.is_some() { &PLACES } else { &[] };
+        // `for place in PLACES if toolbar_ref else ()`: the button as Python tests it (an empty one is false)
+        let places: &[&str] = if toolbar_ref.as_ref().is_some_and(py::truthy) {
+            &PLACES
+        } else {
+            &[]
+        };
         for place in places {
             sws.call(
                 "Runtime.evaluate",
@@ -745,15 +750,17 @@ mod windows {
             py::sleep(2.0);
             let row = toolbar_buttons(pid)?;
             let found = position_problems(setting, value, &row)?;
-            let first = row
-                .first()
-                .ok_or_else(|| Error::Index("list index out of range".into()))?;
-            let top = n(first, "y") - 99.0;
-            let names: Vec<String> = row
-                .iter()
-                .filter(|b| n(b, "y") > top)
-                .map(|b| name(b).chars().take(22).collect())
-                .collect();
+            // row[0] is read only for a button there is: an empty row gives an empty list, not an IndexError
+            let names: Vec<String> = match row.first() {
+                Some(first) => {
+                    let top = n(first, "y") - 99.0;
+                    row.iter()
+                        .filter(|b| n(b, "y") > top)
+                        .map(|b| name(b).chars().take(22).collect())
+                        .collect()
+                }
+                None => Vec::new(),
+            };
             report.report(
                 &format!("position {setting} {value}"),
                 found,
@@ -776,7 +783,7 @@ mod windows {
             port = Some(p);
             steps(p, pid, host, &mut report)
         })();
-        let caught = |e: &Error| common::caught(e) || matches!(e, Error::Expired(_));
+        let caught = |e: &Error| common::caught_key(e) || matches!(e, Error::Expired(_));
         if let Err(e) = &result {
             if caught(e) {
                 report.problems.push(format!("the run failed: {e}"));

@@ -495,16 +495,15 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         result
     })();
     match &result {
-        Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_)) => {
-            report.problems.push(format!("the run failed: {e}"))
-        }
+        Err(e) if common::caught_key(e) => report.problems.push(format!("the run failed: {e}")),
         _ => {}
     }
     let closed = finish_run(port, &mut proc, &profile);
     thoron_qa::files::rmtree(&downloads);
     closed?;
     match result {
-        Err(e) if !common::caught(&e) => Err(e),
+        // except (OSError, RuntimeError, ValueError, KeyError): a TypeError is not caught
+        Err(e) if !common::caught_key(&e) => Err(e),
         _ => Ok(report.problems),
     }
 }

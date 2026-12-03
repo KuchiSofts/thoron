@@ -90,6 +90,11 @@ pub fn close_run(port: Option<u16>, proc: &mut thoron_qa::process::Process, prof
     Ok(())
 }
 
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError)` catches `e` (not a TypeError).
+pub fn caught_key(e: &Error) -> bool {
+    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+}
+
 /// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches `e`.
 pub fn caught(e: &Error) -> bool {
     e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_) | Error::Type(_))
@@ -97,7 +102,7 @@ pub fn caught(e: &Error) -> bool {
 
 /// An uncaught error as Python ends with it: its last line on the standard error, exit status 1.
 pub fn crashed(e: &Error, err: &mut dyn Write) -> u8 {
-    let _ = writeln!(err, "{}: {e}", e.kind());
+    let _ = writeln!(err, "{}", e.line());
     1
 }
 
@@ -257,30 +262,8 @@ pub fn first<T: Clone>(values: &[T], limit: i64) -> Vec<T> {
 
 /// `str(pathlib.Path(text))`: the separators made this system's, empty and `.` parts left out.
 pub fn pure_path(text: &str) -> String {
-    let sep = if cfg!(windows) { '\\' } else { '/' };
-    let text = if cfg!(windows) {
-        text.replace('/', "\\")
-    } else {
-        text.to_string()
-    };
-    // a drive (C:) and a root (\) stay as they are
-    let (drive, rest) = if cfg!(windows) && text.len() >= 2 && text.as_bytes()[1] == b':' {
-        text.split_at(2)
-    } else {
-        ("", text.as_str())
-    };
-    let root = if rest.starts_with(sep) {
-        sep.to_string()
-    } else {
-        String::new()
-    };
-    let parts: Vec<&str> = rest.split(sep).filter(|p| !p.is_empty() && *p != ".").collect();
-    let out = format!("{drive}{root}{}", parts.join(&sep.to_string()));
-    if out.is_empty() {
-        ".".into()
-    } else {
-        out
-    }
+    // thoron-qa's: a UNC path keeps both its leading separators
+    thoron_qa::files::py_path(Path::new(text))
 }
 
 /// `str(pathlib.Path(base) / name)`.

@@ -66,8 +66,14 @@ pub fn start_pages() -> Result<http::Server> {
 
 /// The command line of one configuration, with the three tabs of `url`.
 pub fn launch_command(browser: &Path, profile: &Path, host_rules: &str, extra: &[&str], url: &str) -> Vec<String> {
+    // str(Path(browser)), not resolved; Windows starts a bare name from the current folder, Rust's Command does
+    // not look there, so such a name is given as .\name
+    let mut program = thoron_qa::files::py_path(browser);
+    if cfg!(windows) && !program.contains(['\\', '/', ':']) && Path::new(&program).is_file() {
+        program = format!(".\\{program}");
+    }
     let mut args = vec![
-        browser.display().to_string(),
+        program,
         format!("--user-data-dir={}", profile.display()),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
@@ -150,7 +156,7 @@ mod windows {
         let page = common::items(Some(&listing))
             .into_iter()
             .find(|t| py::eq_of(get(t, "type"), &json!("page")))
-            .ok_or_else(|| Error::Runtime("StopIteration".into()))?;
+            .ok_or(Error::Iteration)?;
         let mut ws = WebSocket::new(&common::ws_url(&page)?)?;
         let clicked = (|| -> Result<()> {
             let reply = ws.call(
@@ -158,15 +164,15 @@ mod windows {
                 json!({"returnByValue": true, "expression": "JSON.stringify((r => ({x: r.left + r.width / 2, y: \
                        r.top + r.height / 2}))(document.getElementById('link').getBoundingClientRect()))"}),
             )?;
+            // ["result"]["value"]: a KeyError names the key that is missing
             let value = get(&reply, "result")
-                .and_then(|r| get(r, "value"))
-                .cloned()
-                .ok_or_else(|| Error::key("value"))?;
+                .ok_or_else(|| Error::key("result"))
+                .and_then(|r| get(r, "value").cloned().ok_or_else(|| Error::key("value")))?;
             let at = match value {
                 Value::String(text) => py::loads(&text)?,
                 other => {
-                    return Err(Error::Value(format!(
-                        "the JSON object must be str, not {}",
+                    return Err(Error::Type(format!(
+                        "the JSON object must be str, bytes or bytearray, not {}",
                         common::type_name(&other)
                     )))
                 }

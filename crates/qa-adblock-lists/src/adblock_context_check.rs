@@ -497,7 +497,7 @@ mod windows {
             port = Some(p);
             steps(p, server.port(), pid, &profile, &mut report)
         })();
-        let caught = |e: &Error| common::caught(e) || matches!(e, Error::Expired(_));
+        let caught = |e: &Error| common::caught_key(e) || matches!(e, Error::Expired(_));
         if let Err(e) = &result {
             if caught(e) {
                 report.problems.push(format!("the run failed: {e}"));

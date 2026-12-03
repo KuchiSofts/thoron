@@ -51,3 +51,26 @@ fn test_the_tab_pages_and_the_picture() {
     assert_eq!((w, h), (2, 2));
     assert_eq!(rgb, [1, 1, 1, 2, 2, 2, 255, 255, 255, 9, 9, 9]);
 }
+
+#[cfg(windows)]
+#[test]
+fn the_browser_and_the_pictures_are_named_as_pathlib_names_them() {
+    // Python starts str(Path(browser)) unresolved, and prints str(Path(out) / name): "/" becomes "\", empty and
+    // "." parts go, a UNC path keeps both its leading separators
+    let args = ui::launch_command(
+        std::path::Path::new("C:/out//./thoron.exe"),
+        std::path::Path::new("C:\\w\\p"),
+        "MAP * ~NOTFOUND",
+        &[],
+        "about:blank",
+    );
+    assert_eq!(args[0], "C:\\out\\thoron.exe");
+    assert_eq!(
+        crate::common::pure_path("\\\\srv\\share\\x.png"),
+        "\\\\srv\\share\\x.png"
+    );
+    assert_eq!(
+        crate::common::join("//srv/share/out", "a.png"),
+        "\\\\srv\\share\\out\\a.png"
+    );
+}

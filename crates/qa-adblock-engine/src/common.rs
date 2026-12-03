@@ -46,7 +46,7 @@ pub fn ended(err: &mut dyn Write, stop: Stop) -> u8 {
             let _ = writeln!(err, "{text}");
         }
         Stop::Error(e) => {
-            let _ = writeln!(err, "{}: {e}", e.kind());
+            let _ = writeln!(err, "{}", e.line());
         }
     }
     1
@@ -55,6 +55,11 @@ pub fn ended(err: &mut dyn Write, stop: Stop) -> u8 {
 /// Whether `except (OSError, RuntimeError, ValueError)` catches it.
 pub fn caught(e: &Error) -> bool {
     e.is_os() || e.is_runtime() || matches!(e, Error::Value(_))
+}
+
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError)` catches it (not a TypeError).
+pub fn caught_key(e: &Error) -> bool {
+    caught(e) || matches!(e, Error::Key(_))
 }
 
 /// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it.

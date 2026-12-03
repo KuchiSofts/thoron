@@ -472,7 +472,7 @@ pub fn wait(mut done: impl FnMut() -> Result<bool>, seconds: f64) -> Result<bool
         match done() {
             Ok(true) => return Ok(true),
             Ok(false) => {}
-            Err(e) if shared::caught(&e) => {}
+            Err(e) if shared::caught_key(&e) => {}
             Err(e) => return Err(e),
         }
         py::sleep(0.25);

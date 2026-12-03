@@ -13,6 +13,11 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
 
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError)` catches it (not a TypeError).
+pub fn caught_key(e: &Error) -> bool {
+    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+}
+
 /// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it.
 pub fn caught(e: &Error) -> bool {
     e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_) | Error::Type(_))
@@ -103,7 +108,7 @@ pub fn finish(out: &mut dyn Write, name: &str, problems: &[String]) -> u8 {
 
 /// What escaped a Python check's `main()`: its traceback's last line on the standard error, exit code 1.
 pub fn crashed(err: &mut dyn Write, e: &Error) -> u8 {
-    let _ = writeln!(err, "{}: {e}", e.kind());
+    let _ = writeln!(err, "{}", e.line());
     1
 }
 

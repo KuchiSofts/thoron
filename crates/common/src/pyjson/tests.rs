@@ -161,7 +161,7 @@ fn python_s_json_text() {
     ];
     for (bytes, want) in cases {
         let error = std::str::from_utf8(bytes).unwrap_err();
-        assert_eq!(utf8_error_text(bytes, &error), want);
+        assert_eq!(crate::python::utf8_error(bytes, error), want);
     }
 }
 

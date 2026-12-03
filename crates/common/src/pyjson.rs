@@ -253,40 +253,6 @@ fn push_code_point(out: &mut Vec<u8>, cp: u32) {
     }
 }
 
-/// Python's message for bytes that are not UTF-8 (`UnicodeDecodeError`), from what Rust found wrong in them.
-pub fn utf8_error_text(bytes: &[u8], error: &std::str::Utf8Error) -> String {
-    utf8_error(bytes, error.valid_up_to(), error.error_len())
-}
-
-fn utf8_error(bytes: &[u8], start: usize, len: Option<usize>) -> String {
-    let (end, reason) = match len {
-        None => (bytes.len(), "unexpected end of data"),
-        Some(n) => {
-            let first = bytes[start];
-            let invalid_start = (0x80..0xC2).contains(&first) || first >= 0xF5;
-            (
-                start + n,
-                if invalid_start {
-                    "invalid start byte"
-                } else {
-                    "invalid continuation byte"
-                },
-            )
-        }
-    };
-    if end - start <= 1 {
-        format!(
-            "'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}",
-            bytes[start]
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't decode bytes in position {start}-{}: {reason}",
-            end - 1
-        )
-    }
-}
-
 // --- values ----------------------------------------------------------------------------------------------------
 
 /// A value as Python holds what `json.loads` gives.
@@ -852,7 +818,11 @@ fn decode_utf8(data: &[u8]) -> Result<Vec<u8>, Error> {
                     .get(start..start + 3)
                     .is_some_and(|b| b[0] == 0xED && (0xA0..0xC0).contains(&b[1]) && (0x80..0xC0).contains(&b[2]));
                 if !surrogate {
-                    return Err(Error::Unicode(utf8_error(data, start, error.error_len())));
+                    return Err(Error::Unicode(crate::python::utf8_error_at(
+                        data,
+                        start,
+                        error.error_len(),
+                    )));
                 }
                 at = start + 3;
             }

@@ -36,8 +36,13 @@ pub fn repr(text: &str) -> String {
 
 /// Why `data` is not UTF-8, as Python's codec says it.
 pub fn utf8_error(data: &[u8], error: std::str::Utf8Error) -> String {
-    let at = error.valid_up_to();
-    let (length, reason) = match error.error_len() {
+    utf8_error_at(data, error.valid_up_to(), error.error_len())
+}
+
+/// Why `data` is not UTF-8 from `at` on, where `length` bytes (None: the rest of the data, cut short) make no
+/// character, as Python's codec says it.
+pub fn utf8_error_at(data: &[u8], at: usize, length: Option<usize>) -> String {
+    let (length, reason) = match length {
         None => (data.len() - at, "unexpected end of data"),
         Some(length) => {
             let first = data[at];

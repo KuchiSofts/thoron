@@ -2356,7 +2356,7 @@ pub fn restore_on_next_start_with(
         return Err(refused("Local State is larger than it can be; it was not changed"));
     }
     let raw = fs::read(&state_file).map_err(|e| cannot(e.to_string()))?;
-    let text = std::str::from_utf8(&raw).map_err(|e| cannot(pyjson::utf8_error_text(&raw, &e)))?;
+    let text = std::str::from_utf8(&raw).map_err(|e| cannot(thoron_common::python::utf8_error(&raw, e)))?;
     let mut state = pyjson::loads(&universal_newlines(text)).map_err(|e| cannot(e.to_string()))?;
     if !state.is_map() {
         return Err(refused("Local State is not what a browser writes; it was not changed"));

@@ -3,12 +3,12 @@
 
 //! Text files as the Python tool read and wrote them: `Path.read_text(encoding="utf-8")` and `write_text`.
 
-use thoron_common::pyjson::utf8_error_text;
+use thoron_common::python::utf8_error;
 
 /// The text of a file's bytes as `Path.read_text(encoding="utf-8")` gives it: strict UTF-8, an error in Python's
 /// words, and every "\r\n" and "\r" made "\n".
 pub fn decode_text(bytes: &[u8]) -> Result<String, String> {
-    let text = std::str::from_utf8(bytes).map_err(|error| utf8_error_text(bytes, &error))?;
+    let text = std::str::from_utf8(bytes).map_err(|error| utf8_error(bytes, error))?;
     if !text.contains('\r') {
         return Ok(text.to_string());
     }

@@ -17,6 +17,20 @@ pub struct Process {
     child: Option<Child>,
     pid: u32,
     code: Option<i64>,
+    /// `repr(args)`: the program and its arguments as Python writes the list it was started with.
+    args: String,
+}
+
+/// `repr(args)` of a command: its program and arguments as Python writes a list of them.
+fn args_repr(command: &Command) -> String {
+    let mut items = vec![command.get_program().to_string_lossy().into_owned()];
+    items.extend(command.get_args().map(|a| a.to_string_lossy().into_owned()));
+    thoron_common::python::list(&items)
+}
+
+/// subprocess.TimeoutExpired's words: "Command '[...]' timed out after 10 seconds".
+fn expired(args: &str, seconds: f64) -> Error {
+    Error::Expired(format!("Command '{args}' timed out after {} seconds", py::num(seconds)))
 }
 
 fn code_of(status: ExitStatus) -> i64 {
@@ -43,6 +57,7 @@ impl Process {
             pid: child.id(),
             child: Some(child),
             code: None,
+            args: args_repr(command),
         })
     }
 
@@ -52,6 +67,7 @@ impl Process {
             child: None,
             pid,
             code: Some(0),
+            args: "[]".into(),
         }
     }
 
@@ -95,11 +111,7 @@ impl Process {
             }
             let left = end.saturating_duration_since(Instant::now()).as_secs_f64();
             if left <= 0.0 {
-                return Err(Error::Expired(format!(
-                    "Command '{}' timed out after {} seconds",
-                    self.pid,
-                    py::num(seconds)
-                )));
+                return Err(expired(&self.args, seconds));
             }
             // as Python's own wait: short pauses that grow to 50 ms
             py::sleep(pause.min(left));
@@ -125,9 +137,9 @@ pub struct Output {
 }
 
 impl Output {
-    /// `stdout` as text (`text=True, errors="replace"`).
+    /// `stdout` as text (`text=True, errors="replace"`): its line ends read as `\n`, as text mode reads them.
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.stdout).into_owned()
+        thoron_common::python::universal_newlines(&String::from_utf8_lossy(&self.stdout))
     }
 }
 
@@ -157,6 +169,7 @@ pub fn run(command: &mut Command, timeout: Option<f64>) -> Result<Output> {
         child: Some(child),
         pid,
         code: None,
+        args: args_repr(command),
     };
     let code = match timeout {
         Some(seconds) => match process.wait_timeout(seconds) {
@@ -166,14 +179,7 @@ pub fn run(command: &mut Command, timeout: Option<f64>) -> Result<Output> {
                 let _ = process.wait();
                 let _ = reader.join();
                 let _ = err_reader.join();
-                let program = command.get_program().to_string_lossy().into_owned();
-                return Err(match e {
-                    Error::Expired(_) => Error::Expired(format!(
-                        "Command '{program}' timed out after {} seconds",
-                        py::num(seconds)
-                    )),
-                    other => other,
-                });
+                return Err(e);
             }
         },
         None => process.wait()?,

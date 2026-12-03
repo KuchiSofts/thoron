@@ -200,7 +200,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     std::fs::create_dir(&store).map_err(|e| shared::file_error(&e, &store))?;
     let options_file = store.join("options.json");
     files::write_text(&options_file, &py::dumps(&json!({"auto-update": false})))
-        .map_err(|e| shared::file_error(&e, &options_file))?;
+        .map_err(|e| files::open_error(&e, &options_file))?;
     let mut problems: Vec<String> = Vec::new();
     let mut server = Server::new()?;
     let mut proc = launch(browser, &profile, server.port)?;

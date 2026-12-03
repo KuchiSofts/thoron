@@ -99,7 +99,7 @@ fn the_pages_json_is_read_or_its_default_taken() {
     let refused = loads_or(&json!(5), "{}").unwrap_err();
     assert_eq!(
         refused,
-        thoron_qa::Error::Value("the JSON object must be str, bytes or bytearray, not int".into())
+        thoron_qa::Error::Type("the JSON object must be str, bytes or bytearray, not int".into())
     );
 }
 

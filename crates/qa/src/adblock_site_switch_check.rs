@@ -57,9 +57,7 @@ pub fn devtools_port(profile: &Path) -> Result<u16> {
                     }
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-                return Err(Error::Value(format!("'utf-8' codec can't decode the port file: {e}")))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return Err(Error::Value(e.to_string())),
             Err(_) => {}
         }
         py::sleep(0.2);

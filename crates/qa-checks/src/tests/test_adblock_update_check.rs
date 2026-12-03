@@ -305,8 +305,13 @@ fn get(port: u16, target: &str) -> String {
 fn the_list_server_hands_out_the_lists_and_counts_what_the_page_asks_for() {
     let server = uc::ListServer::start(lists(&[("easylist", "||a^\n")])).unwrap();
     let page = get(server.port, "/test.html");
+    // BaseHTTPRequestHandler's send_response: the server's name and the date after the status line
     assert!(
-        page.starts_with("HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"),
+        page.starts_with("HTTP/1.0 200 OK\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: "),
+        "{page}"
+    );
+    assert!(
+        page.contains(" GMT\r\nContent-Type: text/html; charset=utf-8\r\n"),
         "{page}"
     );
     assert!(page.contains("s.src = \"http://update-probe.test/probe.js?n=\" + i;"));
@@ -327,4 +332,34 @@ fn the_list_server_hands_out_the_lists_and_counts_what_the_page_asks_for() {
         (server.list_requests(), server.requested()),
         (2, vec!["easylist".to_string(), "other".to_string()])
     );
+}
+
+#[test]
+fn the_list_server_answers_another_method_as_python_does() {
+    // Python's BaseHTTPRequestHandler without a do_POST: send_error(501, "Unsupported method ('POST')")
+    let server = uc::ListServer::start(lists(&[("easylist", "||a^\n")])).unwrap();
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+    write!(
+        stream,
+        "POST /test.html HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let page = "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
+                <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
+                <p>Error code: 501</p>\n        <p>Message: Unsupported method ('POST').</p>\n        \
+                <p>Error code explanation: 501 - Server does not support this operation.</p>\n    </body>\n</html>\n";
+    assert!(
+        response.starts_with("HTTP/1.0 501 Unsupported method ('POST')\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: "),
+        "{response}"
+    );
+    assert!(
+        response.ends_with(&format!(
+            " GMT\r\nConnection: close\r\nContent-Type: text/html;charset=utf-8\r\nContent-Length: {}\r\n\r\n{page}",
+            page.len()
+        )),
+        "{response}"
+    );
+    assert_eq!(server.list_requests(), 0);
 }

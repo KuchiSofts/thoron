@@ -89,3 +89,13 @@ fn test_page_answers_are_read_as_json_loads_reads_them() {
     assert_eq!(common::loads_or(&json!("[1]"), "{}").unwrap(), json!([1]));
     assert!(common::loads_or(&json!(5), "{}").is_err());
 }
+
+#[test]
+fn a_typeerror_is_caught_only_where_python_names_it() {
+    // adblock_backup_check.py's run catches (OSError, RuntimeError, ValueError, KeyError): a TypeError there
+    // ends the check with its traceback, it does not pass it
+    let type_error = thoron_qa::Error::Type("the JSON object must be str, bytes or bytearray, not NoneType".into());
+    assert!(common::caught(&type_error));
+    assert!(!common::caught_key(&type_error));
+    assert!(common::caught_key(&thoron_qa::Error::key("a")));
+}

@@ -191,5 +191,10 @@ fn a_missing_lists_file_is_an_error_as_in_python() {
     ]);
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out.stdout).is_empty());
-    assert!(text(&out.stderr).starts_with("OSError: "), "{}", text(&out.stderr));
+    // Python: FileNotFoundError: [Errno 2] No such file or directory: '...none.txt'
+    assert!(
+        text(&out.stderr).starts_with("FileNotFoundError: [Errno 2] No such file or directory: "),
+        "{}",
+        text(&out.stderr)
+    );
 }

@@ -103,7 +103,7 @@ fn less(value: Option<&Value>, default: f64, than: f64) -> Result<bool> {
     match value {
         None => Ok(default < than),
         Some(v) => shared::number(Some(v)).map(|n| n < than).ok_or_else(|| {
-            Error::Value(format!(
+            Error::Type(format!(
                 "'<' not supported between instances of '{}' and 'int'",
                 shared::type_name(v)
             ))
@@ -141,7 +141,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
     }
     let about = get("about").cloned().unwrap_or(json!(""));
     if matches!(about, Value::Null | Value::Bool(_) | Value::Number(_)) {
-        return Err(Error::Value(format!(
+        return Err(Error::Type(format!(
             "argument of type '{}' is not iterable",
             shared::type_name(&about)
         )));

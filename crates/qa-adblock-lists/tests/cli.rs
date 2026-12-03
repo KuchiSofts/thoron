@@ -247,3 +247,15 @@ fn a_check_whose_lists_are_missing_ends_as_python_did() {
     );
     assert!(text(&out.stdout).is_empty());
 }
+
+#[test]
+fn breakage_sets_an_unknown_option_aside_as_argparse_does() {
+    // argparse keeps "--bogus" for the end; the command is still missing
+    let out = run(&["adblock-breakage", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        text(&out.stderr),
+        "usage: thoron-qa-adblock-lists adblock-breakage [-h] {list,run,inner,time} ...\n\
+         thoron-qa-adblock-lists adblock-breakage: error: the following arguments are required: cmd\n"
+    );
+}

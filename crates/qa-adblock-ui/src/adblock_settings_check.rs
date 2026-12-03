@@ -472,7 +472,7 @@ pub fn wait(mut done: impl FnMut() -> Result<bool>, seconds: f64) -> Result<bool
         match done() {
             Ok(true) => return Ok(true),
             Ok(false) => {}
-            Err(e) if shared::caught(&e) => {}
+            Err(e) if shared::caught_key(&e) => {}
             Err(e) => return Err(e),
         }
         py::sleep(0.25);
@@ -717,7 +717,7 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
                     } else {
                         other_version(&state)
                     };
-                    files::write_text(&path, &py::dumps(&changed)).map_err(|e| shared::file_error(&e, &path))?;
+                    files::write_text(&path, &py::dumps(&changed)).map_err(|e| files::open_error(&e, &path))?;
                 }
                 b = Browser::new(browser, &profile, server.port)?;
                 if step.act == Act::Version {

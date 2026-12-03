@@ -27,11 +27,11 @@ fn the_page_answer_is_read_as_json_loads_reads_it() {
     assert_eq!(loads_or(&json!("[1]"), "{}").unwrap(), json!([1]));
     assert_eq!(
         loads_or(&json!(3), "{}").unwrap_err(),
-        Error::Value("the JSON object must be str, bytes or bytearray, not int".into())
+        Error::Type("the JSON object must be str, bytes or bytearray, not int".into())
     );
     assert_eq!(
         loads(&json!(null)).unwrap_err(),
-        Error::Value("the JSON object must be str, bytes or bytearray, not NoneType".into())
+        Error::Type("the JSON object must be str, bytes or bytearray, not NoneType".into())
     );
     assert_eq!(item(&json!({"a": 1}), "b").unwrap_err(), Error::Key("'b'".into()));
     assert!(dict(json!([])).is_err());
@@ -76,4 +76,26 @@ fn the_middle_of_a_box() {
     assert_eq!(middle(&rect, None).unwrap(), (158.0, 50.0));
     assert_eq!(middle(&rect, Some(10.0)).unwrap(), (18.0, 50.0));
     assert!(middle(&json!({"x": 1}), None).is_err());
+}
+
+#[test]
+fn a_typeerror_is_caught_only_where_python_names_it() {
+    // except (OSError, RuntimeError, ValueError, KeyError, TypeError) against the same without TypeError (the
+    // popup check's run, adblock_settings_check.py's Browser._wait)
+    let type_error = Error::Type("argument of type 'bool' is not iterable".into());
+    assert!(caught(&type_error));
+    assert!(!caught_key(&type_error));
+    assert!(caught_key(&Error::key("a")) && caught_key(&Error::Value("x".into())));
+    let mut calls = 0;
+    let waited = crate::adblock_settings_check::wait(
+        || {
+            calls += 1;
+            Err(Error::Type(
+                "the JSON object must be str, bytes or bytearray, not NoneType".into(),
+            ))
+        },
+        5.0,
+    );
+    assert_eq!(calls, 1);
+    assert_eq!(waited.unwrap_err().kind(), "TypeError");
 }

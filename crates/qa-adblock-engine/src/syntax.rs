@@ -1105,7 +1105,7 @@ pub fn run_mode(
 fn json_of(value: Value) -> Result<Value> {
     match value {
         Value::String(text) => py::loads(&text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             common::type_name(&other)
         ))),
@@ -1171,7 +1171,8 @@ pub fn run_runner(browser: &Path, work: &Path, runner: &Path) -> Result<Value> {
     })();
     match ran {
         Ok(()) => {}
-        Err(e) if common::caught_all(&e) => found_problems.push(format!("the battery did not run: {e}")),
+        // except (OSError, RuntimeError, ValueError, KeyError): a TypeError is not caught
+        Err(e) if common::caught_key(&e) => found_problems.push(format!("the battery did not run: {e}")),
         Err(e) => {
             common::finish(port, &mut proc, &profile)?;
             return Err(e);

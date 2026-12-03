@@ -102,34 +102,71 @@ impl Reply {
 pub fn fetch(method: &str, url: &str, body: Option<&[u8]>, headers: &[(&str, &str)], timeout: f64) -> Result<Reply> {
     let url_parts = parse_url(url)?;
     let timeout = Duration::from_secs_f64(timeout.max(0.001));
-    let mut stream = connect(&url_parts.host, url_parts.port, timeout)?;
+    // urllib makes an OSError while connecting or sending a URLError: "<urlopen error ...>"
+    let urlopen_error = |e: Error| match e {
+        Error::Os(t) | Error::Connection(t) | Error::Timeout(t) => Error::Os(format!("<urlopen error {t}>")),
+        other => other,
+    };
+    let mut stream = connect(&url_parts.host, url_parts.port, timeout).map_err(urlopen_error)?;
+    stream
+        .write_all(&request_head(method, &url_parts, body, headers))
+        .and_then(|()| stream.write_all(body.unwrap_or_default()))
+        .map_err(|e| urlopen_error(e.into()))?;
+    read_reply(stream)
+}
+
+/// What urllib sends before the body, in its order: the request line and Accept-Encoding (http.client's), a
+/// Content-Length of 0 for a method that expects a body and has none (http.client's), then urllib's own headers
+/// (with a body, its Content-Type unless the caller gives one, and its Content-Length; the host; the program's
+/// name), the caller's, and Connection: close; every name title-cased. The program's name is "thoron-qa" where
+/// Python's was its own ("Python-urllib/3.12").
+fn request_head(method: &str, url_parts: &Url, body: Option<&[u8]>, headers: &[(&str, &str)]) -> Vec<u8> {
+    let given = |name: &str| headers.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
     let host = if url_parts.port == 80 {
         url_parts.host.clone()
     } else {
         format!("{}:{}", url_parts.host, url_parts.port)
     };
     let mut head = format!(
-        "{method} {} HTTP/1.1\r\nAccept-Encoding: identity\r\nHost: {host}\r\n",
+        "{method} {} HTTP/1.1\r\nAccept-Encoding: identity\r\n",
         url_parts.target
     );
-    let has_length = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
-    if let Some(body) = body {
-        if !has_length {
-            head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    match body {
+        None if matches!(method, "POST" | "PUT" | "PATCH") && !given("content-length") => {
+            head.push_str("Content-Length: 0\r\n");
         }
-    } else if matches!(method, "POST" | "PUT" | "PATCH") && !has_length {
-        // http.client says there is no body for a method that expects one
-        head.push_str("Content-Length: 0\r\n");
+        None => {}
+        Some(body) => {
+            if !given("content-type") {
+                head.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
+            }
+            if !given("content-length") {
+                head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+            }
+        }
     }
+    head.push_str(&format!("Host: {host}\r\nUser-Agent: thoron-qa\r\n"));
     for (k, v) in headers {
-        head.push_str(&format!("{k}: {v}\r\n"));
+        head.push_str(&format!("{}: {v}\r\n", title(k)));
     }
     head.push_str("Connection: close\r\n\r\n");
-    stream.write_all(head.as_bytes())?;
-    if let Some(body) = body {
-        stream.write_all(body)?;
-    }
-    read_reply(stream)
+    head.into_bytes()
+}
+
+/// `str.title()` of a header name: each letter after one that is not a letter upper case, the others lower.
+fn title(name: &str) -> String {
+    let mut after_letter = false;
+    name.chars()
+        .map(|c| {
+            let out = if after_letter {
+                c.to_ascii_lowercase()
+            } else {
+                c.to_ascii_uppercase()
+            };
+            after_letter = c.is_ascii_alphabetic();
+            out
+        })
+        .collect()
 }
 
 fn read_reply(stream: TcpStream) -> Result<Reply> {

@@ -644,9 +644,10 @@ pub fn load_site(port: u16, site: &str) -> Result<Value> {
 /// The command line of a browser in `mode` ("none": no blocker at all).
 pub fn launch_command(browser: &Path, profile: &Path, mode: &str, extension: Option<&Path>) -> Vec<String> {
     let mut args = vec![
-        browser.display().to_string(),
+        // str(Path): the separators as pathlib writes them
+        thoron_qa::files::py_path(browser),
         "--headless=new".into(),
-        format!("--user-data-dir={}", profile.display()),
+        format!("--user-data-dir={}", thoron_qa::files::py_path(profile)),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
         "--disable-default-apps".into(),
@@ -661,7 +662,7 @@ pub fn launch_command(browser: &Path, profile: &Path, mode: &str, extension: Opt
     let mut disable = Vec::new();
     if mode.contains("ubo") {
         let extension = extension
-            .map(|e| e.display().to_string())
+            .map(thoron_qa::files::py_path)
             .unwrap_or_else(|| "None".into());
         args.push(format!("--load-extension={extension}"));
         disable.push("DisableLoadExtensionCommandLineSwitch");

@@ -125,6 +125,19 @@ fn wsl_test_vm_never_names_a_persons_distribution() {
     let out = run(&["wsl-test-vm", "start"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(
-        text(&out.stderr).contains("argument action: invalid choice: 'start' (choose from 'list', 'restore', 'run')")
+        // Python 3.12's words: the choices without quotes
+        text(&out.stderr).contains("argument action: invalid choice: 'start' (choose from list, restore, run)")
+    );
+}
+
+#[test]
+fn wsl_test_vm_sets_an_unknown_option_aside_as_argparse_does() {
+    // argparse keeps "--bogus" for the end; the action is still missing
+    let out = run(&["wsl-test-vm", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        text(&out.stderr),
+        "usage: thoron-qa wsl-test-vm [-h] {list,restore,run} ...\n\
+         thoron-qa wsl-test-vm: error: the following arguments are required: action\n"
     );
 }

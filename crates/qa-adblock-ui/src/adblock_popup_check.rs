@@ -20,7 +20,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{self, Protocol};
 use thoron_qa::{bench, files, py};
 
-use crate::shared::{self, caught, verdict, Options};
+use crate::shared::{self, verdict, Options};
 
 pub const DOC: &str = r#"Native ad blocking, pop-ups: the lists' `$popup` rules and the menu's "no pop-ups" switch, checked end to end and
 offline (ROADMAP P5.36).
@@ -362,7 +362,8 @@ pub fn run_mode(browser: &Path, work: &Path, host: &str, mode: &str, out: &mut d
         })
     })();
     let found = match found {
-        Err(e) if caught(&e) => Ok(vec![format!("the run failed: {e}")]),
+        // except (OSError, RuntimeError, ValueError, KeyError): a TypeError is not caught
+        Err(e) if shared::caught_key(&e) => Ok(vec![format!("the run failed: {e}")]),
         other => other,
     };
     let closed = match port {

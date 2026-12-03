@@ -46,7 +46,7 @@ pub fn ended(err: &mut dyn Write, stop: Stop) -> u8 {
             let _ = writeln!(err, "{text}");
         }
         Stop::Error(e) => {
-            let _ = writeln!(err, "{}: {e}", e.kind());
+            let _ = writeln!(err, "{}", e.line());
         }
     }
     1
@@ -57,10 +57,14 @@ pub fn caught(e: &Error) -> bool {
     e.is_os() || e.is_runtime() || matches!(e, Error::Value(_))
 }
 
-/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it (a TypeError is a
-/// ValueError here: thoron-qa has no class of its own for it).
-pub fn caught_all(e: &Error) -> bool {
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError)` catches it (not a TypeError).
+pub fn caught_key(e: &Error) -> bool {
     caught(e) || matches!(e, Error::Key(_))
+}
+
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it.
+pub fn caught_all(e: &Error) -> bool {
+    caught(e) || matches!(e, Error::Key(_) | Error::Type(_))
 }
 
 /// `target["webSocketDebuggerUrl"]`.
@@ -165,7 +169,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     }
     match value {
         Value::String(text) => py::loads(text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
         ))),
@@ -285,13 +289,7 @@ pub fn lists_file(lists: Option<&Path>, browser: &Path) -> PathBuf {
 
 /// `path.read_text(encoding="utf-8")`.
 pub fn read_text(path: &Path) -> Result<String> {
-    files::read_text(path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::InvalidData {
-            Error::Value(format!("'utf-8' codec can't decode the file: {e}"))
-        } else {
-            e.into()
-        }
-    })
+    files::read_text_py(path)
 }
 
 /// "PASS" or "FAIL" for what was found.

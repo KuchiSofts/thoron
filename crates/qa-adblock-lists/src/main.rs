@@ -245,42 +245,12 @@ fn proof_main(argv: &[String]) -> ExitCode {
     ExitCode::from(adblock_proof::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
-fn breakage_main(argv: &[String]) -> ExitCode {
-    let prog = format!("{PROGRAM} adblock-breakage");
-    let description = doc("adblock-breakage", texts::BREAKAGE_DOC);
-    let choices = "{list,run,inner,time}";
-    let command = argv.first().map(String::as_str).unwrap_or("");
-    let mut stdout = io::stdout();
-    let mut stderr = io::stderr();
-    if command == "-h" || command == "--help" {
-        let _ = write!(
-            stdout,
-            "usage: {prog} [-h] {choices} ...\n\n{}\n\npositional arguments:\n  {choices}\n\noptions:\n  -h, \
-             --help{:12}show this help message and exit\n",
-            description.trim_end(),
-            ""
-        );
-        return ExitCode::SUCCESS;
-    }
-    if !["list", "run", "inner", "time"].contains(&command) {
-        let text = if command.is_empty() {
-            "the following arguments are required: cmd".to_string()
-        } else {
-            format!(
-                // as Python 3.12 words it: the choices without quotes
-                "argument cmd: invalid choice: {} (choose from list, run, inner, time)",
-                thoron_common::python::repr(command)
-            )
-        };
-        let _ = write!(stderr, "usage: {prog} [-h] {choices} ...\n{prog}: error: {text}\n");
-        return ExitCode::from(2);
-    }
-    let sub = format!("{prog} {command}");
-    let rest = &argv[1..];
+/// The arguments of each command of adblock-breakage.
+fn breakage_opts(command: &str) -> Vec<Opt> {
     let extension = Opt::new("--extension", Kind::Text)
         .required()
         .help("unpacked uBlock Origin");
-    let opts: Vec<Opt> = match command {
+    match command {
         "list" => vec![
             Opt::new("--tranco", Kind::Text).required(),
             Opt::new("--list-id", Kind::Text).required(),
@@ -316,11 +286,31 @@ fn breakage_main(argv: &[String]) -> ExitCode {
             Opt::new("--out", Kind::Text).required(),
             Opt::new("--md", Kind::Text),
         ],
-    };
-    let a = match read(&sub, "", &opts, rest) {
+    }
+}
+
+fn breakage_main(argv: &[String]) -> ExitCode {
+    let prog = format!("{PROGRAM} adblock-breakage");
+    let description = doc("adblock-breakage", texts::BREAKAGE_DOC);
+    const COMMANDS: &[(&str, &str)] = &[("list", ""), ("run", ""), ("inner", ""), ("time", "")];
+    // add_subparsers(dest="cmd", required=True), as argparse reads it (an unknown option before the command is
+    // set aside, abbreviations, "--")
+    let parser = args::Parser::with_commands(&prog, &description, "cmd", COMMANDS, breakage_opts);
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(Stop::Help(text)) => {
+            let _ = io::stdout().write_all(text.as_bytes());
+            return ExitCode::SUCCESS;
+        }
+        Err(Stop::Error(text)) => {
+            let _ = io::stderr().write_all(text.as_bytes());
+            return ExitCode::from(2);
+        }
     };
+    let command = a.get("cmd").unwrap_or_default().to_string();
+    let command = command.as_str();
+    let mut stdout = io::stdout();
+    let mut stderr = io::stderr();
     let text = |name: &str| a.get(name).unwrap_or_default().to_string();
     let todo = match command {
         "list" => adblock_breakage::Command::List {

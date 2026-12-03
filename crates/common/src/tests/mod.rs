@@ -248,6 +248,109 @@ fn a_wrong_number_of_parameters_and_text_that_is_not_utf8_are_errors() {
 }
 
 #[test]
+fn one_statement_is_run_and_a_second_is_refused_as_python_refuses_it() {
+    let db = sqlite::Connection::open(std::path::Path::new(":memory:"), false).unwrap();
+    db.execute("CREATE TABLE t (a)").unwrap();
+    // what Python 3.12's sqlite3 refuses, then what it takes: after the statement only white space and comments
+    for sql in [
+        "SELECT 1; SELECT 2",
+        "SELECT 1;;",
+        "SELECT 1; -",
+        "SELECT 1; - x",
+        "SELECT 1;\x0b",
+        "SELECT 1; --c\n x",
+    ] {
+        let error = db.rows(sql, &[]).unwrap_err();
+        assert_eq!(error, sqlite::Error::Multiple, "{sql:?}");
+        assert_eq!(error.python_name(), "ProgrammingError");
+        assert_eq!(db.error_text(error), "You can only execute one statement at a time.");
+        assert_eq!(db.integer(sql).unwrap_err(), sqlite::Error::Multiple);
+        assert_eq!(db.text(sql).unwrap_err(), sqlite::Error::Multiple);
+    }
+    for sql in [
+        "SELECT 1;",
+        "SELECT 1; -- c",
+        "SELECT 1; /* c */",
+        "SELECT 1; /* open",
+        "SELECT 1;\x0c",
+        "SELECT 1 /* a */ ; /**/ -- x",
+    ] {
+        assert_eq!(db.integer(sql).unwrap(), Some(1), "{sql:?}");
+        assert_eq!(db.rows(sql, &[]).unwrap(), vec![vec![sqlite::Value::Integer(1)]]);
+    }
+    // the first statement is not run either
+    assert_eq!(
+        db.run("INSERT INTO t VALUES (1); INSERT INTO t VALUES (2)", &[])
+            .unwrap_err(),
+        sqlite::Error::Multiple
+    );
+    assert_eq!(db.integer("SELECT count(*) FROM t").unwrap(), Some(0));
+    // no statement at all: no rows (Python's fetchone() gives None)
+    for sql in ["", "   ", "-- only", "/* only */"] {
+        assert_eq!(db.rows(sql, &[]).unwrap(), Vec::<Vec<sqlite::Value>>::new());
+        assert_eq!(db.integer(sql).unwrap(), None);
+        assert_eq!(db.run(sql, &[]).unwrap(), -1);
+    }
+}
+
+#[test]
+fn run_gives_the_rowcount_python_s_cursor_has() {
+    // the rows an INSERT, UPDATE, DELETE or REPLACE touched; -1 for any other statement (Python 3.12's values)
+    let db = sqlite::Connection::open(std::path::Path::new(":memory:"), false).unwrap();
+    assert_eq!(db.run("CREATE TABLE t (a)", &[]).unwrap(), -1);
+    assert_eq!(db.run("insert into t values (1)", &[]).unwrap(), 1);
+    assert_eq!(db.run("  INSERT into t values (?)", &[2i64.into()]).unwrap(), 1);
+    assert_eq!(db.run("/*x*/ update t set a = 3", &[]).unwrap(), 2);
+    assert_eq!(db.run("-- c\ndelete from t where a = 9", &[]).unwrap(), 0);
+    assert_eq!(db.run("replace into t values (4)", &[]).unwrap(), 1);
+    assert_eq!(
+        db.run("with x as (select 1) insert into t select * from x", &[])
+            .unwrap(),
+        -1
+    );
+    assert_eq!(db.run("select * from t", &[]).unwrap(), -1);
+    assert_eq!(db.run("insert into t values (5) returning a", &[]).unwrap(), 1);
+    assert_eq!(db.run("pragma user_version", &[]).unwrap(), -1);
+    assert_eq!(db.integer("SELECT count(*) FROM t").unwrap(), Some(5));
+}
+
+#[test]
+fn a_database_another_connection_locks_is_read_once_the_lock_goes() {
+    // Python's connect(timeout=5.0): a query waits for a lock up to 5 seconds instead of failing at once
+    // ("database is locked")
+    let path = scratch_db("busy");
+    sqlite::Connection::open(&path, false)
+        .unwrap()
+        .execute("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (7);")
+        .unwrap();
+    let (locked, wait) = std::sync::mpsc::channel();
+    let holder = {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            let db = sqlite::Connection::open(&path, false).unwrap();
+            db.execute("BEGIN EXCLUSIVE").unwrap();
+            locked.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            db.execute("COMMIT").unwrap();
+        })
+    };
+    wait.recv().unwrap();
+    let start = std::time::Instant::now();
+    let db = sqlite::Connection::open(&path, true).unwrap();
+    assert_eq!(
+        db.rows("SELECT n FROM t", &[]).unwrap(),
+        vec![vec![sqlite::Value::Integer(7)]]
+    );
+    assert!(
+        start.elapsed() >= std::time::Duration::from_millis(500),
+        "it waited for the lock"
+    );
+    holder.join().unwrap();
+    drop(db);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn a_database_is_read_as_it_is_on_disk_through_a_file_uri() {
     // the profile checks' reading (qa-checks' copy): `file:...?mode=ro&immutable=1`, nothing written beside it
     let folder = std::env::temp_dir().join(format!("thoron-common-uri-{}", std::process::id()));

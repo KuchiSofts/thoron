@@ -1,0 +1,33 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-portable"
+version = "0.1.0"
+description = "Thoron's checks of the portable copy, its launcher, updater and passphrase, profile updates and the session import"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# the checks' texts (their --help) are the crate's docs; their indented command lines are no Rust
+[lib]
+doctest = false
+
+[[bin]]
+name = "thoron-qa-portable"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+crc32fast = "1.5"
+flate2 = "1.1"
+regex = "1.13"
+serde_json = { version = "1", features = ["preserve_order"] }
+thoron-adopt-portable = { path = "../adopt-portable" }
+thoron-common = { path = "../common" }
+thoron-firefox-sessions = { path = "../firefox-sessions" }
+thoron-qa = { path = "../qa" }
+thoron-qa-checks = { path = "../qa-checks" }
+thoron-sessions = { path = "../sessions" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

@@ -193,3 +193,36 @@ fn a_huge_count_stays_exact() {
         ["- a (123456789012345678901234567890 commits)"]
     );
 }
+
+/// gh's output as Python's subprocess.run read it (checked against contributors.py with a stand-in gh).
+#[test]
+fn gh_output_as_python_reads_it() {
+    let args = gh_args("o/r");
+    let mut said = Vec::new();
+    let read = |out: &[u8], err: &[u8], code: i64, threads: bool, said: &mut Vec<u8>| {
+        read_gh(&args, out, err, code, threads, said).map_err(|e| e.to_string())
+    };
+    assert_eq!(read(b"[1]\r\n[2]", b"", 0, true, &mut said).unwrap().len(), 2);
+    assert_eq!(
+        read(b"[]", b"", 3_221_225_477, true, &mut said).unwrap_err(),
+        "subprocess.CalledProcessError: Command '['gh', 'api', '--paginate', \
+         'repos/o/r/contributors?anon=1&per_page=100']' returned non-zero exit status 3221225477."
+    );
+    assert!(said.is_empty());
+    // Windows: the reader thread reports it, the program goes on (stderr) or stops at len(None) (stdout)
+    assert_eq!(read(b"[]", b"\xff", 0, true, &mut said).unwrap().len(), 0);
+    assert_eq!(
+        String::from_utf8_lossy(&said),
+        "Exception in thread Thread-2 (_readerthread):\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in \
+         position 0: invalid start byte\n"
+    );
+    assert_eq!(
+        read(b"[\xff]", b"", 0, true, &mut Vec::new()).unwrap_err(),
+        "TypeError: object of type 'NoneType' has no len()"
+    );
+    // elsewhere it is raised
+    assert_eq!(
+        read(b"[\xff]", b"", 0, false, &mut said).unwrap_err(),
+        "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 1: invalid start byte"
+    );
+}

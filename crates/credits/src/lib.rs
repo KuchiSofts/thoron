@@ -413,14 +413,19 @@ pub fn pages(out: &str) -> Result<Vec<Value>, Error> {
     Ok(items)
 }
 
-/// The contributors of `repo` as GitHub lists them (`gh api`, read only), anonymous ones included.
-pub fn fetch(repo: &str) -> Result<Vec<Value>, Error> {
-    let args = [
+/// The command line `fetch` runs.
+pub fn gh_args(repo: &str) -> [String; 4] {
+    [
         "gh".to_string(),
         "api".to_string(),
         "--paginate".to_string(),
         format!("repos/{repo}/contributors?anon=1&per_page=100"),
-    ];
+    ]
+}
+
+/// The contributors of `repo` as GitHub lists them (`gh api`, read only), anonymous ones included.
+pub fn fetch(repo: &str) -> Result<Vec<Value>, Error> {
+    let args = gh_args(repo);
     let output = Command::new(&args[0])
         .args(&args[1..])
         .stdin(std::process::Stdio::inherit())
@@ -429,23 +434,59 @@ pub fn fetch(repo: &str) -> Result<Vec<Value>, Error> {
             let e = spawn_error(&e, &args[0]);
             Error::new(e.class, e.message)
         })?;
-    // run() decodes both streams before it looks at the exit status
-    let text = python::decode_utf8(&output.stdout).map_err(|m| Error::new("UnicodeDecodeError", m))?;
-    python::decode_utf8(&output.stderr).map_err(|m| Error::new("UnicodeDecodeError", m))?;
-    if !output.status.success() {
-        let list = args.iter().map(|a| repr(a)).collect::<Vec<_>>().join(", ");
-        let code = output.status.code().map_or(-1, |c| {
-            if cfg!(windows) {
-                i64::from(c as u32)
-            } else {
-                i64::from(c)
+    let code = output.status.code().map_or(-1, |c| {
+        if cfg!(windows) {
+            i64::from(c as u32)
+        } else {
+            i64::from(c)
+        }
+    });
+    read_gh(
+        &args,
+        &output.stdout,
+        &output.stderr,
+        code,
+        cfg!(windows),
+        &mut io::stderr(),
+    )
+}
+
+/// What `subprocess.run(args, check=True, capture_output=True, text=True, encoding="utf-8")` makes of gh's output,
+/// then its pages. run() decodes both streams before it looks at the exit status; with `threads` (Windows) each
+/// is decoded by a thread of its own, which reports a stream that is not UTF-8 on `said` and leaves it None.
+pub fn read_gh(
+    args: &[String],
+    stdout: &[u8],
+    stderr: &[u8],
+    code: i64,
+    threads: bool,
+    said: &mut dyn io::Write,
+) -> Result<Vec<Value>, Error> {
+    let (stdout, stderr) = (python::decode_utf8(stdout), python::decode_utf8(stderr));
+    let text = if threads {
+        for (thread, decoded) in [(1, &stdout), (2, &stderr)] {
+            if let Err(message) = decoded {
+                let _ = writeln!(
+                    said,
+                    "Exception in thread Thread-{thread} (_readerthread):
+UnicodeDecodeError: {message}"
+                );
             }
-        });
+        }
+        stdout.ok()
+    } else {
+        let text = stdout.map_err(|m| Error::new("UnicodeDecodeError", m))?;
+        stderr.map_err(|m| Error::new("UnicodeDecodeError", m))?;
+        Some(text)
+    };
+    if code != 0 {
+        let list = args.iter().map(|a| repr(a)).collect::<Vec<_>>().join(", ");
         return Err(Error::new(
             "subprocess.CalledProcessError",
             format!("Command '[{list}]' returned non-zero exit status {code}."),
         ));
     }
+    let text = text.ok_or_else(|| Error::new("TypeError", "object of type 'NoneType' has no len()"))?;
     pages(&universal_newlines(text))
 }
 

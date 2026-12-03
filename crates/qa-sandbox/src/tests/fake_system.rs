@@ -56,6 +56,10 @@ pub struct FakeSystem {
     pub cookie_sent: Option<&'static str>,
     /// The pages that listen: port and file.
     pub listening: RefCell<Vec<(u16, String)>>,
+    /// The processes `Get-Process` names: id and name.
+    pub names: Vec<(u32, &'static str)>,
+    /// How many times a name is looked up before it resolves.
+    pub unresolved: Cell<usize>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -111,6 +115,8 @@ impl FakeSystem {
             put_error: None,
             cookie_sent: None,
             listening: RefCell::new(Vec::new()),
+            names: Vec::new(),
+            unresolved: Cell::new(0),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -462,6 +468,21 @@ impl System for FakeSystem {
             (0..self.browsers.get() as u32).map(|i| 4000 + i).collect()
         } else {
             Vec::new()
+        }
+    }
+
+    fn process_names(&self) -> Vec<(u32, String)> {
+        self.names.iter().map(|(pid, name)| (*pid, name.to_string())).collect()
+    }
+
+    fn resolves(&self, host: &str) -> bool {
+        self.log(format!("resolve {host}"));
+        match self.unresolved.get() {
+            0 => true,
+            left => {
+                self.unresolved.set(left - 1);
+                false
+            }
         }
     }
 

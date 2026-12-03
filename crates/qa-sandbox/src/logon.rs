@@ -147,6 +147,10 @@ pub trait System {
     /// `Get-Process <name> -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }`: the ids of the processes of
     /// that name.
     fn pids(&self, name: &str) -> Vec<u32>;
+    /// `Get-Process`: each process's Id and Name (its program's file name without .exe; Idle for process 0).
+    fn process_names(&self) -> Vec<(u32, String)>;
+    /// `[System.Net.Dns]::GetHostAddresses(<host>)` gave addresses (it threw when there were none).
+    fn resolves(&self, host: &str) -> bool;
     /// The first visible dialog (window class #32770) of one of these processes that has a control with this ID
     /// (GetDlgItem), in Windows' order of top-level windows.
     fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize>;
@@ -391,6 +395,17 @@ impl System for Real {
 
     fn pids(&self, name: &str) -> Vec<u32> {
         native::processes_named(name)
+    }
+
+    fn process_names(&self) -> Vec<(u32, String)> {
+        native::process_names()
+    }
+
+    fn resolves(&self, host: &str) -> bool {
+        use std::net::ToSocketAddrs;
+        (host, 0)
+            .to_socket_addrs()
+            .is_ok_and(|mut found| found.next().is_some())
     }
 
     fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize> {
@@ -1233,6 +1248,17 @@ mod native {
         }
     }
 
+    /// Each process's id and its name as .NET's Process.ProcessName gives it (measured: Idle for process 0).
+    pub fn process_names() -> Vec<(u32, String)> {
+        snapshot()
+            .into_iter()
+            .map(|(pid, exe)| {
+                let name = if pid == 0 { "Idle" } else { super::process_name(&exe) };
+                (pid, name.to_string())
+            })
+            .collect()
+    }
+
     /// The ids of the processes whose program is `<name>.exe` (Get-Process's ProcessName), case ignored.
     pub fn processes_named(name: &str) -> Vec<u32> {
         snapshot()
@@ -1392,6 +1418,10 @@ mod native {
 
     pub fn known_folder(_name: &str) -> Option<String> {
         None
+    }
+
+    pub fn process_names() -> Vec<(u32, String)> {
+        Vec::new()
     }
 
     pub fn processes_named(_name: &str) -> Vec<u32> {

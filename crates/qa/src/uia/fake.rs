@@ -258,6 +258,10 @@ impl Element for Fake {
         self.read("get_Name", self.node.name.clone())
     }
 
+    fn class_name(&self) -> Result<String, Failure> {
+        self.read("get_ClassName", self.node.class.clone())
+    }
+
     fn control_type(&self) -> Result<i32, Failure> {
         self.read("get_ControlType", self.node.kind)
     }

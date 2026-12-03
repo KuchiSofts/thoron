@@ -95,6 +95,7 @@ fn the_logon_commands_refuse_outside_the_sandbox() {
         "portable-drive-logon",
         "portable-passphrase-logon",
         "portable-traces-logon",
+        "smartscreen-logon",
         "thoron-setup-logon",
     ] {
         let out = Command::new(INSIDE)

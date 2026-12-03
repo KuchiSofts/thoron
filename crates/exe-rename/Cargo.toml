@@ -15,11 +15,12 @@ path = "src/main.rs"
 [dependencies]
 thoron-common = { path = "../common" }
 thoron-adopt-portable = { path = "../adopt-portable" }
-thoron-win32-process = { path = "../win32-process" }
 
-# Shortcuts through the shell's COM objects (IShellLinkW, IPersistFile), the desktop's folder, the folders' entries
+# The running programs (WMI's Win32_Process); shortcuts through the shell's COM objects (IShellLinkW,
+# IPersistFile); the desktop's folder (SHGetKnownFolderPath)
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = [
+thoron-win32-process = { path = "../win32-process" }
+windows ={ version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",

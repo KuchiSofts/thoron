@@ -25,6 +25,10 @@ every other host fail.
                      same crash would repeat at every start), the previous engine is in use, the browser
                      stays up
 
+People run the Rust program that does the same, thoron-adblock-update-check (crates/qa-checks, ROADMAP R
+track); this module stays as the library of adblock_menulists_check.py, adblock_resources_check.py and
+adblock_settings_check.py (its list server and list splitter) until they move to Rust.
+
     py -3 -I tools/qa/adblock_update_check.py --browser <out>\\thoron.exe --work <scratch dir>
 Exit status 0 only when every scenario passes.
 """

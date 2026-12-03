@@ -37,3 +37,11 @@ path = "src/bin/sandbox_sse4_sde_check.rs"
 [[bin]]
 name = "thoron-profile-check"
 path = "src/bin/profile_check.rs"
+
+[[bin]]
+name = "thoron-adblock-update-check"
+path = "src/bin/adblock_update_check.rs"
+
+[[bin]]
+name = "thoron-identity-check"
+path = "src/bin/identity_check.rs"

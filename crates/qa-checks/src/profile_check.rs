@@ -34,12 +34,12 @@
 use crate::args::{positional, required, Parser};
 use crate::py::{self, Crash};
 use crate::pyjson::{self, eq, Dict, Num, Value};
-use crate::sqlite::{self, Cell};
 use crate::{crashed, stop};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use thoron_common::sqlite::{self, Value as Cell};
 
 pub const PROG: &str = "thoron-profile-check";
 pub const DOC: &str = r#"Profile compatibility check: did a new browser version keep a profile 1:1? (ROADMAP Q.7)
@@ -247,7 +247,7 @@ fn sqlite_rows(path: &Path, query: &str) -> Option<Vec<Vec<Cell>>> {
     if !path.is_file() {
         return Some(Vec::new());
     }
-    sqlite::rows(path, query)
+    sqlite::immutable_rows(path, query)
 }
 
 fn not_iterable(value: &Value) -> Crash {
@@ -380,7 +380,7 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
                 break;
             }
             Some(rows) => {
-                if let Some(Cell::Int(n)) = rows.first().and_then(|row| row.first()) {
+                if let Some(Cell::Integer(n)) = rows.first().and_then(|row| row.first()) {
                     passwords = passwords.map(|p| p + n);
                 }
             }
@@ -414,13 +414,13 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
                 let prefix: Option<Vec<u8>> = match row.first() {
                     Some(Cell::Blob(bytes)) => Some(bytes.clone()),
                     Some(Cell::Text(text)) => Some(text.as_bytes().to_vec()),
-                    Some(Cell::Int(n)) => Some(n.to_string().into_bytes()),
-                    Some(Cell::Float(x)) => Some(py::float_repr(*x).into_bytes()),
+                    Some(Cell::Integer(n)) => Some(n.to_string().into_bytes()),
+                    Some(Cell::Real(x)) => Some(py::float_repr(*x).into_bytes()),
                     Some(Cell::Null) | None => None,
                 };
                 let expired = match row.get(1) {
-                    Some(Cell::Int(n)) => *n != 0,
-                    Some(Cell::Float(x)) => *x != 0.0,
+                    Some(Cell::Integer(n)) => *n != 0,
+                    Some(Cell::Real(x)) => *x != 0.0,
                     Some(Cell::Text(t)) => !t.is_empty(),
                     Some(Cell::Blob(b)) => !b.is_empty(),
                     _ => false,

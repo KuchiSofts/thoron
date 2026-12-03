@@ -50,3 +50,28 @@ pub fn plain(path: PathBuf) -> PathBuf {
     }
     path
 }
+
+/// `path.resolve().as_uri()`: a `file:` URI, every byte but letters, digits and `_.-~/` written as %XX.
+pub fn file_uri(path: &Path) -> String {
+    let resolved = resolve(path);
+    let text = resolved.to_string_lossy().replace('\\', "/");
+    let quote = |text: &str| -> String {
+        let mut out = String::new();
+        for byte in text.bytes() {
+            if byte.is_ascii_alphanumeric() || b"_.-~/".contains(&byte) {
+                out.push(byte as char);
+            } else {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        out
+    };
+    let bytes = text.as_bytes();
+    if cfg!(windows) && bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        format!("file:///{}{}", &text[..2], quote(&text[2..]))
+    } else if cfg!(windows) {
+        format!("file:{}", quote(&text))
+    } else {
+        format!("file://{}", quote(&text))
+    }
+}

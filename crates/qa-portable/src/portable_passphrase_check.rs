@@ -323,7 +323,7 @@ pub fn dig<'a>(state: &'a Value, a: &str, b: &str) -> Option<&'a Value> {
 
 /// The cookie is in the profile's database, encrypted (v10), and its value is not there as it is.
 pub fn cookie_encrypted(user_data: &Path, value: &str) -> Result<bool> {
-    use thoron_qa_checks::sqlite::{rows, Cell};
+    use thoron_common::sqlite::{immutable_rows as rows, Value as Cell};
     let db = user_data.join("Default").join("Network").join("Cookies");
     let copy = db.with_file_name("Cookies.check");
     fs::copy(&db, &copy)?;
@@ -337,8 +337,8 @@ pub fn cookie_encrypted(user_data: &Path, value: &str) -> Result<bool> {
         Cell::Null => true,
         Cell::Text(t) => t.is_empty(),
         Cell::Blob(b) => b.is_empty(),
-        Cell::Int(i) => *i == 0,
-        Cell::Float(f) => *f == 0.0,
+        Cell::Integer(i) => *i == 0,
+        Cell::Real(f) => *f == 0.0,
     };
     let bytes = |cell: &Cell| match cell {
         Cell::Blob(b) => b.clone(),

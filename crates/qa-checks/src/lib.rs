@@ -30,7 +30,6 @@ pub mod profile_check;
 pub mod py;
 pub mod pyjson;
 pub mod sandbox_sse4_sde_check;
-pub mod sqlite;
 pub mod updater_handoff_check;
 pub mod xn_file;
 

@@ -242,3 +242,62 @@ fn a_wrong_number_of_parameters_and_text_that_is_not_utf8_are_errors() {
         "OperationalError"
     );
 }
+
+#[test]
+fn a_database_is_read_as_it_is_on_disk_through_a_file_uri() {
+    // the profile checks' reading (qa-checks' copy): `file:...?mode=ro&immutable=1`, nothing written beside it
+    let folder = std::env::temp_dir().join(format!("thoron-common-uri-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let path = folder.join("a #b%").join("Login Data");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    {
+        let db = sqlite::Connection::open(&path, false).unwrap();
+        db.execute("CREATE TABLE logins (u TEXT, v BLOB); INSERT INTO logins VALUES ('a', x'0102');")
+            .unwrap();
+    }
+    let rows = sqlite::immutable_rows(&path, "SELECT u, v FROM logins").unwrap();
+    assert_eq!(
+        rows,
+        vec![vec![sqlite::Value::Text("a".into()), sqlite::Value::Blob(vec![1, 2])]]
+    );
+    let names: Vec<String> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["Login Data"]);
+    assert_eq!(sqlite::immutable_rows(&path, "SELECT nothing FROM logins"), None);
+    assert_eq!(sqlite::immutable_rows(&folder.join("missing"), "SELECT 1"), None);
+    // whitespace only is no statement and no rows, as in Python (the copy said it could not be read)
+    assert_eq!(sqlite::immutable_rows(&path, "  "), Some(Vec::new()));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn errors_are_told_in_sqlite_s_own_words() {
+    // adopt-portable's copy: what str() of Python's sqlite3.Error gave
+    let db = sqlite::Connection::open(std::path::Path::new(":memory:"), false).unwrap();
+    let error = db.rows("SELECT x FROM logins", &[]).unwrap_err();
+    assert_eq!(db.error_text(error), "no such table: logins");
+    let missing = std::env::temp_dir().join(format!("thoron-common-no-folder-{}", std::process::id()));
+    let error = sqlite::Connection::open(&missing.join("db"), true).err().unwrap();
+    assert_eq!(sqlite::error_text(error), "unable to open database file");
+    let path = scratch_db("text");
+    std::fs::write(&path, b"not a database, just text").unwrap();
+    let db = sqlite::Connection::open(&path, true).unwrap();
+    let error = db.rows("SELECT * FROM logins", &[]).unwrap_err();
+    assert_eq!(db.error_text(error), "file is not a database");
+    drop(db);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn file_uris_are_pathlib_s() {
+    let uri = crate::paths::file_uri(std::path::Path::new("x y#%.db"));
+    let cwd = crate::paths::resolve(std::path::Path::new("."));
+    assert!(uri.starts_with("file:///"), "{uri}");
+    assert!(uri.ends_with("/x%20y%23%25.db"), "{uri}");
+    if cfg!(windows) {
+        let drive = &cwd.to_string_lossy()[..2];
+        assert!(uri.starts_with(&format!("file:///{drive}/")), "{uri}");
+    }
+}

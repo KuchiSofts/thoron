@@ -158,7 +158,20 @@ mod windows {
     /// No test waits longer than this for the other side.
     const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 
+    /// Held while a key is made (and its cleanup of keys runs), so a test can see a key before another test's
+    /// cleanup deletes it.
+    static KEYS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn keys() -> std::sync::MutexGuard<'static, ()> {
+        KEYS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn certificate() -> Certificate {
+        let _keys = keys();
+        unlocked_certificate()
+    }
+
+    fn unlocked_certificate() -> Certificate {
         let now = now();
         Certificate::self_signed(
             "127.0.0.1",
@@ -226,7 +239,10 @@ mod windows {
         // PEM blocks of the labels Python's files had: a certificate, a PKCS#8 key
         assert_eq!(label(&certificate.pem()), "CERTIFICATE");
         assert_eq!(label(&certificate.private_key_pem()), "PRIVATE KEY");
-        let other = Certificate::self_signed("x", &[], 0, 1).unwrap();
+        let other = {
+            let _keys = keys();
+            Certificate::self_signed("x", &[], 0, 1).unwrap()
+        };
         assert_ne!(other.spki_pin(), certificate.spki_pin());
 
         let name = certificate.key.name().to_vec();
@@ -238,36 +254,142 @@ mod windows {
         assert!(!key_exists(&name), "deleted with the certificate");
     }
 
-    #[test]
-    fn keys_a_killed_run_left_are_deleted_by_the_next() {
-        // keys named as certificates' keys of two days and of a minute ago (that run may still be going)
-        let old = wide(&format!("thoron-tls-{}-0123456789abcdef01234567", now() - 2 * 86_400));
-        let recent = wide(&format!("thoron-tls-{}-fedcba9876543210fedcba98", now() - 60));
+    /// Stores a key of this name, as a run makes one.
+    fn store_key(name: &[u16]) {
         let provider = provider();
         let algorithm = wide("ECDSA_P256");
-        for name in [&old, &recent] {
-            let mut key = 0usize;
-            // SAFETY: NUL-terminated strings; the key handle is freed once (the key stays stored).
-            unsafe {
-                assert_eq!(
-                    NCryptCreatePersistedKey(provider, &mut key, algorithm.as_ptr(), name.as_ptr(), 0, 0),
-                    0
-                );
-                assert_eq!(NCryptFinalizeKey(key, 0), 0);
-                NCryptFreeObject(key);
-            }
+        let mut key = 0usize;
+        // SAFETY: NUL-terminated strings; the handles are freed once (the key stays stored).
+        unsafe {
+            assert_eq!(
+                NCryptCreatePersistedKey(provider, &mut key, algorithm.as_ptr(), name.as_ptr(), 0, 0),
+                0
+            );
+            assert_eq!(NCryptFinalizeKey(key, 0), 0);
+            NCryptFreeObject(key);
+            NCryptFreeObject(provider);
         }
-        let certificate = certificate();
-        assert!(!key_exists(&old));
-        assert!(key_exists(&recent));
-        drop(certificate);
+    }
+
+    /// Deletes the stored key of this name.
+    fn remove_key(name: &[u16]) {
+        let provider = provider();
         let mut key = 0usize;
         // SAFETY: a NUL-terminated name; NCryptDeleteKey frees the handle; the provider is freed once.
         unsafe {
-            assert_eq!(NCryptOpenKey(provider, &mut key, recent.as_ptr(), 0, 0), 0);
+            assert_eq!(NCryptOpenKey(provider, &mut key, name.as_ptr(), 0, 0), 0);
             assert_eq!(NCryptDeleteKey(key, 0), 0);
             NCryptFreeObject(provider);
         }
+    }
+
+    #[test]
+    fn keys_a_killed_run_left_are_deleted_by_the_next() {
+        // no other test's cleanup (the next test's child too) deletes these keys while they are made
+        let _keys = keys();
+        let now = now();
+        // names older runs gave (no process ID): two days old, and a minute old (that run may still be going)
+        let old = wide(&format!("thoron-tls-{}-0123456789abcdef01234567", now - 2 * 86_400));
+        let recent = wide(&format!("thoron-tls-{}-fedcba9876543210fedcba98", now - 60));
+        // a process that runs (started just now), and an ID no process has
+        let mut running = std::process::Command::new("cmd.exe")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = running.id();
+        let named = |made: i64, pid: u32| wide(&format!("thoron-tls-{made}-{pid}-00112233445566778899aabb"));
+        let ours = named(now - 60, std::process::id());
+        let its = named(now, pid);
+        let before_it = named(now - 3600, pid);
+        let gone = named(now - 60, 0xffff_fffc);
+        for name in [&old, &recent, &ours, &its, &before_it, &gone] {
+            store_key(name);
+        }
+        let certificate = unlocked_certificate();
+        let _ = running.kill();
+        let _ = running.wait();
+        assert!(!key_exists(&old), "a day old");
+        assert!(key_exists(&recent), "a minute old, its process unknown");
+        assert!(key_exists(&ours), "this process runs");
+        assert!(key_exists(&its), "its process runs");
+        assert!(
+            !key_exists(&before_it),
+            "made before its process started: another one with its ID made it"
+        );
+        assert!(!key_exists(&gone), "no process has its ID");
+        drop(certificate);
+        for name in [&recent, &ours, &its] {
+            remove_key(name);
+        }
+    }
+
+    /// Set in the environment of the next test's child.
+    const CHILD: &str = "THORON_TLS_TEST_CHILD";
+
+    /// The child of the next test: a run whose server's connection thread still holds the certificate when the
+    /// process ends (as the demo's site and the checks' servers leave theirs), so no Drop deletes the key. It
+    /// prints the key's name.
+    #[test]
+    #[ignore = "run by a_key_a_run_left_with_a_connection_open_is_deleted_by_the_next_run"]
+    fn a_run_that_ends_with_a_connection_open() {
+        if std::env::var_os(CHILD).is_none() {
+            return;
+        }
+        let certificate = certificate();
+        let fingerprint = certificate.fingerprint();
+        let name = certificate.key.name().to_vec();
+        let server = Server::new(&certificate).unwrap();
+        drop(certificate);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (open, opened) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let (socket, _) = listener.accept().unwrap();
+            let mut tls = server.accept(socket).unwrap();
+            open.send(()).unwrap();
+            // waits for a request that never comes
+            let _ = tls.read(&mut [0u8; 1]);
+        });
+        let socket = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let _client = connect(socket, "127.0.0.1", &fingerprint).unwrap();
+        opened.recv_timeout(LIMIT).unwrap();
+        assert!(key_exists(&name));
+        println!("key: {}", String::from_utf16_lossy(&name[..name.len() - 1]));
+        std::process::exit(0);
+    }
+
+    #[test]
+    fn a_key_a_run_left_with_a_connection_open_is_deleted_by_the_next_run() {
+        // no other test of this process makes a key (and cleans up) meanwhile
+        let _keys = keys();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "tls::tests::windows::a_run_that_ends_with_a_connection_open",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let out = String::from_utf8_lossy(&child.stdout);
+        let errors = String::from_utf8_lossy(&child.stderr);
+        // the line follows the harness's "test ... " on the same line
+        let Some((_, rest)) = out.split_once("key: ") else {
+            panic!("no key name: {out}\n{errors}");
+        };
+        assert!(child.status.success(), "{:?}: {out}\n{errors}", child.status);
+        let name = wide(rest.lines().next().unwrap_or_default());
+        assert!(key_exists(&name), "the run ended and left its key");
+        let next = unlocked_certificate();
+        assert!(
+            !key_exists(&name),
+            "the next run deleted it: its process no longer runs"
+        );
+        drop(next);
     }
 
     fn pattern(length: usize, seed: u8) -> Vec<u8> {

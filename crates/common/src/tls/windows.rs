@@ -261,6 +261,21 @@ extern "system" {
     fn BCryptGenRandom(algorithm: *mut c_void, buffer: *mut u8, size: u32, flags: u32) -> i32;
 }
 
+#[link(name = "kernel32", kind = "raw-dylib")]
+extern "system" {
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+    fn WaitForSingleObject(handle: *mut c_void, milliseconds: u32) -> u32;
+    // the times are FILETIMEs: two u32 halves, low first, the layout of a little-endian u64
+    fn GetProcessTimes(
+        process: *mut c_void,
+        creation: *mut u64,
+        exit: *mut u64,
+        kernel: *mut u64,
+        user: *mut u64,
+    ) -> i32;
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
 const SEC_E_OK: i32 = 0;
 const SEC_I_CONTINUE_NEEDED: i32 = 0x0009_0312;
 const SEC_I_CONTEXT_EXPIRED: i32 = 0x0009_0317;
@@ -338,13 +353,81 @@ pub fn random(count: usize) -> io::Result<Vec<u8>> {
 // --- the key and the certificate ------------------------------------------------------------------------------
 
 const PROVIDER: &str = "Microsoft Software Key Storage Provider";
-/// The keys' names: this, the time they were made (seconds since 1970) and a random part.
+/// The keys' names: this, the time they were made (seconds since 1970), the ID of the process that made them and
+/// a random part (names that older runs gave have no process ID).
 const KEY_PREFIX: &str = "thoron-tls-";
-/// A key older than this was left by a run that was killed: no run lasts so long.
+/// A key older than this was left by a run that ended without deleting it: no run lasts so long.
 const STALE: i64 = 86_400;
+/// How much later than its key a process may seem to have started and still be the one that made it (the clock
+/// may be set back a little while it runs).
+const CLOCK_MARGIN: i64 = 60;
 
-/// Deletes the keys of certificates that runs killed before they ended left (best effort: what cannot be read
-/// or deleted stays).
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+const SYNCHRONIZE: u32 = 0x0010_0000;
+const ERROR_INVALID_PARAMETER: i32 = 87;
+const WAIT_OBJECT_0: u32 = 0;
+/// A FILETIME (100 ns since 1601) of the start of 1970.
+const FILETIME_1970: u64 = 116_444_736_000_000_000;
+
+/// The name of a key made at `made` (seconds since 1970) by this process.
+fn key_name(made: i64, random: &[u8]) -> String {
+    let random: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{KEY_PREFIX}{made}-{}-{random}", std::process::id())
+}
+
+/// When the key of this name was made, and the ID of the process that made it (None in a name an older run gave);
+/// None for a name that is not of these keys.
+fn key_maker(name: &str) -> Option<(i64, Option<u32>)> {
+    let parts: Vec<&str> = name.strip_prefix(KEY_PREFIX)?.split('-').collect();
+    let made = parts[0].parse::<i64>().ok()?;
+    let pid = match parts[..] {
+        [_, pid, _] => pid.parse::<u32>().ok(),
+        _ => None,
+    };
+    Some((made, pid))
+}
+
+/// Whether process `pid` may be the one that made a key at `made` (seconds since 1970): it runs, and it started
+/// before then. A process that cannot be asked about counts as the one.
+fn maker_runs(pid: u32, made: i64) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    // SAFETY: a plain call; the handle it gives is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid) };
+    if process.is_null() {
+        // no such process; any other failure (access denied) keeps the key
+        return io::Error::last_os_error().raw_os_error() != Some(ERROR_INVALID_PARAMETER);
+    }
+    let (mut created, mut exited, mut kernel, mut user) = (0u64, 0u64, 0u64, 0u64);
+    // SAFETY: an open process handle and four writable FILETIMEs; the handle is closed once.
+    let (ended, known) = unsafe {
+        let ended = WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+        let known = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+        CloseHandle(process);
+        (ended, known)
+    };
+    // a process that started after the key was made only has the ID of the one that made it, which ended
+    let started = (created.saturating_sub(FILETIME_1970) / 10_000_000) as i64;
+    !ended && (!known || started <= made + CLOCK_MARGIN)
+}
+
+/// Deletes a stored key by its handle, which is freed either way (NCryptDeleteKey frees it only when it deletes).
+///
+/// # Safety
+/// `key` is an open key handle that is not used again.
+unsafe fn delete_key(key: usize) {
+    // SAFETY: as the caller promised.
+    unsafe {
+        if NCryptDeleteKey(key, 0) != 0 {
+            NCryptFreeObject(key);
+        }
+    }
+}
+
+/// Deletes the keys of certificates that runs left when they ended without deleting them (killed, or ended while a
+/// connection's thread still held the certificate): at once when the process that made one no longer runs, else
+/// once it is a day old. Best effort: what cannot be read or deleted stays.
 fn delete_stale_keys(provider: usize) {
     let mut stale = Vec::new();
     let mut state: *mut c_void = std::ptr::null_mut();
@@ -363,11 +446,10 @@ fn delete_stale_keys(provider: usize) {
         };
         // SAFETY: given by NCryptEnumKeys, freed once.
         unsafe { NCryptFreeBuffer(found.cast()) };
-        let made = name
-            .strip_prefix(KEY_PREFIX)
-            .and_then(|rest| rest.split('-').next())
-            .and_then(|time| time.parse::<i64>().ok());
-        if made.is_some_and(|made| super::now() - made > STALE) {
+        let Some((made, pid)) = key_maker(&name) else {
+            continue;
+        };
+        if super::now() - made > STALE || pid.is_some_and(|pid| !maker_runs(pid, made)) {
             stale.push(name);
         }
     }
@@ -378,10 +460,10 @@ fn delete_stale_keys(provider: usize) {
     for name in stale {
         let name = wide(&name);
         let mut key = 0usize;
-        // SAFETY: the name is NUL-terminated; NCryptDeleteKey frees the handle it deletes.
+        // SAFETY: the name is NUL-terminated; the handle the call gives is deleted (and freed) once.
         unsafe {
             if NCryptOpenKey(provider, &mut key, name.as_ptr(), 0, 0) == 0 {
-                NCryptDeleteKey(key, 0);
+                delete_key(key);
             }
         }
     }
@@ -403,14 +485,14 @@ unsafe impl Sync for Key {}
 
 impl Drop for Key {
     fn drop(&mut self) {
-        // SAFETY: each handle was made by this type and is freed once here. NCryptDeleteKey deletes the stored key
-        // and frees its handle.
+        // SAFETY: each handle was made by this type and is freed once here. delete_key deletes the stored key and
+        // frees its handle.
         unsafe {
             if !self.context.is_null() {
                 CertFreeCertificateContext(self.context);
             }
             if self.key != 0 {
-                NCryptDeleteKey(self.key, 0);
+                delete_key(self.key);
             }
             if self.provider != 0 {
                 NCryptFreeObject(self.provider);
@@ -433,9 +515,7 @@ impl Key {
             NCryptOpenStorageProvider(&mut key.provider, provider.as_ptr(), 0)
         })?;
         delete_stale_keys(key.provider);
-        let random = random(12)?;
-        let name: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        key.name = wide(&format!("{KEY_PREFIX}{}-{name}", super::now()));
+        key.name = wide(&key_name(super::now(), &random(12)?));
         let algorithm = wide("ECDSA_P256");
         // SAFETY: the strings are NUL-terminated UTF-16 and outlive the call; the handle is written by it.
         check("NCryptCreatePersistedKey", unsafe {

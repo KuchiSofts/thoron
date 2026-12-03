@@ -42,6 +42,7 @@ type BindBlobFn = unsafe extern "C" fn(Stmt, c_int, *const c_void, c_int, isize)
 type ChangesFn = unsafe extern "C" fn(Db) -> c_int;
 type ErrmsgFn = unsafe extern "C" fn(Db) -> *const c_char;
 type ErrstrFn = unsafe extern "C" fn(c_int) -> *const c_char;
+type BusyTimeoutFn = unsafe extern "C" fn(Db, c_int) -> c_int;
 
 struct Api {
     open: OpenFn,
@@ -68,6 +69,7 @@ struct Api {
     changes: ChangesFn,
     errmsg: ErrmsgFn,
     errstr: ErrstrFn,
+    busy_timeout: BusyTimeoutFn,
 }
 
 // SAFETY: the table only holds addresses of functions of a library that stays loaded.
@@ -87,6 +89,8 @@ const SQLITE_FLOAT: c_int = 2;
 const SQLITE_TEXT: c_int = 3;
 const SQLITE_BLOB: c_int = 4;
 const SQLITE_TRANSIENT: isize = -1;
+/// How long a query waits for a lock another connection holds (Python's `connect(timeout=5.0)`).
+const BUSY_TIMEOUT_MS: c_int = 5000;
 
 /// Why a query failed: SQLite's result code, or no SQLite at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +101,8 @@ pub enum Error {
     Bindings,
     /// A text column that is not UTF-8.
     Decode,
+    /// Another statement after the one to run (only white space and comments may follow it).
+    Multiple,
 }
 
 impl Error {
@@ -104,7 +110,7 @@ impl Error {
     pub fn python_name(self) -> &'static str {
         match self {
             Error::Missing => "no SQLite library",
-            Error::Bindings => "ProgrammingError",
+            Error::Bindings | Error::Multiple => "ProgrammingError",
             Error::Decode => "OperationalError",
             Error::Code(code) => match code & 0xFF {
                 2 | 12 => "InternalError",
@@ -275,6 +281,7 @@ fn load() -> Option<Api> {
         changes: symbol!(c"sqlite3_changes", ChangesFn),
         errmsg: symbol!(c"sqlite3_errmsg", ErrmsgFn),
         errstr: symbol!(c"sqlite3_errstr", ErrstrFn),
+        busy_timeout: symbol!(c"sqlite3_busy_timeout", BusyTimeoutFn),
     })
 }
 
@@ -332,6 +339,10 @@ impl Connection {
             let code = if db.is_null() { result } else { connection.errcode() };
             return Err(Error::Code(code));
         }
+        // a database another connection holds locked is waited for up to 5 seconds, as Python's
+        // `sqlite3.connect(timeout=5.0)` waits (its default)
+        // SAFETY: an open handle.
+        unsafe { (api.busy_timeout)(db, BUSY_TIMEOUT_MS) };
         Ok(connection)
     }
 
@@ -361,16 +372,40 @@ impl Connection {
         }
     }
 
-    fn first(&self, sql: &str, column: Column) -> Result<Option<Cell>, Error> {
+    /// The one statement of `sql` prepared, as Python's sqlite3 prepares it: refused when another statement
+    /// follows it (only white space and comments may). None when `sql` has no statement at all.
+    fn prepare(&self, sql: &str) -> Result<Option<Stmt>, Error> {
         let sql = CString::new(sql).map_err(|_| Error::Code(1))?;
         let mut stmt: Stmt = std::ptr::null_mut();
-        // SAFETY: an open handle, a NUL-terminated statement, a place for the prepared statement.
-        let result = unsafe { (self.api.prepare)(self.db, sql.as_ptr(), -1, &mut stmt, std::ptr::null_mut()) };
+        let mut tail: *const c_char = std::ptr::null();
+        // SAFETY: an open handle, a NUL-terminated statement, places for the prepared statement and for where
+        // the text after it starts.
+        let result = unsafe { (self.api.prepare)(self.db, sql.as_ptr(), -1, &mut stmt, &mut tail) };
         if result != 0 {
             // SAFETY: finalize takes a null statement too.
             unsafe { (self.api.finalize)(stmt) };
             return Err(Error::Code(self.errcode()));
         }
+        let rest = if tail.is_null() {
+            &[][..]
+        } else {
+            // SAFETY: SQLite points the tail into `sql`, at or before its NUL, and `sql` lives until the end of
+            // this function.
+            unsafe { CStr::from_ptr(tail) }.to_bytes()
+        };
+        if lstrip_sql(rest).is_some() {
+            // SAFETY: the statement was prepared above (or is null, which finalize takes too) and is not used again.
+            unsafe { (self.api.finalize)(stmt) };
+            return Err(Error::Multiple);
+        }
+        Ok((!stmt.is_null()).then_some(stmt))
+    }
+
+    fn first(&self, sql: &str, column: Column) -> Result<Option<Cell>, Error> {
+        let Some(stmt) = self.prepare(sql)? else {
+            // no statement: no row, as Python's `fetchone()` gives None
+            return Ok(None);
+        };
         // SAFETY: a prepared statement, read only while it is on a row, then finalized once.
         unsafe {
             let step = (self.api.step)(stmt);
@@ -421,23 +456,16 @@ impl Connection {
         self.query(sql, params).map(|found| found.rows)
     }
 
-    /// Runs the one statement `sql` with `params` bound to its `?` places (`db.execute(sql, params)`): the
-    /// number of rows it inserted, changed or deleted.
-    pub fn run(&self, sql: &str, params: &[Value]) -> Result<usize, Error> {
-        self.statement(sql, params, false).map(|(_, changed)| changed)
+    /// Runs the one statement `sql` with `params` bound to its `?` places (`db.execute(sql, params)`): its
+    /// cursor's `rowcount`, the number of rows an INSERT, UPDATE, DELETE or REPLACE inserted, changed or deleted,
+    /// and -1 for any other statement.
+    pub fn run(&self, sql: &str, params: &[Value]) -> Result<i64, Error> {
+        let (_, changed) = self.statement(sql, params, false)?;
+        Ok(if is_dml(sql.as_bytes()) { changed as i64 } else { -1 })
     }
 
     fn statement(&self, sql: &str, params: &[Value], keep_rows: bool) -> Result<(Rows, usize), Error> {
-        let sql = CString::new(sql).map_err(|_| Error::Code(1))?;
-        let mut stmt: Stmt = std::ptr::null_mut();
-        // SAFETY: an open handle, a NUL-terminated statement, a place for the prepared statement.
-        let result = unsafe { (self.api.prepare)(self.db, sql.as_ptr(), -1, &mut stmt, std::ptr::null_mut()) };
-        if result != 0 {
-            // SAFETY: finalize takes a null statement too.
-            unsafe { (self.api.finalize)(stmt) };
-            return Err(Error::Code(self.errcode()));
-        }
-        if stmt.is_null() {
+        let Some(stmt) = self.prepare(sql)? else {
             // only white space or a comment: no statement, no rows
             return Ok((
                 Rows {
@@ -446,7 +474,7 @@ impl Connection {
                 },
                 0,
             ));
-        }
+        };
         let found = self.bind_and_step(stmt, params, keep_rows);
         // SAFETY: the statement was prepared above and is finalized once, after its last use.
         unsafe { (self.api.finalize)(stmt) };
@@ -601,7 +629,39 @@ pub fn error_text(error: Error) -> String {
         (Error::Code(_) | Error::Missing, _) => "the system's SQLite could not be loaded".into(),
         (Error::Bindings, _) => "the number of parameters is not the number of ? places".into(),
         (Error::Decode, _) => "a text value is not UTF-8".into(),
+        (Error::Multiple, _) => "You can only execute one statement at a time.".into(),
     }
+}
+
+/// Python's `lstrip_sql`: where `sql` goes on after white space and comments (`--` to the end of the line,
+/// `/* */`), None when nothing else is there (an open comment too).
+fn lstrip_sql(sql: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    while at < sql.len() {
+        match sql[at] {
+            b' ' | b'\t' | 0x0c | b'\n' | b'\r' => at += 1,
+            // a comment to the end of the line, or to `*/`: one that does not end leaves nothing
+            b'-' if sql.get(at + 1) == Some(&b'-') => at += 2 + sql[at + 2..].iter().position(|&b| b == b'\n')? + 1,
+            b'/' if sql.get(at + 1) == Some(&b'*') => {
+                at += 2 + sql[at + 2..].windows(2).position(|pair| pair == b"*/")? + 2
+            }
+            _ => return Some(at),
+        }
+    }
+    None
+}
+
+/// Whether Python's sqlite3 counts the rows of `sql` (`is_dml`): INSERT, UPDATE, DELETE or REPLACE first, in
+/// any case, after white space and comments. Its cursor's `rowcount` is -1 for any other statement.
+fn is_dml(sql: &[u8]) -> bool {
+    let Some(at) = lstrip_sql(sql) else {
+        return false;
+    };
+    let rest = &sql[at..];
+    ["insert", "update", "delete", "replace"].iter().any(|word| {
+        rest.get(..word.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(word.as_bytes()))
+    })
 }
 
 /// Every row of `sql` on the database at `path`, opened as Thoron's checks opened a browser's databases with

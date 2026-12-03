@@ -535,6 +535,16 @@ impl From<io::Error> for Bad {
     }
 }
 
+/// An extended member read before the header it is for.
+enum Extended {
+    /// A GNU long name or link (its type) and its data.
+    Long(u8, Vec<u8>),
+    /// A pax extended header's records, the global ones before it included.
+    Pax(Vec<(String, String)>),
+    /// A pax global header (its records are already the reader's).
+    Global,
+}
+
 /// `nts`: text up to the first NUL (bytes that are not UTF-8 become U+FFFD).
 fn text(field: &[u8]) -> String {
     let end = field.iter().position(|&byte| byte == 0).unwrap_or(field.len());
@@ -747,73 +757,78 @@ impl<R: Read> Reader<R> {
         Ok(got)
     }
 
-    /// The `count` bytes of an extended member rounded up to whole blocks (fewer when the input ends).
+    /// The `count` bytes of an extended member rounded up to whole blocks (fewer when the input ends). A count
+    /// whose blocks pass 2^64 bytes reads all there is, as Python's read of `_block(size)` bytes does: the header
+    /// after it is then missing ("empty header").
     fn blocks(&mut self, count: u64) -> Result<Vec<u8>, Bad> {
-        let length =
-            usize::try_from(count.div_ceil(BLOCK as u64) * BLOCK as u64).map_err(|_| Bad::Invalid("invalid header"))?;
+        let length = count.div_ceil(BLOCK as u64).saturating_mul(BLOCK as u64);
         let mut data = Vec::new();
-        self.input.by_ref().take(length as u64).read_to_end(&mut data)?;
+        self.input.by_ref().take(length).read_to_end(&mut data)?;
         Ok(data)
     }
 
-    /// `TarInfo.fromtarfile`: the next header, the extended members before it applied (`depth` of them so far:
-    /// a chain longer than Python's recursion allows is refused).
-    fn header(&mut self, depth: u32) -> Result<Header, Bad> {
-        if depth > 500 {
-            return Err(Bad::Invalid("invalid header"));
-        }
-        let mut block = [0u8; BLOCK];
-        let got = self.fill(&mut block)?;
-        let header = from_block(&block[..got])?;
-        match header.kind {
-            GNU_LONG_NAME | GNU_LONG_LINK => {
-                let data = self.blocks(header.size)?;
-                let mut next = self.header(depth + 1).map_err(Bad::subsequent)?;
-                if header.kind == GNU_LONG_NAME {
-                    next.name = text(&data);
-                } else {
-                    next.linkname = text(&data);
-                }
-                if next.is_dir() {
-                    next.name = next.name.strip_suffix('/').unwrap_or(&next.name).to_string();
-                }
-                Ok(next)
+    /// `TarInfo.fromtarfile`: the next header, the extended members before it applied. Python reads a chain of
+    /// extended members by recursion; here a loop reads it and keeps each member until the header after the chain
+    /// comes, then applies them, the nearest first, as the recursion does. A chain longer than Python's recursion
+    /// allows is refused. What goes wrong after the chain's first member is the error of a header after an
+    /// extended one (Bad::Subsequent), as in Python.
+    fn header(&mut self) -> Result<Header, Bad> {
+        let at = |depth: usize, bad: Bad| if depth == 0 { bad } else { bad.subsequent() };
+        let mut chain: Vec<Extended> = Vec::new();
+        let mut header = loop {
+            let depth = chain.len();
+            if depth > 500 {
+                return Err(at(depth, Bad::Invalid("invalid header")));
             }
-            PAX_EXTENDED | PAX_GLOBAL | SOLARIS_EXTENDED => {
-                let data = self.blocks(header.size)?;
-                let records = pax_records(&data)?;
-                let mut pax = if header.kind == PAX_GLOBAL {
-                    Vec::new()
-                } else {
-                    self.global.clone()
-                };
-                let target = if header.kind == PAX_GLOBAL {
-                    &mut self.global
-                } else {
-                    &mut pax
-                };
-                for (key, value) in records {
-                    match target.iter_mut().find(|(k, _)| *k == key) {
-                        Some(record) => record.1 = value,
-                        None => target.push((key, value)),
+            let mut block = [0u8; BLOCK];
+            let got = self.fill(&mut block)?;
+            let header = from_block(&block[..got]).map_err(|bad| at(depth, bad))?;
+            match header.kind {
+                GNU_LONG_NAME | GNU_LONG_LINK => {
+                    let data = self.blocks(header.size)?;
+                    chain.push(Extended::Long(header.kind, data));
+                }
+                PAX_EXTENDED | PAX_GLOBAL | SOLARIS_EXTENDED => {
+                    let data = self.blocks(header.size)?;
+                    let records = pax_records(&data).map_err(|bad| at(depth, bad))?;
+                    let global = header.kind == PAX_GLOBAL;
+                    let mut pax = if global { Vec::new() } else { self.global.clone() };
+                    let target = if global { &mut self.global } else { &mut pax };
+                    for (key, value) in records {
+                        match target.iter_mut().find(|(k, _)| *k == key) {
+                            Some(record) => record.1 = value,
+                            None => target.push((key, value)),
+                        }
+                    }
+                    chain.push(if global { Extended::Global } else { Extended::Pax(pax) });
+                }
+                _ => {
+                    let mut header = header;
+                    apply_pax(&mut header, &self.global).map_err(|bad| at(depth, bad))?;
+                    if header.is_dir() {
+                        header.name = header.name.trim_end_matches('/').to_string();
+                    }
+                    break header;
+                }
+            }
+        };
+        for (depth, extended) in chain.into_iter().enumerate().rev() {
+            match extended {
+                Extended::Long(kind, data) => {
+                    if kind == GNU_LONG_NAME {
+                        header.name = text(&data);
+                    } else {
+                        header.linkname = text(&data);
+                    }
+                    if header.is_dir() {
+                        header.name = header.name.strip_suffix('/').unwrap_or(&header.name).to_string();
                     }
                 }
-                let mut next = self.header(depth + 1).map_err(Bad::subsequent)?;
-                if header.kind != PAX_GLOBAL {
-                    apply_pax(&mut next, &pax)?;
-                }
-                Ok(next)
-            }
-            _ => {
-                let mut header = header;
-                let global = self.global.clone();
-                apply_pax(&mut header, &global)?;
-                if header.is_dir() {
-                    header.name = header.name.trim_end_matches('/').to_string();
-                }
-                Ok(header)
+                Extended::Pax(pax) => apply_pax(&mut header, &pax).map_err(|bad| at(depth, bad))?,
+                Extended::Global => {}
             }
         }
+        Ok(header)
     }
 
     /// The next member, or None at the end of the archive (`TarFile.next()`).
@@ -821,8 +836,12 @@ impl<R: Read> Reader<R> {
         if self.done {
             return Ok(None);
         }
-        // what is left of the member before, and its padding: they must be there, as Python checks
-        let skip = self.left + self.padding;
+        // what is left of the member before, and its padding: they must be there, as Python checks (a size that
+        // passes 2^64 bytes with its padding cannot be)
+        let Some(skip) = self.left.checked_add(self.padding) else {
+            self.done = true;
+            return Err(Error::Read("unexpected end of data".into()));
+        };
         if skip > 0 {
             let skipped = io::copy(&mut self.input.by_ref().take(skip), &mut io::sink())?;
             self.left = 0;
@@ -833,7 +852,7 @@ impl<R: Read> Reader<R> {
             }
         }
         let first = std::mem::replace(&mut self.first, false);
-        match self.header(0) {
+        match self.header() {
             Ok(header) => {
                 // data follows a regular file, and a member of a type tarfile does not know
                 let data = if header.is_file() || !SUPPORTED.contains(&header.kind) {
@@ -863,7 +882,8 @@ impl<R: Read> Reader<R> {
 
     /// The rest of the current member's data (all of it for a regular file; nothing for a folder or a link).
     pub fn data(&mut self) -> Result<Vec<u8>, Error> {
-        let mut out = Vec::with_capacity(usize::try_from(self.left).unwrap_or(0).min(1 << 30));
+        // a header's size is only a promise: room for 1 MiB at first, more as the data comes
+        let mut out = Vec::with_capacity(usize::try_from(self.left).unwrap_or(usize::MAX).min(1 << 20));
         match self.read_to_end(&mut out) {
             Ok(_) => Ok(out),
             Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(Error::Read(error.to_string())),

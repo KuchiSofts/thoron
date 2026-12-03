@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Release:** a release carries the import guide's programs beside the installer, in `thoron-<version>-win-x64-tools.zip` (`.tar.xz` for Linux, an archive of its own for ARM64): listed in `SHA256SUMS`, signed with Authenticode when the release is, and refused when a program is missing, built for another processor or fails `--help` (`docs/release/TOOLS.md`).
 - **Native messaging:** Thoron finds the helpers programs register for it, for Thorium and for Chromium, as well as Chrome's, so a password manager or a download manager reaches it; its own key comes first.
 - **QA tools:** a check that plays every common video and audio format to its end, at 1080p and 4K, and counts dropped frames; and a Windows Sandbox check of native messaging.
 - **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `tools/docs/demo/record.py`.

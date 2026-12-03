@@ -25,6 +25,15 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              The release folder then also holds the portable .zip and the licence bundle
              (thoron-<version>-licenses.zip: LICENSE.md, NOTICE, CREDITS.md, the patch licence inventory
              and the GPL text of the build tree), both listed in SHA256SUMS.
+             --tools names the folder the import guide's programs were built into (cargo build --release
+             --locked: thoron-detect, thoron-import-profile, thoron-sessions, thoron-firefox-sessions and
+             thoron-chrome-passwords, for the variant's processor). prepare stops when one is missing, is
+             built for another processor (the PE or ELF machine) or, where this computer can run it, does not
+             end with 0 on --help; then it puts them with a README.txt into
+             thoron-<version>-<platform>-<arch>-tools.zip (.tar.xz on Linux), listed in SHA256SUMS, the
+             Windows programs signed with --authenticode-command (ROADMAP R.2). Without --tools no such
+             archive is made. One archive serves every variant of a processor: give it to one of them, or the
+             same folder to each when the release is not signed with Authenticode.
              Linux (--platform linux, --variant linux-x64-avx2 and the like; --src and --out the Linux
              build's tree and out dir): the package is the .deb chrome/installer/linux:stable_deb wrote
              (thoron-<version>-<variant>.deb), and the portable .tar.xz is made from it with
@@ -70,6 +79,7 @@ signature, and a manifest is signed again, with new dates, while its release is 
         --variant win-x64-avx2 --previous <last release> --buildinfo BUILDINFO.json --dist <folder>
         --repo . --since <last release tag> --chromium-old <version> [--sevenzip 7za.exe]
         [--chrome-bin <browser folder>] [--launcher <thoron_launcher.exe>] [--updater <thoron_update.exe>]
+        [--tools <the folder of the import guide's programs>]
         [--contributors <saved list>]
         [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
         [--manifest-key <key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron

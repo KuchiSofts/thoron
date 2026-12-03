@@ -31,10 +31,12 @@ use thoron_common::pyjson::Value;
 mod gates;
 mod package;
 mod publish;
+mod tools;
 
 pub use gates::*;
 pub use package::*;
 pub use publish::*;
+pub use tools::*;
 
 pub const DOC: &str = include_str!("../doc/release.txt");
 /// The program's name and command, as its messages and its help name it.
@@ -563,6 +565,8 @@ pub struct Hooks<'a> {
     pub signing_run: SigningCommand<'a>,
     /// Windows' check that files are signed, trusted and timestamped: the files that are not, with why.
     pub check_signatures: SignaturesCheck<'a>,
+    /// A program of the tools archive run with `--help` (ROADMAP R.2).
+    pub tool_help: ToolHelp<'a>,
 }
 
 pub type SigningCommand<'a> = Box<dyn Fn(&[String]) -> Result<run::Done, String> + 'a>;
@@ -641,6 +645,7 @@ impl Default for Hooks<'_> {
             }),
             signing_run: Box::new(real_signing_run),
             check_signatures: Box::new(real_signature_check),
+            tool_help: Box::new(real_tool_help),
         }
     }
 }
@@ -697,6 +702,12 @@ fn prepare_parser() -> Parser {
                  copy's delta from; up to 3 times (ROADMAP P4.1)",
             ),
             Opt::value("--zucchini").help("Chromium's zucchini.exe; default: the one in the out dir"),
+            Opt::value("--tools").help(
+                "the folder of the import guide's programs (thoron-detect, thoron-import-profile, thoron-sessions, \
+                 thoron-firefox-sessions, thoron-chrome-passwords), built with cargo build --release --locked for \
+                 the variant's processor; they go into thoron-<version>-<platform>-<arch>-tools.zip (.tar.xz on \
+                 Linux), listed in SHA256SUMS; without it no such archive is made (ROADMAP R.2)",
+            ),
             Opt::value("--contributors").help(
                 "a saved list of upstream's contributors, as thoron-credits --from-json reads it; default: ask \
                  GitHub (read only)",
@@ -820,6 +831,7 @@ pub struct PrepareArgs {
     pub delta_from: Vec<PathBuf>,
     pub installed_delta_from: Vec<PathBuf>,
     pub zucchini: Option<PathBuf>,
+    pub tools: Option<PathBuf>,
     pub contributors: Option<PathBuf>,
     pub minisign_key: Option<PathBuf>,
     pub authenticode_command: Option<PathBuf>,
@@ -869,6 +881,7 @@ impl PrepareArgs {
             delta_from: paths("--delta-from"),
             installed_delta_from: paths("--installed-delta-from"),
             zucchini: path("--zucchini"),
+            tools: path("--tools"),
             contributors: path("--contributors"),
             minisign_key: path("--minisign-key"),
             authenticode_command: path("--authenticode-command"),
@@ -1174,6 +1187,13 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             }
         }
     }
+    let tools_started = a.tools.is_some() && can_start_tools(&a.variant);
+    if let Some(folder) = &a.tools {
+        add(
+            "tools",
+            tools_problems(folder, &a.variant, tools_started, &*hooks.tool_help)?,
+        );
+    }
     let people = upstream_contributors(a.contributors.as_deref(), hooks)?;
     add("credits", credits_problems(&a.repo, &people)?);
     add("patch licences", licence_record_problems(&a.repo));
@@ -1271,6 +1291,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             deltas_from: a.delta_from.clone(),
             zucchini: a.zucchini.clone(),
             installed_from: a.installed_delta_from.clone(),
+            tools: a.tools.clone(),
             sevenzip: Some(sevenzip.clone()),
             work: Some(parent_of(&a.dist)),
             ..Assembly::default()
@@ -1308,6 +1329,27 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 out,
                 "release: the programs are not signed with Authenticode (no --authenticode-command; ROADMAP S.8)"
             );
+        }
+        match &a.tools {
+            Some(_) if tools_started => {
+                let _ = writeln!(
+                    out,
+                    "release: {} holds the import guide's programs, each of which answered --help",
+                    tools_name(&version, &a.variant)
+                );
+            }
+            Some(_) => {
+                let _ = writeln!(
+                    out,
+                    "release: {} holds the import guide's programs; they were not run (--help): this computer \
+                     runs no programs for {}",
+                    tools_name(&version, &a.variant),
+                    tools_target(&a.variant)
+                );
+            }
+            None => {
+                let _ = writeln!(out, "release: no tools archive was made (no --tools)");
+            }
         }
         let installer = built_installer(&a.out, &a.platform)?;
         let mut programs: Vec<String> = installer

@@ -1,0 +1,62 @@
+# The import tools in a release (ROADMAP R.2)
+
+A release carries the small programs the [import guide](../user/IMPORT.md) uses beside the installer and
+the portable package, one archive per platform and processor, so that nobody needs Rust to import a profile,
+open tabs or Chrome's passwords.
+
+| File | What it holds |
+|---|---|
+| `thoron-<version>-win-x64-tools.zip` | One folder, `ThoronTools`, with `thoron-detect.exe`, `thoron-import-profile.exe`, `thoron-sessions.exe`, `thoron-firefox-sessions.exe`, `thoron-chrome-passwords.exe` and a `README.txt` that names each one and points to the import guide |
+| `thoron-<version>-win-arm64-tools.zip` | The same programs built for ARM64, when the release is given them |
+| `thoron-<version>-linux-x64-tools.tar.xz` | `ThoronTools` with the same five programs for Linux (no `.exe`, executable) and the `README.txt` |
+| `thoron-<version>-linux-arm64-tools.tar.xz` | The same for 64-bit ARM, when the release is given them |
+
+`<version>` is the build version, as in the other files of a release. The programs need no AVX2, so one
+archive serves every variant of a processor (AVX2 and SSE4.2). The same programs give the same bytes: sorted
+names, one fixed time, no owner. An architecture whose programs are not given gets no archive, and the notes
+then name none.
+
+## 1. Making it
+
+1. Build the programs from the release's source commit, for the variant's processor:
+
+   ```powershell
+   cargo build --release --locked -p thoron-detect -p thoron-import-profile -p thoron-sessions `
+       -p thoron-firefox-sessions -p thoron-chrome-passwords
+   ```
+
+   They land in `target\release` (`target/release` on Linux). The release tool never builds them itself.
+2. Give that folder to `thoron-release release prepare --tools <folder>`, with the release's other options
+   ([SECURITY_RELEASES.md](../security/SECURITY_RELEASES.md), step 13). Before anything is packaged,
+   `prepare` stops when one of the five programs is missing, when one is built for another processor than
+   the variant's (the PE machine on Windows; the ELF class, machine and loader on Linux, as the checks of the
+   browser's own programs read them), or when one does not end with 0 on `--help`. It starts the programs
+   only where this computer can run them (a Windows x64 release on Windows x64, a Linux x64 one on Linux
+   x64), and says so when it could not.
+3. The archive goes into the release folder and into `SHA256SUMS`, so the minisign signature of
+   `SHA256SUMS` covers it; the notes list it under Downloads, and `publish` uploads it with the rest. The
+   update manifest does not name it: the browser's updater has no use for it.
+
+With `--authenticode-command` ([SIGNING.md](SIGNING.md)) the five Windows programs in the archive are signed
+copies, each checked to be signed, trusted and timestamped before the archive is written; the files in the
+build folder stay as they were.
+
+## 2. Several variants
+
+`combine` takes a file that several single-variant folders share only when it is the same in each. Give
+`--tools` to one variant of each processor (the AVX2 one, for example), or the same folder to each of them
+when the release is not signed with Authenticode: a signature carries its own timestamp, so two signed
+archives always differ.
+
+Windows ARM64: its programs come from a build for ARM64 (on an ARM64 PC, or cross-compiled with
+`--target aarch64-pc-windows-msvc`, whose programs land in `target\aarch64-pc-windows-msvc\release`), given to
+the ARM64 variant's `prepare`. Without them the release simply has no ARM64 archive. On an ARM64 PC the x64
+programs run as well, emulated by Windows.
+
+## 3. What is tested
+
+`thoron-release`'s unit tests (`crates/release/src/tests/release_tools.rs`), with made-up programs that have
+the headers of real ones: the names, the README, each refusal of the gate, the archive's contents and bytes
+(zip and tar.xz), signed copies and a program left unsigned, `SHA256SUMS`, the notes, the draft command, the
+ARM64 archive, and a combined release that takes the archive once. A real program's `--help` is run once.
+Not yet: a dry run of a whole release with the real programs.

@@ -199,6 +199,7 @@ Commands are run from the repository root in the build window of
         --dist <release folder> --repo . --since <last release tag> --chromium-old <old version> `
         --security security.json --highlights highlights.md --minisign-key <key file> `
         --sandbox-evidence <thoron-qa-browser sandbox-check's evidence file> `
+        --tools <the source's target\release, built with cargo build --release --locked> `
         --manifest-key <key file> --manifest-public-key <public key> --gh-repo KuchiSofts/thoron `
         --previous-manifest <the last update.json> --critical
     ```
@@ -220,6 +221,10 @@ Commands are run from the repository root in the build window of
     - The release folder also gets the portable `.zip` (made from `<out dir>\Chrome-bin`, or the folder
       `--chrome-bin` names) and the licence bundle `thoron-<build version>-licenses.zip` with the GPL
       text; both are in `SHA256SUMS`, and the manifest names the portable package beside the installer.
+    - `--tools` adds the import guide's programs as `thoron-<build version>-win-x64-tools.zip` (`.tar.xz`
+      on Linux), in `SHA256SUMS`; `prepare` refuses a missing program, one for another processor and one
+      that fails `--help`. With several variants, give it to one of each processor
+      ([`docs/release/TOOLS.md`](../release/TOOLS.md)).
     - The notes' "Thoron changes" are the lines of `CHANGELOG.md`: the section of the version when there
       is one, else what waits under `[Unreleased]`.
     - `prepare` asks GitHub (read only, with `gh`) for upstream's contributors and compares them with
@@ -343,7 +348,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa bench (offline) compared with the last release
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
-[ ] The release folder holds the installer, the portable .zip, BUILDINFO and the licence bundle
+[ ] The release folder holds the installer, the portable .zip, BUILDINFO, the licence bundle and the tools archive
 [ ] The keys unlocked from the backup for this release (thoron-key-ceremony unlock), locked after (lock)
 [ ] SHA256SUMS signed and the signature verified
 [ ] update.json signed (critical for class A and E) and verified with thoron-update-manifest verify

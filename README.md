@@ -143,6 +143,7 @@ There is no public release yet. From the first one on, every
 | `ThoronSetup.exe` | A small installer that always installs the newest release. The one link that stays valid. |
 | `thoron-<version>-<variant>-installer.exe` | The full installer of that release, for a PC with no network or for a version kept on file. |
 | `thoron-<version>-<variant>-portable.zip` | The portable package: unpack it anywhere and start `Thoron.exe`. |
+| `thoron-<version>-win-x64-tools.zip` | The import tools: small programs that bring a whole Thorium profile, open tabs and Chrome's saved passwords over ([how](docs/user/IMPORT.md)). |
 | `SHA256SUMS`, `SHA256SUMS.minisig` | The checksums of every file, and their signature. |
 
 Thoron installs for your Windows account, without administrator rights, and offers to import from your other

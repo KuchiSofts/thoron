@@ -9,7 +9,7 @@ publisher's reputation. The tools are ready; the certificate is the owner's to g
 | What | Signed by |
 |---|---|
 | The programs and libraries inside the installer (`thoron.exe`, `chrome.dll`, the helpers, `ThoronSetup.exe`), and `setup.exe` | the installer's archive step, in its own staging folder, when the build has `thoron_authenticode_command_file` |
-| The installer itself, `ThoronSetup.exe` in the release folder, the portable package's launcher and updater, the `setup.exe` an installed copy's delta carries | `thoron-release release prepare --authenticode-command`, on the copies it puts into the release |
+| The installer itself, `ThoronSetup.exe` in the release folder, the portable package's launcher and updater, the `setup.exe` an installed copy's delta carries, the import guide's programs in the tools archive ([TOOLS.md](TOOLS.md)) | `thoron-release release prepare --authenticode-command`, on the copies it puts into the release |
 
 The build's own files are never signed in place: the build links a program again when its file has changed
 (checked on 2026-11-22: one changed program in an up-to-date build, and the next build linked it again), so a

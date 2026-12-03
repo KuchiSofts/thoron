@@ -149,6 +149,16 @@ Commands are run from the repository root in the build window of
 
    The checks of `.github/workflows/checks.yml` must pass on that change.
 
+   When the new upstream commit changes `setup.py`, `export`, `verify` and `materialize` stop and name its
+   blob. Thoron runs `thoron-build setup`, written from one `setup.py` (its blob is `UPSTREAM_SETUP_BLOB` in
+   `crates/build-tools/src/setup.rs`). Port the change: `git diff <old blob> <new blob>` in the upstream
+   clone shows it. Make the same change in `setup.rs` with its tests, record the new blob, and have it
+   reviewed like any change of the build tools. When a fix cannot wait for that, keep upstream's new
+   `setup.py` in the work tree (take theirs in the rebase, so `source/REMOVED.txt` no longer lists it) and
+   add Thoron's step to it (the merge of `config/thoron_xtb_additions.tsv`, as `apply_grd_rebase` in
+   `setup.rs` does it). `thoron-build pipeline apply` then runs that script itself, as it ran every
+   `setup.py` before. Remove it again once `setup.rs` has caught up.
+
 **Build**
 
 10. Compose and check the release configuration, then build Windows x64 AVX2 first (`WINDOWS.md`,

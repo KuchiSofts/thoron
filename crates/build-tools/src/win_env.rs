@@ -8,8 +8,9 @@
 //! config are the script's.
 //!
 //! What is not as the script did it, on purpose: a folder or a file that cannot be written ends the program with
-//! nothing printed (the script went on and left the window half set); and a value with a line end or another
-//! control character in it is refused, because the lines are run by PowerShell one at a time.
+//! nothing printed (the script went on and left the window half set); a build root, a Visual Studio folder or a git
+//! config path with a line end or another control character in it is refused; and it runs on Windows only (the
+//! script, a Windows PowerShell file, did not run elsewhere).
 
 use std::fs;
 use std::path::Path;
@@ -28,7 +29,7 @@ vpython folders, writes the build-only git config, and prints the lines that set
 run. It changes only that window's environment. Nothing machine-wide, and the user's global git config is never
 modified: the build-only git config includes it (so hooks still apply) and overrides only the settings a Chromium
 checkout needs.
-Exit status: 0 done, 1 a folder or the git config could not be written (nothing is printed then).";
+Exit status: 0 done, 1 a folder or the git config could not be written, or not on Windows (nothing is printed then).";
 
 pub const DEFAULT_ROOT: &str = r"C:\thoron-build";
 /// The Visual Studio that vswhere is asked for: the 2026 release.
@@ -73,13 +74,14 @@ pub fn join_path(parent: &str, child: &str) -> String {
 
 /// A text as a PowerShell expression that is ASCII whatever the text holds: its ASCII parts in single quotes
 /// (nothing in them is expanded, a quote is doubled), every other character by its number. The window reads this
-/// program's output in its own code page, which a character outside ASCII would not survive.
+/// program's output in its own code page, which a character outside ASCII would not survive, and runs it one line
+/// at a time, so a line end is written by its number too.
 pub fn quoted(text: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut plain = String::new();
     let mut units = [0u16; 2];
     for c in text.chars() {
-        if c.is_ascii() {
+        if c.is_ascii() && !c.is_ascii_control() {
             if c == '\'' {
                 plain.push('\'');
             }
@@ -212,6 +214,11 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         Ok(args) => args,
         Err(stop) => return stop.print() as u8,
     };
+    if !cfg!(windows) {
+        // elsewhere it would make a folder named C:\thoron-build where it runs
+        eprintln!("{prog}: the Windows build environment is for Windows only");
+        return 1;
+    }
     let hooks = Hooks {
         env: &|name| std::env::var(name).ok(),
         vswhere: &run_vswhere,

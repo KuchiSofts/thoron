@@ -16,7 +16,11 @@
 //! - a folder's extended attributes are not copied with its times and mode (Linux);
 //! - `~name`, and `~` when HOME is not set, are looked up in /etc/passwd only (Linux);
 //! - when more than a block of text waits for stdout as an error comes, Python wrote part of it before the error's
-//!   line; here all of it comes after (the order of the lines when less waits is Python's).
+//!   line; here all of it comes after (the order of the lines when less waits is Python's);
+//! - the program names itself `thoron-build setup` where setup.py named itself, in its errors and in "Cleaning
+//!   files no longer published by thoron-build setup";
+//! - on Windows a setup manifest path with a colon in it is invalid: setup.py joined such a part as a drive, which
+//!   could take the path off the Chromium tree.
 //!
 //! [`UPSTREAM_SETUP_BLOB`] names the setup.py this was written from. `thoron-build source-tree` refuses a pinned
 //! upstream commit that carries another one, so a change upstream makes there is carried over here first.
@@ -312,8 +316,8 @@ mod stop {
     }
 
     unsafe extern "system" fn handler(kind: u32) -> i32 {
-        // Ctrl+C and Ctrl+Break: setup stops before its next step and says so
-        if kind <= 1 {
+        // Ctrl+C: setup stops before its next step and says so; Ctrl+Break ends it, as it ended Python
+        if kind == 0 {
             super::STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
             return 1;
         }
@@ -331,7 +335,7 @@ mod stop {
 #[cfg(unix)]
 mod stop {
     extern "C" {
-        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+        fn signal(signum: i32, handler: usize) -> usize;
     }
 
     extern "C" fn handler(_: i32) {
@@ -340,9 +344,15 @@ mod stop {
 
     pub fn catch() {
         const SIGINT: i32 = 2;
-        // SAFETY: the handler only stores to an atomic, which is async-signal-safe.
+        const SIG_IGN: usize = 1;
+        let ours = handler as extern "C" fn(i32) as usize;
+        // SAFETY: the handler only stores to an atomic, which is async-signal-safe; SIG_IGN is a valid disposition.
         unsafe {
-            signal(SIGINT, handler);
+            // Python leaves an ignored Ctrl+C ignored (a program started in the background by a script), and the
+            // programs setup starts inherit that
+            if signal(SIGINT, ours) == SIG_IGN {
+                signal(SIGINT, SIG_IGN);
+            }
         }
     }
 }
@@ -686,7 +696,7 @@ fn not_there(error: &io::Error) -> bool {
         return true;
     }
     let codes: &[i32] = if cfg!(windows) {
-        &[2, 3, 15, 18, 53, 67, 123, 161, 206, 1921]
+        &[2, 3, 15, 18, 21, 53, 67, 123, 161, 206, 1921]
     } else {
         &[2, 9, 20, 40]
     };
@@ -813,6 +823,22 @@ fn makedirs(path: &Path) -> Result<(), (io::Error, PathBuf)> {
     }
 }
 
+/// Every byte of `from` written to `to`. Err: the error, and how many bytes were written before it.
+fn copy_bytes(from: &mut fs::File, to: &mut fs::File) -> Result<(), (io::Error, u64)> {
+    let mut buffer = vec![0u8; 1 << 20];
+    let mut copied = 0u64;
+    loop {
+        let read = match from.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err((error, copied)),
+        };
+        to.write_all(&buffer[..read]).map_err(|error| (error, copied))?;
+        copied += read as u64;
+    }
+}
+
 /// `shutil.copy(src, dst)`: the bytes and the mode, not the times, so that Ninja sees an overlaid file as changed.
 /// `names` are the two as Python's own message would show them. Err: `str()` of the OSError.
 fn shutil_copy(src: &Path, dst: &Path, names: (&str, &str)) -> Result<(), String> {
@@ -833,7 +859,16 @@ fn shutil_copy(src: &Path, dst: &Path, names: (&str, &str)) -> Result<(), String
     }
     let mut from = fs::File::open(src).map_err(|e| open_text(&e, src))?;
     let mut to = fs::File::create(dst).map_err(|e| open_text(&e, dst))?;
-    io::copy(&mut from, &mut to).map_err(|e| plain_text(&e))?;
+    copy_bytes(&mut from, &mut to).map_err(|(error, copied)| {
+        // Linux copied with sendfile, whose error names both files once a byte was copied or the disk is full;
+        // elsewhere, and when sendfile gave up at once, the copy by blocks named none
+        const ENOSPC: i32 = 28;
+        if cfg!(target_os = "linux") && (copied > 0 || error.raw_os_error() == Some(ENOSPC)) {
+            format!("{} -> {}", os_text(&error, src), py::repr(&py::show(dst)))
+        } else {
+            plain_text(&error)
+        }
+    })?;
     drop(to);
     let meta = fs::metadata(src).map_err(|e| os_text(&e, src))?;
     set_mode(dst, &meta).map_err(|e| os_text(&e, dst))
@@ -1005,6 +1040,7 @@ pub struct ProfilePlan {
 
 /// Runs a command that writes where setup writes, after saying which; fails when it does.
 fn run(console: &mut dyn Console, command: &[String], cwd: &Path) -> Done<()> {
+    alive(console)?;
     let printable = printable(command);
     say(console, &format!("\n[{}] {printable}", py::show(cwd)));
     console.flush();
@@ -1302,7 +1338,8 @@ fn validate_manifest_entry(value: &Value) -> Done<String> {
     } else {
         pure.split('/').filter(|part| !part.is_empty()).collect()
     };
-    if pure.starts_with('/') || parts.contains(&"..") {
+    // a part with a drive in it would take a Windows path off the Chromium tree; no file name holds a colon there
+    if pure.starts_with('/') || parts.contains(&"..") || (cfg!(windows) && pure.contains(':')) {
         return Err(invalid());
     }
     if !is_managed(&parts) {
@@ -1464,13 +1501,46 @@ pub fn path_batches(paths: &[String], size_limit: usize) -> Vec<Vec<String>> {
     batches
 }
 
-/// The names of the signals a child program can die of, as Python shows them.
+/// The names of the signals a child program can die of, as Python on Linux shows them.
 fn signal_name(signal: i64) -> Option<&'static str> {
-    const NAMES: [&str; 15] = [
-        "SIGHUP", "SIGINT", "SIGQUIT", "SIGILL", "SIGTRAP", "SIGABRT", "SIGBUS", "SIGFPE", "SIGKILL", "SIGUSR1",
-        "SIGSEGV", "SIGUSR2", "SIGPIPE", "SIGALRM", "SIGTERM",
+    const NAMES: [&str; 31] = [
+        "SIGHUP",
+        "SIGINT",
+        "SIGQUIT",
+        "SIGILL",
+        "SIGTRAP",
+        "SIGABRT",
+        "SIGBUS",
+        "SIGFPE",
+        "SIGKILL",
+        "SIGUSR1",
+        "SIGSEGV",
+        "SIGUSR2",
+        "SIGPIPE",
+        "SIGALRM",
+        "SIGTERM",
+        "SIGSTKFLT",
+        "SIGCHLD",
+        "SIGCONT",
+        "SIGSTOP",
+        "SIGTSTP",
+        "SIGTTIN",
+        "SIGTTOU",
+        "SIGURG",
+        "SIGXCPU",
+        "SIGXFSZ",
+        "SIGVTALRM",
+        "SIGPROF",
+        "SIGWINCH",
+        "SIGIO",
+        "SIGPWR",
+        "SIGSYS",
     ];
-    usize::try_from(signal - 1).ok().and_then(|at| NAMES.get(at)).copied()
+    match signal {
+        34 => Some("SIGRTMIN"),
+        64 => Some("SIGRTMAX"),
+        _ => usize::try_from(signal - 1).ok().and_then(|at| NAMES.get(at)).copied(),
+    }
 }
 
 /// `str(subprocess.CalledProcessError)`.
@@ -1500,7 +1570,10 @@ fn clean_repository_files(
             .map(|part| part.to_string())
             .collect();
         command.extend(batch.iter().map(|path| format!(":(literal){path}")));
-        let listed = match console.capture(&command) {
+        let captured = console.capture(&command);
+        // Ctrl+C reached git too: setup was interrupted, git did not fail
+        alive(console)?;
+        let listed = match captured {
             Ok((0, stdout)) => stdout,
             Ok((code, _)) => {
                 return Err(failed(format!(

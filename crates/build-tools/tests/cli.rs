@@ -196,6 +196,16 @@ fn test_win_env_prints_lines_for_powershell_and_writes_its_git_config() {
     let tmp = Temp::new("win-env");
     let root = tmp.0.join("build");
     let (code, out, err) = run(&["win-env", "--build-root", &root.to_string_lossy()]);
+    if !cfg!(windows) {
+        // elsewhere it refuses, and makes nothing
+        assert_eq!((code, out.as_str()), (Some(1), ""));
+        assert_eq!(
+            err,
+            "thoron-build win-env: the Windows build environment is for Windows only\n"
+        );
+        assert!(!root.exists());
+        return;
+    }
     assert_eq!((code, err.as_str()), (Some(0), ""));
     assert!(out.starts_with("$env:THORON_BUILD_ROOT = "), "{out}");
     let last = out.lines().last().unwrap_or_default();

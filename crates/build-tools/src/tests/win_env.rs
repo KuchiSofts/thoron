@@ -206,3 +206,27 @@ fn test_a_value_cannot_end_its_string_or_its_line() {
         format!("$env:THORON_BUILD_ROOT = '{}'", quote.replace('\'', "''"))
     );
 }
+
+#[test]
+fn test_a_line_end_never_reaches_powershell_as_a_line_end() {
+    assert_eq!(win_env::quoted("a\nb"), "('a' + [char]0x000A + 'b')");
+    assert_eq!(win_env::quoted("\r"), "('' + [char]0x000D)");
+    // the Visual Studio folder the window already has is only shown, so it is written safely and not refused
+    let tmp = Temp::new("thoron-test-");
+    let home = show(&tmp.path().join("home"));
+    let env = |name: &str| match name {
+        "USERPROFILE" | "HOME" => Some(home.clone()),
+        "vs2026_install" => Some("C:\\VS\nRemove-Item x".to_string()),
+        _ => None,
+    };
+    let hooks = Hooks {
+        env: &env,
+        vswhere: &|_| None,
+    };
+    let lines = win_env::prepare(Some(&show(&tmp.path().join("build"))), &hooks).unwrap();
+    assert!(
+        lines.iter().all(|line| !line.contains('\n') && line.is_ascii()),
+        "{lines:?}"
+    );
+    assert!(lines.last().unwrap().contains("[char]0x000A + 'Remove-Item x"));
+}

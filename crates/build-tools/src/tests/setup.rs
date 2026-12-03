@@ -28,6 +28,8 @@ struct Fake {
     no_git: bool,
     /// Ctrl+C comes after this many commands.
     stop_after: Option<usize>,
+    /// Ctrl+C comes while git lists the stale files.
+    stop_at_capture: bool,
 }
 
 impl Console for Fake {
@@ -60,6 +62,7 @@ impl Console for Fake {
 
     fn stopped(&self) -> bool {
         self.stop_after.is_some_and(|count| self.runs.len() >= count)
+            || (self.stop_at_capture && !self.captures.is_empty())
     }
 }
 
@@ -1194,4 +1197,80 @@ fn test_resume_runs_the_last_two_steps_as_setup_pys_functions_did() {
     assert_eq!(code, 0);
     assert!(console.out.contains("Run the last two steps of thoron-build setup"));
     assert!(!console.out.contains("For optimized LLVM builds"));
+}
+
+#[test]
+fn test_ctrl_c_while_git_lists_the_stale_files_is_an_interruption() {
+    let trees = Trees::new();
+    trees.setup(&mut Fake::default(), "avx2").unwrap();
+    let mut console = Fake {
+        tracked: b"ui/webui/resources/text/thorium_version.txt\0".to_vec(),
+        stop_at_capture: true,
+        ..Fake::default()
+    };
+    // git died of the Ctrl+C: setup says it was interrupted, not that git failed, and restores nothing
+    assert_eq!(trees.setup(&mut console, "default"), Err(Abort::Interrupted));
+    assert_eq!(console.captures.len(), 1);
+    assert!(console.runs.is_empty(), "{:?}", console.runs);
+}
+
+#[test]
+fn test_a_child_that_died_of_a_signal_is_named_as_python_names_it() {
+    let trees = Trees::new();
+    trees.setup(&mut Fake::default(), "avx2").unwrap();
+    for (code, said) in [
+        (-15, "died with <Signals.SIGTERM: 15>."),
+        (-24, "died with <Signals.SIGXCPU: 24>."),
+        (-34, "died with <Signals.SIGRTMIN: 34>."),
+        (-35, "died with unknown signal 35."),
+        (-64, "died with <Signals.SIGRTMAX: 64>."),
+        (128, "returned non-zero exit status 128."),
+    ] {
+        struct Dies(Fake, i64);
+        impl Console for Dies {
+            fn out(&mut self, text: &str) {
+                self.0.out(text)
+            }
+            fn flush(&mut self) {}
+            fn err(&mut self, text: &str) {
+                self.0.err(text)
+            }
+            fn run(&mut self, command: &[String], cwd: &Path) -> io::Result<i64> {
+                self.0.run(command, cwd)
+            }
+            fn capture(&mut self, command: &[String]) -> io::Result<(i64, Vec<u8>)> {
+                self.0.captures.push(command.to_vec());
+                Ok((self.1, Vec::new()))
+            }
+            fn which(&self, program: &str) -> Option<String> {
+                self.0.which(program)
+            }
+        }
+        let mut console = Dies(Fake::default(), code);
+        let message = setup_error(setup::setup(&mut console, "PY", &trees.root, &trees.src, "default"));
+        assert!(
+            message.starts_with(&format!(
+                "could not inspect stale files in {}: Command '[",
+                show(&trees.src)
+            )),
+            "{message}"
+        );
+        assert!(message.ends_with(said), "{message}");
+    }
+}
+
+#[test]
+fn test_a_manifest_path_with_a_drive_in_it_is_refused_on_windows() {
+    let trees = Trees::new();
+    write(
+        &trees.manifest(),
+        "{\"version\": 1, \"files\": [\"out/thorium/C:/x/y\"]}",
+    );
+    let result = trees.setup(&mut Fake::default(), "default");
+    if cfg!(windows) {
+        assert_eq!(setup_error(result), "invalid setup manifest path: 'out/thorium/C:/x/y'");
+    } else {
+        // a colon is a plain character of a Linux file name
+        result.unwrap();
+    }
 }

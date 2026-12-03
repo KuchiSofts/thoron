@@ -50,3 +50,25 @@ fn test_the_input_sendinput_gets_has_windows_size() {
     let want = if cfg!(target_pointer_width = "64") { 40 } else { 28 };
     assert_eq!(input_size(), want);
 }
+
+#[cfg(windows)]
+#[test]
+fn test_the_tool_that_does_not_end_is_named_as_python_named_it() {
+    // tool.wait(120) of the Python: TimeoutExpired names the list the program was started with
+    use std::process::{Command, Stdio};
+    let args: Vec<String> = ["cmd.exe", "/c", "pause"].iter().map(|a| a.to_string()).collect();
+    let mut child = Command::new(&args[0])
+        .args(&args[1..])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let e = wait_child(&mut child, &args, 0.2).unwrap_err();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(e.kind(), "subprocess.TimeoutExpired");
+    assert_eq!(
+        e.to_string(),
+        "Command '['cmd.exe', '/c', 'pause']' timed out after 0.2 seconds"
+    );
+}

@@ -81,6 +81,9 @@ mod imp {
     }
 }
 
+#[cfg(all(windows, test))]
+pub(crate) use imp::wait_child;
+
 #[cfg(windows)]
 mod imp {
     use std::collections::HashSet;
@@ -299,16 +302,18 @@ mod imp {
         }
     }
 
-    /// `proc.wait(timeout=seconds)` of a program started here: its exit code, or TimeoutExpired.
-    fn wait_child(child: &mut std::process::Child, seconds: f64) -> Result<i64> {
+    /// `proc.wait(timeout=seconds)` of a program started here: its exit code (Windows' as an unsigned number,
+    /// as Python gives it), or TimeoutExpired naming the program and its arguments (`args`, Python's list).
+    pub(crate) fn wait_child(child: &mut std::process::Child, args: &[String], seconds: f64) -> Result<i64> {
         let end = py::monotonic() + seconds;
         loop {
             if let Some(status) = child.try_wait()? {
-                return Ok(i64::from(status.code().unwrap_or(-1)));
+                return Ok(status.code().map_or(1, |c| i64::from(c as u32)));
             }
             if py::monotonic() >= end {
                 return Err(Error::Expired(format!(
-                    "Command '{TOOL}' timed out after {} seconds",
+                    "Command '{}' timed out after {} seconds",
+                    thoron_common::python::list(args),
                     py::num(seconds)
                 )));
             }
@@ -462,11 +467,15 @@ mod imp {
             .collect();
         let log = fs::File::create(Path::new(OUT).join("tool.txt"))?;
         // the guide's step 1: its program, as the guide runs it
-        let mut tool = Command::new(Path::new(IN).join(TOOL))
-            .arg("--chrome")
-            .arg(CHROME)
-            .arg("--thoron")
-            .arg(&thoron)
+        let tool_args: Vec<String> = vec![
+            Path::new(IN).join(TOOL).display().to_string(),
+            "--chrome".into(),
+            CHROME.into(),
+            "--thoron".into(),
+            thoron.display().to_string(),
+        ];
+        let mut tool = Command::new(&tool_args[0])
+            .args(&tool_args[1..])
             .stdin(Stdio::piped())
             .stdout(log.try_clone()?)
             .stderr(log)
@@ -568,7 +577,7 @@ mod imp {
             stdin.write_all(files::LINESEP.as_bytes())?;
             stdin.flush()?;
         }
-        guide.set("tool_exit", json!(wait_child(&mut tool, 120.0)?));
+        guide.set("tool_exit", json!(wait_child(&mut tool, &tool_args, 120.0)?));
         guide.set("file_left", json!(path.exists()));
         drop(stdin);
         let said = files::read_text(&Path::new(OUT).join("tool.txt"))?;

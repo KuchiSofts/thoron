@@ -6,6 +6,7 @@
 use crate::cpu_trace as ct;
 use crate::cpu_trace::{Point, Row, Sample};
 use thoron_common::pyjson::{dumps, Style, Value};
+use thoron_win32_process::Process;
 
 /// Processor time and timestamps come in 100 ns.
 const SECOND: f64 = 10_000_000.0;
@@ -106,13 +107,99 @@ fn test_kinds() {
     assert_eq!(ct::kind_of("broker"), "other");
 }
 
+fn process(pid: u32, exe: Option<&str>, cmd: Option<&str>, kernel: u64, user: u64) -> Process {
+    Process {
+        process_id: pid,
+        executable_path: exe.map(str::to_string),
+        command_line: cmd.map(str::to_string),
+        kernel_mode_time: kernel,
+        user_mode_time: user,
+        working_set_size: u64::from(pid) * 1000,
+        ..Process::default()
+    }
+}
+
 #[test]
-fn a_sample_as_the_script_prints_it() {
-    let one = thoron_common::pyjson::loads(r#"{"rows":{"kind":"renderer","cpu":50,"pid":4,"ws":9},"t":7}"#).unwrap();
-    let sample = ct::sample_of(&one).unwrap();
-    assert_eq!((sample.t, sample.rows.len(), sample.rows[0].pid), (7, 1, 4));
-    let none = thoron_common::pyjson::loads(r#"{"rows":null,"t":8}"#).unwrap();
-    assert!(ct::sample_of(&none).unwrap().rows.is_empty());
+fn a_sample_holds_the_folders_processes_as_the_sampler_read_them() {
+    let prefix = ct::folder_prefix(r"C:\Apps\Thoron\Application\\");
+    assert_eq!(prefix, r"C:\Apps\Thoron\Application\");
+    assert_eq!(ct::folder_prefix(r"C:\"), r"C:\");
+    let listing = [
+        process(
+            8,
+            Some(r"c:\apps\THORON\application\thoron.exe"),
+            Some("thoron.exe"),
+            30,
+            12,
+        ),
+        process(
+            9,
+            Some(r"C:\Apps\Thoron\Application\thoron.exe"),
+            Some("x --type=renderer --y"),
+            5,
+            0,
+        ),
+        process(
+            10,
+            Some(r"C:\Apps\Thoron\Application2\thoron.exe"),
+            Some("--type=gpu-process"),
+            1,
+            1,
+        ),
+        process(11, None, Some("--type=renderer"), 1, 1),
+        process(12, Some(""), None, 1, 1),
+        process(
+            13,
+            Some(r"C:\Apps\Thoron\Application\159.0\notification_helper.exe"),
+            None,
+            0,
+            0,
+        ),
+    ];
+    let rows = ct::rows_of(&listing, &prefix);
+    let row = |pid: i64, kind: &str, cpu: i64| Row {
+        pid,
+        kind: kind.into(),
+        cpu,
+        ws: pid * 1000,
+    };
+    assert_eq!(
+        rows,
+        [row(8, "browser", 42), row(9, "renderer", 5), row(13, "browser", 0)]
+    );
+}
+
+#[test]
+fn the_kind_is_what_the_first_type_switch_names() {
+    for (cmd, kind) in [
+        (None, "browser"),
+        (Some(""), "browser"),
+        (Some("thoron.exe --type=gpu-process --x=1"), "gpu-process"),
+        (Some("--TYPE=Renderer"), "Renderer"),
+        (Some("--type= --type=utility"), "utility"),
+        (Some("--type=crashpad-handler9"), "crashpad-handler"),
+        (Some("---type=a"), "a"),
+        (Some("--type="), "browser"),
+        (Some("--type=\u{212a}x"), "\u{212a}x"),
+    ] {
+        assert_eq!(ct::raw_kind(cmd), kind, "{cmd:?}");
+    }
+}
+
+#[test]
+fn the_clock_and_the_wait_are_the_samplers() {
+    // 2026-01-01T00:00:00Z in .NET's ticks is after this; a tick is 100 ns
+    let now = ct::now_ticks();
+    assert!(now > 638_000_000_000_000_000, "{now}");
+    assert!(ct::now_ticks() >= now);
+    assert_eq!(ct::wait_between(5), Some(std::time::Duration::from_secs(5)));
+    assert_eq!(ct::wait_between(0), Some(std::time::Duration::ZERO));
+    assert_eq!(
+        ct::wait_between(2_147_483),
+        Some(std::time::Duration::from_secs(2_147_483))
+    );
+    assert_eq!(ct::wait_between(2_147_484), None);
+    assert_eq!(ct::wait_between(-1), None);
 }
 
 #[test]

@@ -309,34 +309,24 @@ impl Pages for PingServer {
     }
 }
 
-/// pid, parent, private memory (bytes; working set on Linux) and CPU time (s) of every process.
+/// pid, parent, private memory (bytes; working set on Linux) and CPU time (s) of every process: on Windows
+/// Win32_Process's ProcessId, ParentProcessId, PrivatePageCount and KernelModeTime + UserModeTime, with WMI given
+/// 60 s to answer. When WMI cannot list them there are none, as the PowerShell that read them printed none then.
 #[cfg(windows)]
 pub fn processes() -> Result<Vec<Proc>> {
-    let script = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,PrivatePageCount,\
-                  KernelModeTime,UserModeTime | ConvertTo-Json -Compress";
-    let out = crate::process::run(
-        Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", script]),
-        Some(60.0),
-    )?;
-    let text = out.text();
-    let listing = py::loads(if text.is_empty() { "[]" } else { &text })?;
-    let number = |p: &Value, key: &str| -> u64 {
-        match p.get(key) {
-            Some(Value::Number(n)) => n.as_u64().unwrap_or_else(|| n.as_f64().unwrap_or(0.0) as u64),
-            Some(Value::String(s)) => s.trim().parse().unwrap_or(0),
-            _ => 0,
-        }
+    use crate::win32_process;
+    let listing = match win32_process::list(Some(std::time::Duration::from_secs(60))) {
+        Ok(listing) => listing,
+        Err(win32_process::Error::Failed(_)) => Vec::new(),
+        Err(e) => return Err(Error::Expired(e.to_string())),
     };
-    let items = listing
-        .as_array()
-        .ok_or_else(|| Error::Value("the process list is not a list".into()))?;
-    Ok(items
+    Ok(listing
         .iter()
         .map(|p| Proc {
-            pid: number(p, "ProcessId"),
-            ppid: number(p, "ParentProcessId"),
-            ws: number(p, "PrivatePageCount"),
-            cpu: (number(p, "KernelModeTime") + number(p, "UserModeTime")) as f64 / 1e7,
+            pid: u64::from(p.process_id),
+            ppid: u64::from(p.parent_process_id),
+            ws: p.private_page_count,
+            cpu: (p.kernel_mode_time + p.user_mode_time) as f64 / 1e7,
         })
         .collect())
 }

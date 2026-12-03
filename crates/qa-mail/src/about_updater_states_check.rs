@@ -29,7 +29,7 @@ use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::mail_imap_check::loads_or;
-use thoron_qa::{bench, files, http, process, py};
+use thoron_qa::{bench, files, http, process, py, win32_process};
 use thoron_release::zip;
 use thoron_update_manifest as mf;
 
@@ -374,26 +374,27 @@ pub fn copy_portable(base: &Path, folder: &Path) -> Result<PathBuf> {
     Ok(folder.to_path_buf())
 }
 
-/// The PowerShell command `browsers_in` runs.
-pub fn browsers_script(folder: &Path) -> String {
-    format!(
-        "Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -like '{}\\*' }} | \
-         ForEach-Object {{ $_.ProcessId }}",
-        folder.display()
-    )
+/// Whether a program's path (Win32_Process's ExecutablePath) lies inside `folder`: it starts with the folder and
+/// a `\`, compared without regard to case (as `-like '<folder>\*'` compared it, the folder's text taken as it is).
+pub fn runs_inside(executable_path: Option<&str>, folder: &Path) -> bool {
+    let prefix = format!("{}\\", folder.display());
+    executable_path.is_some_and(|path| win32_process::starts_with_ignore_case(path, &prefix))
 }
 
-/// `browsers_in(folder)`: the ids of the processes running a program inside `folder`.
+/// `browsers_in(folder)`: the ids of the processes running a program inside `folder`, in WMI's order. When WMI
+/// cannot list them there are none, as the PowerShell that found them printed none then.
 pub fn browsers_in(folder: &Path) -> Result<Vec<u64>> {
-    let output = process::run(
-        Command::new("powershell").args(["-NoProfile", "-Command", &browsers_script(folder)]),
-        None,
-    )?;
-    Ok(py::split(&output.text())
-        .into_iter()
-        .filter(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))
-        .filter_map(|x| x.parse().ok())
-        .collect())
+    match win32_process::list(None) {
+        Ok(found) => Ok(found
+            .iter()
+            .filter(|p| runs_inside(p.executable_path.as_deref(), folder))
+            .map(|p| u64::from(p.process_id))
+            .collect()),
+        Err(win32_process::Error::Failed(_)) => Ok(Vec::new()),
+        // elsewhere it ends as it did when no PowerShell could be started for it
+        Err(win32_process::Error::NotWindows) => Err(std::io::Error::from_raw_os_error(2).into()),
+        Err(e) => Err(Error::Expired(e.to_string())),
+    }
 }
 
 /// `close(devtools, folder)`: the browser closed through DevTools, waited for up to 30 s, and what still runs in

@@ -150,7 +150,7 @@ pub fn path_order(a: &Path, b: &Path) -> Ordering {
 /// Whether two paths are equal as pathlib compares them (on Windows without regard to case).
 pub fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(windows) {
-        show(a).to_lowercase() == show(b).to_lowercase()
+        thoron_common::python::lower(&show(a)) == thoron_common::python::lower(&show(b))
     } else {
         show(a) == show(b)
     }
@@ -182,32 +182,8 @@ pub fn relative_to(path: &Path, base: &Path) -> Option<PathBuf> {
     Some(rest[prefix.len()..].iter().collect())
 }
 
-/// Every entry below `root`, as `Path.rglob("*")` finds them (folders that are links are not entered), with
-/// whether each is a file (`is_file()`, links followed). Nothing when `root` is not a folder.
-pub fn rglob(root: &Path) -> Vec<(PathBuf, bool)> {
-    let mut found = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(folder) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&folder) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-            if is_dir {
-                stack.push(path.clone());
-            }
-            let is_file = fs::metadata(&path).map(|m| m.is_file()).unwrap_or(false);
-            found.push((path, is_file));
-        }
-    }
-    found
-}
-
-/// The files below `root` (`sorted(p for p in root.rglob("*") if p.is_file())`), in pathlib's order.
-pub fn files_below(root: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = rglob(root).into_iter().filter(|(_, f)| *f).map(|(p, _)| p).collect();
-    files.sort_by(|a, b| path_order(a, b));
-    files
-}
+/// `Path.rglob("*")` with whether each entry is a file.
+pub use thoron_common::paths::{files_below, rglob};
 
 /// Whether a name matches a glob of the form `<prefix>*<suffix>` (no other wildcards), as pathlib matches names:
 /// without regard to case on Windows.

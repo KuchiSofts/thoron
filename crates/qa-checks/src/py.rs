@@ -159,33 +159,10 @@ pub fn suffix(path: &Path) -> String {
 }
 
 /// `Path.relative_to(base).as_posix()`.
-pub fn relative_posix(path: &Path, base: &Path) -> String {
-    let rel = path.strip_prefix(base).unwrap_or(path);
-    rel.components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
-}
+pub use thoron_common::paths::relative_posix;
 
 /// Every file under `folder`, as `sorted(p for p in folder.rglob("*") if p.is_file())` lists them.
-pub fn files_under(folder: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut stack = vec![folder.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() {
-                stack.push(path);
-            } else if path.is_file() {
-                found.push(path);
-            }
-        }
-    }
-    found.sort_by_cached_key(|path| sort_key(path));
-    found
-}
+pub use thoron_common::paths::files_below as files_under;
 
 /// `shutil.copy2`: the file and its times.
 pub use thoron_qa::files::copy2;

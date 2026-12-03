@@ -263,6 +263,21 @@ fn is_link(meta: &fs::Metadata) -> bool {
     meta.file_type().is_symlink()
 }
 
+/// `{f.relative_to(folder).as_posix(): sha256 of f.read_bytes() for f in sorted(folder.rglob("*")) if f.is_file()}`:
+/// each file's SHA-256 (hex) by its path inside `folder`, in pathlib's order; Err with a file that could not be
+/// read.
+pub fn tree_hashes(folder: &Path) -> std::result::Result<Vec<(String, String)>, (io::Error, PathBuf)> {
+    let mut out = Vec::new();
+    for file in thoron_common::paths::files_below(folder) {
+        let digest = thoron_common::sha256::file(&file).map_err(|e| (e, file.clone()))?;
+        out.push((
+            thoron_common::paths::relative_posix(&file, folder),
+            thoron_common::sha256::hex(&digest),
+        ));
+    }
+    Ok(out)
+}
+
 /// `shutil.copy2(source, dest)`: the bytes, and the times it was last changed and read.
 pub fn copy2(source: &Path, dest: &Path) -> io::Result<()> {
     let dest = if dest.is_dir() {

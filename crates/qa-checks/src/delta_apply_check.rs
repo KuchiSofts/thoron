@@ -31,7 +31,6 @@ use std::path::Path;
 use std::time::Duration;
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
-use thoron_common::sha256;
 
 pub const PROG: &str = "thoron-delta-apply-check";
 pub const DOC: &str = r"A delta package applied by the updater itself, with real builds (ROADMAP P4.1).
@@ -54,12 +53,9 @@ fn io_crash(err: std::io::Error, path: &Path) -> Crash {
 
 /// Every file under `folder` by its path inside it (with `/`), and its SHA-256.
 pub fn tree_hashes(folder: &Path) -> Result<BTreeMap<String, String>, Crash> {
-    let mut out = BTreeMap::new();
-    for file in py::files_under(folder) {
-        let digest = sha256::file(&file).map_err(|e| io_crash(e, &file))?;
-        out.insert(py::relative_posix(&file, folder), sha256::hex(&digest));
-    }
-    Ok(out)
+    thoron_qa::files::tree_hashes(folder)
+        .map(|hashes| hashes.into_iter().collect())
+        .map_err(|(e, file)| io_crash(e, &file))
 }
 
 /// `target` made as a copy of `source`'s folders, its files hard links to the source's.

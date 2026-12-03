@@ -354,42 +354,12 @@ pub fn iterdir(folder: &Path) -> io::Result<Vec<String>> {
 
 /// Every file below `folder` (not the folders), sorted by its path (`sorted(folder.rglob("*"))` of files).
 pub fn rglob_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut out = Vec::new();
-    let mut stack = vec![folder.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let path = entry?.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.is_file() {
-                out.push(path);
-            }
-        }
-    }
-    // pathlib orders paths by their parts, without telling upper and lower case apart on Windows
-    out.sort_by_key(|p| {
-        p.components()
-            .map(|c| normcase(&c.as_os_str().to_string_lossy()))
-            .collect::<Vec<_>>()
-    });
-    Ok(out)
+    Ok(thoron_common::paths::files_below(folder))
 }
 
 /// Every file and folder below `folder` (`folder.rglob("*")`), sorted.
 pub fn rglob_any(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut out = Vec::new();
-    let mut stack = vec![folder.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let path = entry?.path();
-            if path.is_dir() {
-                stack.push(path.clone());
-            }
-            out.push(path);
-        }
-    }
-    out.sort();
-    Ok(out)
+    Ok(thoron_common::paths::rglob_sorted(folder))
 }
 
 /// `path.relative_to(root).as_posix()`.

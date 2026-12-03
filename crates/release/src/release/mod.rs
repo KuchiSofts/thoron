@@ -17,7 +17,7 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -316,24 +316,10 @@ pub fn parent_of(path: &Path) -> PathBuf {
 }
 
 /// The parts of a path as pathlib compares and sorts them: without regard to case on Windows.
-pub fn path_key(path: &Path) -> Vec<String> {
-    path.components()
-        .filter(|c| !matches!(c, Component::CurDir))
-        .map(|c| {
-            let text = c.as_os_str().to_string_lossy();
-            if cfg!(windows) {
-                text.to_lowercase()
-            } else {
-                text.into_owned()
-            }
-        })
-        .collect()
-}
+pub use thoron_common::paths::sort_key as path_key;
 
 /// `sorted(paths)`.
-pub fn sort_paths(paths: &mut [PathBuf]) {
-    paths.sort_by_cached_key(|p| path_key(p));
-}
+pub use thoron_common::paths::sort_paths;
 
 /// `fnmatch` of one name against a pattern of `*` and `?`, as pathlib's glob matches it (without regard to case
 /// on Windows).

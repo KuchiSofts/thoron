@@ -324,6 +324,50 @@ pub fn sort_paths(paths: &mut [PathBuf]) {
     paths.sort_by_cached_key(|p| sort_key(p));
 }
 
+/// `path.relative_to(base).as_posix()` of a path below `base` (the whole path, its parts joined with `/`, when it
+/// is not below it).
+pub fn relative_posix(path: &Path, base: &Path) -> String {
+    let rel = path.strip_prefix(base).unwrap_or(path);
+    rel.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Every entry below `root`, as Python 3.12's `Path.rglob("*")` finds them (folders that are links are not entered,
+/// a folder that cannot be read is passed over), with whether each is a file (`is_file()`, links followed); in the
+/// order the folders list them. Nothing when `root` is not a folder.
+pub fn rglob(root: &Path) -> Vec<(PathBuf, bool)> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(folder) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(path.clone());
+            }
+            let is_file = fs::metadata(&path).is_ok_and(|m| m.is_file());
+            found.push((path, is_file));
+        }
+    }
+    found
+}
+
+/// `sorted(root.rglob("*"))`: files and folders, in pathlib's order.
+pub fn rglob_sorted(root: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = rglob(root).into_iter().map(|(p, _)| p).collect();
+    sort_paths(&mut paths);
+    paths
+}
+
+/// `sorted(p for p in root.rglob("*") if p.is_file())`, in pathlib's order.
+pub fn files_below(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = rglob(root).into_iter().filter(|(_, f)| *f).map(|(p, _)| p).collect();
+    sort_paths(&mut files);
+    files
+}
+
 /// Whether `name` matches the glob `pattern` (`*` and `?`), as pathlib matches one name: without regard to case on
 /// Windows.
 pub fn glob_match(pattern: &str, name: &str) -> bool {

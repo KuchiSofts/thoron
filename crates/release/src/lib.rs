@@ -21,7 +21,6 @@ pub mod apt_repo;
 pub mod args;
 pub mod authenticode;
 pub mod changelog;
-pub mod deflate;
 pub mod delta;
 pub mod elf_check;
 pub mod package_audit;

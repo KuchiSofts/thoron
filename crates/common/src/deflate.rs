@@ -991,7 +991,7 @@ pub fn compress(data: &[u8], level: i32) -> Vec<u8> {
     out
 }
 
-/// The CRC-32 of zip and gzip.
+/// The CRC-32 of zip, gzip and xz (zlib's `crc32(data, start)`).
 pub fn crc32(data: &[u8], start: u32) -> u32 {
     let mut hasher = crc32fast::Hasher::new_with_initial(start);
     hasher.update(data);
@@ -1018,7 +1018,7 @@ pub fn gzip(data: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use thoron_common::sha256;
+    use crate::sha256;
 
     /// The inputs the digests below were made from with Python 3.12's zlib 1.3.1 (`compressobj(level, DEFLATED,
     /// -15)`, fed 1 MiB at a time): a xorshift generator of words, runs, copies and noise.
@@ -1154,6 +1154,21 @@ mod tests {
             .unwrap();
             assert!(back == data, "{name}: inflates to itself");
         }
+    }
+
+    #[test]
+    fn crc32_as_zip_s() {
+        // from key-ceremony's copy
+        assert_eq!(crc32(b"123456789", 0), 0xCBF43926);
+        assert_eq!(crc32(b"", 0), 0);
+    }
+
+    #[test]
+    fn crc32_continues_from_a_start() {
+        // the copies in audit and xz took a start too (in either order of arguments); thoron-release's is this one
+        assert_eq!(crc32(b"56789", crc32(b"1234", 0)), 0xCBF43926);
+        let data: Vec<u8> = (0..100_000u32).map(|n| (n * 31 % 251) as u8).collect();
+        assert_eq!(crc32(&data[60_000..], crc32(&data[..60_000], 0)), crc32(&data, 0));
     }
 
     #[test]

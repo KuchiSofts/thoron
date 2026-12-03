@@ -5,7 +5,7 @@
 //! file dated 1980-01-01), and read as zipfile reads it, names and all. Only stored files are read: a backup holds
 //! nothing else.
 
-use crate::crypto::crc32;
+use thoron_common::deflate::crc32;
 
 /// One entry as zipfile's `infolist()` gives it: the name as Python shows it, and its place.
 pub struct Entry {
@@ -162,7 +162,7 @@ pub fn read(zip: &[u8], entry: &Entry) -> Result<Vec<u8>, String> {
     }
     let start = at + 30 + name_len + extra_len;
     let data = zip.get(start..start + entry.size as usize).ok_or_else(short)?;
-    if crc32(data) != entry.crc {
+    if crc32(data, 0) != entry.crc {
         return Err(format!(
             "Bad CRC-32 for file {}",
             thoron_common::python::repr(&entry.filename)
@@ -181,7 +181,7 @@ pub fn pack(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut central = Vec::new();
     for (name, content) in files {
         let flags: u16 = if name.is_ascii() { 0 } else { 0x800 };
-        let crc = crc32(content);
+        let crc = crc32(content, 0);
         let offset = out.len() as u32;
         let size = content.len() as u32;
         out.extend_from_slice(b"PK\x03\x04");

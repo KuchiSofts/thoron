@@ -10,7 +10,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use crate::deflate::{crc32, Deflater};
+use thoron_common::deflate::{crc32, Deflater};
 
 pub const STORED: u16 = 0;
 pub const DEFLATED: u16 = 8;

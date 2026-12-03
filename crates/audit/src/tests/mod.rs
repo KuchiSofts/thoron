@@ -12,7 +12,7 @@ mod gitfixture;
 mod patch_delta;
 mod python;
 
-use crate::zip::crc32;
+use thoron_common::deflate::crc32;
 
 /// A ZIP archive of (name, data, deflated) members, as zipfile writes one.
 pub fn zip_file(members: &[(&str, &[u8], bool)]) -> Vec<u8> {

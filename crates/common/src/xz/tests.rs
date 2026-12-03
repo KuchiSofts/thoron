@@ -118,11 +118,11 @@ fn noise(length: usize, seed: u64) -> Vec<u8> {
 #[test]
 fn crcs_are_the_standard_s() {
     // the check values of the CRC catalogue for "123456789"
-    assert_eq!(crc32(0, b"123456789"), 0xcbf4_3926);
+    assert_eq!(crc32(b"123456789", 0), 0xcbf4_3926);
     assert_eq!(crc64(0, b"123456789"), 0x995d_c9bb_df19_39fa);
-    assert_eq!(crc32(crc32(0, b"1234"), b"56789"), 0xcbf4_3926);
+    assert_eq!(crc32(b"56789", crc32(b"1234", 0)), 0xcbf4_3926);
     assert_eq!(crc64(crc64(0, b"12345"), b"6789"), 0x995d_c9bb_df19_39fa);
-    assert_eq!((crc32(0, b""), crc64(0, b"")), (0, 0));
+    assert_eq!((crc32(b"", 0), crc64(0, b"")), (0, 0));
 }
 
 #[test]

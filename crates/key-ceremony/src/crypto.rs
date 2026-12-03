@@ -3,7 +3,7 @@
 
 //! What the key ceremony needs besides Ed25519 and SHA-256, written here because no crate for it is on this
 //! computer: BLAKE2b (RFC 7693, minisign's hash), scrypt (RFC 7914, with PBKDF2-HMAC-SHA256) and AES-256-GCM (FIPS
-//! 197 and NIST SP 800-38D) for the encrypted backup, and CRC-32 for its zip. Each gives what Python's hashlib and
+//! 197 and NIST SP 800-38D) for the encrypted backup. Each gives what Python's hashlib and
 //! the cryptography package give, byte for byte (the tests hold them to the standards' examples and to values
 //! Python made). AES runs without tables, so no memory access depends on the key or the data.
 
@@ -409,20 +409,6 @@ pub fn aes_gcm_decrypt(key: &[u8; 32], nonce: &[u8; 12], data: &[u8], aad: &[u8]
     Some(out)
 }
 
-// --- CRC-32 ---------------------------------------------------------------------------------------------------------
-
-/// CRC-32 as zip computes it (bit by bit, without a table).
-pub fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for byte in data {
-        crc ^= *byte as u32;
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
-        }
-    }
-    !crc
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -573,11 +559,5 @@ mod tests {
             assert_eq!(aes_gcm_decrypt(&key, &nonce, &sealed, b"THORON-KEYS\r"), None);
         }
         assert_eq!(aes_gcm_decrypt(&key, &nonce, &[0; 15], b""), None);
-    }
-
-    #[test]
-    fn crc32_as_zip_s() {
-        assert_eq!(crc32(b"123456789"), 0xCBF43926);
-        assert_eq!(crc32(b""), 0);
     }
 }

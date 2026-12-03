@@ -7,11 +7,11 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use thoron_common::{sha256, sha512, tar, xz};
+use thoron_common::{deflate, sha256, sha512, tar, xz};
 
 use crate::args::{subcommand, Opt, Parser};
 use crate::elf_check::{self, lstrip_dot_slash};
-use crate::{deflate, py, run};
+use crate::{py, run};
 
 pub const DOC: &str = include_str!("doc/apt_repo.txt");
 

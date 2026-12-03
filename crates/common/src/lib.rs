@@ -7,6 +7,7 @@
 //! written by the system's, DER, RSA keys made by Windows' CNG, TLS servers for local stand-ins by Windows'
 //! SChannel, random bytes from the system's generator, and Python's `random.Random` for seeded fuzzing.
 
+pub mod deflate;
 pub mod der;
 pub mod ed25519;
 pub mod json;

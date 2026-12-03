@@ -3,11 +3,11 @@
 
 //! The signed flat APT repository (ROADMAP P2.10): package names per variant, the index, Release and signing.
 
-use thoron_common::{sha256, sha512};
+use thoron_common::{deflate, sha256, sha512};
 
 use super::portable_linux::{deb, the_deb};
 use crate::apt_repo as ar;
-use crate::{deflate, elf_check};
+use crate::elf_check;
 
 /// 2026-11-21 12:00:00 UTC
 const NOW: i64 = 1_795_262_400;

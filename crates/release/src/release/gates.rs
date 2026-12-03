@@ -989,10 +989,9 @@ fn inside(path: &Path, folder: &Path) -> bool {
     path.starts_with(&folder)
 }
 
-/// A private key from the file named on the command line: 32 bytes in base64, as the key ceremony writes it. A file
-/// inside one of the folders of `keep_out_of` (the repository, the build tree, the release folder) is refused
-/// unread: from there a key is one command away from being committed, packaged or uploaded.
-pub fn read_signing_key(path: &Path, option: &str, keep_out_of: &[&Path], hooks: &Hooks) -> Result<[u8; 32], Error> {
+/// Refuses, unread, a key file inside one of the folders of `keep_out_of` (the repository, the build tree, the
+/// release folder): from there a key is one command away from being committed, packaged or uploaded.
+pub fn check_key_place(path: &Path, option: &str, keep_out_of: &[&Path]) -> Result<(), Error> {
     let at = thoron_common::paths::resolve(path);
     for folder in keep_out_of {
         if inside(&at, &thoron_common::paths::resolve(folder)) {
@@ -1003,6 +1002,14 @@ pub fn read_signing_key(path: &Path, option: &str, keep_out_of: &[&Path], hooks:
             ));
         }
     }
+    Ok(())
+}
+
+/// A private key from the file named on the command line: 32 bytes in base64, as the key ceremony writes it. A file
+/// inside one of the folders of `keep_out_of` (the repository, the build tree, the release folder) is refused
+/// unread: from there a key is one command away from being committed, packaged or uploaded.
+pub fn read_signing_key(path: &Path, option: &str, keep_out_of: &[&Path], hooks: &Hooks) -> Result<[u8; 32], Error> {
+    check_key_place(path, option, keep_out_of)?;
     (hooks.read_private_key)(path).map_err(|e| match e {
         mf::Error::Value(text) => Error::Release(format!("{option}: {text}")),
         mf::Error::Os(text) => os_text(text, Some(path)),

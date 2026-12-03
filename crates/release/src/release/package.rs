@@ -221,7 +221,7 @@ pub fn source_tag_problems(dist: &Path, tag: &str) -> Vec<String> {
         let info = match read_buildinfo(path) {
             Ok(info) => info,
             Err(error) => {
-                out.push(error.to_string());
+                out.push(error.text());
                 continue;
             }
         };
@@ -889,8 +889,7 @@ pub fn sign(dist: &Path, key: &Path, repo: Option<&Path>, now: Option<i64>) -> R
             return refuse(format!("--minisign-key could not sign ({class})"));
         }
     };
-    let signature = thoron_key_ceremony::minisign_sign(&secret, &sums, &comment)
-        .map_err(|_| Error::Release("--minisign-key could not sign (ValueError)".into()))?;
+    let signature = thoron_key_ceremony::minisign_sign(&secret, &sums, &comment).map_err(|e| Error::Release(e.0))?; // the key's own words: encrypted, damaged or not a minisign key
     let public = read_ascii(&repo.unwrap_or(Path::new(".")).join(MINISIGN_PUBLIC))?;
     let holds = thoron_key_ceremony::minisign_verifies(&public, &sums, &signature).map_err(|e| Error::Release(e.0))?;
     if !holds {

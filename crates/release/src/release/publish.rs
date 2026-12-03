@@ -630,7 +630,7 @@ pub fn combine_problems(sources: &[PathBuf], public_key: &[u8; 32], now: i64) ->
                     commits.push(commit);
                 }
             }
-            Err(error) => out.push(format!("{name}: {error}")),
+            Err(error) => out.push(format!("{name}: {}", error.text())),
         }
         if folder.join("NOTES.md").is_file() {
             let text = without_downloads(&read_text(&folder.join("NOTES.md"), false)?);

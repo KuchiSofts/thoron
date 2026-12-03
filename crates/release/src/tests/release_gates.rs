@@ -532,6 +532,21 @@ mod dry_run_tests {
     }
 
     #[test]
+    fn test_a_minisign_key_inside_the_repository_or_the_build_is_refused_unread() {
+        // stricter than the Python script, which read the minisign key wherever it was
+        let f = ReleaseFixture::new();
+        for folder in [f.repo.clone(), f.src.clone(), f.out.clone()] {
+            let key = folder.join("minisign.key");
+            fs::write(&key, "never read").unwrap();
+            let (code, _, err) = f.prepare(&argv!["--minisign-key", key]);
+            assert_eq!(code, 2, "{folder:?}");
+            assert!(err.contains("--minisign-key: the key file is inside"), "{err}");
+            f.assert_nothing_packaged(None);
+            fs::remove_file(&key).unwrap();
+        }
+    }
+
+    #[test]
     fn test_a_key_that_is_not_the_one_copies_hold_stops_prepare_before_anything_is_packaged() {
         let f = ReleaseFixture::new();
         let (code, out, err) = f.prepare(&argv![

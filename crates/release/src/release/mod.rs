@@ -208,6 +208,16 @@ impl std::fmt::Display for Error {
     }
 }
 
+impl Error {
+    /// The error's own text, as `str(exc)` gives it (main adds the name of a missing file).
+    pub fn text(&self) -> String {
+        match self {
+            Error::Os { text, .. } => text.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
 impl From<mf::Error> for Error {
     fn from(error: mf::Error) -> Error {
         match error {
@@ -441,7 +451,11 @@ pub fn write_new(path: &Path, content: &[u8]) -> Result<PathBuf, Error> {
         .create_new(true)
         .open(path)
         .map_err(|e| open_error(&e, path))?;
-    file.write_all(content).map_err(|e| open_error(&e, path))?;
+    if let Err(e) = file.write_all(content) {
+        drop(file);
+        let _ = fs::remove_file(path); // nothing half written stays
+        return Err(open_error(&e, path));
+    }
     Ok(path.to_path_buf())
 }
 
@@ -1035,6 +1049,10 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     }
     let now = (hooks.now)();
     let keep_out_of: Vec<&Path> = vec![&a.repo, &a.src, &a.out, &a.dist];
+    // the minisign key too, before anything is packaged (the Python script read it wherever it was)
+    if let Some(key) = &a.minisign_key {
+        check_key_place(key, "--minisign-key", &keep_out_of)?;
+    }
     let security = match &a.security {
         Some(path) => match changelog::read_security(path) {
             Ok(Ok(fixes)) => Some(fixes),
@@ -1461,6 +1479,9 @@ pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err:
 pub fn combine_command(a: &CombineArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
     let mut keep_out_of: Vec<&Path> = vec![&a.repo, &a.dist];
     keep_out_of.extend(a.sources.iter().map(PathBuf::as_path));
+    if let Some(key) = &a.minisign_key {
+        check_key_place(key, "--minisign-key", &keep_out_of)?;
+    }
     let private_key = read_signing_key(&a.manifest_key, "--manifest-key", &keep_out_of, hooks)?;
     let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
     let now = (hooks.now)();

@@ -1271,6 +1271,17 @@ mod sign_tests {
         );
         assert!(!s.dist.join("SHA256SUMS.minisig").exists());
     }
+
+    #[test]
+    fn test_a_key_that_cannot_sign_says_why() {
+        // the Python script stopped here with the key tool's own words; nothing is signed
+        let s = set_up();
+        fs::write(&s.key, "untrusted comment: not a key\nAAAA\n").unwrap();
+        let error = error_of(rel::sign(&s.dist, &s.key, Some(&s.tmp.join("repo")), None));
+        assert!(matches!(error, Error::Release(_)), "{error:?}");
+        assert!(!error.to_string().contains("ValueError"), "{error}");
+        assert!(!s.dist.join("SHA256SUMS.minisig").exists());
+    }
 }
 
 mod publish_tests {

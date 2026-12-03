@@ -73,6 +73,9 @@ pub struct Start {
     pub stdout: Option<String>,
     /// `-RedirectStandardError`: the file its errors go to.
     pub stderr: Option<String>,
+    /// The folder it starts in: Start-Process starts a program in PowerShell's location (`Set-Location`); None:
+    /// where this program started, the location a script had before it set one.
+    pub cwd: Option<String>,
 }
 
 /// What a logon command does to the system, each as the script's cmdlet did it; the tests give their own.
@@ -102,6 +105,11 @@ pub trait System {
     fn expand_archive(&self, zip: &str, folder: &str) -> Result<(), String>;
     /// `Copy-Item <from> <to>`: a file copied to a file.
     fn copy(&self, from: &str, to: &str) -> io::Result<()>;
+    /// `Copy-Item <from> <to> -Recurse`: a folder copied as `to` when nothing is there, else into it (as
+    /// `to\<from's name>`), measured.
+    fn copy_tree(&self, from: &str, to: &str) -> io::Result<()>;
+    /// `Get-Location` before a script set one: the folder this program started in.
+    fn location(&self) -> String;
     /// `Add-Content -Encoding utf8 -Path <path> -Value <line>`.
     fn add_line(&self, path: &str, line: &str) -> io::Result<()>;
     /// `Set-Content -Encoding utf8 <path> <text>`.
@@ -231,6 +239,23 @@ impl System for Real {
         fs::copy(from, to).map(|_| ())
     }
 
+    fn copy_tree(&self, from: &str, to: &str) -> io::Result<()> {
+        let source = std::path::Path::new(from);
+        fs::metadata(source)?;
+        let target = if std::path::Path::new(to).is_dir() {
+            std::path::Path::new(to).join(source.file_name().unwrap_or_default())
+        } else {
+            std::path::PathBuf::from(to)
+        };
+        copy_folder(source, &target)
+    }
+
+    fn location(&self) -> String {
+        std::env::current_dir()
+            .map(|dir| dir.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
     fn add_line(&self, path: &str, line: &str) -> io::Result<()> {
         add_line(path, line)
     }
@@ -270,6 +295,9 @@ impl System for Real {
         if !how.no_new_window {
             // a window of its own: what it writes goes there, not into this program's output
             command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        }
+        if let Some(dir) = &how.cwd {
+            command.current_dir(dir);
         }
         if let Some(file) = &how.stdout {
             command.stdout(File::create(file)?);
@@ -485,6 +513,74 @@ pub fn set_lines(system: &dyn System, path: &str, lines: &[String]) {
 /// A program's output as PowerShell decodes it: in the console's output code page.
 pub fn console_text(bytes: &[u8]) -> String {
     native::console_text(bytes)
+}
+
+/// A folder and all it holds copied (a file copied as it is).
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) -> io::Result<()> {
+    if from.is_file() {
+        return fs::copy(from, to).map(|_| ());
+    }
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        copy_folder(&entry.path(), &to.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+/// `Get-Content <path> -Raw` with no `-Encoding` (Windows PowerShell 5.1, a StreamReader on Encoding.Default): a
+/// byte order mark says UTF-8, UTF-16 or UTF-32 (and is taken off); any other text is read in the system's ANSI
+/// code page (measured). Bytes that make no character are each a U+FFFD. None: the file could not be read.
+pub fn read_text_default(system: &dyn System, path: &str) -> Option<String> {
+    let bytes = system.read(path).ok()?;
+    let wide = |rest: &[u8], big: bool| -> String {
+        let units: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|two| {
+                if big {
+                    u16::from_be_bytes([two[0], two[1]])
+                } else {
+                    u16::from_le_bytes([two[0], two[1]])
+                }
+            })
+            .collect();
+        let mut text = String::from_utf16_lossy(&units);
+        if rest.len() % 2 == 1 {
+            text.push('\u{fffd}');
+        }
+        text
+    };
+    let wider = |rest: &[u8], big: bool| -> String {
+        let mut text: String = rest
+            .chunks_exact(4)
+            .map(|four| {
+                let four = [four[0], four[1], four[2], four[3]];
+                let code = if big {
+                    u32::from_be_bytes(four)
+                } else {
+                    u32::from_le_bytes(four)
+                };
+                char::from_u32(code).unwrap_or('\u{fffd}')
+            })
+            .collect();
+        if rest.len() % 4 != 0 {
+            text.push('\u{fffd}');
+        }
+        text
+    };
+    Some(if let Some(rest) = bytes.strip_prefix(b"\xef\xbb\xbf") {
+        String::from_utf8_lossy(rest).into_owned()
+    } else if let Some(rest) = bytes.strip_prefix(b"\xff\xfe\0\0") {
+        wider(rest, false)
+    } else if let Some(rest) = bytes.strip_prefix(b"\0\0\xfe\xff") {
+        wider(rest, true)
+    } else if let Some(rest) = bytes.strip_prefix(b"\xff\xfe") {
+        wide(rest, false)
+    } else if let Some(rest) = bytes.strip_prefix(b"\xfe\xff") {
+        wide(rest, true)
+    } else {
+        native::ansi_text(&bytes)
+    })
 }
 
 /// `<names> | Sort-Object`: the user's culture's order, case ignored (Windows' CompareStringEx, as .NET asks it).
@@ -859,7 +955,7 @@ mod native {
     use windows::core::{GUID, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SYSTEMTIME, WPARAM};
     use windows::Win32::Globalization::{
-        CompareStringEx, MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, NORM_IGNORECASE,
+        CompareStringEx, MultiByteToWideChar, CP_ACP, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, NORM_IGNORECASE,
         NORM_LINGUISTIC_CASING,
     };
     use windows::Win32::System::Com::CoTaskMemFree;
@@ -1040,6 +1136,21 @@ mod native {
         }
     }
 
+    /// Bytes in the system's ANSI code page (CP_ACP), as .NET's Encoding.Default reads them.
+    pub fn ansi_text(bytes: &[u8]) -> String {
+        if bytes.is_empty() {
+            return String::new();
+        }
+        // SAFETY: plain calls; the second writes at most the length of the buffer the first asked for.
+        unsafe {
+            let flags = MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0);
+            let length = MultiByteToWideChar(CP_ACP, flags, bytes, None);
+            let mut wide = vec![0u16; length.max(0) as usize];
+            let written = MultiByteToWideChar(CP_ACP, flags, bytes, Some(&mut wide));
+            String::from_utf16_lossy(&wide[..written.max(0) as usize])
+        }
+    }
+
     pub fn culture_compare(a: &str, b: &str) -> Ordering {
         let a16: Vec<u16> = a.encode_utf16().collect();
         let b16: Vec<u16> = b.encode_utf16().collect();
@@ -1124,6 +1235,10 @@ mod native {
     pub fn close_window(_window: isize) {}
 
     pub fn console_text(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    pub fn ansi_text(bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()
     }
 

@@ -138,6 +138,7 @@ fn steps(system: &dyn System, r: &mut Ps) -> Result<(), String> {
         no_new_window: true,
         stdout: Some(logon::join(&folder, &format!("{name}.txt"))),
         stderr: Some(logon::join(&folder, &format!("{name}-err.txt"))),
+        cwd: None,
     };
     for (fs, letter) in DRIVES {
         let order = format!(r"C:\dp-{fs}.txt");

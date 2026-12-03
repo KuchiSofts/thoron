@@ -89,6 +89,7 @@ fn the_logon_commands_refuse_outside_the_sandbox() {
     // they end browsers, change the registry and shut the PC down: anywhere but in Windows Sandbox they say so and
     // stop with 2, as the scripts' first line did
     for command in [
+        "import-guide-logon",
         "native-messaging-logon",
         "policy-netlog-logon",
         "portable-drive-logon",

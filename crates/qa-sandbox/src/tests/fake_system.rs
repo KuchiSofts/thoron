@@ -43,6 +43,10 @@ pub struct FakeSystem {
     pub archive: Vec<(&'static str, &'static [u8])>,
     /// Whether a launcher started (a program named Thoron.exe) opens a browser window.
     pub launches: bool,
+    /// Programs (the end of their path) that open a browser window when started.
+    pub window_programs: Vec<&'static str>,
+    /// What single processes print into their redirected output and errors, by the number of their start.
+    pub printed_by_start: Vec<(usize, Vec<u8>, Vec<u8>)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -92,6 +96,8 @@ impl FakeSystem {
             listed: RefCell::new(Vec::new()),
             dialogs: RefCell::new(Vec::new()),
             launches: true,
+            window_programs: Vec::new(),
+            printed_by_start: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -242,6 +248,37 @@ impl System for FakeSystem {
         Ok(())
     }
 
+    fn copy_tree(&self, from: &str, to: &str) -> io::Result<()> {
+        self.log(format!("copy {from} {to} -Recurse"));
+        let held = format!("{to}\\");
+        let there =
+            self.dirs.borrow().iter().any(|d| d == to) || self.files.borrow().keys().any(|k| k.starts_with(&held));
+        let target = if there {
+            format!(r"{to}\{}", from.rsplit('\\').next().unwrap_or(from))
+        } else {
+            to.to_string()
+        };
+        let prefix = format!("{from}\\");
+        let found: Vec<(String, Vec<u8>)> = self
+            .files
+            .borrow()
+            .iter()
+            .filter_map(|(path, bytes)| path.strip_prefix(&prefix).map(|rest| (rest.to_string(), bytes.clone())))
+            .collect();
+        if found.is_empty() {
+            return Err(Self::missing(from));
+        }
+        self.dirs.borrow_mut().push(target.clone());
+        for (rest, bytes) in found {
+            self.put(&format!(r"{target}\{rest}"), &bytes);
+        }
+        Ok(())
+    }
+
+    fn location(&self) -> String {
+        r"C:\Windows\System32".to_string()
+    }
+
     fn add_line(&self, path: &str, line: &str) -> io::Result<()> {
         let mut files = self.files.borrow_mut();
         let bytes = files.entry(path.to_string()).or_default();
@@ -301,6 +338,9 @@ impl System for FakeSystem {
         if let Some(file) = &how.stderr {
             line.push_str(&format!(" 2> {file}"));
         }
+        if let Some(dir) = &how.cwd {
+            line.push_str(&format!(" (in {dir})"));
+        }
         self.log(line);
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
@@ -309,6 +349,19 @@ impl System for FakeSystem {
             self.browsers.set(self.browsers.get() + 2);
             let next = 100 + self.processes.borrow().len() as isize;
             self.windows.borrow_mut().push(next);
+        }
+        if self.window_programs.iter().any(|p| program.ends_with(p)) {
+            self.browsers.set(self.browsers.get() + 2);
+            let next = 100 + self.processes.borrow().len() as isize;
+            self.windows.borrow_mut().push(next);
+        }
+        let start = self.processes.borrow().len();
+        let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
+        if let Some(file) = &how.stdout {
+            self.put(file, printed.map_or(&[][..], |(_, out, _)| out));
+        }
+        if let Some(file) = &how.stderr {
+            self.put(file, printed.map_or(&[][..], |(_, _, err)| err));
         }
         let mut processes = self.processes.borrow_mut();
         processes.push((program.to_string(), false));

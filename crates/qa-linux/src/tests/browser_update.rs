@@ -7,8 +7,9 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
+use thoron_common::{tar, xz};
 use thoron_qa::about_updater_states_check::test_key;
-use thoron_release::{portable_linux as pl, tar, xz, zip};
+use thoron_release::{portable_linux as pl, zip};
 use thoron_update_manifest as mf;
 
 use super::{reader, Temp};
@@ -22,11 +23,10 @@ fn package(path: &Path, link: bool) -> PathBuf {
     let mut raw = Vec::new();
     {
         let mut t = tar::Writer::new(&mut raw, tar::Format::Pax);
-        let mut add = |name: &str, data: &[u8], mode: i64| {
-            let mut info = tar::Member::new(name);
-            info.size = data.len() as i64;
+        let mut add = |name: &str, data: &[u8], mode: u32| {
+            let mut info = tar::Header::new(name);
             info.mode = mode;
-            t.add(&info, Some(data)).unwrap();
+            t.add_data(&info, data).unwrap();
         };
         add("ThoronPortable/thoron", b"#!/bin/sh\n", 0o755);
         add(
@@ -35,19 +35,18 @@ fn package(path: &Path, link: bool) -> PathBuf {
             0o644,
         );
         drop(add);
-        let mut folder = tar::Member::new(&format!("ThoronPortable/Application/{OLDER}"));
+        let mut folder = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}"));
         folder.kind = tar::DIRECTORY;
-        t.add(&folder, None).unwrap();
-        let mut program = tar::Member::new(&format!("ThoronPortable/Application/{OLDER}/thoron"));
-        program.size = 4;
+        t.add(&folder).unwrap();
+        let mut program = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}/thoron"));
         program.mode = 0o755;
-        t.add(&program, Some(b"\x7fELF")).unwrap();
+        t.add_data(&program, b"\x7fELF").unwrap();
         if link {
             // the real package has none; the rename keeps one
-            let mut hard = tar::Member::new(&format!("ThoronPortable/Application/{OLDER}/thoron-link"));
+            let mut hard = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}/thoron-link"));
             hard.kind = tar::HARD_LINK;
             hard.linkname = format!("ThoronPortable/Application/{OLDER}/thoron");
-            t.add(&hard, None).unwrap();
+            t.add(&hard).unwrap();
         }
         t.finish().unwrap();
     }
@@ -93,18 +92,21 @@ fn test_the_next_version_is_the_same_files_under_its_folder() {
     let src = package(&tmp.path().join("old.tar.xz"), true);
     assert_eq!(archive_version(&src).unwrap(), OLDER);
     let new = renamed_archive(&src, OLDER, NEWER, &tmp.path().join("new.tar.xz")).unwrap();
-    let (raw, members) = pl::read_tar_xz(&new).unwrap();
-    let names: Vec<&str> = members.iter().map(|m| m.name.as_str()).collect();
+    let raw = pl::read_tar_xz(&new).unwrap();
+    let members = pl::tar_members(&raw).unwrap();
+    let names: Vec<&str> = members.iter().map(|m| m.0.name.as_str()).collect();
     assert!(names.contains(&format!("ThoronPortable/Application/{NEWER}/thoron").as_str()));
     assert!(!names.iter().any(|n| n.contains(&format!("/{OLDER}"))));
-    let member = |name: &str| members.iter().find(|m| m.name == name).unwrap();
+    let member = |name: &str| members.iter().find(|m| m.0.name == name).unwrap();
     let program = member(&format!("ThoronPortable/Application/{NEWER}/thoron"));
-    assert_eq!(tar::data(&raw, program).unwrap(), b"\x7fELF");
+    assert_eq!(program.1, b"\x7fELF");
     assert_eq!(
-        member(&format!("ThoronPortable/Application/{NEWER}/thoron-link")).linkname,
+        member(&format!("ThoronPortable/Application/{NEWER}/thoron-link"))
+            .0
+            .linkname,
         format!("ThoronPortable/Application/{NEWER}/thoron")
     );
-    assert_eq!(member("ThoronPortable/thoron").mode & 0o777, 0o755);
+    assert_eq!(member("ThoronPortable/thoron").0.mode & 0o777, 0o755);
 }
 
 #[test]

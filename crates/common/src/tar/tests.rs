@@ -276,6 +276,36 @@ fn archives_are_read_as_python_reads_them() {
 }
 
 #[test]
+fn members_of_an_archive_in_memory_are_the_reader_s() {
+    for archive in ["ustar.tar", "gnu.tar", "pax.tar", "gnutar-posix.tar"] {
+        let bytes = data(archive);
+        let mut reader = Reader::new(&bytes[..]);
+        let mut want = Vec::new();
+        while let Some(header) = reader.next_member().unwrap() {
+            want.push((header, reader.data().unwrap()));
+        }
+        let got = members(&bytes).unwrap();
+        assert_eq!(got.len(), want.len(), "{archive}");
+        for ((header, content), (want_header, want_content)) in got.iter().zip(&want) {
+            assert_eq!((header, *content), (want_header, &want_content[..]), "{archive}");
+        }
+    }
+    // a file's data cut short, as thoron-release's reader said it
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
+    writer.add_data(&member("a", REGULAR), &[7u8; 600]).unwrap();
+    let whole = writer.finish().unwrap();
+    for cut in [BLOCK + 100, BLOCK + 600, 2 * BLOCK + 100] {
+        assert_eq!(
+            members(&whole[..cut]).unwrap_err().to_string(),
+            "unexpected end of data",
+            "{cut}"
+        );
+    }
+    assert_eq!(members(&whole[..3 * BLOCK]).unwrap().len(), 1);
+    assert_eq!(members(b"").unwrap_err().to_string(), "empty file");
+}
+
+#[test]
 fn data_left_unread_is_skipped() {
     let bytes = data("gnu.tar");
     let mut reader = Reader::new(&bytes[..]);

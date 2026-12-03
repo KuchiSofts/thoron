@@ -14,13 +14,14 @@ use std::sync::OnceLock;
 use base64::Engine;
 use regex::Regex;
 use serde_json::{Map, Value};
+use thoron_common::tar;
 use thoron_qa::args::{Kind, Opt};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
 use thoron_qa::linux_package_check::{read, sandbox_on, wsl_path};
 use thoron_qa::py;
 use thoron_qa::wsl_test_vm as vm;
-use thoron_release::{apt_repo, tar};
+use thoron_release::apt_repo;
 
 use crate::cli;
 use crate::machine::{self, push, repr, tail, Steps};
@@ -58,10 +59,9 @@ pub fn results(serial: &str) -> Result<Map<String, Value>> {
     flate2::read::MultiGzDecoder::new(&packed[..])
         .read_to_end(&mut data)
         .map_err(|e| Error::Value(format!("not a gzip file: {e}")))?;
-    for item in tar::read(&data).map_err(Error::Value)? {
+    for (item, bytes) in tar::members(&data).map_err(|e| Error::Value(e.to_string()))? {
         let name = item.name.trim_start_matches(['.', '/']).to_string();
-        if item.isfile() && !name.contains('/') {
-            let bytes = tar::data(&data, &item).map_err(Error::Value)?;
+        if item.is_file() && !name.contains('/') {
             out.insert(name, Value::String(String::from_utf8_lossy(bytes).into_owned()));
         }
     }

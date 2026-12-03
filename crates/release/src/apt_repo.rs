@@ -7,12 +7,11 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use thoron_common::{sha256, sha512};
+use thoron_common::{sha256, sha512, tar, xz};
 
 use crate::args::{subcommand, Opt, Parser};
 use crate::elf_check::{self, lstrip_dot_slash};
-use crate::tar::{self, Member};
-use crate::{deflate, py, run, xz};
+use crate::{deflate, py, run};
 
 pub const DOC: &str = include_str!("doc/apt_repo.txt");
 
@@ -86,8 +85,8 @@ fn ar(members: &[(String, Vec<u8>)], mtime: i64) -> Vec<u8> {
     out
 }
 
-/// A control.tar member as a plain tar: its bytes and members.
-fn control_tar(member_name: &str, data: &[u8]) -> Result<(Vec<u8>, Vec<Member>), AptError> {
+/// A control.tar member as a plain tar (its members are read by `tar_members`).
+fn control_tar(member_name: &str, data: &[u8]) -> Result<Vec<u8>, AptError> {
     let raw = if member_name.ends_with(".xz") {
         xz::decompress(data).map_err(|e| AptError::Other(e.to_string()))?
     } else if member_name.ends_with(".gz") {
@@ -102,8 +101,12 @@ fn control_tar(member_name: &str, data: &[u8]) -> Result<(Vec<u8>, Vec<Member>),
     if member_name.ends_with(".zst") {
         return apt("control.tar.zst: this tool reads xz, gzip or plain tar");
     }
-    let members = tar::read(&raw).map_err(AptError::Other)?;
-    Ok((raw, members))
+    Ok(raw)
+}
+
+/// The members of a plain tar, each with its data.
+fn tar_members(raw: &[u8]) -> Result<Vec<(tar::Header, &[u8])>, AptError> {
+    tar::members(raw).map_err(|e| AptError::Other(e.to_string()))
 }
 
 /// A control stanza as (field, value) in order; a value's continuation lines are kept as they are.
@@ -138,10 +141,9 @@ pub fn format_fields(fields: &Fields) -> String {
 pub fn control_of(deb: &[u8]) -> Result<Fields, AptError> {
     for (name, member) in elf_check::ar_members(deb)? {
         if name.starts_with("control.tar") {
-            let (raw, items) = control_tar(&name, &member)?;
-            for item in items {
-                if item.isfile() && lstrip_dot_slash(&item.name) == "control" {
-                    let data = tar::data(&raw, &item).map_err(AptError::Other)?;
+            let raw = control_tar(&name, &member)?;
+            for (item, data) in tar_members(&raw)? {
+                if item.is_file() && lstrip_dot_slash(&item.name) == "control" {
                     let text = py::decode(data).map_err(AptError::Other)?;
                     return parse_fields(&text);
                 }
@@ -214,15 +216,11 @@ pub fn variant_deb(deb: &[u8], variant: &str) -> Result<Vec<u8>, AptError> {
             out.push((member_name, data));
             continue;
         }
-        let (raw, items) = control_tar(&member_name, &data)?;
+        let raw = control_tar(&member_name, &data)?;
         let mut new = tar::Writer::new(Vec::new(), tar::Format::Gnu);
-        for mut item in items {
-            let mut content = if item.isfile() {
-                Some(tar::data(&raw, &item).map_err(AptError::Other)?.to_vec())
-            } else {
-                None
-            };
-            if item.isfile() && lstrip_dot_slash(&item.name) == "control" {
+        for (mut item, item_data) in tar_members(&raw)? {
+            let mut content = if item.is_file() { Some(item_data.to_vec()) } else { None };
+            if item.is_file() && lstrip_dot_slash(&item.name) == "control" {
                 let text = py::decode(content.as_deref().unwrap_or_default()).map_err(AptError::Other)?;
                 let mut changed: Fields = Vec::new();
                 for (f, value) in parse_fields(&text)? {
@@ -239,11 +237,14 @@ pub fn variant_deb(deb: &[u8], variant: &str) -> Result<Vec<u8>, AptError> {
                     }
                 }
                 let text = format_fields(&changed).into_bytes();
-                item.size = text.len() as i64;
+                item.size = text.len() as u64;
                 content = Some(text);
             }
-            new.add(&item, content.as_deref())
-                .map_err(|e| AptError::Other(e.to_string()))?;
+            match &content {
+                Some(content) => new.add_data(&item, content),
+                None => new.add(&item),
+            }
+            .map_err(|e| AptError::Other(e.to_string()))?;
         }
         let tarred = new.finish().map_err(|e| AptError::Other(e.to_string()))?;
         out.push((

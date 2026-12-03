@@ -872,6 +872,24 @@ impl<R: Read> Reader<R> {
     }
 }
 
+/// Every member of an archive held in memory, in order, each with its data (a regular file's, or a member of a
+/// type tarfile does not know; empty for the others): iterating `tarfile.open(fileobj=BytesIO(archive))` and
+/// `extractfile(member).read()`. Data cut short is an error, as when Python reads on past it.
+pub fn members(archive: &[u8]) -> Result<Vec<(Header, &[u8])>, Error> {
+    let mut reader = Reader::new(archive);
+    let mut out = Vec::new();
+    while let Some(header) = reader.next_member()? {
+        let start = archive.len() - reader.input.len();
+        let end = usize::try_from(reader.left)
+            .ok()
+            .and_then(|left| start.checked_add(left))
+            .filter(|&end| end <= archive.len())
+            .ok_or_else(|| Error::Read("unexpected end of data".into()))?;
+        out.push((header, &archive[start..end]));
+    }
+    Ok(out)
+}
+
 impl<R: Read> Read for Reader<R> {
     /// The current member's data.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {

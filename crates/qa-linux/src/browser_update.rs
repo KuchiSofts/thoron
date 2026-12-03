@@ -12,6 +12,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{bump, relaunch, test_key, updating, GH_REPO};
 use thoron_qa::args::{Kind, Opt};
@@ -22,7 +23,7 @@ use thoron_qa::http;
 use thoron_qa::linux_package_check::{read, wsl_path};
 use thoron_qa::py;
 use thoron_qa::wsl_test_vm as vm;
-use thoron_release::{portable_linux as pl, tar, xz};
+use thoron_release::portable_linux as pl;
 use thoron_update_manifest as mf;
 
 use crate::cert;
@@ -48,29 +49,31 @@ fn value_error(text: impl Into<String>) -> Error {
 /// The portable package with its version folder named `newer` (about_updater_states_check.py does the same for
 /// the Windows .zip).
 pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path) -> Result<PathBuf> {
-    let (raw, members) = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
+    let raw = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
     let (old, new) = (
         format!("ThoronPortable/Application/{version}"),
         format!("ThoronPortable/Application/{newer}"),
     );
     let under = |name: &str| name == old || name.starts_with(&format!("{old}/"));
-    let mut packed = xz::XzFile::create(target, 1)?;
+    let mut packed = xz::Writer::create(target, 1)?;
     {
         let mut out = tar::Writer::new(&mut packed, tar::Format::Pax);
-        for member in members {
-            let data = if member.isfile() {
-                Some(tar::data(&raw, &member).map_err(value_error)?.to_vec())
-            } else {
-                None
-            };
-            let mut member = member;
+        for (mut member, data) in members {
             if under(&member.name) {
                 member.name = format!("{new}{}", &member.name[old.len()..]);
             }
             if member.kind == tar::HARD_LINK && under(&member.linkname) {
                 member.linkname = format!("{new}{}", &member.linkname[old.len()..]);
             }
-            out.add(&member, data.as_deref())?;
+            // the names written are the new ones (the pax records read would keep the old: Python's tarfile
+            // wrote those, the Rust check never did)
+            member.pax.clear();
+            if member.is_file() {
+                out.add_data(&member, data)?;
+            } else {
+                out.add(&member)?;
+            }
         }
         out.finish()?;
     }
@@ -80,17 +83,17 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path)
 
 /// The version folder the package holds (the one `current` names).
 pub fn archive_version(archive: &Path) -> Result<String> {
-    let (raw, members) = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
     let name = "ThoronPortable/Application/current";
-    let member = members
+    let (member, data) = members
         .iter()
         .rev()
-        .find(|m| m.name == name)
+        .find(|m| m.0.name == name)
         .ok_or_else(|| Error::Key(format!("\"filename '{name}' not found\"")))?;
-    if !member.isfile() {
+    if !member.is_file() {
         return Err(value_error("the package has no Application/current"));
     }
-    let data = tar::data(&raw, member).map_err(value_error)?;
     let text = String::from_utf8(data.to_vec()).map_err(|e| value_error(e.to_string()))?;
     Ok(py::strip(&text).to_string())
 }

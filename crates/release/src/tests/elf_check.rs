@@ -3,10 +3,10 @@
 
 //! Every program and library of a Linux package is built for its variant's processor (ROADMAP P2b.2).
 
+use thoron_common::{tar, xz};
+
 use super::support::{arg, run, Temp};
 use crate::elf_check as check;
-use crate::tar;
-use crate::xz;
 
 /// A minimal ELF file: the header, one program header (the loader's name, when given).
 pub fn elf(machine: u16, interpreter: Option<&str>, bits: u8, order: u8) -> Vec<u8> {
@@ -53,9 +53,7 @@ pub fn elf64(machine: u16, interpreter: Option<&str>) -> Vec<u8> {
 pub fn tar_of(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut writer = tar::Writer::new(Vec::new(), tar::Format::Pax);
     for (name, data) in files {
-        let mut info = tar::Member::new(&format!("./{name}"));
-        info.size = data.len() as i64;
-        writer.add(&info, Some(data)).unwrap();
+        writer.add_data(&tar::Header::new(&format!("./{name}")), data).unwrap();
     }
     writer.finish().unwrap()
 }

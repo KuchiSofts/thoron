@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
+use thoron_common::tar::{self, Header};
+use thoron_common::xz;
 
 use crate::args::{subcommand, Opt, Parser};
 use crate::delta::is_version;
 use crate::elf_check::{self, ElfError};
-use crate::tar::{self, Member};
+use crate::py;
 use crate::zip::{self, ZipInfo};
-use crate::{py, xz};
 
 pub const DOC: &str = include_str!("doc/portable_linux.txt");
 
@@ -102,20 +103,23 @@ fn name_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// A .tar.xz read whole: its tar bytes and its members (`tarfile.open(path, "r:xz")`).
-pub fn read_tar_xz(archive: &Path) -> Result<(Vec<u8>, Vec<Member>), PackageError> {
+/// A .tar.xz read whole (`tarfile.open(path, "r:xz")`): its tar bytes, whose members `tar_members` reads.
+pub fn read_tar_xz(archive: &Path) -> Result<Vec<u8>, PackageError> {
     let data = fs::read(archive).map_err(|e| PackageError(py::open_error(&e, archive)))?;
-    let raw = match xz::decompress(&data) {
-        Ok(raw) => raw,
-        Err(xz::XzError::Os(e)) => return err(e.to_string()),
-        Err(xz::XzError::Data(_)) => return err("not an lzma file"),
-    };
-    let members = tar::read(&raw).map_err(PackageError)?;
-    Ok((raw, members))
+    match xz::decompress(&data) {
+        Ok(raw) => Ok(raw),
+        Err(xz::Error::Io(e)) => err(e.to_string()),
+        Err(_) => err("not an lzma file"),
+    }
+}
+
+/// The members of a tar, each with its data (a regular file's), as Python's tarfile reads them.
+pub fn tar_members(raw: &[u8]) -> Result<Vec<(Header, &[u8])>, PackageError> {
+    tar::members(raw).map_err(|e| PackageError(e.to_string()))
 }
 
 /// One entry of a version folder: the member and, for a file, its bytes.
-pub type Entry = (Member, Option<Vec<u8>>);
+pub type Entry = (Header, Option<Vec<u8>>);
 
 /// (version, variant, and each entry of the version folder with its bytes) of a portable .tar.xz, in its order; a
 /// link is refused, as the browser's updater refuses it.
@@ -126,23 +130,19 @@ pub fn version_files(archive: &Path) -> Result<(String, String, Vec<Entry>), Pac
     };
     let (version, variant) = (named[1].to_string(), named[2].to_string());
     let prefix = format!("{FOLDER}/{BROWSER_DIR}/{version}");
-    let (raw, members) = read_tar_xz(archive)?;
+    let raw = read_tar_xz(archive)?;
     let mut out = Vec::new();
-    for item in members {
+    for (item, item_data) in tar_members(&raw)? {
         if item.name != prefix && !item.name.starts_with(&format!("{prefix}/")) {
             continue;
         }
-        if !(item.isdir() || item.isfile()) {
+        if !(item.is_dir() || item.is_file()) {
             return err(format!("the browser's updater takes no links: {}", item.name));
         }
-        let data = if item.isfile() {
-            Some(tar::data(&raw, &item).map_err(PackageError)?.to_vec())
-        } else {
-            None
-        };
+        let data = if item.is_file() { Some(item_data.to_vec()) } else { None };
         out.push((item, data));
     }
-    if !out.iter().any(|(item, _)| item.isfile()) {
+    if !out.iter().any(|(item, _)| item.is_file()) {
         return err(format!("{name} has no {prefix} folder"));
     }
     Ok((version, variant, out))
@@ -156,12 +156,12 @@ pub fn update_zip(archive: &Path, dist: &Path) -> Result<PathBuf, PackageError> 
     let fail = |e: std::io::Error| PackageError(py::open_error(&e, &target));
     let mut z = zip::Writer::create(&target, false).map_err(fail)?;
     for (item, data) in &entries {
-        let folder = item.isdir();
+        let folder = item.is_dir();
         let name = format!("{}{}", item.name, if folder { "/" } else { "" });
         let mut info = ZipInfo::new(&name, [1980, 1, 1, 0, 0, 0]).map_err(PackageError)?;
         info.create_system = 3; // Unix, so that the mode below is read
         let kind: u32 = if folder { 0o040000 } else { 0o100000 };
-        info.external_attr = ((kind | (item.mode as u32 & 0o755)) << 16) | if folder { 0x10 } else { 0 };
+        info.external_attr = ((kind | (item.mode & 0o755)) << 16) | if folder { 0x10 } else { 0 };
         info.compress_type = if folder { zip::STORED } else { zip::DEFLATED };
         info.compress_level = Some(9);
         z.writestr(info, data.as_deref().unwrap_or_default()).map_err(fail)?;
@@ -186,7 +186,7 @@ pub fn update_zip_problems(update: &Path, archive: &Path) -> Result<Vec<String>,
     }
     let mut want: Vec<(String, Vec<u8>)> = Vec::new();
     for (item, data) in entries {
-        if let (true, Some(data)) = (item.isfile(), data) {
+        if let (true, Some(data)) = (item.is_file(), data) {
             match want.iter_mut().find(|(n, _)| *n == item.name) {
                 Some(pair) => pair.1 = data,
                 None => want.push((item.name, data)),
@@ -247,25 +247,21 @@ pub fn read_deb(deb: &Path) -> Result<(String, Vec<Entry>), PackageError> {
     let mut entries = Vec::new();
     for (name, member) in elf_check::ar_members(&data)? {
         if name.starts_with("control.tar") {
-            let (raw, items) = elf_check::untar(&name, &member)?;
-            for item in items {
-                if elf_check::lstrip_dot_slash(&item.name) == "control" && item.isfile() {
-                    version = Some(deb_version(tar::data(&raw, &item).map_err(PackageError)?)?);
+            let raw = elf_check::untar(&name, &member)?;
+            for (item, data) in elf_check::tar_members(&raw)? {
+                if elf_check::lstrip_dot_slash(&item.name) == "control" && item.is_file() {
+                    version = Some(deb_version(data)?);
                 }
             }
         } else if name.starts_with("data.tar") {
             if name.ends_with(".zst") {
                 return err("data.tar.zst: this reader takes xz, gzip or plain tar");
             }
-            let (raw, items) = elf_check::untar(&name, &member)?;
-            for item in items {
+            let raw = elf_check::untar(&name, &member)?;
+            for (item, item_data) in elf_check::tar_members(&raw)? {
                 let path = elf_check::lstrip_dot_slash(&item.name);
                 if path.starts_with(INSTALLED) && path != INSTALLED.trim_end_matches('/') {
-                    let data = if item.isfile() {
-                        Some(tar::data(&raw, &item).map_err(PackageError)?.to_vec())
-                    } else {
-                        None
-                    };
+                    let data = if item.is_file() { Some(item_data.to_vec()) } else { None };
                     entries.push((item, data));
                 }
             }
@@ -280,9 +276,9 @@ pub fn read_deb(deb: &Path) -> Result<(String, Vec<Entry>), PackageError> {
     Ok((version, entries))
 }
 
-fn member(name: &str, size: usize, mode: i64, epoch: i64) -> Member {
-    let mut info = Member::new(name);
-    info.size = size as i64;
+fn member(name: &str, size: usize, mode: u32, epoch: i64) -> Header {
+    let mut info = Header::new(name);
+    info.size = size as u64;
     info.mode = mode;
     info.mtime = epoch;
     info
@@ -316,7 +312,7 @@ pub fn build(
             return err(format!("no updater at {}", py::path_str(updater)));
         }
     }
-    let top: Vec<(&str, Vec<u8>, i64)> = vec![
+    let top: Vec<(&str, Vec<u8>, u32)> = vec![
         (LAUNCHER, LAUNCHER_TEXT.as_bytes().to_vec(), 0o755),
         (INSTALLER, INSTALLER_TEXT.as_bytes().to_vec(), 0o755),
         (README, readme_text(&version, variant).into_bytes(), 0o644),
@@ -324,7 +320,7 @@ pub fn build(
         ("Application/current", format!("{version}\n").into_bytes(), 0o644),
     ];
     let io = |e: std::io::Error| PackageError(e.to_string());
-    let file = xz::XzFile::create(&archive, 9).map_err(|e| PackageError(py::open_error(&e, &archive)))?;
+    let file = xz::Writer::create(&archive, 9).map_err(|e| PackageError(py::open_error(&e, &archive)))?;
     let mut writer = tar::Writer::new(file, tar::Format::Pax);
     for path in [
         FOLDER.to_string(),
@@ -333,14 +329,11 @@ pub fn build(
     ] {
         let mut info = member(&path, 0, 0o755, epoch);
         info.kind = tar::DIRECTORY;
-        writer.add(&info, None).map_err(io)?;
+        writer.add(&info).map_err(io)?;
     }
     for (name, data, mode) in &top {
         writer
-            .add(
-                &member(&format!("{FOLDER}/{name}"), data.len(), *mode, epoch),
-                Some(data),
-            )
+            .add_data(&member(&format!("{FOLDER}/{name}"), data.len(), *mode, epoch), data)
             .map_err(io)?;
     }
     let mut order: Vec<usize> = (0..entries.len()).collect();
@@ -355,17 +348,17 @@ pub fn build(
             epoch,
         );
         // no set-user-id bit: a portable copy has no root
-        if item.isdir() {
+        if item.is_dir() {
             info.kind = tar::DIRECTORY;
-            writer.add(&info, None).map_err(io)?;
-        } else if item.issym() {
+            writer.add(&info).map_err(io)?;
+        } else if item.is_symlink() {
             info.kind = tar::SYMLINK;
             info.linkname = item.linkname.clone();
-            writer.add(&info, None).map_err(io)?;
-        } else if item.isfile() {
+            writer.add(&info).map_err(io)?;
+        } else if item.is_file() {
             let data = data.as_deref().unwrap_or_default();
-            info.size = data.len() as i64;
-            writer.add(&info, Some(data)).map_err(io)?;
+            info.size = data.len() as u64;
+            writer.add_data(&info, data).map_err(io)?;
         }
     }
     if let Some(updater) = updater {
@@ -377,7 +370,7 @@ pub fn build(
             0o755,
             epoch,
         );
-        writer.add(&info, Some(&data)).map_err(io)?;
+        writer.add_data(&info, &data).map_err(io)?;
     }
     writer.finish().map_err(io)?.finish().map_err(io)?;
     let problems = audit(&archive, Some(variant))?;
@@ -391,20 +384,19 @@ pub fn build(
 /// What is wrong with a portable .tar.xz (empty when it is fine).
 pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, PackageError> {
     let mut problems = Vec::new();
-    let (raw, members) = read_tar_xz(archive)?;
+    let raw = read_tar_xz(archive)?;
     // a dict by name in Python: the last member of a name counts, in the place of its first
-    let mut items: Vec<Member> = Vec::new();
-    for m in members {
-        match items.iter_mut().find(|i| i.name == m.name) {
+    let mut items: Vec<(Header, &[u8])> = Vec::new();
+    for m in tar_members(&raw)? {
+        match items.iter_mut().find(|i| i.0.name == m.0.name) {
             Some(slot) => *slot = m,
             None => items.push(m),
         }
     }
-    let get = |name: &str| items.iter().find(|i| i.name == name);
-    let data_of = |item: &Member| tar::data(&raw, item).map(<[u8]>::to_vec).map_err(PackageError);
+    let get = |name: &str| items.iter().find(|i| i.0.name == name);
     let text = |name: &str| -> Result<String, PackageError> {
         match get(&format!("{FOLDER}/{name}")) {
-            Some(item) if item.isfile() => Ok(String::from_utf8_lossy(&data_of(item)?).into_owned()),
+            Some((item, data)) if item.is_file() => Ok(String::from_utf8_lossy(data).into_owned()),
             _ => Ok(String::new()),
         }
     };
@@ -412,7 +404,7 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
     let named = py::strip(&text(VARIANT_FILE)?).to_string();
     let launcher = get(&format!("{FOLDER}/{LAUNCHER}"));
     let program = get(&format!("{FOLDER}/{BROWSER_DIR}/{current}/{PROGRAM}"));
-    for item in &items {
+    for (item, _) in &items {
         let name = &item.name;
         if !name.starts_with(&format!("{FOLDER}/")) && name != FOLDER {
             problems.push(format!("outside the package folder: {name}"));
@@ -424,7 +416,7 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
         if item.mode & 0o6000 != 0 {
             problems.push(format!("a set-user-id or set-group-id file: {name}"));
         }
-        if item.issym() && (item.linkname.starts_with('/') || item.linkname.split('/').any(|p| p == "..")) {
+        if item.is_symlink() && (item.linkname.starts_with('/') || item.linkname.split('/').any(|p| p == "..")) {
             problems.push(format!(
                 "a link that leads out of the package: {name} -> {}",
                 item.linkname
@@ -442,16 +434,16 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
             .unwrap_or_default();
         problems.push(format!("the variant file says {}{not}", py::repr(&named)));
     }
-    let runnable = |item: Option<&Member>| item.is_some_and(|i| i.isfile() && i.mode & 0o100 != 0);
+    let runnable = |item: Option<&(Header, &[u8])>| item.is_some_and(|(i, _)| i.is_file() && i.mode & 0o100 != 0);
     if !runnable(launcher) {
         problems.push("the launcher is missing or cannot be run".into());
-    } else if launcher.map(data_of).transpose()?.unwrap_or_default() != LAUNCHER_TEXT.as_bytes() {
+    } else if launcher.map(|(_, data)| *data).unwrap_or_default() != LAUNCHER_TEXT.as_bytes() {
         problems.push("the launcher is not this tool's".into());
     }
     let installer = get(&format!("{FOLDER}/{INSTALLER}"));
     if !runnable(installer) {
         problems.push(format!("{INSTALLER} is missing or cannot be run"));
-    } else if installer.map(data_of).transpose()?.unwrap_or_default() != INSTALLER_TEXT.as_bytes() {
+    } else if installer.map(|(_, data)| *data).unwrap_or_default() != INSTALLER_TEXT.as_bytes() {
         problems.push(format!("{INSTALLER} is not this tool's"));
     }
     if get(&format!("{FOLDER}/{PER_USER}")).is_some() {
@@ -472,8 +464,8 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
             .map(|(d, _)| format!("{d}/"))
             .unwrap_or_default();
         let mut elves = Vec::new();
-        for item in items.iter().filter(|i| i.isfile() && i.size >= 64) {
-            elves.push((item.name.replace(&inside, &installed), data_of(item)?));
+        for (item, data) in items.iter().filter(|(i, _)| i.is_file() && i.size >= 64) {
+            elves.push((item.name.replace(&inside, &installed), data.to_vec()));
         }
         let (elf_problems, _) = elf_check::check(
             elves.iter().map(|(n, d)| (n.as_str(), d.as_slice())),

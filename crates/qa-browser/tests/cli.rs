@@ -114,6 +114,12 @@ fn the_soak_test_reads_lengths_of_time_and_wants_positive_limits() {
     let said = text(&out.stderr);
     assert!(said.starts_with("usage: thoron-qa-browser soak [-h] --browser BROWSER --work WORK"));
     assert!(said.ends_with("thoron-qa-browser soak: error: argument --duration: invalid seconds value: '0'\n"));
+    // argparse reads a length as it comes to it, before it looks for the required options
+    let out = run(&["soak", "--settle", "5x"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        text(&out.stderr).ends_with("thoron-qa-browser soak: error: argument --settle: invalid seconds value: '5x'\n")
+    );
     for limit in [["--tabs", "0"], ["--threshold", "0"]] {
         let out = run(&["soak", "--browser", "b", "--work", "w", limit[0], limit[1]]);
         assert_eq!(out.status.code(), Some(2));

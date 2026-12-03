@@ -613,6 +613,11 @@ pub fn pref(text: &str) -> std::result::Result<(String, Value), String> {
     }
 }
 
+/// `type=_pref` for argparse: an ArgumentTypeError with [`pref`]'s text.
+fn pref_type(text: &str) -> std::result::Result<(), Option<String>> {
+    pref(text).map(|_| ()).map_err(Some)
+}
+
 fn add_hosts(into: &mut Map<String, Value>, from: Option<&Value>) {
     for (h, n) in from.and_then(Value::as_object).into_iter().flatten() {
         let have = into.get(h).and_then(Value::as_i64).unwrap_or(0);
@@ -628,11 +633,17 @@ fn opts() -> Vec<Opt> {
         Opt::new("--runs", Kind::Int).help("how many fresh profiles to measure, one after another"),
         Opt::new("--label", Kind::Text),
         Opt::new("--switch", Kind::List)
+            .metavar("SWITCH")
             .help("one more browser switch, written --switch=--name=value; may be repeated"),
-        Opt::new("--pref", Kind::List).help("a preference the profile starts with (VALUE as JSON); may be repeated"),
+        Opt::new("--pref", Kind::List)
+            .typed("_pref", pref_type)
+            .metavar("NAME=VALUE")
+            .help("a preference the profile starts with (VALUE as JSON); may be repeated"),
         Opt::new("--annotations", Kind::Text).help("a Chromium checkout's annotations.xml, to name every caller"),
         Opt::new("--page", Kind::Text).help("the page to open instead of the local one, for example chrome://newtab/"),
-        Opt::new("--absent", Kind::List).help("a host that must not be contacted; may be repeated"),
+        Opt::new("--absent", Kind::List)
+            .metavar("HOST")
+            .help("a host that must not be contacted; may be repeated"),
         Opt::new("--keep-log", Kind::Flag).help("keep the raw logs in --work (never commit them)"),
         Opt::new("--visible", Kind::Flag)
             .help("a person's first start: a real window with the first-run page (not headless)"),
@@ -656,17 +667,10 @@ pub fn main_with(
         Ok(a) => a,
         Err(code) => return code,
     };
+    // type=_pref: argparse checked each one as it read it
     let mut prefs = Map::new();
-    for text in a.list("--pref") {
-        match pref(&text) {
-            Ok((name, value)) => {
-                prefs.insert(name, value);
-            }
-            Err(why) => {
-                let usage = thoron_common::pyargs::usage(&prog, &opts, None);
-                return cli::error(&usage, &prog, &format!("argument --pref: {why}"), err);
-            }
-        }
+    for (name, value) in a.list("--pref").iter().filter_map(|text| pref(text).ok()) {
+        prefs.insert(name, value);
     }
     let seconds = a.float("--seconds").unwrap_or(120.0);
     let label = a.get("--label").unwrap_or("browser").to_string();

@@ -111,17 +111,26 @@ fn online_bench_main(argv: &[String]) -> ExitCode {
     finish(online_bench::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
+/// soak.py's `type=seconds`: a ValueError for anything that is not a length of time.
+fn seconds(text: &str) -> Result<(), Option<String>> {
+    soak::seconds(text).map(|_| ()).map_err(|_| None)
+}
+
 fn soak_main(argv: &[String]) -> ExitCode {
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
         Opt::new("--work", Kind::Text)
             .required()
             .help("scratch folder for the throwaway profile"),
-        Opt::new("--duration", Kind::Text).help("how long to churn: 8h, 30m, 600s"),
-        Opt::new("--interval", Kind::Text).help("time between settled samples"),
+        Opt::new("--duration", Kind::Text)
+            .typed("seconds", seconds)
+            .help("how long to churn: 8h, 30m, 600s"),
+        Opt::new("--interval", Kind::Text)
+            .typed("seconds", seconds)
+            .help("time between settled samples"),
         Opt::new("--threshold", Kind::Float).help("growth of the settled memory that fails the run, in MB per hour"),
         Opt::new("--tabs", Kind::Int).help("tabs opened and closed in every round"),
-        Opt::new("--settle", Kind::Text).help(
+        Opt::new("--settle", Kind::Text).typed("seconds", seconds).help(
             "how long the number of the browser's processes must stand still before a settled sample (it waits at \
              most six times as long)",
         ),
@@ -129,22 +138,11 @@ fn soak_main(argv: &[String]) -> ExitCode {
         Opt::new("--report", Kind::Text).help("the short report (default: soak.txt in --work)"),
     ];
     let a = parse!("soak", soak::DOC, opts, argv);
-    // type=seconds: each length read as argparse reads a value of that type
-    let mut lengths = Vec::new();
-    for (name, default) in [("--duration", "8h"), ("--interval", "5m"), ("--settle", "10s")] {
-        let given = a.get(name).unwrap_or(default);
-        match soak::seconds(given) {
-            Ok(value) => lengths.push(value),
-            Err(_) => {
-                let shown = thoron_common::python::repr(given);
-                return refuse(
-                    "soak",
-                    &opts,
-                    &format!("argument {name}: invalid seconds value: {shown}"),
-                );
-            }
-        }
-    }
+    // type=seconds: argparse checked each length as it read it, so these are good
+    let lengths: Vec<f64> = [("--duration", "8h"), ("--interval", "5m"), ("--settle", "10s")]
+        .iter()
+        .map(|(name, default)| soak::seconds(a.get(name).unwrap_or(default)).unwrap_or_default())
+        .collect();
     let threshold = a.float("--threshold").unwrap_or(soak::THRESHOLD_MB_PER_HOUR);
     let tabs = a.int("--tabs").unwrap_or(6);
     if tabs < 1 || threshold <= 0.0 {

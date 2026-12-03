@@ -661,3 +661,54 @@ fn help_text_wraps_as_argparse_does() {
     );
     assert_eq!(wrap("abcdefghij-klmnop", 11), ["abcdefghij-", "klmnop"]);
 }
+
+fn length(text: &str) -> Result<(), Option<String>> {
+    text.parse::<u32>().map(|_| ()).map_err(|_| None)
+}
+
+fn pair(text: &str) -> Result<(), Option<String>> {
+    match text.split_once('=') {
+        Some((name, _)) if !name.is_empty() => Ok(()),
+        _ => Err(Some(format!("{} is not NAME=VALUE", repr(text)))),
+    }
+}
+
+/// A `type=` function of the program's own runs as argparse reads each value: before the required options are
+/// looked for, the first bad value in the command line's order, with "invalid <name> value" for a ValueError and
+/// the text of an ArgumentTypeError (as soak.py's `seconds` and netlog_hosts.py's `_pref` with Python 3.12.8).
+#[test]
+fn test_a_type_of_the_programs_own_is_checked_as_argparse_checks_it() {
+    let p = Parser::new(
+        "prog",
+        "",
+        vec![
+            Opt::value("--work").required(),
+            Opt::value("--length").typed("length", length),
+            Opt::append("--pref").typed("_pref", pair).metavar("NAME=VALUE"),
+        ],
+    );
+    let error = |list: &[&str]| match p.parse_for(&strings(list), 80) {
+        Err(Stop::Error(text)) => text.lines().last().unwrap().to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        error(&["--length", "5x"]),
+        "prog: error: argument --length: invalid length value: '5x'"
+    );
+    assert_eq!(
+        error(&["--pref", "a=1", "--pref", "b", "--length", "x"]),
+        "prog: error: argument --pref: 'b' is not NAME=VALUE"
+    );
+    assert_eq!(
+        error(&["--length", "5"]),
+        "prog: error: the following arguments are required: --work"
+    );
+    let a = p
+        .parse_for(&strings(&["--work", "w", "--pref=a=1", "--length", "7"]), 80)
+        .unwrap();
+    assert_eq!(
+        (a.get("--length"), a.list("--pref")),
+        (Some("7"), vec!["a=1".to_string()])
+    );
+    assert!(p.format_usage_for(80).contains("[--pref NAME=VALUE]"));
+}

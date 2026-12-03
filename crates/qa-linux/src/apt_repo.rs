@@ -690,25 +690,19 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     machine::verdict(out, "LINUX APT REPO CHECK", failed)
 }
 
-fn debs_of(
-    prog: &str,
-    usage: &str,
-    texts: Vec<String>,
-    err: &mut dyn Write,
-) -> std::result::Result<Vec<(String, PathBuf)>, u8> {
-    let mut pairs = Vec::new();
-    for text in texts {
-        match deb_arg(&text) {
-            Ok(pair) => pairs.push(pair),
-            Err(why) => return Err(cli::error(usage, prog, &format!("argument --deb: {why}"), err)),
-        }
-    }
-    Ok(pairs)
+/// `type=_deb_arg` for argparse: an ArgumentTypeError with [`deb_arg`]'s text.
+fn deb_type(text: &str) -> std::result::Result<(), Option<String>> {
+    deb_arg(text).map(|_| ()).map_err(Some)
+}
+
+/// The `--deb` values, which argparse already checked.
+fn debs_of(texts: Vec<String>) -> Vec<(String, PathBuf)> {
+    by_variant(texts.iter().filter_map(|text| deb_arg(text).ok()).collect())
 }
 
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let opts = [
-        Opt::new("--deb", Kind::List),
+        Opt::new("--deb", Kind::List).typed("_deb_arg", deb_type),
         Opt::new("--root", Kind::Text),
         Opt::new("--work", Kind::Text),
         Opt::new("--machine", Kind::Text),
@@ -719,7 +713,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let probe_opts = [
         Opt::new("--tools", Kind::Text).required(),
         Opt::new("--out", Kind::Text).required(),
-        Opt::new("--deb", Kind::List).required(),
+        Opt::new("--deb", Kind::List).typed("_deb_arg", deb_type).required(),
         Opt::new("--real-home", Kind::Text),
         Opt::new("--real-key", Kind::Text),
     ];
@@ -731,21 +725,13 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     };
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     if is_probe {
-        let sub = format!("{prog} probe");
-        let usage = thoron_common::pyargs::usage(&sub, &probe_opts, None);
-        let debs = match debs_of(&sub, &usage, a.list("--deb"), err) {
-            Ok(debs) => by_variant(debs),
-            Err(code) => return code,
-        };
+        let debs = debs_of(a.list("--deb"));
         let real = a.get("--real-home").map(PathBuf::from);
         return probe(&path("--out"), &debs, real.as_deref(), a.get("--real-key"))
             .unwrap_or_else(|e| machine::stopped(err, &e));
     }
     let usage = cli::usage_with_probe(&prog, &opts);
-    let debs = match debs_of(&prog, &usage, a.list("--deb"), err) {
-        Ok(debs) => by_variant(debs),
-        Err(code) => return code,
-    };
+    let debs = debs_of(a.list("--deb"));
     if debs.is_empty() || a.get("--root").is_none() || a.get("--work").is_none() || a.get("--linux-tools").is_none() {
         return cli::error(&usage, &prog, "--deb, --root, --work and --linux-tools are needed", err);
     }

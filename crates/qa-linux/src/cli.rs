@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use thoron_common::pyargs::{self as args, Namespace, Opt, Stop};
+use thoron_common::pyargs::{self as args, Command, Namespace, Opt, Parser, Stop};
 
 /// The program.
 pub const PROGRAM: &str = "thoron-qa-linux";
@@ -49,13 +49,29 @@ pub fn parse(
     }
 }
 
-/// The usage line of a check with a `probe` command (argparse's subparsers).
-pub fn usage_with_probe(prog: &str, opts: &[Opt]) -> String {
-    format!("{} {{probe}} ...", args::usage(prog, opts, None))
+/// The help of the `probe` command.
+const PROBE: &str = "inside a test machine (used by the check itself)";
+
+/// The parser of a check that also has `probe` (run inside a test machine): argparse's subparsers
+/// (`dest="command"`, not required) after the check's own options.
+pub fn probe_parser(prog: &str, description: &str, opts: &[Opt], probe_opts: &[Opt]) -> Parser {
+    Parser::new(prog, description, opts.to_vec()).commands(
+        Some("command"),
+        false,
+        vec![Command::new(prog, "probe", PROBE, probe_opts.to_vec())],
+    )
 }
 
-/// `parser.parse_args(argv)` of a check that also has `probe` (run inside a test machine): `Ok(None)` is the
-/// check, `Ok(Some(...))` the probe with its own options.
+/// The usage line of a check with a `probe` command, without its line end.
+pub fn usage_with_probe(prog: &str, opts: &[Opt]) -> String {
+    probe_parser(prog, "", opts, &[])
+        .format_usage()
+        .trim_end_matches('\n')
+        .to_string()
+}
+
+/// `parser.parse_args(argv)` of a check that also has `probe` (run inside a test machine): the options, and
+/// whether they are the probe's.
 pub fn parse_with_probe(
     prog: &str,
     description: &str,
@@ -65,29 +81,12 @@ pub fn parse_with_probe(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(Namespace, bool), u8> {
-    if argv.first().map(String::as_str) == Some("probe") {
-        let sub = format!("{prog} probe");
-        return parse(&sub, "", probe_opts, &argv[1..], out, err).map(|p| (p, true));
-    }
-    match args::parse(prog, description, opts, argv, None) {
-        Ok(parsed) => Ok((parsed, false)),
-        Err(Stop::Help(text)) => {
-            // argparse names the command too
-            let usage = usage_with_probe(prog, opts);
-            let text = text.replacen(&args::usage(prog, opts, None), &usage, 1).replacen(
-                "\noptions:\n",
-                "\npositional arguments:\n  {probe}\n    probe               inside a test machine (used by the check \
-                 itself)\n\noptions:\n",
-                1,
-            );
-            let _ = out.write_all(text.as_bytes());
-            Err(0)
+    match probe_parser(prog, description, opts, probe_opts).parse(argv) {
+        Ok(parsed) => {
+            let probe = parsed.get("command") == Some("probe");
+            Ok((parsed, probe))
         }
-        Err(Stop::Error(text)) => {
-            let text = text.replacen(&args::usage(prog, opts, None), &usage_with_probe(prog, opts), 1);
-            let _ = err.write_all(text.as_bytes());
-            Err(2)
-        }
+        Err(stop) => Err(u8::try_from(stop.write(out, err)).unwrap_or(2)),
     }
 }
 

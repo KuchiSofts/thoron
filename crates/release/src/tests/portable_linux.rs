@@ -393,18 +393,12 @@ fn test_the_exit_codes_are_the_browsers() {
 mod on_linux {
     use std::collections::HashMap;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output, Stdio};
 
-    use super::super::support::Temp;
+    use super::super::support::{executable, Temp};
     use super::VERSION;
     use crate::portable_linux as pl;
-
-    fn executable(path: &Path, text: &str) {
-        fs::write(path, text).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-    }
 
     fn run_with(program: &Path, args: &[&str], env: &HashMap<String, String>, clear: bool) -> Output {
         let mut command = Command::new(program);

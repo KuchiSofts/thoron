@@ -64,6 +64,23 @@ pub fn put(path: &Path, data: &[u8]) {
     fs::write(path, data).unwrap();
 }
 
+/// A stand-in program (mode 755), written by a shell this test program starts, so that this program never holds it
+/// open for writing. Written here, a fork another test thread made meanwhile would hold the write handle until its
+/// child runs its own program, and running the stand-in then fails with "Text file busy" (ETXTBSY); a temporary
+/// name renamed into place or O_CLOEXEC do not help, as that handle is to the same file.
+#[cfg(unix)]
+pub fn executable(path: &Path, text: &str) {
+    use std::io::Write;
+    let mut shell = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    shell.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(shell.wait().unwrap().success(), "{}", path.display());
+}
+
 /// git in `repo`, as the person `name`; what it printed, trimmed.
 pub fn git_as(repo: &Path, name: &str, args: &[&str]) -> String {
     let out = Command::new("git")

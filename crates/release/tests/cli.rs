@@ -130,14 +130,22 @@ fn test_a_program_it_runs_reads_this_ones_standard_input() {
     };
     #[cfg(unix)]
     let (seven, platform, path) = {
-        use std::os::unix::fs::PermissionsExt;
+        // written by a shell, not by this test program: a fork another test thread made while this one held the
+        // file open for writing would keep it busy (ETXTBSY) when the tool runs it
         let seven = dir.join("7z");
-        std::fs::write(
-            &seven,
-            "#!/bin/sh\nread NAME\necho\necho ----------\necho \"Path = $NAME\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&seven, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut shell = Command::new("/bin/sh")
+            .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(&seven)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        shell
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"#!/bin/sh\nread NAME\necho\necho ----------\necho \"Path = $NAME\"\n")
+            .unwrap();
+        assert!(shell.wait().unwrap().success());
         (seven, "linux", "opt/kuchisofts/thoron/thoron")
     };
     let mut child = Command::new(PROGRAM)

@@ -478,6 +478,28 @@ mod windows {
         }
         Ok(free)
     }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDlgItem(dialog: isize, item: i32) -> isize;
+        fn SendMessageW(hwnd: isize, message: u32, wparam: usize, lparam: isize) -> isize;
+    }
+
+    /// Whether the dialog has the control `item`.
+    pub fn has_item(dialog: isize, item: i32) -> bool {
+        // SAFETY: plain call on a window handle; a window that is gone gives null.
+        unsafe { GetDlgItem(dialog, item) != 0 }
+    }
+
+    /// A dialog's check box ticked (BM_SETCHECK, BST_CHECKED).
+    pub fn check(dialog: isize, item: i32) {
+        const BM_SETCHECK: u32 = 0x00F1;
+        const BST_CHECKED: usize = 1;
+        // SAFETY: plain calls on window handles; SendMessageW takes no pointer here.
+        unsafe {
+            SendMessageW(GetDlgItem(dialog, item), BM_SETCHECK, BST_CHECKED, 0);
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -488,6 +510,12 @@ mod elsewhere {
     fn not_here() -> Error {
         Error::Os("only on Windows".into())
     }
+
+    pub fn has_item(_dialog: isize, _item: i32) -> bool {
+        false
+    }
+
+    pub fn check(_dialog: isize, _item: i32) {}
 
     pub fn program_of(_pid: u32) -> Option<String> {
         None

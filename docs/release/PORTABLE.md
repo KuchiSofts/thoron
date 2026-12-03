@@ -268,8 +268,11 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 
 ## 5. The real checks
 
+The checks are commands of `thoron-qa-portable` (`cargo build --release -p thoron-qa-portable` builds it into
+`target\release`); they take the arguments of the Python checks they replace and print what those printed.
+
 ```
-py -3 -I tools/qa/portable_check.py --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
+thoron-qa-portable portable-check --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
     --updater <out>\thoron_update.exe --work <scratch dir> [--drive-root]
 ```
 
@@ -298,13 +301,14 @@ PORTABLE CHECK: PASSED
 
 (Shortened here: the setting and the six keys, which section 4.1 names, and the count of names.)
 
-`tools/qa/portable_launcher_check.py` checks the launcher and an update and rollback in the updater's layout.
-It takes the parts, not a finished package, and lays out its own folder with the same build in twice, as an
-older and a newer version. It was run with the parts taken out of a package `portable.py` built: its
-`Application\<version>` folder as the browser, its `Thoron.exe` and its `thoron_update.exe`:
+`thoron-qa-portable portable-launcher-check` checks the launcher and an update and rollback in the updater's
+layout. It takes the parts, not a finished package, and lays out its own folder with the same build in twice, as
+an older and a newer version. It was run (as `tools/qa/portable_launcher_check.py`, which took the same
+arguments) with the parts taken out of a package `portable.py` built: its `Application\<version>` folder as the
+browser, its `Thoron.exe` and its `thoron_update.exe`:
 
 ```
-py -3 -I tools/qa/portable_launcher_check.py --chrome-bin <package>\Application\158.0.8127.3010
+thoron-qa-portable portable-launcher-check --chrome-bin <package>\Application\158.0.8127.3010
     --launcher <package>\Thoron.exe --cli <package>\Application\158.0.8127.3010\thoron_update.exe --work <work>
 ```
 

@@ -32,6 +32,8 @@ And once, in the first folder:
               checking the processor, and are allowed
 
 Nothing leaves the PC: the browser runs headless with every outside name unresolvable.
+People run the Rust program that does the same, thoron-qa-portable portable-launcher-check (crates/qa-portable,
+ROADMAP R track); this module stays while portable_update_check.py imports it, until they move to Rust.
     py -3 -I tools/qa/portable_launcher_check.py --chrome-bin <Chrome-bin> --launcher <out>\\thoron_launcher.exe
         --cli <out>\\thoron_update.exe --work <scratch dir> [--dumpbin <dumpbin.exe>]
 Exit status 0 only when every step passes.

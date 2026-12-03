@@ -15,6 +15,9 @@ order (pinned, group, the current navigation, and every navigation with its URL,
 (title, colour, collapsed) and the recently closed entries. Encrypted session files (`Sessions_Encrypted/`,
 version 5) are not read; the browser writes a clear copy in `Sessions/` beside them.
 
+People run the Rust program that does the same, thoron-sessions (crates/sessions, ROADMAP R track); this module
+stays as the library of tools/qa/session_golden.py, which the Windows Sandbox checks import, until they move to
+Rust.
     py -3 -I tools/migrate/sessions.py read --profile "<User Data>\\Default"     (or --file <a Session_ or Tabs_ file>)
         prints the reading as JSON; it only reads (titles and addresses are the person's own: keep them on the PC)
     py -3 -I tools/migrate/sessions.py import --from "<User Data>\\Default" --to "<Thoron User Data>\\Default"

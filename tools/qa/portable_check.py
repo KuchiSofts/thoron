@@ -28,6 +28,10 @@ window. Steps:
               and the temporary folder are reported
 
 Only a process whose program file is inside the scratch folder is ever closed, and everything made is removed.
+People run the Rust program that does the same, thoron-qa-portable portable-check (crates/qa-portable, ROADMAP R
+track); this module stays while Windows Sandbox's portable drive check (sandbox_portable_drive_check.py) runs it
+inside its machine, and portable_drive_events.py, portable_launcher_check.py and portable_update_check.py import
+it, until they move to Rust.
     py -3 -I tools/qa/portable_check.py --chrome-bin <out>\\Chrome-bin --launcher <out>\\thoron_launcher.exe
         --updater <out>\\thoron_update.exe --work <scratch dir> [--drive-root]
 Exit status 0 only when every step passes (or the check does not apply, on another system).

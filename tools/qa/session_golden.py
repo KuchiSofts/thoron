@@ -19,6 +19,9 @@ them to the recently closed list.
 
 A browser that ignores `--load-extension` gets the same windows, tabs and history through DevTools alone,
 without the pinned tab and the groups, which only an extension can make; it says so.
+People run the Rust program that does the same, thoron-qa-portable session-golden (crates/qa-portable, ROADMAP R
+track); this module stays while the Windows Sandbox import checks import its page server and run it inside their
+machine, until they move to Rust.
     py -3 -I tools/qa/session_golden.py --browser <path>\\chrome.exe --work <scratch dir>
         --out tools/migrate/tests/data/sessions/chrome [--port 47615]
 """

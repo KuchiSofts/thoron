@@ -19,7 +19,8 @@ extensions came over, counted in the copy, and what was not brought over and why
 profiles and files only: never a password, a user name, an address, a cookie or any other value.
 
 People run the Rust program that does the same, thoron-import-profile.exe (crates/import-profile, ROADMAP R.2); this
-module stays as the library of adopt_portable.py, sessions.py and firefox_sessions.py until they move to Rust.
+module stays as the library of sessions.py (which tools/qa/session_golden.py imports for the Windows Sandbox
+checks), and the Linux test machines' keyring check runs it, until they move to Rust.
     py -3 -I tools/migrate/import_profile.py --from "%LOCALAPPDATA%\\Thorium\\User Data" --to "%LOCALAPPDATA%\\Thoron\\User Data"
 """
 import argparse
@@ -109,7 +110,7 @@ def _list(root: Path) -> tuple[list[Path], list[Path]]:
     return [p for p, d in entries if not d], [p for p, d in entries if d]
 
 
-# THREAT_MODEL I2, as tools/qa/profile_rehearsal.py does: a profile written less than this ago may belong to a
+# THREAT_MODEL I2, as the profile rehearsal does: a profile written less than this ago may belong to a
 # browser that is still closing, and a drive's clock may run a little ahead of this one.
 QUIET_SECONDS = 15
 CLOCK_SLACK = 5

@@ -59,3 +59,63 @@ fn the_help_and_the_refusals() {
     assert_eq!(code, Some(1));
     assert!(err.contains("nothing was done"), "{err}");
 }
+
+fn help(program: &str, args: &[&str], columns: &str) -> (Option<i32>, String) {
+    let out = Command::new(program)
+        .args(args)
+        .env("COLUMNS", columns)
+        .output()
+        .unwrap();
+    (out.status.code(), String::from_utf8_lossy(&out.stdout).into())
+}
+
+#[test]
+fn test_the_help_is_argparse_s() {
+    // what tools/release/key_ceremony.py and key_ceremony_sandbox.py printed, their docstrings naming these programs
+    let top = format!(
+        "usage: thoron-key-ceremony [-h] {{make,backup,restore-test,unlock,lock,show}} ...\n\n{}\npositional \
+         arguments:\n  {{make,backup,restore-test,unlock,lock,show}}\n\noptions:\n  -h, --help            show this \
+         help message and exit\n",
+        thoron_key_ceremony::cli::DOC
+    );
+    for flag in ["--help", "-h"] {
+        assert_eq!(help(CEREMONY, &[flag], "100"), (Some(0), top.clone()));
+    }
+    let make = "usage: thoron-key-ceremony make [-h] --out OUT [--allow-network]\n\noptions:\n  -h, --help       show \
+                this help message and exit\n  --out OUT\n  --allow-network  make test keys on a computer with a \
+                network\n";
+    assert_eq!(help(CEREMONY, &["make", "-h"], "80"), (Some(0), make.to_string()));
+    let (code, text) = help(CEREMONY, &["show", "--help"], "80");
+    assert_eq!(
+        (code, text.as_str()),
+        (
+            Some(0),
+            "usage: thoron-key-ceremony show [-h] --public PUBLIC\n\noptions:\n  -h, --help       show this help \
+             message and exit\n  --public PUBLIC\n"
+        )
+    );
+    let sandbox = format!(
+        "usage: thoron-key-ceremony-sandbox [-h] [--out OUT]\n                                   [--restore-test \
+         RESTORE_TEST]\n                                   [--public PUBLIC]\n                                   \
+         [--passphrase-file PASSPHRASE_FILE]\n                                   [--make-passphrase \
+         MAKE_PASSPHRASE]\n                                   [--copy-to COPY_TO] [--timeout TIMEOUT]\n\n{}\n\
+         options:\n  -h, --help            show this help message and exit\n  --out OUT             a new folder: \
+         the encrypted backup and public/\n  --restore-test RESTORE_TEST\n                        only the restore \
+         test of this backup, in the Sandbox\n  --public PUBLIC       with --restore-test: the public halves as \
+         published\n  --passphrase-file PASSPHRASE_FILE\n                        with --restore-test: the file the \
+         passphrase is in\n  --make-passphrase MAKE_PASSPHRASE\n                        a new file: a random \
+         passphrase is made and kept there\n  --copy-to COPY_TO     another folder for the backup\n  --timeout \
+         TIMEOUT     seconds to wait for the ceremony\n",
+        thoron_key_ceremony::sandbox::DOC
+    );
+    for flag in ["--help", "-h"] {
+        assert_eq!(help(SANDBOX, &[flag], "80"), (Some(0), sandbox.clone()));
+    }
+    // a subcommand's mistake shows its own usage, as argparse's subparser did
+    let (code, _, err) = run(CEREMONY, &["unlock", "--backup", "b"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        err.starts_with("usage: thoron-key-ceremony unlock [-h] --backup BACKUP --out OUT\nthoron-key-ceremony unlock: error: the following arguments are required: --out\n"),
+        "{err}"
+    );
+}

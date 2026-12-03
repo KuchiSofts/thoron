@@ -87,6 +87,11 @@ fn os(error: &io::Error, path: &Path) -> CeremonyError {
     CeremonyError(python::os_error(error, path))
 }
 
+/// `Path(text)` of a command line's value: an empty one is the current folder, `.`.
+pub fn py_path(text: &str) -> PathBuf {
+    PathBuf::from(if text.is_empty() { "." } else { text })
+}
+
 /// `str(Path)` of a path, as the Python tool printed it.
 pub fn shown(path: &Path) -> String {
     python::path_text(path)

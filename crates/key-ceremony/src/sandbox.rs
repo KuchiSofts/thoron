@@ -14,7 +14,7 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use thoron_common::pyargs::{read, Halt, Namespace, Opt};
+use thoron_common::pyargs::{Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 use thoron_common::random;
 
@@ -29,12 +29,15 @@ pub const IN_SANDBOX: &str = "--in-sandbox";
 /// The account a Windows Sandbox runs as.
 pub const SANDBOX_USER: &str = "WDAGUtilityAccount";
 
-pub const USAGE: &str = "\
-The key ceremony (ROADMAP P2.11, docs/release/KEYS.md) in a Windows Sandbox with no network. The keys exist
+/// The help's text: tools/release/key_ceremony_sandbox.py's docstring, its command lines naming this program, and
+/// what the Sandbox needs as it is now (this program instead of Python).
+pub const DOC: &str =
+    "The key ceremony (ROADMAP P2.11, docs/release/KEYS.md) in a Windows Sandbox with no network. The keys exist
 unencrypted only inside the Sandbox, which Windows deletes when it shuts down; what comes out is the encrypted
 backup and the public halves.
 
-    thoron-key-ceremony-sandbox --out <new folder> [--make-passphrase <new file>] [--copy-to <folder>]...
+    thoron-key-ceremony-sandbox --out <new folder> [--make-passphrase <new file>]
+        [--copy-to <folder>]...
 
 A console window opens in the Sandbox. Type the backup's passphrase there: twice for the backup, once more for the
 restore test. Then <out> holds thoron-keys-<date>.thoronkeys and public/, and the Sandbox shuts itself down.
@@ -46,9 +49,11 @@ checks each copy byte for byte.
 Needs Windows Sandbox and Git for Windows (for its GnuPG); the Sandbox sees this program and Git in folders it
 may only read, and can write only to <out>.
 
-    thoron-key-ceremony-sandbox --restore-test <backup> --public <public folder> [--passphrase-file <file>]
+    thoron-key-ceremony-sandbox --restore-test <backup> --public <public folder>
+        [--passphrase-file <file>]
 
-runs only the restore test, in the same offline Sandbox: the backup is decrypted there, never on this computer.";
+runs only the restore test, in the same offline Sandbox: the backup is decrypted there, never on this computer.
+";
 
 fn os(error: &io::Error, path: &Path) -> CeremonyError {
     CeremonyError(thoron_update_manifest::python::os_error(error, path))
@@ -399,48 +404,51 @@ fn text(found: &Value, name: &str, otherwise: &str) -> String {
     found.get(name).and_then(Value::as_str).unwrap_or(otherwise).to_string()
 }
 
+/// The command line, as key_ceremony_sandbox.py's argparse read it.
+pub fn parser() -> Parser {
+    let options = vec![
+        Opt::value("--out").help("a new folder: the encrypted backup and public/"),
+        Opt::value("--restore-test").help("only the restore test of this backup, in the Sandbox"),
+        Opt::value("--public").help("with --restore-test: the public halves as published"),
+        Opt::value("--passphrase-file").help("with --restore-test: the file the passphrase is in"),
+        Opt::value("--make-passphrase").help("a new file: a random passphrase is made and kept there"),
+        Opt::append("--copy-to").help("another folder for the backup"),
+        Opt::value("--timeout")
+            .float()
+            .default("7200")
+            .help("seconds to wait for the ceremony"),
+    ];
+    Parser::new("thoron-key-ceremony-sandbox", DOC, options)
+}
+
 /// Runs the program on the host; the exit code.
 pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let options = [
-        Opt::value("--out"),
-        Opt::value("--restore-test"),
-        Opt::value("--public"),
-        Opt::value("--passphrase-file"),
-        Opt::value("--make-passphrase"),
-        Opt::append("--copy-to"),
-        Opt::value("--timeout").float(),
-    ];
-    let usage = |err: &mut dyn Write, message: &str| {
-        let _ = writeln!(
-            err,
-            "usage: thoron-key-ceremony-sandbox [options]\nthoron-key-ceremony-sandbox: error: {message}"
-        );
-        2
-    };
-    let a = match read(&options, argv) {
+    main_with_machine(argv, out, err, &Machine::default())
+}
+
+/// [`main_with`] with the machine given (the tests stand in for Windows Sandbox).
+pub fn main_with_machine(argv: &[String], out: &mut dyn Write, err: &mut dyn Write, machine: &Machine) -> i32 {
+    let parser = parser();
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(Halt::Help) => {
-            let _ = writeln!(out, "{USAGE}");
-            return 0;
-        }
-        Err(Halt::Error(message)) => return usage(err, &message),
-        Err(Halt::Done(stop)) => return stop.write(out, err),
+        Err(stop) => return stop.write(out, err),
     };
     let timeout = a.float("--timeout").unwrap_or(7200.0);
-    if a.flag("--restore-test") {
-        return restore_main(&a, timeout, out, err);
+    if a.get("--restore-test").is_some() {
+        return restore_main(&a, timeout, out, err, machine);
     }
-    let Some(target) = a.get("--out").map(PathBuf::from) else {
-        return usage(err, "--out is needed (or --restore-test)");
+    let Some(target) = a.get("--out").map(crate::py_path) else {
+        let _ = err.write_all(parser.error("--out is needed (or --restore-test)").as_bytes());
+        return 2;
     };
-    let made = a.get("--make-passphrase").map(PathBuf::from);
-    let copy_to: Vec<PathBuf> = a.list("--copy-to").iter().map(PathBuf::from).collect();
+    let made = a.get("--make-passphrase").map(crate::py_path);
+    let copy_to: Vec<PathBuf> = a.list("--copy-to").iter().map(|p| crate::py_path(p)).collect();
     let done = (|| -> Result<(Value, Option<Vec<PathBuf>>)> {
         let passphrase = match &made {
             Some(path) => Some(make_passphrase(path)?),
             None => None,
         };
-        let found = run(&target, timeout, passphrase.as_deref(), None, &Machine::default())?;
+        let found = run(&target, timeout, passphrase.as_deref(), None, machine)?;
         if !found.get("ok").is_some_and(Value::truthy) {
             return Ok((found, None));
         }
@@ -484,13 +492,13 @@ pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
 }
 
 /// The restore test of a backup in the offline Sandbox; nothing but its result comes out.
-fn restore_main(a: &Namespace, timeout: f64, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let backup = PathBuf::from(a.get("--restore-test").unwrap_or(""));
-    let Some(public) = a.get("--public").map(PathBuf::from) else {
+fn restore_main(a: &Namespace, timeout: f64, out: &mut dyn Write, err: &mut dyn Write, machine: &Machine) -> i32 {
+    let backup = crate::py_path(a.get("--restore-test").unwrap_or(""));
+    let Some(public) = a.get("--public").map(crate::py_path) else {
         let _ = writeln!(err, "key ceremony: --restore-test needs --public");
         return 1;
     };
-    let passphrase = match a.get("--passphrase-file").map(PathBuf::from) {
+    let passphrase = match a.get("--passphrase-file").map(crate::py_path) {
         Some(file) => match std::fs::read(&file) {
             Ok(raw) => Some(String::from_utf8_lossy(&raw).trim().to_string()),
             Err(error) => {
@@ -516,7 +524,7 @@ fn restore_main(a: &Namespace, timeout: f64, out: &mut dyn Write, err: &mut dyn 
         timeout,
         passphrase.as_deref(),
         Some((&resolved.0, &resolved.1)),
-        &Machine::default(),
+        machine,
     );
     let _ = std::fs::remove_dir_all(&work);
     let found = match found {

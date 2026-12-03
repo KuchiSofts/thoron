@@ -6,11 +6,12 @@
 
 use crate::{shown, Ceremony, ADBLOCK_KEY, APT_HOME, MINISIGN_KEY, MIN_PASSPHRASE, PUBLIC, UPDATE_KEY};
 use std::io::{self, Write};
-use std::path::PathBuf;
-use thoron_common::pyargs::{Halt, Namespace, Opt, Parser};
 
-pub const USAGE: &str = "\
-Thoron's release keys (ROADMAP P2.11, docs/release/KEYS.md): made once on a computer with no network, kept
+use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
+
+/// The help's text: tools/release/key_ceremony.py's docstring, its command lines naming this program.
+pub const DOC: &str =
+    "Thoron's release keys (ROADMAP P2.11, docs/release/KEYS.md): made once on a computer with no network, kept
 in a backup encrypted with a passphrase, and unlocked only for the time a release is signed.
 
     make          --out <new folder>           the four keys and, in <folder>/public, their public halves.
@@ -46,9 +47,11 @@ key folders are refused in a git repository or in a folder a cloud service synch
 may be kept anywhere.
 
     thoron-key-ceremony make --out <stick>\\thoron-keys
-    thoron-key-ceremony backup --keys <stick>\\thoron-keys --out <other stick>\\thoron-keys.thoronkeys
+    thoron-key-ceremony backup --keys <stick>\\thoron-keys
+        --out <other stick>\\thoron-keys.thoronkeys
     thoron-key-ceremony restore-test --backup <other stick>\\thoron-keys.thoronkeys
-        --public <stick>\\thoron-keys\\public";
+        --public <stick>\\thoron-keys\\public
+";
 
 /// What the program takes from outside besides its arguments, so that tests and the Sandbox can give it.
 pub struct Env<'a> {
@@ -83,39 +86,35 @@ fn ask_new_passphrase(env: &mut Env) -> crate::Result<String> {
     Ok(first)
 }
 
-const COMMANDS: [&str; 6] = ["make", "backup", "restore-test", "unlock", "lock", "show"];
+/// The command line, as key_ceremony.py's argparse read it.
+pub fn parser() -> Parser {
+    let prog = "thoron-key-ceremony";
+    let required = |name: &'static str| Opt::value(name).required();
+    let command = |name: &'static str, opts: Vec<Opt>| Command::new(prog, name, "", opts);
+    let commands = vec![
+        command(
+            "make",
+            vec![
+                required("--out"),
+                Opt::flag("--allow-network").help("make test keys on a computer with a network"),
+            ],
+        ),
+        command("backup", vec![required("--keys"), required("--out")]),
+        command("restore-test", vec![required("--backup"), required("--public")]),
+        command("unlock", vec![required("--backup"), required("--out")]),
+        command("lock", vec![required("--keys")]),
+        command("show", vec![required("--public")]),
+    ];
+    Parser::new(prog, DOC, Vec::new()).commands(Some("command"), true, commands)
+}
 
 /// Runs the program; the exit code.
 pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
-    let read = thoron_update_manifest::cli::command(argv, &COMMANDS).and_then(|(name, rest)| {
-        let required = |name: &'static str| Opt::value(name).required();
-        let options = match name.as_str() {
-            "make" => vec![required("--out"), Opt::flag("--allow-network")],
-            "backup" => vec![required("--keys"), required("--out")],
-            "restore-test" => vec![required("--backup"), required("--public")],
-            "unlock" => vec![required("--backup"), required("--out")],
-            "lock" => vec![required("--keys")],
-            _ => vec![required("--public")],
-        };
-        let parsed = Parser::new(format!("thoron-key-ceremony {name}"), "", options).read(rest)?;
-        Ok((name, parsed))
-    });
-    let (name, a) = match read {
-        Ok(found) => found,
-        Err(Halt::Help) => {
-            let _ = writeln!(env.out, "{USAGE}");
-            return 0;
-        }
-        Err(Halt::Error(message)) => {
-            let _ = writeln!(
-                env.err,
-                "usage: thoron-key-ceremony {{{}}} ...\nthoron-key-ceremony: error: {message}",
-                COMMANDS.join(",")
-            );
-            return 2;
-        }
-        Err(Halt::Done(stop)) => return stop.write(env.out, env.err),
+    let a = match parser().parse(argv) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(env.out, env.err),
     };
+    let name = a.get("command").unwrap_or_default().to_string();
     match run(&name, &a, env) {
         Ok(()) => 0,
         Err(error) => {
@@ -126,7 +125,7 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
 }
 
 fn run(name: &str, a: &Namespace, env: &mut Env) -> crate::Result<()> {
-    let path = |option: &str| PathBuf::from(a.get(option).unwrap_or(""));
+    let path = |option: &str| crate::py_path(a.get(option).unwrap_or(""));
     match name {
         "make" => {
             let online = (env.network_route)();

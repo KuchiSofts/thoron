@@ -15,7 +15,6 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -31,7 +30,7 @@ use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
-use thoron_qa::{files, http, process, py};
+use thoron_qa::{files, http, py};
 
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
@@ -238,14 +237,92 @@ Stop-Computer -Force
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[("serve-github", serve_github_main), ("drive", drive_main)];
 
-/// `file_version()`: the Windows file version of a program (the build number of a Thoron installer).
+/// `file_version()`: the Windows file version of a program (the build number of a Thoron installer), as
+/// `(Get-Item -LiteralPath <path>).VersionInfo.FileVersion` printed it: the FileVersion text of its version
+/// resource, found as .NET's FileVersionInfo finds it, spaces around it left out; "" for a file without one or one
+/// that is not there (PowerShell's error went to its error output, which was not read).
 pub fn file_version(path: &Path) -> Result<String> {
-    let command = format!("(Get-Item -LiteralPath '{}').VersionInfo.FileVersion", path.display());
-    let out = process::run(
-        Command::new("powershell").args(["-NoProfile", "-Command", &command]),
-        None,
-    )?;
-    Ok(py::strip(&out.text()).to_string())
+    Ok(py::strip(&version_resource_text(path, "FileVersion")).to_string())
+}
+
+/// A text of a program's version resource (`FileVersion`, `ProductName`, ...) as .NET Framework's FileVersionInfo
+/// reads it: in the language and code page the resource names first (`\VarFileInfo\Translation`; 0409/04E4 when
+/// it names none), else in US English with code page 04B0, 04E4 or 0000, the first that has it; "" when none does.
+#[cfg(windows)]
+pub fn version_resource_text(path: &Path, name: &str) -> String {
+    use std::ffi::c_void;
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    let file = HSTRING::from(path.as_os_str());
+    // SAFETY: the file name is a valid wide string. The block is as large as Windows asked for (u64s: the
+    // structures VerQueryValueW points into need that alignment) and lives until the end of this block; every
+    // pointer VerQueryValueW gives back points into it, and no read goes past its end.
+    unsafe {
+        let size = GetFileVersionInfoSizeW(&file, None);
+        if size == 0 {
+            return String::new();
+        }
+        let mut block = vec![0u64; (size as usize).div_ceil(8)];
+        if GetFileVersionInfoW(&file, None, size, block.as_mut_ptr().cast()).is_err() {
+            return String::new();
+        }
+        let start = block.as_ptr() as usize;
+        let end = start + size as usize;
+        let query = |sub: &str| -> Option<(usize, u32)> {
+            let mut found: *mut c_void = std::ptr::null_mut();
+            let mut length = 0u32;
+            let ok = VerQueryValueW(block.as_ptr().cast(), &HSTRING::from(sub), &mut found, &mut length).as_bool();
+            let at = found as usize;
+            (ok && at >= start && at < end).then_some((at, length))
+        };
+        // GetVarEntry: (language << 16) + code page, each read as a signed 16-bit number
+        let id: i32 = match query(r"\VarFileInfo\Translation") {
+            Some((at, length)) if length >= 4 && at + 4 <= end => {
+                let language = std::ptr::read_unaligned(at as *const i16) as i32;
+                let code_page = std::ptr::read_unaligned((at + 2) as *const i16) as i32;
+                (language << 16).wrapping_add(code_page)
+            }
+            _ => 0x040904E4,
+        };
+        // Marshal.PtrToStringAuto: the text up to its NUL
+        let text = |id: i32| -> String {
+            match query(&format!(r"\StringFileInfo\{:08X}\{name}", id as u32)) {
+                Some((at, _)) => {
+                    let mut units = Vec::new();
+                    let mut here = at;
+                    while here + 2 <= end {
+                        let unit = std::ptr::read_unaligned(here as *const u16);
+                        if unit == 0 {
+                            break;
+                        }
+                        units.push(unit);
+                        here += 2;
+                    }
+                    String::from_utf16_lossy(&units)
+                }
+                None => String::new(),
+            }
+        };
+        let found = text(id);
+        if !found.is_empty() {
+            return found;
+        }
+        for guess in [0x040904B0, 0x040904E4, 0x04090000] {
+            if guess != id {
+                let found = text(guess);
+                if !found.is_empty() {
+                    return found;
+                }
+            }
+        }
+        String::new()
+    }
+}
+
+/// Elsewhere there is no version resource to read (and there was no `powershell` to start).
+#[cfg(not(windows))]
+pub fn version_resource_text(_path: &Path, _name: &str) -> String {
+    String::new()
 }
 
 /// `str(x)` of a value, a text as it is (the regular expressions read texts).

@@ -91,6 +91,15 @@ pub fn audit<S: AsRef<str>>(names: &[S], platform: &str) -> Vec<String> {
     problems
 }
 
+/// [`audit`], with Python's refusal of a platform that is not in [`PLATFORMS`] (a ValueError there; `audit`
+/// takes any other platform as Linux).
+pub fn audit_checked<S: AsRef<str>>(names: &[S], platform: &str) -> Result<Vec<String>, String> {
+    if !PLATFORMS.contains(&platform) {
+        return Err(format!("unknown platform {}", thoron_common::python::repr(platform)));
+    }
+    Ok(audit(names, platform))
+}
+
 /// Paths from `7z l -slt` output (the archive's own header block comes before the ---------- line).
 pub fn parse_7z_listing(text: &str) -> Result<Vec<String>, String> {
     let text = text.replace("\r\n", "\n");

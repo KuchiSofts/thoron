@@ -546,6 +546,7 @@ dependencies = [
  "regex",
  "serde_json",
  "thoron-common",
+ "thoron-release",
  "thoron-update-manifest",
 ]
 

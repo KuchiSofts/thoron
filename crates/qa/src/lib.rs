@@ -61,7 +61,6 @@ pub mod mail_imap_check;
 pub mod mail_manage_check;
 pub mod netlog_hosts;
 pub mod online_bench;
-pub mod package_audit;
 pub mod portable_passphrase_check;
 pub mod process;
 pub mod py;

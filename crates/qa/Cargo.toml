@@ -18,6 +18,7 @@ indexmap = "2"
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 thoron-common = { path = "../common" }
+thoron-release = { path = "../release" }
 thoron-update-manifest = { path = "../update-manifest" }
 
 [target.'cfg(unix)'.dependencies]

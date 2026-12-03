@@ -542,6 +542,38 @@ fn number(n: &str) -> i64 {
     }
 }
 
+/// `email.utils.formatdate(usegmt=True)`: "Wed, 03 Dec 2026 10:00:00 GMT" (thoron-qa's http_date: this crate
+/// cannot use thoron-qa, which needs thoron-release, which needs this crate).
+fn http_date(time: std::time::SystemTime) -> String {
+    let secs = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as i64;
+    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    // the civil date of a day number (Howard Hinnant's algorithm)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    format!(
+        "{}, {day:02} {} {year:04} {:02}:{:02}:{:02} GMT",
+        DAYS[days.rem_euclid(7) as usize],
+        MONTHS[(month - 1) as usize],
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
 fn handle(mut stream: TcpStream, lists: &Lists, seen: &Mutex<Seen>) {
     let mut head = Vec::new();
     let mut buf = [0u8; 4096];
@@ -558,24 +590,49 @@ fn handle(mut stream: TcpStream, lists: &Lists, seen: &Mutex<Seen>) {
     let line = head.lines().next().unwrap_or("");
     let mut words = line.split_whitespace();
     let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
+    // send_response(): the status line, then the server's name and the date, as BaseHTTPRequestHandler writes them
+    let status = |code: u16, reason: &str| {
+        format!(
+            "HTTP/1.0 {code} {reason}\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: {}\r\n",
+            http_date(std::time::SystemTime::now())
+        )
+    };
+    let respond = |stream: &mut TcpStream, response: &[u8]| {
+        let _ = stream.write_all(response);
+        let _ = stream.flush();
+        let _ = stream.shutdown(Shutdown::Write);
+    };
     let send = |stream: &mut TcpStream, code: u16, ctype: &str, body: &[u8]| {
-        let reason = match code {
-            200 => "OK",
-            404 => "Not Found",
-            _ => "Not Implemented",
-        };
+        let reason = if code == 200 { "OK" } else { "Not Found" };
         let mut response = format!(
-            "HTTP/1.0 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\r\n",
+            "{}Content-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\r\n",
+            status(code, reason),
             body.len()
         )
         .into_bytes();
         response.extend_from_slice(body);
-        let _ = stream.write_all(&response);
-        let _ = stream.flush();
-        let _ = stream.shutdown(Shutdown::Write);
+        respond(stream, &response);
     };
     if method != "GET" {
-        send(&mut stream, 501, "text/plain", b"Unsupported method");
+        // no do_<method>: send_error(501, "Unsupported method (%r)"), its page left out for HEAD
+        let message = format!("Unsupported method ({})", thoron_common::python::repr(method));
+        let escaped = message.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let page = format!(
+            "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
+             <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
+             <p>Error code: 501</p>\n        <p>Message: {escaped}.</p>\n        <p>Error code explanation: \
+             501 - Server does not support this operation.</p>\n    </body>\n</html>\n"
+        );
+        let mut response = format!(
+            "{}Connection: close\r\nContent-Type: text/html;charset=utf-8\r\nContent-Length: {}\r\n\r\n",
+            status(501, &message),
+            page.len()
+        )
+        .into_bytes();
+        if method != "HEAD" {
+            response.extend_from_slice(page.as_bytes());
+        }
+        respond(&mut stream, &response);
         return;
     }
     // urlsplit: the path before "?" (and "#"), the query after it

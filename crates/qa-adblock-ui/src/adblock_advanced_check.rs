@@ -49,7 +49,7 @@ pub const LIST_TEXT: &str = "! Title: Thoron advanced check\n||never-used.test^\
 
 /// SOUND_KB: the size of the test sound in kB.
 pub fn sound_kb() -> usize {
-    wav_bytes().len() / 1024
+    wav_bytes(2.0, 22050).len() / 1024
 }
 
 pub fn page_html() -> String {
@@ -144,7 +144,7 @@ impl Server {
                 count.fetch_add(1, Ordering::SeqCst);
                 (LIST_TEXT.as_bytes().to_vec(), "text/plain; charset=utf-8")
             } else if path == "/sound.wav" {
-                (wav_bytes(), "audio/wav")
+                (wav_bytes(2.0, 22050), "audio/wav")
             } else {
                 (page_html().into_bytes(), "text/html; charset=utf-8")
             };

@@ -6,12 +6,11 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
-use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
+use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
@@ -22,6 +21,7 @@ use thoron_qa::{files, py};
 
 use crate::shared::{self, caught, eval, verdict, Options};
 pub use thoron_qa::adblock_earlyhints_check::ad_host;
+pub use thoron_qa::adblock_menu_check::{generic_class, wav_bytes, MEDIA_LIMIT};
 
 pub const DOC: &str = r#"Native ad blocking, the toolbar menu, its switches, the element picker and the zapper, checked end to end and
 offline (ROADMAP P5.31).
@@ -54,58 +54,7 @@ pub const PAGE_HOST: &str = "menu-check.test";
 /// A plain host of another site: its script and frame for the third-party switches.
 pub const THIRD_HOST: &str = "third-menu.test";
 pub const MENU_URL: &str = "chrome://adblock-menu.top-chrome/";
-pub const MEDIA_LIMIT: usize = 50 * 1024;
 pub const SETTLE_S: f64 = 3.0;
-
-fn generic_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^##\.([A-Za-z][A-Za-z0-9_-]{2,40})$").expect("the generic rule pattern"))
-}
-
-/// The class of the first plain generic hide rule of EasyList (`##.name`).
-pub fn generic_class(lists_text: &str) -> Option<String> {
-    let mut current = String::new();
-    for line in py::splitlines(lists_text).into_iter().map(py::strip) {
-        if let Some(rest) = line.strip_prefix(thoron_qa::adblock_update_check::MARKER) {
-            current = py::strip(rest).to_string();
-        } else if current == "easylist" {
-            if let Some(m) = generic_re().captures(line) {
-                let class = &m[1];
-                let lower = class.to_lowercase();
-                if !NOT_FOR_REPORTS.iter().any(|word| lower.contains(word)) {
-                    return Some(class.to_string());
-                }
-            }
-        }
-    }
-    None
-}
-
-/// A real, silent, mono 16-bit WAV file, larger than the large-media limit (`wav_bytes(seconds, rate)`).
-pub fn wav_bytes_with(seconds: f64, rate: u32) -> Vec<u8> {
-    let frames = (seconds * rate as f64) as usize;
-    let data_len = (2 * frames) as u32;
-    let mut out = Vec::with_capacity(44 + data_len as usize);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data_len).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&rate.to_le_bytes());
-    out.extend_from_slice(&(rate * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data_len.to_le_bytes());
-    out.resize(out.len() + data_len as usize, 0);
-    out
-}
-
-/// `wav_bytes()`: 2 seconds at 22050 frames a second.
-pub fn wav_bytes() -> Vec<u8> {
-    wav_bytes_with(2.0, 22050)
-}
 
 pub const FONT_CSS: &[u8] =
     b"@font-face{font-family:Check;src:url(/check.woff2) format('woff2');}#text{font-family:Check,serif;}";
@@ -294,7 +243,7 @@ impl Server {
                 font.resize(64, 0);
                 return shared::send(reply, 200, "font/woff2", &font, true, &[]);
             } else if name == PAGE_HOST && path == "/sound.wav" {
-                wav = wav_bytes();
+                wav = wav_bytes(2.0, 22050);
                 ("audio/wav", &wav)
             } else {
                 ("image/gif", b"GIF89a")

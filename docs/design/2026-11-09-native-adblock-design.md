@@ -2064,7 +2064,7 @@ response's body. Thoron is the browser, so it does it for every page:
   page), "Tell me of new mail" and "Look every"; in es/fr/de/pt/ru as well, times in the browser's language.
 - Settings: `thoron_mail.notify` and `thoron_mail.interval_minutes`, the profile's. The flag
   `thoron-mail-notifier` turns it off.
-- Checked by `tools/qa/mail_check.py`: a local server stands in for Gmail (a switch only a local server is
+- Checked by `thoron-qa-mail mail-check`: a local server stands in for Gmail (a switch only a local server is
   accepted for) with made-up accounts: two accounts found, a new message, a link off Gmail dropped, no sign-in,
   and a feed that is not XML. Outlook/Hotmail, Yahoo and Proton Mail come next.
 
@@ -2096,9 +2096,9 @@ response's body. Thoron is the browser, so it does it for every page:
 - No leak, smooth: each envelope observes the service with a scoped observation (it ends with the view);
   timers are one-shot and stop with their owner; the remembered times keep only the accounts there are (50 at
   most); a look is one request at a time; the menu draws with the browser's own elements, no HTML strings.
-- Checked by `tools/qa/mail_check.py`: also that what was there at the first look is not new, a new
+- Checked by `thoron-qa-mail mail-check`: also that what was there at the first look is not new, a new
   message counts and is marked, opening the inbox resets the count, a setting changes and an unknown value is
-  refused, and an account not watched is not counted; `tools/qa/mail_place_check.py` (a window off the
+  refused, and an account not watched is not counted; `thoron-qa-mail mail-place-check` (a window off the
   screen, Windows UI Automation): the envelope in the toolbar, the address bar or both, what it says as mail
   comes and the inbox is opened, and each position.
 
@@ -2218,8 +2218,8 @@ response's body. Thoron is the browser, so it does it for every page:
 - The pages: the M-Notifier's menu and Thoron adblock's menu and settings read the browser theme's colours
   (`chrome://theme/colors.css`) and use them, with their old colours as the fallback; a person's own theme or
   accent on `chrome://adblock` still wins. A kept menu reads the colours again each time it is shown.
-- Checked by `mail_check.py` (as it comes: a sound and no notice for new mail; with the notice on and the
-  sound off, a notice and no sound; the checks count the sound and do not make it), `mail_place_check.py` (the
+- Checked by `mail-check` (as it comes: a sound and no notice for new mail; with the notice on and the
+  sound off, a notice and no sound; the checks count the sound and do not make it), `mail-place-check` (the
   envelope dragged past the shield and back, and from the menu to the address bar's end; for the time of a
   drag the check tells the test browser's own input thread that the button is held, since the browser asks
   Windows, and no other program sees it) and `adblock_icon_check.py` (the shield's places, size and menu).
@@ -2272,11 +2272,11 @@ response's body. Thoron is the browser, so it does it for every page:
   the file keeps the one it has here, or is left out. The file is saved where the person chooses (a folder
   that is synced, Google Drive's for one, keeps it in the cloud). Thoron does not sign in to Google Drive
   itself: it has no Google API keys by design.
-- Checked by `tools/qa/mail_imap_check.py` (a local stand-in mail server; a switch that takes only a
+- Checked by `thoron-qa-mail mail-imap-check` (a local stand-in mail server; a switch that takes only a
   loopback address sends every look there in plain text): a refused password, a mailbox added and read with
   its words decoded, the password nowhere in the profile's files as it is nor given to the page, new mail and
   its sound, the count reset, a restart, and the backup (sealed, bare, with passwords; the mailbox removed and
-  brought back; a wrong passphrase, none, and a changed file refused), and by `tools/qa/mail_check.py` (what of
+  brought back; a wrong passphrase, none, and a changed file refused), and by `thoron-qa-mail mail-check` (what of
   Gmail is counted).
 
 ### 12.72 chrome://adblock as a dashboard with tabs (P5.79, 2026-11-16)
@@ -2324,7 +2324,7 @@ response's body. Thoron is the browser, so it does it for every page:
   `[------]`. The info line and the account lines are encrypted with the passphrase: AES in counter mode,
   the first 8 bytes where the counter starts, in base64; the key is the passphrase's first 32 bytes
   encrypted once with themselves. Only the form is used, none of X-notifier's code;
-  `tools/qa/xn_file.py` writes and reads it for the checks.
+  thoron-qa-checks' `xn_file` writes and reads it for the checks.
 - Where it is read: in the M-Notifier's page, with the browser's own cryptography for pages. The
   browser process is given the accounts, never the file: a file from outside is not parsed where a mistake
   would cost most. A wrong passphrase is known by the token (it is not digits), and a line that does not
@@ -2347,7 +2347,7 @@ response's body. Thoron is the browser, so it does it for every page:
 - Thirty accounts: the M-Notifier asked Gmail for at most 10 accounts; a person with more had the rest
   left out without a word. It is 30 now.
 - Backup: the M-Notifier's own backup (12.71) holds the list: without passwords, with them, or sealed.
-- Checked: `mail_xn_check.py`, with a made-up file and stand-ins for Gmail and a mail server: a wrong
+- Checked: `thoron-qa-mail mail-xn-check`, with a made-up file and stand-ins for Gmail and a mail server: a wrong
   passphrase, the reading, no password as text in the profile or in what the page is told, counted or
   not, twelve accounts, the sign-in page only for an address of the list, the list after a restart, and
   the backup.
@@ -2396,7 +2396,7 @@ response's body. Thoron is the browser, so it does it for every page:
   `--thoron-mail-backup-file-for-testing` names the file instead of the dialog, as `--thoron-mail-feeds-for-testing`
   stands in for Gmail: it changes only where a backup the person asked for goes, and needs the command line,
   which already reaches the profile.
-- Checked: `mail_manage_check.py`, offline with a stand-in mail server.
+- Checked: `mail-manage-check`, offline with a stand-in mail server.
 
 ### 12.76 The page in tabs, one list of accounts, sounds (P5.82, 2026-11-19)
 
@@ -2423,8 +2423,8 @@ response's body. Thoron is the browser, so it does it for every page:
   looking at it); and Windows' own answer to "may I disturb now" (`SHQueryUserNotificationState`: a full-screen
   program, a Direct3D game, presentation mode, a full-screen app). The offline checks do not ask Windows, so a
   full-screen window on the PC cannot change their result.
-- Checked: `mail_settings_check.py` (tabs, the Settings button, one list, every sound, an account's own
-  sound, quiet hours, the backup) and `mail_manage_check.py` again on the new list.
+- Checked: `mail-settings-check` (tabs, the Settings button, one list, every sound, an account's own
+  sound, quiet hours, the backup) and `mail-manage-check` again on the new list.
 
 ### 12.77 A backup written by itself into a chosen folder (P5.77, 2026-11-19)
 
@@ -2445,7 +2445,7 @@ response's body. Thoron is the browser, so it does it for every page:
   newest `keep` of exactly those names stay, and no other file of the folder is read, changed or deleted.
 - Errors: a folder that is gone, a file that cannot be written or read back, and a passphrase that cannot
   be decrypted here are kept and shown on the Backup tab; the next look tries again.
-- Checked: `mail_auto_backup_check.py` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
+- Checked: `mail-auto-backup-check` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
   with the browser told to look every few seconds and given the folder.
 
 ### 12.78 Proton Mail through Proton Mail Bridge (P5.77, 2026-11-20)
@@ -2469,7 +2469,7 @@ response's body. Thoron is the browser, so it does it for every page:
 - The form: Proton's addresses (`proton.me`, `protonmail.com`, `protonmail.ch`, `pm.me`) fill in
   `127.0.0.1` and `1143` and say to use Bridge's password; Proton's mail page opens from the menu.
 - What stays open: a run against the real Bridge with a Proton account (the owner's), and Outlook/Hotmail.
-- Checked: `mail_bridge_check.py` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
+- Checked: `mail-bridge-check` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
   the run): the form, both ways in, a wrong password, a server here without TLS (no password sent), a new
   certificate (shown, no password sent), trusting it again, an edit that keeps the pin, a restart.
 

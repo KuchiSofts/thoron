@@ -211,7 +211,7 @@ stop it with an illegal instruction; the AVX2 package, run the same way as the c
 **Fuzzing (S.2, P4.9, P3.22).** libFuzzer with AddressSanitizer, in its own out folder (`is_asan = true`,
 `use_libfuzzer = true`, a release and static build): `thoron_update_manifest_fuzzer`,
 `thoron_update_delta_list_fuzzer`, `thoron_portable_key_file_fuzzer` and `thoron_open_tabs_fuzzer`, each started
-from its seeds (`tools/qa/update_fuzz.py seeds`; the golden session files of `tools/migrate/tests/data/sessions`)
+from its seeds (`thoron-qa-mail update-fuzz seeds`; the golden session files of `tools/migrate/tests/data/sessions`)
 with `-max_total_time`. On Windows the AddressSanitizer build of these targets stops in the build's own `protoc`,
 so they run on Linux.
 

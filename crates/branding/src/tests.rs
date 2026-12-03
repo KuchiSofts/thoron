@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::python::TempDir;
 
-use crate::icons::{export_all_with, parse_sizes, Hooks, PNG_SIZES, SMALL_SIZES, SPECS};
+use crate::icons::{export_all_with, Hooks, PNG_SIZES, SMALL_SIZES};
 use crate::{ico, social, wordmark};
 
 fn repo() -> PathBuf {
@@ -204,17 +204,91 @@ fn test_the_small_sizes_come_from_the_small_drawing() {
 
 #[test]
 fn test_cli_parses_sizes() {
-    let args: Vec<String> = ["--svg", "a.svg", "--out", "o", "--sizes", "70", "150"]
+    let parse = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        crate::icons::parser("thoron-branding export-icons").parse(&args)
+    };
+    let a = parse(&["--svg", "a.svg", "--out", "o", "--sizes", "70", "150"]).unwrap();
+    assert_eq!(a.values("--sizes").unwrap(), ["70", "150"]);
+    // argparse's type=int: " +1_0 " is 10 and "-5" a value; "x" is refused with exit status 2
+    let a = parse(&["--svg", "a", "--out", "o", "--sizes", " +1_0 ", "-5"]).unwrap();
+    let sizes: Vec<i64> = a
+        .values("--sizes")
+        .unwrap()
         .iter()
-        .map(|s| s.to_string())
+        .filter_map(|s| thoron_common::python::int64(s))
         .collect();
-    let options = thoron_common::pyargs::read(&SPECS, &args).unwrap();
-    assert_eq!(parse_sizes(options.values("--sizes").unwrap()).unwrap(), [70, 150]);
-    assert!(parse_sizes(&["x".to_string()]).is_err());
+    assert_eq!(sizes, [10, -5]);
+    let refused = parse(&["--svg", "a", "--out", "o", "--sizes", "x"]).unwrap_err();
+    assert_eq!(refused.code(), 2);
+}
+
+/// The help and the refusals are argparse's, as export_icons.py printed them (the usage names the program).
+#[test]
+fn the_export_icons_help_is_python_s() {
+    let help = crate::icons::parser("thoron-branding export-icons").format_help_for(80);
+    let usage = r"usage: thoron-branding export-icons [-h] --svg SVG --out OUT
+                                    [--browser BROWSER]
+                                    [--small-svg SMALL_SVG]
+                                    [--sizes SIZES [SIZES ...]]
+";
+    let options = r"options:
+  -h, --help            show this help message and exit
+  --svg SVG
+  --out OUT
+  --browser BROWSER
+  --small-svg SMALL_SVG
+                        the drawing for 16 to 32 px
+  --sizes SIZES [SIZES ...]
+                        render only these PNG sizes (e.g. Windows tiles: 70
+                        150)
+";
+    assert!(help.starts_with(usage), "{help}");
+    assert!(help.ends_with(options), "{help}");
+}
+
+/// The errors are the last lines of Python's tracebacks: a browser that fails, a missing PNG, a folder in the way.
+#[test]
+fn errors_are_python_s_last_traceback_lines() {
+    let cmd = ["b.exe".to_string(), "--headless".to_string()];
     assert_eq!(
-        parse_sizes(&[" +1_0 ".to_string(), "-5".to_string()]).unwrap(),
-        [10, -5]
+        crate::browser::called_process_error(&cmd, 3),
+        "Command '['b.exe', '--headless']' returned non-zero exit status 3."
     );
+    assert_eq!(
+        crate::browser::called_process_error(&cmd, -9),
+        "Command '['b.exe', '--headless']' died with <Signals.SIGKILL: 9>."
+    );
+    assert_eq!(
+        crate::browser::called_process_error(&cmd, -40),
+        "Command '['b.exe', '--headless']' died with unknown signal 40."
+    );
+    let tmp = TempDir::new("thoron-test-").unwrap();
+    let missing = tmp.path().join("gone.png");
+    let err = crate::browser::png_file_size(&missing).unwrap_err();
+    assert!(
+        err.starts_with("FileNotFoundError: [Errno 2] No such file or directory: '"),
+        "{err}"
+    );
+    let file = tmp.path().join("o");
+    fs::write(&file, "x").unwrap();
+    let err = crate::browser::mkdir_parents(&file.join("png")).unwrap_err();
+    // Path.mkdir(parents=True, exist_ok=True): on Windows it names the file in the way, not the folder asked for
+    let named = |path: &Path| thoron_common::python::repr(&thoron_common::paths::display(path));
+    if cfg!(windows) {
+        assert!(err.starts_with("FileExistsError: [WinError 183] "), "{err}");
+        assert!(err.ends_with(&named(&file)), "{err}");
+    } else {
+        assert_eq!(
+            err,
+            format!(
+                "NotADirectoryError: [Errno 20] Not a directory: {}",
+                named(&file.join("png"))
+            )
+        );
+    }
+    crate::browser::mkdir_parents(&tmp.path().join("a").join("b")).unwrap();
+    crate::browser::mkdir_parents(&tmp.path().join("a")).unwrap();
 }
 
 // SocialTests
@@ -313,7 +387,7 @@ fn test_refuses_a_logo_without_a_512_viewbox_wordmark() {
 fn test_refuses_bad_colours() {
     assert_eq!(
         wordmark::wordmark_svg(LOGO, "red;onload=x").unwrap_err(),
-        "colour must be #rrggbb, got 'red;onload=x'"
+        "ValueError: colour must be #rrggbb, got 'red;onload=x'"
     );
 }
 
@@ -358,7 +432,10 @@ fn the_logo_s_drawing_is_found_as_python_s_pattern_finds_it() {
 #[test]
 fn icons_messages_name_sizes_as_python_prints_them() {
     let err = ico::pack_ico(&BTreeMap::from([(20, make_png(20, 20))])).unwrap_err();
-    assert_eq!(err, "unsupported icon size 20; allowed: (16, 24, 32, 48, 64, 128, 256)");
+    assert_eq!(
+        err,
+        "ValueError: unsupported icon size 20; allowed: (16, 24, 32, 48, 64, 128, 256)"
+    );
     let err = ico::pack_ico(&BTreeMap::from([(32, make_png(16, 16))])).unwrap_err();
-    assert_eq!(err, "PNG for size 32 is (16, 16)");
+    assert_eq!(err, "ValueError: PNG for size 32 is (16, 16)");
 }

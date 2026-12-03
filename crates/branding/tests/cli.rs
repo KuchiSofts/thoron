@@ -52,5 +52,38 @@ fn a_browser_that_is_not_there_stops_it_before_anything_is_drawn() {
 fn help_shows_what_each_command_does() {
     let output = run(&["wordmark", "--help"]);
     assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).starts_with("Thoron wordmark (logo + \"thoron\")"));
+    let help = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    // argparse's help: the usage, then wordmark.py's docstring
+    assert!(help.starts_with(
+        "usage: thoron-branding wordmark [-h] --svg SVG --out OUT\n\nThoron wordmark (logo + \"thoron\")"
+    ));
+}
+
+/// The errors end the program as the Python tools' tracebacks did: their last line, exit status 1.
+#[test]
+fn errors_are_python_s_last_traceback_lines() {
+    let tmp = TempDir::new("thoron-branding-cli-").unwrap();
+    let logo = tmp.path().join("logo.svg");
+    std::fs::write(&logo, "<svg viewBox=\"0 0 10 10\"></svg>").unwrap();
+    let missing = tmp.path().join("no-browser.exe");
+    let out = tmp.path().join("out");
+    let (logo, missing, out) = (logo.to_string_lossy(), missing.to_string_lossy(), out.to_string_lossy());
+    let output = run(&["social", "--svg", &logo, "--out", &out, "--browser", &missing]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n"),
+        "ValueError: the logo SVG must have viewBox 0 0 512 512\n"
+    );
+    let output = run(&[
+        "social",
+        "--svg",
+        &format!("{logo}.gone"),
+        "--out",
+        &out,
+        "--browser",
+        &missing,
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr)
+        .starts_with("FileNotFoundError: [Errno 2] No such file or directory: '"));
 }

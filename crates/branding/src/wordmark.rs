@@ -8,8 +8,8 @@
 
 use std::path::Path;
 
-use thoron_common::python::repr;
-use thoron_common::python::{is_space, is_word, write_text};
+use thoron_common::paths::display;
+use thoron_common::python::{is_space, is_word, open_error, repr, write_text};
 
 use crate::browser::{png_file_size, scratch, screenshot};
 
@@ -42,9 +42,9 @@ pub fn svg_inner(logo_svg: &str) -> Option<&str> {
 /// The logo's drawing, from a logo SVG with the viewBox `0 0 512 512`.
 pub fn logo_inner(logo_svg: &str) -> Result<&str, String> {
     if !logo_svg.contains("viewBox=\"0 0 512 512\"") {
-        return Err("the logo SVG must have viewBox 0 0 512 512".to_string());
+        return Err("ValueError: the logo SVG must have viewBox 0 0 512 512".to_string());
     }
-    svg_inner(logo_svg).ok_or_else(|| "not an SVG document".to_string())
+    svg_inner(logo_svg).ok_or_else(|| "ValueError: not an SVG document".to_string())
 }
 
 /// Whether `colour` is `#rrggbb` (as Python's `$` matches, a last "\n" may follow).
@@ -56,7 +56,7 @@ fn is_colour(colour: &str) -> bool {
 /// The wordmark: the logo at 60 x 60 and "thoron" beside it in `colour`.
 pub fn wordmark_svg(logo_svg: &str, colour: &str) -> Result<String, String> {
     if !is_colour(colour) {
-        return Err(format!("colour must be #rrggbb, got {}", repr(colour)));
+        return Err(format!("ValueError: colour must be #rrggbb, got {}", repr(colour)));
     }
     let inner = logo_inner(logo_svg)?;
     Ok(format!(
@@ -71,7 +71,7 @@ pub fn wordmark_svg(logo_svg: &str, colour: &str) -> Result<String, String> {
 pub fn render(svg_text: &str, out_png: &Path, browser: &Path, width: i64, height: i64) -> Result<(), String> {
     let tmp = scratch("thoron-wordmark-")?;
     let svg = tmp.path().join("w.svg");
-    write_text(&svg, svg_text).map_err(|e| e.to_string())?;
+    write_text(&svg, svg_text).map_err(|e| open_error(&e, &display(&svg)).to_string())?;
     screenshot(&tmp, &svg, (width, height), out_png, browser, "page.html")?;
     drop(tmp);
     let (w, h) = png_file_size(out_png)?;
@@ -80,7 +80,7 @@ pub fn render(svg_text: &str, out_png: &Path, browser: &Path, width: i64, height
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        return Err(format!("{name} is not {width}x{height}"));
+        return Err(format!("RuntimeError: {name} is not {width}x{height}"));
     }
     Ok(())
 }

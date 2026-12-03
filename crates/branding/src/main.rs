@@ -2,16 +2,18 @@
 // LICENSE file.
 
 //! thoron-branding: the logo's PNG sizes and .ico, the wordmark, and the social preview and release banner.
+//!
+//! Each command reads its command line as the Python tool's argparse did (the same help, the same refusals with
+//! exit status 2); an error ends it with the last line of the traceback the Python tool ended with, exit status 1.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use thoron_branding::browser::find_browser;
+use thoron_branding::browser::{find_browser, mkdir_parents};
 use thoron_branding::{icons, social, wordmark};
 use thoron_common::paths::{as_posix, display};
-use thoron_common::pyargs::{read, Halt, Opt};
-use thoron_common::python::read_text;
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::python::{int64, is_decode_error, open_error, read_text, write_text_newline};
 
 const USAGE: &str = "\
 Thoron's branding images, rendered from the logo SVG with a headless Chromium-family browser.
@@ -23,20 +25,7 @@ Usage:
 
 thoron-branding <command> --help tells more about each.";
 
-const EXPORT_ICONS: &str = "\
-Render the Thoron SVG logo to PNG sizes and a multi-size Windows .ico.
-
-Rasterising uses a headless Chromium-family browser (Edge on Windows 11, or Chromium/Thoron on
-Linux) with a throwaway profile, so no real browser profile is touched. With --small-svg the sizes up to
-32 px come from that drawing instead: the same mark with a wider white band, which stays more than a
-pixel wide at 16 px where the full drawing's blurs.
-    thoron-branding export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron
-        --small-svg branding/thoron/thoron-logo-small.svg
-
-    --browser     the browser to render with (default: Edge, or Chromium/Thoron on Linux)
-    --small-svg   the drawing for 16 to 32 px
-    --sizes       render only these PNG sizes (e.g. Windows tiles: 70 150)";
-
+/// wordmark.py's docstring, its command line the program's.
 const WORDMARK: &str = "\
 Thoron wordmark (logo + \"thoron\") for the places Chromium shows a product wordmark, such as the
 header of chrome://version (ROADMAP B.3). Built from the logo SVG, so it never drifts from it, and
@@ -45,31 +34,34 @@ rendered with the same headless browser as export-icons.
 writes thoron_wordmark.png (dark text) and thoron_wordmark_white.png (white text), 342 x 64 like
 Chromium's product_logo.png.";
 
+/// social.py's docstring, its command line the program's.
 const SOCIAL: &str = "\
 Thoron's GitHub social preview and release banner (ROADMAP B.4), built from the logo SVG so they never drift
 from it, and rendered with the same headless browser as export-icons and wordmark.
     thoron-branding social --svg branding/thoron/thoron-logo.svg --out branding/thoron/social
 writes thoron-social-preview.png (1280 x 640, what GitHub shows when the repository is linked; its own text
 keeps 80 px from every edge, as GitHub asks) and thoron-release-banner.png (1280 x 320, the top of the release
-notes), each with the SVG it was made from.
+notes), each with the SVG it was made from.";
 
-    --browser   a headless-capable Chromium-family browser";
-
-fn refuse(text: &str, usage: &str) -> ExitCode {
-    eprintln!("thoron-branding: {text}\n\n{usage}");
+fn refuse(text: &str) -> ExitCode {
+    eprintln!("thoron-branding: {text}\n\n{USAGE}");
     ExitCode::from(2)
 }
 
+/// `args.browser or find_browser()`.
 fn browser_or_found(given: Option<&str>) -> Result<PathBuf, String> {
     given.map_or_else(find_browser, |b| Ok(PathBuf::from(b)))
 }
 
+/// `path.read_text(encoding="utf-8")` with Python's errors.
 fn read_logo(svg: &Path) -> Result<String, String> {
-    read_text(svg).map_err(|e| format!("{}: {e}", display(svg)))
-}
-
-fn make_folder(out: &Path) -> Result<(), String> {
-    fs::create_dir_all(out).map_err(|e| format!("{}: {e}", display(out)))
+    read_text(svg).map_err(|e| {
+        if is_decode_error(&e) {
+            format!("UnicodeDecodeError: {e}")
+        } else {
+            open_error(&e, &display(svg)).to_string()
+        }
+    })
 }
 
 fn export_icons(
@@ -90,7 +82,7 @@ fn export_icons(
 fn make_wordmark(svg: &Path, out: &Path) -> Result<(), String> {
     let browser = find_browser()?;
     let logo = read_logo(svg)?;
-    make_folder(out)?;
+    mkdir_parents(out)?;
     for (name, colour) in wordmark::VARIANTS {
         let target = out.join(name);
         let text = wordmark::wordmark_svg(&logo, colour)?;
@@ -103,7 +95,7 @@ fn make_wordmark(svg: &Path, out: &Path) -> Result<(), String> {
 fn make_social(svg: &Path, out: &Path, browser: Option<&str>) -> Result<(), String> {
     let browser = browser_or_found(browser)?;
     let logo = read_logo(svg)?;
-    make_folder(out)?;
+    mkdir_parents(out)?;
     type Make = fn(&str) -> Result<String, String>;
     let images: [(&str, Make, (i64, i64)); 2] = [
         ("thoron-social-preview", social::social_svg, social::SOCIAL),
@@ -112,7 +104,7 @@ fn make_social(svg: &Path, out: &Path, browser: Option<&str>) -> Result<(), Stri
     for (name, make, (width, height)) in images {
         let text = make(&logo)?;
         let svg_path = out.join(format!("{name}.svg"));
-        fs::write(&svg_path, &text).map_err(|e| format!("{}: {e}", display(&svg_path)))?;
+        write_text_newline(&svg_path, &text, "\n").map_err(|e| open_error(&e, &display(&svg_path)).to_string())?;
         let png = out.join(format!("{name}.png"));
         wordmark::render(&text, &png, &browser, width, height)?;
         println!("wrote {}", display(&png));
@@ -123,53 +115,50 @@ fn make_social(svg: &Path, out: &Path, browser: Option<&str>) -> Result<(), Stri
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = args.split_first() else {
-        return refuse("a command is needed", USAGE);
+        return refuse("a command is needed");
     };
-    let (usage, specs): (&str, Vec<Opt>) = match command.as_str() {
-        "export-icons" => (EXPORT_ICONS, icons::SPECS.to_vec()),
-        "wordmark" => (WORDMARK, vec![Opt::value("--svg"), Opt::value("--out")]),
-        "social" => (
+    let prog = format!("thoron-branding {command}");
+    let parser = match command.as_str() {
+        "export-icons" => icons::parser(&prog),
+        "wordmark" => Parser::new(
+            prog,
+            WORDMARK,
+            vec![Opt::value("--svg").required(), Opt::value("--out").required()],
+        ),
+        "social" => Parser::new(
+            prog,
             SOCIAL,
-            vec![Opt::value("--svg"), Opt::value("--out"), Opt::value("--browser")],
+            vec![
+                Opt::value("--svg").required(),
+                Opt::value("--out").required(),
+                Opt::value("--browser").help("a headless-capable Chromium-family browser"),
+            ],
         ),
         "-h" | "--help" => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        other => return refuse(&format!("unknown command {other}"), USAGE),
+        other => return refuse(&format!("unknown command {other}")),
     };
-    let options = match read(&specs, rest) {
-        Ok(options) => options,
-        Err(Halt::Help) => {
-            println!("{usage}");
-            return ExitCode::SUCCESS;
-        }
-        Err(Halt::Error(text)) => return refuse(&text, usage),
-        Err(Halt::Done(stop)) => return ExitCode::from(stop.print() as u8),
+    let a = match parser.parse(rest) {
+        Ok(a) => a,
+        Err(stop) => return ExitCode::from(stop.print() as u8),
     };
-    let sizes = match options.values("--sizes").map(icons::parse_sizes).transpose() {
-        Ok(sizes) => sizes,
-        Err(text) => return refuse(&text, usage),
-    };
-    let (svg, out) = match (options.required("--svg"), options.required("--out")) {
-        (Ok(svg), Ok(out)) => (PathBuf::from(svg), PathBuf::from(out)),
-        (Err(text), _) | (_, Err(text)) => return refuse(&text, usage),
-    };
+    // both are required: the parser has refused a command line without them
+    let svg = PathBuf::from(a.get("--svg").unwrap_or_default());
+    let out = PathBuf::from(a.get("--out").unwrap_or_default());
+    let sizes: Option<Vec<i64>> = a
+        .values("--sizes")
+        .map(|given| given.iter().filter_map(|s| int64(s)).collect());
     let done = match command.as_str() {
-        "export-icons" => export_icons(
-            &svg,
-            &out,
-            options.get("--browser"),
-            options.get("--small-svg"),
-            sizes.as_deref(),
-        ),
+        "export-icons" => export_icons(&svg, &out, a.get("--browser"), a.get("--small-svg"), sizes.as_deref()),
         "wordmark" => make_wordmark(&svg, &out),
-        _ => make_social(&svg, &out, options.get("--browser")),
+        _ => make_social(&svg, &out, a.get("--browser")),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(text) => {
-            eprintln!("thoron-branding: {text}");
+            eprintln!("{text}");
             ExitCode::from(1)
         }
     }

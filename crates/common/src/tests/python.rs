@@ -613,6 +613,13 @@ fn test_int_reads_as_python_does() {
     for bad in ["", "x", "1__0", "_1", "1.0", "0x10"] {
         assert_eq!(int(bad), None, "{bad}");
     }
+    // Python reads 4300 digits (underscores not counted, leading zeros counted) and refuses 4301
+    assert!(int(&"1".repeat(4300)).is_some());
+    assert!(int(&format!("{}1", "1_".repeat(4299))).is_some());
+    assert_eq!(int(&"1".repeat(4301)), None);
+    assert_eq!(int(&format!("-{}", "1".repeat(4301))), None);
+    assert_eq!(int(&format!(" {}", "0".repeat(4301))), None);
+    assert_eq!(int(&format!("{}1", "1_".repeat(4300))), None);
 }
 
 #[test]

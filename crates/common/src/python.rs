@@ -407,8 +407,12 @@ pub fn thousands(number: u64) -> String {
 // -----------------------------------------------------------------------------------------------------------------
 // Numbers
 
+/// The most digits Python 3.12's `int()` reads from a string (`sys.get_int_max_str_digits()`).
+pub const MOST_INT_DIGITS: usize = 4300;
+
 /// Python's `int(text)` of a string: white space around it, a sign, decimal digits of any script, single `_`
-/// between digits. None where Python raises ValueError. Saturates far beyond any value these tools see.
+/// between digits, at most [`MOST_INT_DIGITS`] digits. None where Python raises ValueError. Saturates far beyond
+/// any value these tools see.
 pub fn int(text: &str) -> Option<i128> {
     let body = strip(text);
     let (negative, digits) = match body.chars().next() {
@@ -419,6 +423,7 @@ pub fn int(text: &str) -> Option<i128> {
     let mut value: i128 = 0;
     let mut last_digit = false;
     let mut any = false;
+    let mut count = 0;
     for c in digits.chars() {
         if c == '_' {
             if !last_digit {
@@ -431,8 +436,9 @@ pub fn int(text: &str) -> Option<i128> {
         value = value.saturating_mul(10).saturating_add(i128::from(d));
         last_digit = true;
         any = true;
+        count += 1;
     }
-    if !any || !last_digit {
+    if !any || !last_digit || count > MOST_INT_DIGITS {
         return None;
     }
     Some(if negative { -value } else { value })

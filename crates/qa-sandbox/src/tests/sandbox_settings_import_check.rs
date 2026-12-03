@@ -4,14 +4,20 @@
 //! tools/qa/tests/test_sandbox_settings_import_check.py: the parts of the check that do not need Windows
 //! Sandbox. Its test of data.py (Python run in the Sandbox) is a test of `settings-data` here.
 
+use std::cell::Cell;
 use std::fs;
+use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use thoron_qa::sandbox_install_check::Results;
+use thoron_qa::uia::fake::{Node, World};
 
+use super::fake_system::FakeSystem;
 use super::{merge, object, Temp};
+use crate::logon::{self, System};
+use crate::sandbox_import_extensions_check::{dialog_there, import_status, press_import, tick_boxes, GO};
 use crate::sandbox_import_guide_check::Steps;
 use crate::sandbox_settings_import_check::*;
-use thoron_qa::sandbox_install_check::Results;
 
 const BOTH: &str = r#"{"bookmark": true, "history": true}"#;
 const GOOD_REPORT: &str = r#"{"format": 1, "source": "Thorium", "time": "2026-11-18T05:00:00.000Z", "imported": {"bookmarks": 1, "history": 1, "passwords": 0, "cookies": 1}, "left_out": {"passwords_locked_by_chrome": 0}}"#;
@@ -108,34 +114,22 @@ fn test_each_step_that_goes_wrong() {
 }
 
 #[test]
-fn test_the_data_script_is_python_and_writes_only_made_up_data() {
+fn test_the_data_is_made_up_and_written_by_the_inside_program_not_python() {
     // data.py is the inside program's settings-data now
     assert!(BOOKMARK.contains("example.org/thoron-import-bookmark"));
     assert!(HISTORY.contains("example.org/thoron-import-history"));
-    assert!(!RUN.to_lowercase().contains("python"));
-    assert_eq!(RUN.matches("Inside @('settings-data', ").count(), 4);
     assert_eq!(INSIDE[0].0, "settings-data");
+    assert_eq!(INSIDE[1].0, LOGON);
 }
 
 #[test]
 fn test_the_dialog_is_used_by_its_element_ids() {
-    for element in ["'browserSelect'", "'import'", "importStatus_"] {
-        assert!(RUN.contains(element), "{element}");
-    }
-    assert!(RUN.contains("SendWait('{ENTER}')")); // the request's default button, not its words
-}
-
-#[test]
-fn test_thorium_is_closed_the_way_a_person_closes_it() {
-    assert!(RUN.contains("CloseMainWindow()"));
-    let thorium_part = RUN
-        .split("Mark 'Thorium closed; Try again'")
-        .nth(1)
-        .unwrap()
-        .split("Mark 'the data'")
-        .next()
-        .unwrap();
-    assert!(!thorium_part.contains("Stop-Process"));
+    assert!(choose_thorium().contains("getElementById('browserSelect')"));
+    assert!(listed().contains("getElementById('browserSelect')"));
+    assert!(press_import().contains("getElementById('import').click()"));
+    assert!(import_status().contains("importStatus_"));
+    assert!(named_settings().contains("getElementById('changedSettings')"));
+    assert!(named_settings().contains(".replace(/\\s+/g, ' ')"));
 }
 
 fn data(argv: &[&str]) -> (u8, String) {
@@ -227,4 +221,254 @@ fn test_the_errors_are_the_last_line_of_python_s_traceback() {
         "{text}"
     );
     assert!(text.ends_with("Bookmarks'\n"), "{text}");
+}
+
+// --- inside the Sandbox --------------------------------------------------------------------------------------------
+
+const RESULTS: &str = r"C:\ThoronTest\out\results.json";
+const THORIUM_PID: u32 = 4100;
+const THORON_PID: u32 = 4000;
+
+/// The Sandbox after the installer: Thoron's program, each start of it on a profile a process of its own,
+/// DevTools' pages on both ports going where they are sent, the dialog's answers (the import done on the ninth
+/// question of its state), and what settings-data prints.
+fn sandbox() -> FakeSystem {
+    let mut s = FakeSystem::sandbox();
+    let local = s.env("LOCALAPPDATA");
+    s.put(r"C:\ThoronTest\in\install\thoron_AVX2_mini_installer.exe", b"MZ");
+    s.put(&format!(r"{local}\Thoron\Application\thoron.exe"), b"MZ");
+    s.put(
+        &format!(r"{local}\Thoron\Import test\Default\Thoron import report.json"),
+        GOOD_REPORT.as_bytes(),
+    );
+    s.window_programs = vec![r"Application\thoron.exe"];
+    s.spawns = vec![(r"Thorium\User Data", THORIUM_PID), ("Import test", THORON_PID)];
+    s.merged = vec![
+        ("write", b"written\r\n".to_vec()),
+        (r"Thorium\User Data", BOTH.as_bytes().to_vec()),
+        ("Import test", BOTH.as_bytes().to_vec()),
+    ];
+    s.rest = Some(Box::new(|s: &FakeSystem, url: &str| {
+        if !s.running("thoron") {
+            return Err("Unable to connect to the remote server".into());
+        }
+        let sent = s.done.borrow();
+        let was_sent = |part: &str| sent.iter().any(|l| l.starts_with("send ") && l.contains(part));
+        Ok(if url.contains(":9335/") {
+            let url = if was_sent("9335/devtools/page/T {\"id\":1,\"method\":\"Page.navigate\"") {
+                "chrome://settings/"
+            } else {
+                "about:blank"
+            };
+            json!([{"type": "page", "url": url, "webSocketDebuggerUrl": "ws://127.0.0.1:9335/devtools/page/T"}])
+        } else {
+            let url = if was_sent("'going'") {
+                "chrome://settings/importData"
+            } else {
+                "chrome://newtab/"
+            };
+            json!([
+                {"type": "background_page", "url": "chrome://settings-x", "webSocketDebuggerUrl": "ws://x"},
+                {"type": "page", "url": url, "webSocketDebuggerUrl": "ws://127.0.0.1:9334/devtools/page/1"},
+            ])
+        })
+    }));
+    let (dialog_asked, status_asked, named_asked) = (Cell::new(0), Cell::new(0), Cell::new(0));
+    s.devtools = Some(Box::new(move |_: &FakeSystem, _: &str, message: &str| {
+        let message: Value = serde_json::from_str(message).unwrap();
+        let answer =
+            |value: Value| json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}).to_string();
+        match message["method"].as_str().unwrap() {
+            "Network.setCookie" => {
+                assert_eq!(message["params"]["name"], json!("thoron_import"));
+                assert!(message["params"]["expires"].as_i64().unwrap() > 1_764_763_200);
+                return Ok(json!({"id": 1, "result": {}}).to_string());
+            }
+            "Page.navigate" => return Ok(json!({"id": 1, "result": {"frameId": "F"}}).to_string()),
+            "Network.getAllCookies" => {
+                let jar = json!({"id": 1, "result": {"cookies": [
+                    {"name": "thoron_import", "value": "came-along", "domain": ".example.org"}]}});
+                return Ok(jar.to_string());
+            }
+            _ => {}
+        }
+        let expression = message["params"]["expression"].as_str().unwrap();
+        let awaited = message["params"].get("awaitPromise").is_some();
+        assert_eq!(
+            awaited,
+            expression == HOME_SET || expression == THORON_SETTINGS,
+            "{expression}"
+        );
+        Ok(if expression == HOME_SET {
+            answer(json!("set"))
+        } else if expression == GO {
+            answer(json!("going"))
+        } else if expression == dialog_there() {
+            dialog_asked.set(dialog_asked.get() + 1);
+            answer(json!(dialog_asked.get() > 1))
+        } else if expression == listed() {
+            answer(json!(r#"["Microsoft Edge","Thorium","Bookmarks HTML File"]"#))
+        } else if expression == choose_thorium() {
+            answer(json!(1))
+        } else if expression == tick_boxes() {
+            answer(json!(r#"["import-dialog-history","import-dialog-bookmarks"]"#))
+        } else if expression == press_import() {
+            answer(json!("pressed"))
+        } else if expression == import_status() {
+            status_asked.set(status_asked.get() + 1);
+            answer(json!(if status_asked.get() < 9 {
+                "inProgress"
+            } else {
+                "succeeded"
+            }))
+        } else if expression == named_settings() {
+            named_asked.set(named_asked.get() + 1);
+            answer(json!(if named_asked.get() < 2 { "no list" } else { GOOD_NAMED }))
+        } else if expression == THORON_SETTINGS {
+            answer(json!(GOOD_SETTINGS))
+        } else {
+            panic!("unexpected {expression}")
+        })
+    }));
+    s
+}
+
+/// Thoron's window, the request it shows once Import is pressed, and Thorium's window.
+fn desktop() -> World {
+    World::new(vec![
+        Node::new("main").pid(THORON_PID).named("Settings - Thoron"),
+        Node::new("thorium").pid(THORIUM_PID).named("about:blank - Thorium"),
+        Node::new("request")
+            .pid(THORON_PID)
+            .named("Thoron")
+            .focusable()
+            .from(6.0),
+    ])
+}
+
+fn results(s: &FakeSystem) -> Map<String, Value> {
+    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+}
+
+#[test]
+fn test_the_import_waits_for_thorium_to_close_and_try_again() {
+    let s = sandbox();
+    let world = desktop();
+    assert_eq!(logon(&s, &world, &mut Vec::new()), 0);
+    let found = results(&s);
+    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        [
+            "reached",
+            "installed",
+            "cookie_set",
+            "thorium_navigate",
+            "home_set",
+            "data_written",
+            "thorium_before",
+            "tabs_seen",
+            "settings_open",
+            "listed",
+            "chosen",
+            "boxes",
+            "windows_before",
+            "import_pressed",
+            "windows_with_request",
+            "status_while_running",
+            "thorium_still_runs",
+            "thorium_closed",
+            "presses",
+            "status",
+            "named",
+            "thoron_settings",
+            "cookie_in_thoron",
+            "thoron_after",
+            "report",
+            "thorium_after",
+            "done"
+        ]
+    );
+    assert_eq!(found["home_set"], json!("set"));
+    assert_eq!(found["data_written"], json!("written"));
+    assert_eq!(found["tabs_seen"], json!(["chrome://settings/importData"]));
+    assert_eq!(
+        (found["windows_before"].clone(), found["windows_with_request"].clone()),
+        (json!(1), json!(2))
+    );
+    // the first press was not taken: it was made once more, 20 s on
+    assert_eq!(found["presses"], json!(2));
+    assert_eq!(found["named"], json!(GOOD_NAMED));
+    let steps = problems(&found);
+    assert_eq!(count(&steps), 0, "{steps:?}");
+
+    // the request had the focus for each press
+    assert_eq!(
+        world.log().iter().filter(|l| *l == "focus Thoron").count(),
+        2,
+        "{:?}",
+        world.log()
+    );
+    let done = s.done.borrow();
+    assert_eq!(done.iter().filter(|l| *l == "SendWait {ENTER}").count(), 2);
+    // Thorium was closed by its window, twice, and Thoron ended only at the end
+    assert_eq!(done.iter().filter(|l| *l == &format!("close {THORIUM_PID}")).count(), 2);
+    let killed = done.iter().position(|l| l == "kill thoron").unwrap();
+    let cookies = done.iter().position(|l| l.contains("Network.getAllCookies")).unwrap();
+    assert!(killed > cookies);
+    let local = s.env("LOCALAPPDATA");
+    let inside = logon::inside_program();
+    for line in [
+        format!(
+            r#"start {local}\Thoron\Application\thoron.exe --user-data-dir="{local}\Thorium\User Data" --no-first-run --remote-debugging-port=9335 about:blank"#
+        ),
+        format!(r#"{inside} settings-data write "{local}\Thorium\User Data" 2>&1"#),
+        format!(r#"{inside} settings-data read "{local}\Thoron\Import test" 2>&1"#),
+    ] {
+        assert!(done.contains(&line), "{line}\n{done:#?}");
+    }
+    assert_eq!(done.last().unwrap(), "Stop-Computer -Force");
+}
+
+#[test]
+fn test_what_throws_ends_the_steps_with_its_words() {
+    // Thorium's DevTools did not answer: the script did not catch it
+    let mut s = sandbox();
+    s.rest = Some(Box::new(|_: &FakeSystem, _: &str| {
+        Err("Unable to connect to the remote server".into())
+    }));
+    logon(&s, &desktop(), &mut Vec::new());
+    let found = results(&s);
+    assert_eq!(
+        found["reached"],
+        json!("a Thorium profile with a bookmark, a history entry and a cookie")
+    );
+    assert_eq!(found["error"], json!("Unable to connect to the remote server"));
+
+    // UI Automation could not be had
+    let s = sandbox();
+    logon(&s, &World::new(Vec::new()).without_root(), &mut Vec::new());
+    let found = results(&s);
+    assert_eq!(found["reached"], json!("Thorium runs; Settings import"));
+    assert!(found.contains_key("error"));
+    assert!(!found.contains_key("windows_before"));
+    assert_eq!(s.done.borrow().last().unwrap(), "Stop-Computer -Force");
+}
+
+#[test]
+fn test_outside_the_sandbox_it_stops_at_once() {
+    let s = FakeSystem::elsewhere();
+    assert_eq!(logon(&s, &World::new(Vec::new()), &mut Vec::new()), 2);
+    assert!(s.done.borrow().is_empty());
+}
+
+#[test]
+fn test_the_sandbox_starts_the_steps_at_logon_with_no_network() {
+    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON);
+    assert!(
+        wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe settings-import-logon</Command>"),
+        "{wsb}"
+    );
+    assert!(wsb.contains("<Networking>Disable</Networking>"));
+    assert!(crate::inside_commands().iter().any(|(name, _)| *name == LOGON));
 }

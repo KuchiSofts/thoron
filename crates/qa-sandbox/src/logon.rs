@@ -138,6 +138,9 @@ pub trait System {
     /// The `MainWindowHandle` of each process of that name that has one (its first visible top-level window
     /// with no owner, as .NET finds it).
     fn main_windows(&self, name: &str) -> Vec<isize>;
+    /// `(Get-Process -Id <pid> -ErrorAction SilentlyContinue).MainWindowHandle` of each of these processes that
+    /// has one.
+    fn main_windows_of(&self, pids: &[u32]) -> Vec<isize>;
     /// `$process.CloseMainWindow()`: WM_CLOSE posted to the window, unless it is disabled.
     fn close_window(&self, window: isize);
     /// `Get-Process`: each process's id with the path of its program (`$_.Path`; "" when it cannot be read).
@@ -407,6 +410,10 @@ impl System for Real {
 
     fn main_windows(&self, name: &str) -> Vec<isize> {
         native::main_windows(&native::processes_named(name))
+    }
+
+    fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {
+        native::main_windows(pids)
     }
 
     fn close_window(&self, window: isize) {
@@ -700,20 +707,53 @@ fn walk_into(system: &dyn System, folder: &str, found: &mut Vec<(String, Item)>)
 /// The scripts' `Tabs`: DevTools' targets of type page on that port (case ignored, as -eq compares), none when
 /// the list could not be read (`Invoke-RestMethod ... -TimeoutSec 10` threw).
 pub fn page_tabs(system: &dyn System, port: u16) -> Vec<serde_json::Value> {
-    use serde_json::Value;
-    let listed = match system.rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0) {
-        Ok(Value::Array(targets)) => targets,
-        Ok(Value::Null) | Err(_) => Vec::new(),
-        Ok(one) => vec![one],
-    };
-    listed
+    targets(system, port).map(pages_of).unwrap_or_default()
+}
+
+/// `@(Invoke-RestMethod http://127.0.0.1:<port>/json/list -TimeoutSec 10)`: every DevTools target on that port.
+/// Err: the words of what it threw.
+pub fn targets(system: &dyn System, port: u16) -> Result<Vec<serde_json::Value>, String> {
+    Ok(
+        match system.rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)? {
+            serde_json::Value::Array(targets) => targets,
+            serde_json::Value::Null => Vec::new(),
+            one => vec![one],
+        },
+    )
+}
+
+/// `Where-Object { $_.type -eq 'page' }` (case ignored).
+pub fn pages_of(targets: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    targets
         .into_iter()
         .filter(|t| {
             t.get("type")
-                .and_then(Value::as_str)
+                .and_then(serde_json::Value::as_str)
                 .is_some_and(|kind| kind.eq_ignore_ascii_case("page"))
         })
         .collect()
+}
+
+/// `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq <name> -and $_.CommandLine -like '*<part>*' }`:
+/// the ids of the processes of that program whose command line holds `part` (case ignored).
+pub fn command_pids(system: &dyn System, name: &str, part: &str) -> Vec<u32> {
+    let part = part.to_lowercase();
+    system
+        .command_lines(name)
+        .into_iter()
+        .filter(|(_, line)| line.to_lowercase().contains(&part))
+        .map(|(pid, _)| pid)
+        .collect()
+}
+
+/// The scripts' `Inside`: `(& thoron-qa-sandbox-inside.exe <args> 2>&1 | Out-String).Trim()`, what it wrote
+/// (output and errors) as one text, trimmed. On purpose unlike the scripts: a line it wrote to its errors is kept
+/// as written, where PowerShell wrapped it in its own error text. Err: it could not start.
+pub fn run_inside(system: &dyn System, args: &[&str]) -> Result<powershell::Ps, String> {
+    let program = inside_program();
+    let bytes = system.run_merged(&program, args).map_err(|e| not_run(&program, &e))?;
+    let lines = lines_of(&console_text(&bytes));
+    Ok(powershell::Ps::Str(lines.join("\r\n").trim().to_string()))
 }
 
 /// `"$($tab.url)"`.

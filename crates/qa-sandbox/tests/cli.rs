@@ -101,6 +101,7 @@ fn the_logon_commands_refuse_outside_the_sandbox() {
         "import-extensions-logon",
         "import-tabs-logon",
         "vivaldi-opera-logon",
+        "settings-import-logon",
         "thoron-setup-logon",
     ] {
         let out = Command::new(INSIDE)

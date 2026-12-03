@@ -80,6 +80,9 @@ pub struct FakeSystem {
     pub statuses: Vec<(&'static str, u16)>,
     /// What each address answers a GET with: its text, or the words of what threw (none: no answer came).
     pub web_texts: Vec<(&'static str, Result<String, String>)>,
+    /// A start whose arguments hold this text makes a thoron.exe process with this id (its command line the
+    /// program and its arguments); closing its main window (the window with its id) ends it.
+    pub spawns: Vec<(&'static str, u32)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -147,6 +150,7 @@ impl FakeSystem {
             merged: Vec::new(),
             statuses: Vec::new(),
             web_texts: Vec::new(),
+            spawns: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -407,6 +411,13 @@ impl System for FakeSystem {
             let next = 100 + self.processes.borrow().len() as isize;
             self.windows.borrow_mut().push(next);
         }
+        let joined = args.join(" ");
+        for (part, pid) in &self.spawns {
+            if joined.contains(part) {
+                let line = format!("{program} {joined}");
+                self.command_lines.borrow_mut().push(("thoron.exe", *pid, line));
+            }
+        }
         let start = self.processes.borrow().len();
         let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
         if let Some(file) = &how.stdout {
@@ -657,9 +668,21 @@ impl System for FakeSystem {
         Ok(())
     }
 
+    fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {
+        self.log(format!("main windows of {pids:?}"));
+        let lines = self.command_lines.borrow();
+        pids.iter()
+            .filter(|pid| lines.iter().any(|(_, p, _)| p == *pid))
+            .map(|pid| *pid as isize)
+            .collect()
+    }
+
     fn close_window(&self, window: isize) {
         self.log(format!("close {window}"));
         if self.closes {
+            self.command_lines
+                .borrow_mut()
+                .retain(|(_, pid, _)| *pid as isize != window);
             self.windows.borrow_mut().retain(|w| *w != window);
             if self.windows.borrow().is_empty() {
                 self.browsers.set(0);

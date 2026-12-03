@@ -7,7 +7,7 @@
 //! `tarfile` reads and writes them, xz read by its own decoder and written by the system's, DER, RSA keys made by
 //! Windows' CNG, TLS servers for local stand-ins by Windows' SChannel, random bytes from the system's generator,
 //! Python's `random.Random` for seeded fuzzing, and zip files and deflate as Python's zipfile and zlib write and
-//! read them (with zlib's CRC-32).
+//! read them (with zlib's CRC-32), and values and text as Windows PowerShell 5.1 wrote them.
 
 pub mod base64;
 pub mod deflate;
@@ -15,6 +15,7 @@ pub mod der;
 pub mod ed25519;
 pub mod json;
 pub mod paths;
+pub mod powershell;
 pub mod pyargs;
 mod pychars;
 pub mod pyjson;

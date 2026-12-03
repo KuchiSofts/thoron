@@ -4,6 +4,7 @@
 //! SHA-256, the JSON reader and Python's text.
 
 mod paths;
+mod powershell;
 mod pyargs;
 mod pyargs_cases;
 mod python;

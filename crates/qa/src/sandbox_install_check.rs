@@ -41,7 +41,7 @@ pub type Results = Map<String, Value>;
 pub type Problems = Vec<(String, Vec<String>)>;
 
 /// `xml.sax.saxutils.escape`: &, < and >.
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('>', "&gt;").replace('<', "&lt;")
 }
 

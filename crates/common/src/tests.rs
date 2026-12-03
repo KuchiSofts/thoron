@@ -128,3 +128,117 @@ fn the_system_s_sqlite_is_there() {
     // winsqlite3.dll on every Windows 10 and 11; libsqlite3.so.0 on the CI's Ubuntu
     assert!(sqlite::available());
 }
+
+fn scratch_db(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("thoron-common-{name}-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+#[test]
+fn every_row_comes_back_with_its_kind_of_value() {
+    let path = scratch_db("rows");
+    {
+        let db = sqlite::Connection::open(&path, false).unwrap();
+        db.execute(
+            "CREATE TABLE t (n INTEGER, x REAL, s TEXT, b BLOB, z); \
+             INSERT INTO t VALUES (1, 1.5, 'one', x'00ff10', NULL); \
+             INSERT INTO t VALUES (-2, 0.25, 'tw\u{e9}', x'', 7);",
+        )
+        .unwrap();
+        let found = db.query("SELECT n, x, s, b, z FROM t ORDER BY rowid", &[]).unwrap();
+        assert_eq!(found.columns, ["n", "x", "s", "b", "z"]);
+        assert_eq!(
+            found.rows,
+            vec![
+                vec![
+                    sqlite::Value::Integer(1),
+                    sqlite::Value::Real(1.5),
+                    sqlite::Value::Text("one".into()),
+                    sqlite::Value::Blob(vec![0, 0xff, 0x10]),
+                    sqlite::Value::Null,
+                ],
+                vec![
+                    sqlite::Value::Integer(-2),
+                    sqlite::Value::Real(0.25),
+                    sqlite::Value::Text("tw\u{e9}".into()),
+                    sqlite::Value::Blob(Vec::new()),
+                    sqlite::Value::Integer(7),
+                ],
+            ]
+        );
+        // a query without rows, and the names of a pragma's columns
+        assert!(db.rows("SELECT n FROM t WHERE n > 5", &[]).unwrap().is_empty());
+        let info = db.rows("PRAGMA table_info(t)", &[]).unwrap();
+        let names: Vec<&str> = info.iter().filter_map(|row| row[1].as_text()).collect();
+        assert_eq!(names, ["n", "x", "s", "b", "z"]);
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn parameters_are_bound_to_their_places() {
+    let db = sqlite::Connection::open(std::path::Path::new(":memory:"), false).unwrap();
+    db.execute("CREATE TABLE logins (url TEXT, user TEXT, value BLOB, n INTEGER)")
+        .unwrap();
+    let blob = b"v10\x00\x01binary".to_vec();
+    let changed = db
+        .run(
+            "INSERT INTO logins (url, user, value, n) VALUES (?, ?, ?, ?)",
+            &[
+                "https://example.net/login".into(),
+                String::from("it's a 'name'").into(),
+                blob.clone().into(),
+                42i64.into(),
+            ],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    db.run(
+        "INSERT INTO logins VALUES (?, NULL, ?, ?)",
+        &["b".into(), b"".as_slice().into(), sqlite::Value::Null],
+    )
+    .unwrap();
+    let rows = db
+        .rows(
+            "SELECT user, value, n FROM logins WHERE url = ?",
+            &["https://example.net/login".into()],
+        )
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0][0].as_text(), Some("it's a 'name'"));
+    assert_eq!(rows[0][1].as_blob(), Some(blob.as_slice()));
+    assert_eq!(rows[0][2].as_integer(), Some(42));
+    let other = db
+        .rows("SELECT user, value, n FROM logins WHERE url = 'b'", &[])
+        .unwrap();
+    assert_eq!(
+        other,
+        vec![vec![
+            sqlite::Value::Null,
+            sqlite::Value::Blob(Vec::new()),
+            sqlite::Value::Null
+        ]]
+    );
+    assert_eq!(db.run("DELETE FROM logins", &[]).unwrap(), 2);
+}
+
+#[test]
+fn a_wrong_number_of_parameters_and_text_that_is_not_utf8_are_errors() {
+    let db = sqlite::Connection::open(std::path::Path::new(":memory:"), false).unwrap();
+    db.execute("CREATE TABLE t (s TEXT)").unwrap();
+    let wrong = db.run("INSERT INTO t VALUES (?)", &[]).unwrap_err();
+    assert_eq!(wrong, sqlite::Error::Bindings);
+    assert_eq!(wrong.python_name(), "ProgrammingError");
+    assert_eq!(
+        db.run("INSERT INTO t VALUES (?)", &["a".into(), "b".into()])
+            .unwrap_err(),
+        sqlite::Error::Bindings
+    );
+    db.execute("INSERT INTO t VALUES (CAST(x'ff00' AS TEXT))").unwrap();
+    assert_eq!(db.rows("SELECT s FROM t", &[]).unwrap_err(), sqlite::Error::Decode);
+    assert_eq!(
+        db.rows("SELECT nothing FROM t", &[]).unwrap_err().python_name(),
+        "OperationalError"
+    );
+}

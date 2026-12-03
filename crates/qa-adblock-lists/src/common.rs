@@ -348,19 +348,12 @@ pub fn start_server(
     http::Server::start_handling(0, handling, handler)
 }
 
-/// `urllib.parse.urlsplit(path)`: the path and the query of a request's target.
-pub fn split_target(target: &str) -> (&str, &str) {
-    let target = target.split('#').next().unwrap_or("");
-    target.split_once('?').unwrap_or((target, ""))
+/// `urllib.parse.urlsplit(path)`: the path and the query of a request's target; None where it raises ValueError
+/// (a handler then answers nothing: Python's server closed the connection).
+pub fn split_target(target: &str) -> Option<(String, String)> {
+    thoron_common::urllib::urlsplit(target)
+        .ok()
+        .map(|split| (split.path, split.query))
 }
 
-/// `urllib.parse.parse_qs(query).get(name)`: every value of `name`, in order (empty values left out).
-pub fn query_values(query: &str, name: &str) -> Vec<String> {
-    query
-        .split('&')
-        .filter_map(|pair| {
-            let (key, value) = pair.split_once('=')?;
-            (!value.is_empty() && py::unquote_plus(key) == name).then(|| py::unquote_plus(value))
-        })
-        .collect()
-}
+pub use thoron_common::urllib::query_values;

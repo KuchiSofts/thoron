@@ -641,7 +641,10 @@ impl ProofServer {
                 send(reply, 200, "text/plain", b"ok");
                 return;
             }
-            let (path, query) = split_target(&request.path);
+            let Some((path, query)) = split_target(&request.path) else {
+                return;
+            };
+            let (path, query) = (path.as_str(), query.as_str());
             let run = query_values(query, "r").into_iter().next().unwrap_or_default();
             if local {
                 match path {
@@ -1000,10 +1003,11 @@ pub fn result(
         list.iter()
             .map(|p| number(get(p, "load_ms").and_then(|l| get(l, "median")))),
     );
-    let spread = list
+    let spreads: Vec<f64> = list
         .iter()
         .map(|p| number(get(p, "load_ms").and_then(|l| get(l, "spread_pct"))))
-        .fold(f64::NEG_INFINITY, f64::max);
+        .collect();
+    let spread = thoron_common::python::max(&spreads).unwrap_or(f64::NEG_INFINITY);
     let (possible, reached) = (sum_int("possible"), sum_int("reached"));
     let (needed, stand_ins_count) = (sum_len("needed_missing"), sum_len("stand_ins"));
     let (one, twenty) = memory;

@@ -15,6 +15,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
+use thoron_common::python;
 
 /// Set by Ctrl+C: what is waiting stops, and the check ends as Python's did on KeyboardInterrupt.
 pub static STOPPED: AtomicBool = AtomicBool::new(false);
@@ -307,61 +308,6 @@ pub fn as_uri(path: &Path) -> String {
     out
 }
 
-/// The errno Python gives a Windows error code (PC/errmap.h), for the exception's class.
-#[cfg(windows)]
-fn winerror_errno(code: i32) -> i32 {
-    match code {
-        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
-        10 => 7,
-        11 | 188..=202 => 8,
-        6 | 114 | 130 => 9,
-        128 | 129 => 10,
-        89 | 164 | 215 => 11,
-        7 | 8 | 9 | 1816 => 12,
-        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
-        80 | 183 => 17,
-        17 => 18,
-        267 => 20,
-        4 => 24,
-        112 => 28,
-        109 | 232 => 32,
-        145 => 41,
-        1113 => 42,
-        1 | 12 | 13 | 87 | 131 => 22,
-        // Windows sockets keep their own numbers, but for the few that are C's own
-        10004 | 10009 | 10013 | 10014 | 10022 | 10024 => code - 10000,
-        10000..=11999 => code,
-        _ => 22,
-    }
-}
-
-/// The class of OSError Python raises for an errno.
-fn error_class(errno: i32) -> &'static str {
-    #[cfg(windows)]
-    let (eagain, econnaborted, econnrefused, econnreset, etimedout, ewouldblock, einprogress, ealready) =
-        (11, 10053, 10061, 10054, 10060, 10035, 10036, 10037);
-    #[cfg(not(windows))]
-    let (eagain, econnaborted, econnrefused, econnreset, etimedout, ewouldblock, einprogress, ealready) =
-        (11, 103, 111, 104, 110, 11, 115, 114);
-    match errno {
-        2 => "FileNotFoundError",
-        1 | 13 => "PermissionError",
-        17 => "FileExistsError",
-        20 => "NotADirectoryError",
-        21 => "IsADirectoryError",
-        4 => "InterruptedError",
-        3 => "ProcessLookupError",
-        10 => "ChildProcessError",
-        32 => "BrokenPipeError",
-        e if e == eagain || e == ewouldblock || e == einprogress || e == ealready => "BlockingIOError",
-        e if e == econnaborted => "ConnectionAbortedError",
-        e if e == econnrefused => "ConnectionRefusedError",
-        e if e == econnreset => "ConnectionResetError",
-        e if e == etimedout => "TimeoutError",
-        _ => "OSError",
-    }
-}
-
 /// The system's own text for an error code, as Python words it (no "." or space at the end).
 fn message(code: i32) -> String {
     let text = io::Error::from_raw_os_error(code).to_string();
@@ -396,11 +342,14 @@ pub fn os_error(error: &io::Error, filename: Option<&OsStr>) -> Uncaught {
     let code = code_of(error);
     #[cfg(windows)]
     let (class, head) = (
-        error_class(winerror_errno(code)),
+        python::os_error_class(python::winerror_to_errno(code)),
         format!("[WinError {code}] {}", message(code)),
     );
     #[cfg(not(windows))]
-    let (class, head) = (error_class(code), format!("[Errno {code}] {}", message(code)));
+    let (class, head) = (
+        python::os_error_class(code),
+        format!("[Errno {code}] {}", message(code)),
+    );
     match filename {
         Some(name) => Uncaught(format!("{class}: {head}: {}", os_to_py(name).repr())),
         None => Uncaught(format!("{class}: {head}")),
@@ -411,7 +360,7 @@ pub fn os_error(error: &io::Error, filename: Option<&OsStr>) -> Uncaught {
 pub fn open_error(error: &io::Error, filename: &OsStr) -> Uncaught {
     #[cfg(windows)]
     {
-        let (errno, text) = match winerror_errno(code_of(error)) {
+        let (errno, text) = match python::winerror_to_errno(code_of(error)) {
             2 => (2, "No such file or directory"),
             13 => (13, "Permission denied"),
             17 => (17, "File exists"),
@@ -421,7 +370,7 @@ pub fn open_error(error: &io::Error, filename: &OsStr) -> Uncaught {
         };
         Uncaught(format!(
             "{}: [Errno {errno}] {text}: {}",
-            error_class(errno),
+            python::os_error_class(errno),
             os_to_py(filename).repr()
         ))
     }
@@ -457,8 +406,8 @@ pub fn make_dirs(path: &Path) -> Result<(), Uncaught> {
 fn error_class_of(error: &io::Error) -> &'static str {
     let code = code_of(error);
     #[cfg(windows)]
-    let code = winerror_errno(code);
-    error_class(code)
+    let code = python::winerror_to_errno(code);
+    python::os_error_class(code)
 }
 
 /// `tempfile.mkdtemp(prefix=prefix, dir=dir)` as Python 3.12.4 and later make it (thoron-common's): a new folder
@@ -547,23 +496,7 @@ fn spawn_error(error: &io::Error, program: &OsStr) -> Uncaught {
     }
 }
 
-/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal on Linux.
-fn returncode(status: std::process::ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return -i64::from(signal);
-        }
-    }
-    status.code().map_or(-1, |code| {
-        if cfg!(windows) {
-            i64::from(code as u32)
-        } else {
-            i64::from(code)
-        }
-    })
-}
+use thoron_common::python::returncode;
 
 /// What subprocess.run(..., capture_output=True, text=True, timeout=...) gave.
 #[derive(Debug, Clone, PartialEq, Eq)]

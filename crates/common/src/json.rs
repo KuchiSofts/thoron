@@ -16,7 +16,7 @@ pub const MOST_DEPTH: usize = 2997;
 /// of MB could otherwise take gigabytes here, where running out of memory ends the program.
 pub const MOST_NODES: usize = 8_000_000;
 /// The longest integer Python reads (`sys.get_int_max_str_digits()`).
-const MOST_INT_DIGITS: usize = 4300;
+use crate::python::MOST_INT_DIGITS;
 
 enum Node {
     Null,

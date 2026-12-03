@@ -50,12 +50,7 @@ pub fn update_problems(code: i64, text: &str, newer: &str) -> Vec<String> {
 
 /// Every file below `folder` with its SHA-256, by its path inside it.
 pub fn tree_hashes(folder: &Path) -> Result<Vec<(String, String)>> {
-    let mut out = Vec::new();
-    for path in util::rglob_files(folder)? {
-        let digest = sha256::digest(&fs::read(&path)?);
-        out.push((util::posix(&path, folder), sha256::hex(&digest)));
-    }
-    Ok(out)
+    files::tree_hashes(folder).map_err(|(e, file)| files::open_error(&e, &file))
 }
 
 /// The snapshot's profile files that are not, byte for byte, what is in the profile after a restore.

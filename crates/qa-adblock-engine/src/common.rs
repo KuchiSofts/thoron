@@ -214,46 +214,15 @@ pub fn posted_json(request: &Request) -> Option<Value> {
 }
 
 /// `urllib.parse.urlsplit(target)`: the path and the query of a request's target or of a whole address (its
-/// scheme and host left out).
-pub fn urlsplit(target: &str) -> (String, String) {
-    let mut rest = target;
-    if let Some(i) = rest.find(':') {
-        let scheme = &rest[..i];
-        let first = scheme.bytes().next();
-        if first.is_some_and(|b| b.is_ascii_alphabetic())
-            && scheme.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
-        {
-            rest = &rest[i + 1..];
-        }
-    }
-    if let Some(after) = rest.strip_prefix("//") {
-        rest = &after[after.find(['/', '?', '#']).unwrap_or(after.len())..];
-    }
-    let without_fragment = rest.split('#').next().unwrap_or("");
-    match without_fragment.split_once('?') {
-        Some((path, query)) => (path.to_string(), query.to_string()),
-        None => (without_fragment.to_string(), String::new()),
-    }
+/// scheme and host left out); Err with the ValueError's words (a handler that meets one answers nothing, as
+/// Python's server closed the connection).
+pub fn urlsplit(target: &str) -> std::result::Result<(String, String), String> {
+    thoron_common::urllib::urlsplit(target).map(|split| (split.path, split.query))
 }
 
 /// `urllib.parse.parse_qs(query).get(key, [default])[0]`: the first value of `key`, blank values left out.
 pub fn query_value(query: &str, key: &str) -> Option<String> {
-    for part in query.split('&') {
-        if part.is_empty() {
-            continue;
-        }
-        let (name, value) = match part.split_once('=') {
-            Some((name, value)) => (name, value),
-            None => continue,
-        };
-        if value.is_empty() {
-            continue;
-        }
-        if py::unquote_plus(name) == key {
-            return Some(py::unquote_plus(value));
-        }
-    }
-    None
+    thoron_common::urllib::query_values(query, key).into_iter().next()
 }
 
 /// A pattern that must match a whole text (`re.fullmatch`).
@@ -315,10 +284,8 @@ pub fn quoted(text: &str) -> String {
     py::dumps(&Value::String(text.to_string()))
 }
 
-/// `repr(text)` of a text.
-pub fn repr(text: &str) -> String {
-    thoron_common::python::repr(text)
-}
+/// Python's `repr()` of a text.
+pub use thoron_common::python::repr;
 
 /// A dict of texts (`{name: value, ...}`) as a JSON object, in order.
 pub fn object(pairs: &[(&str, Value)]) -> Value {

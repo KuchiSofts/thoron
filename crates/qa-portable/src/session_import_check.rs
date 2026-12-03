@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use thoron_common::pyjson::{self as spyjson, Style};
-use thoron_common::sha256;
+use thoron_common::{sha256, urllib};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
 use thoron_sessions::{self as sessions, ImportError};
@@ -248,72 +248,22 @@ fn hashes(folder: &Path) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
-/// `urllib.parse.urlsplit(url)`: (scheme, hostname, port, path); Err for a port that is not one.
-pub fn urlsplit(url: &str) -> std::result::Result<(String, Option<String>, Option<u32>, String), String> {
-    let (scheme, rest) = match url.find(':') {
-        Some(i)
-            if i > 0
-                && url[..i].starts_with(|c: char| c.is_ascii_alphabetic())
-                && url[..i].chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) =>
-        {
-            (url[..i].to_ascii_lowercase(), &url[i + 1..])
-        }
-        _ => (String::new(), url),
-    };
-    let (netloc, rest) = match rest.strip_prefix("//") {
-        Some(after) => {
-            let end = after.find(['/', '?', '#']).unwrap_or(after.len());
-            (Some(&after[..end]), &after[end..])
-        }
-        None => (None, rest),
-    };
-    let path = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
-    let Some(netloc) = netloc else {
-        return Ok((scheme, None, None, path.to_string()));
-    };
-    let host_port = netloc.rsplit_once('@').map_or(netloc, |(_, h)| h);
-    let (host, port) = if let Some(after) = host_port.strip_prefix('[') {
-        match after.split_once(']') {
-            Some((h, p)) => (h, p.strip_prefix(':')),
-            None => (after, None),
-        }
-    } else {
-        match host_port.split_once(':') {
-            Some((h, p)) => (h, Some(p)),
-            None => (host_port, None),
-        }
-    };
-    let port = match port {
-        None | Some("") => None,
-        Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => {
-            let n: u64 = p.parse().map_err(|_| "Port out of range 0-65535".to_string())?;
-            if n > 65535 {
-                return Err("Port out of range 0-65535".into());
-            }
-            Some(n as u32)
-        }
-        Some(p) => {
-            return Err(format!(
-                "Port could not be cast to integer value as {}",
-                thoron_common::python::repr(p)
-            ))
-        }
-    };
-    let host = (!host.is_empty()).then(|| host.to_lowercase());
-    Ok((scheme, host, port, path.to_string()))
-}
-
-/// The port of the local test pages, when every page of the session is one of them.
-pub fn port_of(reading: &Value) -> Option<u16> {
-    let mut ports: Vec<Option<u32>> = Vec::new();
+/// The port of the local test pages, when every page of the session is one of them; a ValueError of urlsplit
+/// (an address it refuses) is not caught, as in Python, a port it cannot read is no test page.
+pub fn port_of(reading: &Value) -> Result<Option<u16>> {
+    let mut ports: Vec<Option<u16>> = Vec::new();
     for w in list(&reading["windows"]) {
         for t in list(&w["tabs"]) {
             for n in list(&t["navigations"]) {
-                let Ok((scheme, host, port, path)) = urlsplit(&text(&n["url"])) else {
-                    return None;
+                let split = urllib::urlsplit(&text(&n["url"])).map_err(Error::Value)?;
+                let Ok(port) = split.port() else {
+                    return Ok(None);
                 };
-                if scheme != "http" || host.as_deref() != Some("127.0.0.1") || !path.starts_with("/p/") {
-                    return None;
+                if split.scheme != "http"
+                    || split.hostname().as_deref() != Some("127.0.0.1")
+                    || !split.path.starts_with("/p/")
+                {
+                    return Ok(None);
                 }
                 if !ports.contains(&port) {
                     ports.push(port);
@@ -321,10 +271,10 @@ pub fn port_of(reading: &Value) -> Option<u16> {
             }
         }
     }
-    match ports.as_slice() {
-        [Some(port)] => u16::try_from(*port).ok(),
+    Ok(match ports.as_slice() {
+        [port] => *port,
         _ => None,
-    }
+    })
 }
 
 /// For each page Thoron shows, the state of its window as Windows has it now (normal, minimized, ...).
@@ -467,7 +417,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
         }
         None => None,
     };
-    let Some(port) = port_of(&source_session) else {
+    let Some(port) = port_of(&source_session)? else {
         return Ok(vec![format!(
             "{}: the session has pages other than the local test pages, which this check serves",
             source.display()

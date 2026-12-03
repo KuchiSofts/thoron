@@ -14,6 +14,7 @@ use std::path::Path;
 #[cfg(windows)]
 use serde_json::json;
 use serde_json::Value;
+use thoron_common::{pysort, python};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
@@ -61,6 +62,13 @@ pub fn set_choice(setting: &str, value: &str) -> String {
 
 fn n(value: &Value, key: &str) -> f64 {
     get(value, key).and_then(number_of).unwrap_or(0.0)
+}
+
+/// `b[key]` as the Python number it is (an int stays exact), 0.0 when there is none.
+fn exact(value: &Value, key: &str) -> python::Number {
+    get(value, key)
+        .and_then(py::number)
+        .unwrap_or(python::Number::Float(0.0))
 }
 
 fn name(value: &Value) -> String {
@@ -214,7 +222,7 @@ pub fn row<'a>(buttons: &'a [Value], reference: &Value) -> Vec<&'a Value> {
         .iter()
         .filter(|b| (n(b, "y") + n(b, "h") / 2.0 - middle).abs() <= 6.0)
         .collect();
-    out.sort_by(|a, b| n(a, "x").partial_cmp(&n(b, "x")).unwrap_or(std::cmp::Ordering::Equal));
+    pysort::sort(&mut out, |a, b| python::num_lt(exact(a, "x"), exact(b, "x")));
     out
 }
 
@@ -389,8 +397,8 @@ pub fn size_problems(buttons: &[Value], capture: &Picture) -> Vec<String> {
             continue;
         }
         // how far each drawing is from the middle of its own place, down; the shield's against its neighbours'
-        let mut offsets: Vec<f64> = drawn.iter().map(|(b, d)| d.1 - (n(b, "y") + n(b, "h") / 2.0)).collect();
-        offsets.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let offsets: Vec<f64> = drawn.iter().map(|(b, d)| d.1 - (n(b, "y") + n(b, "h") / 2.0)).collect();
+        let offsets = python::sorted(&offsets);
         let theirs = offsets[offsets.len() / 2];
         let own = mine.1 - (n(shield, "y") + n(shield, "h") / 2.0);
         if (own - theirs).abs() > 1.0 {
@@ -449,11 +457,20 @@ pub fn size_summary(buttons: &[Value], capture: &Picture) -> String {
 
 /// The buttons sorted top to bottom, then left to right.
 pub fn sort_buttons(buttons: &mut [Value]) {
-    buttons.sort_by(|a, b| {
-        (n(a, "y"), n(a, "x"))
-            .partial_cmp(&(n(b, "y"), n(b, "x")))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    // key=lambda b: (b["y"], b["x"]): the tuples compared as Python compares them
+    let key = |b: &Value| (exact(b, "y"), exact(b, "x"));
+    pysort::sort_by_key(
+        buttons,
+        key,
+        |a, b| {
+            if python::num_eq(a.0, b.0) {
+                python::num_lt(a.1, b.1)
+            } else {
+                python::num_lt(a.0, b.0)
+            }
+        },
+        false,
+    );
 }
 
 #[cfg(windows)]

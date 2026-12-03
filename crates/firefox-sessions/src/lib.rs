@@ -41,6 +41,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use thoron_common::paths;
 use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Text, Value};
 use thoron_common::sha256;
@@ -815,11 +816,7 @@ fn modified(path: &Path) -> Option<f64> {
     if !meta.is_file() || fs::symlink_metadata(path).ok()?.file_type().is_symlink() {
         return None;
     }
-    let time = meta.modified().ok()?;
-    Some(match time.duration_since(std::time::UNIX_EPOCH) {
-        Ok(after) => after.as_secs_f64(),
-        Err(before) => -before.duration().as_secs_f64(),
-    })
+    Some(thoron_common::python::st_time(meta.modified().ok()?))
 }
 
 /// The session file Firefox would restore (the newest one that reads), its reading and notes on the others.
@@ -829,7 +826,14 @@ pub fn newest_session(profile: &Path) -> (Option<PathBuf>, Option<FirefoxReading
         .map(|name| profile.join(name))
         .filter_map(|path| modified(&path).map(|time| (time, path)))
         .collect();
-    candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    // sorted(candidates, reverse=True): (st_mtime, path) tuples, a path compared by its parts as pathlib does
+    thoron_common::pysort::sort_reverse(&mut candidates, |a, b| {
+        if a.0 == b.0 {
+            paths::sort_key(&a.1) < paths::sort_key(&b.1)
+        } else {
+            a.0 < b.0
+        }
+    });
     let mut notes = Vec::new();
     for (_, path) in candidates {
         match read_bytes(&path).and_then(|data| read_firefox_session(&data)) {

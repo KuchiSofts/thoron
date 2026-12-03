@@ -407,8 +407,12 @@ pub fn thousands(number: u64) -> String {
 // -----------------------------------------------------------------------------------------------------------------
 // Numbers
 
+/// The most digits Python 3.12's `int()` reads from a string (`sys.get_int_max_str_digits()`).
+pub const MOST_INT_DIGITS: usize = 4300;
+
 /// Python's `int(text)` of a string: white space around it, a sign, decimal digits of any script, single `_`
-/// between digits. None where Python raises ValueError. Saturates far beyond any value these tools see.
+/// between digits, at most [`MOST_INT_DIGITS`] digits. None where Python raises ValueError. Saturates far beyond
+/// any value these tools see.
 pub fn int(text: &str) -> Option<i128> {
     let body = strip(text);
     let (negative, digits) = match body.chars().next() {
@@ -419,6 +423,7 @@ pub fn int(text: &str) -> Option<i128> {
     let mut value: i128 = 0;
     let mut last_digit = false;
     let mut any = false;
+    let mut count = 0;
     for c in digits.chars() {
         if c == '_' {
             if !last_digit {
@@ -431,8 +436,9 @@ pub fn int(text: &str) -> Option<i128> {
         value = value.saturating_mul(10).saturating_add(i128::from(d));
         last_digit = true;
         any = true;
+        count += 1;
     }
-    if !any || !last_digit {
+    if !any || !last_digit || count > MOST_INT_DIGITS {
         return None;
     }
     Some(if negative { -value } else { value })
@@ -620,6 +626,103 @@ pub fn round_whole(x: f64) -> i64 {
     x.round_ties_even() as i64
 }
 
+/// A number as Python holds it: an int (exact) or a float.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Number {
+    Int(i128),
+    Float(f64),
+}
+
+impl Number {
+    /// `float(n)`: an int rounded to the nearest float, ties to even, as Python converts it.
+    pub fn as_f64(self) -> f64 {
+        match self {
+            Number::Int(n) => n as f64,
+            Number::Float(x) => x,
+        }
+    }
+}
+
+/// How an int compares with a float in Python: exactly, never through a float (None when the float is NaN).
+pub fn cmp_int_float(int: i128, x: f64) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    // 2^127: every i128 is below it, every float from it on is above every i128
+    const TOP: f64 = 170_141_183_460_469_231_731_687_303_715_884_105_728.0;
+    if x.is_nan() {
+        return None;
+    }
+    if x >= TOP {
+        return Some(Ordering::Less);
+    }
+    if x < -TOP {
+        return Some(Ordering::Greater);
+    }
+    let whole = x.floor();
+    Some(match int.cmp(&(whole as i128)) {
+        Ordering::Equal if x > whole => Ordering::Less,
+        other => other,
+    })
+}
+
+/// Python's `a < b` of two numbers.
+pub fn num_lt(a: Number, b: Number) -> bool {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Number::Int(x), Number::Int(y)) => x < y,
+        (Number::Float(x), Number::Float(y)) => x < y,
+        (Number::Int(n), Number::Float(x)) => cmp_int_float(n, x) == Some(Ordering::Less),
+        (Number::Float(x), Number::Int(n)) => cmp_int_float(n, x) == Some(Ordering::Greater),
+    }
+}
+
+/// Python's `a == b` of two numbers.
+pub fn num_eq(a: Number, b: Number) -> bool {
+    match (a, b) {
+        (Number::Int(x), Number::Int(y)) => x == y,
+        (Number::Float(x), Number::Float(y)) => x == y,
+        (Number::Int(n), Number::Float(x)) | (Number::Float(x), Number::Int(n)) => {
+            cmp_int_float(n, x) == Some(std::cmp::Ordering::Equal)
+        }
+    }
+}
+
+/// Python's `a + b` of two numbers: ints added exactly (saturated far beyond any value these tools see), else as
+/// floats.
+pub fn num_add(a: Number, b: Number) -> Number {
+    match (a, b) {
+        (Number::Int(x), Number::Int(y)) => Number::Int(x.saturating_add(y)),
+        _ => Number::Float(a.as_f64() + b.as_f64()),
+    }
+}
+
+/// `statistics.median` of numbers: the middle one as it is, or `(low + high) / 2` (a float). None for none.
+pub fn median_of(values: &[Number]) -> Option<Number> {
+    let mut sorted = values.to_vec();
+    crate::pysort::sort(&mut sorted, |a, b| num_lt(*a, *b));
+    let n = sorted.len();
+    if n == 0 {
+        return None;
+    }
+    if n % 2 == 1 {
+        return Some(sorted[n / 2]);
+    }
+    // int / int is the exact quotient rounded once; halving a float is exact
+    Some(Number::Float(num_add(sorted[n / 2 - 1], sorted[n / 2]).as_f64() / 2.0))
+}
+
+/// `max(values)` of floats: the first, replaced by each later one that is greater (`>`), so a NaN counts only when
+/// it comes first and of 0.0 and -0.0 the first stays. None for no values (Python raises ValueError).
+pub fn max(values: &[f64]) -> Option<f64> {
+    let (&first, rest) = values.split_first()?;
+    Some(rest.iter().fold(first, |most, &x| if x > most { x } else { most }))
+}
+
+/// `min(values)` of floats: the first, replaced by each later one that is less (`<`); None for no values.
+pub fn min(values: &[f64]) -> Option<f64> {
+    let (&first, rest) = values.split_first()?;
+    Some(rest.iter().fold(first, |least, &x| if x < least { x } else { least }))
+}
+
 /// `sorted(values)` of floats: Python's own sort (compared with `<`), so equal values (-0.0 and 0.0) keep their
 /// order and a NaN ends where Python puts it.
 pub fn sorted(values: &[f64]) -> Vec<f64> {
@@ -641,6 +744,79 @@ pub fn median(values: &[f64]) -> Option<f64> {
     } else {
         Some((sorted[n / 2 - 1] + sorted[n / 2]) / 2.0)
     }
+}
+
+// -----------------------------------------------------------------------------------------------------------------
+// Time
+
+/// `time.gmtime(seconds)[:6]`: (year, month, day, hour, minute, second) in UTC of whole seconds since 1970, in the
+/// proleptic Gregorian calendar (H. Hinnant's civil_from_days).
+pub fn gmtime(seconds: i64) -> (i64, u32, u32, u32, u32, u32) {
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    } as u32;
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (
+        year,
+        month,
+        day,
+        (of_day / 3600) as u32,
+        (of_day % 3600 / 60) as u32,
+        (of_day % 60) as u32,
+    )
+}
+
+/// The days from 1970-01-01 to a date of the proleptic Gregorian calendar (`calendar.timegm`'s day count; H.
+/// Hinnant's days_from_civil).
+pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let year_of_era = y - era * 400;
+    let shifted_month = (month + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// `email.utils.formatdate(seconds, usegmt=True)` (the `Date` header): `Wed, 03 Dec 2026 12:00:00 GMT`.
+pub fn formatdate_gmt(seconds: i64) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (year, month, day, hour, minute, second) = gmtime(seconds);
+    format!(
+        "{}, {day:02} {} {year:04} {hour:02}:{minute:02}:{second:02} GMT",
+        DAYS[seconds.div_euclid(86_400).rem_euclid(7) as usize],
+        MONTHS[(month - 1) as usize]
+    )
+}
+
+/// A file time as `os.stat()` gives it (`st_mtime`): whole seconds (floored, before 1970 too) plus nanoseconds
+/// times 1e-9, as Python adds them.
+pub fn st_time(time: std::time::SystemTime) -> f64 {
+    let (seconds, nanos) = match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => (after.as_secs() as i64, after.subsec_nanos()),
+        Err(before) => {
+            let before = before.duration();
+            match before.subsec_nanos() {
+                0 => (-(before.as_secs() as i64), 0),
+                n => (-(before.as_secs() as i64) - 1, 1_000_000_000 - n),
+            }
+        }
+    };
+    seconds as f64 + f64::from(nanos) * 1e-9
 }
 
 // -----------------------------------------------------------------------------------------------------------------
@@ -775,15 +951,76 @@ impl std::fmt::Display for OsError {
     }
 }
 
-/// The class of an OSError with `errno`.
+/// The class of an OSError with `errno` (Objects/exceptions.c; on Windows the socket errors are Winsock's numbers,
+/// as Python defines them there).
 pub fn os_error_class(errno: i32) -> &'static str {
-    match errno {
-        2 => "FileNotFoundError",
-        1 | 13 => "PermissionError",
-        17 => "FileExistsError",
-        20 => "NotADirectoryError",
-        21 => "IsADirectoryError",
-        _ => "OSError",
+    let common = match errno {
+        1 | 13 => Some("PermissionError"),
+        2 => Some("FileNotFoundError"),
+        3 => Some("ProcessLookupError"),
+        4 => Some("InterruptedError"),
+        10 => Some("ChildProcessError"),
+        11 => Some("BlockingIOError"),
+        17 => Some("FileExistsError"),
+        20 => Some("NotADirectoryError"),
+        21 => Some("IsADirectoryError"),
+        32 => Some("BrokenPipeError"),
+        _ => None,
+    };
+    let sockets = if cfg!(windows) {
+        match errno {
+            10035..=10037 => Some("BlockingIOError"),
+            10053 => Some("ConnectionAbortedError"),
+            10054 => Some("ConnectionResetError"),
+            10058 => Some("BrokenPipeError"),
+            10060 => Some("TimeoutError"),
+            10061 => Some("ConnectionRefusedError"),
+            _ => None,
+        }
+    } else {
+        match errno {
+            114 | 115 => Some("BlockingIOError"),
+            103 => Some("ConnectionAbortedError"),
+            104 => Some("ConnectionResetError"),
+            108 => Some("BrokenPipeError"),
+            110 => Some("TimeoutError"),
+            111 => Some("ConnectionRefusedError"),
+            _ => None,
+        }
+    };
+    common.or(sockets).unwrap_or("OSError")
+}
+
+/// The errno Python gives a Windows error code (`winerror_to_errno`, PC/errmap.h), which picks the class of an
+/// OSError raised with a `winerror`.
+pub fn winerror_to_errno(code: i32) -> i32 {
+    // a Win32 error wrapped in an HRESULT (0x8007xxxx) is its own code
+    let code = if code as u32 & 0xFFFF_0000 == 0x8007_0000 {
+        code & 0xFFFF
+    } else {
+        code
+    };
+    match code {
+        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
+        10 => 7,
+        11 | 188..=202 => 8,
+        6 | 114 | 130 => 9,
+        128 | 129 => 10,
+        89 | 164 | 215 => 11,
+        7 | 8 | 9 | 1816 => 12,
+        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
+        80 | 183 => 17,
+        17 => 18,
+        267 => 20,
+        4 => 24,
+        112 => 28,
+        109 | 232 => 32,
+        145 => 41,
+        1113 => 42,
+        // Winsock's codes are errno values, a few of them less 10000
+        10004 | 10009 | 10013 | 10014 | 10022 | 10024 => code - 10000,
+        10000..=11999 => code,
+        _ => 22,
     }
 }
 
@@ -796,8 +1033,8 @@ pub fn system_text(error: &io::Error) -> String {
         _ => &text,
     };
     if cfg!(windows) {
-        text.trim_end_matches(|c: char| c == '.' || c.is_whitespace())
-            .to_string()
+        // FormatMessage's text with its trailing dots and characters up to the space taken off, as Python does
+        text.trim_end_matches(|c: char| c == '.' || c <= ' ').to_string()
     } else {
         text.to_string()
     }
@@ -811,7 +1048,7 @@ fn errno_text(errno: i32) -> &'static str {
         12 => "Not enough space",
         13 => "Permission denied",
         17 => "File exists",
-        18 => "Cross-device link",
+        18 => "Improper link",
         20 => "Not a directory",
         21 => "Is a directory",
         24 => "Too many open files",
@@ -890,11 +1127,30 @@ pub fn open_error(error: &io::Error, filename: &str) -> OsError {
 pub fn os_error(error: &io::Error, filename: &str) -> OsError {
     match error.raw_os_error() {
         Some(code) if cfg!(windows) => OsError {
-            class: os_error_class(errno_of_windows(code)),
+            class: os_error_class(winerror_to_errno(code)),
             message: format!("[WinError {code}] {}: {}", system_text(error), repr(filename)),
         },
         _ => open_error(error, filename),
     }
+}
+
+/// A program's exit status as `subprocess`'s `returncode`: on Windows the unsigned 32-bit number (3221225477 for a
+/// crash), elsewhere the status or minus the signal that ended it.
+pub fn returncode(status: std::process::ExitStatus) -> i64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return -i64::from(signal);
+        }
+    }
+    status.code().map_or(-1, |code| {
+        if cfg!(windows) {
+            i64::from(code as u32)
+        } else {
+            i64::from(code)
+        }
+    })
 }
 
 /// The OSError Python's `subprocess` raises when `program` cannot be started: on Windows CreateProcess's error
@@ -904,7 +1160,7 @@ pub fn spawn_error(error: &io::Error, program: &str) -> OsError {
     match error.raw_os_error() {
         Some(code) if cfg!(windows) => {
             return OsError {
-                class: os_error_class(errno_of_windows(code)),
+                class: os_error_class(winerror_to_errno(code)),
                 message: format!("[WinError {code}] {}", system_text(error)),
             };
         }
@@ -1058,8 +1314,9 @@ pub fn mkdir_private(path: &Path) -> io::Result<()> {
 }
 
 /// `Path(path).mkdir(mode, parents, exist_ok)`, `private` for `mode=0o700` ([`mkdir_private`]; the folders made
-/// above it for `parents` get the default mode, as in Python).
-pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> io::Result<()> {
+/// above it for `parents` get the default mode, as in Python). Err with the error and the folder `os.mkdir` failed
+/// on (a parent's, when making that one failed), which Python's OSError names.
+pub fn mkdir_at(path: &Path, private: bool, parents: bool, exist_ok: bool) -> Result<(), (io::Error, PathBuf)> {
     let made = if private {
         mkdir_private(path)
     } else {
@@ -1068,18 +1325,26 @@ pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> 
     match made {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let parent = path
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty() && *parent != path);
-            let Some(parent) = parent.filter(|_| parents) else {
-                return Err(error);
+            // Path.parent: "." for a single relative name, the path itself at a root
+            let parent = match path.parent() {
+                Some(parent) if parent.as_os_str().is_empty() => Path::new("."),
+                Some(parent) => parent,
+                None => path,
             };
-            path_mkdir(parent, false, true, true)?;
-            path_mkdir(path, private, false, exist_ok)
+            if !parents || parent == path {
+                return Err((error, path.to_path_buf()));
+            }
+            mkdir_at(parent, false, true, true)?;
+            mkdir_at(path, private, false, exist_ok)
         }
         Err(_) if exist_ok && path.is_dir() => Ok(()),
-        Err(error) => Err(error),
+        Err(error) => Err((error, path.to_path_buf())),
     }
+}
+
+/// [`mkdir_at`] without the folder it failed on.
+pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> io::Result<()> {
+    mkdir_at(path, private, parents, exist_ok).map_err(|(error, _)| error)
 }
 
 #[cfg(windows)]

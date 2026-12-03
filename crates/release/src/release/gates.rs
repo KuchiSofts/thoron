@@ -15,6 +15,7 @@ use thoron_update_manifest as mf;
 use super::*;
 use crate::{pe_check, portable, version};
 use thoron_common::pyjson::{self, Value};
+use thoron_common::python::{self, Number};
 
 // --- the build tree ----------------------------------------------------------------------------------------------
 
@@ -873,7 +874,7 @@ fn iterate(value: &Value) -> Result<Vec<Value>, Error> {
 /// `", ".join(sorted(hosts))` of hosts that are mostly names: names sort by code point; numbers sort but are no
 /// names to join, and names and other values do not sort together (a TypeError the script did not catch, as
 /// Python's; which two values it compares first depends on its set's order).
-fn sorted_names(mut hosts: Vec<Value>) -> Result<Vec<String>, Error> {
+fn sorted_names(hosts: Vec<Value>) -> Result<Vec<String>, Error> {
     if hosts.iter().all(|h| matches!(h, Value::Str(_))) {
         let mut names: Vec<pyjson::Text> = hosts
             .iter()
@@ -886,9 +887,12 @@ fn sorted_names(mut hosts: Vec<Value>) -> Result<Vec<String>, Error> {
         return Ok(names.iter().map(pyjson::Text::to_string_lossy).collect());
     }
     let number = |h: &Value| match h {
-        Value::Bool(b) => Some(f64::from(u8::from(*b))),
-        Value::Int(text) => text.parse::<f64>().ok(),
-        Value::Float(f) => Some(*f),
+        Value::Bool(b) => Some(Number::Int(i128::from(*b))),
+        Value::Int(text) => Some(
+            text.parse::<i128>()
+                .map_or_else(|_| Number::Float(text.parse().unwrap_or(f64::NAN)), Number::Int),
+        ),
+        Value::Float(f) => Some(Number::Float(*f)),
         _ => None,
     };
     if hosts.len() > 1 && !hosts.iter().all(|h| number(h).is_some()) {
@@ -902,10 +906,14 @@ fn sorted_names(mut hosts: Vec<Value>) -> Result<Vec<String>, Error> {
             "TypeError: '<' not supported between instances of '{other}' and '{first}'"
         )));
     }
-    hosts.sort_by(|a, b| number(a).partial_cmp(&number(b)).unwrap_or(std::cmp::Ordering::Equal));
+    let mut sorted: Vec<&Value> = hosts.iter().collect();
+    thoron_common::pysort::sort(&mut sorted, |a, b| match (number(a), number(b)) {
+        (Some(x), Some(y)) => python::num_lt(x, y),
+        _ => false,
+    });
     Err(Error::Crash(format!(
         "TypeError: sequence item 0: expected str instance, {} found",
-        hosts[0].type_name()
+        sorted[0].type_name()
     )))
 }
 

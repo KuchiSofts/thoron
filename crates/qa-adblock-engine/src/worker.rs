@@ -245,7 +245,9 @@ fn page_server(path: &str) -> Result<(Server, Arc<Mutex<State>>)> {
             send(reply, 200, "text/plain", b"ok");
             return;
         }
-        let (url_path, query) = common::urlsplit(&request.path);
+        let Ok((url_path, query)) = common::urlsplit(&request.path) else {
+            return;
+        };
         let host = common::host_of(request);
         let (script, html) = ("text/javascript", "text/html; charset=utf-8");
         let socket = request.header("Upgrade").unwrap_or("").to_lowercase() == "websocket";

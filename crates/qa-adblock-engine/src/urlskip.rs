@@ -157,7 +157,9 @@ fn skip_server() -> Result<(Server, Arc<Mutex<Vec<Seen>>>)> {
             request.path.clone(),
             request.method.clone(),
         ));
-        let (path, query) = common::urlsplit(&request.path);
+        let Ok((path, query)) = common::urlsplit(&request.path) else {
+            return;
+        };
         let to = common::query_value(&query, "to").unwrap_or_default();
         let body = if host == "127.0.0.1" && path == "/post.html" {
             format!(

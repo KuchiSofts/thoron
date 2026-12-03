@@ -298,27 +298,8 @@ pub fn guess_type(path: &Path, extensions: &[(&str, &str)]) -> String {
     mimetypes_guess(&name).unwrap_or_else(|| "application/octet-stream".into())
 }
 
-/// `urllib.parse.unquote(text)`: %XX as bytes, read as UTF-8 (a byte that is not, replaced).
-pub fn unquote(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && bytes[i + 1].is_ascii_hexdigit()
-            && bytes[i + 2].is_ascii_hexdigit()
-        {
-            let digit = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
-            out.push(digit(bytes[i + 1]) * 16 + digit(bytes[i + 2]));
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
+/// `urllib.parse.unquote(text)`.
+pub use thoron_common::python::unquote;
 
 /// `translate_path(path)`: the file a request's path names inside `directory`, and whether the path ended with /.
 pub fn translate_path(path: &str, directory: &Path) -> (PathBuf, bool) {
@@ -587,15 +568,8 @@ pub fn if_modified_since(text: &str) -> Option<i64> {
     if !valid || offset.is_some_and(|o| o != 0) {
         return None;
     }
-    // days from 1970-01-01 to the date (Howard Hinnant's days_from_civil)
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some((days * 86400 + hour * 3600 + minute * 60 + second) as i64)
+    let days = thoron_common::python::days_from_civil(year as i64, month as i64, day as i64);
+    Some(days * 86400 + (hour * 3600 + minute * 60 + second) as i64)
 }
 
 /// `datetime.fromtimestamp(mtime, utc).replace(microsecond=0)`: the second of a file's time (rounded to

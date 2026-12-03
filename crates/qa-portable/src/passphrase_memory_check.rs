@@ -38,9 +38,7 @@ pub fn needles(forms: &[String]) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-fn repr(text: &str) -> String {
-    thoron_common::python::repr(text)
-}
+use thoron_common::python::repr;
 
 struct Search<'a> {
     win: pp::Win32,

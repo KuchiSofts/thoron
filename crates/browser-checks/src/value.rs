@@ -19,7 +19,7 @@ pub const MOST_DEPTH_IN_HANDLER: usize = 2992;
 /// container counts one, a float one more (Python formats it in a function of its own).
 pub const MOST_DUMPS_DEPTH: usize = 995;
 /// The longest integer Python reads (`sys.get_int_max_str_digits()`).
-const MOST_INT_DIGITS: usize = 4300;
+use thoron_common::python::MOST_INT_DIGITS;
 
 /// A Python str. Its code points are held as UTF-8 holds them, a lone surrogate (JSON's "\ud800" makes one, and
 /// so can a file name) written the way UTF-8 writes any other code point of its size.

@@ -90,8 +90,8 @@ fn times(samples: &[Value]) -> Vec<f64> {
 }
 
 fn spread(times: &[f64]) -> (f64, f64) {
-    let low = times.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = times.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let low = thoron_common::python::min(times).unwrap_or(f64::INFINITY);
+    let high = thoron_common::python::max(times).unwrap_or(f64::NEG_INFINITY);
     (low, high)
 }
 

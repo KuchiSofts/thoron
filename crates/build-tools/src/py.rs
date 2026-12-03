@@ -150,7 +150,7 @@ pub fn path_order(a: &Path, b: &Path) -> Ordering {
 /// Whether two paths are equal as pathlib compares them (on Windows without regard to case).
 pub fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(windows) {
-        show(a).to_lowercase() == show(b).to_lowercase()
+        thoron_common::python::lower(&show(a)) == thoron_common::python::lower(&show(b))
     } else {
         show(a) == show(b)
     }
@@ -182,32 +182,8 @@ pub fn relative_to(path: &Path, base: &Path) -> Option<PathBuf> {
     Some(rest[prefix.len()..].iter().collect())
 }
 
-/// Every entry below `root`, as `Path.rglob("*")` finds them (folders that are links are not entered), with
-/// whether each is a file (`is_file()`, links followed). Nothing when `root` is not a folder.
-pub fn rglob(root: &Path) -> Vec<(PathBuf, bool)> {
-    let mut found = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(folder) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&folder) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-            if is_dir {
-                stack.push(path.clone());
-            }
-            let is_file = fs::metadata(&path).map(|m| m.is_file()).unwrap_or(false);
-            found.push((path, is_file));
-        }
-    }
-    found
-}
-
-/// The files below `root` (`sorted(p for p in root.rglob("*") if p.is_file())`), in pathlib's order.
-pub fn files_below(root: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = rglob(root).into_iter().filter(|(_, f)| *f).map(|(p, _)| p).collect();
-    files.sort_by(|a, b| path_order(a, b));
-    files
-}
+/// `Path.rglob("*")` with whether each entry is a file.
+pub use thoron_common::paths::{files_below, rglob};
 
 /// Whether a name matches a glob of the form `<prefix>*<suffix>` (no other wildcards), as pathlib matches names:
 /// without regard to case on Windows.
@@ -307,28 +283,7 @@ pub fn temp_dir(prefix: &str) -> Result<TempDir> {
 // Time
 
 /// (year, month, day, hour, minute, second) of seconds since 1970 in UTC.
-pub fn civil(seconds: i64) -> (i64, u32, u32, u32, u32, u32) {
-    let days = seconds.div_euclid(86_400);
-    let rest = seconds.rem_euclid(86_400);
-    // Howard Hinnant's days_from_civil, inverted
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (
-        year,
-        month,
-        day,
-        (rest / 3600) as u32,
-        (rest % 3600 / 60) as u32,
-        (rest % 60) as u32,
-    )
-}
+pub use thoron_common::python::gmtime as civil;
 
 /// The whole seconds of `datetime.fromtimestamp(epoch, tz=timezone.utc)`: the fraction rounded to microseconds,
 /// half to even, as Python does. None where Python raises.
@@ -368,23 +323,7 @@ pub fn utc_range_error(seconds: i64) -> Option<Failure> {
     (!(1..=9999).contains(&year)).then(|| Failure::new("ValueError", format!("year {year} is out of range")))
 }
 
-/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal elsewhere.
-pub fn returncode(status: std::process::ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return -i64::from(signal);
-        }
-    }
-    status.code().map_or(-1, |code| {
-        if cfg!(windows) {
-            i64::from(code as u32)
-        } else {
-            i64::from(code)
-        }
-    })
-}
+pub use thoron_common::python::returncode;
 
 /// The end of CalledProcessError's text for a returncode: `returned non-zero exit status 1.`, or for a signal
 /// `died with <Signals.SIGKILL: 9>.` (`died with unknown signal 40.` for one without a name).

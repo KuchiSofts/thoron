@@ -168,7 +168,9 @@ fn uri_server(found: &Map<String, Value>) -> Result<(Server, Arc<Mutex<State>>)>
         }
         let host = common::host_of(request);
         lock().seen.push((host.clone(), request.path.clone()));
-        let (path, _) = common::urlsplit(&request.path);
+        let Ok((path, _)) = common::urlsplit(&request.path) else {
+            return;
+        };
         let html = "text/html; charset=utf-8";
         let script = found.get("script");
         if host == "127.0.0.1" && path == "/warm.html" {

@@ -9,7 +9,7 @@ use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
 /// The longest decimal reference Python's int() reads; a longer one makes html.unescape raise ValueError.
-const MOST_INT_DIGITS: usize = 4300;
+use thoron_common::python::MOST_INT_DIGITS;
 
 fn charref() -> &'static Regex {
     static CHARREF: OnceLock<Regex> = OnceLock::new();

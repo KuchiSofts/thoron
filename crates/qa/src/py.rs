@@ -15,7 +15,7 @@ use thoron_common::pyjson;
 use crate::error::{Error, Result};
 
 pub use thoron_common::python::{
-    float_repr, format_g, is_space, quote, round, rstrip, split, splitlines, strip, unquote, unquote_plus,
+    float_repr, format_g, is_space, quote, round, rstrip, split, splitlines, strip, unquote, unquote_plus, Number,
 };
 
 /// A number the Python code had as an int (a time limit's default, say) printed as Python prints it: `60`, or
@@ -51,10 +51,10 @@ pub fn median(values: &[f64]) -> f64 {
     thoron_common::python::median(values).unwrap_or(f64::NAN)
 }
 
-/// `max(values) - min(values)`.
+/// `max(values) - min(values)` (-inf for no values, where Python raises ValueError).
 pub fn range(values: &[f64]) -> f64 {
-    let max = values.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-    let min = values.iter().cloned().fold(f64::INFINITY, f64::min);
+    let max = thoron_common::python::max(values).unwrap_or(f64::NEG_INFINITY);
+    let min = thoron_common::python::min(values).unwrap_or(f64::INFINITY);
     max - min
 }
 
@@ -185,6 +185,19 @@ pub fn eq(a: &Value, b: &Value) -> bool {
     to_py(a) == to_py(b)
 }
 
+/// What `json.loads` gave as a Python number: an int (a bool as 0 or 1) or a float; None for anything else.
+pub fn number(value: &Value) -> Option<Number> {
+    match value {
+        Value::Bool(b) => Some(Number::Int(i128::from(*b))),
+        Value::Number(n) => Some(match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => Number::Int(i128::from(i)),
+            (_, Some(u)) => Number::Int(i128::from(u)),
+            _ => Number::Float(n.as_f64().unwrap_or(f64::NAN)),
+        }),
+        _ => None,
+    }
+}
+
 /// `d.get(key) == other`, where a missing key is None.
 pub fn eq_of(value: Option<&Value>, other: &Value) -> bool {
     eq(value.unwrap_or(&Value::Null), other)
@@ -213,24 +226,14 @@ pub struct Tm {
 
 /// `time.gmtime(seconds)`: a fraction of a second is dropped (toward the past, as Python floors it).
 pub fn gmtime(seconds: f64) -> Tm {
-    let secs = seconds.floor() as i64;
-    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    // the civil date of a day number (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let (year, month, day, hour, minute, second) = thoron_common::python::gmtime(seconds.floor() as i64);
     Tm {
-        year: yoe + era * 400 + i64::from(month <= 2),
-        month: month as u32,
-        day: day as u32,
-        hour: (rest / 3600) as u32,
-        minute: (rest % 3600 / 60) as u32,
-        second: (rest % 60) as u32,
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
     }
 }
 

@@ -518,9 +518,7 @@ fn is_false(value: Option<&Value>) -> bool {
     matches!(value, Some(Value::Bool(false)))
 }
 
-fn repr(text: &str) -> String {
-    thoron_common::python::repr(text)
-}
+use thoron_common::python::repr;
 
 fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     let key_file = c.user_data.join(KEY_FILE);

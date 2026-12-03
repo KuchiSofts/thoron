@@ -8,6 +8,8 @@
 use std::fmt;
 use std::io;
 
+use thoron_common::python;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     /// OSError: a file, a socket, a program that could not be started, an HTTP error (urllib's are OSErrors).
@@ -172,66 +174,12 @@ pub fn os_kind(text: &str) -> Option<&'static str> {
             .flatten()
     };
     let errno = if let Some(rest) = text.strip_prefix("[WinError ") {
-        winerror_to_errno(number(rest)?)
+        python::winerror_to_errno(i32::try_from(number(rest)?).ok()?)
     } else {
-        number(text.strip_prefix("[Errno ")?)?
+        i32::try_from(number(text.strip_prefix("[Errno ")?)?).ok()?
     };
-    errno_kind(errno)
-}
-
-/// CPython's `winerror_to_errno` (PC/errmap.h) for the codes that pick a subclass.
-fn winerror_to_errno(winerror: i64) -> i64 {
-    match winerror {
-        // Winsock's codes are errno values, a few of them less 10000
-        10004 | 10009 | 10013 | 10014 | 10022 | 10024 => winerror - 10000,
-        10000..=11999 => winerror,
-        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
-        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
-        80 | 183 => 17,
-        267 => 20,
-        109 | 232 => 32,
-        128 | 129 => 10,
-        89 | 164 | 215 => 11,
-        _ => 22,
-    }
-}
-
-/// The subclass of OSError for an errno (Objects/exceptions.c; on Windows the socket errors are Winsock's).
-fn errno_kind(errno: i64) -> Option<&'static str> {
-    let common = match errno {
-        1 | 13 => Some("PermissionError"),
-        2 => Some("FileNotFoundError"),
-        3 => Some("ProcessLookupError"),
-        4 => Some("InterruptedError"),
-        10 => Some("ChildProcessError"),
-        11 => Some("BlockingIOError"),
-        17 => Some("FileExistsError"),
-        20 => Some("NotADirectoryError"),
-        21 => Some("IsADirectoryError"),
-        32 => Some("BrokenPipeError"),
-        _ => None,
-    };
-    common.or(if cfg!(windows) {
-        match errno {
-            10035..=10037 => Some("BlockingIOError"),
-            10053 => Some("ConnectionAbortedError"),
-            10054 => Some("ConnectionResetError"),
-            10058 => Some("BrokenPipeError"),
-            10060 => Some("TimeoutError"),
-            10061 => Some("ConnectionRefusedError"),
-            _ => None,
-        }
-    } else {
-        match errno {
-            114 | 115 => Some("BlockingIOError"),
-            103 => Some("ConnectionAbortedError"),
-            104 => Some("ConnectionResetError"),
-            108 => Some("BrokenPipeError"),
-            110 => Some("TimeoutError"),
-            111 => Some("ConnectionRefusedError"),
-            _ => None,
-        }
-    })
+    // the subclass of OSError for it (Objects/exceptions.c), None for OSError itself
+    Some(python::os_error_class(errno)).filter(|class| *class != "OSError")
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

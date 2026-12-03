@@ -58,6 +58,32 @@ pub fn sort<T: Clone, F: FnMut(&T, &T) -> bool>(v: &mut [T], lt: F) {
     ms.force_collapse();
 }
 
+/// `list.sort(reverse=True)`: the list turned round, sorted and turned round again, as Python does it, so equal
+/// items keep their order.
+pub fn sort_reverse<T: Clone, F: FnMut(&T, &T) -> bool>(v: &mut [T], lt: F) {
+    v.reverse();
+    sort(v, lt);
+    v.reverse();
+}
+
+/// `list.sort(key=key, reverse=reverse)`: each item's key made once, in order, and only the keys compared
+/// (`lt(a, b)` for `a < b`), the items moved with them.
+pub fn sort_by_key<T: Clone, K: Clone>(
+    v: &mut [T],
+    key: impl FnMut(&T) -> K,
+    mut lt: impl FnMut(&K, &K) -> bool,
+    reverse: bool,
+) {
+    let mut keyed: Vec<(K, usize)> = v.iter().map(key).zip(0..).collect();
+    if reverse {
+        sort_reverse(&mut keyed, |a, b| lt(&a.0, &b.0));
+    } else {
+        sort(&mut keyed, |a, b| lt(&a.0, &b.0));
+    }
+    let ordered: Vec<T> = keyed.iter().map(|(_, i)| v[*i].clone()).collect();
+    v.clone_from_slice(&ordered);
+}
+
 /// The shortest run worth merging: n itself below 64, else between 32 and 64 so that n / minrun is a power of two
 /// or a little below one.
 fn compute_minrun(mut n: usize) -> usize {

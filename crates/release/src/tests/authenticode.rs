@@ -279,7 +279,10 @@ fn test_the_class_of_an_uncaught_error() {
 
 #[cfg(windows)]
 fn dacl_of(path: &Path) -> String {
+    // Windows PowerShell with its own module path: one inherited from PowerShell 7 (as on GitHub's runners) keeps
+    // Get-Acl from loading
     let out = std::process::Command::new("powershell")
+        .env_remove("PSModulePath")
         .args(["-NoProfile", "-NonInteractive", "-Command"])
         .arg(format!(
             "(Get-Acl -LiteralPath '{}').Sddl",

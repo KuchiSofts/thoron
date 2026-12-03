@@ -1040,3 +1040,28 @@ fn dates_are_times_and_calendars_as_python_gives_them() {
     assert_eq!(days_from_civil(9999, 12, 31), 2_932_896);
     assert_eq!(days_from_civil(2000, 2, 29), 11_016);
 }
+
+#[test]
+fn mkdir_names_the_folder_os_mkdir_failed_on() {
+    // Path(file / "a" / "b").mkdir(parents=True, exist_ok=True): Windows says the path is not found up to the
+    // file, which is then refused as a folder (FileExistsError naming the file); Linux refuses at once
+    // (NotADirectoryError naming the whole path)
+    let tmp = TempDir::new("thoron-mkdir-").unwrap();
+    let file = tmp.path().join("file.txt");
+    fs::write(&file, b"x").unwrap();
+    let wanted = file.join("a").join("b");
+    let (error, at) = mkdir_at(&wanted, false, true, true).unwrap_err();
+    if cfg!(windows) {
+        assert_eq!(at, file);
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    } else {
+        assert_eq!(at, wanted);
+    }
+    // made with its parents, and again without an error
+    let deep = tmp.path().join("x").join("y");
+    mkdir_at(&deep, false, true, true).unwrap();
+    assert!(deep.is_dir());
+    mkdir_at(&deep, false, true, true).unwrap();
+    let (_, at) = mkdir_at(&deep, false, true, false).unwrap_err();
+    assert_eq!(at, deep);
+}

@@ -284,10 +284,8 @@ pub fn quoted(text: &str) -> String {
     py::dumps(&Value::String(text.to_string()))
 }
 
-/// `repr(text)` of a text.
-pub fn repr(text: &str) -> String {
-    thoron_common::python::repr(text)
-}
+/// Python's `repr()` of a text.
+pub use thoron_common::python::repr;
 
 /// A dict of texts (`{name: value, ...}`) as a JSON object, in order.
 pub fn object(pairs: &[(&str, Value)]) -> Value {

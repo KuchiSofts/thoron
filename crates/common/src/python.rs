@@ -1295,8 +1295,9 @@ pub fn mkdir_private(path: &Path) -> io::Result<()> {
 }
 
 /// `Path(path).mkdir(mode, parents, exist_ok)`, `private` for `mode=0o700` ([`mkdir_private`]; the folders made
-/// above it for `parents` get the default mode, as in Python).
-pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> io::Result<()> {
+/// above it for `parents` get the default mode, as in Python). Err with the error and the folder `os.mkdir` failed
+/// on (a parent's, when making that one failed), which Python's OSError names.
+pub fn mkdir_at(path: &Path, private: bool, parents: bool, exist_ok: bool) -> Result<(), (io::Error, PathBuf)> {
     let made = if private {
         mkdir_private(path)
     } else {
@@ -1305,18 +1306,26 @@ pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> 
     match made {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let parent = path
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty() && *parent != path);
-            let Some(parent) = parent.filter(|_| parents) else {
-                return Err(error);
+            // Path.parent: "." for a single relative name, the path itself at a root
+            let parent = match path.parent() {
+                Some(parent) if parent.as_os_str().is_empty() => Path::new("."),
+                Some(parent) => parent,
+                None => path,
             };
-            path_mkdir(parent, false, true, true)?;
-            path_mkdir(path, private, false, exist_ok)
+            if !parents || parent == path {
+                return Err((error, path.to_path_buf()));
+            }
+            mkdir_at(parent, false, true, true)?;
+            mkdir_at(path, private, false, exist_ok)
         }
         Err(_) if exist_ok && path.is_dir() => Ok(()),
-        Err(error) => Err(error),
+        Err(error) => Err((error, path.to_path_buf())),
     }
+}
+
+/// [`mkdir_at`] without the folder it failed on.
+pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> io::Result<()> {
+    mkdir_at(path, private, parents, exist_ok).map_err(|(error, _)| error)
 }
 
 #[cfg(windows)]

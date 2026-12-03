@@ -298,27 +298,8 @@ pub fn guess_type(path: &Path, extensions: &[(&str, &str)]) -> String {
     mimetypes_guess(&name).unwrap_or_else(|| "application/octet-stream".into())
 }
 
-/// `urllib.parse.unquote(text)`: %XX as bytes, read as UTF-8 (a byte that is not, replaced).
-pub fn unquote(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && bytes[i + 1].is_ascii_hexdigit()
-            && bytes[i + 2].is_ascii_hexdigit()
-        {
-            let digit = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
-            out.push(digit(bytes[i + 1]) * 16 + digit(bytes[i + 2]));
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
+/// `urllib.parse.unquote(text)`.
+pub use thoron_common::python::unquote;
 
 /// `translate_path(path)`: the file a request's path names inside `directory`, and whether the path ended with /.
 pub fn translate_path(path: &str, directory: &Path) -> (PathBuf, bool) {

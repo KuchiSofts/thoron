@@ -127,23 +127,7 @@ pub fn os_error(e: &io::Error, path: &Path) -> crate::Error {
 /// `path.mkdir(parents=parents, exist_ok=exist_ok)` with pathlib's steps and errors: a missing parent made first
 /// (when `parents`), and the OSError of the folder that could not be made, with its path.
 pub fn mkdir(path: &Path, parents: bool, exist_ok: bool) -> crate::Result<()> {
-    match fs::create_dir(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound && parents => {
-            let parent = match path.parent() {
-                Some(p) if p.as_os_str().is_empty() => Path::new("."),
-                Some(p) => p,
-                None => return Err(os_error(&e, path)),
-            };
-            if parent == path {
-                return Err(os_error(&e, path));
-            }
-            mkdir(parent, true, true)?;
-            mkdir(path, false, exist_ok)
-        }
-        Err(_) if exist_ok && path.is_dir() => Ok(()),
-        Err(e) => Err(os_error(&e, path)),
-    }
+    thoron_common::python::mkdir_at(path, false, parents, exist_ok).map_err(|(e, at)| os_error(&e, &at))
 }
 
 /// `path.read_text(encoding="utf-8", errors="replace")` with the OSError Python's open() raises ([`open_error`]).

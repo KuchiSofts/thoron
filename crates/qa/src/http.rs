@@ -339,6 +339,9 @@ pub struct Handling {
     /// `version_string()`, the Server header: [`SERVER`] for a `BaseHTTPRequestHandler`, [`SIMPLE_SERVER`] for a
     /// `SimpleHTTPRequestHandler`.
     pub server: &'static str,
+    /// `log_message()` kept as Python has it (not silenced, as the checks' handlers silence it): each answer and
+    /// each error written on the error stream ([`log_line`]).
+    pub log: bool,
 }
 
 impl Default for Handling {
@@ -348,6 +351,7 @@ impl Default for Handling {
             methods: None,
             read_body: true,
             server: SERVER,
+            log: false,
         }
     }
 }
@@ -385,6 +389,10 @@ pub struct Responder {
     failed: bool,
     /// The Server header ([`Handling::server`]).
     server: &'static str,
+    /// [`Handling::log`], the client's address and `requestline`, for the log lines.
+    log: bool,
+    client: Option<SocketAddr>,
+    requestline: String,
 }
 
 /// The reason Python 3.12 gives each status (`BaseHTTPRequestHandler.responses`); "" for one it does not know.
@@ -550,6 +558,8 @@ impl Responder {
 
     /// `send_response(status, message)`: `message` (the status's own reason when None) in the status line.
     pub fn send_response_message(&mut self, status: u16, message: Option<&str>) {
+        // log_request(code): '"<request line>" <code> -'
+        self.log_message(&format!("\"{}\" {status} -", self.requestline));
         self.send_response_only(status, message);
         let server = self.server;
         self.send_header("Server", server);
@@ -666,6 +676,7 @@ impl Responder {
         };
         let message = message.unwrap_or(short);
         let explain = explain.unwrap_or(long);
+        self.log_message(&format!("code {status}, message {message}"));
         self.send_response_message(status, Some(message));
         self.send_header("Connection", "close");
         // no body for 1xx, 204, 205 and 304
@@ -687,6 +698,14 @@ impl Responder {
         match body {
             Some(body) if self.method != "HEAD" => self.write(body.as_bytes()),
             _ => Ok(()),
+        }
+    }
+
+    /// `log_message(text)` when the server logs ([`Handling::log`]): [`log_line`] on the error stream.
+    fn log_message(&self, text: &str) {
+        if let (true, Some(client)) = (self.log, self.client) {
+            let line = log_line(&client.ip().to_string(), &local_time(SystemTime::now()), text);
+            let _ = io::stderr().write_all(line.as_bytes());
         }
     }
 
@@ -797,7 +816,28 @@ impl Server {
     /// `socketserver.ThreadingTCPServer` on 127.0.0.1 and `port` (0: a free one): each connection is handed to
     /// `handler` on a thread of its own, and closed when the handler returns.
     pub fn start_tcp(port: u16, handler: impl Fn(TcpStream) + Send + Sync + 'static) -> io::Result<Server> {
-        let listener = TcpListener::bind(("127.0.0.1", port))?;
+        Server::start_tcp_at("127.0.0.1", port, handler)
+    }
+
+    /// Starts serving on `address` and `port` (0: a free one), set up as `handling` says (`http.server`'s
+    /// command line binds where it is told).
+    pub fn start_handling_at(
+        address: &str,
+        port: u16,
+        handling: Handling,
+        handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let handler: Arc<Handler> = Arc::new(handler);
+        Server::start_tcp_at(address, port, move |stream| serve(stream, handling, &*handler))
+    }
+
+    /// [`Server::start_tcp`] on `address`.
+    pub fn start_tcp_at(
+        address: &str,
+        port: u16,
+        handler: impl Fn(TcpStream) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let listener = TcpListener::bind((address, port))?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let handler: Arc<dyn Fn(TcpStream) + Send + Sync> = Arc::new(handler);
@@ -861,6 +901,9 @@ fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
         close: true,
         failed: false,
         server: handling.server,
+        log: handling.log,
+        client: None,
+        requestline: String::new(),
     };
     loop {
         handle_one(&mut reply, client, handling, handler);
@@ -897,6 +940,68 @@ fn read_line(input: &mut BufReader<TcpStream>) -> io::Result<Vec<u8>> {
     Ok(line)
 }
 
+/// A line of `log_message()`: "<address> - - [<local time>] <text>", the control characters of the text (and
+/// its backslashes) escaped as Python 3.12 escapes them.
+pub fn log_line(address: &str, when: &str, text: &str) -> String {
+    let mut shown = String::new();
+    for c in text.chars() {
+        match c as u32 {
+            0..=0x1f | 0x7f..=0x9f => shown.push_str(&format!("\\x{:02x}", c as u32)),
+            0x5c => shown.push_str("\\\\"),
+            _ => shown.push(c),
+        }
+    }
+    format!("{address} - - [{when}] {shown}\n")
+}
+
+/// `log_date_time_string()`: "03/Dec/2026 14:05:09" in the local time (UTC on Windows, where this is only
+/// built: the program that logs runs in a Linux test machine).
+pub fn local_time(time: SystemTime) -> String {
+    let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (year, month, day, hour, minute, second) = civil(secs + local_offset(secs));
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    format!(
+        "{day:02}/{}/{year:04} {hour:02}:{minute:02}:{second:02}",
+        MONTHS[(month - 1) as usize]
+    )
+}
+
+/// The date and time of `secs` seconds after 1970 (UTC): year, month, day, hour, minute, second.
+fn civil(secs: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day, rest / 3600, rest % 3600 / 60, rest % 60)
+}
+
+/// The local time's distance from UTC at `secs`, in seconds (`time.localtime`).
+#[cfg(unix)]
+fn local_offset(secs: i64) -> i64 {
+    let t = secs as libc::time_t;
+    // SAFETY: localtime_r reads `t` and fills `tm`, both owned here; it keeps no pointer to either.
+    unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return 0;
+        }
+        tm.tm_gmtoff as i64
+    }
+}
+
+#[cfg(not(unix))]
+fn local_offset(_secs: i64) -> i64 {
+    0
+}
+
 /// `str(bytes, "iso-8859-1")`.
 fn latin1(bytes: &[u8]) -> String {
     bytes.iter().map(|b| char::from(*b)).collect()
@@ -905,6 +1010,8 @@ fn latin1(bytes: &[u8]) -> String {
 /// `handle_one_request()`: one request read and answered (or refused). A failed read ends the connection without
 /// an answer, as Python's exception does.
 fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, handler: &Handler) {
+    reply.client = Some(client);
+    reply.requestline.clear();
     reply.head.clear();
     reply.failed = false;
     reply.close = true;
@@ -968,6 +1075,7 @@ fn version_number(version: &str) -> Option<(&str, (u64, u64))> {
 fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Option<Request> {
     let line = latin1(raw);
     let request_line = line.trim_end_matches(['\r', '\n']);
+    reply.requestline = request_line.to_string();
     let words: Vec<&str> = request_line.split(py::is_space).filter(|w| !w.is_empty()).collect();
     if words.is_empty() {
         return None;

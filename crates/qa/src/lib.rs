@@ -67,6 +67,7 @@ pub mod sandbox_install_check;
 pub mod sandbox_portable_drive_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod session_golden;
+pub mod static_files;
 pub mod texts;
 #[cfg(windows)]
 pub mod win;

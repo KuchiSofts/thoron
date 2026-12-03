@@ -296,7 +296,14 @@ impl Site {
             };
             if head_only {
                 // do_HEAD is the one of SimpleHTTPRequestHandler: the path as it came
-                static_files::serve(&request.path, &directory, &static_files::EXTENSIONS, true, reply);
+                static_files::serve(
+                    &request.path,
+                    &directory,
+                    &static_files::EXTENSIONS,
+                    true,
+                    &request.headers,
+                    reply,
+                );
                 return;
             }
             if let Some(clip) = request.path.strip_prefix("/play/") {
@@ -311,7 +318,14 @@ impl Site {
             }
             if let Some(rest) = request.path.strip_prefix("/media") {
                 if rest.starts_with('/') {
-                    static_files::serve(rest, &directory, &static_files::EXTENSIONS, false, reply);
+                    static_files::serve(
+                        rest,
+                        &directory,
+                        &static_files::EXTENSIONS,
+                        false,
+                        &request.headers,
+                        reply,
+                    );
                     return;
                 }
             }

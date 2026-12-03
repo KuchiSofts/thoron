@@ -410,8 +410,8 @@ pub fn server(folder: &Path) -> Result<Server> {
                     let _ = reply.write(PAGE.as_bytes());
                 }
             }
-            "GET" => static_files::serve(&request.path, &directory, &EXTENSIONS, false, reply),
-            "HEAD" => static_files::serve(&request.path, &directory, &EXTENSIONS, true, reply),
+            "GET" => static_files::serve(&request.path, &directory, &EXTENSIONS, false, &request.headers, reply),
+            "HEAD" => static_files::serve(&request.path, &directory, &EXTENSIONS, true, &request.headers, reply),
             other => {
                 let _ = reply.send_error(501, Some(&format!("Unsupported method ('{other}')")));
             }

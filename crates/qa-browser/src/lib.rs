@@ -28,7 +28,7 @@ pub mod safe_browsing_check;
 pub mod sandbox_check;
 pub mod site_crash_check;
 pub mod soak;
-pub mod static_files;
+pub use thoron_qa::static_files;
 pub mod util;
 pub mod video_check;
 

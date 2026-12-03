@@ -178,41 +178,35 @@ fn sandbox_install_main(argv: &[String]) -> ExitCode {
 
 fn wsl_test_vm_main(argv: &[String]) -> ExitCode {
     let description = doc(texts::WSL_VM_DOC, "wsl_test_vm.py", "wsl-test-vm");
-    let prog = "thoron-qa wsl-test-vm";
-    let actions = ["list", "restore", "run"];
-    let action = argv.first().map(String::as_str).unwrap_or("");
-    if action == "-h" || action == "--help" {
-        print!("usage: {prog} [-h] {{list,restore,run}} ...\n\n{}\n\npositional arguments:\n  {{list,restore,run}}\n\noptions:\n  -h, --help          show this help message and exit\n", description.trim_end());
-        return ExitCode::SUCCESS;
-    }
-    if !actions.contains(&action) {
-        let text = if action.is_empty() {
-            "the following arguments are required: action".to_string()
-        } else {
-            format!(
-                "argument action: invalid choice: {} (choose from 'list', 'restore', 'run')",
-                thoron_common::python::repr(action)
-            )
-        };
-        eprint!("usage: {prog} [-h] {{list,restore,run}} ...\n{prog}: error: {text}\n");
-        return ExitCode::from(2);
-    }
-    let mut opts = vec![Opt::new("--root", Kind::Text).required()];
-    if action != "list" {
-        opts.push(Opt::new("--name", Kind::Text).required());
-    }
-    if action == "run" {
-        opts.push(Opt::new("--timeout", Kind::Float));
-    }
-    let sub = format!("{prog} {action}");
-    let rest = if action == "run" { Some("command") } else { None };
-    let a = match read(&sub, "", &opts, &argv[1..], rest) {
+    const ACTIONS: &[(&str, &str)] = &[("list", ""), ("restore", ""), ("run", "")];
+    // add_subparsers(dest="action", required=True), as argparse reads it (an unknown option before the action
+    // is set aside, abbreviations, "--")
+    let parser = args::Parser::with_commands("thoron-qa wsl-test-vm", &description, "action", ACTIONS, |action| {
+        let mut opts = vec![Opt::new("--root", Kind::Text).required()];
+        if action != "list" {
+            opts.push(Opt::new("--name", Kind::Text).required());
+        }
+        if action == "run" {
+            opts.push(Opt::new("--timeout", Kind::Float));
+            opts.push(Opt::positional("command").nargs(args::Nargs::Remainder));
+        }
+        opts
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(Stop::Help(text)) => {
+            let _ = io::stdout().write_all(text.as_bytes());
+            return ExitCode::SUCCESS;
+        }
+        Err(Stop::Error(text)) => {
+            let _ = io::stderr().write_all(text.as_bytes());
+            return ExitCode::from(2);
+        }
     };
+    let action = a.get("action").unwrap_or_default().to_string();
     let root = path(&a, "--root");
     let name = a.get("--name").unwrap_or_default().to_string();
-    let todo = match action {
+    let todo = match action.as_str() {
         "list" => wsl_test_vm::Action::List { root },
         "restore" => wsl_test_vm::Action::Restore { root, name },
         _ => wsl_test_vm::Action::Run {

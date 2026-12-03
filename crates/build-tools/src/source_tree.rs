@@ -10,8 +10,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::args::{self, Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{self, Opt, Parser};
 use thoron_common::pyjson::{self, Style, Text, Value};
 
 pub const DESCRIPTION: &str = "\
@@ -568,39 +568,49 @@ fn short(value: Option<&Value>) -> String {
 }
 
 pub fn main(prog: &str, argv: &[String]) -> u8 {
-    let top = Parser {
-        commands: &["export", "verify", "materialize"],
-        ..Parser::new(prog, DESCRIPTION, Vec::new())
-    };
-    let (command, rest) = match args::subcommand(&top, "cmd", argv) {
-        Ok(found) => found,
-        Err(stop) => return stop.finish(),
-    };
-    let options = match command {
+    let options = |command: &str| match command {
         "export" => vec![
-            Arg::required("--tree"),
-            Arg::required("--base").help("the upstream commit the work tree is built on"),
-            Arg::required("--out"),
-            Arg::required("--chromium"),
-            Arg::required("--repository").help("where the upstream commit can be fetched from"),
-            Arg::append("--withhold")
+            Opt::value("--tree").required(),
+            Opt::value("--base")
+                .required()
+                .help("the upstream commit the work tree is built on"),
+            Opt::value("--out").required(),
+            Opt::value("--chromium").required(),
+            Opt::value("--repository")
+                .required()
+                .help("where the upstream commit can be fetched from"),
+            Opt::append("--withhold")
                 .metavar("PATH")
                 .help("a file of ours that is recorded by hash only and never written (repeatable)"),
         ],
         "verify" => vec![
-            Arg::required("--upstream").help("a clone that has the pinned commit"),
-            Arg::required("--source"),
+            Opt::value("--upstream")
+                .required()
+                .help("a clone that has the pinned commit"),
+            Opt::value("--source").required(),
         ],
         _ => vec![
-            Arg::required("--upstream").help("a clone that has the pinned commit"),
-            Arg::required("--source"),
-            Arg::required("--out"),
+            Opt::value("--upstream")
+                .required()
+                .help("a clone that has the pinned commit"),
+            Opt::value("--source").required(),
+            Opt::value("--out").required(),
         ],
     };
-    let a = match Parser::new(&format!("{prog} {command}"), DESCRIPTION, options).parse(rest) {
+    let commands = ["export", "verify", "materialize"]
+        .iter()
+        .map(|name| pyargs::Command {
+            name,
+            help: None,
+            parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, options(name)),
+        })
+        .collect();
+    let parser = Parser::new(prog, DESCRIPTION, Vec::new()).commands(Some("cmd"), true, commands);
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
+    let command = a.get("cmd").unwrap_or_default();
     let path = |name: &str| PathBuf::from(py::path_str(a.get(name).unwrap_or("")));
     let done = match command {
         "export" => export(
@@ -609,7 +619,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
             &path("--out"),
             a.get("--chromium").unwrap_or(""),
             a.get("--repository").unwrap_or(""),
-            &a.all("--withhold"),
+            &a.list("--withhold"),
         )
         .map(|info| {
             let count = |key: &str| info.get(key).map(Value::py_str).unwrap_or_default();

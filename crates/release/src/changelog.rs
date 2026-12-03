@@ -11,8 +11,8 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::args::{Opt, Parser};
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 
 pub const DOC: &str = include_str!("doc/changelog.txt");
@@ -937,9 +937,9 @@ fn text_of(path: &Path, sig: bool) -> Result<String, String> {
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let parser = Parser::new("thoron-release changelog", DOC, opts());
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let path = |name: &str| a.get(name).map(PathBuf::from);
     let made = (|| -> Result<String, String> {

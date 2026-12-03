@@ -11,9 +11,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use crate::args::{Arg, Parser};
 use crate::py::{self, Failure, Result};
 use crate::rebase_report::{self as rr, strs, Env};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Move the patch series to a newer Chromium (ROADMAP P2.28; the method of P2.1, docs/build/M158_REBASE.md).
@@ -489,11 +489,11 @@ pub fn parser(prog: &str) -> Parser {
         prog,
         DESCRIPTION,
         vec![
-            Arg::required("--tree"),
-            Arg::required("--old-src"),
-            Arg::required("--new-src"),
-            Arg::required("--out"),
-            Arg::append("--condition"),
+            Opt::value("--tree").required(),
+            Opt::value("--old-src").required(),
+            Opt::value("--new-src").required(),
+            Opt::value("--out").required(),
+            Opt::append("--condition"),
         ],
     )
 }
@@ -501,10 +501,10 @@ pub fn parser(prog: &str) -> Parser {
 pub fn main(prog: &str, argv: &[String]) -> u8 {
     let a = match parser(prog).parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
     let get = |name: &str| PathBuf::from(a.get(name).unwrap_or(""));
-    let conditions: BTreeSet<String> = a.all("--condition").into_iter().collect();
+    let conditions: BTreeSet<String> = a.list("--condition").into_iter().collect();
     let rows = match run(
         &get("--tree"),
         &get("--old-src"),

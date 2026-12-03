@@ -311,3 +311,37 @@ fn as_argparse_reads_them() {
     assert_eq!(negative.get("--previous"), Some("-5"));
     assert_eq!(read(&with(&[]), &strings(&["-h"])).unwrap_err(), Halt::Help);
 }
+
+/// From build-tools, whose argparse copy this module replaced.
+#[test]
+fn test_arguments_as_argparse_reads_them() {
+    let p = Parser::new(
+        "prog",
+        "Help.",
+        vec![
+            Opt::value("--src").required(),
+            Opt::flag("--dry-run"),
+            Opt::append("--file"),
+            Opt::value("--name"),
+        ],
+    );
+    let args = |list: &[&str]| -> Vec<String> { list.iter().map(|s| s.to_string()).collect() };
+    let a = p
+        .parse_for(
+            &args(&["--src=x", "--file", "a", "--dry", "--file", "b", "--name", "-5"]),
+            80,
+        )
+        .unwrap();
+    assert_eq!(a.get("--src"), Some("x"));
+    assert!(a.flag("--dry-run"));
+    assert_eq!(a.list("--file"), ["a", "b"]);
+    assert_eq!(a.get("--name"), Some("-5"));
+    let error = |list: &[&str]| match p.parse_for(&args(list), 80) {
+        Err(Stop::Error(text)) => text.lines().last().unwrap().to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(error(&[]), "prog: error: the following arguments are required: --src");
+    assert_eq!(error(&["--src"]), "prog: error: argument --src: expected one argument");
+    assert_eq!(error(&["--src", "x", "y"]), "prog: error: unrecognized arguments: y");
+    assert!(matches!(p.parse_for(&args(&["-h"]), 80), Err(Stop::Help(_))));
+}

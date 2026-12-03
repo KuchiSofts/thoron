@@ -11,8 +11,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::args::{Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Rebase report: how an upstream Thorium patch series fits a newer Chromium (ROADMAP P1.8, P2.1).
@@ -335,12 +335,14 @@ pub fn parser(prog: &str) -> Parser {
         prog,
         DESCRIPTION,
         vec![
-            Arg::required("--tree"),
-            Arg::required("--src"),
-            Arg::required("--chromium").help("Chromium version of --src, for the report title"),
-            Arg::required("--out"),
-            Arg::append("--condition"),
-            Arg::opt("--title"),
+            Opt::value("--tree").required(),
+            Opt::value("--src").required(),
+            Opt::value("--chromium")
+                .required()
+                .help("Chromium version of --src, for the report title"),
+            Opt::value("--out").required(),
+            Opt::append("--condition"),
+            Opt::value("--title"),
         ],
     )
 }
@@ -348,9 +350,9 @@ pub fn parser(prog: &str) -> Parser {
 pub fn main(prog: &str, argv: &[String]) -> u8 {
     let a = match parser(prog).parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
-    let conditions: BTreeSet<String> = a.all("--condition").into_iter().collect();
+    let conditions: BTreeSet<String> = a.list("--condition").into_iter().collect();
     let run = || -> Result<u8> {
         let rows = check_series(
             Path::new(a.get("--tree").unwrap_or("")),

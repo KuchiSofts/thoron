@@ -13,7 +13,6 @@
 //! - `rust-crates`: Thoron's Rust crates vendored into a Chromium tree with gnrt;
 //! - `wslconfig`: WSL's memory raised for a Linux build and the owner's .wslconfig restored byte for byte.
 
-pub mod args;
 pub mod buildinfo;
 pub mod patch_edit;
 pub mod pipeline;

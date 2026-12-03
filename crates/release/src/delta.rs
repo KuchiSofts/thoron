@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::sha256;
 
-use crate::args::{subcommand, Opt, Parser};
 use crate::zip::{self, ZipInfo};
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 
 pub const DOC: &str = include_str!("doc/delta.txt");
@@ -420,13 +420,7 @@ const COMMANDS: &[(&str, &str)] = &[("make", "")];
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release delta";
-    let (_, rest) = match subcommand(prog, DOC, "cmd", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let parser = Parser::new(
-        format!("{prog} make"),
-        "",
+    let parser = Parser::with_commands(prog, DOC, "cmd", COMMANDS, |_: &str| {
         vec![
             Opt::value("--old")
                 .required()
@@ -437,11 +431,11 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--zucchini").required().help("Chromium's zucchini.exe"),
             Opt::value("--out").required(),
             Opt::value("--work").help("where the check applies the delta (default: the system's temp)"),
-        ],
-    );
-    let a = match parser.parse(rest, out, err) {
+        ]
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let work = a.get("--work").map(PathBuf::from);

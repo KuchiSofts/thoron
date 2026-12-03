@@ -11,11 +11,11 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::args::{subcommand, Opt, Parser};
 use crate::elf_check::{path_key, rglob};
 use crate::pe_check::suffix;
 use crate::py;
 use crate::run::{self, Done};
+use thoron_common::pyargs::{Nargs, Opt, Parser};
 use thoron_common::pyjson;
 
 pub const DOC: &str = include_str!("doc/authenticode.txt");
@@ -347,27 +347,26 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write, run: Runner) -> i32 {
     let prog = "thoron-release authenticode";
-    let (action, rest) = match subcommand(prog, DOC, "action", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let opts = if action == "sign" {
-        vec![
-            Opt::value("--thumbprint").required(),
-            Opt::value("--timestamp").required(),
-            Opt::value("--signtool"),
-            Opt::value("--description"),
-        ]
-    } else {
-        Vec::new()
-    };
-    let mut parser = Parser::new(format!("{prog} {action}"), "", opts);
-    parser.positional = Some("paths");
-    let a = match parser.parse(rest, out, err) {
+    let parser = Parser::with_commands(prog, DOC, "action", COMMANDS, |action: &str| {
+        let mut opts = if action == "sign" {
+            vec![
+                Opt::value("--thumbprint").required(),
+                Opt::value("--timestamp").required(),
+                Opt::value("--signtool"),
+                Opt::value("--description"),
+            ]
+        } else {
+            Vec::new()
+        };
+        opts.push(Opt::positional("paths").nargs(Nargs::OneOrMore));
+        opts
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
-    let paths: Vec<PathBuf> = a.positional.iter().map(PathBuf::from).collect();
+    let action = a.get("action").unwrap_or_default().to_string();
+    let paths: Vec<PathBuf> = a.list("paths").iter().map(PathBuf::from).collect();
     let refused = |err: &mut dyn Write, e: SigningError| {
         let _ = writeln!(err, "authenticode: {}", e.0);
         1

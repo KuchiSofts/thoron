@@ -9,8 +9,8 @@ use std::process::{Command, Stdio};
 
 use regex::Regex;
 
-use crate::args::{self, Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{self, Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Build pipeline helpers: preflight checks, upstream setup with reject detection, BUILDINFO.
@@ -367,42 +367,36 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
     if argv.first().map(String::as_str) == Some("buildinfo") {
         return crate::buildinfo::main(&format!("{prog} buildinfo"), &argv[1..]);
     }
-    let top = Parser {
-        commands: &["preflight", "apply"],
-        ..Parser::new(prog, DESCRIPTION, Vec::new())
+    let command = |name: &'static str, opts: Vec<Opt>| pyargs::Command {
+        name,
+        help: None,
+        parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, opts),
     };
-    let (command, rest) = match args::subcommand(&top, "cmd", argv) {
-        Ok(found) => found,
-        Err(stop) => return stop.finish(),
+    let preflight_opts = vec![
+        Opt::value("--root").required(),
+        Opt::value("--need-gb").int(),
+        Opt::value("--require-wsl-memory-gb").int(),
+    ];
+    let apply_opts = vec![
+        Opt::value("--tree").required(),
+        Opt::value("--src").required(),
+        Opt::value("--profile").required(),
+        Opt::value("--log").help("write the full setup output to this file"),
+    ];
+    let parser = Parser::new(prog, DESCRIPTION, Vec::new()).commands(
+        Some("cmd"),
+        true,
+        vec![command("preflight", preflight_opts), command("apply", apply_opts)],
+    );
+    let a = match parser.parse(argv) {
+        Ok(a) => a,
+        Err(stop) => return stop.print() as u8,
     };
-    if command == "preflight" {
-        let p = Parser::new(
-            &format!("{prog} preflight"),
-            DESCRIPTION,
-            vec![
-                Arg::required("--root"),
-                Arg::opt("--need-gb"),
-                Arg::opt("--require-wsl-memory-gb"),
-            ],
-        );
-        let a = match p.parse(rest) {
-            Ok(a) => a,
-            Err(stop) => return stop.finish(),
-        };
-        let mut numbers = Vec::new();
-        for (name, default) in [("--need-gb", Some(250)), ("--require-wsl-memory-gb", None)] {
-            match a.get(name) {
-                None => numbers.push(default),
-                Some(text) => match py::int(text) {
-                    Some(n) => numbers.push(Some(n)),
-                    None => {
-                        return p
-                            .error(&format!("argument {name}: invalid int value: {}", py::repr(text)))
-                            .finish()
-                    }
-                },
-            }
-        }
+    if a.get("cmd") == Some("preflight") {
+        let numbers = [
+            a.get("--need-gb").map_or(Some(250), py::int),
+            a.get("--require-wsl-memory-gb").and_then(py::int),
+        ];
         let limits = numbers[1].filter(|n| *n != 0);
         let root = PathBuf::from(py::path_str(a.get("--root").unwrap_or("")));
         let problems = match preflight(&root, numbers[0].unwrap_or(250), limits, &Hooks::default()) {
@@ -420,20 +414,6 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         println!("preflight: {blocking} blocking problem(s)");
         return 1;
     }
-    let p = Parser::new(
-        &format!("{prog} apply"),
-        DESCRIPTION,
-        vec![
-            Arg::required("--tree"),
-            Arg::required("--src"),
-            Arg::required("--profile"),
-            Arg::opt("--log").help("write the full setup output to this file"),
-        ],
-    );
-    let a = match p.parse(rest) {
-        Ok(a) => a,
-        Err(stop) => return stop.finish(),
-    };
     let path = |name: &str| PathBuf::from(py::path_str(a.get(name).unwrap_or("")));
     let log = a.get("--log").filter(|l| !l.is_empty()).map(|_| path("--log"));
     match apply_upstream(

@@ -13,11 +13,11 @@ use regex::Regex;
 use thoron_common::tar::{self, Header};
 use thoron_common::xz;
 
-use crate::args::{subcommand, Opt, Parser};
 use crate::delta::is_version;
 use crate::elf_check::{self, ElfError};
 use crate::py;
 use crate::zip::{self, ZipInfo};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/portable_linux.txt");
 
@@ -484,11 +484,7 @@ const COMMANDS: &[(&str, &str)] = &[("build", ""), ("audit", ""), ("update-zip",
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release portable-linux";
-    let (command, rest) = match subcommand(prog, DOC, "command", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let opts = match command.as_str() {
+    let parser = Parser::with_commands(prog, DOC, "command", COMMANDS, |command: &str| match command {
         "build" => vec![
             Opt::value("--deb").required(),
             Opt::value("--variant").choices(VARIANT_NAMES).required(),
@@ -500,12 +496,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--variant").choices(VARIANT_NAMES),
         ],
         _ => vec![Opt::value("--archive").required(), Opt::value("--dist").required()],
-    };
-    let parser = Parser::new(format!("{prog} {command}"), "", opts);
-    let a = match parser.parse(rest, out, err) {
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
+    let command = a.get("command").unwrap_or_default().to_string();
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let size = |p: &Path| fs::metadata(p).map(|m| m.len()).unwrap_or(0);
     let result = match command.as_str() {

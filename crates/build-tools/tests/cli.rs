@@ -138,7 +138,7 @@ fn test_release_args_words() {
     assert!(err.starts_with("release_args: enable_rlz must be false (Google's RLZ"));
     let (code, _, err) = run(&["release-args", "check", "--args", &args_s, "--platform", "mac"]);
     assert_eq!(code, Some(2));
-    assert!(err.ends_with("error: argument --platform: invalid choice: 'mac' (choose from 'win', 'linux')\n"));
+    assert!(err.ends_with("error: argument --platform: invalid choice: 'mac' (choose from win, linux)\n"));
 }
 
 #[test]

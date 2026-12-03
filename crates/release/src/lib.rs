@@ -18,7 +18,6 @@
 //! the same files give the same bytes: zip and deflate by this crate, tar and xz by thoron-common.
 
 pub mod apt_repo;
-pub mod args;
 pub mod authenticode;
 pub mod changelog;
 pub mod delta;

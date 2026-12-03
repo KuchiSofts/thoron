@@ -9,9 +9,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::args::{Opt, Parser};
 use crate::elf_check::rglob;
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/package_audit.txt");
 
@@ -137,9 +137,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         ],
     );
     parser.exclusive.push((vec!["--dir", "--list", "--archive"], true));
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let names: Vec<String> = if let Some(dir) = a.get("--dir") {
         let root = PathBuf::from(dir);

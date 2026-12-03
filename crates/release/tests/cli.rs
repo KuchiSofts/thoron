@@ -97,8 +97,8 @@ fn test_refusals_of_the_command_line_are_argparses() {
     ]);
     assert_eq!(code, Some(2));
     assert!(err.contains(
-        "error: argument --variant: invalid choice: 'win-x64-avx512' (choose from 'win-x64-avx2', 'win-x64-sse4', \
-         'win-arm64-armv8')"
+        "error: argument --variant: invalid choice: 'win-x64-avx512' (choose from win-x64-avx2, win-x64-sse4, \
+         win-arm64-armv8)"
     ));
     let (code, _, err) = run(&["elf-check", "--deb", "a.deb", "--dir", "b", "--variant", "linux-x64"]);
     assert_eq!(code, Some(2));

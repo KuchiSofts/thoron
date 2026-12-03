@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
-use crate::args::{Opt, Parser};
 use crate::elf_check::{path_key, relative, rglob};
 use crate::py;
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/pe_check.txt");
 
@@ -297,9 +297,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--system32"),
         ],
     );
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let system32 = match a.get("--system32") {
         Some(path) => PathBuf::from(path),

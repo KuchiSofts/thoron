@@ -24,8 +24,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use thoron_update_manifest as mf;
 
-use crate::args::{self, Opt, Parser};
 use crate::{changelog, package_audit, portable, py, run, version};
+use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::Value;
 
 mod gates;
@@ -828,10 +828,10 @@ pub struct PrepareArgs {
 }
 
 impl PrepareArgs {
-    fn from(a: &args::Parsed) -> PrepareArgs {
+    fn from(a: &Namespace) -> PrepareArgs {
         let text = |name: &str| a.get(name).map(String::from);
         let path = |name: &str| a.get(name).map(path_arg);
-        let paths = |name: &str| a.all(name).iter().map(|p| path_arg(p)).collect();
+        let paths = |name: &str| a.list(name).iter().map(|p| path_arg(p)).collect();
         PrepareArgs {
             src: path("--src").unwrap_or_default(),
             out: path("--out").unwrap_or_default(),
@@ -905,41 +905,45 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// `main` with the outside world of `hooks` (the tests' seam).
 pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let (command, rest) = match args::subcommand(PROG, DOC, "cmd", &COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
+    let commands = COMMANDS
+        .iter()
+        .map(|(name, help)| Command {
+            name,
+            help: (!help.is_empty()).then_some(*help),
+            parser: match *name {
+                "prepare" => prepare_parser(),
+                "combine" => combine_parser(),
+                _ => publish_parser(),
+            },
+        })
+        .collect();
+    let parser = Parser::new(PROG, DOC, Vec::new()).commands(Some("cmd"), true, commands);
+    let a = match parser.parse(argv) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(out, err),
     };
-    let done = match command.as_str() {
-        "prepare" => match prepare_parser().parse(rest, out, err) {
-            Ok(a) => prepare(&PrepareArgs::from(&a), hooks, out, err),
-            Err(code) => return code,
-        },
-        "combine" => match combine_parser().parse(rest, out, err) {
-            Ok(a) => {
-                let a = CombineArgs {
-                    sources: a.all("--from").iter().map(|p| path_arg(p)).collect(),
-                    dist: path_arg(a.get("--dist").unwrap_or_default()),
-                    repo: path_arg(a.get("--repo").unwrap_or(".")),
-                    manifest_key: path_arg(a.get("--manifest-key").unwrap_or_default()),
-                    manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
-                    minisign_key: a.get("--minisign-key").map(path_arg),
-                };
-                combine_command(&a, hooks, out, err)
-            }
-            Err(code) => return code,
-        },
-        _ => match publish_parser().parse(rest, out, err) {
-            Ok(a) => {
-                let a = PublishArgs {
-                    dist: path_arg(a.get("--dist").unwrap_or_default()),
-                    version: a.get("--version").unwrap_or_default().to_string(),
-                    gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
-                    manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
-                };
-                publish_command(&a, hooks, out, err)
-            }
-            Err(code) => return code,
-        },
+    let done = match a.get("cmd").unwrap_or_default() {
+        "prepare" => prepare(&PrepareArgs::from(&a), hooks, out, err),
+        "combine" => {
+            let a = CombineArgs {
+                sources: a.list("--from").iter().map(|p| path_arg(p)).collect(),
+                dist: path_arg(a.get("--dist").unwrap_or_default()),
+                repo: path_arg(a.get("--repo").unwrap_or(".")),
+                manifest_key: path_arg(a.get("--manifest-key").unwrap_or_default()),
+                manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+                minisign_key: a.get("--minisign-key").map(path_arg),
+            };
+            combine_command(&a, hooks, out, err)
+        }
+        _ => {
+            let a = PublishArgs {
+                dist: path_arg(a.get("--dist").unwrap_or_default()),
+                version: a.get("--version").unwrap_or_default().to_string(),
+                gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
+                manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+            };
+            publish_command(&a, hooks, out, err)
+        }
     };
     match done {
         Ok(code) => code,

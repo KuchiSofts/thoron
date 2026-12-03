@@ -7,9 +7,9 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::args::{subcommand, Opt, Parser};
 use crate::py::{self, repr};
 use crate::run;
+use thoron_common::pyargs::{Command, Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/version.txt");
 
@@ -259,7 +259,7 @@ pub fn rebuild_version_file(text: &str, rebuild: i64) -> Result<String, VersionE
     if value(&values, "THORON_REBUILD").is_none() {
         return err("chrome/VERSION is not converted yet: use `set` first");
     }
-    let read = |name| value(&values, name).and_then(crate::args::parse_int);
+    let read = |name| value(&values, name).and_then(thoron_common::python::int64);
     let (Some(wide), Some(current)) = (read("PATCH"), read("THORON_REBUILD")) else {
         return err("chrome/VERSION has no readable PATCH and THORON_REBUILD");
     };
@@ -305,11 +305,7 @@ const COMMANDS: &[(&str, &str)] = &[
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release version";
-    let (cmd, rest) = match subcommand(prog, DOC, "cmd", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let opts = match cmd.as_str() {
+    let opts = |cmd: &str| match cmd {
         "set" => vec![Opt::value("--src").required(), Opt::value("--rebuild").required().int()],
         "rebuild" => vec![Opt::value("--src").required(), Opt::value("--to").required().int()],
         "thoron" => vec![Opt::value("--src").required(), Opt::value("--to").required()],
@@ -323,12 +319,21 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--previous-thoron"),
         ],
     };
-    let help = COMMANDS.iter().find(|(n, _)| *n == cmd).map(|(_, h)| *h).unwrap_or("");
-    let parser = Parser::new(format!("{prog} {cmd}"), help, opts);
-    let a = match parser.parse(rest, out, err) {
+    // each command shows its help line as its description too
+    let commands = COMMANDS
+        .iter()
+        .map(|(name, help)| {
+            let mut command = Command::new(prog, name, help, opts(name));
+            command.parser.description = help.to_string();
+            command
+        })
+        .collect();
+    let parser = Parser::new(prog, DOC, Vec::new()).commands(Some("cmd"), true, commands);
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
+    let cmd = a.get("cmd").unwrap_or_default().to_string();
     let fail = |err: &mut dyn Write, text: &str| {
         let _ = writeln!(err, "version: {text}");
         2

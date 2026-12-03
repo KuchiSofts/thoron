@@ -13,10 +13,10 @@ use std::time::{Duration, UNIX_EPOCH};
 use regex::Regex;
 use thoron_common::sha256::{self, Sha256};
 
-use crate::args::{subcommand, Opt, Parser};
 use crate::delta::is_version;
 use crate::zip::{self, ZipError, ZipInfo};
 use crate::{package_audit, py};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/portable.txt");
 
@@ -793,36 +793,34 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release portable";
-    let (cmd, rest) = match subcommand(prog, DOC, "cmd", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let opts = if cmd == "audit" {
-        vec![Opt::value("--package")
-            .required()
-            .help("a ThoronPortable folder, or its .zip")]
-    } else {
-        vec![
-            Opt::value("--chrome-bin")
+    let parser = Parser::with_commands(prog, DOC, "cmd", COMMANDS, |cmd: &str| {
+        if cmd == "audit" {
+            vec![Opt::value("--package")
                 .required()
-                .help("the build's Chrome-bin folder"),
-            Opt::value("--launcher")
-                .required()
-                .help("the build's thoron_launcher.exe"),
-            Opt::value("--updater").required().help("the build's thoron_update.exe"),
-            Opt::value("--dist").required().help("where the package is written"),
-            Opt::value("--variant").required().choices(VARIANTS),
-            Opt::value("--epoch")
-                .int()
-                .help("the time every file gets, in seconds since 1970 (UTC)"),
-            Opt::flag("--no-zip"),
-        ]
-    };
-    let parser = Parser::new(format!("{prog} {cmd}"), "", opts);
-    let a = match parser.parse(rest, out, err) {
+                .help("a ThoronPortable folder, or its .zip")]
+        } else {
+            vec![
+                Opt::value("--chrome-bin")
+                    .required()
+                    .help("the build's Chrome-bin folder"),
+                Opt::value("--launcher")
+                    .required()
+                    .help("the build's thoron_launcher.exe"),
+                Opt::value("--updater").required().help("the build's thoron_update.exe"),
+                Opt::value("--dist").required().help("where the package is written"),
+                Opt::value("--variant").required().choices(VARIANTS),
+                Opt::value("--epoch")
+                    .int()
+                    .help("the time every file gets, in seconds since 1970 (UTC)"),
+                Opt::flag("--no-zip"),
+            ]
+        }
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
+    let cmd = a.get("cmd").unwrap_or_default().to_string();
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let fail = |err: &mut dyn Write, e: PortableError| {
         let _ = writeln!(err, "portable: {e}");

@@ -9,8 +9,8 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::args::{Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
 pub const DESCRIPTION: &str = "\
@@ -499,7 +499,7 @@ pub fn write(path: &Path, info: &Value) -> Result<()> {
 }
 
 pub fn parser(prog: &str) -> Parser {
-    let mut args: Vec<Arg> = [
+    let mut args: Vec<Opt> = [
         "--root",
         "--src",
         "--repo",
@@ -510,10 +510,10 @@ pub fn parser(prog: &str) -> Parser {
         "--out",
     ]
     .into_iter()
-    .map(Arg::required)
+    .map(|name| Opt::value(name).required())
     .collect();
-    args.push(Arg::required("--started"));
-    args.push(Arg::required("--finished"));
+    args.push(Opt::value("--started").required().float());
+    args.push(Opt::value("--finished").required().float());
     Parser::new(prog, DESCRIPTION, args)
 }
 
@@ -521,20 +521,12 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
     let p = parser(prog);
     let a = match p.parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
-    let mut times = Vec::new();
-    for name in ["--started", "--finished"] {
-        let given = a.get(name).unwrap_or("");
-        match py::float(given) {
-            Some(x) => times.push(x),
-            None => {
-                return p
-                    .error(&format!("argument {name}: invalid float value: {}", py::repr(given)))
-                    .finish()
-            }
-        }
-    }
+    let times: Vec<f64> = ["--started", "--finished"]
+        .iter()
+        .map(|name| a.float(name).unwrap_or(0.0))
+        .collect();
     let path = |name: &str| PathBuf::from(py::path_str(a.get(name).unwrap_or("")));
     let run = || -> Result<String> {
         let toolchain = pyjson::loads(&py::read_text(&path("--toolchain"))?)?;

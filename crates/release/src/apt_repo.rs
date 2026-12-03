@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::{deflate, sha256, sha512, tar, xz};
 
-use crate::args::{subcommand, Opt, Parser};
 use crate::elf_check::{self, lstrip_dot_slash};
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/apt_repo.txt");
 
@@ -535,11 +535,7 @@ const COMMANDS: &[(&str, &str)] = &[
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release apt-repo";
-    let (command, rest) = match subcommand(prog, DOC, "command", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let opts = match command.as_str() {
+    let parser = Parser::with_commands(prog, DOC, "command", COMMANDS, |command: &str| match command {
         "build" => vec![
             Opt::append("--deb")
                 .required()
@@ -558,12 +554,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--valid-days").int(),
         ],
         _ => vec![Opt::value("--repo").required()],
-    };
-    let parser = Parser::new(format!("{prog} {command}"), "", opts);
-    let a = match parser.parse(rest, out, err) {
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
+    let command = a.get("command").unwrap_or_default().to_string();
     let get = |name: &str| a.get(name).unwrap_or_default().to_string();
     let valid_days = a.int("--valid-days").unwrap_or(DEFAULT_VALID_DAYS);
     let say = |out: &mut dyn Write, written: &[PathBuf]| {
@@ -602,7 +598,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
         _ => {
             let mut debs = Vec::new();
-            for path in a.all("--deb").into_iter().map(PathBuf::from) {
+            for path in a.list("--deb").into_iter().map(PathBuf::from) {
                 let name = path
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())

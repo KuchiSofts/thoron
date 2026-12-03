@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::{tar, xz};
 
-use crate::args::{Opt, Parser};
 use crate::py;
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/elf_check.txt");
 
@@ -220,7 +220,7 @@ pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
         let size = if trimmed.is_empty() {
             0
         } else {
-            match crate::args::parse_int(trimmed) {
+            match thoron_common::python::int64(trimmed) {
                 Some(n) => n,
                 None => {
                     return Err(ElfError::Uncaught(format!(
@@ -392,9 +392,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         ],
     );
     parser.exclusive.push((vec!["--deb", "--dir"], true));
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let variant = a.get("--variant").unwrap_or_default();
     let files = match (a.get("--deb"), a.get("--dir")) {

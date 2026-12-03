@@ -2,8 +2,9 @@
 // LICENSE file.
 
 //! What Thoron's Rust programs share: JSON read and written as Python's `json` module does, SHA-256 and SHA-1, the
-//! system's own SQLite, paths resolved as Python's pathlib resolves them, text printed as Python prints it, DER,
-//! and RSA keys made by Windows' CNG.
+//! system's own SQLite, paths resolved as Python's pathlib resolves them, text printed as Python prints it, tar
+//! archives as Python's `tarfile` reads and writes them, xz read by its own decoder and written by the system's,
+//! DER, and RSA keys made by Windows' CNG.
 
 pub mod der;
 pub mod json;
@@ -13,6 +14,8 @@ pub mod rsa;
 pub mod sha1;
 pub mod sha256;
 pub mod sqlite;
+pub mod tar;
+pub mod xz;
 
 #[cfg(test)]
 mod tests;

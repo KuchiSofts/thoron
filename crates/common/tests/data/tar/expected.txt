@@ -1,0 +1,77 @@
+ustar.tar	top	53	755	0	0	0	315532800				0	0		-
+ustar.tar	top/readme.txt	48	644	0	0	6	315532800				0	0		5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+ustar.tar	top/empty	48	644	0	0	0	315532800				0	0		e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+ustar.tar	top/link	50	777	0	0	0	315532800	readme.txt			0	0		-
+ustar.tar	top/hard	49	644	0	0	0	315532800	top/readme.txt			0	0		-
+ustar.tar	top/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/name.bin	48	600	0	0	700	315532800				0	0		3f5ff1eb80e7d039dc9351aa80f7cb6c134b2b1c07494912b4c7f318538d723c
+ustar.tar	top/tool	48	4755	1000	1000	18	1700000000		builder	staff	0	0		299001868fb8c02fd431c336c6d058f5558c5dff5b5af5e6fe04b870a6a9cbba
+ustar.tar	top/null	51	666	0	0	0	0				1	3		-
+ustar.tar	top/fifo	54	644	0	0	0	0				0	0		-
+ustar.tar	top/sub	53	700	0	0	0	0				0	0		-
+ustar.tar	top/naïve-файл.txt	48	644	0	0	10	315532800				0	0		ae9e6bb70a6c32068bb5d28bc264bdfd670f0e373516ad1aec628913590459cb
+ustar.tar	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	48	644	0	0	19	0				0	0		9f1659c9bae65ef61de34d766dbf0ccb2f6fc188eaebbdd65864429102ebb018
+gnu.tar	top	53	755	0	0	0	315532800				0	0		-
+gnu.tar	top/readme.txt	48	644	0	0	6	315532800				0	0		5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+gnu.tar	top/empty	48	644	0	0	0	315532800				0	0		e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+gnu.tar	top/link	50	777	0	0	0	315532800	readme.txt			0	0		-
+gnu.tar	top/hard	49	644	0	0	0	315532800	top/readme.txt			0	0		-
+gnu.tar	top/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/name.bin	48	600	0	0	700	315532800				0	0		3f5ff1eb80e7d039dc9351aa80f7cb6c134b2b1c07494912b4c7f318538d723c
+gnu.tar	top/tool	48	4755	1000	1000	18	1700000000		builder	staff	0	0		299001868fb8c02fd431c336c6d058f5558c5dff5b5af5e6fe04b870a6a9cbba
+gnu.tar	top/null	51	666	0	0	0	0				1	3		-
+gnu.tar	top/fifo	54	644	0	0	0	0				0	0		-
+gnu.tar	top/sub	53	700	0	0	0	0				0	0		-
+gnu.tar	top/naïve-файл.txt	48	644	0	0	10	315532800				0	0		ae9e6bb70a6c32068bb5d28bc264bdfd670f0e373516ad1aec628913590459cb
+gnu.tar	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	48	644	0	0	19	0				0	0		9f1659c9bae65ef61de34d766dbf0ccb2f6fc188eaebbdd65864429102ebb018
+gnu.tar	top/very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-end.txt	48	644	0	0	4	0				0	0		fc66f021c67d064c1490a12b5a4d4d2f5167ca692a16ca12f1f3a4cda29a6fa9
+gnu.tar	top/longlink	50	644	0	0	0	0	../target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-end			0	0		-
+gnu.tar	top/bigid	48	644	2097157	7	2	315532800				0	0		a56145270ce6b3bebd1dd012b73948677dd618d496488bc608a3cb43ce3547dd
+gnu.tar	top/before-1970	48	644	0	0	3	-1				0	0		cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4
+pax.tar	top	53	755	0	0	0	315532800				0	0		-
+pax.tar	top/readme.txt	48	644	0	0	6	315532800				0	0		5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+pax.tar	top/empty	48	644	0	0	0	315532800				0	0		e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+pax.tar	top/link	50	777	0	0	0	315532800	readme.txt			0	0		-
+pax.tar	top/hard	49	644	0	0	0	315532800	top/readme.txt			0	0		-
+pax.tar	top/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/name.bin	48	600	0	0	700	315532800				0	0	path=top/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/sub-folder/name.bin	3f5ff1eb80e7d039dc9351aa80f7cb6c134b2b1c07494912b4c7f318538d723c
+pax.tar	top/tool	48	4755	1000	1000	18	1700000000		builder	staff	0	0		299001868fb8c02fd431c336c6d058f5558c5dff5b5af5e6fe04b870a6a9cbba
+pax.tar	top/null	51	666	0	0	0	0				1	3		-
+pax.tar	top/fifo	54	644	0	0	0	0				0	0		-
+pax.tar	top/sub	53	700	0	0	0	0				0	0		-
+pax.tar	top/naïve-файл.txt	48	644	0	0	10	315532800				0	0	path=top/naïve-файл.txt	ae9e6bb70a6c32068bb5d28bc264bdfd670f0e373516ad1aec628913590459cb
+pax.tar	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	48	644	0	0	19	0				0	0		9f1659c9bae65ef61de34d766dbf0ccb2f6fc188eaebbdd65864429102ebb018
+pax.tar	top/very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-end.txt	48	644	0	0	4	0				0	0	path=top/very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-very-long-folder-name-end.txt	fc66f021c67d064c1490a12b5a4d4d2f5167ca692a16ca12f1f3a4cda29a6fa9
+pax.tar	top/longlink	50	644	0	0	0	0	../target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-end			0	0	linkpath=../target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-target-end	-
+pax.tar	top/bigid	48	644	2097157	7	2	315532800				0	0	uid=2097157	a56145270ce6b3bebd1dd012b73948677dd618d496488bc608a3cb43ce3547dd
+pax.tar	top/before-1970	48	644	0	0	3	-1				0	0	mtime=-1	cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4
+pax.tar	top/owner	48	644	0	0	1	0		bücher	gggggggggggggggggggggggggggggggggggggggg	0	0	uname=bücher|gname=gggggggggggggggggggggggggggggggggggggggg	65c74c15a686187bb6bbf9958f494fc6b80068034a659a9ad44991b08c58f2d2
+pax.tar	top/commented	48	644	0	0	1	0				0	0	comment=made by a test	2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6
+gnutar-gnu.tar	top	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/a.txt	48	644	0	0	6	1704164645				0	0		dacf36547c7774a0a170806363b5d412991fbc0d6260b2c00b1d3a80a816c23f
+gnutar-gnu.tar	top/deep-folder-01	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09	53	755	0	0	0	1704164645				0	0		-
+gnutar-gnu.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09/file-with-a-long-name.txt	48	644	0	0	5	1704164645				0	0		64896f89fd11190013b70103e603a1c5826e56b7fb7d2197ab279b0690043599
+gnutar-gnu.tar	top/empty	48	644	0	0	0	1704164645				0	0		e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+gnutar-gnu.tar	top/ünï.txt	48	644	0	0	2	1704164645				0	0		ea46748e171abd2dd4dba5b86bb6589334d86bba2df8d50cbb16b36c83b0856a
+gnutar-posix.tar	top	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/a.txt	48	644	0	0	6	1704164645				0	0	mtime=1704164645.5|comment=a global comment	dacf36547c7774a0a170806363b5d412991fbc0d6260b2c00b1d3a80a816c23f
+gnutar-posix.tar	top/deep-folder-01	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06	53	755	0	0	0	1704164645				0	0		-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07	53	755	0	0	0	1704164645				0	0	path=top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/|comment=a global comment	-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08	53	755	0	0	0	1704164645				0	0	path=top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/|comment=a global comment	-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09	53	755	0	0	0	1704164645				0	0	path=top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09/|comment=a global comment	-
+gnutar-posix.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09/file-with-a-long-name.txt	48	644	0	0	5	1704164645				0	0	path=top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09/file-with-a-long-name.txt|mtime=1704164645.5|comment=a global comment	64896f89fd11190013b70103e603a1c5826e56b7fb7d2197ab279b0690043599
+gnutar-posix.tar	top/empty	48	644	0	0	0	1704164645				0	0	mtime=1704164645.5|comment=a global comment	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+gnutar-posix.tar	top/ünï.txt	48	644	0	0	2	1704164645				0	0	path=top/ünï.txt|mtime=1704164645.5|comment=a global comment	ea46748e171abd2dd4dba5b86bb6589334d86bba2df8d50cbb16b36c83b0856a
+bsdtar-pax.tar	top/a.txt	48	666	0	0	6	1704164645				0	0	ctime=1704164645.5|atime=1704164645.5|mtime=1704164645.5	dacf36547c7774a0a170806363b5d412991fbc0d6260b2c00b1d3a80a816c23f
+bsdtar-pax.tar	top/empty	48	666	0	0	0	1704164645				0	0	ctime=1704164645.5|atime=1704164645.5|mtime=1704164645.5	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+bsdtar-pax.tar	top/deep-folder-01/deep-folder-02/deep-folder-03/deep-folder-04/deep-folder-05/deep-folder-06/deep-folder-07/deep-folder-08/deep-folder-09/file-with-a-long-name.txt	48	666	0	0	5	1704164645				0	0	ctime=1704164645.5|atime=1704164645.5|mtime=1704164645.5	64896f89fd11190013b70103e603a1c5826e56b7fb7d2197ab279b0690043599

@@ -7,7 +7,7 @@
 //! send, as the Python pages send them. test_mail_bridge_check.py's tests with Windows' TLS and the certificate's
 //! fingerprint (TLS by `mail_imap_check::Tls`) are thoron-qa-mail's (tests::mail_bridge).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -360,4 +360,56 @@ fn test_the_browser_is_sent_to_the_stand_ins() {
     assert!(at("--thoron-mail-backup-file-for-testing=b.json") < at("--x"));
     assert!(at("--x") < at("--remote-debugging-address=127.0.0.1"));
     assert_eq!(manage.last().unwrap(), "about:blank");
+}
+
+/// What ends the Python handler with an error ends the session here too: an answer that is not ASCII (a tag of
+/// other characters), and a UID set with a digit int() refuses (a superscript); a digit of another script counts
+/// as its number, as int() reads it.
+#[test]
+fn test_what_ends_the_python_handler_ends_the_session() {
+    let server = ImapServer::start("u@example.com", "pw", "", None).unwrap();
+    let auth = b64(b"\0u@example.com\0pw");
+    let said = talk_or_end(server.port, &["\u{e9}1 CAPABILITY", "a2 CAPABILITY"]);
+    assert!(!said.contains("* CAPABILITY IMAP4rev1") && !said.contains("a2 OK"), "{said}");
+    let said = talk_or_end(
+        server.port,
+        &[
+            &format!("a1 AUTHENTICATE PLAIN {auth}"),
+            "a2 UID FETCH \u{b2},12 x",
+            "a3 LOGOUT",
+        ],
+    );
+    assert!(
+        said.contains("a1 OK") && !said.contains("UID 12") && !said.contains("a3 OK"),
+        "{said}"
+    );
+    let said = talk_or_end(
+        server.port,
+        &[
+            &format!("a1 AUTHENTICATE PLAIN {auth}"),
+            "a2 UID FETCH \u{661}\u{662} x",
+            "a3 LOGOUT",
+        ],
+    );
+    assert!(said.contains("* 2 FETCH (UID 12 ") && said.contains("a3 OK"), "{said}");
+    assert!(thoron_common::python::isdigit("\u{b2}") && thoron_common::python::int("\u{b2}").is_none());
+    assert!(!thoron_common::python::isdigit("") && !thoron_common::python::isdigit("1a"));
+}
+
+/// [`talk`], for a session the server may end: what was said until it ended.
+fn talk_or_end(port: u16, lines: &[&str]) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+    let mut out = Vec::new();
+    for line in [""].iter().chain(lines) {
+        if !line.is_empty() && stream.write_all(format!("{line}\r\n").as_bytes()).is_err() {
+            break;
+        }
+        let mut buffer = [0u8; 4096];
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => out.extend_from_slice(&buffer[..n]),
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }

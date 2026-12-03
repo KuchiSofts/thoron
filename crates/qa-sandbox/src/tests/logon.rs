@@ -7,6 +7,8 @@
 
 use std::cmp::Ordering;
 use std::fs;
+#[cfg(windows)]
+use std::path::Path;
 
 use super::fake_system::FakeSystem;
 use super::Temp;
@@ -227,42 +229,191 @@ fn test_lines_sorts_and_files_as_powershell_wrote_them() {
 }
 
 #[test]
+fn test_a_process_is_named_as_dotnet_names_it() {
+    assert_eq!(logon::process_name(r"C:\Thoron\Thoron.Exe"), "Thoron");
+    assert_eq!(logon::process_name("thoron.EXE"), "thoron");
+    assert_eq!(logon::process_name("setup.exe.bak"), "setup.exe.bak");
+    assert_eq!(logon::process_name("System"), "System");
+}
+
+#[test]
+fn test_a_short_path_is_given_long_as_fullname_gives_it() {
+    let system = logon::Real::default();
+    let temp = Temp::new("logon-long-path");
+    let long = temp.path().join("A folder with a long name");
+    fs::create_dir(&long).unwrap();
+    let long = long.to_string_lossy().into_owned();
+    assert_eq!(system.long_path(&long), long);
+    let gone = format!("{long}-gone");
+    assert_eq!(system.long_path(&gone), gone);
+    #[cfg(windows)]
+    {
+        use windows::core::HSTRING;
+        use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+        let mut buffer = vec![0u16; 1024];
+        // SAFETY: the path is a valid wide string and the buffer is passed with its length.
+        let written = unsafe { GetShortPathNameW(&HSTRING::from(long.as_str()), Some(&mut buffer)) } as usize;
+        let short = String::from_utf16_lossy(&buffer[..written.min(buffer.len())]);
+        // a volume without short names gives the path as it is
+        if short.contains('~') {
+            assert_eq!(system.long_path(&short), long);
+        }
+    }
+}
+
+#[test]
+fn test_archive_names_are_renamed_and_resolved_as_the_module_did() {
+    assert_eq!(logon::rename_reserved("CON/x.txt"), (true, r"_CON\x.txt".to_string()));
+    assert_eq!(logon::rename_reserved("aux. /z.txt"), (true, r"_aux\z.txt".to_string()));
+    assert_eq!(
+        logon::rename_reserved("a/lpt\u{b9}/b"),
+        (true, "a\\_lpt\u{b9}\\b".to_string())
+    );
+    assert_eq!(
+        logon::rename_reserved("console/nul.txt"),
+        (false, "console/nul.txt".to_string())
+    );
+    assert_eq!(logon::resolve_dots(r"C:\f\x/../y.txt"), r"C:\f\y.txt");
+    assert_eq!(logon::resolve_dots(r"C:\f\Dir/"), "C:\\f\\Dir\\");
+    assert_eq!(logon::resolve_dots(r"C:\f\..\..\..\x"), r"C:\x");
+    assert_eq!(logon::resolve_dots(r"C:\f\\a\.\b"), r"C:\f\a\b");
+    assert_eq!(logon::resolve_dots(r"C:\f\.."), "C:\\");
+}
+
+/// The names under `root`, each as a path from it, in order.
+#[cfg(windows)]
+fn tree(root: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                folders.push(path);
+            }
+            found.push(name);
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Expand-Archive as the module Windows has did it, each case measured with Windows PowerShell 5.1. Windows'
+/// paths, so only on Windows (the Sandbox runs Windows).
+#[cfg(windows)]
+#[test]
 fn test_an_archive_unpacks_as_expand_archive_unpacked_it() {
     use thoron_common::zip::{Writer, ZipInfo};
     let temp = Temp::new("logon-archive");
-    let zip = temp.path().join("package.zip");
-    let mut writer = Writer::create(&zip, false).unwrap();
-    let time = [2026, 1, 2, 3, 4, 6];
-    writer.writestr(ZipInfo::new("Thoron/", time).unwrap(), b"").unwrap();
-    writer
-        .writestr(ZipInfo::new("Thoron/a.txt", time).unwrap(), b"one")
-        .unwrap();
-    writer
-        .writestr(ZipInfo::new("Thoron/deep/b.txt", time).unwrap(), b"two")
-        .unwrap();
-    writer
-        .writestr(ZipInfo::new("../outside.txt", time).unwrap(), b"no")
-        .unwrap();
-    writer.close().unwrap();
-    let folder = temp.path().join("unpacked");
-    let folder_text = folder.to_string_lossy().into_owned();
-    logon::expand_archive(&zip.to_string_lossy(), &folder_text).unwrap();
-    assert_eq!(fs::read(folder.join("Thoron").join("a.txt")).unwrap(), b"one");
-    assert_eq!(
-        fs::read(folder.join("Thoron").join("deep").join("b.txt")).unwrap(),
-        b"two"
+    let make = |name: &str, entries: &[&str]| -> String {
+        let zip = temp.path().join(name);
+        let mut writer = Writer::create(&zip, false).unwrap();
+        for entry in entries {
+            let data: &[u8] = if entry.ends_with('/') { b"" } else { b"data" };
+            writer
+                .writestr(ZipInfo::new(entry, [2026, 1, 2, 3, 4, 6]).unwrap(), data)
+                .unwrap();
+        }
+        writer.close().unwrap();
+        zip.to_string_lossy().into_owned()
+    };
+    let folder = |name: &str| -> (std::path::PathBuf, String) {
+        let path = temp.path().join(name);
+        fs::create_dir(&path).unwrap();
+        let text = path.to_string_lossy().into_owned();
+        (path, text)
+    };
+
+    // names: `..` resolved, a leading slash joined, reserved names renamed; a colon or a way out left out
+    let names = make(
+        "names.zip",
+        &[
+            "Thoron/",
+            "Thoron/a.txt",
+            "Thoron/deep/b.txt",
+            "x/../y.txt",
+            "/lead.txt",
+            "CON/x.txt",
+            "aux. /z.txt",
+            "Dir/",
+            "a/./b.txt",
+            "q:r.txt",
+            "k/../../out.txt",
+            "../outside.txt",
+        ],
     );
-    assert!(!temp.path().join("outside.txt").exists());
-    // a file there already is left as it is
-    fs::write(folder.join("Thoron").join("a.txt"), b"mine").unwrap();
-    logon::expand_archive(&zip.to_string_lossy(), &folder_text).unwrap();
-    assert_eq!(fs::read(folder.join("Thoron").join("a.txt")).unwrap(), b"mine");
-    // what is not an archive throws
-    fs::write(temp.path().join("not.zip"), b"text").unwrap();
-    let error = logon::expand_archive(&temp.path().join("not.zip").to_string_lossy(), &folder_text).unwrap_err();
-    assert!(
-        error.starts_with("Exception calling \"OpenRead\" with \"1\" argument(s): "),
-        "{error}"
+    let (out, out_text) = folder("out-names");
+    logon::expand_archive(&names, &out_text).unwrap();
+    assert_eq!(
+        tree(&out),
+        [
+            "Dir",
+            "Thoron",
+            r"Thoron\a.txt",
+            r"Thoron\deep",
+            r"Thoron\deep\b.txt",
+            "_CON",
+            r"_CON\x.txt",
+            "_aux",
+            r"_aux\z.txt",
+            "a",
+            r"a\b.txt",
+            "lead.txt",
+            "y.txt"
+        ]
+    );
+    assert_eq!(fs::read(out.join("Thoron").join("a.txt")).unwrap(), b"data");
+    assert!(!temp.path().join("outside.txt").exists() && !temp.path().join("out.txt").exists());
+    // a file there already is left as it is (an error written, the rest goes on)
+    fs::write(out.join("Thoron").join("a.txt"), b"mine").unwrap();
+    logon::expand_archive(&names, &out_text).unwrap();
+    assert_eq!(fs::read(out.join("Thoron").join("a.txt")).unwrap(), b"mine");
+
+    // a file that cannot be written throws, and what was made is removed again: not the folder it did not note
+    let bad = make(
+        "bad.zip",
+        &["first.txt", "deep/sub/second.txt", "deep/sub", "after.txt"],
+    );
+    let (out, out_text) = folder("out-bad");
+    assert_eq!(
+        logon::expand_archive(&bad, &out_text).unwrap_err(),
+        format!("Exception calling \"ExtractToFile\" with \"3\" argument(s): \"Access to the path '{out_text}\\deep\\sub' is denied.\"")
+    );
+    assert_eq!(tree(&out), ["deep"]);
+
+    // a name a path may not hold
+    let star = make("star.zip", &["one.txt", "bad*name.txt", "two.txt"]);
+    let (out, out_text) = folder("out-star");
+    assert_eq!(
+        logon::expand_archive(&star, &out_text).unwrap_err(),
+        "Exception calling \".ctor\" with \"1\" argument(s): \"Illegal characters in path.\""
+    );
+    assert!(tree(&out).is_empty());
+
+    // an archive with nothing in it
+    let empty = make("empty.zip", &[]);
+    let (out, out_text) = folder("out-empty");
+    logon::expand_archive(&empty, &out_text).unwrap();
+    assert!(tree(&out).is_empty());
+
+    // what is not an archive, or not there
+    let (_, out_text) = folder("out-text");
+    for (bytes, said) in [
+        (b"not a zip\r\n".to_vec(), "Central Directory corrupt."),
+        (vec![b'x'; 100], "End of Central Directory record could not be found."),
+    ] {
+        let text = temp.path().join("text.zip");
+        fs::write(&text, bytes).unwrap();
+        assert_eq!(
+            logon::expand_archive(&text.to_string_lossy(), &out_text).unwrap_err(),
+            format!("Exception calling \".ctor\" with \"3\" argument(s): \"{said}\"")
+        );
+    }
+    let none = temp.path().join("none.zip").to_string_lossy().into_owned();
+    assert_eq!(
+        logon::expand_archive(&none, &out_text).unwrap_err(),
+        format!("The path '{none}' either does not exist or is not a valid file system path.")
     );
 }
 
@@ -311,4 +462,12 @@ fn test_a_started_program_is_waited_for_and_ended_as_stop_process_ends_it() {
         "{message}"
     );
     assert!(message.ends_with('.') && !message.contains("os error"), "{message}");
+
+    // one in a folder that is not there: the shell said "file not found" for it too (measured)
+    let temp = Temp::new("logon-start-folder");
+    let in_folder = temp.path().join("none.exe").to_string_lossy().into_owned();
+    let no_folder = temp.path().join("none").join("x.exe").to_string_lossy().into_owned();
+    let file = logon::start_failed(&system.start(&in_folder, &[], &quick).unwrap_err());
+    let folder = logon::start_failed(&system.start(&no_folder, &[], &quick).unwrap_err());
+    assert_eq!(folder, file);
 }

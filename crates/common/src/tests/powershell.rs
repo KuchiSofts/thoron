@@ -173,6 +173,26 @@ fn test_what_is_deeper_than_the_depth_is_written_as_its_text() {
 
     let custom = Ps::ordered([("a", Ps::ordered([("b", object([("k", "v".into()), ("n", 1.into())]))]))]);
     assert_eq!(convert_to_json(&custom, 1), DEEP_CUSTOM_D1);
+    // an object's text does not write its properties as text in turn (recorded with PowerShell 5.1)
+    let holding = object([
+        ("a", object([("c", 1.into())])),
+        ("b", Ps::ordered([("d", 1.into())])),
+        ("c", true.into()),
+        ("d", Ps::Null),
+        ("e", 1.5.into()),
+        ("f", list([])),
+        ("g", list([list([1.into(), 2.into()])])),
+    ]);
+    assert_eq!(
+        holding.text(),
+        "@{a=; b=System.Collections.Specialized.OrderedDictionary; c=True; d=; e=1.5; f=System.Object[]; \
+         g=System.Object[]}"
+    );
+    let custom = object([("x", object([("y", object([("a", list([1.into(), 2.into()]))]))]))]);
+    assert_eq!(
+        convert_to_json(&custom, 1),
+        "{\r\n    \"x\":  {\r\n              \"y\":  \"@{a=System.Object[]}\"\r\n          }\r\n}"
+    );
 
     let mixed = Ps::ordered([(
         "a",

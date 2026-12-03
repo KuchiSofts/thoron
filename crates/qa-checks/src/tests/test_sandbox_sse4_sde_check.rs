@@ -109,6 +109,8 @@ struct Fake {
     user: &'static str,
     /// The processes (by their order of start) that end in time; None: none starts.
     ending: Option<Vec<bool>>,
+    /// The starts (by their order) whose program does not start.
+    failing: Vec<usize>,
     shots: Vec<(&'static str, i64)>,
     done: std::cell::RefCell<Vec<String>>,
     saved: std::cell::RefCell<Vec<String>>,
@@ -121,9 +123,10 @@ impl sc::Sandbox for Fake {
     fn start(&self, program: &str, args: &[String], stdout: &str, stderr: &str) -> std::io::Result<usize> {
         let mut done = self.done.borrow_mut();
         done.push(format!("start {program} {} > {stdout} 2> {stderr}", args.join(" ")));
+        let n = done.iter().filter(|line| line.starts_with("start ")).count() - 1;
         match &self.ending {
-            Some(_) => Ok(done.iter().filter(|line| line.starts_with("start ")).count() - 1),
-            None => Err(std::io::ErrorKind::NotFound.into()),
+            Some(_) if !self.failing.contains(&n) => Ok(n),
+            _ => Err(std::io::ErrorKind::NotFound.into()),
         }
     }
     fn wait(&self, process: usize, ms: u64) -> bool {
@@ -239,6 +242,46 @@ fn test_a_browser_that_does_not_end_in_time_is_ended_with_every_other() {
         .last()
         .unwrap()
         .starts_with("{\r\n    \"done\":  true,"));
+}
+
+#[test]
+fn test_a_later_program_that_does_not_start_leaves_the_browsers_as_the_script_did() {
+    // $p and $ended kept the step before's: its process had ended, so nothing was ended
+    let sandbox = Fake {
+        user: "WDAGUtilityAccount",
+        ending: Some(vec![true, true, true]),
+        failing: vec![1],
+        ..Fake::default()
+    };
+    assert_eq!(sc::inside(&sandbox, &mut Vec::new()), 0);
+    let done = sandbox.done.borrow();
+    assert_eq!(done[4..8], [SSE4_SDE, "wait 0 1200000", "sleep 3", RESULTS]);
+    assert!(!done.iter().any(|line| line.starts_with("kill")));
+
+    // the first one not started: $ended was $null, so every browser was ended, and again for the next
+    let sandbox = Fake {
+        user: "WDAGUtilityAccount",
+        ending: Some(vec![true, true, true]),
+        failing: vec![0, 1],
+        ..Fake::default()
+    };
+    assert_eq!(sc::inside(&sandbox, &mut Vec::new()), 0);
+    let done = sandbox.done.borrow();
+    assert_eq!(
+        done[..9],
+        [
+            SSE4_NATIVE,
+            "kill thoron",
+            "sleep 3",
+            RESULTS,
+            SSE4_SDE,
+            "kill thoron",
+            "sleep 3",
+            RESULTS,
+            AVX2_SDE
+        ]
+    );
+    assert_eq!(done[9], "wait 2 300000");
 }
 
 #[test]

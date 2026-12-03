@@ -229,6 +229,22 @@ fn test_a_browser_that_does_not_close_is_given_30_seconds_then_ended() {
 }
 
 #[test]
+fn test_names_under_a_short_temp_are_written_long_as_fullname_wrote_them() {
+    let short = r"C:\Users\WDAGUT~1"; // privacy-check: allow (the Sandbox account's short name)
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        for (name, value) in s.env.iter_mut() {
+            if *name == "TEMP" {
+                *value = format!(r"{short}\AppData\Local\Temp");
+            }
+        }
+        s.long_names.push((short.into(), HOME.into()));
+    });
+    let folders = system.text(r"C:\ThoronTest\out\before-folders.txt").unwrap();
+    assert!(!folders.contains('~'), "{folders}");
+    assert_eq!(folders.matches(&format!(r"{HOME}\AppData\Local\Temp\t.tmp")).count(), 2);
+}
+
+#[test]
 fn test_a_step_that_threw_ends_the_logon_with_its_message() {
     // no package in `in`: Expand-Archive -Path $null
     let (system, _) = logged_on(&FakeSystem::sandbox, |s| {

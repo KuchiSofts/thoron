@@ -144,6 +144,8 @@ fn snapshot(system: &dyn System, name: &str) -> std::result::Result<(), String> 
         if root.is_empty() {
             return Err(logon::EMPTY_PATH.into());
         }
+        // the names as FullName wrote them: %TEMP% may hold the account's short name
+        let root = system.long_path(&root);
         for item in system
             .list(&root)
             .unwrap_or_default()

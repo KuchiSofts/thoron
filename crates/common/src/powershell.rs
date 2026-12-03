@@ -78,8 +78,16 @@ impl Ps {
                 .collect::<Vec<_>>()
                 .join(" "),
             Ps::Ordered(_) => "System.Collections.Specialized.OrderedDictionary".into(),
+            // its properties not in turn as text (measured): a list is its type, an object nothing
             Ps::Object(pairs) => {
-                let inner: Vec<String> = pairs.iter().map(|(k, v)| format!("{k}={}", v.text())).collect();
+                let inner: Vec<String> = pairs
+                    .iter()
+                    .map(|(k, v)| match v {
+                        Ps::List(_) => format!("{k}=System.Object[]"),
+                        Ps::Object(_) => format!("{k}="),
+                        other => format!("{k}={}", other.text()),
+                    })
+                    .collect();
                 format!("@{{{}}}", inner.join("; "))
             }
         }
@@ -116,9 +124,13 @@ impl From<String> for Ps {
     }
 }
 
-/// `value | ConvertTo-Json -Depth depth`: Windows PowerShell 5.1's layout (a nested value starts where its key
-/// ends, entries four spaces further in, CRLF line ends, two spaces after a colon), no line end after it. A list
-/// or map deeper than `depth` (the value itself is 0) is written as its text.
+/// `ConvertTo-Json -InputObject value -Depth depth`: Windows PowerShell 5.1's layout (a nested value starts where
+/// its key ends, entries four spaces further in, CRLF line ends, two spaces after a colon), no line end after it.
+/// A list or map deeper than `depth` (the value itself is 0) is written as its text.
+///
+/// Not modeled: the pipeline's unrolling of a list given as the value (`@(1) | ConvertTo-Json` writes `1`, an
+/// empty one nothing), and the order of a plain `@{}` Hashtable's keys (its hash order; [`Ps::Ordered`] keeps
+/// the order given). The checks pipe an `[ordered]` map, never a list.
 pub fn convert_to_json(value: &Ps, depth: usize) -> String {
     let mut out = String::new();
     write_value(value, 0, depth, 0, &mut out);

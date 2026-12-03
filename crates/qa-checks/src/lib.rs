@@ -8,7 +8,8 @@
 //! - `thoron-delta-apply-check`: a delta package applied by the updater, with real builds (P4.1)
 //! - `thoron-perf-gate`: a release's benchmark against the baseline (Q.3)
 //! - `thoron-cpu-trace`: processor use of a running browser, process by process (P5.3)
-//! - `thoron-sandbox-sse4-sde-check`: the SSE4 build on an emulated processor without AVX (P2.7)
+//! - `thoron-sandbox-sse4-sde-check`: the SSE4 build on an emulated processor without AVX (P2.7), with
+//!   `thoron-sandbox-sse4-sde-inside`, what that check's Sandbox runs at logon
 //! - `thoron-profile-check`: did a new version keep a profile 1:1 (Q.7)
 //! - `thoron-adblock-update-check`: the ad blocker's list updates, end to end and offline (P5.15)
 //! - `thoron-identity-check`: where a person can still read "Thorium" in a build (B.3)

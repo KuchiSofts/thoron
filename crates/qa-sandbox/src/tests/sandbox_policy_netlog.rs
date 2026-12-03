@@ -285,6 +285,23 @@ fn test_the_run_length_and_the_installer_that_does_not_end() {
     let (system, _) = logged_on(&FakeSystem::sandbox, |s| s.put(r"C:\ThoronTest\in\seconds.txt", b"-5"));
     let error = results(&system).get("error").map(Ps::text).unwrap_or_default();
     assert!(error.starts_with("Cannot validate argument on parameter 'Seconds'. The -5 argument is less than"));
+    // more than Start-Sleep takes (measured in Windows PowerShell 5.1)
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        s.put(r"C:\ThoronTest\in\seconds.txt", b"2147484")
+    });
+    assert_eq!(
+        results(&system).get("error"),
+        Some(&Ps::from(
+            "Cannot validate argument on parameter 'Seconds'. The 2147484 argument is greater than the maximum \
+             allowed range of 2147483. Supply an argument that is less than or equal to 2147483 and then try the \
+             command again."
+        ))
+    );
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        s.put(r"C:\ThoronTest\in\seconds.txt", b"2147483")
+    });
+    assert!(results(&system).get("error").is_none());
+    assert!(system.done.borrow().contains(&"sleep 2147483000".to_string()));
     // no seconds.txt at all: [int]$null is 0
     let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
         s.files.borrow_mut().remove(r"C:\ThoronTest\in\seconds.txt");

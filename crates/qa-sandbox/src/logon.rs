@@ -91,6 +91,9 @@ pub trait System {
     fn list(&self, folder: &str) -> io::Result<Vec<Item>>;
     /// `[Environment]::GetFolderPath(<name>)` of `MyDocuments` or `Desktop`: the folder, "" when it is not there.
     fn special_folder(&self, name: &str) -> String;
+    /// A path as .NET's FullName writes it: each short (8.3) name in it, `WDAGUT~1` for one, in its long form; as
+    /// it is when Windows cannot say (not there).
+    fn long_path(&self, path: &str) -> String;
     /// `New-Item -ItemType Directory -Force <path>`: the folder and those above it made.
     fn make_dirs(&self, path: &str) -> io::Result<()>;
     /// `Move-Item <from> <to>`: moved into `to` when that is a folder, else renamed to it.
@@ -201,6 +204,10 @@ impl System for Real {
 
     fn special_folder(&self, name: &str) -> String {
         special_folder(name)
+    }
+
+    fn long_path(&self, path: &str) -> String {
+        native::long_path(path).unwrap_or_else(|| path.to_string())
     }
 
     fn make_dirs(&self, path: &str) -> io::Result<()> {
@@ -488,14 +495,16 @@ pub fn culture_sort(names: &mut [String]) {
 /// `Get-Process`'s order of processes (id, program's path): by the process's name (the program's file name
 /// without .exe) in the culture's order, case ignored, then by id.
 pub fn process_order(a: &(u32, String), b: &(u32, String)) -> Ordering {
-    let name = |path: &str| -> String {
-        let file = path.rsplit('\\').next().unwrap_or(path);
-        match file.len().checked_sub(4) {
-            Some(end) if file.is_char_boundary(end) && file[end..].eq_ignore_ascii_case(".exe") => file[..end].into(),
-            _ => file.into(),
-        }
-    };
-    native::culture_compare(&name(&a.1), &name(&b.1)).then(a.0.cmp(&b.0))
+    native::culture_compare(process_name(&a.1), process_name(&b.1)).then(a.0.cmp(&b.0))
+}
+
+/// A process's name as .NET gives it: its program's file name, without `.exe` (case ignored) when that ends it.
+pub fn process_name(path: &str) -> &str {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    match file.len().checked_sub(4) {
+        Some(end) if file.is_char_boundary(end) && file[end..].eq_ignore_ascii_case(".exe") => &file[..end],
+        _ => file,
+    }
 }
 
 /// What `kind` an item is: a folder (its attributes say so, a junction to one included), and hidden.
@@ -522,61 +531,265 @@ fn special_folder(name: &str) -> String {
     }
 }
 
-/// `Expand-Archive -Path <zip> -DestinationPath <folder>` (Microsoft.PowerShell.Archive 1.0.1.0): the folder
-/// made, then each entry in the archive's order: a name ending in a slash a folder, made when it is not there;
-/// any other a file, its folder made, written unless a file is there already (that one is an error PowerShell
-/// wrote and went on), with the entry's time read as local time, as .NET's ExtractToFile sets it. An entry that
-/// would land outside the folder (`..`, a drive, a leading slash) is left out, which the cmdlet did not do. Err:
-/// the archive could not be read.
+/// The names Windows keeps for its devices, which Expand-Archive does not write: a part of an entry's name that is
+/// one of them (trailing spaces and dots left out, case ignored) becomes `_<name>`.
+pub const RESERVED_NAMES: [&str; 28] = [
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "COM\u{b9}",
+    "COM\u{b2}",
+    "COM\u{b3}",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+    "LPT\u{b9}",
+    "LPT\u{b2}",
+    "LPT\u{b3}",
+];
+
+/// `Expand-Archive -Path <zip> -DestinationPath <folder>`, as the module Windows has (Microsoft.PowerShell.Archive
+/// 1.0.1.0, read from its source and measured): the folder made, then each entry in the archive's order:
+///
+/// - a name with a colon or a device prefix (`\\.\`, `\\?\`) is an error it writes and goes on; a reserved device
+///   name in it is renamed (a warning); the name joined to the folder with `.` and `..` resolved, and one that
+///   then lands outside the folder is an error it writes and goes on;
+/// - a name ending in a slash is a folder, made when nothing is there;
+/// - any other is a file: its folder made when it is not there, an error written when a file is there already,
+///   else written as .NET's ExtractToFile writes it, with the entry's time read as local time.
+///
+/// What throws (.NET's own text) first removes what this call made, as the module's `finally` did: the archive
+/// not there or not an archive, a name a path may not hold (FileInfo), a file that could not be written.
 pub fn expand_archive(zip: &str, folder: &str) -> Result<(), String> {
-    let threw = |why: String| format!("Exception calling \"OpenRead\" with \"1\" argument(s): \"{why}\"");
-    let file = File::open(zip).map_err(|e| threw(system_message(&e)))?;
-    let mut archive = thoron_common::zip::Reader::new(file).map_err(|e| threw(e.to_string()))?;
+    if !std::path::Path::new(zip).is_file() {
+        return Err(format!(
+            "The path '{zip}' either does not exist or is not a valid file system path."
+        ));
+    }
+    let constructor = |why: String| format!("Exception calling \".ctor\" with \"3\" argument(s): \"{why}\"");
+    let mut file = File::open(zip).map_err(|e| constructor(dotnet_io_message(&e, zip)))?;
+    if let Some(why) = not_an_archive(&mut file) {
+        return Err(constructor(why.into()));
+    }
+    let mut archive = thoron_common::zip::Reader::new(file).map_err(|e| constructor(e.to_string()))?;
     fs::create_dir_all(folder).map_err(|e| system_message(&e))?;
+    let mut base = resolve_dots(folder);
+    if !base.ends_with('\\') {
+        base.push('\\');
+    }
+    let mut expanded: Vec<String> = Vec::new();
     for info in archive.infos.clone() {
-        let name = info.filename.replace('/', "\\");
-        if name.starts_with('\\') || name.contains(':') || name.split('\\').any(|part| part == "..") {
-            eprintln!(
-                "Expand-Archive : {} would land outside {folder}; left out",
-                info.filename
-            );
+        let entry = info.filename.clone();
+        let safe: String = entry.chars().map(|c| if c.is_control() { '?' } else { c }).collect();
+        let invalid = || eprintln!("Expand-Archive : Can not process invalid archive entry '{safe}'.");
+        let device = [
+            "\\\\.\\", "\\\\?\\", "\\\\./", "\\\\?/", "//.\\", "//?\\", "//./", "//?/",
+        ];
+        if entry.contains(':') || device.iter().any(|prefix| entry.starts_with(prefix)) {
+            invalid();
             continue;
         }
-        let path = join(folder, &name);
-        if name.ends_with('\\') {
+        let (renamed, entry_path) = rename_reserved(&entry);
+        if renamed {
+            eprintln!(
+                "WARNING: The archive entry '{safe}' contains a Windows reserved device name as one of its segments \
+                 which is not supported. The entry was renamed to '{entry_path}'."
+            );
+        }
+        let path = resolve_dots(&join(folder, &entry_path));
+        if !path.starts_with(&base) {
+            invalid();
+            continue;
+        }
+        if path.ends_with('\\') {
             if !std::path::Path::new(&path).exists() {
-                if let Err(e) = fs::create_dir_all(&path) {
-                    eprintln!("New-Item : {}", system_message(&e));
+                match fs::create_dir_all(&path) {
+                    Ok(()) => expanded.push(path),
+                    Err(e) => eprintln!("New-Item : {}", system_message(&e)),
                 }
             }
             continue;
         }
-        let target = std::path::Path::new(&path);
-        if let Some(parent) = target.parent() {
+        // New-Object System.IO.FileInfo: .NET refuses wildcards and what a path may not hold
+        if path.chars().any(|c| "*?\"<>|".contains(c) || (c as u32) < 32) {
+            remove_expanded(&expanded);
+            return Err("Exception calling \".ctor\" with \"1\" argument(s): \"Illegal characters in path.\"".into());
+        }
+        let parent = &path[..path.rfind('\\').unwrap_or(0)];
+        if !std::path::Path::new(parent).is_dir() {
             if let Err(e) = fs::create_dir_all(parent) {
                 eprintln!("New-Item : {}", system_message(&e));
             }
+            if !std::path::Path::new(parent).is_dir() {
+                continue;
+            }
+            expanded.push(parent.to_string());
         }
-        if target.is_file() {
-            eprintln!("Expand-Archive : {path} is there already");
+        if std::path::Path::new(&path).is_file() {
+            eprintln!(
+                "Expand-Archive : Failed to create file '{path}' while expanding the archive file '{zip}' contents as \
+                 the file '{path}' already exists. Use the -Force parameter if you want to overwrite the existing \
+                 directory '{path}' contents when expanding the archive file."
+            );
             continue;
         }
-        let written = archive
-            .read(&info, None)
-            .map_err(|e| io::Error::other(e.to_string()))
-            .and_then(|data| {
-                let mut out = fs::OpenOptions::new().write(true).create_new(true).open(target)?;
-                out.write_all(&data)?;
-                if let Some(time) = native::local_time(info.date_time) {
-                    out.set_modified(time)?;
-                }
-                Ok(())
-            });
-        if let Err(e) = written {
-            eprintln!("Expand-Archive : {path}: {}", system_message(&e));
+        if let Err(why) = extract_to_file(&mut archive, &info, &path) {
+            remove_expanded(&expanded);
+            return Err(format!(
+                "Exception calling \"ExtractToFile\" with \"3\" argument(s): \"{why}\""
+            ));
         }
+        expanded.push(path);
     }
     Ok(())
+}
+
+/// What .NET's ZipArchive said of a file that is not an archive (too short to be one, or with no end record);
+/// None when it may be one.
+fn not_an_archive(file: &mut File) -> Option<&'static str> {
+    use std::io::{Read, Seek, SeekFrom};
+    let length = file.metadata().ok()?.len();
+    if length < 18 {
+        return Some("Central Directory corrupt.");
+    }
+    // the end record is in the last 64 KiB and 22 bytes
+    let tail = length.min(65_557);
+    let mut bytes = vec![0u8; tail as usize];
+    file.seek(SeekFrom::Start(length - tail)).ok()?;
+    file.read_exact(&mut bytes).ok()?;
+    file.seek(SeekFrom::Start(0)).ok()?;
+    if bytes.windows(4).any(|w| w == b"PK\x05\x06") {
+        None
+    } else {
+        Some("End of Central Directory record could not be found.")
+    }
+}
+
+/// The module's renaming of reserved device names: (whether one was renamed, the name with its parts joined by
+/// `\` when one was, else as it was).
+pub fn rename_reserved(entry: &str) -> (bool, String) {
+    let mut renamed = false;
+    let parts: Vec<String> = entry
+        .split(['/', '\\'])
+        .map(|part| {
+            let trimmed = part.trim_end_matches([' ', '.']);
+            if !trimmed.is_empty()
+                && RESERVED_NAMES
+                    .iter()
+                    .any(|name| name.to_uppercase() == trimmed.to_uppercase())
+            {
+                renamed = true;
+                format!("_{trimmed}")
+            } else {
+                part.to_string()
+            }
+        })
+        .collect();
+    if renamed {
+        (true, parts.join("\\"))
+    } else {
+        (false, entry.to_string())
+    }
+}
+
+/// A path as PowerShell resolves one that need not exist: `/` read as `\`, `.` parts dropped, `..` taking the
+/// part before it (never the drive), a trailing `\` kept.
+pub fn resolve_dots(path: &str) -> String {
+    let path = path.replace('/', "\\");
+    let trailing = path.ends_with('\\');
+    let mut parts: Vec<&str> = Vec::new();
+    for (n, part) in path.split('\\').enumerate() {
+        match part {
+            "" | "." if n > 0 => {}
+            ".." => {
+                if parts.len() > 1 {
+                    parts.pop();
+                }
+            }
+            _ => parts.push(part),
+        }
+    }
+    let mut out = parts.join("\\");
+    if trailing || parts.len() == 1 {
+        out.push('\\');
+    }
+    out
+}
+
+/// ExtractToFile(entry, path, overwrite: $false): the file made new, the entry's data written, its time set.
+/// Err: .NET's text of what threw.
+fn extract_to_file(
+    archive: &mut thoron_common::zip::Reader<File>,
+    info: &thoron_common::zip::ZipInfo,
+    path: &str,
+) -> Result<(), String> {
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| dotnet_io_message(&e, path))?;
+    let data = archive.read(info, None).map_err(|e| e.to_string())?;
+    out.write_all(&data).map_err(|e| dotnet_io_message(&e, path))?;
+    if let Some(time) = native::local_time(info.date_time) {
+        out.set_modified(time).map_err(|e| dotnet_io_message(&e, path))?;
+    }
+    Ok(())
+}
+
+/// The module's clean-up after what threw: each item this call made removed, in the order made (`Remove-Item
+/// -Force -Recurse`); one already gone is an error it wrote.
+fn remove_expanded(expanded: &[String]) {
+    for item in expanded {
+        let path = std::path::Path::new(item.trim_end_matches('\\'));
+        let removed = if path.is_dir() {
+            fs::remove_dir_all(path)
+        } else if path.exists() {
+            fs::remove_file(path)
+        } else {
+            eprintln!("Remove-Item : Cannot find path '{item}' because it does not exist.");
+            continue;
+        };
+        if let Err(e) = removed {
+            eprintln!("Remove-Item : {}", system_message(&e));
+        }
+    }
+}
+
+/// .NET Framework's text of a file error (its __Error.WinIOError): the path named for the errors it names it in,
+/// Windows' own text (with its line end) for the others.
+pub fn dotnet_io_message(error: &io::Error, path: &str) -> String {
+    if !cfg!(windows) {
+        return system_message(error);
+    }
+    match error.raw_os_error() {
+        Some(2) => format!("Could not find file '{path}'."),
+        Some(3) => format!("Could not find a part of the path '{path}'."),
+        Some(5) => format!("Access to the path '{path}' is denied."),
+        Some(32) => format!("The process cannot access the file '{path}' because it is being used by another process."),
+        Some(80) => format!("The file '{path}' already exists."),
+        Some(183) => format!("Cannot create \"{path}\" because a file or directory with the same name already exists."),
+        Some(206) => "The specified path, file name, or both are too long. The fully qualified file name must be less \
+                      than 260 characters, and the directory name must be less than 248 characters."
+            .into(),
+        Some(_) => format!("{}\r\n", system_message(error)),
+        None => error.to_string(),
+    }
 }
 
 #[cfg(windows)]
@@ -706,6 +919,27 @@ mod native {
         thoron_qa::win::dialogs(pid).first().copied()
     }
 
+    /// GetLongPathNameW: the path with its short names in their long form; None when Windows cannot say.
+    pub fn long_path(path: &str) -> Option<String> {
+        use windows::core::HSTRING;
+        use windows::Win32::Storage::FileSystem::GetLongPathNameW;
+        let short = HSTRING::from(path);
+        // SAFETY: the path is a valid wide string; the first call asks the length, the second writes into a
+        // buffer of that length, passed as a slice, and says how much it wrote.
+        unsafe {
+            let needed = GetLongPathNameW(&short, None);
+            if needed == 0 {
+                return None;
+            }
+            let mut buffer = vec![0u16; needed as usize];
+            let written = GetLongPathNameW(&short, Some(&mut buffer)) as usize;
+            if written == 0 || written >= buffer.len() {
+                return None;
+            }
+            Some(String::from_utf16_lossy(&buffer[..written]))
+        }
+    }
+
     /// TDM_CLICK_BUTTON (WM_USER + 102) sent to a task dialog.
     pub fn click(dialog: isize, button: i32) {
         // SAFETY: a plain message to a window handle; one that is gone ignores it.
@@ -723,13 +957,7 @@ mod native {
     pub fn processes_named(name: &str) -> Vec<u32> {
         snapshot()
             .into_iter()
-            .filter(|(_, exe)| {
-                let process = exe
-                    .strip_suffix(".exe")
-                    .or_else(|| exe.strip_suffix(".EXE"))
-                    .unwrap_or(exe);
-                process.to_lowercase() == name.to_lowercase()
-            })
+            .filter(|(_, exe)| super::process_name(exe).to_lowercase() == name.to_lowercase())
             .map(|(pid, _)| pid)
             .collect()
     }
@@ -880,6 +1108,10 @@ mod native {
     }
 
     pub fn find_dialog(_pid: u32) -> Option<isize> {
+        None
+    }
+
+    pub fn long_path(_path: &str) -> Option<String> {
         None
     }
 
@@ -1086,8 +1318,18 @@ pub fn join(parent: &str, child: &str) -> String {
     format!("{parent}\\{child}")
 }
 
-/// The message of a PowerShell error that Start-Process threw for a program that did not start.
+/// The message of a PowerShell error that Start-Process threw for a program that did not start. Start-Process
+/// asked the shell, which says a program in a folder that is not there is a file not found (measured): Windows'
+/// own "path not found" (3) is said as "file not found" (2).
 pub fn start_failed(error: &io::Error) -> String {
+    let not_found;
+    let error = match error.raw_os_error() {
+        Some(3) if cfg!(windows) => {
+            not_found = io::Error::from_raw_os_error(2);
+            &not_found
+        }
+        _ => error,
+    };
     format!(
         "This command cannot be run due to the error: {}.",
         system_message(error).trim_end_matches('.')

@@ -25,6 +25,8 @@ pub struct FakeSystem {
     pub hanging: Vec<String>,
     /// Exit codes by program (0 for any other).
     pub exit_codes: Vec<(String, i64)>,
+    /// Short paths and their long form (GetLongPathNameW).
+    pub long_names: Vec<(String, String)>,
     /// Exit codes of single processes, by the number of their start (0 the first), before those of `exit_codes`.
     pub exit_by_start: Vec<(usize, i64)>,
     /// The file system of each drive letter there is.
@@ -79,6 +81,7 @@ impl FakeSystem {
             hanging: Vec::new(),
             exit_codes: Vec::new(),
             exit_by_start: Vec::new(),
+            long_names: Vec::new(),
             drives: Vec::new(),
             run_codes: Vec::new(),
             hidden: Vec::new(),
@@ -178,6 +181,17 @@ impl System for FakeSystem {
         }
         found.sort_by_key(|item| (!item.folder, item.name.to_uppercase()));
         Ok(found)
+    }
+
+    fn long_path(&self, path: &str) -> String {
+        match self
+            .long_names
+            .iter()
+            .find(|(short, _)| path.starts_with(short.as_str()))
+        {
+            Some((short, long)) => format!("{long}{}", &path[short.len()..]),
+            None => path.to_string(),
+        }
     }
 
     fn special_folder(&self, name: &str) -> String {

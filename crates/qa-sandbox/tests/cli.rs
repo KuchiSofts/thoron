@@ -85,6 +85,27 @@ fn the_program_inside_the_sandbox_has_its_commands() {
 }
 
 #[test]
+fn the_logon_commands_refuse_outside_the_sandbox() {
+    // they end browsers, change the registry and shut the PC down: anywhere but in Windows Sandbox they say so and
+    // stop with 2, as the scripts' first line did
+    for command in [
+        "native-messaging-logon",
+        "policy-netlog-logon",
+        "portable-drive-logon",
+        "portable-traces-logon",
+        "thoron-setup-logon",
+    ] {
+        let out = Command::new(INSIDE)
+            .arg(command)
+            .env("USERNAME", "someone")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{command}");
+        assert_eq!(text(&out.stdout).trim_end(), "only inside Windows Sandbox", "{command}");
+    }
+}
+
+#[test]
 fn the_commands_of_the_passwords_guide_refuse_outside_the_sandbox() {
     // they install Chrome, set the account's password, press buttons and shut the PC down: anywhere but in
     // Windows Sandbox they stop before anything is read or started

@@ -362,6 +362,9 @@ pub fn inside(sandbox: &dyn Sandbox, out: &mut dyn Write) -> u8 {
     }
     let mut r = Ps::ordered([("done", false.into())]);
     let save = |r: &Ps| sandbox.save(RESULTS, &powershell::convert_to_json(r, 3));
+    // the script's $p and $ended: a step whose program did not start left both as the step before had them
+    let mut last: Option<usize> = None;
+    let mut ended: Option<bool> = None;
     for (b, mode) in STEPS {
         let shot = format!(r"C:\Check\out\{b}-{mode}.png");
         let mut flags: Vec<String> = ["--no-sandbox", "--headless=new", "--disable-gpu", "--no-first-run"]
@@ -400,11 +403,17 @@ pub fn inside(sandbox: &dyn Sandbox, out: &mut dyn Write) -> u8 {
             &format!(r"C:\Check\out\{b}-{mode}-out.txt"),
             &format!(r"C:\Check\out\{b}-{mode}-err.txt"),
         );
+        if let Ok(process) = started {
+            last = Some(process);
+        }
         let limit = if b == "avx2" { 300_000 } else { 1_200_000 };
-        // a process that did not start has not ended either: PowerShell went on to end every browser
-        let ended = started.as_ref().is_ok_and(|process| sandbox.wait(*process, limit));
-        if !ended {
-            if let Ok(process) = started {
+        // $p.WaitForExit: the step before's process (ended by then) says true; on $null it threw and $ended stayed
+        if let Some(process) = last {
+            ended = Some(sandbox.wait(process, limit));
+        }
+        // -not $ended: true while it is $null (the first step's program did not start), so every browser is ended
+        if !ended.unwrap_or(false) {
+            if let Some(process) = last {
                 sandbox.kill(process);
             }
             sandbox.kill_browsers();

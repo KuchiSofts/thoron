@@ -136,12 +136,21 @@ fn seconds_to_run(system: &dyn System) -> Option<i32> {
 }
 
 /// `Start-Sleep -Seconds $seconds`; Err: what it threw.
+/// The most seconds `Start-Sleep -Seconds` takes.
+pub const MAX_SLEEP: i32 = 2_147_483;
+
 fn sleep_for(system: &dyn System, seconds: Option<i32>) -> std::result::Result<(), String> {
     match seconds {
         None => Err(NO_SECONDS.to_string()),
         Some(n) if n < 0 => Err(format!(
             "Cannot validate argument on parameter 'Seconds'. The {n} argument is less than the minimum allowed \
              range of 0. Supply an argument that is greater than or equal to 0 and then try the command again."
+        )),
+        // its range ends where the milliseconds still fit an Int32
+        Some(n) if n > MAX_SLEEP => Err(format!(
+            "Cannot validate argument on parameter 'Seconds'. The {n} argument is greater than the maximum allowed \
+             range of {MAX_SLEEP}. Supply an argument that is less than or equal to {MAX_SLEEP} and then try the \
+             command again."
         )),
         Some(n) => {
             system.sleep(n as u64 * 1000);

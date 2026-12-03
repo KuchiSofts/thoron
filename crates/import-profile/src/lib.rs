@@ -19,10 +19,14 @@
 //! and extensions came over, counted in the copy, and what was not brought over and why. It holds counts and
 //! names of profiles and files only: never a password, a user name, an address, a cookie or any other value.
 //!
-//! This is the Rust program that replaced `tools/migrate/import_profile.py`: the same checks, words and exit
-//! codes. The source is read once to copy and hash it (the Python tool read it once more before copying); every
+//! This is the Rust program that replaced `tools/migrate/import_profile.py`: the same command line (argparse's
+//! usage, help and errors), checks, words, report and exit codes, an operating system's error in the words Python
+//! gave it. The source is read once to copy and hash it (the Python tool read it once more before copying); every
 //! copied file is then read back and compared, and the source is read again, so a file that changed after it
-//! was copied is caught and the copy is the source as it is at the end.
+//! was copied is caught and the copy is the source as it is at the end. Where it differs, it is safer on purpose:
+//! a link or junction in the destination is refused before anything is copied (the Python tool copied through
+//! it and refused afterwards), Ctrl+C stops it at the next file with its words instead of a traceback, and a
+//! report that cannot be made is named instead of a traceback (exit status 1).
 
 pub use thoron_common::{json, sha256, sqlite};
 
@@ -116,7 +120,8 @@ pub struct Copied {
 }
 
 /// What the tests change about an import: when a source counts as quiet, how files are hashed when they are
-/// checked, what happens as each file is copied, and a folder that cannot be read.
+/// checked, what happens as each file is copied, and a folder that cannot be read; and what the portable takeover
+/// changes: one file written in other bytes than the source's.
 pub struct Hooks<'a> {
     pub quiet_seconds: f64,
     /// The digest of a file: of each copy when the copy is checked, of each source file when it is looked at again.
@@ -127,6 +132,20 @@ pub struct Hooks<'a> {
     pub reading: &'a mut dyn FnMut(&Path) -> io::Result<()>,
     /// Whether the person stopped the import (Ctrl+C sets [`STOPPED`]).
     pub stopped: &'a dyn Fn() -> bool,
+    /// A file the copy holds in other bytes than the source's (None for an import: every file is copied as it is).
+    pub replace: Option<Replace<'a>>,
+}
+
+/// One file of the source written to the copy in other bytes: the portable takeover's `Local State`, whose key the
+/// copy holds protected, so the clear key never reaches the destination. The source file is read once and hashed
+/// as it is read; its bytes go to `with`, and what `with` gives is written instead. The check after the copy
+/// compares the copy with the digest of what was written, and the source, read again, with its own digest. The
+/// written file gets the time it was written (as a file the program writes itself), not the source's.
+pub struct Replace<'a> {
+    /// The file, relative to the source folder (as `Path::new("Local State")`); on Windows its name in any case.
+    pub file: &'a Path,
+    /// The source file's bytes as read -> the bytes the copy holds.
+    pub with: &'a mut dyn FnMut(&[u8]) -> Vec<u8>,
 }
 
 /// The parts of `path` as Python compares them: without regard to case on Windows.
@@ -143,7 +162,9 @@ fn parts(path: &Path) -> Vec<String> {
         .collect()
 }
 
-fn overlap(a: &Path, b: &Path) -> bool {
+/// Whether one of the two folders is the other or inside it (as Python compares paths: without regard to case on
+/// Windows).
+pub fn overlap(a: &Path, b: &Path) -> bool {
     let (a, b) = (parts(a), parts(b));
     a.starts_with(&b) || b.starts_with(&a)
 }
@@ -234,7 +255,7 @@ fn walk(
     let mut stack = vec![root.to_path_buf()];
     while let Some(folder) = stack.pop() {
         reading(&folder)?;
-        for entry in fs::read_dir(&folder)? {
+        for entry in fs::read_dir(&folder).map_err(|error| os_words(error, &folder))? {
             let entry = entry?;
             let kind = entry.file_type()?;
             if folder == root && kind.is_symlink() && SINGLETONS.iter().any(|name| entry.file_name() == *name) {
@@ -350,11 +371,16 @@ fn stopped() -> bool {
 /// Copies `from` to `to` and gives the digest of what was copied; the copy keeps the original's times and
 /// read-only mark, as Python's `shutil.copy2` keeps them.
 fn copy_and_hash(from: &Path, to: &Path) -> io::Result<Digest> {
-    let mut input = File::open(from)?;
+    let mut input = File::open(from).map_err(|error| open_words(error, from))?;
     let meta = input.metadata()?;
     // opened without emptying it first: when the target is the source itself (reached through a link), it must
     // be left as it is
-    let mut output = File::options().write(true).create(true).truncate(false).open(to)?;
+    let mut output = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(to)
+        .map_err(|error| open_words(error, to))?;
     if same_file(&input, &output)? {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -374,14 +400,69 @@ fn copy_and_hash(from: &Path, to: &Path) -> io::Result<Digest> {
         hasher.update(&buffer[..read]);
         output.write_all(&buffer[..read])?;
     }
-    output.set_times(
-        FileTimes::new()
-            .set_accessed(meta.accessed()?)
-            .set_modified(meta.modified()?),
-    )?;
+    output
+        .set_times(
+            FileTimes::new()
+                .set_accessed(meta.accessed()?)
+                .set_modified(meta.modified()?),
+        )
+        .map_err(|error| os_words(error, to))?;
     drop(output);
-    fs::set_permissions(to, meta.permissions())?;
+    fs::set_permissions(to, meta.permissions()).map_err(|error| os_words(error, to))?;
     Ok(hasher.finish())
+}
+
+/// Sets bytes to zero in a way the compiler keeps (they held what a replacement was made from, a key perhaps).
+fn wipe(bytes: &mut [u8]) {
+    for byte in bytes.iter_mut() {
+        // SAFETY: a valid, aligned byte of the slice; the volatile write keeps the zeroing from being left out.
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    std::sync::atomic::compiler_fence(Ordering::SeqCst);
+}
+
+/// Reads `from` (hashing it as it is read), writes what `with` makes of its bytes to `to`; the digests of the
+/// source as read and of what was written. The bytes read are zeroed once `with` is done with them.
+fn replace_and_hash(from: &Path, to: &Path, with: &mut dyn FnMut(&[u8]) -> Vec<u8>) -> io::Result<(Digest, Digest)> {
+    let mut input = File::open(from).map_err(|error| open_words(error, from))?;
+    let mut output = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(to)
+        .map_err(|error| open_words(error, to))?;
+    if same_file(&input, &output)? {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "the copy would be the file itself",
+        ));
+    }
+    output.set_len(0)?;
+    // room for the whole file at once, so the buffer is never moved and left behind unzeroed
+    let size = usize::try_from(input.metadata()?.len()).unwrap_or(usize::MAX);
+    let mut read = Vec::with_capacity(size.saturating_add(1));
+    let digests = input.read_to_end(&mut read).and_then(|_| {
+        let source = sha256::digest(&read);
+        let written = with(&read);
+        output.write_all(&written)?;
+        Ok((source, sha256::digest(&written)))
+    });
+    read.resize(read.capacity(), 0);
+    wipe(&mut read);
+    digests
+}
+
+/// `error` in the words Python's `open()` gave for it on `path` (`[Errno 13] Permission denied: 'C:\x'`).
+fn open_words(error: io::Error, path: &Path) -> io::Error {
+    let words = thoron_common::python::open_error(&error, &path.to_string_lossy()).message;
+    io::Error::new(error.kind(), words)
+}
+
+/// `error` in the words Python's `os` functions gave for it on `path` (`[WinError 3] The system cannot find the path
+/// specified: 'C:\x'`).
+fn os_words(error: io::Error, path: &Path) -> io::Error {
+    let words = thoron_common::python::os_error(&error, &path.to_string_lossy()).message;
+    io::Error::new(error.kind(), words)
 }
 
 /// Whether two open files are one file on disk (the same volume and file index on Windows, the same device and
@@ -439,6 +520,7 @@ pub fn import_profile(source: &Path, dest: &Path) -> Result<Copied, ImportError>
             copying: &mut copying,
             reading: &mut reading,
             stopped: &stopped,
+            replace: None,
         },
     )
 }
@@ -490,6 +572,7 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
             dest.join(rel)
         };
         fs::create_dir_all(&target).map_err(|error| {
+            let error = os_words(error, &target);
             refused(format!(
                 "cannot create folders in {} ({error}); the source is unchanged",
                 dest.display()
@@ -503,8 +586,8 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
             dest.display()
         ))
     };
-    // the source as it was copied: it must be the same after the import (ROADMAP P3.14)
-    let mut copied: Vec<(PathBuf, String, Digest)> = Vec::with_capacity(files.len());
+    // the source as it was copied: it must be the same after the import (ROADMAP P3.14); and what the copy must hold
+    let mut copied: Vec<(PathBuf, String, Digest, Digest)> = Vec::with_capacity(files.len());
     let mut total = 0u64;
     for path in &files {
         if (hooks.stopped)() {
@@ -512,13 +595,20 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
         }
         (hooks.copying)(path);
         let rel = path.strip_prefix(&source).unwrap_or(path);
-        let digest = copy_and_hash(path, &dest.join(rel))
-            .map_err(|error| partial(format!("copying {} failed ({error})", rel.display())))?;
+        let replace = hooks
+            .replace
+            .as_mut()
+            .filter(|replace| parts(replace.file) == parts(rel));
+        let digests = match replace {
+            Some(replace) => replace_and_hash(path, &dest.join(rel), &mut *replace.with),
+            None => copy_and_hash(path, &dest.join(rel)).map(|digest| (digest, digest)),
+        }
+        .map_err(|error| partial(format!("copying {} failed ({error})", rel.display())))?;
         total += fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
-        copied.push((rel.to_path_buf(), posix(path, &source), digest));
+        copied.push((rel.to_path_buf(), posix(path, &source), digests.0, digests.1));
     }
     let mut mismatched = Vec::new();
-    for (rel, name, digest) in &copied {
+    for (rel, name, _, digest) in &copied {
         if (hooks.stopped)() {
             return Err(partial("stopped".into()));
         }
@@ -540,7 +630,7 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
         .iter()
         .map(|path| posix(path, &dest))
         .collect();
-    let missing = copied.iter().filter(|(_, name, _)| !in_dest.contains(name)).count();
+    let missing = copied.iter().filter(|(_, name, _, _)| !in_dest.contains(name)).count();
     if missing > 0 {
         return Err(ImportError::VerificationFailed(format!(
             "{missing} file(s) missing in the copy; the source is unchanged"
@@ -554,7 +644,7 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
         ));
     }
     let mut changed = Vec::new();
-    for (rel, name, digest) in &copied {
+    for (rel, name, digest, _) in &copied {
         if (hooks.stopped)() {
             return Err(partial("stopped".into()));
         }
@@ -944,6 +1034,7 @@ pub fn run(source: &Path, dest: &Path, say: &mut dyn FnMut(&str)) -> u8 {
         copying: &mut copying,
         reading: &mut reading,
         stopped: &stopped,
+        replace: None,
     };
     run_with(source, dest, &mut hooks, say)
 }
@@ -980,7 +1071,7 @@ pub fn run_with(source: &Path, dest: &Path, hooks: &mut Hooks, say: &mut dyn FnM
         // as Python wrote a text file on Windows
         written = written.replace('\n', "\r\n");
     }
-    if let Err(error) = fs::write(&place, written) {
+    if let Err(error) = fs::write(&place, written).map_err(|error| open_words(error, &place)) {
         say(&format!(
             "import: the report could not be written beside the destination ({error})"
         ));

@@ -51,7 +51,8 @@ fn thorium(root: &Path) -> PathBuf {
 }
 
 fn run(args: &[&std::ffi::OsStr]) -> (Option<i32>, String, String) {
-    let out = Command::new(PROGRAM).args(args).output().unwrap();
+    // the help is wrapped for the terminal's width, as argparse wraps it: a fixed one here
+    let out = Command::new(PROGRAM).args(args).env("COLUMNS", "80").output().unwrap();
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).into(),
@@ -103,22 +104,24 @@ fn a_source_written_a_moment_ago_waits() {
 
 #[test]
 fn wrong_arguments_are_refused_with_the_usage() {
-    let (code, _, err) = run(&["--from".as_ref(), "x".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(err.contains("Usage:"));
-    assert_eq!(run(&["--to".as_ref()]).0, Some(2));
-    assert_eq!(
-        run(&[
-            "--from".as_ref(),
-            "a".as_ref(),
-            "--to".as_ref(),
-            "b".as_ref(),
-            "c".as_ref()
-        ])
-        .0,
-        Some(2)
-    );
+    // the Python tool's argparse: its usage and words on stderr, exit status 2
+    const USAGE: &str = "usage: thoron-import-profile [-h] --from SOURCE --to DEST\n";
+    for (args, error) in [
+        (&["--from", "x"][..], "the following arguments are required: --to"),
+        (&["--to"], "argument --to: expected one argument"),
+        (&["--from", "a", "--to", "b", "c"], "unrecognized arguments: c"),
+    ] {
+        let args: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_ref()).collect();
+        let (code, out, err) = run(&args);
+        assert_eq!((code, out.as_str()), (Some(2), ""));
+        assert_eq!(err, format!("{USAGE}thoron-import-profile: error: {error}\n"));
+    }
     let (code, out, _) = run(&["--help".as_ref()]);
     assert_eq!(code, Some(0));
-    assert!(out.contains("thoron-import-profile --from"));
+    assert!(out.starts_with(USAGE), "{out}");
+    assert!(out.contains("\n    thoron-import-profile --from \"%LOCALAPPDATA%\\Thorium\\User Data\" --to"));
+    assert!(out.ends_with(
+        "\noptions:\n  -h, --help     show this help message and exit\n  --from SOURCE  Thorium 'User Data' \
+         folder\n  --to DEST      Thoron 'User Data' folder\n"
+    ));
 }

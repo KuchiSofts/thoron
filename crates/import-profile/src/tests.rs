@@ -65,6 +65,7 @@ fn import_with(
             copying,
             reading,
             stopped: &|| false,
+            replace: None,
         },
     )
 }
@@ -88,6 +89,7 @@ fn run_now(source: &Path, dest: &Path) -> (u8, String) {
         copying: &mut copying,
         reading: &mut reading,
         stopped: &|| false,
+        replace: None,
     };
     let code = run_with(source, dest, &mut hooks, &mut |text| {
         printed.push_str(text);
@@ -342,6 +344,7 @@ fn a_stopped_import_says_so_and_leaves_the_source_alone() {
         copying: &mut stop_now,
         reading: &mut reading,
         stopped: &|| pressed.get(),
+        replace: None,
     };
     let result = import_profile_with(&p.src, &p.dst, &mut hooks);
     let error = result.unwrap_err();
@@ -885,4 +888,141 @@ fn sizes_are_rounded_as_python_rounds_them() {
     assert_eq!(gigabytes(134_217_729), "0.13");
     assert_eq!(gigabytes(1 << 30), "1.00");
     assert_eq!(gigabytes(u64::MAX), "17179869184.00");
+}
+
+// --- the replacement the portable takeover uses ---------------------------------------------------------------
+
+/// The import with `file` written as `with` makes it, the files taken as quiet.
+fn import_replacing(
+    source: &Path,
+    dest: &Path,
+    file: &Path,
+    with: &mut dyn FnMut(&[u8]) -> Vec<u8>,
+    hash: &mut dyn FnMut(&Path) -> io::Result<Digest>,
+) -> Result<Copied, ImportError> {
+    import_profile_with(
+        source,
+        dest,
+        &mut Hooks {
+            quiet_seconds: 0.0,
+            hash,
+            copying: &mut |_| {},
+            reading: &mut |_| Ok(()),
+            stopped: &|| false,
+            replace: Some(Replace { file, with }),
+        },
+    )
+}
+
+#[test]
+fn a_replaced_file_never_holds_the_source_s_bytes() {
+    let p = profiles("replaced");
+    let before = snapshot(&p.src);
+    let mut seen = Vec::new();
+    let mut with = |bytes: &[u8]| {
+        seen.push(bytes.to_vec());
+        b"{\"os_crypt\": {\"encrypted_key\": \"protected\"}}".to_vec()
+    };
+    let copied = import_replacing(&p.src, &p.dst, Path::new("Local State"), &mut with, &mut |path| {
+        sha256::file(path)
+    })
+    .unwrap();
+    // the hook saw the source's bytes, the copy holds the replacement only, every other file is as it was
+    assert_eq!(seen, vec![before["Local State"].clone()]);
+    let mut want = before.clone();
+    want.insert(
+        "Local State".into(),
+        b"{\"os_crypt\": {\"encrypted_key\": \"protected\"}}".to_vec(),
+    );
+    assert_eq!(snapshot(&p.dst), want);
+    assert_eq!(snapshot(&p.src), before);
+    // the size counted is the source's, as the import counts it
+    assert_eq!(copied.bytes, before.values().map(|b| b.len() as u64).sum::<u64>());
+    assert!(copied.verified && copied.source_unchanged);
+}
+
+#[test]
+fn a_replaced_file_that_changes_in_the_copy_is_caught() {
+    let p = profiles("replaced-changed");
+    let dst = p.dst.clone();
+    // the copy of Local State reads back as something else: the copy's check names it
+    let mut hash = |path: &Path| {
+        if path == dst.join("Local State") {
+            return Ok(sha256::digest(b"something else"));
+        }
+        sha256::file(path)
+    };
+    let error = import_replacing(
+        &p.src,
+        &p.dst,
+        Path::new("Local State"),
+        &mut |_| b"x".to_vec(),
+        &mut hash,
+    )
+    .unwrap_err();
+    assert!(matches!(error, ImportError::VerificationFailed(_)), "{error}");
+    assert!(error.to_string().contains("['Local State']"), "{error}");
+}
+
+#[test]
+fn a_replaced_file_whose_source_changes_is_caught() {
+    let p = profiles("replaced-source");
+    let src = p.src.clone();
+    // the source's Local State reads back as something else afterwards: it changed during the import
+    let mut hash = |path: &Path| {
+        if path == src.join("Local State") {
+            return Ok(sha256::digest(b"changed"));
+        }
+        sha256::file(path)
+    };
+    let error = import_replacing(
+        &p.src,
+        &p.dst,
+        Path::new("Local State"),
+        &mut |_| b"x".to_vec(),
+        &mut hash,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("1 file(s) of the source changed during the import (for example ['Local State'])"),
+        "{error}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_replaced_file_is_found_in_any_case_on_windows() {
+    let p = profiles("replaced-case");
+    fs::rename(p.src.join("Local State"), p.src.join("local state")).unwrap();
+    let mut with = |_: &[u8]| b"replaced".to_vec();
+    import_replacing(&p.src, &p.dst, Path::new("Local State"), &mut with, &mut |path| {
+        sha256::file(path)
+    })
+    .unwrap();
+    assert_eq!(fs::read(p.dst.join("local state")).unwrap(), b"replaced");
+}
+
+#[test]
+fn a_report_that_cannot_be_written_is_named_in_python_s_words() {
+    let p = profiles("report-blocked");
+    age(&p.src, 3600);
+    let place = p.dst.parent().unwrap().join(REPORT_NAME);
+    fs::create_dir_all(&place).unwrap();
+    let (code, printed) = run_now(&p.src, &p.dst);
+    assert_eq!(code, 0, "{printed}");
+    // what Python's write_text raised: open() on a folder
+    let words = if cfg!(windows) {
+        "[Errno 13] Permission denied"
+    } else {
+        "[Errno 21] Is a directory"
+    };
+    let name = thoron_common::python::repr(&place.to_string_lossy());
+    assert!(
+        printed.starts_with(&format!(
+            "import: the report could not be written beside the destination ({words}: {name})\n"
+        )),
+        "{printed}"
+    );
 }

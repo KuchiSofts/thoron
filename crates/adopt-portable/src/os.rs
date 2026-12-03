@@ -6,13 +6,25 @@
 //! system's own code does the cryptography. On other systems there is no DPAPI and no takeover, and nothing
 //! decrypts.
 
-/// Bytes that are set to zero when they go, for keys and what decrypts with them.
+/// Bytes that are set to zero when they go, for keys and what decrypts with them: all the room they hold, also
+/// what is past their length after a truncate.
 pub struct Secret(pub Vec<u8>);
 
 impl Drop for Secret {
     fn drop(&mut self) {
-        wipe(&mut self.0);
+        wipe_all(&mut self.0);
     }
+}
+
+/// Every byte of `bytes`' room set to zero, past its length too (it never grows: the room is there already).
+fn wipe_all(bytes: &mut Vec<u8>) {
+    bytes.resize(bytes.capacity(), 0);
+    wipe(bytes);
+}
+
+/// A text that held a key (its base64, or a file that holds it) set to zero and emptied.
+pub fn wipe_string(text: &mut String) {
+    wipe_all(&mut std::mem::take(text).into_bytes());
 }
 
 pub fn wipe(bytes: &mut [u8]) {

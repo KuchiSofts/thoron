@@ -15,10 +15,19 @@
 //! restoring `App Paths\thorium.exe` to Thorium's own path. Every changed value, shortcut and file is
 //! saved first in a new backup folder, and `restore` puts everything back.
 //!
-//! This is `tools/migrate/exe_rename.py` as a Rust program: the same plan, words, undo record (`plan.json`, byte
-//! for byte) and exit codes. The registry is read and written through Windows' own functions as Python's
-//! `winreg` does it, and shortcuts and running programs through PowerShell, as the Python tool did. The words of
-//! an error the operating system reports are Rust's.
+//! This is `tools/migrate/exe_rename.py` as a Rust program: the same command line (argparse's usage, help and
+//! errors), plan, words, undo record (`plan.json`, byte for byte) and exit codes. The registry is read and written
+//! through Windows' own functions as Python's `winreg` does it, and shortcuts and running programs through
+//! PowerShell, as the Python tool did. Where it differs, it is on purpose:
+//! - a backup folder given as a relative path is written in `plan.json` in full, so `restore` finds the moved
+//!   files from any folder, and a record that names them relatively (the Python tool's) is read against the
+//!   backup folder `restore` is given (the Python tool looked in the current folder);
+//! - PowerShell reads its input file with `Get-Content -LiteralPath`, so a `[` in the temporary folder's path is a
+//!   name, not a pattern;
+//! - the repository a backup must stay out of is Thoron's own (found above the program or the current folder);
+//! - an error the Python tool did not catch (a missing or broken undo record, the registry refusing a change) is
+//!   `thoron-exe-rename: <words>` on stderr with exit status 1 instead of a traceback, and the words of an error
+//!   the operating system reports are Rust's.
 
 pub mod paths;
 #[cfg(windows)]
@@ -462,8 +471,10 @@ pub fn plan(
     })
 }
 
-/// The git repositories a backup must stay out of: the one this program was built in (it lives in its `target`
-/// folder) and the one the person runs it from, when there is one.
+/// The git repository a backup must stay out of: Thoron's own, the one this program comes from (the Python tool
+/// refused the repository it was in). It is found above the program (run from its build folder) or above the
+/// current folder, and it is Thoron's when it holds this program's source; another repository that merely holds
+/// the current folder is not refused, as it was not by the Python tool.
 pub fn repositories() -> Vec<PathBuf> {
     let starts = [
         std::env::current_exe()
@@ -471,10 +482,13 @@ pub fn repositories() -> Vec<PathBuf> {
             .and_then(|exe| exe.parent().map(Path::to_path_buf)),
         std::env::current_dir().ok(),
     ];
-    let mut found = Vec::new();
+    let mut found: Vec<PathBuf> = Vec::new();
     for start in starts.into_iter().flatten() {
-        if let Some(repo) = start.ancestors().find(|folder| folder.join(".git").exists()) {
-            found.push(repo.to_path_buf());
+        let repo = start.ancestors().find(|folder| folder.join(".git").exists());
+        if let Some(repo) = repo.filter(|repo| repo.join("crates").join("exe-rename").join("Cargo.toml").is_file()) {
+            if !found.iter().any(|known| known == repo) {
+                found.push(repo.to_path_buf());
+            }
         }
     }
     found
@@ -617,17 +631,16 @@ pub fn apply(plan: &Plan, backend: &mut dyn Backend, backup_dir: &Path) -> Resul
         fs::create_dir_all(above)?;
     }
     fs::create_dir(backup_dir)?;
+    // where the files go is written down in full, so `restore` finds them from any folder (the Python tool wrote
+    // what it was given, a relative path too)
+    let base = absolute(backup_dir);
     let moved: Vec<Moved> = plan
         .files
         .iter()
         .enumerate()
         .map(|(i, file)| Moved {
             from: file.clone(),
-            to: text(
-                &backup_dir
-                    .join("files")
-                    .join(format!("{i}_{}", name_of(Path::new(file)))),
-            ),
+            to: text(&base.join("files").join(format!("{i}_{}", name_of(Path::new(file))))),
         })
         .collect();
     let record = plan_json(plan, &moved)?;
@@ -748,10 +761,14 @@ pub fn restore(backup_dir: &Path, backend: &mut dyn Backend) -> Result<(), Failu
         )?;
     }
     for m in items(field(&record, "moved")?)? {
-        let (from, to) = (
+        let (from, mut to) = (
             PathBuf::from(field_text(m, "from")?),
             PathBuf::from(field_text(m, "to")?),
         );
+        // a record an older apply wrote with a relative backup folder: the file is in this one's `files`
+        if to.is_relative() {
+            to = backup_dir.join("files").join(name_of(&to));
+        }
         if to.is_file() && !from.exists() {
             move_file(&to, &from)?;
         }

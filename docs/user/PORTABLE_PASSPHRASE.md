@@ -68,8 +68,9 @@ All on `chrome://thoron-portable` in the unlocked copy:
   with Thoron's portable copy closed and its `User Data` empty, run
   `thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>` (until releases
   carry the program, `cargo build --release -p thoron-adopt-portable` builds it into `target\release`). It
-  copies the folder and checks every file, leaves the original as it was, protects the key at once and checks
-  that every saved password and cookie still opens. Then start the Thoron copy and lock it here. The original
+  copies the folder and checks every file, leaves the original as it was, writes the copy's key protected from
+  the start (it is never unprotected on the copy's drive) and checks that every saved password and cookie still
+  opens. Then start the Thoron copy and lock it here. The original
   still holds them unprotected: delete it yourself once you are sure (deleted files on a USB drive can often be
   recovered).
 - A locked copy writes no crash reports on Windows, because they would be on its drive and may hold its key. Unlocked, it keeps them in its own folder as before ([crash reports](../qa/CRASH_TRIAGE.md)).

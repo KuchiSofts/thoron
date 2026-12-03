@@ -67,3 +67,38 @@ fn the_fuzzer_repeats_an_input_as_the_python_fuzzer_made_it() {
         "{out}"
     );
 }
+
+/// The program's help for a terminal 80 wide, as argparse wraps it.
+fn help(program: &str, args: &[&str]) -> String {
+    let out = Command::new(program).args(args).env("COLUMNS", "80").output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn the_help_is_the_python_tool_s_argparse_help() {
+    let text = help(PROGRAM, &["--help"]);
+    assert!(
+        text.starts_with(
+            "usage: thoron-firefox-sessions [-h] {read,import} ...\n\nOpen windows, tabs and tab groups of a Firefox \
+             profile, and the same in a Thoron profile (ROADMAP P4.8).\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(
+            "\npositional arguments:\n  {read,import}\n    read         print what a Firefox session file holds, as \
+             JSON\n    import       write Firefox's session into a Thoron profile\n\noptions:\n  -h, --help     show \
+             this help message and exit\n"
+        ),
+        "{text}"
+    );
+    let text = help(FUZZER, &["-h"]);
+    // argparse's usage, wrapped under the program's name
+    let indent = " ".repeat("usage: thoron-fuzz-firefox-sessions ".len());
+    let usage = format!(
+        "usage: thoron-fuzz-firefox-sessions [-h] [--minutes MINUTES] [--seed SEED]\n{indent}[--out OUT] [--slow \
+         SLOW]\n{indent}[--repeat REPEAT]\n\nFuzzing of the Firefox session reader"
+    );
+    assert!(text.starts_with(&usage), "{text}");
+}

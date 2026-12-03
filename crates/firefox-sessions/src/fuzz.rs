@@ -346,26 +346,29 @@ pub fn check(data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-pub const USAGE: &str = "\
+/// The help's description: the Python fuzzer's docstring, its command lines as this program has them.
+pub const DESCRIPTION: &str = "\
 Fuzzing of the Firefox session reader (ROADMAP P4.8): mutated session files must never crash or hang it.
 
-Each input starts from the golden Firefox session (tools/migrate/tests/data/sessions/firefox/, built into the
-program) or a small made-up one, and is changed at one of three depths:
+Each input starts from the golden Firefox session (`tools/migrate/tests/data/sessions/firefox/`) or a small
+made-up one, and is changed at one of three depths:
     file       the mozLz4 bytes themselves: flipped bits, edge bytes, cuts, a wrong size in the header, a huge
                literal or copy length, an offset that reaches before the start;
     text       the JSON text inside, packed again: flipped bits and edge bytes, cuts, splices, deep nesting,
                long strings, lone surrogates;
-    values     the parsed JSON: a value replaced by one of another type or an edge value (huge numbers, negative
-               indexes, empty and very long strings, other schemes, deep lists), an item dropped or doubled.
-Only a SessionError may come out. An input that reads must give JSON, and the Thoron session file made from it
-must read back, with Chromium's rules, as the same windows, tabs, pages and groups. An input slower than --slow
-seconds counts as a hang.
+    values     the parsed JSON: a value replaced by one of another type or an edge value (huge numbers,
+               negative indexes, empty and very long strings, other schemes, deep lists), an item dropped or
+               doubled.
+Only `FirefoxSessionError` may come out. An input that reads must give JSON, and the Thoron session file made
+from it (`to_snss`) must read back, with Chromium's rules (`sessions.read_session`), as the same windows, tabs,
+pages and groups. An input slower than --slow seconds counts as a hang.
 
 Input N of a run with seed S is made from the seed S + N, so a failure repeats: the seed is printed and the input
-saved to --out (crash-<seed>.bin); --repeat <seed> runs that one input again and shows the error.
-    thoron-fuzz-firefox-sessions --minutes 20 [--seed 1] [--out <folder>] [--slow <seconds>]
+saved to --out (`crash-<seed>.bin`); `--repeat <seed>` runs that one input again and shows the error.
+    thoron-fuzz-firefox-sessions --minutes 20 [--seed 1] [--out <folder>]
     thoron-fuzz-firefox-sessions --repeat 123456
-Exit status 0 when nothing crashed or hung.";
+Exit status 0 when nothing crashed or hung.
+";
 
 /// The fuzzer of the Firefox session reader, with `check` as its check.
 pub fn fuzzer<'a>(
@@ -381,7 +384,7 @@ pub fn fuzzer<'a>(
         check,
         slowest_note: false,
         crash_cut: Some(500),
-        usage: USAGE,
+        description: DESCRIPTION,
     }
 }
 

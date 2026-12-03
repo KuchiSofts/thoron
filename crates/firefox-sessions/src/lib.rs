@@ -23,7 +23,16 @@
 //!   - a pinned tab is never in a group, and the pinned tabs of a window come first, as Thoron needs them.
 //!
 //! This is the Rust program that replaced `tools/migrate/firefox_sessions.py` (and its fuzzer,
-//! `fuzz_firefox_sessions.py`): the same readings, refusals, words and exit codes.
+//! `fuzz_firefox_sessions.py`): the same command lines (argparse's usage, help and errors), readings, refusals,
+//! words and exit codes. Where it differs, it is on purpose:
+//! - a title or a page address of hundreds of MB costs what a short one does (only what can come over is
+//!   looked at), with the same reading;
+//! - an import that fails after Thoron's own session was set aside brings it back (as thoron-sessions does);
+//! - outside Windows a running Firefox is also seen by its `lock` link and the lock on `.parentlock` (the Python
+//!   tool looked for `parent.lock`, which Firefox makes on Windows);
+//! - the JSON printed is UTF-8 on every system (the Python tool wrote the system's code page to a pipe on Windows,
+//!   and stopped with a traceback at a character outside it), and the words of an error the operating system
+//!   reports are Rust's.
 
 pub mod fuzz;
 
@@ -32,6 +41,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Text, Value};
 use thoron_common::sha256;
 pub use thoron_sessions::{
@@ -116,7 +126,8 @@ pub fn decode_mozlz4(data: &[u8]) -> Result<Vec<u8>, SessionError> {
 /// has literals only. Every run and copy is checked against the input, the output and `size`.
 pub fn lz4_block(src: &[u8], size: usize) -> Result<Vec<u8>, SessionError> {
     let n = src.len();
-    let mut out: Vec<u8> = Vec::new();
+    // each byte of input makes at most 255 of output: a file that names a size it cannot reach reserves no more
+    let mut out: Vec<u8> = Vec::with_capacity(size.min(n.saturating_mul(255)));
     let mut i = 0usize;
     let more = |i: &mut usize, mut count: u64| -> Result<u64, SessionError> {
         loop {
@@ -195,12 +206,15 @@ pub fn encode_mozlz4(contents: &[u8]) -> Vec<u8> {
 
 // --- the contents ----------------------------------------------------------------------------------------------
 
-/// A string as Thoron can store it: lone surrogates (which JSON allows) become U+FFFD; "" for anything else.
-fn clean_text(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::Str(text)) => text.to_string_lossy(),
-        _ => String::new(),
-    }
+/// A string as Thoron can store it, at most `most` characters: lone surrogates (which JSON allows) become U+FFFD;
+/// "" for anything else. Only the first 2 * `most` code points are looked at (a pair held as two code points makes
+/// one character), so a title of hundreds of MB costs what a short one does.
+fn clean_text(value: Option<&Value>, most: usize) -> String {
+    let Some(Value::Str(text)) = value else {
+        return String::new();
+    };
+    let head = Text::from_code_points(text.code_points().take(most.saturating_mul(2)));
+    first_chars(head.to_string_lossy(), most)
 }
 
 fn first_chars(text: String, most: usize) -> String {
@@ -212,6 +226,11 @@ fn first_chars(text: String, most: usize) -> String {
 
 fn web_url(value: Option<&Value>) -> Option<String> {
     let Some(Value::Str(text)) = value else { return None };
+    // cleaned, an address is at least 2/3 as long in UTF-8 as it is held (a pair held as two 3-byte code points
+    // becomes one 4-byte character): one held longer than that is refused before it is cleaned, as it would be after
+    if text.as_bytes().len() > MOST_URL_BYTES * 3 / 2 {
+        return None;
+    }
     let url = text.to_string_lossy();
     let lower = url.to_lowercase();
     if !WEB_SCHEMES.iter().any(|scheme| lower.starts_with(scheme)) || url.len() > MOST_URL_BYTES {
@@ -327,7 +346,7 @@ fn read_tab(state: Option<&Value>, dropped: &mut Dropped) -> Option<FTab> {
         navigations.push(Navigation {
             index: navigations.len() as i64,
             url,
-            title: first_chars(clean_text(entry.get("title")), MOST_TITLE_CHARS),
+            title: clean_text(entry.get("title"), MOST_TITLE_CHARS),
         });
     }
     dropped.navigations += (len - len.min(most)) as u64;
@@ -492,7 +511,7 @@ pub fn read_state(state: &Value) -> Result<FirefoxReading, SessionError> {
                             seen.insert(key.clone(), id.clone());
                             groups_out.push(Group {
                                 id: id.clone(),
-                                title: first_chars(clean_text(g.get("name")), MOST_TITLE_CHARS),
+                                title: clean_text(g.get("name"), MOST_TITLE_CHARS),
                                 color: g
                                     .get("color")
                                     .and_then(Value::as_text)
@@ -711,8 +730,14 @@ pub fn same_session(want: (&[Window], Option<usize>), got: (&[Window], Option<us
 
 // --- a profile -------------------------------------------------------------------------------------------------
 
-/// Firefox holds `parent.lock` open while it runs (on Windows a file it locks; elsewhere a link).
+/// Firefox holds `parent.lock` open while it runs (on Windows a file it locks; elsewhere a link). On Linux it marks
+/// the profile with its `lock` link and an fcntl lock on `.parentlock`, which are looked at too (the Python tool
+/// looked for `parent.lock` only).
 pub fn firefox_running(profile: &Path) -> bool {
+    #[cfg(unix)]
+    if unix_lock::held(profile) {
+        return true;
+    }
     let lock = profile.join("parent.lock");
     let is_symlink = fs::symlink_metadata(&lock).is_ok_and(|m| m.file_type().is_symlink());
     if !lock.exists() && !is_symlink {
@@ -731,6 +756,53 @@ pub fn firefox_running(profile: &Path) -> bool {
                     Some(5 | 16 | 19 | 32 | 33 | 65 | 82 | 83 | 108 | 132 | 158 | 167)
                 )
         }
+    }
+}
+
+/// How Firefox marks a profile it runs on Linux: the link `lock` ("<address>:+<process id>") and an fcntl lock on
+/// `.parentlock` (the file stays when Firefox ends; only the lock tells).
+#[cfg(unix)]
+mod unix_lock {
+    use std::fs;
+    use std::os::unix::io::AsRawFd;
+    use std::path::Path;
+
+    pub fn held(profile: &Path) -> bool {
+        link_is_live(&profile.join("lock")) || fcntl_locked(&profile.join(".parentlock"))
+    }
+
+    /// The `lock` link names a process that is there (one that ended without removing it does not count).
+    fn link_is_live(lock: &Path) -> bool {
+        let Ok(meta) = fs::symlink_metadata(lock) else {
+            return false;
+        };
+        if !meta.file_type().is_symlink() {
+            return false;
+        }
+        let Ok(target) = fs::read_link(lock) else { return true };
+        let target = target.to_string_lossy();
+        let Some(pid) = target.rsplit_once(":+").and_then(|(_, pid)| pid.parse::<i32>().ok()) else {
+            return true;
+        };
+        // SAFETY: signal 0 only asks whether the process exists.
+        if unsafe { libc::kill(pid, 0) } == 0 {
+            return true;
+        }
+        std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+    }
+
+    /// Another process holds a lock on the file (F_GETLK asks without taking one).
+    fn fcntl_locked(path: &Path) -> bool {
+        let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(path) else {
+            return false;
+        };
+        // SAFETY: a plain C structure, all zero is a valid value of it.
+        let mut query: libc::flock = unsafe { std::mem::zeroed() };
+        query.l_type = libc::F_WRLCK as _;
+        query.l_whence = libc::SEEK_SET as _;
+        // SAFETY: an open file and a flock structure the call reads and fills.
+        let done = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut query as *mut libc::flock) };
+        done == 0 && query.l_type != libc::F_UNLCK as _
     }
 }
 
@@ -906,20 +978,22 @@ pub fn import_session(
     let mut copied = Vec::new();
     let planned = [(name.clone(), data)];
     let aside = thoron_sessions::write_session(&target, &own, &planned, &mut copied, "Firefox's files are unchanged")?;
+    // from here on a failure takes back what was written and brings Thoron's own session back (the Python tool left
+    // Thoron's session aside)
+    let undo = |error| Err(thoron_sessions::undo_write(&target, aside.as_deref(), &copied, error));
     if hash_file(&target.join(&name)) != Some(sha256::hex(&sha256::digest(&planned[0].1))) {
-        let _ = fs::remove_file(target.join(&name));
-        return Err(failed(format!(
+        return undo(failed(format!(
             "{name} differs after writing and was removed; Firefox's files are unchanged"
         )));
     }
     if !path.is_file() || hash_file(&path).as_ref() != Some(&before) {
-        return Err(failed(format!(
+        return undo(failed(format!(
             "{} of Firefox changed during the import; something else wrote to it",
             name_of(&path)
         )));
     }
     if firefox_running(&source) || running(&dest) {
-        return Err(refused(
+        return undo(refused(
             "a browser was started during the import; close both and import again",
         ));
     }
@@ -936,37 +1010,89 @@ pub fn import_session(
 
 // --- command line ----------------------------------------------------------------------------------------------
 
-pub const USAGE: &str = "\
+/// The help's description: the Python tool's docstring, its command lines as this program has them.
+pub const DESCRIPTION: &str = "\
 Open windows, tabs and tab groups of a Firefox profile, and the same in a Thoron profile (ROADMAP P4.8).
 
-Firefox keeps its session in sessionstore.jsonlz4 (written when it quits) and, while it runs, in
-sessionstore-backups/recovery.jsonlz4 (Mozilla's mozLz4: an LZ4 block of JSON). This program trusts no byte of it.
-Only web pages come over (http, https, ftp and file addresses); a group gets a stable id made from Firefox's, its
-name and its colour (Firefox's \"gray\" is \"grey\"); a pinned tab is never in a group, and the pinned tabs of a
-window come first, as Thoron needs them.
+Firefox keeps its session in `sessionstore.jsonlz4` (written when it quits) and, while it runs, in
+`sessionstore-backups/recovery.jsonlz4`. Both are Mozilla's \"mozLz4\" file: the magic `mozLz40\\0`, the size of
+the contents (32 bits) and the contents as one LZ4 block; the contents are JSON: the windows in order, each with
+its tabs (each tab's pages, `entries`, and the current one, `index`, counted from 1), the chosen tab (`selected`,
+from 1), the tab groups (`groups`: id, name, colour, collapsed) and the recently closed tabs (`_closedTabs`).
+
+This module trusts no byte of it: the file size, the unpacked size, the counts and the lengths are capped, the
+LZ4 block is checked as it is unpacked, every value is checked for its type, and bad input raises
+`FirefoxSessionError` (a `sessions.SessionError`), never another exception or a hang. What a reading gives is the
+reading of `sessions.py` (the same keys), so the rest of Thoron's import treats both browsers alike:
+
+  - only web pages come over (http, https, ftp and file addresses); Firefox's own pages (about:, moz-extension:,
+    view-source:, ...) have no meaning in Thoron and are counted in `dropped`, and a tab left with no page is
+    dropped as Chromium does;
+  - a group gets a stable id made from Firefox's (SHA-256), its name and its colour (Firefox's \"gray\" is \"grey\");
+  - a pinned tab is never in a group, and the pinned tabs of a window come first, as Thoron needs them.
 
     thoron-firefox-sessions read --file <profile>\\sessionstore.jsonlz4
         prints the reading as JSON (titles and addresses are the person's own: keep them on the PC)
     thoron-firefox-sessions import --from <Firefox profile folder> --to \"<Thoron User Data>\\Default\"
         [--set-aside] [--restore-on-next-start]
-        writes the session Firefox would restore as a Thoron session file (Sessions/Session_<time>), checked by
+        writes the session Firefox would restore as a Thoron session file (`Sessions/Session_<time>`), checked by
         reading it back; Firefox's files are only read, and hashed before and after. Refused while either browser
         runs, for a Thoron profile that has never started, and when the Thoron profile has a session of its own
-        (--set-aside keeps that one in a folder inside Sessions/); --restore-on-next-start makes the next start of
-        Thoron open the imported windows once, as in thoron-sessions.";
+        (`--set-aside` keeps that one in a folder inside `Sessions/`); `--restore-on-next-start` as in sessions.py.
+";
+
+/// The command line as the Python tool's argparse read it: `read` and `import`.
+pub fn parser() -> Parser {
+    let read = Parser::new(
+        "thoron-firefox-sessions read",
+        "",
+        vec![Opt::value("--file").required()],
+    );
+    let import = Parser::new(
+        "thoron-firefox-sessions import",
+        "",
+        vec![
+            Opt::value("--from").dest("source").required(),
+            Opt::value("--to").dest("dest").required(),
+            Opt::flag("--set-aside"),
+            Opt::flag("--restore-on-next-start"),
+        ],
+    );
+    Parser::new("thoron-firefox-sessions", DESCRIPTION, Vec::new()).commands(
+        Some("command"),
+        true,
+        vec![
+            Command {
+                name: "read",
+                help: Some("print what a Firefox session file holds, as JSON"),
+                parser: read,
+            },
+            Command {
+                name: "import",
+                help: Some("write Firefox's session into a Thoron profile"),
+                parser: import,
+            },
+        ],
+    )
+}
+
+/// `type=Path`: the text as `str(Path(text))` gives it (an empty one is the current folder).
+fn path_arg(a: &Namespace, key: &str) -> PathBuf {
+    PathBuf::from(thoron_common::paths::path_str(a.get(key).unwrap_or_default()))
+}
 
 /// The program, as `thoron-firefox-sessions` runs it. Its exit status: 0 done, 1 a file that is no session or an
 /// import refused or not verified, 2 arguments it does not take.
 pub fn main_with(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let program = "thoron-firefox-sessions";
-    let usage = |text: &str, err: &mut dyn Write| thoron_sessions::usage_error(program, USAGE, text, err);
-    let Some((command, rest)) = args.split_first() else {
-        return usage("the following arguments are required: command", err);
+    main_for(args, hooks, out, err, thoron_common::pyargs::terminal_columns())
+}
+
+/// [`main_with`], its help and errors wrapped for a terminal `columns` wide.
+pub fn main_for(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write, columns: i64) -> i32 {
+    let a = match parser().parse_for(args, columns) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(out, err),
     };
-    if command == "-h" || command == "--help" || rest.iter().any(|a| a == "-h" || a == "--help") {
-        let _ = writeln!(out, "{USAGE}");
-        return 0;
-    }
     let print = |value: &Value, out: &mut dyn Write| {
         let _ = out.write_all(&pyjson::dumps_bytes(
             value,
@@ -975,63 +1101,32 @@ pub fn main_with(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut 
         let _ = writeln!(out);
         0
     };
-    match command.as_str() {
-        "read" => {
-            let a = match thoron_sessions::parse_arguments(rest, &["--file"], &[]) {
-                Ok(a) => a,
-                Err(text) => return usage(&text, err),
-            };
-            let Some(file) = a.value("--file") else {
-                return usage("the following arguments are required: --file", err);
-            };
-            match read_bytes(Path::new(file)).and_then(|data| read_firefox_session(&data)) {
-                Ok(reading) => print(&reading.to_value(), out),
-                Err(e) => {
-                    let _ = writeln!(err, "firefox session: {e}");
-                    1
-                }
+    if a.get("command") == Some("read") {
+        return match read_bytes(&path_arg(&a, "--file")).and_then(|data| read_firefox_session(&data)) {
+            Ok(reading) => print(&reading.to_value(), out),
+            Err(e) => {
+                let _ = writeln!(err, "firefox session: {e}");
+                1
             }
+        };
+    }
+    let (source, dest) = (path_arg(&a, "source"), path_arg(&a, "dest"));
+    let restore = a.flag("--restore-on-next-start");
+    let done = import_session(&source, &dest, a.flag("--set-aside"), None, hooks).and_then(|done| {
+        let mut value = done.to_value();
+        if restore {
+            let profile = resolve(&dest);
+            restore_on_next_start(profile.parent().unwrap_or(&profile))?;
+            value.set("restore_on_next_start", Value::Bool(true));
         }
-        "import" => {
-            let flags = ["--set-aside", "--restore-on-next-start"];
-            let a = match thoron_sessions::parse_arguments(rest, &["--from", "--to"], &flags) {
-                Ok(a) => a,
-                Err(text) => return usage(&text, err),
-            };
-            let (Some(source), Some(dest)) = (a.value("--from"), a.value("--to")) else {
-                let missing: Vec<&str> = ["--from", "--to"]
-                    .into_iter()
-                    .filter(|n| a.value(n).is_none())
-                    .collect();
-                return usage(
-                    &format!("the following arguments are required: {}", missing.join(", ")),
-                    err,
-                );
-            };
-            let restore = a.flag("--restore-on-next-start");
-            let done = import_session(Path::new(source), Path::new(dest), a.flag("--set-aside"), None, hooks).and_then(
-                |done| {
-                    let mut value = done.to_value();
-                    if restore {
-                        let profile = resolve(Path::new(dest));
-                        restore_on_next_start(profile.parent().unwrap_or(&profile))?;
-                        value.set("restore_on_next_start", Value::Bool(true));
-                    }
-                    Ok(value)
-                },
-            );
-            match done {
-                Ok(value) => print(&value, out),
-                Err(e) => {
-                    let _ = writeln!(err, "firefox session import: {e}");
-                    1
-                }
-            }
+        Ok(value)
+    });
+    match done {
+        Ok(value) => print(&value, out),
+        Err(e) => {
+            let _ = writeln!(err, "firefox session import: {e}");
+            1
         }
-        other => usage(
-            &format!("argument command: invalid choice: '{other}' (choose from 'read', 'import')"),
-            err,
-        ),
     }
 }
 

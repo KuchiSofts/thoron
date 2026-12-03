@@ -6,7 +6,10 @@
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "\
+use thoron_common::pyargs::{Opt, Parser};
+
+/// The help's description: the Python tool's docstring, its command lines as this program has them.
+pub const DESCRIPTION: &str = "\
 Move a Thoron install made before the program file rename (thorium.exe -> thoron.exe) over (ROADMAP P2.20).
 
 Run it once, after installing a build that has `thoron.exe`, with Thoron closed. It:
@@ -23,15 +26,20 @@ saved first in a new backup folder, and `restore` puts everything back.
     thoron-exe-rename plan
     thoron-exe-rename apply --backup-dir C:\\Users\\<you>\\ThoriumBackups\\<stamp>_exe-rename
     thoron-exe-rename restore --backup-dir <same folder>
+";
 
-Options: --thoron <folder> (Thoron's program folder, %LOCALAPPDATA%\\Thoron\\Application by default),
---thorium <folder> (Thorium's, %LOCALAPPDATA%\\Thorium\\Application by default), --backup-dir <folder>.";
-
-const ACTIONS: [&str; 3] = ["plan", "apply", "restore"];
-
-fn usage_error(text: &str) -> u8 {
-    eprintln!("thoron-exe-rename: {text}\n\n{USAGE}");
-    2
+/// The command line as the Python tool's argparse read it (its defaults are made from %LOCALAPPDATA% after).
+pub fn parser() -> Parser {
+    Parser::new(
+        "thoron-exe-rename",
+        DESCRIPTION,
+        vec![
+            Opt::positional("action").choices(&["plan", "apply", "restore"]),
+            Opt::value("--thoron"),
+            Opt::value("--thorium"),
+            Opt::value("--backup-dir"),
+        ],
+    )
 }
 
 fn say(text: &str) {
@@ -74,7 +82,12 @@ fn run(action: &str, thoron: Option<String>, thorium: Option<String>, backup: Op
     })();
     match result {
         Ok(None) => 0,
-        Ok(Some(usage)) => usage_error(usage),
+        Ok(Some(error)) => {
+            // parser.error(...): the usage and the words on stderr, exit status 2
+            let _ = io::stdout().flush();
+            eprint!("{}", parser().error(error));
+            2
+        }
         Err(Failure::Refused(text)) => {
             say(&format!("refused, nothing changed: {text}"));
             1
@@ -93,50 +106,17 @@ fn run(_action: &str, _thoron: Option<String>, _thorium: Option<String>, _backup
 }
 
 fn main() -> ExitCode {
-    let mut action: Option<String> = None;
-    let (mut thoron, mut thorium, mut backup) = (None, None, None);
-    let mut args = std::env::args_os().skip(1);
-    while let Some(arg) = args.next() {
-        let text = arg.to_string_lossy().into_owned();
-        if text == "-h" || text == "--help" {
-            say(USAGE);
-            return ExitCode::SUCCESS;
-        }
-        if !text.starts_with('-') {
-            if action.is_some() {
-                return ExitCode::from(usage_error(&format!("unrecognized arguments: {text}")));
-            }
-            if !ACTIONS.contains(&text.as_str()) {
-                return ExitCode::from(usage_error(&format!(
-                    "argument action: invalid choice: {} (choose from 'plan', 'apply', 'restore')",
-                    thoron_common::python::repr(&text)
-                )));
-            }
-            action = Some(text);
-            continue;
-        }
-        let (name, inline) = match text.split_once('=') {
-            Some((name, value)) => (name.to_string(), Some(value.to_string())),
-            None => (text.clone(), None),
-        };
-        let slot = match name.as_str() {
-            "--thoron" => &mut thoron,
-            "--thorium" => &mut thorium,
-            "--backup-dir" => &mut backup,
-            _ => return ExitCode::from(usage_error(&format!("unknown argument {text}"))),
-        };
-        let value = match inline {
-            Some(value) => value,
-            None => match args.next() {
-                Some(value) => value.to_string_lossy().into_owned(),
-                None => return ExitCode::from(usage_error(&format!("{name} needs a folder"))),
-            },
-        };
-        *slot = Some(value);
-    }
-    let Some(action) = action else {
-        return ExitCode::from(usage_error("the following arguments are required: action"));
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let a = match parser().parse(&args) {
+        Ok(a) => a,
+        Err(stop) => return ExitCode::from(stop.print() as u8),
     };
+    let action = a.get("action").unwrap_or_default().to_string();
+    let given = |name: &str| a.get(name).map(str::to_string);
+    let (thoron, thorium, backup) = (given("--thoron"), given("--thorium"), given("--backup-dir"));
     // an undo record nested deep is read and dropped recursively: room for that
     let worker = std::thread::Builder::new()
         .stack_size(64 << 20)

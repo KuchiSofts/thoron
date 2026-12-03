@@ -26,7 +26,16 @@
 //! unlinked, Thoron restores it and saves it as its own.
 //!
 //! This is the Rust program that replaced `tools/migrate/sessions.py` (and its fuzzer, `fuzz_sessions.py`): the
-//! same readings, refusals, words and exit codes.
+//! same command lines (argparse's usage, help and errors), readings, refusals, words and exit codes. Where it
+//! differs, it is on purpose:
+//! - an import that fails after Thoron's own session was set aside (`--set-aside`) takes back what it wrote and
+//!   brings Thoron's own session back (the Python tool left it in its folder); when it cannot, its words name the
+//!   folder;
+//! - the `Local State` that `--restore-on-next-start` writes is on the disk before it replaces the old one;
+//! - outside Windows a browser that runs is also seen by its `SingletonLock` link (the Python tool looked for
+//!   `lockfile`, which Chromium makes on Windows only);
+//! - the words of an error the operating system reports are Rust's, the lines printed end with LF, and an error
+//!   the Python tool did not catch is said in one line instead of a traceback (the fuzzer's `--repeat` too).
 
 pub mod fuzz;
 
@@ -42,6 +51,7 @@ use thoron_common::sha256;
 pub use thoron_import_profile::ImportError;
 use thoron_import_profile::QUIET_SECONDS;
 
+use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Text, Value};
 
 // --- limits: no input makes the reader use more memory or time than these allow ------------------------------
@@ -2022,9 +2032,15 @@ fn hash_bytes(data: &[u8]) -> String {
     sha256::hex(&sha256::digest(data))
 }
 
-/// Whether a browser has `profile` open: its `lockfile`, or the one of the folder above.
+/// Whether a browser has `profile` open: its `lockfile`, or the one of the folder above; outside Windows also the
+/// `SingletonLock` link of either, read as Chromium reads it (as thoron-import-profile does; the Python tool looked
+/// for `lockfile` only, which Chromium makes on Windows only).
 pub fn running(profile: &Path) -> bool {
-    profile.join("lockfile").exists() || profile.parent().is_some_and(|up| up.join("lockfile").exists())
+    let up = profile.parent();
+    if profile.join("lockfile").exists() || up.is_some_and(|up| up.join("lockfile").exists()) {
+        return true;
+    }
+    !cfg!(windows) && (thoron_import_profile::running(profile) || up.is_some_and(thoron_import_profile::running))
 }
 
 /// The parts of `path` as Python compares them: without regard to case on Windows.
@@ -2085,7 +2101,8 @@ fn failed(text: impl Into<String>) -> ImportError {
 
 /// Puts Thoron's own session files in a folder inside `target` named for this time, when there are any, and
 /// writes each of `planned` as a new file (never over one that is there), synced to the disk. What was written
-/// goes into `copied`; a refusal names the file that is already there.
+/// goes into `copied`; a refusal names the file that is already there. When it fails, what it wrote goes and
+/// Thoron's own session comes back ([`undo_write`]).
 pub fn write_session(
     target: &Path,
     own: &[PathBuf],
@@ -2108,29 +2125,64 @@ pub fn write_session(
         return Err(fail(target, io::Error::from(io::ErrorKind::AlreadyExists)));
     }
     let mut aside_name = None;
-    if !own.is_empty() {
-        let name = format!("Thoron before import {}", utc_stamp(now().floor() as i64));
-        let aside = target.join(&name);
-        fs::create_dir(&aside).map_err(|e| fail(&aside, e))?;
-        for path in own {
-            fs::rename(path, aside.join(path.file_name().unwrap_or_default())).map_err(|e| fail(path, e))?;
+    let mut write = || -> Result<(), ImportError> {
+        if !own.is_empty() {
+            let name = format!("Thoron before import {}", utc_stamp(now().floor() as i64));
+            let aside = target.join(&name);
+            fs::create_dir(&aside).map_err(|e| fail(&aside, e))?;
+            aside_name = Some(name);
+            for path in own {
+                fs::rename(path, aside.join(path.file_name().unwrap_or_default())).map_err(|e| fail(path, e))?;
+            }
         }
-        aside_name = Some(name);
+        for (name, data) in planned {
+            let path = target.join(name);
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map_err(|e| fail(&path, e))?;
+            copied.push(path.clone());
+            file.write_all(data)
+                .and_then(|()| file.flush())
+                .and_then(|()| file.sync_all())
+                .map_err(|e| fail(&path, e))?;
+        }
+        Ok(())
+    };
+    match write() {
+        Ok(()) => Ok(aside_name),
+        Err(error) => Err(undo_write(target, aside_name.as_deref(), copied, error)),
     }
-    for (name, data) in planned {
-        let path = target.join(name);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|e| fail(&path, e))?;
-        copied.push(path.clone());
-        file.write_all(data)
-            .and_then(|()| file.flush())
-            .and_then(|()| file.sync_all())
-            .map_err(|e| fail(&path, e))?;
+}
+
+/// Puts the Thoron profile back after an import that did not hold (the Python tool left it as it was then): the
+/// files written go, and Thoron's own session files come back from the folder they were put aside in, which goes
+/// once it is empty. When they cannot all come back, `error` names that folder.
+pub fn undo_write(target: &Path, aside: Option<&str>, copied: &[PathBuf], error: ImportError) -> ImportError {
+    for path in copied {
+        let _ = fs::remove_file(path);
     }
-    Ok(aside_name)
+    let Some(name) = aside else { return error };
+    let folder = target.join(name);
+    let mut left = false;
+    if let Ok(entries) = fs::read_dir(&folder) {
+        for entry in entries.flatten() {
+            let back = target.join(entry.file_name());
+            // never over a file that is there now
+            if back.exists() || fs::rename(entry.path(), &back).is_err() {
+                left = true;
+            }
+        }
+    }
+    if left || fs::remove_dir(&folder).is_err() {
+        let note = format!("; Thoron's own session is still in {}", folder.display());
+        return match error {
+            ImportError::Refused(text) => ImportError::Refused(text + &note),
+            ImportError::VerificationFailed(text) => ImportError::VerificationFailed(text + &note),
+        };
+    }
+    error
 }
 
 /// What the tests change about an import: when a source counts as quiet, and which session files a folder holds.
@@ -2291,11 +2343,10 @@ pub fn import_sessions_with(
         })
         .map(|p| name_of(p))
         .collect();
+    // from here on a failure takes back what was written and brings Thoron's own session back
+    let undo = |error| Err(undo_write(&target, aside.as_deref(), &copied, error));
     if !bad.is_empty() {
-        for p in &copied {
-            let _ = fs::remove_file(p);
-        }
-        return Err(failed(format!(
+        return undo(failed(format!(
             "{} differ after writing and were removed; the source is unchanged",
             thoron_common::python::list(&bad)
         )));
@@ -2307,13 +2358,13 @@ pub fn import_sessions_with(
         .map(|((p, _), _)| name_of(p))
         .collect();
     if !changed.is_empty() {
-        return Err(failed(format!(
+        return undo(failed(format!(
             "{} of the source changed during the import; something else wrote to it",
             thoron_common::python::list(&changed)
         )));
     }
     if running(&source) || running(&dest) {
-        return Err(refused(
+        return undo(refused(
             "a browser was started during the import; close both and import again",
         ));
     }
@@ -2376,7 +2427,13 @@ pub fn restore_on_next_start_with(
         let unwritable = |why: String| refused(format!("Local State could not be written ({why}); it was not changed"));
         // text that holds a lone surrogate is no UTF-8: Python could not write it either
         let text = std::str::from_utf8(&text).map_err(|_| unwritable("it holds text that is not Unicode".into()))?;
-        fs::write(&tmp, text).map_err(|e| unwritable(e.to_string()))?;
+        // on the disk before it takes the real one's place, so a power cut leaves the old file or the whole new one
+        File::create(&tmp)
+            .and_then(|mut file| {
+                file.write_all(text.as_bytes())?;
+                file.sync_all()
+            })
+            .map_err(|e| unwritable(e.to_string()))?;
         let back = fs::read(&tmp).map_err(|e| unwritable(e.to_string()))?;
         let back = std::str::from_utf8(&back)
             .ok()
@@ -2681,206 +2738,185 @@ pub fn prepare_copy(data: &[u8], prefix: &str) -> Result<(Vec<u8>, Prepared), Se
 
 // --- command line ----------------------------------------------------------------------------------------------
 
-pub const USAGE: &str = "\
+/// The help's description: the Python tool's docstring, its command lines as this program has them.
+pub const DESCRIPTION: &str = "\
 Open windows, tabs and tab groups of a Chromium-family profile, read from its session files (ROADMAP P3.15).
 
-A profile keeps them in Sessions/: Session_<time> holds the windows that come back on the next start and
-Tabs_<time> the recently closed tabs, windows and groups (Chromium's SNSS format). This program replays them as
-the browser does and trusts no byte of them. Encrypted session files (Sessions_Encrypted/) are not read; the
-browser writes a clear copy in Sessions/ beside them.
+A profile keeps them in `Sessions/`: `Session_<time>` holds the windows that come back on the next start and
+`Tabs_<time>` the recently closed tabs, windows and groups. Both are Chromium's SNSS format: a header (`SNSS`,
+version 3), then commands, each a 16-bit size, an 8-bit id and its contents (a fixed structure or a
+base::Pickle); the browser replays the commands to rebuild its windows. This module replays them the same way
+(components/sessions/core: session_service_commands.cc, tab_restore_service_impl.cc) and trusts no byte of
+them: every read is bounds-checked, the file size, the counts and the work are capped, a command it does not know
+or cannot read is skipped and counted, and bad input raises `SessionError`, never another exception or a hang.
+
+What a reading gives: the windows in order (type, show state, bounds, the selected tab), each window's tabs in
+order (pinned, group, the current navigation, and every navigation with its URL, title and index), the groups
+(title, colour, collapsed) and the recently closed entries. Encrypted session files (`Sessions_Encrypted/`,
+version 5) are not read; the browser writes a clear copy in `Sessions/` beside them.
 
     thoron-sessions read --profile \"<User Data>\\Default\"     (or --file <a Session_ or Tabs_ file>)
         prints the reading as JSON; it only reads (titles and addresses are the person's own: keep them on the PC)
     thoron-sessions import --from \"<User Data>\\Default\" --to \"<Thoron User Data>\\Default\"
         [--set-aside] [--restore-on-next-start]
-        copies the session the source browser would restore (its newest Session_ and Tabs_ files) into a Thoron
-        profile, never moving anything; the source is hashed before and after, and each file written is checked
-        by SHA-256 against what was meant to be written. The copy is the source byte for byte except in two ways,
-        and it must read exactly as the source does: (1) commands this reader cannot use (another vendor's own, or
-        damaged ones) are left out, because the browser stops reading a session at the first such command and
-        loses the rest; (2) each tab group's link to the source profile's saved groups is taken out, because
-        Thoron would take a group linked to a saved group it does not know for one deleted elsewhere and close it
-        with its tabs; unlinked, Thoron restores it and saves it as its own. Refused while either browser runs,
-        for a Thoron profile that has never started, and when the Thoron profile has a session of its own
-        (--set-aside keeps that one in a folder inside Sessions/). --restore-on-next-start makes the next start
-        of Thoron open the imported windows once, the way it does after an update (was.restarted in Local State),
-        without changing the start-up setting.";
+        copies the session the source browser would restore (its newest `Session_` and `Tabs_` files) into a
+        Thoron profile, never moving anything; the source is hashed before and after, and each file written is
+        checked by SHA-256 against what was meant to be written. The copy is the source byte for byte except in
+        two ways, and it must read exactly as the source does: (1) commands this reader cannot use (another
+        vendor's own, or damaged ones) are left out, because the browser stops reading a session at the first
+        such command and loses the rest; (2) each tab group's link to the source profile's saved groups is taken
+        out, because Thoron would take a group linked to a saved group it does not know for one deleted elsewhere
+        and close it with its tabs; unlinked, Thoron restores it and saves it as its own. Refused while either
+        browser runs, for a Thoron profile that has never started, and when the Thoron profile has a session of
+        its own (`--set-aside` keeps that one in a folder inside `Sessions/`). `--restore-on-next-start` makes
+        the next start of Thoron open the imported windows once, the way it does after an update (`was.restarted`
+        in `Local State`), without changing the start-up setting.
+";
 
-/// The arguments of a subcommand: `--name value` (or `--name=value`) and flags.
-pub struct Arguments {
-    pub values: Vec<(String, String)>,
-    pub flags: Vec<String>,
+/// The command line as the Python tool's argparse read it: `read` (a profile or one file) and `import`.
+pub fn parser() -> Parser {
+    let read = Parser::new(
+        "thoron-sessions read",
+        "",
+        vec![
+            Opt::value("--profile").help("a profile folder, such as <User Data>\\Default"),
+            Opt::value("--file").help("one Session_ or Tabs_ file"),
+        ],
+    )
+    .exclusive(&["--profile", "--file"], true);
+    let import = Parser::new(
+        "thoron-sessions import",
+        "",
+        vec![
+            Opt::value("--from")
+                .dest("source")
+                .required()
+                .help("the source profile folder"),
+            Opt::value("--to")
+                .dest("dest")
+                .required()
+                .help("the Thoron profile folder"),
+            Opt::flag("--set-aside").help("keep Thoron's own session in a folder inside Sessions"),
+            Opt::flag("--restore-on-next-start").help("the next start of Thoron opens the imported windows once"),
+        ],
+    );
+    Parser::new("thoron-sessions", DESCRIPTION, Vec::new()).commands(
+        Some("command"),
+        true,
+        vec![
+            Command {
+                name: "read",
+                help: Some("print what a profile's session files hold, as JSON"),
+                parser: read,
+            },
+            Command {
+                name: "import",
+                help: Some("copy a profile's session into a Thoron profile"),
+                parser: import,
+            },
+        ],
+    )
 }
 
-impl Arguments {
-    pub fn value(&self, name: &str) -> Option<&str> {
-        self.values
-            .iter()
-            .rev()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| v.as_str())
-    }
-
-    pub fn flag(&self, name: &str) -> bool {
-        self.flags.iter().any(|f| f == name)
-    }
-}
-
-/// Reads `args` with the names that take a value and the flags; the text of the error otherwise.
-pub fn parse_arguments(args: &[String], valued: &[&str], flags: &[&str]) -> Result<Arguments, String> {
-    let mut found = Arguments {
-        values: Vec::new(),
-        flags: Vec::new(),
-    };
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let (name, inline) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
-        };
-        if valued.contains(&name) {
-            let Some(value) = inline.or_else(|| args.next().cloned()) else {
-                return Err(format!("argument {name}: expected one argument"));
-            };
-            found.values.push((name.to_string(), value));
-        } else if flags.contains(&name) && inline.is_none() {
-            found.flags.push(name.to_string());
-        } else {
-            return Err(format!("unrecognized arguments: {arg}"));
-        }
-    }
-    Ok(found)
-}
-
-/// An error in the arguments, with the help after it: exit status 2.
-pub fn usage_error(program: &str, usage: &str, text: &str, err: &mut dyn Write) -> i32 {
-    let _ = writeln!(err, "{program}: error: {text}\n\n{usage}");
-    2
+/// `type=Path`: the text as `str(Path(text))` gives it (an empty one is the current folder).
+fn path_arg(a: &Namespace, key: &str) -> PathBuf {
+    PathBuf::from(thoron_common::paths::path_str(a.get(key).unwrap_or_default()))
 }
 
 /// The program: `read` or `import`, as `thoron-sessions` runs it. Its exit status: 0 done, 1 an import refused or
 /// not verified, 2 a file that is no session or arguments it does not take.
 pub fn main_with(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let usage = |text: &str, err: &mut dyn Write| usage_error("thoron-sessions", USAGE, text, err);
-    let Some((command, rest)) = args.split_first() else {
-        return usage("the following arguments are required: command", err);
+    main_for(args, hooks, out, err, thoron_common::pyargs::terminal_columns())
+}
+
+/// [`main_with`], its help and errors wrapped for a terminal `columns` wide.
+pub fn main_for(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write, columns: i64) -> i32 {
+    let a = match parser().parse_for(args, columns) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(out, err),
     };
-    if command == "-h" || command == "--help" || rest.iter().any(|a| a == "-h" || a == "--help") {
-        let _ = writeln!(out, "{USAGE}");
-        return 0;
+    if a.get("command") == Some("read") {
+        let reading = if a.get("--profile").is_some() {
+            Ok(read_profile(&path_arg(&a, "--profile")))
+        } else {
+            let file = path_arg(&a, "--file");
+            read_bytes(&file).and_then(|data| {
+                if name_of(&file).starts_with("Tabs") {
+                    read_closed(&data).map(|r| r.to_value())
+                } else {
+                    read_session(&data).map(|r| r.to_value())
+                }
+            })
+        };
+        return match reading {
+            Ok(reading) => {
+                let _ = out.write_all(&pyjson::dumps_bytes(
+                    &reading,
+                    pyjson::Style::default().indent(2).ensure_ascii(false),
+                ));
+                let _ = writeln!(out);
+                0
+            }
+            Err(e) => {
+                let _ = writeln!(err, "sessions: {e}");
+                2
+            }
+        };
     }
-    match command.as_str() {
-        "read" => {
-            let a = match parse_arguments(rest, &["--profile", "--file"], &[]) {
-                Ok(a) => a,
-                Err(text) => return usage(&text, err),
-            };
-            let reading = match (a.value("--profile"), a.value("--file")) {
-                (Some(_), Some(_)) => return usage("argument --file: not allowed with argument --profile", err),
-                (None, None) => return usage("one of the arguments --profile --file is required", err),
-                (Some(profile), None) => Ok(read_profile(Path::new(profile))),
-                (None, Some(file)) => {
-                    let file = Path::new(file);
-                    read_bytes(file).and_then(|data| {
-                        if name_of(file).starts_with("Tabs") {
-                            read_closed(&data).map(|r| r.to_value())
-                        } else {
-                            read_session(&data).map(|r| r.to_value())
-                        }
-                    })
-                }
-            };
-            match reading {
-                Ok(reading) => {
-                    let _ = out.write_all(&pyjson::dumps_bytes(
-                        &reading,
-                        pyjson::Style::default().indent(2).ensure_ascii(false),
-                    ));
-                    let _ = writeln!(out);
-                    0
-                }
-                Err(e) => {
-                    let _ = writeln!(err, "sessions: {e}");
-                    2
-                }
-            }
+    let (source, dest) = (path_arg(&a, "source"), path_arg(&a, "dest"));
+    let restore = a.flag("--restore-on-next-start");
+    let done = import_sessions_with(&source, &dest, a.flag("--set-aside"), hooks).and_then(|done| {
+        if restore {
+            let profile = resolve(&dest);
+            restore_on_next_start(profile.parent().unwrap_or(&profile))?;
         }
-        "import" => {
-            let a = match parse_arguments(rest, &["--from", "--to"], &["--set-aside", "--restore-on-next-start"]) {
-                Ok(a) => a,
-                Err(text) => return usage(&text, err),
-            };
-            let (Some(source), Some(dest)) = (a.value("--from"), a.value("--to")) else {
-                let missing: Vec<&str> = ["--from", "--to"]
-                    .into_iter()
-                    .filter(|n| a.value(n).is_none())
-                    .collect();
-                return usage(
-                    &format!("the following arguments are required: {}", missing.join(", ")),
-                    err,
-                );
-            };
-            let restore = a.flag("--restore-on-next-start");
-            let done = import_sessions_with(Path::new(source), Path::new(dest), a.flag("--set-aside"), hooks).and_then(
-                |done| {
-                    if restore {
-                        let profile = resolve(Path::new(dest));
-                        restore_on_next_start(profile.parent().unwrap_or(&profile))?;
-                    }
-                    Ok(done)
-                },
-            );
-            let done = match done {
-                Ok(done) => done,
-                Err(e) => {
-                    let _ = writeln!(out, "sessions: {e}");
-                    return 1;
-                }
-            };
-            let c = done.counts;
-            let _ = writeln!(
-                out,
-                "tabs: copied {}, every file verified; {} window(s), {} tab(s), {} group(s), {} pinned, {} recently \
-                 closed",
-                done.files.join(" and "),
-                c.windows,
-                c.tabs,
-                c.groups,
-                c.pinned,
-                done.closed
-            );
-            if done.unlinked_groups > 0 {
-                let _ = writeln!(
-                    out,
-                    "  {} group(s) come over as Thoron's own: their link to the other browser's saved groups is left \
-                     out, or Thoron would close them",
-                    done.unlinked_groups
-                );
-            }
-            if done.left_out > 0 {
-                let _ = writeln!(
-                    out,
-                    "  {} command(s) Thoron cannot use (another browser's own, or damaged) are left out, or Thoron \
-                     would stop reading the session there",
-                    done.left_out
-                );
-            }
-            if let Some(aside) = &done.set_aside {
-                let _ = writeln!(out, "  Thoron's own session is kept in Sessions\\{aside}");
-            }
-            for note in &done.notes {
-                let _ = writeln!(out, "  passed over: {note}");
-            }
-            if restore {
-                let _ = writeln!(out, "  the next start of Thoron opens them");
-            }
-            0
+        Ok(done)
+    });
+    let done = match done {
+        Ok(done) => done,
+        Err(e) => {
+            let _ = writeln!(out, "sessions: {e}");
+            return 1;
         }
-        other => usage(
-            &format!("argument command: invalid choice: '{other}' (choose from 'read', 'import')"),
-            err,
-        ),
+    };
+    let c = done.counts;
+    let _ = writeln!(
+        out,
+        "tabs: copied {}, every file verified; {} window(s), {} tab(s), {} group(s), {} pinned, {} recently \
+         closed",
+        done.files.join(" and "),
+        c.windows,
+        c.tabs,
+        c.groups,
+        c.pinned,
+        done.closed
+    );
+    if done.unlinked_groups > 0 {
+        let _ = writeln!(
+            out,
+            "  {} group(s) come over as Thoron's own: their link to the other browser's saved groups is left \
+             out, or Thoron would close them",
+            done.unlinked_groups
+        );
     }
+    if done.left_out > 0 {
+        let _ = writeln!(
+            out,
+            "  {} command(s) Thoron cannot use (another browser's own, or damaged) are left out, or Thoron \
+             would stop reading the session there",
+            done.left_out
+        );
+    }
+    if let Some(aside) = &done.set_aside {
+        let _ = writeln!(out, "  Thoron's own session is kept in Sessions\\{aside}");
+    }
+    for note in &done.notes {
+        let _ = writeln!(out, "  passed over: {note}");
+    }
+    if restore {
+        let _ = writeln!(out, "  the next start of Thoron opens them");
+    }
+    0
 }
 
 #[cfg(test)]

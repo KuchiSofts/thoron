@@ -798,3 +798,107 @@ fn group_ids_are_python_s_values() {
     let state = state.replace(r#""id": 1"#, r#""id": "1""#);
     assert!(read(&state).windows[0].groups.is_empty());
 }
+
+// --- what the review asked for (2026-12-03) ----------------------------------------------------------------
+
+/// One LZ4 sequence: `literals`, then the last byte of them repeated `repeat` more times (a copy 1 byte back).
+fn lz4_run(literals: &[u8], repeat: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let length = |out: &mut Vec<u8>, mut rest: usize| {
+        while rest >= 255 {
+            out.push(255);
+            rest -= 255;
+        }
+        out.push(rest as u8);
+    };
+    let (lit, copy) = (literals.len(), repeat - 4);
+    out.push(((lit.min(15) as u8) << 4) | copy.min(15) as u8);
+    if lit >= 15 {
+        length(&mut out, lit - 15);
+    }
+    out.extend_from_slice(literals);
+    out.extend_from_slice(&1u16.to_le_bytes());
+    if copy >= 15 {
+        length(&mut out, copy - 15);
+    }
+    out
+}
+
+#[test]
+fn a_huge_title_and_address_from_a_small_file_are_cut_and_left_out() {
+    // a file of a few kB that unpacks to a title and an address of 4 MB each
+    const N: usize = 4 << 20;
+    let first: &[u8] = br#"{"windows":[{"tabs":[{"entries":[{"url":"https://example.com/a","title":"x"#;
+    let second: &[u8] = br#""},{"url":"https://example.com/y"#;
+    let tail: &[u8] = br#"","title":"t"},{"url":"https://example.com/b","title":"\ud800b"}]}]}]}"#;
+    let mut block = lz4_run(first, N - 1);
+    block.extend(lz4_run(second, N - 1));
+    block.push(15 << 4);
+    block.push((tail.len() - 15) as u8);
+    block.extend_from_slice(tail);
+    let size = block.len();
+    assert!(size < 100_000, "{size}");
+    let unpacked = first.len() + second.len() + tail.len() + 2 * (N - 1);
+    let mut file = b"mozLz40\0".to_vec();
+    file.extend_from_slice(&(unpacked as u32).to_le_bytes());
+    file.extend_from_slice(&block);
+    let r = read_firefox_session(&file).unwrap();
+    let navs = &r.windows[0].tabs[0].navigations;
+    assert_eq!(urls(navs), ["https://example.com/a", "https://example.com/b"]);
+    assert_eq!(navs[0].title, "x".repeat(MOST_TITLE_CHARS));
+    assert_eq!(navs[1].title, "\u{fffd}b");
+    assert_eq!(r.dropped.navigations, 1);
+}
+
+#[test]
+fn a_failed_import_brings_thoron_s_own_session_back() {
+    let t = Import::new("undo");
+    let sessions = t.thoron.join("Sessions");
+    fs::create_dir(&sessions).unwrap();
+    let own = sessions.join("Session_13400000000000000");
+    fs::write(&own, b"thoron's own").unwrap();
+    // the file the import writes is there already and not taken for Thoron's own: the write fails after Thoron's
+    // own session was set aside
+    let now = 1_800_000_000.0;
+    let written = sessions.join(format!("Session_{}", ((now + 11_644_473_600.0) * 1_000_000.0) as i64));
+    fs::write(&written, b"keep").unwrap();
+    let only_own = |folder: &Path, prefix: &str| {
+        session_files(folder, prefix)
+            .into_iter()
+            .filter(|path| *path != written)
+            .collect()
+    };
+    let hooks = Hooks {
+        quiet_seconds: 0.0,
+        session_files: &only_own,
+    };
+    let text = refusal(import_session(&t.firefox, &t.thoron, true, Some(now), &hooks));
+    assert!(text.contains("already exists"), "{text}");
+    let mut names: Vec<String> = fs::read_dir(&sessions)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, [name_of(&own), name_of(&written)]);
+    assert_eq!(fs::read(&own).unwrap(), b"thoron's own");
+    assert_eq!(fs::read(&written).unwrap(), b"keep");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_running_firefox_is_seen_by_its_lock_link_outside_windows() {
+    let t = Import::new("lock-link");
+    assert!(!firefox_running(&t.firefox));
+    let lock = t.firefox.join("lock");
+    std::os::unix::fs::symlink(format!("127.0.0.1:+{}", std::process::id()), &lock).unwrap();
+    assert!(firefox_running(&t.firefox));
+    assert!(refusal(t.import(false)).contains("Firefox is running"));
+    // one that names a process that has ended does not count
+    fs::remove_file(&lock).unwrap();
+    std::os::unix::fs::symlink(format!("127.0.0.1:+{}", i32::MAX), &lock).unwrap();
+    assert!(!firefox_running(&t.firefox));
+    // a .parentlock that no process holds is what Firefox leaves when it ends
+    fs::write(t.firefox.join(".parentlock"), b"").unwrap();
+    assert!(!firefox_running(&t.firefox));
+}

@@ -1552,3 +1552,103 @@ fn utc_stamps_are_python_s() {
     assert_eq!(utc_stamp(1_800_000_000), "20270115-080000");
     assert_eq!(utc_stamp(951_782_400), "20000229-000000");
 }
+
+// --- what the review asked for (2026-12-03) ----------------------------------------------------------------
+
+#[test]
+fn a_failed_import_brings_thoron_s_own_session_back() {
+    let t = Import::new("undo");
+    let own = t.dst.join("Sessions");
+    fs::create_dir(&own).unwrap();
+    fs::write(own.join("Session_5"), b"thoron's own").unwrap();
+    // a file of the name the closed list is written to is there, and not taken for Thoron's own: the second write
+    // fails after Thoron's own session was set aside and the session was written
+    let name = name_of(&find(&golden_folder().join("chrome"), "Tabs_"));
+    fs::write(own.join(&name), b"keep").unwrap();
+    let only_sessions = |folder: &Path, prefix: &str| {
+        if folder == own && prefix == "Tabs" {
+            Vec::new()
+        } else {
+            session_files(folder, prefix)
+        }
+    };
+    let hooks = Hooks {
+        quiet_seconds: 0.0,
+        session_files: &only_sessions,
+    };
+    let before = snapshot(&t.dst);
+    let text = refusal(import_sessions_with(&t.src, &t.dst, true, &hooks));
+    assert!(text.contains("already exists"), "{text}");
+    // the profile is as it was: the session written went, Thoron's own is back, the folder it was put in is gone
+    assert_eq!(snapshot(&t.dst), before);
+    assert_eq!(names_in(&own), ["Session_5", name.as_str()]);
+}
+
+#[test]
+fn an_undo_that_cannot_finish_names_the_folder() {
+    let tmp = Temp::new("undo-names");
+    let target = tmp.0.join("Sessions");
+    let aside = target.join("Thoron before import 20270115-080000");
+    fs::create_dir_all(&aside).unwrap();
+    fs::write(aside.join("Session_5"), b"thoron's own").unwrap();
+    fs::write(aside.join("Tabs_5"), b"thoron's closed").unwrap();
+    // a file of the same name came back meanwhile: it is never written over
+    fs::write(target.join("Tabs_5"), b"new").unwrap();
+    let written = target.join("Session_9");
+    fs::write(&written, b"the import's").unwrap();
+    let error = undo_write(
+        &target,
+        Some("Thoron before import 20270115-080000"),
+        std::slice::from_ref(&written),
+        ImportError::Refused("it failed".into()),
+    );
+    assert_eq!(
+        error,
+        ImportError::Refused(format!(
+            "it failed; Thoron's own session is still in {}",
+            aside.display()
+        ))
+    );
+    assert!(!written.exists());
+    assert_eq!(fs::read(target.join("Session_5")).unwrap(), b"thoron's own");
+    assert_eq!(fs::read(target.join("Tabs_5")).unwrap(), b"new");
+    assert_eq!(fs::read(aside.join("Tabs_5")).unwrap(), b"thoron's closed");
+    // and one that finishes says nothing more
+    fs::remove_file(target.join("Tabs_5")).unwrap();
+    let error = undo_write(
+        &target,
+        Some("Thoron before import 20270115-080000"),
+        &[],
+        ImportError::VerificationFailed("it failed".into()),
+    );
+    assert_eq!(error, ImportError::VerificationFailed("it failed".into()));
+    assert!(!aside.exists());
+    assert_eq!(names_in(&target), ["Session_5", "Tabs_5"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_running_browser_is_seen_by_its_singleton_lock_outside_windows() {
+    let tmp = Temp::new("singleton");
+    let profile = tmp.0.join("User Data").join("Default");
+    fs::create_dir_all(&profile).unwrap();
+    assert!(!running(&profile));
+    // the link Chromium makes: "<host name>-<process id>", this process here, so it is live
+    let mut name = [0u8; 256];
+    extern "C" {
+        fn gethostname(name: *mut std::ffi::c_char, len: usize) -> std::ffi::c_int;
+    }
+    // SAFETY: a buffer and its length less one, so the name stays NUL-terminated.
+    assert_eq!(unsafe { gethostname(name.as_mut_ptr().cast(), name.len() - 1) }, 0);
+    let host = std::ffi::CStr::from_bytes_until_nul(&name)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let lock = profile.parent().unwrap().join("SingletonLock");
+    std::os::unix::fs::symlink(format!("{host}-{}", std::process::id()), &lock).unwrap();
+    assert!(running(&profile));
+    // one that names a process that has ended does not count, as Chromium sees it
+    fs::remove_file(&lock).unwrap();
+    std::os::unix::fs::symlink(format!("{host}-{}", i32::MAX), &lock).unwrap();
+    assert!(!running(&profile));
+}

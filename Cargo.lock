@@ -572,7 +572,6 @@ dependencies = [
 name = "thoron-detect"
 version = "0.1.0"
 dependencies = [
- "serde_json",
  "thoron-common",
 ]
 
@@ -596,6 +595,7 @@ dependencies = [
 name = "thoron-firefox-sessions"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "thoron-common",
  "thoron-import-profile",
  "thoron-sessions",

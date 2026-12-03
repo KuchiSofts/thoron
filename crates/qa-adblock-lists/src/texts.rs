@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The checks' long texts, word for word as the Python checks have them: their docstrings (the help of each
-//! command), and the scripts they give the browser and Windows PowerShell.
+//! command), and the scripts they give the browser.
 
 /// tools/qa/adblock_live_update_check.py's docstring: the help of `adblock-live-update-check`.
 pub const LIVE_UPDATE_DOC: &str = r#"Native ad blocking, filter list updates from the real list servers (ROADMAP P5.70). ONLINE, unlike the
@@ -352,25 +352,6 @@ rules; every other name fails, so nothing leaves the PC). Steps:
 Exit status 0 when every step passes (or the check does not apply, on another system).
 "#;
 
-/// adblock_icon_check.py's UIA: the shields of the test browser, left to right.
-pub const ICON_UIA: &str = r#"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$mine = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$env:THORON_PID)
-$found = @()
-for ($i = 0; $i -lt [int]$env:THORON_TRIES -and $found.Count -eq 0; $i++) {
-  $found = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $mine) |
-      Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and
-                     $_.Current.Name.StartsWith('Thoron adblock:') } |
-      Sort-Object { $_.Current.BoundingRectangle.X })
-  if ($found.Count -eq 0) { Start-Sleep -Milliseconds 250 }
-}
-ConvertTo-Json -Compress -InputObject @($found | ForEach-Object { $r = $_.Current.BoundingRectangle
-  @{ name = $_.Current.Name; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2); w = [int]$r.Width } })
-"#;
-
 /// tools/qa/adblock_context_check.py's docstring.
 pub const CONTEXT_DOC: &str = r#"Native ad blocking, "Block element..." in the page's context menu, checked end to end and offline (ROADMAP
 P5.41). Windows only.
@@ -400,28 +381,6 @@ pub const CONTEXT_PAGE: &str = r#"<!doctype html><title>Thoron context menu chec
 /// adblock_context_check.py's FRAME: the page in the frame of another site.
 pub const CONTEXT_FRAME: &str = r#"<!doctype html><title>frame</title><body style="margin:0">
 <div id="in-frame" style="width:300px;height:80px;background:#c0c;color:#fff">a promo in a frame</div>"#;
-
-/// adblock_context_check.py's INVOKE: chooses the menu item "Block element...".
-pub const CONTEXT_INVOKE: &str = r#"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$mine = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$env:THORON_PID)
-$items = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::MenuItem)
-$cond = New-Object System.Windows.Automation.AndCondition($mine, $items)
-$item = $null
-for ($i = 0; $i -lt 24 -and -not $item; $i++) {
-  $item = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond) |
-      Where-Object { $_.Current.Name.StartsWith('Block element') } | Select-Object -First 1
-  if (-not $item) { Start-Sleep -Milliseconds 250 }
-}
-if (-not $item) { 'no item'; exit 1 }
-$item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-'chosen'
-"#;
 
 /// adblock_context_check.py's MEDIA_LOG: the video's requests in the logger.
 pub const CONTEXT_MEDIA_LOG: &str = r#"(async () => { const {sendWithPromise} = await import('chrome://resources/js/cr.js');

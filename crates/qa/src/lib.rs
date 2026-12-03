@@ -12,7 +12,9 @@
 //! - [`adblock_site_switch_check`], [`adblock_syntax_check`], [`adblock_cosmetic_check`]: the parts of three
 //!   ad blocking checks that the others import;
 //! - `win`: the test browser's own windows on Windows (finding them, PrintWindow pictures of them only, posted
-//!   clicks, dialogs, UI Automation through PowerShell);
+//!   clicks, dialogs, UI Automation on a thread of its own with a time limit);
+//! - [`uia`]: UI Automation through its COM interfaces (the searches the checks and the demo ran as PowerShell
+//!   scripts, and the Chrome passwords guide's), written against small traits so the tests run over a made-up tree;
 //! - [`http`], [`process`], [`files`], [`py`]: local HTTP (client and server), programs, files, and values
 //!   written the way Python writes them (command lines are read with thoron-common's argparse).
 //!
@@ -69,6 +71,7 @@ pub mod sandbox_vivaldi_opera_check;
 pub mod session_golden;
 pub mod static_files;
 pub mod texts;
+pub mod uia;
 #[cfg(windows)]
 pub mod win;
 pub mod wsl_test_vm;

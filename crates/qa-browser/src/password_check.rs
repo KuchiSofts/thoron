@@ -51,9 +51,6 @@ pub const LOGIN_PAGE: &[u8] = br#"<!doctype html><meta charset="utf-8"><title>si
 </form>"#;
 pub const DONE_PAGE: &[u8] = b"<!doctype html><meta charset='utf-8'><title>signed in</title><p>signed in";
 pub const SAVE_BUTTON: &str = "Save";
-/// Presses the button named THORON_BUTTON among the elements of the test browser (its process id in THORON_PID;
-/// no other program's windows are looked at). Prints "pressed" or "absent". It is thoron-qa's.
-pub use thoron_qa::texts::UIA_PRESS;
 pub const LIST: &str = "chrome.passwordsPrivate.getSavedPasswordList().then((l) => JSON.stringify(l.map((e) => ({\
                         user: e.username, where: JSON.stringify(e.affiliatedDomains || e.urls || '')}))))";
 /// `ADD % (url, username, password)`, each written as JSON.
@@ -192,7 +189,8 @@ fn type_into(ws: &mut WebSocket, element: &str, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// The button named `name` pressed in the test browser's windows by UI Automation.
+/// The button named `name` pressed in the test browser's windows by UI Automation (thoron-qa's `uia::press`: only
+/// the elements of the test browser's process are looked at); whether it was found.
 fn press(pid: u32, name: &str, tries: u32) -> Result<bool> {
     #[cfg(windows)]
     {
@@ -200,14 +198,9 @@ fn press(pid: u32, name: &str, tries: u32) -> Result<bool> {
     }
     #[cfg(not(windows))]
     {
-        let mut command = std::process::Command::new("powershell.exe");
-        command
-            .args(["-NoProfile", "-Command", UIA_PRESS])
-            .env("THORON_PID", pid.to_string())
-            .env("THORON_BUTTON", name)
-            .env("THORON_TRIES", tries.to_string());
-        let out = thoron_qa::process::run(&mut command, Some(120.0))?.text();
-        Ok(py::strip(&out).ends_with("pressed"))
+        // UI Automation is Windows': elsewhere the press fails as it did when Windows PowerShell was not there
+        let _ = (pid, name, tries);
+        Err(Error::Os("[Errno 2] No such file or directory".into()))
     }
 }
 

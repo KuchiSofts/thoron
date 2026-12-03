@@ -45,12 +45,3 @@ fn test_rectangles_and_pictures() {
     assert_eq!(c.rgb(0, 0), (3, 2, 1));
     assert_eq!(c.to_rgb(), vec![3, 2, 1]);
 }
-
-#[test]
-fn test_the_ui_automation_scripts_are_the_checks_own() {
-    assert!(UIA_BUTTONS.contains("ControlType.Button"));
-    assert!(UIA_BUTTONS.contains("[int]$env:THORON_PID"));
-    assert!(UIA_MENU_ITEMS.contains("ControlType]::MenuItem"));
-    assert!(UIA_PRESS.contains("InvokePattern"));
-    assert!(UIA_PRESS.contains("$env:THORON_BUTTON"));
-}

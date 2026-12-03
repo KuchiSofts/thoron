@@ -5,17 +5,17 @@
 //! top-level windows (adblock_icon_check.py, ui_look_check.py, portable_passphrase_check.py), a picture of one
 //! of them as it draws itself (PrintWindow, never the screen: only a window of the process asked for is taken),
 //! clicks and keys posted to a window (the real mouse and keyboard are never used), the controls of a dialog,
-//! and UI Automation through PowerShell (the toolbar's buttons, a menu's items, a button pressed by its name).
+//! and UI Automation (the toolbar's buttons, a menu's items, a button pressed by its name: [`crate::uia`], run on
+//! the real desktop with the time limit the PowerShell scripts that did it had).
 
-use std::process::Command;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::process;
 use crate::py;
-
-pub use crate::texts::{UIA_BUTTONS, UIA_MENU_ITEMS, UIA_PRESS};
+use crate::uia::{self, com::ComDesktop};
 
 pub type Hwnd = isize;
 
@@ -358,17 +358,26 @@ pub fn type_into(dialog: Hwnd, item: i32, text: &str) {
     }
 }
 
-/// A UI Automation script run by Windows PowerShell for process `pid` ($env:THORON_PID, with `env` beside it):
-/// what it printed, without the white space around it.
-pub fn uia(pid: u32, script: &str, env: &[(&str, &str)], timeout: f64) -> Result<String> {
-    let mut command = Command::new("powershell.exe");
-    command
-        .args(["-NoProfile", "-Command", script])
-        .env("THORON_PID", pid.to_string());
-    for (k, v) in env {
-        command.env(k, v);
+/// UI Automation's `work` on the desktop, on a thread of its own (with COM started there), given at most
+/// `seconds` as the PowerShell that did it was: [`Error::Expired`] when it has not answered by then (the thread is
+/// left to end by itself).
+pub fn with_desktop<T: Send + 'static>(
+    seconds: f64,
+    work: impl FnOnce(&ComDesktop) -> T + Send + 'static,
+) -> Result<T> {
+    let (sender, answer) = mpsc::channel();
+    std::thread::spawn(move || {
+        let done = ComDesktop::new().map(|desktop| work(&desktop));
+        let _ = sender.send(done);
+    });
+    match answer.recv_timeout(Duration::from_secs_f64(seconds.max(0.0))) {
+        Ok(done) => done.map_err(|failure| Error::Os(failure.to_string())),
+        Err(RecvTimeoutError::Timeout) => Err(Error::Expired(format!(
+            "UI Automation timed out after {} seconds",
+            py::num(seconds)
+        ))),
+        Err(RecvTimeoutError::Disconnected) => Err(Error::Os("UI Automation stopped without an answer".into())),
     }
-    Ok(py::strip(&process::run(&mut command, Some(timeout))?.text()).to_string())
 }
 
 /// A small button UI Automation found.
@@ -381,15 +390,16 @@ pub struct Button {
     pub h: i64,
 }
 
-/// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`UIA_BUTTONS`]), in the
-/// order of the screen: top to bottom, then left to right.
+/// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`uia::small_buttons`]), in
+/// the tree's order, as the script printed them.
+pub fn small_buttons(pid: u32) -> Result<Vec<Value>> {
+    with_desktop(60.0, move |desktop| uia::small_buttons(desktop, pid))
+}
+
+/// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`uia::small_buttons`]), in
+/// the order of the screen: top to bottom, then left to right.
 pub fn buttons(pid: u32) -> Result<Vec<Button>> {
-    let out = uia(pid, UIA_BUTTONS, &[], 60.0)?;
-    let found = py::loads(if out.is_empty() { "[]" } else { &out })?;
-    let items = match found {
-        Value::Array(items) => items,
-        other => vec![other],
-    };
+    let items = small_buttons(pid)?;
     let number = |b: &Value, k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
     let mut buttons: Vec<Button> = items
         .iter()
@@ -405,25 +415,32 @@ pub fn buttons(pid: u32) -> Result<Vec<Button>> {
     Ok(buttons)
 }
 
-/// The names of the menu items the process shows, waited for up to 6 s ([`UIA_MENU_ITEMS`]).
+/// The names of the menu items the process shows, waited for up to 6 s ([`uia::menu_items`]).
 pub fn menu_items(pid: u32) -> Result<Vec<String>> {
-    let out = uia(pid, UIA_MENU_ITEMS, &[], 60.0)?;
-    Ok(py::splitlines(&out)
-        .into_iter()
-        .filter(|n| !py::strip(n).is_empty())
-        .map(String::from)
-        .collect())
+    with_desktop(60.0, move |desktop| uia::menu_items(desktop, pid))
 }
 
 /// The button named `name` pressed by UI Automation (Invoke), looked for `tries` times 0.5 s apart
-/// ([`UIA_PRESS`]); whether it was found and pressed.
+/// ([`uia::press`]); whether it was found and pressed.
 pub fn press_button(pid: u32, name: &str, tries: u32) -> Result<bool> {
-    let tries = tries.to_string();
-    let out = uia(
-        pid,
-        UIA_PRESS,
-        &[("THORON_BUTTON", name), ("THORON_TRIES", &tries)],
-        120.0,
-    )?;
-    Ok(out.ends_with("pressed"))
+    let name = name.to_string();
+    with_desktop(120.0, move |desktop| uia::press(desktop, pid, &name, tries))
+}
+
+/// The shields of Thoron adblock among the process's buttons, left to right, asked for up to `tries` times
+/// ([`uia::shields`]).
+pub fn shields(pid: u32, tries: u32) -> Result<Vec<Value>> {
+    with_desktop(60.0, move |desktop| uia::shields(desktop, pid, tries))
+}
+
+/// The menu item whose name starts with `prefix` chosen by UI Automation (Invoke), looked for up to 6 s
+/// ([`uia::choose_menu_item`]): "chosen", or "no item".
+pub fn choose_menu_item(pid: u32, prefix: &str) -> Result<String> {
+    let prefix = prefix.to_string();
+    with_desktop(60.0, move |desktop| uia::choose_menu_item(desktop, pid, &prefix))
+}
+
+/// The named elements of the process's windows that have a width ([`uia::named_elements`]).
+pub fn named_elements(pid: u32) -> Result<Vec<Value>> {
+    with_desktop(120.0, move |desktop| uia::named_elements(desktop, pid))
 }

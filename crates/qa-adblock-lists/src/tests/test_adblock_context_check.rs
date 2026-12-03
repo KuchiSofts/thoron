@@ -6,11 +6,23 @@
 
 use serde_json::{json, Value};
 
+use thoron_qa::uia::fake::{Node, World};
+use thoron_qa::uia::{choose_menu_item, MENU_ITEM};
+
 use super::{golden, repr};
 use crate::adblock_context_check as cc;
 
 fn texts(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
+}
+
+/// A made-up desktop with the test browser's context menu: its items (Chromium shows "..." as one character).
+fn menu(items: &[&str]) -> World {
+    let items = items
+        .iter()
+        .map(|name| Node::new("item").named(name).kind(MENU_ITEM).pid(7).invokable())
+        .collect();
+    World::new(vec![Node::new("menu").kind(50009).pid(7).with(items)])
 }
 
 // RuleTests
@@ -33,7 +45,9 @@ fn test_no_rule_or_still_shown() {
 #[test]
 fn test_the_page_has_the_element_and_the_item_is_named() {
     assert!(crate::texts::CONTEXT_PAGE.contains("id=\"promo-box\""));
-    assert!(cc::INVOKE.contains(cc::ITEM));
+    let world = menu(&["Back", "Block element\u{2026}"]);
+    assert_eq!(choose_menu_item(&world, 7, cc::ITEM), "chosen");
+    assert_eq!(world.log(), ["invoke Block element\u{2026}"]);
 }
 
 // NewItemsTests
@@ -61,7 +75,9 @@ fn test_the_page_has_the_link_and_the_frame() {
     assert!(page.contains("href=\"abp:subscribe?location=https%3A%2F%2Flists.example%2Fcheck.txt"));
     assert!(page.contains(&format!("src=\"http://{}/frame.html\"", cc::FRAME_HOST)));
     assert!(crate::texts::CONTEXT_FRAME.contains("id=\"in-frame\""));
-    assert!(cc::invoke_script(cc::SUBSCRIBE).contains("StartsWith('Subscribe to filter list')"));
+    let world = menu(&["Back", "Subscribe to filter list\u{2026}"]);
+    assert_eq!(choose_menu_item(&world, 7, cc::SUBSCRIBE), "chosen");
+    assert_eq!(world.log(), ["invoke Subscribe to filter list\u{2026}"]);
 }
 
 // LargeMediaTests
@@ -110,7 +126,11 @@ fn test_the_texts_are_the_python_checks() {
     ];
     let shown: Vec<String> = all.iter().map(|f| repr(f)).collect();
     assert_eq!(format!("[{}]", shown.join(", ")), golden::CONTEXT_PROBLEMS);
-    assert_eq!(cc::invoke_script(cc::IN_FRAME), golden::CONTEXT_INVOKE_FRAME);
+    // the item in a frame is the one whose name starts so, not the first "Block element"; none is "no item"
+    let world = menu(&["Block element\u{2026}", "Block element in frame\u{2026}"]);
+    assert_eq!(choose_menu_item(&world, 7, cc::IN_FRAME), "chosen");
+    assert_eq!(world.log(), ["invoke Block element in frame\u{2026}"]);
+    assert_eq!(choose_menu_item(&menu(&["Back"]), 7, cc::LARGE_MEDIA), "no item");
 }
 
 #[test]

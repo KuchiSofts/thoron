@@ -119,8 +119,6 @@ mod imp {
 
 #[cfg(all(windows, test))]
 pub(crate) use imp::wait_child;
-#[cfg(windows)]
-pub(crate) use imp::{key, pids_of, VK_RETURN};
 
 #[cfg(windows)]
 mod imp {

@@ -1,32 +1,38 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! A made-up desktop for the UI Automation commands: a tree of elements, the programs' processes, a clock that
-//! moves only when they sleep, and a log of what they pressed.
+//! A made-up desktop for the tests of what uses UI Automation: a tree of elements, the programs' processes, a
+//! clock that moves only when they sleep, and a log of what they pressed. Nothing of the real desktop is touched.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use crate::uia::{Condition, Desktop, Element, Failure, Scope, CANNOT_FOCUS, UNSUPPORTED_PATTERN};
+use super::{Condition, Desktop, Element, Failure, Rect, Scope, CANNOT_FOCUS, UNSUPPORTED_PATTERN};
 
 /// An element of the made-up tree.
 #[derive(Clone, Default)]
 pub struct Node {
-    /// What the log calls it.
+    /// Its name (`Current.Name`), also what the log calls it.
     pub name: String,
     pub id: String,
     pub class: String,
     pub pid: u32,
     pub kind: i32,
+    /// Where it is (left, top, width, height); none: `Rect.Empty`.
+    pub rect: Option<[f64; 4]>,
     pub password: bool,
     pub invoke: bool,
+    /// Its Invoke fails.
+    pub invoke_fails: bool,
     pub value: bool,
     pub focusable: bool,
     /// The time it shows up at.
     pub from: f64,
     /// Its searches fail.
     pub broken: bool,
+    /// It is gone once found: reading its name, its control type or its rectangle fails.
+    pub vanished: bool,
     pub children: Vec<Rc<Node>>,
 }
 
@@ -61,6 +67,12 @@ impl Node {
         self
     }
 
+    /// Where it is on the screen.
+    pub fn at(mut self, left: f64, top: f64, width: f64, height: f64) -> Node {
+        self.rect = Some([left, top, width, height]);
+        self
+    }
+
     pub fn password(mut self) -> Node {
         self.password = true;
         self
@@ -68,6 +80,13 @@ impl Node {
 
     pub fn invokable(mut self) -> Node {
         self.invoke = true;
+        self
+    }
+
+    /// It has Invoke, which fails.
+    pub fn invoke_fails(mut self) -> Node {
+        self.invoke = true;
+        self.invoke_fails = true;
         self
     }
 
@@ -91,6 +110,11 @@ impl Node {
         self
     }
 
+    pub fn vanished(mut self) -> Node {
+        self.vanished = true;
+        self
+    }
+
     pub fn with(mut self, children: Vec<Node>) -> Node {
         self.children = children.into_iter().map(Rc::new).collect();
         self
@@ -103,6 +127,8 @@ pub struct State {
     pub clock: Cell<f64>,
     pub slept: RefCell<Vec<f64>>,
     pub log: RefCell<Vec<String>>,
+    /// How many searches were made.
+    pub searches: Cell<usize>,
 }
 
 /// The made-up desktop: its windows are the root's children.
@@ -110,6 +136,8 @@ pub struct World {
     pub root: Rc<Node>,
     pub pids: HashMap<String, HashSet<u32>>,
     pub state: Rc<State>,
+    /// Its root cannot be had.
+    pub no_root: bool,
 }
 
 impl World {
@@ -118,6 +146,7 @@ impl World {
             root: Rc::new(Node::new("").with(windows)),
             pids: HashMap::new(),
             state: Rc::new(State::default()),
+            no_root: false,
         }
     }
 
@@ -127,12 +156,22 @@ impl World {
         self
     }
 
+    /// A desktop whose root cannot be had.
+    pub fn without_root(mut self) -> World {
+        self.no_root = true;
+        self
+    }
+
     pub fn log(&self) -> Vec<String> {
         self.state.log.borrow().clone()
     }
 
     pub fn slept(&self) -> Vec<f64> {
         self.state.slept.borrow().clone()
+    }
+
+    pub fn searches(&self) -> usize {
+        self.state.searches.get()
     }
 }
 
@@ -153,6 +192,9 @@ impl Fake {
             Condition::AutomationId(id) => node.id == id,
             Condition::NotAutomationId(id) => node.id != id,
             Condition::ClassName(class) => node.class == class,
+            Condition::ProcessId(pid) => node.pid == pid,
+            Condition::ControlType(kind) => node.kind == kind,
+            Condition::And(a, b) => Fake::matches(node, *a) && Fake::matches(node, *b),
         }
     }
 
@@ -167,6 +209,7 @@ impl Fake {
     }
 
     fn search(&self, scope: Scope, condition: Condition) -> Result<Vec<Fake>, Failure> {
+        self.state.searches.set(self.state.searches.get() + 1);
         if self.node.broken {
             return Err(Failure::new("FindAll", 2, "the element is gone"));
         }
@@ -184,6 +227,13 @@ impl Fake {
 
     fn note(&self, what: String) {
         self.state.log.borrow_mut().push(what);
+    }
+
+    fn read<T>(&self, property: &'static str, value: T) -> Result<T, Failure> {
+        if self.node.vanished {
+            return Err(Failure::new(property, 0, "The element is not available."));
+        }
+        Ok(value)
     }
 }
 
@@ -204,8 +254,20 @@ impl Element for Fake {
         Ok(self.node.id.clone())
     }
 
+    fn name(&self) -> Result<String, Failure> {
+        self.read("get_Name", self.node.name.clone())
+    }
+
     fn control_type(&self) -> Result<i32, Failure> {
-        Ok(self.node.kind)
+        self.read("get_ControlType", self.node.kind)
+    }
+
+    fn bounding_rectangle(&self) -> Result<Rect, Failure> {
+        self.read("get_BoundingRectangle", ())?;
+        match self.node.rect {
+            Some([left, top, width, height]) => Rect::new(left, top, width, height),
+            None => Ok(Rect::EMPTY),
+        }
     }
 
     fn is_password(&self) -> Result<bool, Failure> {
@@ -217,6 +279,9 @@ impl Element for Fake {
             return Err(Failure::new("GetCurrentPattern", 1, UNSUPPORTED_PATTERN));
         }
         self.note(format!("invoke {}", self.node.name));
+        if self.node.invoke_fails {
+            return Err(Failure::new("Invoke", 0, "Operation is not valid."));
+        }
         Ok(())
     }
 
@@ -241,6 +306,9 @@ impl Desktop for World {
     type Element = Fake;
 
     fn root(&self) -> Result<Fake, Failure> {
+        if self.no_root {
+            return Err(Failure::new("get_RootElement", 0, "no desktop"));
+        }
         Ok(Fake {
             node: self.root.clone(),
             state: self.state.clone(),

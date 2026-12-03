@@ -6,7 +6,7 @@
 //! loopback).
 
 use std::fs;
-use std::io::{self, Cursor, Read, Write};
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::thread;
@@ -359,29 +359,6 @@ fn test_the_programs_are_copied_in_from_tools() {
     }
 }
 
-/// A connection made of what the client sends and what the server answered.
-struct Conversation {
-    sent: Cursor<Vec<u8>>,
-    answered: Vec<u8>,
-}
-
-impl Read for Conversation {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.sent.read(buf)
-    }
-}
-
-impl Write for Conversation {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        self.answered.extend_from_slice(data);
-        Ok(data.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 #[test]
 fn test_the_stand_in_serves_the_release_files_only() {
     let temp = Temp::new("www");
@@ -398,14 +375,22 @@ fn test_the_stand_in_serves_the_release_files_only() {
     let log = temp.path().join("served.txt");
     let sent = format!(
         "GET {release}thoron-x-installer.exe HTTP/1.1\r\nHost: github.com\r\n\r\n\
-         GET {release}missing.exe HTTP/1.1\r\nHost: github.com\r\nConnection: close\r\n\r\n"
+         GET {release}missing.exe HTTP/1.1\r\nHost: github.com\r\nConnection: close\r\n\r\n\
+         HEAD {release}thoron-x-installer.exe HTTP/1.1\r\nHost: github.com\r\n\r\n"
     );
-    let mut conversation = Conversation {
-        sent: Cursor::new(sent.into_bytes()),
-        answered: Vec::new(),
-    };
-    serve_files(&mut conversation, &www, &log);
-    let answered = String::from_utf8(conversation.answered).unwrap();
+    let server = serve_files(&www, &log).unwrap();
+    let mut conn = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    conn.write_all(sent.as_bytes()).unwrap();
+    let mut answered = String::new();
+    conn.read_to_string(&mut answered).unwrap();
+    // the SERVE script's BaseHTTPRequestHandler: its server's name and the date first, the connection closed
+    // after the request that asked for it (the HEAD after it is never read)
+    assert!(
+        answered.starts_with("HTTP/1.1 200 OK\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: "),
+        "{answered}"
+    );
+    assert!(!answered.contains("HEAD"), "{answered}");
     assert!(answered.starts_with("HTTP/1.1 200 OK\r\n"), "{answered}");
     assert!(answered.contains("\r\nContent-Length: 15\r\nCache-Control: no-store\r\n\r\ninstaller bytes"));
     assert!(answered.contains("installer bytesHTTP/1.1 404 Not Found\r\n"));

@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use thoron_common::pyargs::{Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Value};
-use thoron_common::random;
+use thoron_common::{python, random};
 
 pub const SANDBOX: &str = r"C:\Windows\System32\WindowsSandbox.exe";
 pub const INSIDE: &str = r"C:\Ceremony";
@@ -102,23 +102,35 @@ pub fn stage(
         let folder = inside.join("restore");
         std::fs::create_dir(&folder).map_err(|error| os(&error, &folder))?;
         let name = backup.file_name().unwrap_or_default();
-        std::fs::copy(backup, folder.join(name)).map_err(|error| os(&error, backup))?;
-        copy_tree(public, &folder.join("public"))?;
+        // shutil.copyfile and copytree; what they raised was not caught: the traceback's last line
+        std::fs::copy(backup, folder.join(name))
+            .map_err(|error| CeremonyError::crash(python::open_error(&error, &shown(backup)).to_string()))?;
+        copy_tree(public, &folder.join("public")).map_err(|error| CeremonyError::crash(error.to_string()))?;
     }
     Ok(vec![("in", inside), ("git", git)])
 }
 
-fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    std::fs::create_dir(to).map_err(|error| os(&error, to))?;
-    for entry in std::fs::read_dir(from).map_err(|error| os(&error, from))?.flatten() {
+/// `shutil.copytree(from, to)`, with the OSError it raised as Python words it.
+fn copy_tree(from: &Path, to: &Path) -> std::result::Result<(), python::OsError> {
+    let entries = std::fs::read_dir(from).map_err(|error| python::os_error(&error, &shown(from)))?;
+    std::fs::create_dir(to).map_err(|error| python::os_error(&error, &shown(to)))?;
+    for entry in entries.flatten() {
         let (source, target) = (entry.path(), to.join(entry.file_name()));
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
             copy_tree(&source, &target)?;
         } else {
-            std::fs::copy(&source, &target).map_err(|error| os(&error, &source))?;
+            std::fs::copy(&source, &target).map_err(|error| python::open_error(&error, &shown(&source)))?;
         }
     }
     Ok(())
+}
+
+/// A refusal as the Python tool printed it: `key ceremony: ...`, or the last line of a traceback.
+fn say(err: &mut dyn Write, error: &CeremonyError) {
+    let _ = match error.crash_line() {
+        Some(line) => writeln!(err, "{line}"),
+        None => writeln!(err, "key ceremony: {error}"),
+    };
 }
 
 /// `xml.sax.saxutils.escape`.
@@ -466,7 +478,7 @@ pub fn main_with_machine(argv: &[String], out: &mut dyn Write, err: &mut dyn Wri
             return 1;
         }
         Err(error) => {
-            let _ = writeln!(err, "key ceremony: {error}");
+            say(err, &error);
             return 1;
         }
     };
@@ -499,10 +511,15 @@ fn restore_main(a: &Namespace, timeout: f64, out: &mut dyn Write, err: &mut dyn 
         return 1;
     };
     let passphrase = match a.get("--passphrase-file").map(crate::py_path) {
-        Some(file) => match std::fs::read(&file) {
-            Ok(raw) => Some(String::from_utf8_lossy(&raw).trim().to_string()),
+        // read_text(encoding="utf-8").strip(); what it raised was not caught: the traceback's last line
+        Some(file) => match thoron_common::python::read_text(&file) {
+            Ok(text) => Some(thoron_common::python::strip(&text).to_string()),
+            Err(error) if thoron_common::python::is_decode_error(&error) => {
+                let _ = writeln!(err, "UnicodeDecodeError: {error}");
+                return 1;
+            }
             Err(error) => {
-                let _ = writeln!(err, "key ceremony: {}", os(&error, &file));
+                let _ = writeln!(err, "{}", thoron_common::python::open_error(&error, &shown(&file)));
                 return 1;
             }
         },
@@ -530,7 +547,7 @@ fn restore_main(a: &Namespace, timeout: f64, out: &mut dyn Write, err: &mut dyn 
     let found = match found {
         Ok(found) => found,
         Err(error) => {
-            let _ = writeln!(err, "key ceremony: {error}");
+            say(err, &error);
             return 1;
         }
     };
@@ -686,8 +703,15 @@ impl Inside {
         let text = |path: &Path| path.to_string_lossy().into_owned();
         if given {
             let file = here.join("passphrase.txt");
-            let secret = std::fs::read_to_string(&file).map_err(|error| ("OSError", os(&error, &file).0))?;
-            self.secret = Some(secret.trim().to_string());
+            let secret = python::read_text(&file).map_err(|error| {
+                if python::is_decode_error(&error) {
+                    ("UnicodeDecodeError", error.to_string())
+                } else {
+                    let error = python::open_error(&error, &text(&file));
+                    (error.class, error.message)
+                }
+            })?;
+            self.secret = Some(python::strip(&secret).to_string());
             println!("The passphrase is read from the file the ceremony was given; nothing is typed.");
         }
         println!(
@@ -735,7 +759,8 @@ impl Inside {
             &["backup", "--keys", &text(keys), "--out", &text(&backup)].map(String::from),
         )?;
         self.step("public halves", &[])?;
-        copy_tree(&keys.join(crate::PUBLIC), &self.out.join(crate::PUBLIC)).map_err(|error| ("OSError", error.0))?;
+        copy_tree(&keys.join(crate::PUBLIC), &self.out.join(crate::PUBLIC))
+            .map_err(|error| (error.class, error.message))?;
         self.step("lock", &["lock", "--keys", &text(keys)].map(String::from))?;
         if !given {
             println!("\nThe restore test reads the backup back: type the passphrase once more.");

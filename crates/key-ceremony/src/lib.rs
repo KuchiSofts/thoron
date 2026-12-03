@@ -1208,28 +1208,25 @@ pub fn folder_files(keys: &Path) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-/// `int(value)` of a header field as Python reads it; None when Python's int() refuses it.
-fn py_int(value: &Value) -> Option<i128> {
-    match value {
-        Value::Int(digits) => digits.parse().ok().or(Some(i128::MAX)),
+/// `int(value)` of a header field as Python reads it: None where Python's int() raises the ValueError or TypeError
+/// the tool caught; the crash of the OverflowError it did not catch (an infinite float).
+fn py_int(value: &Value) -> Result<Option<i128>> {
+    Ok(match value {
+        Value::Int(digits) => digits
+            .parse()
+            .ok()
+            .or(Some(if digits.starts_with('-') { i128::MIN } else { i128::MAX })),
         Value::Bool(b) => Some(*b as i128),
-        Value::Float(x) if x.is_finite() => Some(x.trunc() as i128),
-        Value::Str(text) => {
-            let text = py_strip(text.as_str()?);
-            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-            let plain = !digits.is_empty()
-                && !digits.starts_with('_')
-                && !digits.ends_with('_')
-                && !digits.contains("__")
-                && digits.bytes().all(|c| c.is_ascii_digit() || c == b'_');
-            if !plain {
-                return None;
-            }
-            let number: i128 = digits.replace('_', "").parse().unwrap_or(i128::MAX);
-            Some(if text.starts_with('-') { -number } else { number })
+        Value::Float(x) if x.is_infinite() => {
+            return Err(CeremonyError::crash(
+                "OverflowError: cannot convert float infinity to integer",
+            ))
         }
+        Value::Float(x) if x.is_nan() => None,
+        Value::Float(x) => Some(x.trunc() as i128),
+        Value::Str(text) => text.as_str().and_then(thoron_common::python::int),
         _ => None,
-    }
+    })
 }
 
 /// Python's `value == 1` for what JSON gives: 1, 1.0 and true are equal to it.
@@ -1250,18 +1247,25 @@ pub fn opened(sealed: &[u8], passphrase: &str) -> Result<Vec<(String, Vec<u8>)>>
     }
     let end = MAGIC.len() + near.iter().position(|b| *b == b'\n').unwrap_or(0) + 1;
     let damaged = || CeremonyError("the backup's header is damaged".into());
-    let header_text = std::str::from_utf8(&sealed[MAGIC.len()..end]).map_err(|_| damaged())?;
-    let header = pyjson::loads(header_text).map_err(|_| damaged())?;
+    // json.loads() of the bytes: UTF-8, or what a byte order mark names
+    let header = pyjson::loads_bytes(&sealed[MAGIC.len()..end]).map_err(|_| damaged())?;
     if !header.is_map() {
         return Err(damaged());
     }
+    // base64.b64decode() of a str: only ASCII, and what is not base64 left out
     let decode = |name: &str| match header.get(name) {
-        Some(Value::Str(text)) => base64::decode_text(text.as_str().unwrap_or("\u{fffd}"), false).ok(),
+        Some(Value::Str(text)) => text
+            .as_str()
+            .filter(|text| text.is_ascii())
+            .and_then(|text| base64::decode_text(text, false).ok()),
         _ => None,
     };
     let salt = decode("salt").ok_or_else(damaged)?;
     let nonce = decode("nonce").ok_or_else(damaged)?;
-    let number = |name: &str| header.get(name).and_then(py_int).ok_or_else(damaged);
+    let number = |name: &str| match header.get(name) {
+        Some(value) => py_int(value)?.ok_or_else(damaged),
+        None => Err(damaged()),
+    };
     let (n, r, p) = (number("n")?, number("r")?, number("p")?);
     let known = equals_one(header.get("format"))
         && header.get("kdf").and_then(Value::as_str) == Some("scrypt")
@@ -1336,8 +1340,11 @@ pub fn write_files(files: &[(String, Vec<u8>)], keys: &Path) -> Result<()> {
 }
 
 fn read_backup(path: &Path) -> Result<Vec<u8>> {
-    let meta = std::fs::metadata(path)
-        .map_err(|error| CeremonyError(format!("{}: {}", shown(path), python::os_error(&error, path))))?;
+    // path.stat(): an os function's error, [WinError 2] on Windows
+    let meta = std::fs::metadata(path).map_err(|error| {
+        let said = thoron_common::python::os_error(&error, &shown(path)).message;
+        CeremonyError(format!("{}: {said}", shown(path)))
+    })?;
     if meta.len() > MAX_BACKUP {
         return refused(format!("{} is too large to be a key backup", shown(path)));
     }

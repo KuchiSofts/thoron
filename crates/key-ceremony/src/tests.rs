@@ -829,3 +829,96 @@ fn test_read_public_words_its_refusals_as_python() {
     let info = read_public(&odd_public(&case, &public_json(), b"c\nRWQ\n")).unwrap();
     assert_eq!(field(&info, "minisign"), "RWQ");
 }
+
+#[test]
+fn test_the_backup_header_is_read_as_python_reads_it() {
+    // int() of a header number takes digits of any script and white space; an infinite float was an OverflowError
+    // that key_ceremony.py did not catch; json.loads() of the bytes takes a UTF-8 byte order mark
+    let backup = |header: &str| {
+        let mut raw = MAGIC.to_vec();
+        raw.extend_from_slice(header.as_bytes());
+        raw.extend_from_slice(b"\nnot the ciphertext");
+        opened(&raw, PASSPHRASE).unwrap_err()
+    };
+    let fields = |n: &str| {
+        format!(
+            "{{\"cipher\": \"AES-256-GCM\", \"format\": 1, \"kdf\": \"scrypt\", \"n\": {n}, \"nonce\": \
+             \"ZWZnaGlqa2xtbm9w\", \"p\": 1, \"r\": 8, \"salt\": \"AQIDBAUGBwgJCgsMDQ4PEA==\"}}"
+        )
+    };
+    let wrong = "the passphrase is wrong, or the backup was changed or damaged";
+    for n in [
+        "16384",
+        "\" 16384 \"",
+        "\"16_384\"",
+        "\"\u{ff11}\u{ff16}\u{ff13}\u{ff18}\u{ff14}\"",
+        "16384.9",
+    ] {
+        assert_eq!(backup(&fields(n)).0, wrong, "{n}");
+    }
+    assert_eq!(backup(&format!("\u{feff}{}", fields("16384"))).0, wrong);
+    for n in ["1e400", "-Infinity"] {
+        assert_eq!(
+            backup(&fields(n)).crash_line(),
+            Some("OverflowError: cannot convert float infinity to integer")
+        );
+    }
+    for n in ["NaN", "\"0x4000\"", "null", "[16384]"] {
+        assert_eq!(backup(&fields(n)).0, "the backup's header is damaged", "{n}");
+    }
+    let salt = fields("16384").replace("\"AQID", "\"\u{e9}AQID");
+    assert_eq!(backup(&salt).0, "the backup's header is damaged");
+    let junk = fields("16384").replace("AQIDBAUG", "AQ!ID*BAUG ");
+    assert_eq!(backup(&junk).0, wrong);
+}
+
+#[test]
+fn test_a_missing_backup_is_named_as_python_named_it() {
+    let case = Case::new();
+    let missing = case.root.join("nope.thoronkeys");
+    let said = error_of(case.ceremony().restore_test(&missing, &case.root, PASSPHRASE));
+    let reason = if cfg!(windows) {
+        "[WinError 2] The system cannot find the file specified"
+    } else {
+        "[Errno 2] No such file or directory"
+    };
+    let path = shown(&missing);
+    assert_eq!(
+        said,
+        format!("{path}: {reason}: {}", thoron_common::python::repr(&path))
+    );
+}
+
+#[test]
+fn test_a_passphrase_file_that_cannot_be_read_ends_as_python_did() {
+    // key_ceremony_sandbox.py did not catch these: the last line of its traceback, exit status 1, no Sandbox
+    let case = Case::new();
+    let run = |file: &Path| {
+        let args: Vec<String> = ["--restore-test", "b.thoronkeys", "--public", "pub", "--passphrase-file"]
+            .iter()
+            .map(|a| a.to_string())
+            .chain([file.to_string_lossy().into_owned()])
+            .collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = sandbox::main_with(&args, &mut out, &mut err);
+        (code, String::from_utf8(err).unwrap())
+    };
+    let missing = case.root.join("nope.txt");
+    let path = thoron_common::python::repr(&shown(&missing));
+    assert_eq!(
+        run(&missing),
+        (
+            1,
+            format!("FileNotFoundError: [Errno 2] No such file or directory: {path}\n")
+        )
+    );
+    let bad = case.root.join("bad.txt");
+    std::fs::write(&bad, b"secret\xff").unwrap();
+    assert_eq!(
+        run(&bad),
+        (
+            1,
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 6: invalid start byte\n".into()
+        )
+    );
+}

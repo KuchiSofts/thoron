@@ -226,24 +226,14 @@ pub struct Tm {
 
 /// `time.gmtime(seconds)`: a fraction of a second is dropped (toward the past, as Python floors it).
 pub fn gmtime(seconds: f64) -> Tm {
-    let secs = seconds.floor() as i64;
-    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    // the civil date of a day number (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let (year, month, day, hour, minute, second) = thoron_common::python::gmtime(seconds.floor() as i64);
     Tm {
-        year: yoe + era * 400 + i64::from(month <= 2),
-        month: month as u32,
-        day: day as u32,
-        hour: (rest / 3600) as u32,
-        minute: (rest % 3600 / 60) as u32,
-        second: (rest % 60) as u32,
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
     }
 }
 

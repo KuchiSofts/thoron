@@ -587,15 +587,8 @@ pub fn if_modified_since(text: &str) -> Option<i64> {
     if !valid || offset.is_some_and(|o| o != 0) {
         return None;
     }
-    // days from 1970-01-01 to the date (Howard Hinnant's days_from_civil)
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some((days * 86400 + hour * 3600 + minute * 60 + second) as i64)
+    let days = thoron_common::python::days_from_civil(year as i64, month as i64, day as i64);
+    Some(days * 86400 + (hour * 3600 + minute * 60 + second) as i64)
 }
 
 /// `datetime.fromtimestamp(mtime, utc).replace(microsecond=0)`: the second of a file's time (rounded to

@@ -727,6 +727,63 @@ pub fn median(values: &[f64]) -> Option<f64> {
     }
 }
 
+// -----------------------------------------------------------------------------------------------------------------
+// Time
+
+/// `time.gmtime(seconds)[:6]`: (year, month, day, hour, minute, second) in UTC of whole seconds since 1970, in the
+/// proleptic Gregorian calendar (H. Hinnant's civil_from_days).
+pub fn gmtime(seconds: i64) -> (i64, u32, u32, u32, u32, u32) {
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    } as u32;
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (
+        year,
+        month,
+        day,
+        (of_day / 3600) as u32,
+        (of_day % 3600 / 60) as u32,
+        (of_day % 60) as u32,
+    )
+}
+
+/// The days from 1970-01-01 to a date of the proleptic Gregorian calendar (`calendar.timegm`'s day count; H.
+/// Hinnant's days_from_civil).
+pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let year_of_era = y - era * 400;
+    let shifted_month = (month + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// `email.utils.formatdate(seconds, usegmt=True)` (the `Date` header): `Wed, 03 Dec 2026 12:00:00 GMT`.
+pub fn formatdate_gmt(seconds: i64) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (year, month, day, hour, minute, second) = gmtime(seconds);
+    format!(
+        "{}, {day:02} {} {year:04} {hour:02}:{minute:02}:{second:02} GMT",
+        DAYS[seconds.div_euclid(86_400).rem_euclid(7) as usize],
+        MONTHS[(month - 1) as usize]
+    )
+}
+
 /// A file time as `os.stat()` gives it (`st_mtime`): whole seconds (floored, before 1970 too) plus nanoseconds
 /// times 1e-9, as Python adds them.
 pub fn st_time(time: std::time::SystemTime) -> f64 {

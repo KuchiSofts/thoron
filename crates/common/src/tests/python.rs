@@ -1019,3 +1019,23 @@ fn file_times_are_st_mtime_s() {
     assert_eq!(float_repr(st_time(UNIX_EPOCH - Duration::new(3, 0))), "-3.0");
     assert_eq!(float_repr(st_time(UNIX_EPOCH)), "0.0");
 }
+
+#[test]
+fn dates_are_times_and_calendars_as_python_gives_them() {
+    // time.gmtime(t)[:6] and email.utils.formatdate(t, usegmt=True), Python 3.12
+    let cases: [(i64, (i64, u32, u32, u32, u32, u32), &str); 4] = [
+        (0, (1970, 1, 1, 0, 0, 0), "Thu, 01 Jan 1970 00:00:00 GMT"),
+        (-1, (1969, 12, 31, 23, 59, 59), "Wed, 31 Dec 1969 23:59:59 GMT"),
+        (951_782_400, (2000, 2, 29, 0, 0, 0), "Tue, 29 Feb 2000 00:00:00 GMT"),
+        (1_796_299_200, (2026, 12, 3, 12, 0, 0), "Thu, 03 Dec 2026 12:00:00 GMT"),
+    ];
+    for (seconds, parts, header) in cases {
+        assert_eq!(gmtime(seconds), parts, "{seconds}");
+        assert_eq!(formatdate_gmt(seconds), header, "{seconds}");
+    }
+    assert_eq!(gmtime(253_402_300_799), (9999, 12, 31, 23, 59, 59));
+    // calendar.timegm((y, m, d, 0, 0, 0)) // 86400
+    assert_eq!(days_from_civil(1, 1, 1), -719_162);
+    assert_eq!(days_from_civil(9999, 12, 31), 2_932_896);
+    assert_eq!(days_from_civil(2000, 2, 29), 11_016);
+}

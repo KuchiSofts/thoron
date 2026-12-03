@@ -115,7 +115,7 @@ pub fn context(number: u8, constructed: bool, content: &[u8]) -> Vec<u8> {
 /// A time as certificates hold it (RFC 5280 4.1.2.5): UTCTime up to 2049, GeneralizedTime from 2050, in UTC to
 /// the second. `seconds` counts from 1970-01-01 00:00:00 UTC.
 pub fn time(seconds: i64) -> Vec<u8> {
-    let (year, month, day, hour, minute, second) = civil(seconds);
+    let (year, month, day, hour, minute, second) = crate::python::gmtime(seconds);
     if (1950..2050).contains(&year) {
         let text = format!("{:02}{month:02}{day:02}{hour:02}{minute:02}{second:02}Z", year % 100);
         tlv(UTC_TIME, text.as_bytes())
@@ -123,34 +123,6 @@ pub fn time(seconds: i64) -> Vec<u8> {
         let text = format!("{year:04}{month:02}{day:02}{hour:02}{minute:02}{second:02}Z");
         tlv(GENERALIZED_TIME, text.as_bytes())
     }
-}
-
-/// (year, month, day, hour, minute, second) in UTC of a time in seconds since 1970-01-01 (proleptic Gregorian).
-pub fn civil(seconds: i64) -> (i64, u32, u32, u32, u32, u32) {
-    let days = seconds.div_euclid(86_400);
-    let of_day = seconds.rem_euclid(86_400);
-    // days to a date: H. Hinnant's days_from_civil, run backwards
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    } as u32;
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (
-        year,
-        month,
-        day,
-        (of_day / 3600) as u32,
-        (of_day / 60 % 60) as u32,
-        (of_day % 60) as u32,
-    )
 }
 
 /// The first value of `data`: (its tag, its content, what follows it). None when it is not DER this module

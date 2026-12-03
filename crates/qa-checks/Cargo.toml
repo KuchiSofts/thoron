@@ -12,6 +12,7 @@ rust-version.workspace = true
 thoron-common = { path = "../common" }
 crc32fast = "1"
 flate2 = "1"
+regex = "1"
 
 [[bin]]
 name = "thoron-updater-handoff-check"
@@ -20,3 +21,15 @@ path = "src/bin/updater_handoff_check.rs"
 [[bin]]
 name = "thoron-delta-apply-check"
 path = "src/bin/delta_apply_check.rs"
+
+[[bin]]
+name = "thoron-perf-gate"
+path = "src/bin/perf_gate.rs"
+
+[[bin]]
+name = "thoron-cpu-trace"
+path = "src/bin/cpu_trace.rs"
+
+[[bin]]
+name = "thoron-sandbox-sse4-sde-check"
+path = "src/bin/sandbox_sse4_sde_check.rs"

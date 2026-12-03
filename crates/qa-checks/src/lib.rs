@@ -6,16 +6,22 @@
 //!
 //! - `thoron-updater-handoff-check`: the release's own updater applies the release (P4.6)
 //! - `thoron-delta-apply-check`: a delta package applied by the updater, with real builds (P4.1)
+//! - `thoron-perf-gate`: a release's benchmark against the baseline (Q.3)
+//! - `thoron-cpu-trace`: processor use of a running browser, process by process (P5.3)
+//! - `thoron-sandbox-sse4-sde-check`: the SSE4 build on an emulated processor without AVX (P2.7)
 //!
 //! The checks that start a browser, Windows Sandbox or a trace are run by a person; their parts that need none of
 //! that are tested here.
 
 pub mod archive;
 pub mod args;
+pub mod cpu_trace;
 pub mod delta_apply_check;
+pub mod perf_gate;
 pub mod process;
 pub mod py;
 pub mod pyjson;
+pub mod sandbox_sse4_sde_check;
 pub mod updater_handoff_check;
 
 use std::io::Write;

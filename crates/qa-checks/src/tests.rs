@@ -4,8 +4,11 @@
 //! The tests of tools/qa/tests, one module per Python test file and under the same names, and the tests of what
 //! the Rust programs do themselves (Python's number and text formats, its JSON, argparse, zip and gzip).
 
+mod test_cpu_trace;
 mod test_delta_apply_check;
+mod test_perf_gate;
 mod test_python;
+mod test_sandbox_sse4_sde_check;
 mod test_updater_handoff_check;
 
 use std::fs;
@@ -37,6 +40,11 @@ impl Drop for Temp {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// A JSON value written as JSON.
+pub fn json(text: &str) -> crate::pyjson::Value {
+    crate::pyjson::loads(text).unwrap()
 }
 
 /// What a program's `cli` printed and returned.

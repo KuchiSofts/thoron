@@ -8,6 +8,7 @@ mod argparse_texts;
 mod audit_diff;
 mod binary_policy;
 mod compare_release;
+mod compressed;
 mod crx_id;
 mod gitfixture;
 mod patch_delta;

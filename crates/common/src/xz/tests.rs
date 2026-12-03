@@ -240,11 +240,49 @@ fn streams_that_follow_are_read_and_what_is_not_a_stream_ends_the_data() {
     let mut out = Vec::new();
     Decoder::new(&trailing[..]).read_to_end(&mut out).unwrap();
     assert_eq!(out, first);
-    // a damaged second stream is an error, as in Python once its header was read
+    // a damaged second stream is an error, unlike Python, which ignores an error in a later stream (and gives the
+    // first stream's data): a damaged package is not passed as good
     let mut damaged = joined.clone();
     let at = one.len() + 100;
     damaged[at] ^= 0x55;
     assert!(matches!(decompress(&damaged), Err(Error::Data)));
+}
+
+#[test]
+fn a_stream_header_cut_short_after_a_stream_is_truncated_data_as_in_python() {
+    // what Python 3.12's lzma.decompress and LZMAFile say for these bytes after a stream
+    let one = data("check-crc32.xz");
+    let first = decompress(&one).unwrap();
+    let mut header = HEADER_MAGIC.to_vec();
+    header.extend([0, 1]);
+    header.extend(crc32(&[0, 1], 0).to_le_bytes());
+    let mut cut: Vec<Vec<u8>> = (1..=12).map(|length| header[..length].to_vec()).collect();
+    // liblzma waits for 12 bytes before it judges them: any start with 0xFD
+    cut.extend([b"\xfdjunk".to_vec(), b"\xfd7zjunk".to_vec()]);
+    for trailing in &cut {
+        let packed = [one.as_slice(), trailing].concat();
+        let error = decompress(&packed).unwrap_err();
+        assert!(matches!(error, Error::Truncated), "{trailing:x?}: {error}");
+        assert_eq!(
+            error.to_string(),
+            "Compressed data ended before the end-of-stream marker was reached"
+        );
+        let mut out = Vec::new();
+        let error = Decoder::new(&packed[..]).read_to_end(&mut out).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(error.to_string(), TRUNCATED_FILE);
+    }
+    // 12 bytes that are not a good header end the data (Python ignores liblzma's error on them)
+    let mut bad_check = header.clone();
+    bad_check[8] ^= 1;
+    let junk = [&[0xfd][..], &[b'j'; 12]].concat();
+    for trailing in [bad_check, junk] {
+        let packed = [one.as_slice(), &trailing].concat();
+        assert_eq!(decompress(&packed).unwrap(), first, "{trailing:x?}");
+        let mut out = Vec::new();
+        Decoder::new(&packed[..]).read_to_end(&mut out).unwrap();
+        assert_eq!(out, first);
+    }
 }
 
 #[test]

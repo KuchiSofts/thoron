@@ -6,9 +6,10 @@
 //!
 //! Reading is this module's own decoder of the .xz format (version 1.2.1 of its specification) with the LZMA2
 //! filter, the one liblzma and Python's `lzma` write. It reads as Python's `lzma` does: the first stream, then
-//! the streams that follow while they are streams (padding or other bytes after one end the data); every check
-//! (CRC32, CRC64, SHA-256) and every size is verified, and the errors carry Python's messages. The other filters
-//! (BCJ, Delta) and the older `.lzma` format are refused: nothing of Thoron's uses them.
+//! the streams that follow while they are streams (other bytes after one end the data; the start of a stream
+//! header cut short is an error); every check (CRC32, CRC64, SHA-256) and every size is verified, and the errors
+//! carry Python's messages. Unlike Python, which ignores an error in a later stream, damage there is an error
+//! too. The other filters (BCJ, Delta) and the older `.lzma` format are refused: nothing of Thoron's uses them.
 //!
 //! Writing goes through the system's own encoder, liblzma, which is what Python's `lzma` uses too: Windows' own
 //! `tar.exe` (bsdtar, in System32 since Windows 10 1803) in its raw format, or `xz -T1` on Linux. For the same
@@ -722,13 +723,20 @@ impl<R: Read> Decoder<R> {
         }
     }
 
-    /// Reads a stream header. After the first stream, what is not one ends the data (false), as in Python.
+    /// Reads a stream header. After the first stream, 12 bytes that are not a good header end the data (false):
+    /// Python ignores liblzma's error on them. Fewer bytes that start as a header does (0xFD) are a stream cut
+    /// short, as in Python (liblzma waits for all 12 before it judges them). Unlike Python, which ignores an
+    /// error anywhere in a later stream (`lzma.decompress` hands all the rest to one call), damage after a good
+    /// header is an error here: a damaged package is not passed as good.
     fn stream_header(&mut self) -> Result<bool, Error> {
         let first = self.stage == Stage::First;
         let mut header = [0u8; 12];
         let got = self.some(&mut header)?;
         let magic = header[..got.min(6)] == HEADER_MAGIC[..got.min(6)];
         if !first {
+            if (1..12).contains(&got) && header[0] == HEADER_MAGIC[0] {
+                return Err(Error::Truncated);
+            }
             let good = got == 12
                 && magic
                 && crc32(&header[6..8], 0).to_le_bytes() == header[8..12]

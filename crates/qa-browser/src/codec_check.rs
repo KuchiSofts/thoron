@@ -285,7 +285,7 @@ pub struct Site {
 impl Site {
     pub fn new(media: &Path) -> Result<Site> {
         let directory = media.to_path_buf();
-        let server = Server::start(move |request, reply| {
+        let server = Server::start_handling(0, static_files::SIMPLE, move |request, reply| {
             let head_only = match request.method.as_str() {
                 "GET" => false,
                 "HEAD" => true,

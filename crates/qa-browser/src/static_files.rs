@@ -9,7 +9,16 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use thoron_qa::http::{http_date, Responder};
+use thoron_qa::http::{http_date, Handling, Protocol, Responder, SIMPLE_SERVER};
+
+/// How a `SimpleHTTPRequestHandler` is set up: HTTP/1.0, `do_GET` and `do_HEAD` (any other method gets the 501
+/// before the handler is called), no body read, and its own name in the Server header.
+pub const SIMPLE: Handling = Handling {
+    protocol: Protocol::Http10,
+    methods: Some(&["GET", "HEAD"]),
+    read_body: false,
+    server: SIMPLE_SERVER,
+};
 use thoron_qa::py;
 
 /// `SimpleHTTPRequestHandler.extensions_map` as Python 3.12 has it, before `mimetypes` is asked.

@@ -336,6 +336,9 @@ pub struct Handling {
     /// The body (by its Content-Length, up to 1 MiB) read before the handler is called, into [`Request::body`].
     /// False leaves it to the handler, as a Python handler reads `rfile` itself ([`Responder::read_body`]).
     pub read_body: bool,
+    /// `version_string()`, the Server header: [`SERVER`] for a `BaseHTTPRequestHandler`, [`SIMPLE_SERVER`] for a
+    /// `SimpleHTTPRequestHandler`.
+    pub server: &'static str,
 }
 
 impl Default for Handling {
@@ -344,6 +347,7 @@ impl Default for Handling {
             protocol: Protocol::Http10,
             methods: None,
             read_body: true,
+            server: SERVER,
         }
     }
 }
@@ -358,8 +362,11 @@ const MAX_LINE: usize = 65536;
 /// `http.client._MAXHEADERS`: the most header lines, the empty one after them counted.
 const MAX_HEADERS: usize = 100;
 
-/// `version_string()`.
-const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
+/// `version_string()` of a `BaseHTTPRequestHandler` (Python's own version is not named: the Rust is not Python).
+pub const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
+
+/// `version_string()` of a `SimpleHTTPRequestHandler`.
+pub const SIMPLE_SERVER: &str = "SimpleHTTP/0.6 thoron-qa";
 
 /// The answer a handler writes, the way `BaseHTTPRequestHandler` writes one: `send_response`, `send_header`,
 /// `end_headers`, then the body with `write`.
@@ -376,6 +383,8 @@ pub struct Responder {
     close: bool,
     /// The handler raised, in Python: nothing more is sent, and the connection ends.
     failed: bool,
+    /// The Server header ([`Handling::server`]).
+    server: &'static str,
 }
 
 /// The reason Python 3.12 gives each status (`BaseHTTPRequestHandler.responses`); "" for one it does not know.
@@ -542,7 +551,8 @@ impl Responder {
     /// `send_response(status, message)`: `message` (the status's own reason when None) in the status line.
     pub fn send_response_message(&mut self, status: u16, message: Option<&str>) {
         self.send_response_only(status, message);
-        self.send_header("Server", SERVER);
+        let server = self.server;
+        self.send_header("Server", server);
         self.send_header("Date", &http_date(SystemTime::now()));
     }
 
@@ -769,7 +779,7 @@ impl Server {
         let handling = Handling {
             protocol,
             methods: Some(methods),
-            read_body: true,
+            ..Handling::default()
         };
         Server::start_handling(0, handling, handler)
     }
@@ -850,6 +860,7 @@ fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
         method: String::new(),
         close: true,
         failed: false,
+        server: handling.server,
     };
     loop {
         handle_one(&mut reply, client, handling, handler);

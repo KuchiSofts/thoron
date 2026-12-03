@@ -74,6 +74,14 @@ fn the_codec_site_serves_the_page_and_the_clips() {
     assert!(listing.contains("<title>Directory listing for /</title>"));
     assert!(listing.contains("<li><a href=\"h264-1080p60.mp4\">h264-1080p60.mp4</a></li>"));
     assert!(listing.contains("<li><a href=\"more/\">more/</a></li>"));
+    // a SimpleHTTPRequestHandler names itself so, and answers only GET and HEAD
+    let again = fetch(&format!("{base}/play/h264-1080p60.mp4"));
+    assert!(again.header("Server").is_some_and(|s| s.starts_with("SimpleHTTP/0.6 ")));
+    let posted = http::fetch("POST", &format!("{base}/play/x"), Some(b"a"), &[], 5.0).unwrap();
+    assert_eq!(posted.status, 501);
+    assert!(posted
+        .header("Server")
+        .is_some_and(|s| s.starts_with("SimpleHTTP/0.6 ")));
     site.shutdown();
 }
 

@@ -398,21 +398,25 @@ pub fn make_clips(folder: &Path) -> Result<()> {
 /// The local server: the page at /, the clips beside it.
 pub fn server(folder: &Path) -> Result<Server> {
     let directory = folder.to_path_buf();
-    Ok(Server::start(move |request, reply| match request.method.as_str() {
-        "GET" if request.path == "/" => {
-            reply.send_response(200);
-            reply.send_header("Content-Type", "text/html; charset=utf-8");
-            reply.send_header("Content-Length", &PAGE.len().to_string());
-            if reply.end_headers().is_ok() {
-                let _ = reply.write(PAGE.as_bytes());
+    Ok(Server::start_handling(
+        0,
+        static_files::SIMPLE,
+        move |request, reply| match request.method.as_str() {
+            "GET" if request.path == "/" => {
+                reply.send_response(200);
+                reply.send_header("Content-Type", "text/html; charset=utf-8");
+                reply.send_header("Content-Length", &PAGE.len().to_string());
+                if reply.end_headers().is_ok() {
+                    let _ = reply.write(PAGE.as_bytes());
+                }
             }
-        }
-        "GET" => static_files::serve(&request.path, &directory, &EXTENSIONS, false, reply),
-        "HEAD" => static_files::serve(&request.path, &directory, &EXTENSIONS, true, reply),
-        other => {
-            let _ = reply.send_error(501, Some(&format!("Unsupported method ('{other}')")));
-        }
-    })?)
+            "GET" => static_files::serve(&request.path, &directory, &EXTENSIONS, false, reply),
+            "HEAD" => static_files::serve(&request.path, &directory, &EXTENSIONS, true, reply),
+            other => {
+                let _ = reply.send_error(501, Some(&format!("Unsupported method ('{other}')")));
+            }
+        },
+    )?)
 }
 
 /// What fails: a clip that did not play to its end, or dropped too many frames.
@@ -521,7 +525,11 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map<String, Value>> {
         let mut ws = WebSocket::new(&py::str(url))?;
         py::sleep(2.0);
         let mut call = |expression: String| -> Result<Value> {
-            let reply = util::evaluate_awaited(&mut ws, &expression)?;
+            // ws.call("Runtime.evaluate", expression=..., awaitPromise=True, returnByValue=True): in that order
+            let reply = ws.call(
+                "Runtime.evaluate",
+                json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
+            )?;
             let value = util::result_value(&reply);
             Ok(if py::truthy(&value) {
                 value

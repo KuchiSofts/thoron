@@ -414,6 +414,7 @@ fn unread(protocol: Protocol, handler: impl Fn(&Request, &mut Responder) + Send 
         protocol,
         methods: Some(&["GET"]),
         read_body: false,
+        ..Handling::default()
     };
     Server::start_handling(0, handling, handler).unwrap()
 }

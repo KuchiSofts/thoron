@@ -94,7 +94,7 @@ Commands are run from the repository root in the build window of
    and `License:` lines:
 
    ```powershell
-   py -3 -I tools\legal\patch_headers.py lint --tree <build tree> --research tools\legal\patch_origins.tsv
+   cargo run -q -p thoron-legal -- patch-headers lint --tree <build tree> --research tools\legal\patch_origins.tsv
    ```
 
    Proposed: a patch that cannot be refreshed in time, and that neither security nor people's data
@@ -246,7 +246,7 @@ Commands are run from the repository root in the build window of
 |---|---|---|
 | Unit tests, docs and privacy linter, binary policy | `py -3 -m unittest discover -s tools -t .`, `cargo run -q -p thoron-docs -- check --private`, `tools/audit/binary_policy.py` | All three report no problem, locally and in the checks workflow |
 | The release is built from what `main` holds | `tools/build/source_tree.py verify` | The tree hash matches the one on record |
-| Every patch names its origin, author and licence | `tools/legal/patch_headers.py lint` | Nothing is reported |
+| Every patch names its origin, author and licence | `thoron-legal patch-headers lint` | Nothing is reported |
 | Anything taken from upstream is audited | `tools/audit/audit_diff.py --strict` | A person has reviewed every finding |
 | Release configuration | `tools/build/release_args.py check` (also run by `release.py prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
 | Version | `tools/release/version.py check` (also run by `release.py prepare`) | Higher than the last release |

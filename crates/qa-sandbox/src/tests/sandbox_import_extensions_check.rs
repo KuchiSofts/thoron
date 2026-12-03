@@ -145,3 +145,112 @@ fn test_the_entry_is_written_and_read_as_data_py_did() {
     );
     assert_eq!(data(&["read"]).0, 2);
 }
+
+fn data_err(argv: &[&str]) -> (u8, String, String) {
+    let argv: Vec<String> = argv.iter().map(|s| s.to_string()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = extensions_data_to(&argv, &mut out, &mut err);
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
+#[test]
+fn test_the_preferences_keep_what_python_kept_and_fail_where_it_failed() {
+    let temp = Temp::new("extensions-data-python");
+    let folder = temp.path().join("User Data");
+    let profile = folder.join("Default");
+    fs::create_dir_all(&profile).unwrap();
+    let root = folder.display().to_string();
+    // json.loads and json.dumps of data.py: integers of any size, NaN, lone surrogates kept as they were
+    fs::write(
+        profile.join("Preferences"),
+        r#"{"b": 123456789012345678901234567890, "n": NaN, "s": "\ud800", "e": 1e100}"#,
+    )
+    .unwrap();
+    assert_eq!(data(&["write", &root]), (0, "written\n".to_string()));
+    let written = fs::read_to_string(profile.join("Preferences")).unwrap();
+    assert!(
+        written.starts_with(r#"{"b": 123456789012345678901234567890, "n": NaN, "s": "\ud800", "e": 1e+100, "#),
+        "{written}"
+    );
+    // where data.py stopped with a traceback: its last line, exit status 1
+    let cases = [
+        (
+            "[1]",
+            "write",
+            "AttributeError: 'list' object has no attribute 'setdefault'",
+        ),
+        (
+            r#"{"extensions": null}"#,
+            "write",
+            "AttributeError: 'NoneType' object has no attribute 'setdefault'",
+        ),
+        (
+            r#"{"extensions": {"settings": [1]}}"#,
+            "write",
+            "TypeError: list indices must be integers or slices, not str",
+        ),
+        (
+            r#"{"extensions": {"settings": "x"}}"#,
+            "write",
+            "TypeError: 'str' object does not support item assignment",
+        ),
+        ("[1]", "read", "AttributeError: 'list' object has no attribute 'get'"),
+        (
+            r#"{"extensions": 5}"#,
+            "read",
+            "AttributeError: 'int' object has no attribute 'get'",
+        ),
+        (
+            &format!(r#"{{"extensions": {{"settings": {{"{EXTENSION}": [1]}}}}}}"#),
+            "read",
+            "AttributeError: 'list' object has no attribute 'get'",
+        ),
+        (
+            "{nope",
+            "read",
+            "json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        ),
+    ];
+    for (text, mode, last) in cases {
+        fs::write(profile.join("Preferences"), text).unwrap();
+        assert_eq!(
+            data_err(&[mode, &root]),
+            (1, String::new(), format!("{last}\n")),
+            "{text}"
+        );
+    }
+    // a falsy entry is listed, with nothing known of it
+    fs::write(
+        profile.join("Preferences"),
+        format!(r#"{{"extensions": {{"settings": {{"{EXTENSION}": 0}}}}}}"#),
+    )
+    .unwrap();
+    assert_eq!(
+        data(&["read", &root]),
+        (
+            0,
+            "{\"listed\": true, \"disable_reasons\": null, \"state\": null}\n".to_string()
+        )
+    );
+    // no profile folder: the file cannot be written
+    let (code, _, err) = data_err(&["write", &temp.path().join("none").display().to_string()]);
+    assert_eq!(code, 1);
+    assert!(
+        err.starts_with("FileNotFoundError: [Errno 2] No such file or directory: '"),
+        "{err}"
+    );
+}
+
+#[test]
+fn test_the_menu_entries_are_printed_as_python_printed_them() {
+    // `_names()` keeps what it is given (a dict as its keys), and the problem prints them as Python's list did
+    let found = failures(json!({"menu": {"Other": 1}, "bubble": [1, null]}));
+    assert!(
+        found.contains(&"no menu entry names 'Dark Reader' as added remotely: ['Other', 1, None]".to_string()),
+        "{found:?}"
+    );
+    assert_eq!(
+        failures(json!({"menu": {"Dark Reader was added remotely": 1}, "bubble": []})),
+        Vec::<String>::new()
+    );
+}

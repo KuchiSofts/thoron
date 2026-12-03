@@ -415,7 +415,7 @@ pub fn pulled(
         Ok(())
     })();
     if let Err(e) = tried {
-        found.push(format!("{}: {e}", e.kind()));
+        found.push(format!("{}: {e}", crate::util::type_name(&e)));
     }
     ev.stop_own(belongs, temp, 5.0)?;
     // processes of a detached drive are matched by their program path, which no longer opens: stop by name

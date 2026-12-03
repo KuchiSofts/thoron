@@ -19,7 +19,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -714,17 +714,67 @@ pub fn serve_github(port: u16, ntlm: bool, pin: &Path, www: &Path, log: &Path, p
     let part = pin.with_extension("part");
     fs::write(&part, certificate.spki_pin())?;
     fs::rename(&part, pin)?;
+    // the SERVE script's ThreadingHTTPServer with its handler (HTTP/1.1, do_GET only), its socket wrapped in TLS:
+    // here the TLS of each connection is taken off in front of the same server on a port of its own
+    let files = serve_files(www, log)?;
+    let inner = files.port();
     for conn in listener.incoming().flatten() {
         let server = server.clone();
-        let www = www.to_path_buf();
-        let log = log.to_path_buf();
         thread::spawn(move || {
-            if let Ok(mut stream) = server.accept(conn) {
-                serve_files(&mut stream, &www, &log);
+            if let Ok(stream) = server.accept(conn) {
+                pump(stream, inner);
             }
         });
     }
     Ok(())
+}
+
+/// What one TLS connection sends goes to the server on `inner`, and what that answers goes back, until either
+/// side ends; one thread, each side read with a short wait (TLS keeps a record it has half read).
+fn pump(mut outer: tls::TlsStream<TcpStream>, inner: u16) {
+    let Ok(mut plain) = TcpStream::connect(("127.0.0.1", inner)) else {
+        return;
+    };
+    let wait = Some(Duration::from_millis(20));
+    if outer.get_mut().set_read_timeout(wait).is_err() || plain.set_read_timeout(wait).is_err() {
+        return;
+    }
+    let mut block = vec![0u8; 1 << 16];
+    let mut outer_open = true;
+    loop {
+        let mut moved = false;
+        if outer_open {
+            match outer.read(&mut block) {
+                Ok(0) => {
+                    outer_open = false;
+                    let _ = plain.shutdown(Shutdown::Write);
+                }
+                Ok(n) => {
+                    if plain.write_all(&block[..n]).is_err() {
+                        break;
+                    }
+                    moved = true;
+                }
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+                Err(_) => break,
+            }
+        }
+        match plain.read(&mut block) {
+            Ok(0) => break,
+            Ok(n) => {
+                if outer.write_all(&block[..n]).and_then(|()| outer.flush()).is_err() {
+                    break;
+                }
+                moved = true;
+            }
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+        if !moved && !outer_open {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let _ = outer.shutdown();
 }
 
 /// Where `buffered` holds a whole head (`\r\n\r\n`).
@@ -762,60 +812,30 @@ pub fn release_file(path: &str, www: &Path) -> Option<PathBuf> {
     found.then_some(file)
 }
 
-/// The requests of one connection (HTTP/1.1, kept open), each logged with its status.
-pub fn serve_files<S: Read + Write>(stream: &mut S, www: &Path, log: &Path) {
-    let mut buffered = Vec::new();
-    loop {
-        let Some(head) = read_head(stream, &mut buffered) else {
-            return;
-        };
-        let head: String = head.iter().map(|&b| b as char).collect();
-        let mut lines = head.split("\r\n");
-        let words = py::split(lines.next().unwrap_or(""));
-        let [method, path, version] = words[..] else {
-            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            return;
-        };
-        let mut close = version == "HTTP/1.0";
-        let mut length = 0usize;
-        for line in lines {
-            if let Some((name, value)) = line.split_once(':') {
-                let value = py::strip(value);
-                match name.trim().to_ascii_lowercase().as_str() {
-                    "connection" if value.eq_ignore_ascii_case("close") => close = true,
-                    "connection" if value.eq_ignore_ascii_case("keep-alive") => close = false,
-                    "content-length" => length = value.parse().unwrap_or(0),
-                    _ => {}
-                }
-            }
-        }
-        while buffered.len() < length {
-            let mut block = [0u8; 4096];
-            match stream.read(&mut block) {
-                Ok(0) | Err(_) => return,
-                Ok(n) => buffered.extend_from_slice(&block[..n]),
-            }
-        }
-        buffered.drain(..length);
-        if method != "GET" {
-            let _ =
-                stream.write_all(b"HTTP/1.1 501 Unsupported method\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            return;
-        }
-        let file = release_file(path, www);
-        append_line(log, &format!("{} {path}", if file.is_some() { 200 } else { 404 }));
-        let date = http::http_date(SystemTime::now());
+/// The SERVE script's server without its TLS: `http.server.ThreadingHTTPServer` on 127.0.0.1 and a free port, its
+/// handler answering in HTTP/1.1 with `do_GET` only. A release file is sent (update.json after 4 s, an .exe at
+/// about 30 MB a second); anything else gets a 404; each GET is logged with its status.
+pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
+    let handling = http::Handling {
+        protocol: http::Protocol::Http11,
+        methods: Some(&["GET"]),
+        read_body: false,
+    };
+    let (www, log) = (www.to_path_buf(), log.to_path_buf());
+    http::Server::start_handling(0, handling, move |request, reply| {
+        let file = release_file(&request.path, &www);
+        append_line(
+            &log,
+            &format!("{} {}", if file.is_some() { 200 } else { 404 }, request.path),
+        );
         let Some(file) = file else {
-            let reply = format!("HTTP/1.1 404 Not Found\r\nDate: {date}\r\nContent-Length: 0\r\n\r\n");
-            if stream.write_all(reply.as_bytes()).is_err() {
-                return;
-            }
-            if close {
-                return;
-            }
-            continue;
+            reply.send_response(404);
+            reply.send_header("Content-Length", "0");
+            let _ = reply.end_headers();
+            return;
         };
         let Ok(data) = fs::read(&file) else {
+            reply.abort();
             return;
         };
         let name = file
@@ -826,26 +846,22 @@ pub fn serve_files<S: Read + Write>(stream: &mut S, www: &Path, log: &Path) {
         if name == "update.json" {
             py::sleep(4.0);
         }
-        let reply = format!(
-            "HTTP/1.1 200 OK\r\nDate: {date}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\
-             Cache-Control: no-store\r\n\r\n",
-            data.len()
-        );
-        if stream.write_all(reply.as_bytes()).is_err() {
+        reply.send_response(200);
+        reply.send_header("Content-Type", "application/octet-stream");
+        reply.send_header("Content-Length", &data.len().to_string());
+        reply.send_header("Cache-Control", "no-store");
+        if reply.end_headers().is_err() {
             return;
         }
         for chunk in data.chunks(1 << 20) {
-            if stream.write_all(chunk).is_err() {
+            if reply.write(chunk).is_err() {
                 return;
             }
             if name.ends_with(".exe") {
                 py::sleep(1.0 / 30.0); // about 30 MB a second
             }
         }
-        if close {
-            return;
-        }
-    }
+    })
 }
 
 /// `challenge()`: an NTLM challenge (MS-NLMP 2.2.1.2) for a made-up domain, so that Windows answers with its
@@ -1066,7 +1082,7 @@ fn list_of<'a>(found: &'a mut Map<String, Value>, key: &str) -> &'a mut Vec<Valu
 }
 
 fn kind_and_text(e: &Error) -> String {
-    format!("{}: {e}", e.kind())
+    format!("{}: {e}", shared::type_name(e))
 }
 
 /// `tab["webSocketDebuggerUrl"]`.

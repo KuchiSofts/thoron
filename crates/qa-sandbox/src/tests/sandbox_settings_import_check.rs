@@ -183,3 +183,48 @@ fn test_the_made_up_data_is_written_and_read_as_data_py_did() {
     assert!((an_hour_ago() - visit).abs() < 60_000_000, "{visit}");
     assert_eq!(data(&["write"]).0, 2);
 }
+
+#[test]
+fn test_the_errors_are_the_last_line_of_python_s_traceback() {
+    if !thoron_common::sqlite::available() {
+        return;
+    }
+    let temp = Temp::new("settings-data-errors");
+    let folder = temp.path().join("User Data");
+    let profile = folder.join("Default");
+    fs::create_dir_all(&profile).unwrap();
+    let root = folder.display().to_string();
+    // a History without Chromium's tables: SQLite's own words, as Python's sqlite3 module gave them
+    assert_eq!(
+        data(&["write", &root]),
+        (1, "sqlite3.OperationalError: no such table: urls\n".to_string())
+    );
+    assert_eq!(
+        data(&["read", &root]),
+        (1, "sqlite3.OperationalError: no such table: urls\n".to_string())
+    );
+    fs::write(
+        profile.join("History"),
+        "not a database at all, just text that is long enough for a header",
+    )
+    .unwrap();
+    assert_eq!(
+        data(&["read", &root]),
+        (1, "sqlite3.DatabaseError: file is not a database\n".to_string())
+    );
+    fs::write(profile.join("Bookmarks"), b"\xff").unwrap();
+    assert_eq!(
+        data(&["read", &root]),
+        (
+            1,
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n".to_string()
+        )
+    );
+    let (code, text) = data(&["write", &temp.path().join("none").display().to_string()]);
+    assert_eq!(code, 1);
+    assert!(
+        text.starts_with("FileNotFoundError: [Errno 2] No such file or directory: '"),
+        "{text}"
+    );
+    assert!(text.ends_with("Bookmarks'\n"), "{text}");
+}

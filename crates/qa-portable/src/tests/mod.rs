@@ -20,6 +20,7 @@ mod portable_launcher_check;
 mod portable_passphrase_check;
 mod portable_update_check;
 mod profile_rehearsal;
+mod session_golden;
 mod session_import_check;
 mod util;
 

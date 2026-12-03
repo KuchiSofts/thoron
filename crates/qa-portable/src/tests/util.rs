@@ -70,3 +70,18 @@ fn test_extractall_keeps_every_member_inside() {
     assert_eq!(fs::read(place.join("outside.txt")).unwrap(), b"never outside");
     assert!(!tmp.path().join("outside.txt").exists());
 }
+
+#[test]
+fn test_an_exception_is_named_as_type_e_name_names_it() {
+    // f"{type(e).__name__}: {e}" and repr(e) of the Python: the class without its module
+    let json = thoron_qa::Error::Value("Expecting value: line 1 column 1 (char 0)".into());
+    assert_eq!(crate::util::type_name(&json), "JSONDecodeError");
+    assert_eq!(
+        crate::session_golden::exception_repr(&json),
+        "JSONDecodeError('Expecting value: line 1 column 1 (char 0)')"
+    );
+    assert_eq!(
+        crate::util::type_name(&thoron_qa::Error::Os("HTTP Error 404: x".into())),
+        "HTTPError"
+    );
+}

@@ -41,8 +41,17 @@ pub fn settings_data(argv: &[String]) -> u8 {
     settings_data_to(argv, &mut out, &mut err)
 }
 
+/// The last line of the traceback of Python's sqlite3 module for an error of opening a database.
 fn sql_error(e: sqlite::Error) -> String {
-    format!("sqlite3.{}: {e:?}", e.python_name())
+    format!("sqlite3.{}: {}", e.python_name(), sqlite::error_text(e))
+}
+
+/// The same for an error of a statement on `db`: SQLite's own words for it ("no such table: urls").
+fn statement_error(db: &Connection) -> impl Fn(sqlite::Error) -> String + '_ {
+    move |e| match e {
+        sqlite::Error::Code(_) => format!("sqlite3.{}: {}", e.python_name(), db.message()),
+        other => sql_error(other),
+    }
 }
 
 /// Chromium's time an hour ago (microseconds since 1601): history keeps visits of the last 90 days only.
@@ -93,7 +102,8 @@ fn write_data(folder: &Path) -> Result<(), String> {
     let marks = json!({"checksum": "", "version": 1, "roots": {
         "bookmark_bar": bar, "other": folder_of("Other bookmarks", 2, json!([])),
         "synced": folder_of("Mobile bookmarks", 3, json!([]))}});
-    std::fs::write(folder.join("Bookmarks"), py::dumps(&marks)).map_err(|e| format!("OSError: {e}"))?;
+    let bookmarks = folder.join("Bookmarks");
+    std::fs::write(&bookmarks, py::dumps(&marks)).map_err(|e| files::open_error(&e, &bookmarks).line())?;
     let db = Connection::open(&folder.join("History"), false).map_err(sql_error)?;
     db.run(
         "INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) \
@@ -103,14 +113,17 @@ fn write_data(folder: &Path) -> Result<(), String> {
             sqlite::Value::Integer(an_hour_ago()),
         ],
     )
-    .map_err(sql_error)?;
+    .map_err(statement_error(&db))?;
     Ok(())
 }
 
 fn read_data(folder: &Path) -> Result<Value, String> {
     let bookmarks = folder.join("Bookmarks");
     let marks = if bookmarks.is_file() {
-        files::read_text(&bookmarks).map_err(|e| format!("OSError: {e}"))?
+        files::read_text_py(&bookmarks).map_err(|e| match e {
+            thoron_qa::Error::Value(text) => format!("UnicodeDecodeError: {text}"),
+            other => other.line(),
+        })?
     } else {
         String::new()
     };
@@ -123,7 +136,7 @@ fn read_data(folder: &Path) -> Result<Value, String> {
                 "SELECT url FROM urls WHERE url = ?",
                 &[sqlite::Value::Text(HISTORY.into())],
             )
-            .map_err(sql_error)?
+            .map_err(statement_error(&db))?
             .into_iter()
             .filter_map(|row| row.into_iter().next())
             .collect();

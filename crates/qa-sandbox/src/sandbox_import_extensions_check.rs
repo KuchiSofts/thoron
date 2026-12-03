@@ -12,8 +12,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson;
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{wsb, Results};
@@ -44,8 +45,47 @@ fn failed(err: &mut dyn Write, e: impl std::fmt::Display) -> u8 {
     1
 }
 
+/// A JSON file read as data.py read it (`json.loads(path.read_text(encoding="utf-8"))`), or the last line of
+/// the traceback Python printed.
+fn read_json(path: &Path) -> Result<pyjson::Value, String> {
+    let text = files::read_text_py(path).map_err(|e| match e {
+        thoron_qa::Error::Value(text) => format!("UnicodeDecodeError: {text}"),
+        other => other.line(),
+    })?;
+    pyjson::loads(&text).map_err(|e| format!("{}: {e}", e.qualified_name()))
+}
+
+/// `value.setdefault(key, {})` of data.py: the value there (or a new object), or Python's AttributeError.
+fn setdefault<'a>(value: &'a mut pyjson::Value, key: &str) -> Result<&'a mut pyjson::Value, String> {
+    let name = value.type_name();
+    let pyjson::Value::Map(pairs) = value else {
+        return Err(format!("AttributeError: '{name}' object has no attribute 'setdefault'"));
+    };
+    let at = match pairs.iter().position(|(k, _)| *k == key) {
+        Some(at) => at,
+        None => {
+            pairs.push((key.into(), pyjson::Value::Map(Vec::new())));
+            pairs.len() - 1
+        }
+    };
+    Ok(&mut pairs[at].1)
+}
+
+/// `value.get(key)` of data.py (`default` when it is not there), or Python's AttributeError for a value that is
+/// not an object.
+fn py_get<'a>(value: &'a pyjson::Value, key: &str, default: &'a pyjson::Value) -> Result<&'a pyjson::Value, String> {
+    match value {
+        pyjson::Value::Map(_) => Ok(value.get(key).unwrap_or(default)),
+        other => Err(format!(
+            "AttributeError: '{}' object has no attribute 'get'",
+            other.type_name()
+        )),
+    }
+}
+
 /// The Thorium profile's extension entry written (`write`: as Chromium records an extension the person installed
-/// from the store), or what a profile says of it (`read`: listed, its disable reasons and state, as JSON).
+/// from the store), or what a profile says of it (`read`: listed, its disable reasons and state, as JSON). Where
+/// data.py stopped with a traceback, the last line of it is on stderr and the exit status is 1.
 pub fn extensions_data_to(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let [mode, folder] = argv else {
         let _ = writeln!(
@@ -54,82 +94,92 @@ pub fn extensions_data_to(argv: &[String], out: &mut dyn Write, err: &mut dyn Wr
         );
         return 2;
     };
-    let profile = Path::new(folder).join("Default");
+    match extensions_data_text(mode, Path::new(folder)) {
+        Ok(text) => {
+            let _ = writeln!(out, "{text}");
+            0
+        }
+        Err(e) => failed(err, e),
+    }
+}
+
+/// What data.py printed, or the last line of its traceback.
+fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
+    let profile = folder.join("Default");
     let prefs = profile.join("Preferences");
     let mut data = if prefs.is_file() {
-        match files::read_text(&prefs)
-            .map_err(|e| e.to_string())
-            .and_then(|t| py::loads(&t).map_err(|e| e.to_string()))
-        {
-            Ok(data) => data,
-            Err(e) => return failed(err, e),
-        }
+        read_json(&prefs)?
     } else {
-        json!({})
+        pyjson::Value::Map(Vec::new())
     };
     if mode == "write" {
-        let Some(top) = data.as_object_mut() else {
-            return failed(err, "AttributeError: the Preferences are not an object");
-        };
-        let extensions = top.entry("extensions").or_insert_with(|| json!({}));
-        let Some(settings) = extensions
-            .as_object_mut()
-            .map(|e| e.entry("settings").or_insert_with(|| json!({})))
-            .and_then(Value::as_object_mut)
-        else {
-            return failed(err, "AttributeError: the extensions' settings are not an object");
-        };
+        let settings = setdefault(setdefault(&mut data, "extensions")?, "settings")?;
         // as Chromium records an extension the person installed from the store
-        settings.insert(
-            EXTENSION.to_string(),
-            json!({"location": 1, "from_webstore": true, "state": 1, "was_installed_by_default": false,
-                   "creation_flags": 9, "path": format!("{EXTENSION}/4.9.0_0")}),
-        );
-        if let Err(e) = std::fs::write(&prefs, py::dumps(&data)) {
-            return failed(err, e);
+        let entry = pyjson::Value::map([
+            ("location", pyjson::Value::int(1)),
+            ("from_webstore", pyjson::Value::Bool(true)),
+            ("state", pyjson::Value::int(1)),
+            ("was_installed_by_default", pyjson::Value::Bool(false)),
+            ("creation_flags", pyjson::Value::int(9)),
+            ("path", pyjson::Value::str(&format!("{EXTENSION}/4.9.0_0"))),
+        ]);
+        match settings {
+            pyjson::Value::Map(_) => {
+                settings.set(EXTENSION, entry);
+            }
+            pyjson::Value::List(_) => {
+                return Err("TypeError: list indices must be integers or slices, not str".into());
+            }
+            other => {
+                return Err(format!(
+                    "TypeError: '{}' object does not support item assignment",
+                    other.type_name()
+                ))
+            }
         }
-        let _ = writeln!(out, "written");
-        return 0;
+        std::fs::write(&prefs, pyjson::dumps(&data, pyjson::Style::default()))
+            .map_err(|e| files::open_error(&e, &prefs).line())?;
+        return Ok("written".into());
     }
     // on Windows Chromium keeps the extensions' settings in Secure Preferences; a written entry is in Preferences
-    let mut entry = Value::Null;
+    let none = pyjson::Value::Null;
+    let empty = pyjson::Value::Map(Vec::new());
+    let mut entry = pyjson::Value::Null;
     for name in ["Secure Preferences", "Preferences"] {
         let file = profile.join(name);
         if entry.is_null() && file.is_file() {
-            let read = files::read_text(&file)
-                .map_err(|e| e.to_string())
-                .and_then(|t| py::loads(&t).map_err(|e| e.to_string()));
-            match read {
-                Ok(read) => {
-                    entry = read
-                        .get("extensions")
-                        .and_then(|e| e.get("settings"))
-                        .and_then(|s| s.get(EXTENSION))
-                        .cloned()
-                        .unwrap_or(Value::Null)
-                }
-                Err(e) => return failed(err, e),
-            }
+            let read = read_json(&file)?;
+            let settings = py_get(py_get(&read, "extensions", &empty)?, "settings", &empty)?;
+            entry = py_get(settings, EXTENSION, &none)?.clone();
         }
     }
-    let known = if py::truthy(&entry) {
-        entry.as_object().cloned().unwrap_or_default()
-    } else {
-        Map::new()
-    };
-    let reading = json!({"listed": !entry.is_null(),
-                         "disable_reasons": known.get("disable_reasons").cloned().unwrap_or(Value::Null),
-                         "state": known.get("state").cloned().unwrap_or(Value::Null)});
-    let _ = writeln!(out, "{}", py::dumps(&reading));
-    0
+    let known = if entry.truthy() { &entry } else { &empty };
+    let reading = pyjson::Value::map([
+        ("listed", pyjson::Value::Bool(!entry.is_null())),
+        ("disable_reasons", py_get(known, "disable_reasons", &none)?.clone()),
+        ("state", py_get(known, "state", &none)?.clone()),
+    ]);
+    Ok(pyjson::dumps(&reading, pyjson::Style::default()))
 }
 
-/// `_names()`: a text, or a list of texts, as a list.
-fn names(value: Option<&Value>) -> Vec<String> {
+/// `_names()`: `[value] if isinstance(value, str) else list(value or [])`: a text as a list, a list as it is, a
+/// dict's keys.
+fn names(value: Option<&Value>) -> Vec<Value> {
     match value {
-        Some(Value::String(text)) => vec![text.clone()],
-        Some(Value::Array(items)) => items.iter().map(py::str).collect(),
+        Some(Value::String(text)) => vec![Value::String(text.clone())],
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
         _ => Vec::new(),
+    }
+}
+
+/// `part in s` of Python for what `_names()` gives: a part of a text, an item of a list, a key of a dict.
+fn within(part: &str, s: &Value) -> bool {
+    match s {
+        Value::String(text) => text.contains(part),
+        Value::Array(items) => items.iter().any(|item| item.as_str() == Some(part)),
+        Value::Object(map) => map.contains_key(part),
+        _ => false,
     }
 }
 
@@ -245,12 +295,12 @@ pub fn problems(r: &Results) -> Steps {
     check(
         &mut out,
         "named",
-        !name.is_empty() && seen.iter().any(|s| s.contains(&name) && s.contains("added remotely")),
+        !name.is_empty() && seen.iter().any(|s| within(&name, s) && within("added remotely", s)),
         || {
             format!(
                 "no menu entry names {} as added remotely: {}",
                 repr(&name),
-                py::repr(&Value::Array(seen.iter().cloned().map(Value::String).collect()))
+                py::repr(&Value::Array(seen.clone()))
             )
         },
     );

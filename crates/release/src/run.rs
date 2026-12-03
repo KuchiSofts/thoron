@@ -169,3 +169,20 @@ pub fn output_timeout(command: &[String], timeout: std::time::Duration) -> Resul
         stderr,
     })
 }
+
+/// A program on the search path (Python's `shutil.which`), with `.exe` on Windows.
+pub fn which(name: &str) -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for folder in std::env::split_paths(&path) {
+        let mut candidates = vec![folder.join(name)];
+        if cfg!(windows) {
+            candidates.insert(0, folder.join(format!("{name}.exe")));
+        }
+        for candidate in candidates {
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}

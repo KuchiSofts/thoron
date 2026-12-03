@@ -16,6 +16,7 @@
 //! The archives are written and read by this crate itself: zip and tar as Python's zipfile and tarfile write and
 //! read them, deflate as zlib does, so the same files give the same bytes; xz goes through the `xz` program.
 
+pub mod apt_repo;
 pub mod args;
 pub mod authenticode;
 pub mod changelog;
@@ -25,9 +26,11 @@ pub mod elf_check;
 pub mod package_audit;
 pub mod pe_check;
 pub mod portable;
+pub mod portable_linux;
 pub mod py;
 pub mod pyjson;
 pub mod run;
+pub mod sha512;
 pub mod tar;
 pub mod version;
 pub mod xz;
@@ -42,10 +45,15 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("changelog", "a release's notes"),
     ("delta", "delta packages from one version's files to the next"),
     ("portable", "the Windows portable package and its audit"),
+    (
+        "portable-linux",
+        "the Linux portable package, its audit and its update .zip",
+    ),
     ("package-audit", "what a package holds"),
     ("pe-check", "what a Windows package's programs are built for and load"),
     ("elf-check", "what a Linux package's programs are built for"),
     ("authenticode", "Windows signatures with signtool, and their check"),
+    ("apt-repo", "the signed flat APT repository, with gpg"),
 ];
 
 /// Runs one tool with its arguments (`argv` without the program's name), as its Python tool's `main` did.
@@ -67,10 +75,12 @@ pub fn main(argv: &[String], out: &mut dyn std::io::Write, err: &mut dyn std::io
         "changelog" => changelog::main(rest, out, err),
         "delta" => delta::main(rest, out, err),
         "portable" => portable::main(rest, out, err),
+        "portable-linux" => portable_linux::main(rest, out, err),
         "package-audit" => package_audit::main(rest, out, err),
         "pe-check" => pe_check::main(rest, out, err),
         "elf-check" => elf_check::main(rest, out, err),
         "authenticode" => authenticode::main(rest, out, err),
+        "apt-repo" => apt_repo::main(rest, out, err),
         "-h" | "--help" => {
             let _ = write!(out, "{usage}");
             0

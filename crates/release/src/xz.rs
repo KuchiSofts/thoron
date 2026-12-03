@@ -17,25 +17,13 @@ use std::process::{Child, Command, Stdio};
 
 use crate::run;
 
-fn on_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    for folder in std::env::split_paths(&path) {
-        for candidate in [folder.join(name), folder.join(format!("{name}.exe"))] {
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-    None
-}
-
 /// The `xz` program, or None when there is none.
 pub fn program() -> Option<PathBuf> {
-    if let Some(found) = on_path("xz") {
+    if let Some(found) = run::which("xz") {
         return Some(found);
     }
     if cfg!(windows) {
-        let git = on_path("git")?;
+        let git = run::which("git")?;
         let root = git.parent()?.parent()?;
         for sub in ["mingw64/bin/xz.exe", "usr/bin/xz.exe"] {
             let candidate = root.join(sub);

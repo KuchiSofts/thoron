@@ -3,6 +3,7 @@
 
 //! The tests of the Python tools, ported with every assertion, one module per tool.
 
+mod apt_repo;
 mod authenticode;
 mod changelog;
 mod delta;
@@ -10,5 +11,6 @@ mod elf_check;
 mod package_audit;
 mod pe_check;
 mod portable;
+mod portable_linux;
 mod support;
 mod version;

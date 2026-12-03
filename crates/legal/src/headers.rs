@@ -15,8 +15,8 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use thoron_pytext::path::{display, name as path_name};
-use thoron_pytext::text::{read_text, read_text_lossy, strip};
+use thoron_common::paths::{display, name as path_name};
+use thoron_common::python::{read_text, read_text_lossy, strip};
 
 use crate::licenses::{classify, load_projects, load_research, series_patches, Research, Row, UNKNOWN};
 

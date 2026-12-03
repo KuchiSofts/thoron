@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::paths::display;
 use thoron_common::paths::resolve;
+use thoron_common::python::strip;
 use thoron_pytext::args::Spec;
-use thoron_pytext::path::display;
-use thoron_pytext::text::strip;
 
 use crate::browser::{png_file_size, scratch, screenshot};
 use crate::ico::{pack_ico, ICO_SIZES};

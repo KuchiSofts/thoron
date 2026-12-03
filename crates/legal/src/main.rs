@@ -8,9 +8,9 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use thoron_common::paths::repository;
 use thoron_legal::{headers, licenses, unlicensed};
 use thoron_pytext::args::{parse, ArgError, Options, Spec};
-use thoron_pytext::path::repository;
 
 const USAGE: &str = "\
 Thoron's licence tools for the upstream patch series.

@@ -120,7 +120,9 @@ fn test_exit_code_reflects_unknowns() {
         "# comment\nchrome: other/bromite-thing.patch\nchrome: other/mystery.patch\n",
     );
     assert_eq!(main(&tree, &credits, &out, None).0, 1);
-    assert!(thoron_pytext::text::read_text(&out).unwrap().contains("mystery.patch"));
+    assert!(thoron_common::python::read_text(&out)
+        .unwrap()
+        .contains("mystery.patch"));
 }
 
 const RESEARCH: &str = "patch\torigin\tlicense\tevidence

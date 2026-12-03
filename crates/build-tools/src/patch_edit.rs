@@ -118,7 +118,7 @@ pub fn record(src: &Path, name: &str, tree: &str) -> Result<String> {
 
 pub fn snapshot(src: &Path, name: &str) -> Result<String> {
     let tree = {
-        let tmp = py::TempDir::new("thoron-patch-edit-")?;
+        let tmp = py::temp_dir("thoron-patch-edit-")?;
         tree_state(src, tmp.path())?
     };
     record(src, name, &tree)
@@ -242,7 +242,7 @@ pub fn push(
             entries[position].root
         )));
     }
-    let tmp_dir = py::TempDir::new("thoron-patch-edit-")?;
+    let tmp_dir = py::temp_dir("thoron-patch-edit-")?;
     let tmp = tmp_dir.path();
     let now = tree_state(&src, tmp)?;
     let mut paths = changed_paths(&src, &before, &now)?;

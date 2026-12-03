@@ -494,7 +494,7 @@ fn recorded_tree(info: &Info) -> Result<Value> {
 /// The tree hash of pinned commit + overlay, checked against the one on record.
 pub fn verify(upstream: &Path, source: &Path) -> Result<String> {
     let (info, tree) = {
-        let scratch = py::TempDir::new("thoron-index-")?;
+        let scratch = py::temp_dir("thoron-index-")?;
         build_index(upstream, source, &scratch.path().join("index"))?
     };
     let on_record = recorded_tree(&info)?;
@@ -518,7 +518,7 @@ pub fn materialize(upstream: &Path, source: &Path, out: &Path) -> Result<String>
             )));
         }
     }
-    let scratch = py::TempDir::new("thoron-index-")?;
+    let scratch = py::temp_dir("thoron-index-")?;
     let index_file = scratch.path().join("index");
     let (info, tree) = build_index(upstream, source, &index_file)?;
     let on_record = recorded_tree(&info)?;

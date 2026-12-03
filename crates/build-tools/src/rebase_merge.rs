@@ -246,7 +246,7 @@ pub fn run(tree: &Path, old_src: &Path, new_src: &Path, out: &Path, conditions: 
     py::mkdirs(&out.join("series"))?;
     let mut rows: Vec<Row> = Vec::new();
     {
-        let tmp_dir = py::TempDir::new("thoron-rebase-merge-")?;
+        let tmp_dir = py::temp_dir("thoron-rebase-merge-")?;
         let tmp = tmp_dir.path();
         let mut scratch: HashMap<(String, String), Scratch> = HashMap::new();
         let index_of = |scratch: &mut HashMap<(String, String), Scratch>,

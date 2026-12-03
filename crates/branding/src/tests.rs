@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use thoron_pytext::temp::TempDir;
+use thoron_common::python::TempDir;
 
 use crate::icons::{export_all_with, parse_sizes, Hooks, PNG_SIZES, SMALL_SIZES, SPECS};
 use crate::{ico, social, wordmark};
@@ -20,7 +20,7 @@ fn repo() -> PathBuf {
 
 /// The repository's file, with the line ends of the repository (a Windows checkout may hold CRLF).
 fn repo_text(rel: &str) -> String {
-    thoron_pytext::text::read_text(&repo().join(rel)).unwrap()
+    thoron_common::python::read_text(&repo().join(rel)).unwrap()
 }
 
 fn crc32(data: &[u8]) -> u32 {

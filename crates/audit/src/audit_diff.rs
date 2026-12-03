@@ -745,7 +745,11 @@ pub fn find_endpoints(added: &Added) -> Dict<BTreeSet<String>> {
             }
             for found in IP_RE.find_iter(&text) {
                 let ip = found.group(0).unwrap_or("");
-                if ip.split('.').all(|part| crate::py::int(part) < 256) && !NON_PUBLIC_IP_RE.search_str(ip) {
+                if ip
+                    .split('.')
+                    .all(|part| crate::py::int(part).is_some_and(|value| value < 256))
+                    && !NON_PUBLIC_IP_RE.search_str(ip)
+                {
                     hosts.entry(&format!("IP {ip}"), BTreeSet::new).insert(path.clone());
                 }
             }

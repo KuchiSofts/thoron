@@ -71,7 +71,7 @@ pub fn inner_lines(text: &str) -> Counter {
             }
             continue;
         };
-        let left = |group: Option<&str>| group.map_or(1, |g| i128::from(int(g)));
+        let left = |group: Option<&str>| group.map_or(1, |g| int(g).unwrap_or(0));
         let (mut old_left, mut new_left) = (left(caps.group(1)), left(caps.group(2)));
         while (old_left > 0 || new_left > 0) && i < lines.len() {
             let body = lines[i];

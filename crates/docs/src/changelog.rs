@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use regex::Regex;
-use thoron_pytext::text::{rstrip, splitlines, strip, SPACE};
+use thoron_common::python::{rstrip, splitlines, strip, SPACE};
 
 /// The sections of the short changelog, in their order.
 pub const SECTIONS: [&str; 5] = ["Added", "Changed", "Fixed", "Removed", "Security"];

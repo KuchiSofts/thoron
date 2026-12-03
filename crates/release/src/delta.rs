@@ -331,29 +331,11 @@ pub fn apply_with_tool(
 
 /// A scratch folder (Python's `tempfile.mkdtemp(prefix=..., dir=...)`).
 pub fn mkdtemp(prefix: &str, dir: Option<&Path>) -> Result<PathBuf, DeltaError> {
-    let base = dir.map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
-    let mut seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0) as u64
-        ^ std::process::id() as u64;
-    let letters = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    for _ in 0..100 {
-        let mut name = prefix.to_string();
-        for _ in 0..8 {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            name.push(letters[(seed % letters.len() as u64) as usize] as char);
-        }
-        let path = base.join(name);
-        match fs::create_dir(&path) {
-            Ok(()) => return Ok(path),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return err(py::os_error(&e, &path)),
-        }
+    match thoron_common::python::try_mkdtemp(prefix, dir) {
+        Ok(path) => Ok(path),
+        Err((e, _)) if e.kind() == std::io::ErrorKind::AlreadyExists => err(e.to_string()),
+        Err((e, path)) => err(py::os_error(&e, &path)),
     }
-    err("No usable temporary directory name found")
 }
 
 /// What `make` reports: the versions, how many files of each kind, the delta's size and the newer files' size.

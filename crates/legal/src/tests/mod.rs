@@ -11,8 +11,8 @@ mod unlicensed;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use thoron_pytext::temp::TempDir;
-use thoron_pytext::text::write_text;
+use thoron_common::python::write_text;
+use thoron_common::python::TempDir;
 
 pub const DIFF: &str = "diff --git a/x.cc b/x.cc\nindex 1..2 100644\n--- a/x.cc\n+++ b/x.cc\n@@ -1 +1 @@\n-a\n+b\n";
 

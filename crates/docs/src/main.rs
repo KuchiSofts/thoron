@@ -7,9 +7,9 @@ use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use thoron_common::paths::repository;
 use thoron_docs::{check, roadmap, wiki};
 use thoron_pytext::args::{parse, ArgError, Spec};
-use thoron_pytext::path::repository;
 
 const USAGE: &str = "\
 Thoron's docs tools.

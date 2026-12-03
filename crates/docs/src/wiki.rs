@@ -15,9 +15,9 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use thoron_pytext::path::{display, glob};
-use thoron_pytext::temp::TempDir;
-use thoron_pytext::text::{first_chars, strip, universal_newlines};
+use thoron_common::paths::{display, glob};
+use thoron_common::python::TempDir;
+use thoron_common::python::{head, strip, universal_newlines};
 
 /// Why the wiki was not published (Python's WikiError).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +86,7 @@ pub fn sync(source: &Path, clone: &Path) -> Result<Vec<String>, WikiError> {
 /// git's error output as Python's text mode reads it, stripped and cut to 200 characters.
 fn said(output: &Output) -> String {
     let text = universal_newlines(&String::from_utf8_lossy(&output.stderr));
-    first_chars(strip(&text), 200).to_string()
+    head(strip(&text), 200).to_string()
 }
 
 fn git(folder: &Path, args: &[String]) -> Result<Output, WikiError> {

@@ -12,8 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use thoron_pytext::temp::TempDir;
-use thoron_pytext::text::write_text;
+use thoron_common::python::write_text;
+use thoron_common::python::TempDir;
 
 /// A folder for one test, removed afterwards.
 pub struct Temp(TempDir);

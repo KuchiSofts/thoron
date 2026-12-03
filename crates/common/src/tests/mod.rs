@@ -3,6 +3,8 @@
 
 //! SHA-256, the JSON reader and Python's text.
 
+mod paths;
+mod python;
 use crate::json::{self, Json};
 use crate::python::list as python_list;
 use crate::sha256::{self, Sha256};

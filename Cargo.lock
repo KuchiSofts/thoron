@@ -455,6 +455,7 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "flate2",
+ "regex",
 ]
 
 [[package]]
@@ -463,6 +464,7 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde_json",
+ "thoron-common",
  "thoron-pytext",
 ]
 
@@ -537,9 +539,6 @@ dependencies = [
 [[package]]
 name = "thoron-pytext"
 version = "0.1.0"
-dependencies = [
- "regex",
-]
 
 [[package]]
 name = "thoron-qa"

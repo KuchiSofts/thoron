@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use thoron_common::python::repr;
-use thoron_pytext::text::{is_space, is_word, write_text};
+use thoron_common::python::{is_space, is_word, write_text};
 
 use crate::browser::{png_file_size, scratch, screenshot};
 

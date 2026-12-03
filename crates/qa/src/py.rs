@@ -14,80 +14,9 @@ use thoron_common::pyjson;
 
 use crate::error::{Error, Result};
 
-/// `repr(x)` of a float: the shortest text that reads back as `x`, with an exponent below 1e-4 and from 1e16.
-pub fn float_repr(x: f64) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    let sci = format!("{x:e}");
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let (negative, mantissa) = match mantissa.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, mantissa),
-    };
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let point = exp + 1;
-    let body = if x == 0.0 {
-        "0.0".to_string()
-    } else if point <= -4 || point > 16 {
-        let mut m = digits[..1].to_string();
-        if digits.len() > 1 {
-            m.push('.');
-            m.push_str(&digits[1..]);
-        }
-        format!("{m}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.unsigned_abs())
-    } else if point <= 0 {
-        format!("0.{}{digits}", "0".repeat(point.unsigned_abs() as usize))
-    } else if (point as usize) < digits.len() {
-        format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
-    } else {
-        format!("{digits}{}.0", "0".repeat(point as usize - digits.len()))
-    };
-    if negative {
-        format!("-{body}")
-    } else {
-        body
-    }
-}
-
-/// `f"{x:g}"`: six significant digits, without trailing zeros, with an exponent below 1e-4 and from 1e6.
-pub fn format_g(x: f64) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    if x == 0.0 {
-        return if x.is_sign_negative() { "-0" } else { "0" }.into();
-    }
-    let sci = format!("{x:.5e}");
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    if (-4..6).contains(&exp) {
-        let fixed = format!("{x:.*}", (5 - exp) as usize);
-        trim_zeros(&fixed)
-    } else {
-        format!(
-            "{}e{}{:02}",
-            trim_zeros(mantissa),
-            if exp < 0 { '-' } else { '+' },
-            exp.unsigned_abs()
-        )
-    }
-}
-
-fn trim_zeros(text: &str) -> String {
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        text.to_string()
-    }
-}
+pub use thoron_common::python::{
+    float_repr, format_g, is_space, quote, round, rstrip, split, splitlines, strip, unquote, unquote_plus,
+};
 
 /// A number the Python code had as an int (a time limit's default, say) printed as Python prints it: `60`, or
 /// `60.5` when it has a fraction.
@@ -97,11 +26,6 @@ pub fn num(x: f64) -> String {
     } else {
         float_repr(x)
     }
-}
-
-/// `round(x, digits)`: correctly rounded, a tie to the even digit.
-pub fn round(x: f64, digits: usize) -> f64 {
-    format!("{x:.digits$}").parse().unwrap_or(x)
 }
 
 /// `sum()` of floats as Python 3.12 adds them (Neumaier's compensated sum).
@@ -122,19 +46,9 @@ pub fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
     total
 }
 
-/// `statistics.median`: the middle value, or the mean of the two middle ones.
+/// `statistics.median`: the middle value, or the mean of the two middle ones (NaN for no values).
 pub fn median(values: &[f64]) -> f64 {
-    let mut data = values.to_vec();
-    data.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let n = data.len();
-    if n == 0 {
-        return f64::NAN;
-    }
-    if n % 2 == 1 {
-        data[n / 2]
-    } else {
-        (data[n / 2 - 1] + data[n / 2]) / 2.0
-    }
+    thoron_common::python::median(values).unwrap_or(f64::NAN)
 }
 
 /// `max(values) - min(values)`.
@@ -144,72 +58,9 @@ pub fn range(values: &[f64]) -> f64 {
     max - min
 }
 
-/// Whether `str.isspace()` counts `c` as white space (Unicode's, and the four separators \x1c to \x1f).
-pub fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// `text.strip()`.
-pub fn strip(text: &str) -> &str {
-    text.trim_matches(is_space)
-}
-
-/// `text.rstrip()`.
-pub fn rstrip(text: &str) -> &str {
-    text.trim_end_matches(is_space)
-}
-
-/// `text.split()`.
-pub fn split(text: &str) -> Vec<&str> {
-    text.split(is_space).filter(|part| !part.is_empty()).collect()
-}
-
-/// `text.splitlines()`: at \n, \r, \r\n and the other line boundaries `str` knows.
-pub fn splitlines(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        let end = match c {
-            '\r' => {
-                if let Some((_, '\n')) = chars.peek() {
-                    chars.next();
-                    i + 2
-                } else {
-                    i + 1
-                }
-            }
-            '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
-                i + c.len_utf8()
-            }
-            _ => continue,
-        };
-        out.push(&text[start..i]);
-        start = end;
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
-}
-
 /// `int(text)` of a decimal text: white space around it, a sign, and `_` between digits allowed.
 pub fn int(text: &str) -> Option<i64> {
-    let text = strip(text);
-    let (negative, digits) = match text.as_bytes().first() {
-        Some(b'-') => (true, &text[1..]),
-        Some(b'+') => (false, &text[1..]),
-        _ => (false, text),
-    };
-    if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
-        return None;
-    }
-    let plain: String = digits.chars().filter(|c| *c != '_').collect();
-    if !plain.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let value: i64 = plain.parse().ok()?;
-    Some(if negative { -value } else { value })
+    thoron_common::python::int64(text)
 }
 
 // --- JSON: thoron-common's pyjson, on the checks' serde_json values ---------------------------------------------
@@ -347,50 +198,6 @@ pub fn contains(list: &[Value], value: &Value) -> bool {
 /// `d.get(key)` of an object; None for a missing key or anything that is not an object.
 pub fn get<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
     map.get(key)
-}
-
-/// `urllib.parse.quote(text, safe=safe)`: UTF-8, every byte but letters, digits, `_.-~` and `safe` as %XX.
-pub fn quote(text: &str, safe: &str) -> String {
-    let mut out = String::new();
-    for b in text.bytes() {
-        if b.is_ascii_alphanumeric() || b"_.-~".contains(&b) || (b.is_ascii() && safe.as_bytes().contains(&b)) {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-/// `urllib.parse.unquote(text)`: %XX as its byte, the bytes read as UTF-8 (bad ones replaced); a `%` without two
-/// hex digits after it stays.
-pub fn unquote(text: &str) -> String {
-    unquote_bytes(text, false)
-}
-
-/// `urllib.parse.unquote_plus(text)`: [`unquote`], and `+` as a space.
-pub fn unquote_plus(text: &str) -> String {
-    unquote_bytes(text, true)
-}
-
-fn unquote_bytes(text: &str, plus: bool) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' if plus => out.push(b' '),
-            b'%' if i + 3 <= bytes.len() && bytes[i + 1].is_ascii_hexdigit() && bytes[i + 2].is_ascii_hexdigit() => {
-                let hex = |b: u8| (b as char).to_digit(16).unwrap_or(0) as u8;
-                out.push(hex(bytes[i + 1]) * 16 + hex(bytes[i + 2]));
-                i += 3;
-                continue;
-            }
-            b => out.push(b),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// A moment as `time.gmtime()` gives it: the UTC date and time of whole seconds since 1970.

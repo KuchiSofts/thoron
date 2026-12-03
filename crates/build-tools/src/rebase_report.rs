@@ -210,7 +210,7 @@ pub fn check_series(tree: &Path, src: &Path, conditions: &BTreeSet<String>) -> R
     let sep = std::path::MAIN_SEPARATOR;
     let private = [format!("{}{sep}", py::show(&tree)), format!("{}{sep}", py::show(&src))];
     let mut rows = Vec::new();
-    let tmp = py::TempDir::new("thoron-rebase-")?;
+    let tmp = py::temp_dir("thoron-rebase-")?;
     let mut envs: BTreeMap<String, Env> = BTreeMap::new();
     for e in &entries {
         let mut row = Row {

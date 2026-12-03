@@ -9,9 +9,9 @@ use std::process::ExitCode;
 
 use thoron_branding::browser::find_browser;
 use thoron_branding::{icons, social, wordmark};
+use thoron_common::paths::{as_posix, display};
+use thoron_common::python::read_text;
 use thoron_pytext::args::{parse, ArgError, Spec};
-use thoron_pytext::path::{as_posix, display};
-use thoron_pytext::text::read_text;
 
 const USAGE: &str = "\
 Thoron's branding images, rendered from the logo SVG with a headless Chromium-family browser.

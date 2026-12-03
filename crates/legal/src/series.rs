@@ -3,7 +3,7 @@
 
 //! The upstream patch series file, read as tools/build/rebase_report.py's `parse_series` reads it.
 
-use thoron_pytext::text::{splitlines, strip};
+use thoron_common::python::{splitlines, strip};
 
 /// One line of the series: where it applies (`.` for src), the patch, and the conditions it needs.
 #[derive(Debug, Clone, PartialEq, Eq)]

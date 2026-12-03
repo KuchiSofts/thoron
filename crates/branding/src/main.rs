@@ -16,9 +16,11 @@ use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::python::{int64, is_decode_error, open_error, read_text, write_text_newline};
 
 const USAGE: &str = "\
+usage: thoron-branding [-h] {export-icons,wordmark,social} ...
+
 Thoron's branding images, rendered from the logo SVG with a headless Chromium-family browser.
 
-Usage:
+Commands:
     thoron-branding export-icons --svg <logo.svg> --out <folder> [--browser B] [--small-svg S] [--sizes N ...]
     thoron-branding wordmark --svg <logo.svg> --out <folder>
     thoron-branding social --svg <logo.svg> --out <folder> [--browser B]

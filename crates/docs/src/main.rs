@@ -12,9 +12,11 @@ use thoron_common::pyargs::{Opt, Parser};
 use thoron_docs::{check, roadmap, wiki};
 
 const USAGE: &str = "\
+usage: thoron-docs [-h] {check,roadmap,publish-wiki} ...
+
 Thoron's docs tools.
 
-Usage:
+Commands:
     thoron-docs check [--root REPO] [--private]
     thoron-docs roadmap [--root REPO] [--check]
     thoron-docs publish-wiki --repo <owner>/<name> [--source docs/wiki] [--dry-run]

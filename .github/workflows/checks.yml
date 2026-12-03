@@ -34,6 +34,22 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      # every program starts and shows its help, as a person starts it (the Python tools' test_scripts_start did
+      # the same for every script)
+      - name: Every program starts
+        shell: bash
+        run: |
+          cargo build --workspace --bins --locked --quiet
+          found=0
+          for program in target/debug/thoron-*; do
+            case "$program" in *.d|*.pdb|*.rlib) continue ;; esac
+            [ -x "$program" ] || continue
+            found=$((found + 1))
+            help=$("$program" --help) || { echo "$program --help failed"; exit 1; }
+            case "$help" in usage:*) ;; *) echo "$program --help does not start with its usage line"; exit 1 ;; esac
+          done
+          echo "$found programs start and show their usage"
+          [ "$found" -gt 30 ]
       - name: Docs and privacy linter
         if: runner.os == 'Windows'
         run: cargo run --locked -q -p thoron-docs -- check --private

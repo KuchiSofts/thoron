@@ -14,8 +14,9 @@
 //! [`starts_with_ignore_case`] is how the tools compared a program's path with a folder: .NET's
 //! `StartsWith(..., OrdinalIgnoreCase)`, Windows' comparison of names without regard to case.
 //!
-//! `thoron-qa` gives it to the checks as `thoron_qa::win32_process`; it is a crate of its own because
-//! thoron-qa-checks (whose CPU trace reads it) cannot depend on thoron-qa.
+//! `thoron-qa` gives it to the checks as `thoron_qa::win32_process`. It is a crate of its own because a program the
+//! release ships reads it too (thoron-exe-rename, which must not carry the checks' thoron-qa), and so does the
+//! smoke check of thoron-browser-checks, which needs nothing else of thoron-qa.
 
 use std::fmt;
 use std::time::Duration;

@@ -742,3 +742,263 @@ fn test_paths_compared_as_python_compares_them() {
     assert!(paths::inside(r"c:\a\b", r"C:\A\B"));
     assert!(!paths::inside(r"C:\A\BC", r"C:\A\B"));
 }
+
+// --- shortcuts, the running programs and the desktop without PowerShell ------------------------------------
+
+#[test]
+fn test_shortcut_names_and_icons_read_as_wscript_shell_read_them() {
+    use links::{c_atoi, icon_location, is_link_name, parse_icon_location, truncated};
+    // `-Filter *.lnk` by the long name: `.lnk` at the end, in any case; never a short 8.3 name's match
+    for (name, link) in [
+        ("a.lnk", true),
+        ("B.LNK", true),
+        (".lnk", true),
+        ("a.b.Lnk", true),
+        ("x.lnk.txt", false),
+        ("c.lnk2", false),
+        ("lnk", false),
+        ("a.ln\u{212a}", false),
+    ] {
+        assert_eq!(is_link_name(name), link, "{name}");
+    }
+    // IconLocation as it was set: the file before the last comma, the index read as C's atoi; as read back
+    let pairs = [
+        (r"C:\a.exe,0", r"C:\a.exe,0"),
+        (r"C:\a.exe, 3", r"C:\a.exe,3"),
+        (r"C:\a.exe", r"C:\a.exe,0"),
+        (r"C:\a,b.exe,2", r"C:\a,b.exe,2"),
+        (r"C:\a,b.exe", r"C:\a,0"),
+        (r"C:\a.exe,-5", r"C:\a.exe,-5"),
+        (r"C:\a.exe,+5", r"C:\a.exe,5"),
+        (r"C:\a.exe,x", r"C:\a.exe,0"),
+        (r"C:\a.exe,0x10", r"C:\a.exe,0"),
+        (r"C:\a.exe,- 3", r"C:\a.exe,0"),
+        (r"C:\a.exe,--4", r"C:\a.exe,0"),
+        ("C:\\a.exe,\t4", r"C:\a.exe,4"),
+        ("C:\\a.exe,\n5", r"C:\a.exe,5"),
+        (r"C:\a.exe,1e3", r"C:\a.exe,1"),
+        (r"C:\a.exe,7z", r"C:\a.exe,7"),
+        (r"C:\a.exe,  12  ", r"C:\a.exe,12"),
+        (r"C:\a.exe,", r"C:\a.exe,0"),
+        (",0", ",0"),
+        ("7", "7,0"),
+        (r" C:\a.exe ,1", r" C:\a.exe ,1"),
+        (r"%windir%\x.ico,1", r"%windir%\x.ico,1"),
+        (r"C:\a.exe,2147483648", r"C:\a.exe,-2147483648"),
+        (r"C:\a.exe,-2147483649", r"C:\a.exe,2147483647"),
+        (r"C:\a.exe,4294967297", r"C:\a.exe,1"),
+        (r"C:\a.exe,99999999999", r"C:\a.exe,1215752191"),
+    ];
+    for (set, read) in pairs {
+        let (path, index) = parse_icon_location(set).unwrap();
+        assert_eq!(icon_location(&path, index), read, "{set:?}");
+    }
+    // an empty one was refused
+    assert_eq!(parse_icon_location(""), None);
+    assert_eq!((c_atoi(""), c_atoi("-"), c_atoi(" +0012x")), (0, 0, 12));
+    // cut to WScript.Shell's buffers, never inside a pair
+    assert_eq!(truncated("abc", 2), "ab");
+    assert_eq!(truncated("abc", 3), "abc");
+    assert_eq!(truncated("a\u{1F600}b", 2), "a");
+    assert_eq!(truncated("a\u{1F600}b", 3), "a\u{1F600}");
+    assert_eq!(truncated("\u{e9}\u{e9}", 1), "\u{e9}");
+}
+
+/// A temporary folder of this test's own, removed with what it holds when the test ends.
+#[cfg(windows)]
+struct TempFolder(PathBuf);
+
+#[cfg(windows)]
+impl TempFolder {
+    fn new(name: &str) -> TempFolder {
+        let folder = std::env::temp_dir().join(format!("thoron-test-er-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        TempFolder(folder)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Gives a file or folder the hidden attribute.
+#[cfg(windows)]
+fn hide(path: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetFileAttributesW(name: *const u16, attributes: u32) -> i32;
+    }
+    // SAFETY: a NUL-terminated path; FILE_ATTRIBUTE_HIDDEN.
+    assert_ne!(unsafe { SetFileAttributesW(name.as_ptr(), 0x2) }, 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn test_shortcut_files_listed_as_get_childitem_listed_them() {
+    let tmp = TempFolder::new("lnk-list");
+    let other = TempFolder::new("lnk-other");
+    let root = &tmp.0;
+    for name in ["a.lnk", "B.LNK", "c.lnk2", "hidden.lnk", "x.lnk.txt"] {
+        fs::write(root.join(name), b"").unwrap();
+    }
+    hide(&root.join("hidden.lnk"));
+    for (folder, name) in [("sub", "d.lnk"), ("Hid", "e.lnk"), ("dir.lnk", "g.lnk")] {
+        fs::create_dir(root.join(folder)).unwrap();
+        fs::write(root.join(folder).join(name), b"").unwrap();
+    }
+    hide(&root.join("Hid"));
+    fs::write(other.0.join("f.lnk"), b"").unwrap();
+    // a junction (no rights needed) to a folder with a shortcut: never entered
+    let made = std::process::Command::new("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .arg(root.join("junc"))
+        .arg(&other.0)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let mut found = Vec::new();
+    let folder = text(root);
+    windows::link_files(&folder, &mut found);
+    // a folder's own shortcuts in Windows' order, then its folders'; hidden ones, links and x.lnk2 left out
+    let want: Vec<String> = [r"a.lnk", r"B.LNK", r"dir.lnk\g.lnk", r"sub\d.lnk"]
+        .iter()
+        .map(|name| format!("{folder}\\{name}"))
+        .collect();
+    assert_eq!(found, want);
+    // a folder given with its `\` gets no second one
+    let mut again = Vec::new();
+    windows::link_files(&format!("{folder}\\"), &mut again);
+    assert_eq!(again, want);
+    // the backend reads each (these are empty files: empty shortcuts) and passes over a folder that is not there
+    let mut backend = windows::WindowsBackend::new();
+    let links = backend
+        .shortcuts(&[folder.clone(), String::new(), format!("{folder}\\missing")])
+        .unwrap();
+    assert_eq!(links.iter().map(|link| link.path.clone()).collect::<Vec<_>>(), want);
+    assert!(links.iter().all(|link| link.target.is_empty() && link.icon == ",0"));
+}
+
+#[cfg(windows)]
+#[test]
+fn test_a_shortcut_keeps_every_field_as_wscript_shell_kept_it() {
+    use shell_link::{read, write, Changes, Shortcut};
+    let tmp = TempFolder::new("lnk-fields");
+    let path = tmp.0.join("Every field \u{5d0}\u{e9}.lnk");
+    let all = Changes {
+        target: Some("C:\\Old\\\u{5d0}\\thorium.exe".into()),
+        arguments: Some("--profile-directory=\"Profile 1\" \u{e9}".into()),
+        working_dir: Some(r"%TEMP%\x".into()),
+        icon: Some(r"C:\Old\thorium.exe, 2".into()),
+        description: Some("A description \u{fc}".into()),
+        hotkey: Some(0x654),
+        show_command: Some(7),
+    };
+    let want = Shortcut {
+        target: "C:\\Old\\\u{5d0}\\thorium.exe".into(),
+        arguments: "--profile-directory=\"Profile 1\" \u{e9}".into(),
+        working_dir: r"%TEMP%\x".into(),
+        icon: r"C:\Old\thorium.exe,2".into(),
+        description: "A description \u{fc}".into(),
+        hotkey: 0x654,
+        show_command: 7,
+    };
+    assert_eq!(write(&path, &all).unwrap(), want);
+    assert_eq!(read(&path).unwrap(), want);
+    let first = fs::read(&path).unwrap();
+    // the same calls write the same bytes
+    let copy = tmp.0.join("copy.lnk");
+    let mut renamed = want.clone();
+    write(&copy, &all).unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), first);
+    // retargeted as the program does it: target, working folder and icon; the rest kept
+    let mut backend = windows::WindowsBackend::new();
+    backend
+        .set_shortcut(&text(&path), r"C:\Old\thoron.exe", r"C:\Old", r"C:\Old\thoron.exe,0")
+        .unwrap();
+    renamed.target = r"C:\Old\thoron.exe".into();
+    renamed.working_dir = r"C:\Old".into();
+    renamed.icon = r"C:\Old\thoron.exe,0".into();
+    assert_eq!(read(&path).unwrap(), renamed);
+    // no icon given: the icon is kept
+    backend
+        .set_shortcut(&text(&path), r"C:\Old\thorium.exe", "", "")
+        .unwrap();
+    let kept = read(&path).unwrap();
+    assert_eq!(
+        (kept.working_dir.as_str(), kept.icon.as_str()),
+        ("", r"C:\Old\thoron.exe,0")
+    );
+    // what WScript.Shell passed on: a target and an icon's file of 259 units, arguments of 1023; a working folder
+    // of 260 (a longer one no longer runs over the arguments); the shell gives back 260 of a description
+    let long = tmp.0.join("long.lnk");
+    let cut = write(
+        &long,
+        &Changes {
+            target: Some(format!(r"C:\{}\thorium.exe", "t".repeat(300))),
+            arguments: Some("y".repeat(3000)),
+            working_dir: Some(format!(r"C:\{}", "w".repeat(300))),
+            icon: Some(format!(r"C:\{}.ico,2", "i".repeat(300))),
+            description: Some("d".repeat(300)),
+            ..Changes::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(cut.target, format!(r"C:\{}", "t".repeat(256)));
+    assert_eq!(cut.arguments, "y".repeat(1023));
+    assert_eq!(cut.working_dir.len(), 260);
+    assert_eq!(cut.icon, format!(r"C:\{},2", "i".repeat(256)));
+    assert_eq!(cut.description.len(), 260);
+    let args = tmp.0.join("args.lnk");
+    let only = Changes {
+        arguments: Some("y".repeat(3000)),
+        ..Changes::default()
+    };
+    assert_eq!(write(&args, &only).unwrap().arguments, "y".repeat(1023));
+    // an empty icon was refused, and nothing saved
+    let refused = Changes {
+        icon: Some(String::new()),
+        ..Changes::default()
+    };
+    assert!(write(&tmp.0.join("refused.lnk"), &refused).is_err());
+    assert!(!tmp.0.join("refused.lnk").exists());
+    // a missing, empty or broken file reads as an empty shortcut
+    fs::write(tmp.0.join("broken.lnk"), (1..=100u8).collect::<Vec<_>>()).unwrap();
+    fs::write(tmp.0.join("empty.lnk"), b"").unwrap();
+    for name in ["missing.lnk", "empty.lnk", "broken.lnk"] {
+        assert_eq!(
+            read(&tmp.0.join(name)).unwrap(),
+            Shortcut {
+                target: String::new(),
+                arguments: String::new(),
+                working_dir: String::new(),
+                icon: ",0".into(),
+                description: String::new(),
+                hotkey: 0,
+                show_command: 1,
+            },
+            "{name}"
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn test_the_running_programs_and_the_desktop_as_powershell_read_them() {
+    let mut backend = windows::WindowsBackend::new();
+    let running = backend.processes().unwrap();
+    let me = std::env::current_exe().unwrap();
+    assert!(running.iter().any(|path| paths::norm(path) == paths::norm(&text(&me))));
+    assert!(running.iter().all(|path| !path.is_empty()));
+    let dirs = backend.default_shortcut_dirs().unwrap();
+    assert_eq!(dirs.len(), 3);
+    // the desktop's path as Windows knows it: a full path, or nothing
+    assert!(dirs[0].is_empty() || Path::new(&dirs[0]).is_absolute(), "{}", dirs[0]);
+    assert!(dirs[1].ends_with(r"\Microsoft\Windows\Start Menu\Programs"));
+    assert!(dirs[2].ends_with(r"\Microsoft\Internet Explorer\Quick Launch"));
+}

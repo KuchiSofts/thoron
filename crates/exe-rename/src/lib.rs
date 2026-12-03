@@ -17,19 +17,28 @@
 //!
 //! This is `tools/migrate/exe_rename.py` as a Rust program: the same command line (argparse's usage, help and
 //! errors), plan, words, undo record (`plan.json`, byte for byte) and exit codes. The registry is read and written
-//! through Windows' own functions as Python's `winreg` does it, and shortcuts and running programs through
-//! PowerShell, as the Python tool did. Where it differs, it is on purpose:
+//! through Windows' own functions as Python's `winreg` does it; shortcuts through the shell's own COM objects
+//! (IShellLinkW, IPersistFile), which WScript.Shell used under the Python tool's PowerShell, with the same fields,
+//! limits and bytes; the running programs through WMI's Win32_Process and the desktop through
+//! SHGetKnownFolderPath, as PowerShell read them. No PowerShell is started. Where it differs, it is on purpose:
 //! - a backup folder given as a relative path is written in `plan.json` in full, so `restore` finds the moved
 //!   files from any folder, and a record that names them relatively (the Python tool's) is read against the
 //!   backup folder `restore` is given (the Python tool looked in the current folder);
-//! - PowerShell reads its input file with `Get-Content -LiteralPath`, so a `[` in the temporary folder's path is a
-//!   name, not a pattern;
+//! - a shortcut whose name or fields have letters outside the system's ANSI code page is read and written as it
+//!   is (WScript.Shell read such a shortcut as empty and wrote such letters as `?`);
+//! - a file such as `x.lnk2` (which Windows' `*.lnk` filter matched by its short 8.3 name) is no shortcut, where
+//!   WScript.Shell refused it and the whole run failed; a desktop folder Windows does not know is passed over
+//!   (PowerShell failed on its empty path);
 //! - the repository a backup must stay out of is Thoron's own (found above the program or the current folder);
 //! - an error the Python tool did not catch (a missing or broken undo record, the registry refusing a change) is
 //!   `thoron-exe-rename: <words>` on stderr with exit status 1 instead of a traceback, and the words of an error
-//!   the operating system reports are Rust's.
+//!   the operating system reports are Rust's (a shortcut or the process list that cannot be read: Windows' words
+//!   where they were `PowerShell failed: ...`).
 
+pub mod links;
 pub mod paths;
+#[cfg(windows)]
+pub mod shell_link;
 #[cfg(windows)]
 pub mod windows;
 

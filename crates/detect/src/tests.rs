@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Finding the browsers of the Chromium family and their profiles (ROADMAP P3.13).
+//! The tests of tools/migrate/tests/test_detect.py (finding the browsers of the Chromium family and their
+//! profiles, ROADMAP P3.13), under the same names, and the ones for what the Rust program does itself.
 
 use super::*;
 use std::collections::HashMap;
@@ -18,19 +19,20 @@ impl Drop for Stage {
     }
 }
 
+/// `{"profile": {"info_cache": {folder: {"name": shown}}}}`, as `json.dumps` writes it.
+fn local_state(profiles: &[(&str, &str)]) -> String {
+    let cache = profiles
+        .iter()
+        .map(|(name, shown)| (*name, Value::map([("name", Value::str(shown))])));
+    let state = Value::map([("profile", Value::map([("info_cache", Value::map(cache))]))]);
+    pyjson::dumps(&state, pyjson::Style::default())
+}
+
 fn user_data(root: &Path, rel: &str, profiles: &[(&str, &str)], running: bool) -> PathBuf {
     let mut folder = root.to_path_buf();
     folder.extend(rel.split('/'));
     fs::create_dir_all(&folder).unwrap();
-    let cache: serde_json::Map<String, Value> = profiles
-        .iter()
-        .map(|(name, shown)| (name.to_string(), serde_json::json!({ "name": shown })))
-        .collect();
-    fs::write(
-        folder.join("Local State"),
-        serde_json::json!({ "profile": { "info_cache": cache } }).to_string(),
-    )
-    .unwrap();
+    fs::write(folder.join("Local State"), local_state(profiles)).unwrap();
     for (name, _) in profiles {
         fs::create_dir_all(folder.join(name)).unwrap();
         fs::write(folder.join(name).join("Preferences"), "{}").unwrap();
@@ -90,16 +92,19 @@ fn names(found: &[Browser]) -> Vec<String> {
     names
 }
 
+fn shown(profiles: &[Profile]) -> Vec<String> {
+    profiles.iter().map(|p| p.name.to_string_lossy()).collect()
+}
+
 const STAGE_BROWSERS: [&str; 6] = ["Brave", "Chrome", "Edge", "Opera", "Thorium", "Vivaldi"];
 
 #[test]
-fn every_browser_of_the_stage_is_found() {
+fn test_every_browser_of_the_stage_is_found() {
     let s = stage();
     let found = run(&s.env);
     assert_eq!(names(&found), STAGE_BROWSERS);
     let found = by_name(&found);
-    let shown: Vec<&str> = found["Thorium"].profiles.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(shown, ["Person 1", "Work"]);
+    assert_eq!(shown(&found["Thorium"].profiles), ["Person 1", "Work"]);
     assert_eq!(
         found["Opera"].profiles,
         vec![Profile {
@@ -110,7 +115,7 @@ fn every_browser_of_the_stage_is_found() {
 }
 
 #[test]
-fn a_running_browser_is_said_to_run() {
+fn test_a_running_browser_is_said_to_run() {
     let s = stage();
     let found = by_name(&run(&s.env));
     assert!(found["Chrome"].running);
@@ -118,20 +123,25 @@ fn a_running_browser_is_said_to_run() {
 }
 
 #[test]
-fn a_profile_without_its_folder_or_with_a_strange_name_is_left_out() {
+fn test_a_profile_without_its_folder_or_with_a_strange_name_is_left_out() {
     let s = stage();
     let folder = s.root.join("Local").join("Thorium").join("User Data");
-    let mut state: Value = serde_json::from_str(&fs::read_to_string(folder.join("Local State")).unwrap()).unwrap();
-    let cache = state["profile"]["info_cache"].as_object_mut().unwrap();
-    cache.insert("Profile 9".into(), serde_json::json!({ "name": "gone" }));
-    cache.insert("../../x".into(), serde_json::json!({ "name": "escape" }));
-    fs::write(folder.join("Local State"), state.to_string()).unwrap();
-    let folders: Vec<String> = profiles_of(&folder, false).into_iter().map(|p| p.folder).collect();
+    let text = local_state(&[
+        ("Default", "Person 1"),
+        ("Profile 1", "Work"),
+        ("Profile 9", "gone"),
+        ("../../x", "escape"),
+    ]);
+    fs::write(folder.join("Local State"), text).unwrap();
+    let folders: Vec<String> = profiles_of(&folder, false)
+        .into_iter()
+        .map(|p| p.folder.to_string_lossy())
+        .collect();
     assert_eq!(folders, ["Default", "Profile 1"]);
 }
 
 #[test]
-fn only_the_current_user_s_folders_are_looked_at() {
+fn test_only_the_current_user_s_folders_are_looked_at() {
     let s = stage();
     assert!(run(&HashMap::new()).is_empty());
     let nothing = HashMap::from([("LOCALAPPDATA".to_string(), s.root.join("nothing").into_os_string())]);
@@ -139,7 +149,7 @@ fn only_the_current_user_s_folders_are_looked_at() {
 }
 
 #[test]
-fn another_user_s_and_system_wide_folders_are_never_looked_at() {
+fn test_another_user_s_and_system_wide_folders_are_never_looked_at() {
     // threat model I9: only the current user's own profile locations
     let s = stage();
     let someone_else = s.root.join("Users").join("someone else");
@@ -165,17 +175,14 @@ fn another_user_s_and_system_wide_folders_are_never_looked_at() {
             b.folder.display()
         );
     }
-    let shown: Vec<&str> = found
-        .iter()
-        .flat_map(|b| b.profiles.iter().map(|p| p.name.as_str()))
-        .collect();
+    let all: Vec<String> = found.iter().flat_map(|b| shown(&b.profiles)).collect();
     for theirs in ["Theirs", "Theirs too", "Shared"] {
-        assert!(!shown.contains(&theirs));
+        assert!(!all.iter().any(|name| name == theirs));
     }
 }
 
 #[test]
-fn a_broken_local_state_gives_no_profile() {
+fn test_a_broken_local_state_gives_no_profile() {
     let s = stage();
     let folder = s.root.join("Local").join("Vivaldi").join("User Data");
     fs::write(folder.join("Local State"), "not json").unwrap();
@@ -183,7 +190,7 @@ fn a_broken_local_state_gives_no_profile() {
 }
 
 #[test]
-fn a_crafted_local_state_gives_no_profile_and_no_error() {
+fn test_a_crafted_local_state_gives_no_profile_and_no_error() {
     // threat model I3: another browser's file may hold anything
     let s = stage();
     let folder = s.root.join("Local").join("Vivaldi").join("User Data");
@@ -211,12 +218,14 @@ fn a_crafted_local_state_gives_no_profile_and_no_error() {
 }
 
 #[test]
-fn a_local_state_larger_than_it_can_be_is_not_read() {
+fn test_a_local_state_larger_than_it_can_be_is_not_read() {
     let s = stage();
     let folder = s.root.join("Local").join("Thorium").join("User Data");
     assert!(profiles_of_limited(&folder, false, 10).is_empty());
     assert_eq!(profiles_of(&folder, false).len(), 2);
 }
+
+// --- what the Rust program does itself ---------------------------------------------------------------------
 
 #[test]
 fn the_json_keeps_the_order_and_the_person_s_names_as_they_are() {
@@ -226,31 +235,84 @@ fn the_json_keeps_the_order_and_the_person_s_names_as_they_are() {
         running: true,
         profiles: vec![Profile {
             folder: "Default".into(),
-            name: "Café \"work\"".into(),
+            name: "Caf\u{e9} \"work\"".into(),
         }],
     }];
-    let text = to_json(&found);
-    let parsed: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(parsed[0]["profiles"][0]["name"], "Café \"work\"");
+    let text = String::from_utf8(to_json(&found)).unwrap();
+    let parsed = pyjson::loads(&text).unwrap();
+    let profile = &parsed.as_list().unwrap()[0].get("profiles").unwrap().as_list().unwrap()[0];
+    assert_eq!(profile.get("name"), Some(&Value::str("Caf\u{e9} \"work\"")));
     let keys: Vec<usize> = ["\"browser\"", "\"folder\"", "\"running\"", "\"profiles\""]
         .iter()
         .map(|k| text.find(k).unwrap())
         .collect();
     assert!(keys.windows(2).all(|w| w[0] < w[1]));
-    assert!(text.contains("Café")); // not escaped to \u codes
-    assert_eq!(to_json(&[]), "[]");
-    assert!(to_text(&[]).contains("no browser of the Chromium family"));
-    assert!(to_text(&found).starts_with("Chrome (running: close it before an import): 1 profile(s)\n  Default: Café"));
+    assert!(text.contains("Caf\u{e9}")); // not escaped to \u codes
+    assert_eq!(to_json(&[]), b"[]");
+    assert_eq!(
+        to_text(&[]),
+        b"no browser of the Chromium family was found for this user\n"
+    );
+    assert!(String::from_utf8(to_text(&found))
+        .unwrap()
+        .starts_with("Chrome (running: close it before an import): 1 profile(s)\n  Default: Caf\u{e9}"));
 }
 
 #[test]
-fn a_profile_name_is_cut_at_100_characters_and_falls_back_to_the_folder() {
-    let long = "é".repeat(150);
-    assert_eq!(shown_name(Some(&Value::String(long)), "Default").chars().count(), 100);
+fn a_profile_name_is_python_s_str_of_it_cut_at_100_characters() {
+    let folder = Text::from("Profile 2");
+    let name = |json: &str| shown_name(Some(&pyjson::loads(json).unwrap()), &folder).to_string_lossy();
+    assert_eq!(name(&format!("\"{}\"", "\u{e9}".repeat(150))).chars().count(), 100);
+    // nothing that counts as true: the folder's name
+    for falsy in ["\"\"", "0", "0.0", "false", "null", "[]", "{}"] {
+        assert_eq!(name(falsy), "Profile 2", "{falsy}");
+    }
+    assert_eq!(shown_name(None, &folder).to_string_lossy(), "Profile 2");
+    // str() of what it holds otherwise, as Python writes it
+    assert_eq!(name("7"), "7");
+    assert_eq!(name("1.5e300"), "1.5e+300");
+    assert_eq!(name("1e400"), "inf");
+    assert_eq!(name("NaN"), "nan");
+    assert_eq!(name("123456789012345678901234567890"), "123456789012345678901234567890");
+    assert_eq!(name("true"), "True");
+    assert_eq!(name(r#"["a", 1, null]"#), "['a', 1, None]");
+    assert_eq!(name(r#"{"a": "b"}"#), "{'a': 'b'}");
+}
+
+#[test]
+fn a_lone_surrogate_is_printed_as_python_printed_it() {
+    // print() with errors="replace" in UTF-8: a lone surrogate is "?"
+    let found = vec![Browser {
+        browser: "Edge".into(),
+        folder: PathBuf::from("E"),
+        running: false,
+        profiles: vec![Profile {
+            folder: "Default".into(),
+            name: shown_name(Some(&pyjson::loads(r#""a\ud800b""#).unwrap()), &Text::from("Default")),
+        }],
+    }];
+    assert_eq!(to_text(&found), b"Edge: 1 profile(s)\n  Default: a?b\n");
+    let json = String::from_utf8(to_json(&found)).unwrap();
+    assert!(json.contains("\"name\": \"a?b\""), "{json}");
+}
+
+#[test]
+fn the_folders_are_written_as_pathlib_writes_them() {
+    let sep = thoron_common::paths::SEP;
+    let want = |parts: &[&str]| PathBuf::from(parts.join(&sep.to_string()));
     assert_eq!(
-        shown_name(Some(&Value::String(String::new())), "Profile 2"),
-        "Profile 2"
+        folder_of("root", "Thorium/User Data"),
+        want(&["root", "Thorium", "User Data"])
     );
-    assert_eq!(shown_name(None, "Profile 2"), "Profile 2");
-    assert_eq!(shown_name(Some(&serde_json::json!(7)), "P"), "7");
+    assert_eq!(
+        folder_of("root/", "Thorium/User Data"),
+        want(&["root", "Thorium", "User Data"])
+    );
+    assert_eq!(folder_of(".", "Thorium/User Data"), want(&["Thorium", "User Data"]));
+    if cfg!(windows) {
+        assert_eq!(folder_of(r"C:\x\\y\", "A/B"), PathBuf::from(r"C:\x\y\A\B"));
+        assert_eq!(folder_of("C:/x", "A/B"), PathBuf::from(r"C:\x\A\B"));
+        assert_eq!(folder_of(r"C:\", "A/B"), PathBuf::from(r"C:\A\B"));
+        assert_eq!(folder_of("C:", "A/B"), PathBuf::from(r"C:A\B"));
+    }
 }

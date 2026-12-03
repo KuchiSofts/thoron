@@ -364,6 +364,70 @@ pub fn returncode(status: std::process::ExitStatus) -> i64 {
     })
 }
 
+/// The end of CalledProcessError's text for a returncode: `returned non-zero exit status 1.`, or for a signal
+/// `died with <Signals.SIGKILL: 9>.` (`died with unknown signal 40.` for one without a name).
+pub fn exit_words(code: i64) -> String {
+    if code >= 0 {
+        return format!("returned non-zero exit status {code}.");
+    }
+    match signal_name(-code) {
+        Some(name) => format!("died with <Signals.{name}: {}>.", -code),
+        None => format!("died with unknown signal {}.", -code),
+    }
+}
+
+/// The name Python's `signal.Signals` has for a signal number on this system (Linux's; Windows' few).
+fn signal_name(number: i64) -> Option<&'static str> {
+    let names: &[(i64, &str)] = if cfg!(windows) {
+        &[
+            (2, "SIGINT"),
+            (4, "SIGILL"),
+            (8, "SIGFPE"),
+            (11, "SIGSEGV"),
+            (15, "SIGTERM"),
+            (21, "SIGBREAK"),
+            (22, "SIGABRT"),
+        ]
+    } else {
+        &[
+            (1, "SIGHUP"),
+            (2, "SIGINT"),
+            (3, "SIGQUIT"),
+            (4, "SIGILL"),
+            (5, "SIGTRAP"),
+            (6, "SIGABRT"),
+            (7, "SIGBUS"),
+            (8, "SIGFPE"),
+            (9, "SIGKILL"),
+            (10, "SIGUSR1"),
+            (11, "SIGSEGV"),
+            (12, "SIGUSR2"),
+            (13, "SIGPIPE"),
+            (14, "SIGALRM"),
+            (15, "SIGTERM"),
+            (16, "SIGSTKFLT"),
+            (17, "SIGCHLD"),
+            (18, "SIGCONT"),
+            (19, "SIGSTOP"),
+            (20, "SIGTSTP"),
+            (21, "SIGTTIN"),
+            (22, "SIGTTOU"),
+            (23, "SIGURG"),
+            (24, "SIGXCPU"),
+            (25, "SIGXFSZ"),
+            (26, "SIGVTALRM"),
+            (27, "SIGPROF"),
+            (28, "SIGWINCH"),
+            (29, "SIGIO"),
+            (30, "SIGPWR"),
+            (31, "SIGSYS"),
+            (34, "SIGRTMIN"),
+            (64, "SIGRTMAX"),
+        ]
+    };
+    names.iter().find(|(n, _)| *n == number).map(|(_, name)| *name)
+}
+
 /// The time now, as seconds since 1970.
 pub fn now_seconds() -> i64 {
     SystemTime::now()
@@ -390,7 +454,11 @@ where
 /// capture_output=True, input=...)`). Err when the program cannot be started.
 pub fn run(mut cmd: Command, input: Option<&[u8]>) -> Result<Output> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::inherit()
+    });
     let program = cmd.get_program().to_string_lossy().into_owned();
     let mut child = cmd.spawn().map_err(|e| spawn_error(&e, &program))?;
     let writer = input.map(|data| {

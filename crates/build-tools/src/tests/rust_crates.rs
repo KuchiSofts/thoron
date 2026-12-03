@@ -82,3 +82,34 @@ fn test_only_rust_build_files_with_forward_slashes() {
         ])
     );
 }
+
+/// `shutil.which` gives the path as os.path.join writes it, with PATHEXT's own case (Python 3.12 on Windows).
+#[cfg(windows)]
+#[test]
+fn test_which_as_python() {
+    let dir = std::env::temp_dir().join(format!("thoron-which-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::write(dir.join("bin").join("tool.EXE"), b"").unwrap();
+    let bin = dir.join("bin").display().to_string();
+    // the extension as PATHEXT writes it (upper case by default)
+    let found = |path: String| rc::which("tool", &path.into()).map(|p| p.to_lowercase());
+    let expected = Some(format!("{bin}\\tool.exe").to_lowercase());
+    assert_eq!(found(format!("C:\\nowhere;{bin};{bin}\\")), expected);
+    assert_eq!(found(format!("{bin}\\")), expected);
+    assert_eq!(rc::which("tool", &std::ffi::OsString::new()), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// CalledProcessError's words for an exit status and for a signal (`signal.Signals`' names on Linux).
+#[test]
+fn test_called_process_words_as_python() {
+    assert_eq!(py::exit_words(1), "returned non-zero exit status 1.");
+    assert_eq!(
+        py::exit_words(3_221_225_477),
+        "returned non-zero exit status 3221225477."
+    );
+    if cfg!(not(windows)) {
+        assert_eq!(py::exit_words(-9), "died with <Signals.SIGKILL: 9>.");
+        assert_eq!(py::exit_words(-40), "died with unknown signal 40.");
+    }
+}

@@ -177,3 +177,88 @@ fn test_a_python_exception_ends_as_its_last_traceback_line() {
         "{err}"
     );
 }
+
+/// The help of a command of pipeline has no description, as argparse's subparsers have none (Python's words).
+#[test]
+fn test_pipeline_command_help_as_python() {
+    let (code, out, _) = run(&["pipeline", "preflight", "--help"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        out.replace("\r\n", "\n"),
+        "usage: thoron-build pipeline preflight [-h] --root ROOT [--need-gb NEED_GB]\n                                       \
+         [--require-wsl-memory-gb REQUIRE_WSL_MEMORY_GB]\n\noptions:\n  -h, --help            show this help message \
+         and exit\n  --root ROOT\n  --need-gb NEED_GB\n  --require-wsl-memory-gb REQUIRE_WSL_MEMORY_GB\n"
+    );
+}
+
+/// A tree that is not there: the error subprocess raises (Windows: CreateProcess's own, Python's class for it).
+#[test]
+fn test_pipeline_apply_without_tree_as_python() {
+    let t = Temp::new("notree");
+    let tree = t.0.join("tree");
+    let src = t.0.join("src");
+    let (tree_text, src_text) = (tree.to_string_lossy(), src.to_string_lossy());
+    let (code, out, err) = run(&[
+        "pipeline",
+        "apply",
+        "--tree",
+        &tree_text,
+        "--src",
+        &src_text,
+        "--profile",
+        "avx2",
+    ]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    let expected = if cfg!(windows) {
+        "NotADirectoryError: [WinError 267] The directory name is invalid\n".to_string()
+    } else {
+        format!("FileNotFoundError: [Errno 2] No such file or directory: '{tree_text}'\n")
+    };
+    assert_eq!(err.replace("\r\n", "\n"), expected);
+}
+
+/// BUILDINFO's times as Python's datetime gives them on this system (Windows: 1970 to 3000 only).
+#[test]
+fn test_buildinfo_time_out_of_range_as_python() {
+    let t = Temp::new("epoch");
+    let src = t.0.join("src");
+    fs::create_dir_all(src.join("chrome")).unwrap();
+    fs::write(
+        src.join("chrome").join("VERSION"),
+        "MAJOR=1\nMINOR=2\nBUILD=3\nPATCH=4\n",
+    )
+    .unwrap();
+    fs::write(t.0.join("args.gn"), "").unwrap();
+    fs::write(t.0.join("toolchain.json"), "{}").unwrap();
+    let p = |name: &str| t.0.join(name).to_string_lossy().into_owned();
+    let (code, out, err) = run(&[
+        "buildinfo",
+        "--root",
+        &p("."),
+        "--src",
+        &p("src"),
+        "--repo",
+        &p("."),
+        "--upstream-ref",
+        "u",
+        "--variant",
+        "v",
+        "--args",
+        &p("args.gn"),
+        "--toolchain",
+        &p("toolchain.json"),
+        "--out",
+        &p("o.json"),
+        "--started",
+        "-86400.5",
+        "--finished",
+        "253402300800",
+    ]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    let expected = if cfg!(windows) {
+        "OSError: [Errno 22] Invalid argument\n"
+    } else {
+        "ValueError: year 10000 is out of range\n"
+    };
+    assert_eq!(err.replace("\r\n", "\n"), expected);
+}

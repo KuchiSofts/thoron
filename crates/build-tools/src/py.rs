@@ -311,18 +311,57 @@ pub fn civil(seconds: i64) -> (i64, u32, u32, u32, u32, u32) {
 /// The whole seconds of `datetime.fromtimestamp(epoch, tz=timezone.utc)`: the fraction rounded to microseconds,
 /// half to even, as Python does. None where Python raises.
 pub fn utc_seconds(epoch: f64) -> Option<i64> {
-    if !epoch.is_finite() || epoch.abs() > 1e14 {
+    if !epoch.is_finite() {
         return None;
     }
-    let whole = epoch.trunc();
+    let mut whole = epoch.trunc();
     let micros = ((epoch - whole) * 1e6).round_ties_even();
-    let mut seconds = whole as i64;
     if micros >= 1_000_000.0 {
-        seconds += 1;
+        whole += 1.0;
     } else if micros < 0.0 {
-        seconds -= 1;
+        whole -= 1.0;
     }
-    Some(seconds)
+    // Python's check that the seconds fit a time_t (both bounds as doubles, as C compares them)
+    if !(i64::MIN as f64 <= whole && whole <= i64::MAX as f64) {
+        return None;
+    }
+    Some(whole as i64)
+}
+
+/// Where `datetime.fromtimestamp(epoch, tz=timezone.utc)` fails for whole seconds that fit a time_t: Windows'
+/// gmtime_s takes 12 hours before 1970 to 14 hours after 3001-01-19 07:59:59 only; glibc's gmtime_r fails when
+/// the year does not fit an int, and datetime takes the years 1 to 9999.
+pub fn utc_range_error(seconds: i64) -> Option<Failure> {
+    if cfg!(windows) {
+        return (!(-43_200..=32_536_850_399).contains(&seconds))
+            .then(|| Failure::new("OSError", "[Errno 22] Invalid argument"));
+    }
+    let year = civil(seconds).0;
+    if year - 1900 > i64::from(i32::MAX) || year - 1900 < i64::from(i32::MIN) {
+        return Some(Failure::new(
+            "OSError",
+            "[Errno 75] Value too large for defined data type",
+        ));
+    }
+    (!(1..=9999).contains(&year)).then(|| Failure::new("ValueError", format!("year {year} is out of range")))
+}
+
+/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal elsewhere.
+pub fn returncode(status: std::process::ExitStatus) -> i64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return -i64::from(signal);
+        }
+    }
+    status.code().map_or(-1, |code| {
+        if cfg!(windows) {
+            i64::from(code as u32)
+        } else {
+            i64::from(code)
+        }
+    })
 }
 
 /// The time now, as seconds since 1970.

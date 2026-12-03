@@ -265,3 +265,49 @@ fn options_read_as_argparse_reads_them() {
     assert_eq!(read(&specs, &args(&["--root", "x", "-h"])).unwrap_err(), Halt::Help);
     assert_eq!(read(&specs, &args(&["--he"])).unwrap_err(), Halt::Help);
 }
+
+/// From update-manifest, whose options parser this module replaced.
+#[test]
+fn as_argparse_reads_them() {
+    use crate::pyargs::{read, Halt};
+    let strings = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    let options = [
+        Opt::value("--public-key"),
+        Opt::value("--previous"),
+        Opt::flag("--first"),
+        Opt::append("--host"),
+    ];
+    let with = |positionals: &[&'static str]| {
+        let mut all = options.to_vec();
+        all.extend(positionals.iter().map(|p| Opt::positional(p)));
+        all
+    };
+    let parsed = read(
+        &with(&["manifest"]),
+        &strings(&["update.json", "--pub=abc", "--host", "a.b", "--host", "c.d", "--first"]),
+    )
+    .unwrap();
+    assert_eq!(parsed.get("--public-key"), Some("abc"));
+    assert_eq!(parsed.list("--host"), ["a.b", "c.d"]);
+    assert!(parsed.flag("--first"));
+    assert_eq!(parsed.get("manifest"), Some("update.json"));
+    assert_eq!(
+        read(&with(&["manifest"]), &strings(&["x", "--p", "v"])).unwrap_err(),
+        Halt::Error("ambiguous option: --p could match --public-key, --previous".into())
+    );
+    assert_eq!(
+        read(&with(&[]), &strings(&["--public-key"])).unwrap_err(),
+        Halt::Error("argument --public-key: expected one argument".into())
+    );
+    assert_eq!(
+        read(&with(&["manifest"]), &strings(&[])).unwrap_err(),
+        Halt::Error("the following arguments are required: manifest".into())
+    );
+    assert_eq!(
+        read(&with(&["manifest"]), &strings(&["a", "b", "--x"])).unwrap_err(),
+        Halt::Error("unrecognized arguments: b --x".into())
+    );
+    let negative = read(&with(&["manifest"]), &strings(&["--previous", "-5", "m"])).unwrap();
+    assert_eq!(negative.get("--previous"), Some("-5"));
+    assert_eq!(read(&with(&[]), &strings(&["-h"])).unwrap_err(), Halt::Help);
+}

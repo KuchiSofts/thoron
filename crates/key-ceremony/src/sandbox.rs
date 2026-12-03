@@ -14,9 +14,9 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use thoron_common::pyargs::{read, Halt, Namespace, Opt};
 use thoron_common::pyjson::{self, Value};
 use thoron_common::random;
-use thoron_update_manifest::args::{self, every, value, ArgError};
 
 pub const SANDBOX: &str = r"C:\Windows\System32\WindowsSandbox.exe";
 pub const INSIDE: &str = r"C:\Ceremony";
@@ -402,13 +402,13 @@ fn text(found: &Value, name: &str, otherwise: &str) -> String {
 /// Runs the program on the host; the exit code.
 pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let options = [
-        value("--out"),
-        value("--restore-test"),
-        value("--public"),
-        value("--passphrase-file"),
-        value("--make-passphrase"),
-        every("--copy-to"),
-        value("--timeout"),
+        Opt::value("--out"),
+        Opt::value("--restore-test"),
+        Opt::value("--public"),
+        Opt::value("--passphrase-file"),
+        Opt::value("--make-passphrase"),
+        Opt::append("--copy-to"),
+        Opt::value("--timeout").float(),
     ];
     let usage = |err: &mut dyn Write, message: &str| {
         let _ = writeln!(
@@ -417,27 +417,24 @@ pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         );
         2
     };
-    let a = match args::parse(argv, &options, &[]) {
+    let a = match read(&options, argv) {
         Ok(a) => a,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             let _ = writeln!(out, "{USAGE}");
             return 0;
         }
-        Err(ArgError::Usage(message)) => return usage(err, &message),
+        Err(Halt::Error(message)) => return usage(err, &message),
+        Err(Halt::Done(stop)) => return stop.write(out, err),
     };
-    let timeout = match args::float(&a, "--timeout", 7200.0) {
-        Ok(timeout) => timeout,
-        Err(ArgError::Usage(message)) => return usage(err, &message),
-        Err(ArgError::Help) => 7200.0,
-    };
-    if a.has("--restore-test") {
+    let timeout = a.float("--timeout").unwrap_or(7200.0);
+    if a.flag("--restore-test") {
         return restore_main(&a, timeout, out, err);
     }
     let Some(target) = a.get("--out").map(PathBuf::from) else {
         return usage(err, "--out is needed (or --restore-test)");
     };
     let made = a.get("--make-passphrase").map(PathBuf::from);
-    let copy_to: Vec<PathBuf> = a.every("--copy-to").iter().map(PathBuf::from).collect();
+    let copy_to: Vec<PathBuf> = a.list("--copy-to").iter().map(PathBuf::from).collect();
     let done = (|| -> Result<(Value, Option<Vec<PathBuf>>)> {
         let passphrase = match &made {
             Some(path) => Some(make_passphrase(path)?),
@@ -487,7 +484,7 @@ pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
 }
 
 /// The restore test of a backup in the offline Sandbox; nothing but its result comes out.
-fn restore_main(a: &args::Parsed, timeout: f64, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn restore_main(a: &Namespace, timeout: f64, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let backup = PathBuf::from(a.get("--restore-test").unwrap_or(""));
     let Some(public) = a.get("--public").map(PathBuf::from) else {
         let _ = writeln!(err, "key ceremony: --restore-test needs --public");

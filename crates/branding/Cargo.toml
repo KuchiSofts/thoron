@@ -1,0 +1,17 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-branding"
+version = "0.1.0"
+description = "Thoron's branding images: the logo's PNG sizes and .ico, the wordmark, the social preview and banner"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-branding"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+thoron-pytext = { path = "../pytext" }

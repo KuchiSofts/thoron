@@ -1,0 +1,12 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-pytext"
+version = "0.1.0"
+description = "Text, paths and options handled as Python handles them, for programs that replace a Python tool"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+regex = "1"

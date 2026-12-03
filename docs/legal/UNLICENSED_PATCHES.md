@@ -483,15 +483,15 @@ showed:
 
 ## The check
 
-[`tools/legal/unlicensed_patches.py`](../../tools/legal/unlicensed_patches.py) keeps four records in
+`thoron-legal unlicensed-patches` ([`crates/legal`](../../crates/legal/src/unlicensed.rs)) keeps four records in
 step: the inventory's rows marked NOT STATED, the research, the withheld files of `source/`, and the
 sections of this page. It fails when a patch without a licence is not withheld, is in the overlay, or
 has no section here; when anything else is withheld without a known reason; and when the inventory
 holds an UNKNOWN.
 
 ```powershell
-py -3 -I tools/legal/unlicensed_patches.py check
-py -3 -I tools/legal/unlicensed_patches.py check --tree <series tree> --release
+cargo run -q -p thoron-legal -- unlicensed-patches check
+cargo run -q -p thoron-legal -- unlicensed-patches check --tree <series tree> --release
 ```
 
 With `--tree` it also reads the series: every patch has a row, and a header says NOT STATED for exactly

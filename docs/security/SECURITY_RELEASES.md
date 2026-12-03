@@ -94,7 +94,7 @@ Commands are run from the repository root in the build window of
    and `License:` lines:
 
    ```powershell
-   py -3 -I tools\legal\patch_headers.py lint --tree <build tree> --research tools\legal\patch_origins.tsv
+   cargo run -q -p thoron-legal -- patch-headers lint --tree <build tree> --research tools\legal\patch_origins.tsv
    ```
 
    Proposed: a patch that cannot be refreshed in time, and that neither security nor people's data
@@ -213,7 +213,7 @@ Commands are run from the repository root in the build window of
       is one, else what waits under `[Unreleased]`.
     - `prepare` asks GitHub (read only, with `gh`) for upstream's contributors and compares them with
       the list in `CREDITS.md`; `--contributors <saved list>` gives it a saved list instead. When the
-      list is out of date, run `tools\credits\contributors.py`, commit, and run `prepare` again. It
+      list is out of date, run `cargo run -q -p thoron-credits`, commit, and run `prepare` again. It
       never rewrites `CREDITS.md` or `NOTICE` itself.
     - Key files stay outside the repository, the build tree and the release folder; `prepare` refuses
       one that is inside. Without `--manifest-key` it makes no manifest and says so, and step 14 then
@@ -234,7 +234,7 @@ Commands are run from the repository root in the build window of
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
     `v<Thoron version>`, the tag in the manifest's download addresses.
 15. The owner reads the draft and publishes it. Nothing else publishes a release.
-16. Afterwards: publish the wiki (`py -3 -I tools\docs\publish_wiki.py --repo KuchiSofts/thoron`; step 14
+16. Afterwards: publish the wiki (`cargo run -q -p thoron-docs -- publish-wiki --repo KuchiSofts/thoron`; step 14
     prints the command and never runs it, and `--dry-run` shows what would change),
     publish the advisory (class E and F), close the issue, and fill in a row of section 8.
 
@@ -244,9 +244,9 @@ Commands are run from the repository root in the build window of
 
 | Check | Tool | Passes when |
 |---|---|---|
-| Unit tests, docs and privacy linter, binary policy | `py -3 -m unittest discover -s tools -t .`, `tools/docs/check_docs.py --private`, `tools/audit/binary_policy.py` | All three report no problem, locally and in the checks workflow |
+| Unit tests, docs and privacy linter, binary policy | `py -3 -m unittest discover -s tools -t .`, `cargo run -q -p thoron-docs -- check --private`, `tools/audit/binary_policy.py` | All three report no problem, locally and in the checks workflow |
 | The release is built from what `main` holds | `tools/build/source_tree.py verify` | The tree hash matches the one on record |
-| Every patch names its origin, author and licence | `tools/legal/patch_headers.py lint` | Nothing is reported |
+| Every patch names its origin, author and licence | `thoron-legal patch-headers lint` | Nothing is reported |
 | Anything taken from upstream is audited | `tools/audit/audit_diff.py --strict` | A person has reviewed every finding |
 | Release configuration | `tools/build/release_args.py check` (also run by `release.py prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
 | Version | `tools/release/version.py check` (also run by `release.py prepare`) | Higher than the last release |

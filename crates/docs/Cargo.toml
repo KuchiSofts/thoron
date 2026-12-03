@@ -1,0 +1,18 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-docs"
+version = "0.1.0"
+description = "Thoron's docs tools: the docs and privacy linter, the README's roadmap section and the wiki's publication"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-docs"
+path = "src/main.rs"
+
+[dependencies]
+regex = "1"
+thoron-common = { path = "../common" }
+thoron-pytext = { path = "../pytext" }

@@ -38,12 +38,12 @@ A change is complete only when **all** of these are true:
 3. Docs updated in the same change:
    - `README.md` if anything user-facing changed;
    - `ROADMAP.md`: tick the task, set `· ✅ YYYY-MM-DD`, update `Last updated`, and add any new work
-     you discovered. Then run `py -3 -I tools/docs/roadmap_progress.py` to refresh the README's
+     you discovered. Then run `cargo run -q -p thoron-docs -- roadmap` to refresh the README's
      roadmap section (the linter fails if you forget);
    - `CHANGELOG.md`: an entry under `## [Unreleased]`;
    - `CREDITS.md` / `NOTICE` if code came from someone else;
    - any affected file under `docs/`.
-4. Linter and binary policy pass: `py -3 -I tools/docs/check_docs.py --private` and
+4. Linter and binary policy pass: `cargo run -q -p thoron-docs -- check --private` and
    `py -3 -I tools/audit/binary_policy.py` (no prebuilt or proprietary binaries in the repository).
 
 ## Copyright and attribution

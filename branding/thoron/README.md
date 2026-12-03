@@ -36,10 +36,10 @@ Colours: light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, dee
 ## Regenerating the raster icons
 
 ```shell
-py -3 -I tools/branding/export_icons.py --svg branding/thoron/thoron-logo.svg --out branding/thoron --small-svg branding/thoron/thoron-logo-small.svg
-py -3 -I tools/branding/export_icons.py --svg branding/thoron/thoron-logo.svg --out branding/thoron --sizes 252 504 70 150
-py -3 -I tools/branding/wordmark.py --svg branding/thoron/thoron-logo.svg --out branding/thoron/png
-py -3 -I tools/branding/social.py --svg branding/thoron/thoron-logo.svg --out branding/thoron/social
+cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron --small-svg branding/thoron/thoron-logo-small.svg
+cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron --sizes 252 504 70 150
+cargo run -q -p thoron-branding -- wordmark --svg branding/thoron/thoron-logo.svg --out branding/thoron/png
+cargo run -q -p thoron-branding -- social --svg branding/thoron/thoron-logo.svg --out branding/thoron/social
 ```
 
 ## Licence

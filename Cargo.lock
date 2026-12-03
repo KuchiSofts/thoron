@@ -545,6 +545,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-qa-browser"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "crc32fast",
+ "flate2",
+ "regex",
+ "serde_json",
+ "thoron-browser-checks",
+ "thoron-common",
+ "thoron-qa",
+ "thoron-qa-checks",
+ "thoron-sessions",
+]
+
+[[package]]
 name = "thoron-qa-checks"
 version = "0.1.0"
 dependencies = [

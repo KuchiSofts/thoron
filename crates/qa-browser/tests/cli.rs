@@ -1,0 +1,177 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The program as a person runs it: its commands, their help, and the refusals that come before anything is
+//! started (no browser is ever started here).
+
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-browser");
+
+const COMMANDS: [(&str, &str); 12] = [
+    ("online-bench", "The online benchmark suites (ROADMAP Q.1)"),
+    ("soak", "Memory-leak soak test (ROADMAP Q.4)"),
+    ("sandbox-check", "Sandbox verification for a release (ROADMAP S.5)"),
+    ("codec-check", "Video plays, with a picture and without dropped frames"),
+    (
+        "video-check",
+        "Video and audio in Thoron: every common format played for real",
+    ),
+    ("safe-browsing-check", "Phishing and malware test pages are blocked"),
+    ("credits-check", "chrome://credits lists what Thoron is built from"),
+    ("glic-check", "Chromium's Gemini plumbing is not loaded or shown"),
+    (
+        "language-detect-check",
+        "A page's language is found without a download from Google",
+    ),
+    ("cookie-persistence-check", "Sign-ins survive restarts and updates"),
+    ("site-crash-check", "Does a site crash the browser's page"),
+    ("password-check", "Passwords are saved, kept and filled in again"),
+];
+
+fn run(args: &[&str]) -> Output {
+    Command::new(PROGRAM).args(args).output().unwrap()
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// A folder for one test, removed afterwards.
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new(name: &str) -> Temp {
+        let path = std::env::temp_dir()
+            .join("thoron-qa-browser-cli")
+            .join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Temp(path)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn without_a_command_it_says_what_there_is() {
+    let out = run(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    let usage = text(&out.stderr);
+    for (command, _) in COMMANDS {
+        assert!(usage.contains(&format!("    {command} ")), "{command}");
+    }
+    assert_eq!(run(&["nothing"]).status.code(), Some(2));
+    assert_eq!(run(&["--help"]).status.code(), Some(0));
+}
+
+#[test]
+fn each_command_has_the_python_checks_help() {
+    for (command, words) in COMMANDS {
+        let out = run(&[command, "-h"]);
+        assert_eq!(out.status.code(), Some(0), "{command}");
+        let help = text(&out.stdout);
+        assert!(help.contains(words), "{command}: {help}");
+        assert!(
+            !help.contains("py -3 -I tools/qa/"),
+            "{command}: its command lines name this program"
+        );
+        assert!(help.contains(&format!("thoron-qa-browser {command}")), "{command}");
+        assert!(
+            help.starts_with(&format!("usage: thoron-qa-browser {command} [-h]")),
+            "{command}"
+        );
+    }
+    // the underscore names of the Python files are taken too
+    assert_eq!(run(&["site_crash_check", "-h"]).status.code(), Some(0));
+}
+
+#[test]
+fn a_missing_argument_is_refused_before_anything_starts() {
+    for (command, _) in COMMANDS {
+        let out = run(&[command]);
+        assert_eq!(out.status.code(), Some(2), "{command}");
+        assert!(
+            text(&out.stderr).contains("error: the following arguments are required: "),
+            "{command}"
+        );
+    }
+    let out = run(&["online-bench", "--browser", "b", "--work", "w", "--suite", "octane"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains(
+        "argument --suite: invalid choice: 'octane' (choose from 'jetstream2', 'motionmark', 'speedometer3')"
+    ));
+}
+
+#[test]
+fn the_soak_test_reads_lengths_of_time_and_wants_positive_limits() {
+    let out = run(&["soak", "--browser", "b", "--work", "w", "--duration", "0"]);
+    assert_eq!(out.status.code(), Some(2));
+    let said = text(&out.stderr);
+    assert!(said.starts_with("usage: thoron-qa-browser soak [-h] --browser BROWSER --work WORK"));
+    assert!(said.ends_with("thoron-qa-browser soak: error: argument --duration: invalid seconds value: '0'\n"));
+    for limit in [["--tabs", "0"], ["--threshold", "0"]] {
+        let out = run(&["soak", "--browser", "b", "--work", "w", limit[0], limit[1]]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(text(&out.stderr).ends_with("error: --tabs and --threshold must be positive\n"));
+    }
+}
+
+#[test]
+fn the_codec_check_without_clips_starts_nothing() {
+    let tmp = Temp::new("codec");
+    let media = tmp.0.join("media");
+    std::fs::create_dir(&media).unwrap();
+    let out = Command::new(PROGRAM)
+        .args(["codec-check", "--browser", "no-browser.exe", "--work"])
+        .arg(tmp.0.join("work"))
+        .arg("--media")
+        .arg(&media)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        text(&out.stdout),
+        "CODEC CHECK: FAILED (no clips in --media; --make-media writes them)\n"
+    );
+    assert!(tmp.0.join("work").is_dir());
+}
+
+#[test]
+fn the_video_check_needs_ffmpeg() {
+    let tmp = Temp::new("video");
+    let out = Command::new(PROGRAM)
+        .args(["video-check", "--browser", "no-browser.exe", "--work"])
+        .arg(tmp.0.join("work"))
+        .env("PATH", "")
+        .current_dir(&tmp.0)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        text(&out.stdout),
+        "video check: ffmpeg is needed to make the test clips\n"
+    );
+    assert!(!tmp.0.join("work").exists());
+}
+
+#[test]
+#[cfg(not(windows))]
+fn the_sandbox_check_is_not_run_where_it_cannot_judge() {
+    let tmp = Temp::new("sandbox");
+    let work = tmp.0.join("work");
+    let out = Command::new(PROGRAM)
+        .args(["sandbox-check", "--browser", "no-browser"])
+        .arg("--work")
+        .arg(&work)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stdout).starts_with("SANDBOX CHECK: NOT RUN"));
+    assert!(!work.exists());
+}

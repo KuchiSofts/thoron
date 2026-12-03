@@ -52,7 +52,7 @@ machine has no GPU for it (`webgl_software_only`); if it still fails, the smoke 
 
 /// What the page must report, each one true.
 pub const REQUIRED: [&str; 6] = ["js", "webgl", "h264", "hevc", "av1", "jxl"];
-/// The page (tools/build/smoke_page.html, which Python code still reads there); the sample goes in its place.
+/// The page (tools/build/smoke_page.html, where a person can open it too); the sample goes in its place.
 const PAGE_TEMPLATE: &str = include_str!("../../../tools/build/smoke_page.html");
 /// Where Chromium writes crash dumps in a profile: Windows, Linux.
 const CRASH_DIRS: [&[&str]; 2] = [&["Crashpad", "reports"], &["Crash Reports"]];
@@ -101,7 +101,8 @@ fn render_page(work_dir: &Path, jxl_sample: Option<&Path>) -> Result<PathBuf, Un
     Ok(page)
 }
 
-fn level_name(level: u32) -> String {
+/// The name of an integrity level (`_LEVELS.get(rid, hex(rid))`): Untrusted, Low, Medium, High, System.
+pub fn level_name(level: u32) -> String {
     match level {
         0x0000 => "Untrusted".into(),
         0x1000 => "Low".into(),
@@ -428,7 +429,7 @@ pub fn check_sandbox(browser: &Path, work_dir: &Path, settle_s: f64) -> Result<V
 }
 
 /// The crash dumps in a profile, by name.
-fn crash_dumps(profile: &Path) -> Vec<PyStr> {
+pub fn crash_dumps(profile: &Path) -> Vec<PyStr> {
     fn walk(dir: &Path, names: &mut Vec<PyStr>) {
         let Ok(entries) = fs::read_dir(dir) else {
             return;

@@ -13,6 +13,7 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 use thoron_common::rsa::KeyPair;
 
+use super::fake_system::FakeSystem;
 use super::Temp;
 use crate::sandbox_native_messaging_check::*;
 
@@ -184,7 +185,12 @@ fn test_cng_makes_a_key_of_2048_bits() {
 
 #[test]
 fn test_the_sandbox_script_refuses_outside_the_sandbox() {
-    assert!(RUN.starts_with("if ($env:USERNAME -ne 'WDAGUtilityAccount')"));
+    // the logon stops at once, as run.ps1's first line did (exit 2)
+    let system = FakeSystem::elsewhere();
+    let mut out = Vec::new();
+    assert_eq!(logon(&system, &mut out), 2);
+    assert_eq!(String::from_utf8(out).unwrap(), "only inside Windows Sandbox\n");
+    assert!(system.done.borrow().is_empty(), "{:?}", system.done.borrow());
     assert_eq!(refusal("someone"), Some("only inside Windows Sandbox"));
     assert_eq!(refusal("WDAGUtilityAccount"), None);
     assert_eq!(refusal("wdagutilityaccount"), None);
@@ -194,14 +200,27 @@ fn test_the_sandbox_script_refuses_outside_the_sandbox() {
 
 #[test]
 fn test_the_script_runs_the_program_inside_not_python() {
-    assert!(RUN.contains(&format!(
-        "& \"$in\\tools\\{}.exe\" native-messaging *> '{}\\out\\inside.txt'",
-        crate::shared::INSIDE_PROGRAM,
-        thoron_qa::sandbox_install_check::INSIDE
-    )));
-    assert!(!RUN.contains("python"));
+    // run.ps1: & "$in\tools\thoron-qa-sandbox-inside.exe" native-messaging *> 'C:\ThoronTest\out\inside.txt', then
+    // Stop-Computer -Force, whatever came of the program
+    for starts in [true, false] {
+        let mut system = FakeSystem::sandbox();
+        if !starts {
+            system.not_starting.push(crate::logon::inside_program());
+        }
+        let mut out = Vec::new();
+        assert_eq!(logon(&system, &mut out), 0);
+        assert!(out.is_empty());
+        assert_eq!(
+            *system.done.borrow(),
+            [
+                r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe native-messaging *> C:\ThoronTest\out\inside.txt",
+                "Stop-Computer -Force"
+            ]
+        );
+    }
     let names: Vec<&str> = INSIDE.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, ["native-messaging", "native-host"]);
+    assert_eq!(names, ["native-messaging-logon", "native-messaging", "native-host"]);
+    assert_eq!(LOGON, names[0]);
 }
 
 #[test]
@@ -296,4 +315,67 @@ fn test_the_configuration_shares_the_browser_read_only() {
         r"<MappedFolder><HostFolder>C:\out\Release</HostFolder><SandboxFolder>C:\ThoronTest\browser</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder></MappedFolders>"
     ));
     assert!(text.contains("<Networking>Disable</Networking>"));
+    // the program inside starts at logon, where PowerShell ran run.ps1
+    assert!(text.contains(
+        r"<LogonCommand><Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe native-messaging-logon</Command></LogonCommand>"
+    ));
+    assert!(!text.to_lowercase().contains("powershell"), "{text}");
+}
+
+#[cfg(windows)]
+#[test]
+fn test_prepare_writes_no_script() {
+    let temp = Temp::new("nm-prepare-all");
+    let tools = temp.path().join("release");
+    fs::create_dir_all(&tools).unwrap();
+    fs::write(tools.join("thoron-qa-sandbox-inside.exe"), b"MZ").unwrap();
+    let work = temp.path().join("work");
+    prepare(&temp.path().join("browser"), &work, &tools).unwrap();
+    assert!(!work.join("in").join("run.ps1").exists());
+    assert!(work
+        .join("in")
+        .join("tools")
+        .join("thoron-qa-sandbox-inside.exe")
+        .is_file());
+    let text = fs::read_to_string(work.join("native-messaging.wsb")).unwrap();
+    assert!(text.contains("native-messaging-logon</Command>"), "{text}");
+}
+
+#[test]
+fn test_the_answers_are_read_and_a_question_that_threw_is_an_error() {
+    // measured in the Sandbox: the page asked before chrome.runtime was there
+    let threw = json!({
+        "result": {"type": "object", "value": {}},
+        "exceptionDetails": {"text": "Uncaught (in promise)", "exception": {
+            "description": "TypeError: Cannot read properties of undefined (reading 'sendNativeMessage')"}}});
+    assert_eq!(
+        crate::sandbox_native_messaging_check::answers(&threw)
+            .unwrap_err()
+            .to_string(),
+        "the page's question threw: Uncaught (in promise) TypeError: Cannot read properties of undefined \
+         (reading 'sendNativeMessage')"
+    );
+    let not_a_list = json!({"result": {"type": "object", "value": {}}});
+    assert_eq!(
+        crate::sandbox_native_messaging_check::answers(&not_a_list)
+            .unwrap_err()
+            .to_string(),
+        "the page answered {} where a list of answers was asked for"
+    );
+    let found = json!({"result": {"value": [
+        ["thorium", {"ok": 1}, ""],
+        ["thoron", null, "Specified native messaging host not found."]]}});
+    let mut expected = Map::new();
+    expected.insert("thorium".into(), json!({"reply": {"ok": 1}, "error": ""}));
+    expected.insert(
+        "thoron".into(),
+        json!({"reply": null, "error": "Specified native messaging host not found."}),
+    );
+    assert_eq!(
+        crate::sandbox_native_messaging_check::answers(&found).unwrap(),
+        expected
+    );
+    assert!(crate::sandbox_native_messaging_check::answers(&json!({"result": {"value": [["x", null]]}})).is_err());
+    // the page is ready once it can send a native message
+    assert!(READY.contains("typeof chrome.runtime.sendNativeMessage === 'function'"));
 }

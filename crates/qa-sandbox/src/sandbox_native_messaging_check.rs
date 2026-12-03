@@ -8,7 +8,12 @@
 //! What ran inside the Sandbox with a copy of Python is now `thoron-qa-sandbox-inside`, copied in from `--tools`:
 //! `native-messaging` registers the hosts, starts the browser and asks each host through the test extension
 //! (Python's nm.py), and `native-host <answer>` is the stand-in host itself (Python's host.py), started by a .bat
-//! file as before.
+//! file as before. The Sandbox starts `native-messaging-logon` at logon, which runs `native-messaging` and shuts
+//! the PC down (PowerShell's run.ps1 was).
+//!
+//! On purpose unlike nm.py: the test page is first asked whether it can send a native message ([`READY`]), since
+//! DevTools lists it before its scripts have chrome.runtime, and a question that threw is an error with its words
+//! ([`answers`]), where nm.py read it as no answers at all.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -26,6 +31,7 @@ use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_portable_drive_check::sandbox_refusal;
 use thoron_qa::{files, http, py};
 
+use crate::logon;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
@@ -55,7 +61,11 @@ Exit status 0 only when every step passes.
 "#;
 
 /// What runs inside the Sandbox for this check.
-pub const INSIDE: &[Inside] = &[("native-messaging", inside_main), ("native-host", host_main)];
+pub const INSIDE: &[Inside] = &[
+    ("native-messaging-logon", logon_main),
+    ("native-messaging", inside_main),
+    ("native-host", host_main),
+];
 
 pub const OWN: [&str; 2] = ["in", "out"];
 /// Where the build's output folder is shared into the Sandbox (read-only).
@@ -71,12 +81,26 @@ pub const HOSTS: [(&str, &str, &str); 5] = [
 /// Under Thoron's key (answers "thoron") and Chrome's ("chrome").
 pub const BOTH: &str = "dev.thoron.test.both";
 
-/// The script the Sandbox runs at logon: the program inside, its output kept.
-pub const RUN: &str = r#"if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 2 }
-$in = 'C:\ThoronTest\in'
-& "$in\tools\thoron-qa-sandbox-inside.exe" native-messaging *> 'C:\ThoronTest\out\inside.txt'
-Stop-Computer -Force
-"#;
+/// What the Sandbox starts at logon (the .wsb's LogonCommand).
+pub const LOGON: &str = "native-messaging-logon";
+
+/// `native-messaging-logon`, what the Sandbox runs at logon (run.ps1 was): `native-messaging` run with all it
+/// writes kept in out\inside.txt, then the PC shut down. Anywhere but in Windows Sandbox it stops at once.
+pub fn logon(system: &dyn logon::System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    logon::run_then_stop(
+        system,
+        &["native-messaging"],
+        &logon::inside_path(&["out", "inside.txt"]),
+    );
+    0
+}
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
 
 /// A test extension with a key of its own (so its id is known before it is loaded); its id.
 pub fn extension(dest: &Path) -> io::Result<String> {
@@ -186,7 +210,7 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
 }
 
 /// The Sandbox's input in `work`: the program inside (from `tools`), the test extension, what it is to register,
-/// the script and the configuration that shares the browser's folder.
+/// and the configuration that shares the browser's folder and starts the program inside at logon.
 pub fn prepare(browser_dir: &Path, work: &Path, tools: &Path) -> std::result::Result<(), SystemExit> {
     let os = |e: io::Error| SystemExit(format!("OSError: {}", thoron_qa::error::os_text(&e)));
     if work.exists() {
@@ -207,19 +231,20 @@ pub fn prepare(browser_dir: &Path, work: &Path, tools: &Path) -> std::result::Re
         .collect();
     let config = json!({"id": ext_id, "browser": BROWSER_INSIDE, "both": BOTH, "hosts": hosts});
     files::write_text(&work.join("in").join("config.json"), &py::dumps(&config)).map_err(os)?;
-    shared::write_script(&work.join("in").join("run.ps1"), RUN).map_err(os)?;
     files::write_text(&work.join("native-messaging.wsb"), &wsb(browser_dir, work)).map_err(os)?;
     Ok(())
 }
 
-/// The Sandbox's configuration: thoron-qa's, with the browser's folder shared read-only as well.
+/// The Sandbox's configuration: thoron-qa's, with the browser's folder shared read-only as well and [`LOGON`] at
+/// logon.
 pub fn wsb(browser_dir: &Path, work: &Path) -> String {
     let share = format!(
         "<MappedFolder><HostFolder>{}</HostFolder><SandboxFolder>{BROWSER_INSIDE}</SandboxFolder>\
          <ReadOnly>true</ReadOnly></MappedFolder>",
         browser_dir.display()
     );
-    sb::wsb(work).replace("</MappedFolders>", &format!("{share}</MappedFolders>"))
+    let wsb = sb::wsb(work).replace("</MappedFolders>", &format!("{share}</MappedFolders>"));
+    logon::with_logon(&wsb, LOGON)
 }
 
 /// `str(Path(text))`: a path as pathlib writes it (this system's separators, no empty or "." steps, no trailing
@@ -539,30 +564,79 @@ impl Run {
             .map(py::str)
             .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
         let mut ws = WebSocket::new(&url)?;
+        // Unlike Python's nm.py: the page is listed before its scripts can use chrome.runtime (measured in the
+        // Sandbox: a question 100 ms after it was listed threw, and nm.py read that as no answers), so the page
+        // is asked first whether it can send a native message, for up to READY_SECONDS.
+        let mut ready = false;
+        for _ in 0..(READY_SECONDS * 4) {
+            let reply = ws.call("Runtime.evaluate", json!({"expression": READY, "returnByValue": true}))?;
+            if reply.get("result").and_then(|r| r.get("value")) == Some(&json!(true)) {
+                ready = true;
+                break;
+            }
+            py::sleep(0.25);
+        }
+        if !ready {
+            return Err(Error::Value(format!(
+                "the test page had no chrome.runtime.sendNativeMessage after {READY_SECONDS} s"
+            )));
+        }
         let mut names: Vec<Value> = hosts.keys().map(|k| json!(k)).collect();
         names.push(json!(both));
         let reply = ws.call(
             "Runtime.evaluate",
             json!({"expression": ask(&Value::Array(names)), "awaitPromise": true, "returnByValue": true}),
         )?;
-        let value = reply
-            .get("result")
-            .ok_or_else(|| Error::key("result"))?
-            .get("value")
-            .ok_or_else(|| Error::key("value"))?;
-        let mut answers = Map::new();
-        for item in value.as_array().cloned().unwrap_or_default() {
-            let (n, r, e) = match item.as_array().map(Vec::as_slice) {
-                Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
-                _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
-            };
-            answers.insert(py::str(&n), json!({"reply": r, "error": e}));
-        }
-        self.results.insert("answers".into(), Value::Object(answers));
+        self.results.insert("answers".into(), Value::Object(answers(&reply)?));
         ws.close();
         proc.kill();
         Ok(())
     }
+}
+
+/// What the test page is asked until it says true: its scripts can send a native message.
+pub const READY: &str =
+    "typeof chrome !== 'undefined' && !!chrome.runtime && typeof chrome.runtime.sendNativeMessage === 'function'";
+/// How long the test page may take to say so.
+pub const READY_SECONDS: u32 = 30;
+
+/// The hosts' answers in the reply of [`ask`]'s Runtime.evaluate: by name, its reply and its error. Unlike
+/// Python's nm.py, a question that threw, or a value that is not a list, is an error with its words (nm.py read
+/// both as no answers at all).
+pub fn answers(reply: &Value) -> Result<Map<String, Value>> {
+    if let Some(details) = reply.get("exceptionDetails") {
+        let text = details.get("text").map(py::str).unwrap_or_default();
+        let what = details
+            .get("exception")
+            .and_then(|e| e.get("description"))
+            .map(py::str)
+            .unwrap_or_default();
+        return Err(Error::Value(
+            format!("the page's question threw: {text} {what}")
+                .trim_end()
+                .to_string(),
+        ));
+    }
+    let value = reply
+        .get("result")
+        .ok_or_else(|| Error::key("result"))?
+        .get("value")
+        .ok_or_else(|| Error::key("value"))?;
+    let Some(items) = value.as_array() else {
+        return Err(Error::Value(format!(
+            "the page answered {} where a list of answers was asked for",
+            py::dumps(value)
+        )));
+    };
+    let mut answers = Map::new();
+    for item in items {
+        let (n, r, e) = match item.as_array().map(Vec::as_slice) {
+            Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
+            _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
+        };
+        answers.insert(py::str(&n), json!({"reply": r, "error": e}));
+    }
+    Ok(answers)
 }
 
 /// The page's question to every host: each name, its reply (or null) and the error it got (or '').

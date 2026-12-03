@@ -5,12 +5,13 @@
 
 use std::process::Command;
 
-const PROGRAMS: [&str; 8] = [
+const PROGRAMS: [&str; 9] = [
     env!("CARGO_BIN_EXE_thoron-updater-handoff-check"),
     env!("CARGO_BIN_EXE_thoron-delta-apply-check"),
     env!("CARGO_BIN_EXE_thoron-perf-gate"),
     env!("CARGO_BIN_EXE_thoron-cpu-trace"),
     env!("CARGO_BIN_EXE_thoron-sandbox-sse4-sde-check"),
+    env!("CARGO_BIN_EXE_thoron-sandbox-sse4-sde-inside"),
     env!("CARGO_BIN_EXE_thoron-profile-check"),
     env!("CARGO_BIN_EXE_thoron-adblock-update-check"),
     env!("CARGO_BIN_EXE_thoron-identity-check"),
@@ -60,4 +61,16 @@ fn the_updater_must_be_there() {
     );
     assert_eq!((code, out.as_str()), (Some(2), ""));
     assert_eq!(err, "updater hand-off: the updater is not there\n");
+}
+
+#[test]
+fn the_sse4_program_inside_stops_outside_the_sandbox() {
+    // it would end every browser and shut the PC down: run here, it only says where it belongs
+    let out = Command::new(env!("CARGO_BIN_EXE_thoron-sandbox-sse4-sde-inside"))
+        .env("USERNAME", "someone")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "only inside Windows Sandbox\n");
+    assert!(out.stderr.is_empty());
 }

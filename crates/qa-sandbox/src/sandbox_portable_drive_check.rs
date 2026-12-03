@@ -7,30 +7,33 @@
 //!
 //! Inside the Sandbox the checks that ran there with Python (portable_check.py, portable_update_check.py and
 //! portable_drive_events.py) are the commands of `thoron-qa-portable`, which the check copies in from `--tools`.
+//! What the script run.ps1 did there at logon is now [`logon`], the command `portable-drive-logon` of
+//! `thoron-qa-sandbox-inside`, copied in with it.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 use serde_json::{json, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
 
+use crate::logon::{self, Start, System};
 use crate::sandbox_portable_passphrase_check::copytree_ignoring;
-use crate::shared;
+use crate::shared::{self, Inside, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"The portable package on drives formatted as USB drives are: exFAT and FAT32 (ROADMAP P2.8, P3.12). Windows only.
 
 A USB drive brings its own file system (FAT32 or exFAT: no Windows permissions, no links, coarser times, a
 4 GB limit for a file on FAT32) and another drive letter. In Windows Sandbox (a clean Windows, gone when it closes;
-its network off; its logon script runs as an administrator) the script makes two virtual disks with diskpart, one
-formatted exFAT and one FAT32, each with a drive letter of its own, and runs on each, with the scratch folder on
-that drive:
+its network off; what it starts at logon runs as an administrator) `thoron-qa-sandbox-inside portable-drive-logon`
+makes two virtual disks with diskpart, one formatted exFAT and one FAT32, each with a drive letter of its own, and
+runs on each, with the scratch folder on that drive:
 
     portable    thoron-qa-portable portable-check: the package unpacked into folders with spaces, several scripts and
                 hard characters, started through its launcher, the profile in the folder, started again, the
@@ -43,8 +46,8 @@ and then thoron-qa-portable portable-drive-events on a FAT32 disk of its own: th
 pulled out while Thoron runs.
 
 A disk counts as made when diskpart ends with 0 and Windows reports the file system asked for on its letter;
-diskpart's words are never read (the Sandbox shows the host's Windows language). The script that runs in the
-Sandbox stops at once under any other account. The check refuses to start while a Windows Sandbox already runs
+diskpart's words are never read (the Sandbox shows the host's Windows language). What runs in the Sandbox at
+logon stops at once under any other account. The check refuses to start while a Windows Sandbox already runs
 (only one can, and it closes its own at the end), and deletes --work only when that holds nothing but what it
 writes there itself (in, out and a .wsb file).
 
@@ -66,63 +69,130 @@ pub const CHECKS: [(&str, &str, &str); 2] = [
 /// The program inside the Sandbox that runs the checks of a drive (and its package).
 pub const PORTABLE_CHECKS: (&str, &str) = ("thoron-qa-portable", "thoron-qa-portable");
 
-/// The first line of the script: it stops at once under any other account than the Sandbox's.
-pub const GUARD: &str = r#"if ($env:USERNAME -ne 'WDAGUtilityAccount') { 'only inside Windows Sandbox'; exit 2 }"#;
 /// What prepare() makes in --work, beside the Sandbox's .wsb file.
 pub const OWN: [&str; 2] = ["in", "out"];
 
-const RUN_BODY: &str = r#"
-$ErrorActionPreference = 'Continue'
-$in = 'C:\ThoronTest\in'
-$out = 'C:\ThoronTest\out'
-$portable = Join-Path $in 'tools\thoron-qa-portable.exe'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Trace($text) { Add-Content -Encoding utf8 -Path (Join-Path $out 'trace.txt') -Value "$(Get-Date -Format HH:mm:ss) $text" }
-try {
-  foreach ($drive in @(@('exfat', 'U'), @('fat32', 'V'))) {
-    $fs, $letter = $drive
-    $script = "create vdisk file=C:\usb-$fs.vhdx maximum=8000 type=expandable`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=$fs quick label=THORONUSB`r`nassign letter=$letter`r`n"
-    Set-Content -Encoding ascii "C:\dp-$fs.txt" $script
-    $null = diskpart /s "C:\dp-$fs.txt" 2>&1
-    $r["${fs}_disk"] = "$LASTEXITCODE"
-    # the file system Windows reports for the letter (GetVolumeInformation), never diskpart's words: those are
-    # in Windows' language
-    $r["${fs}_fs"] = ''
-    try { $r["${fs}_fs"] = (New-Object System.IO.DriveInfo $letter).DriveFormat } catch {}
-    $r["${fs}_letter"] = Test-Path "${letter}:\"
-    Save
-    Trace "$fs disk on ${letter}: $($r["${fs}_letter"]), file system $($r["${fs}_fs"])"
-    foreach ($check in @(@('portable', 'portable-check'), @('update', 'portable-update-check'))) {
-      $name, $command = $check
-      $log = Join-Path $out "$name-$fs.txt"
-      $p = Start-Process $portable -ArgumentList $command, '--chrome-bin', (Join-Path $in 'Chrome-bin'), '--launcher', (Join-Path $in 'thoron_launcher.exe'), '--updater', (Join-Path $in 'thoron_update.exe'), '--work', "${letter}:\$name" -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError (Join-Path $out "$name-$fs-err.txt")
-      $null = $p.Handle                 # held now, or PowerShell reports no exit code once the process has ended
-      if (-not $p.WaitForExit(2400000)) { $p.Kill(); $code = 'timeout' } else { $code = $p.ExitCode }
-      $r["${name}_$fs"] = "$code"
-      Save
-      Trace "$name on $fs exit $code"
-    }
-  }
-  # write protection and pulling the drive out, on a disk of their own (thoron-qa-portable portable-drive-events)
-  $log = Join-Path $out 'events.txt'
-  $p = Start-Process $portable -ArgumentList 'portable-drive-events', '--chrome-bin', (Join-Path $in 'Chrome-bin'), '--launcher', (Join-Path $in 'thoron_launcher.exe'), '--updater', (Join-Path $in 'thoron_update.exe'), '--work', 'C:\events' -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError (Join-Path $out 'events-err.txt')
-  $null = $p.Handle
-  if (-not $p.WaitForExit(2400000)) { $p.Kill(); $code = 'timeout' } else { $code = $p.ExitCode }
-  $r.events = "$code"
-  Save
-  Trace "events exit $code"
-} catch {
-  $r.error = "$_"
-}
-$r.done = $true
-Save
-Trace 'done'
-Stop-Computer -Force
-"#;
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "portable-drive-logon";
+/// What runs inside the Sandbox for this check (besides `thoron-qa-portable`).
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// The programs the check copies into the Sandbox, with their cargo packages.
+pub const PROGRAMS: [(&str, &str); 2] = [PORTABLE_CHECKS, (INSIDE_PROGRAM, "thoron-qa-sandbox")];
+/// How long a check of `thoron-qa-portable` may run, in milliseconds.
+pub const CHECK_LIMIT: u64 = 2_400_000;
 
-/// The script that runs in the Sandbox at logon.
-pub static RUN: LazyLock<String> = LazyLock::new(|| format!("{GUARD}{RUN_BODY}"));
+/// `portable-drive-logon`, what the Sandbox runs at logon (run.ps1 was). For each drive of [`DRIVES`] diskpart
+/// makes a virtual disk with that file system on its letter, and the checks of [`CHECKS`] run on it; then the
+/// write protection and pulling-out events run on a disk of their own. Each step's outcome goes to
+/// out\results.json as it comes (the steps' times to out\trace.txt), and the PC is shut down. A step that threw
+/// in the script ends them with its message as `error`. Under any other account than the Sandbox's it stops at
+/// once, as the script's first line did.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    let folder = logon::inside_path(&["out"]);
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    logon::save(system, &logon::join(&folder, "results.json"), &r, 5);
+    logon::trace(system, &folder, "done");
+    system.stop_computer();
+    0
+}
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
+
+/// The diskpart script that makes the virtual disk of a drive.
+pub fn diskpart_script(fs: &str, letter: &str) -> String {
+    format!(
+        "create vdisk file=C:\\usb-{fs}.vhdx maximum=8000 type=expandable\r\nattach vdisk\r\ncreate partition \
+         primary\r\nformat fs={fs} quick label=THORONUSB\r\nassign letter={letter}\r\n"
+    )
+}
+
+/// The script's `try` block, `r` saved after each step. Err: the message of what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> Result<(), String> {
+    let input = logon::inside_path(&["in"]);
+    let folder = logon::inside_path(&["out"]);
+    let results = logon::join(&folder, "results.json");
+    let portable = logon::join(&input, &format!(r"tools\{}.exe", PORTABLE_CHECKS.0));
+    let parts = |command: &str, work: &str| -> Vec<String> {
+        vec![
+            command.to_string(),
+            "--chrome-bin".into(),
+            logon::join(&input, "Chrome-bin"),
+            "--launcher".into(),
+            logon::join(&input, "thoron_launcher.exe"),
+            "--updater".into(),
+            logon::join(&input, "thoron_update.exe"),
+            "--work".into(),
+            work.to_string(),
+        ]
+    };
+    let logged = |name: &str| Start {
+        no_new_window: true,
+        stdout: Some(logon::join(&folder, &format!("{name}.txt"))),
+        stderr: Some(logon::join(&folder, &format!("{name}-err.txt"))),
+        cwd: None,
+    };
+    for (fs, letter) in DRIVES {
+        let order = format!(r"C:\dp-{fs}.txt");
+        if let Err(e) = logon::set_content_ascii(system, &order, &diskpart_script(fs, letter)) {
+            eprintln!("Set-Content : {}", logon::system_message(&e));
+        }
+        let code = system
+            .run_quiet("diskpart", &["/s", &order])
+            .map_err(|e| logon::not_run("diskpart", &e))?;
+        r.set(format!("{fs}_disk"), Ps::Str(code.to_string()));
+        // the file system Windows reports for the letter (GetVolumeInformation), never diskpart's words: those are
+        // in Windows' language
+        let made = system.drive_format(letter).map_or(Ps::Null, Ps::Str);
+        r.set(format!("{fs}_fs"), made.clone());
+        let there = Ps::Bool(system.exists(&format!(r"{letter}:\")));
+        r.set(format!("{fs}_letter"), there.clone());
+        logon::save(system, &results, r, 5);
+        let line = format!("{fs} disk on {letter}: {}, file system {}", there.text(), made.text());
+        logon::trace(system, &folder, &line);
+        for (name, command, _) in CHECKS {
+            let code = run_check(
+                system,
+                &portable,
+                &parts(command, &format!(r"{letter}:\{name}")),
+                &logged(&format!("{name}-{fs}")),
+            )?;
+            r.set(format!("{name}_{fs}"), Ps::Str(code.clone()));
+            logon::save(system, &results, r, 5);
+            logon::trace(system, &folder, &format!("{name} on {fs} exit {code}"));
+        }
+    }
+    // write protection and pulling the drive out, on a disk of their own (thoron-qa-portable portable-drive-events)
+    let code = run_check(
+        system,
+        &portable,
+        &parts("portable-drive-events", r"C:\events"),
+        &logged("events"),
+    )?;
+    r.set("events", Ps::Str(code.clone()));
+    logon::save(system, &results, r, 5);
+    logon::trace(system, &folder, &format!("events exit {code}"));
+    Ok(())
+}
+
+/// A check of `thoron-qa-portable` started and given [`CHECK_LIMIT`]: its exit code as text, or `timeout` (it is
+/// then ended). Err: Start-Process threw.
+fn run_check(system: &dyn System, program: &str, args: &[String], how: &Start) -> Result<String, String> {
+    let p = system.start(program, args, how).map_err(|e| logon::start_failed(&e))?;
+    if !system.wait(p, Some(CHECK_LIMIT)) {
+        system.kill(p);
+        return Ok("timeout".into());
+    }
+    Ok(system.exit_code(p).map(|code| code.to_string()).unwrap_or_default())
+}
 
 /// Why the check does not go on: a refusal (exit status 2) or an error.
 #[derive(Debug)]
@@ -227,18 +297,14 @@ fn rmtree_writable(path: &Path) -> io::Result<()> {
     fs::remove_dir(path)
 }
 
-/// --work made again: the build's parts, the program that runs the checks inside the Sandbox, and the script.
+/// --work made again: the build's parts and the programs that run inside the Sandbox.
 pub fn prepare(parts: &Parts) -> Result<(), Stop> {
     let work = &parts.work;
     if let Some(refused) = work_refusal(work) {
         return Err(Stop::Refused(refused));
     }
-    // a program missing from --tools is refused before anything is deleted (copy_tools looks before it copies)
-    if !shared::program(&parts.tools, PORTABLE_CHECKS.0).is_file() {
-        if let Err(e) = shared::copy_tools(&parts.tools, &[PORTABLE_CHECKS], &work.join("in").join("tools")) {
-            return Err(Stop::Refused(e.0));
-        }
-    }
+    // a program missing from --tools is refused before anything is deleted
+    shared::check_tools(&parts.tools, &PROGRAMS).map_err(|e| Stop::Refused(e.0))?;
     if work.exists() {
         rmtree_writable(work)?;
     }
@@ -249,8 +315,7 @@ pub fn prepare(parts: &Parts) -> Result<(), Stop> {
     copytree_ignoring(&parts.chrome_bin, &inside.join("Chrome-bin"), &[]).map_err(Stop::Failed)?;
     files::copy2(&parts.launcher, &inside.join("thoron_launcher.exe"))?;
     files::copy2(&parts.updater, &inside.join("thoron_update.exe"))?;
-    shared::copy_tools(&parts.tools, &[PORTABLE_CHECKS], &inside.join("tools")).map_err(|e| Stop::Refused(e.0))?;
-    shared::write_script(&inside.join("run.ps1"), &RUN)?;
+    shared::copy_tools(&parts.tools, &PROGRAMS, &inside.join("tools")).map_err(|e| Stop::Refused(e.0))?;
     Ok(())
 }
 
@@ -319,7 +384,7 @@ pub fn run(hooks: &Hooks, work: &Path, timeout: f64) -> thoron_qa::Result<Result
         return Ok(found);
     }
     let config = work.join("portable-drives.wsb");
-    fs::write(&config, wsb(work))?;
+    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
     (hooks.start)(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;

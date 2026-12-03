@@ -9,10 +9,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+mod fake_system;
 mod guide_click;
 mod guide_logon;
 mod guide_run;
 mod guide_setpw;
+mod logon;
 mod pages;
 mod sandbox_browser_update_check;
 mod sandbox_chrome_passwords_check;

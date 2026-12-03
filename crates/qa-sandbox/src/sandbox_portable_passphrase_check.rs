@@ -6,14 +6,16 @@
 //! `thoron-qa-sandbox sandbox-portable-passphrase-check`.
 //!
 //! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py.
+//! tools/release/portable.py. What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command
+//! `portable-passphrase-logon` of `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
 
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
@@ -22,8 +24,10 @@ use thoron_qa::process::Process;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb};
 
+use crate::logon::{self, Start, System};
 use crate::sandbox_portable_traces::make_package;
-use crate::shared;
+use crate::sandbox_thoron_setup_check::NULL_CALL;
+use crate::shared::{self, Inside, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"A portable copy locked with a passphrase on this PC, opened on another PC (ROADMAP P4.9, P3.12). Windows only.
@@ -43,6 +47,7 @@ closes, networking off. The steps:
 
     py -3 -I tools/qa/sandbox_portable_passphrase_check.py --chrome-bin <release>\Chrome-bin
         --launcher <out>\thoron_launcher.exe --updater <out>\thoron_update.exe --work <scratch>
+        [--tools <target>\release]
 Exit status 0 only when every step passes.
 "#;
 
@@ -56,102 +61,191 @@ pub const STARTUP: [&str; 2] = [
 /// The port of the page in the Sandbox that shows the cookie it gets.
 pub const SANDBOX_PORT: u16 = 8123;
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r##"$ErrorActionPreference = 'Continue'
-$in = 'C:\ThoronTest\in'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Trace($text) { $r.reached = $text; Save }
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class Win {
-  public delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
-  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, string l);
-  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
-  // The unlock window of one of the processes `pids`: a dialog with the passphrase field (102).
-  public static IntPtr Unlock(uint[] pids) {
-    IntPtr found = IntPtr.Zero;
-    EnumWindows((h, l) => {
-      uint pid; GetWindowThreadProcessId(h, out pid);
-      var name = new StringBuilder(64); GetClassName(h, name, 64);
-      if (Array.IndexOf(pids, pid) >= 0 && IsWindowVisible(h) && name.ToString() == "#32770" &&
-          GetDlgItem(h, 102) != IntPtr.Zero) { found = h; return false; }
-      return true;
-    }, IntPtr.Zero);
-    return found;
-  }
-}
-'@
-try {
-  $settings = Get-Content -Raw -Encoding utf8 (Join-Path $in 'expect.json') | ConvertFrom-Json
-  $copy = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ThoronPortable'
-  Trace 'copy'
-  Copy-Item -Recurse (Join-Path $in 'ThoronPortable') $copy
-  $data = Join-Path $copy 'User Data'
-  # a port file left by the start on the other PC says nothing about this one
-  Remove-Item (Join-Path $data 'DevToolsActivePort') -Force -ErrorAction SilentlyContinue
-  # a page here that writes down the cookies it gets
-  $listener = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', @"
-`$l = [System.Net.HttpListener]::new(); `$l.Prefixes.Add('http://127.0.0.1:$($settings.port)/'); `$l.Start()
-while (`$true) { `$c = `$l.GetContext(); Set-Content -Encoding utf8 '$out\cookie.txt' ([string]`$c.Request.Headers['Cookie'])
-  `$b = [Text.Encoding]::UTF8.GetBytes('seen'); `$c.Response.OutputStream.Write(`$b, 0, `$b.Length); `$c.Response.Close() }
-"@
-  Start-Sleep -Seconds 3
-  Trace 'start'
-  Start-Process (Join-Path $copy 'Thoron.exe') -ArgumentList '--headless=new', '--no-first-run',
-      '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', 'about:blank'
-  $window = [IntPtr]::Zero
-  $end = (Get-Date).AddSeconds(90)
-  while ($window -eq [IntPtr]::Zero -and (Get-Date) -lt $end -and -not (Test-Path (Join-Path $data 'DevToolsActivePort'))) {
-    $pids = [uint32[]]@(Get-Process thoron -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
-    if ($pids.Count) { $window = [Win]::Unlock($pids) }
-    Start-Sleep -Milliseconds 300
-  }
-  $r.asked = $window -ne [IntPtr]::Zero
-  if ($r.asked) {
-    Trace 'unlock'
-    [void][Win]::SendMessage([Win]::GetDlgItem($window, 102), 0x000C, [IntPtr]::Zero, $settings.passphrase)
-    [void][Win]::PostMessage($window, 0x0111, [IntPtr]1, [Win]::GetDlgItem($window, 1))
-  }
-  $end = (Get-Date).AddSeconds(90)
-  while (-not (Test-Path (Join-Path $data 'DevToolsActivePort')) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500 }
-  $r.started = Test-Path (Join-Path $data 'DevToolsActivePort')
-  if ($r.started) {
-    Trace 'cookie'
-    Start-Sleep -Seconds 3
-    $port = (Get-Content (Join-Path $data 'DevToolsActivePort') | Select-Object -First 1).Trim()
-    $page = [uri]::EscapeDataString("http://127.0.0.1:$($settings.port)/get")
-    Invoke-WebRequest -UseBasicParsing -Method Put "http://127.0.0.1:$port/json/new?$page" | Out-Null
-    $end = (Get-Date).AddSeconds(30)
-    while (-not (Test-Path "$out\cookie.txt") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500 }
-    $r.cookie = if (Test-Path "$out\cookie.txt") { (Get-Content -Raw -Encoding utf8 "$out\cookie.txt").Trim() } else { '' }
-    Trace 'settings'
-    # the profile writes its settings a few seconds after a change (a reset is one)
-    Start-Sleep -Seconds 20
-    foreach ($name in 'Preferences', 'Secure Preferences') {
-      $file = Join-Path $data "Default\$name"
-      if (Test-Path $file) { Copy-Item $file (Join-Path $out (($name -replace ' ', '-') + '.json')) }
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "portable-passphrase-logon";
+/// What runs inside the Sandbox for this check.
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// The program copied into the Sandbox from `--tools`, with its cargo package.
+pub const PROGRAMS: [(&str, &str); 1] = [(INSIDE_PROGRAM, "thoron-qa-sandbox")];
+/// The unlock window's passphrase field, and its OK button.
+pub const PASSPHRASE_FIELD: i32 = 102;
+pub const IDOK: i32 = 1;
+
+/// `portable-passphrase-logon`, what the Sandbox runs at logon (run.ps1 was): the portable copy put into
+/// Documents and started; its unlock window (when it asks) given the passphrase; once it runs, a page of the
+/// Sandbox opened in it to see the cookie it sends; the profile's settings files copied out. Each step is saved as
+/// `reached` in out\results.json; a step that threw in the script ends the steps with its message as `error`;
+/// then the PC is shut down. Under any other account than the Sandbox's it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
     }
-  }
-  Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force
-  Stop-Process -Id $listener.Id -Force -ErrorAction SilentlyContinue
-} catch {
-  $r.error = "$_"
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    save(system, &r);
+    system.sleep(2000);
+    // `shutdown.exe /s /t 0`, a line of the script: one that does not start was an error it wrote
+    if let Err(e) = system.run_quiet("shutdown.exe", &["/s", "/t", "0"]) {
+        eprintln!("{}", logon::not_run("shutdown.exe", &e));
+    }
+    0
 }
-$r.done = $true
-Save
-Start-Sleep -Seconds 2
-shutdown.exe /s /t 0
-"##;
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
+
+/// The script's `Save`: the findings so far, ConvertTo-Json -Depth 5.
+fn save(system: &dyn System, r: &Ps) {
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 5);
+}
+
+/// The script's `Trace`: the step reached, saved.
+fn trace(system: &dyn System, r: &mut Ps, step: &str) {
+    r.set("reached", Ps::from(step));
+    save(system, r);
+}
+
+/// What the check wrote into in\expect.json, as the script used it: `$settings.passphrase` and `$settings.port`
+/// in a text. An empty file or none gave `$settings = $null` (measured: ConvertFrom-Json wrote an error and went
+/// on), so both are "". Err: a file that is not JSON (serde's words, where ConvertFrom-Json threw
+/// JavaScriptSerializer's; the check writes it with json.dumps, so it always is JSON).
+pub fn expected(system: &dyn System, path: &str) -> std::result::Result<(String, String), String> {
+    let text = logon::read_text(system, path).unwrap_or_default();
+    if text.is_empty() {
+        return Ok((String::new(), String::new()));
+    }
+    let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    // a text, a whole number or true/false, as PowerShell puts them into a text
+    let text_of = |key: &str| match value.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Bool(b)) => if *b { "True" } else { "False" }.to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    };
+    Ok((text_of("passphrase"), text_of("port")))
+}
+
+/// `[uri]::EscapeDataString(<text>)` in Windows PowerShell 5.1 (measured): every byte of its UTF-8 as `%XX`
+/// but letters, digits and `-_.!~*'()`.
+pub fn escape_data_string(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// The script's steps, in its order. Err: what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
+    let input = logon::inside_path(&["in"]);
+    let out = logon::inside_path(&["out"]);
+    let (passphrase, page_port) = expected(system, &logon::join(&input, "expect.json"))?;
+    let documents = system.special_folder("MyDocuments");
+    if documents.is_empty() {
+        return Err(logon::EMPTY_PATH.into());
+    }
+    let copy = logon::join(&documents, "ThoronPortable");
+    trace(system, r, "copy");
+    let source = logon::join(&input, "ThoronPortable");
+    if let Err(e) = system.copy_tree(&source, &copy) {
+        match e.kind() {
+            io::ErrorKind::NotFound => eprintln!("Copy-Item : Cannot find path '{source}' because it does not exist."),
+            _ => eprintln!("Copy-Item : {}", logon::system_message(&e)),
+        }
+    }
+    let data = logon::join(&copy, "User Data");
+    let port_file = logon::join(&data, "DevToolsActivePort");
+    // a port file left by the start on the other PC says nothing about this one
+    system.remove_file(&port_file);
+    // a page here that writes down the cookies it gets (on a port it can use)
+    let cookie_file = logon::join(&out, "cookie.txt");
+    if let Ok(port) = page_port.parse::<u16>() {
+        system.record_cookies(port, &cookie_file);
+    }
+    system.sleep(3000);
+    trace(system, r, "start");
+    let args = [
+        "--headless=new",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-port=0",
+        "about:blank",
+    ]
+    .map(String::from);
+    system
+        .start(&logon::join(&copy, "Thoron.exe"), &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    let mut window = None;
+    let end = system.now_ms() + 90_000;
+    while window.is_none() && system.now_ms() < end && !system.exists(&port_file) {
+        let pids = system.pids("thoron");
+        if !pids.is_empty() {
+            window = system.find_dialog_with(&pids, PASSPHRASE_FIELD);
+        }
+        system.sleep(300);
+    }
+    r.set("asked", Ps::Bool(window.is_some()));
+    if let Some(window) = window {
+        trace(system, r, "unlock");
+        system.set_item_text(window, PASSPHRASE_FIELD, &passphrase);
+        system.press(window, IDOK);
+    }
+    let end = system.now_ms() + 90_000;
+    while !system.exists(&port_file) && system.now_ms() < end {
+        system.sleep(500);
+    }
+    let started = system.exists(&port_file);
+    r.set("started", Ps::Bool(started));
+    if started {
+        trace(system, r, "cookie");
+        system.sleep(3000);
+        // (Get-Content <file> | Select-Object -First 1).Trim(): no line is a method called on $null
+        let first = logon::read_text_default(system, &port_file)
+            .and_then(|text| logon::lines_of(&text).into_iter().next())
+            .ok_or(NULL_CALL)?;
+        let port = first.trim();
+        let page = escape_data_string(&format!("http://127.0.0.1:{page_port}/get"));
+        system.http_put(&format!("http://127.0.0.1:{port}/json/new?{page}"))?;
+        let end = system.now_ms() + 30_000;
+        while !system.exists(&cookie_file) && system.now_ms() < end {
+            system.sleep(500);
+        }
+        let cookie = if system.exists(&cookie_file) {
+            // Get-Content -Raw of an empty file is $null, and .Trim() of it threw
+            match logon::read_text(system, &cookie_file) {
+                Some(text) if !text.is_empty() => text.trim().to_string(),
+                _ => return Err(NULL_CALL.into()),
+            }
+        } else {
+            String::new()
+        };
+        r.set("cookie", Ps::Str(cookie));
+        trace(system, r, "settings");
+        // the profile writes its settings a few seconds after a change (a reset is one)
+        system.sleep(20_000);
+        for name in ["Preferences", "Secure Preferences"] {
+            let file = logon::join(&data, &format!(r"Default\{name}"));
+            if system.exists(&file) {
+                let to = logon::join(&out, &format!("{}.json", name.replace(' ', "-")));
+                if let Err(e) = system.copy(&file, &to) {
+                    eprintln!("Copy-Item : {}", logon::system_message(&e));
+                }
+            }
+        }
+    }
+    system.kill_named("thoron");
+    system.stop_pages();
+    Ok(())
+}
 
 const SET_PREF: &str = r#"new Promise((ok) => chrome.settingsPrivate.setPref({name}, {value}, '', () => ok(1)))"#;
 
@@ -333,13 +427,14 @@ pub fn copytree_ignoring(source: &Path, dest: &Path, ignore: &[&str]) -> Result<
     Ok(())
 }
 
-/// The whole check: the copy locked here, then opened in the Sandbox. Each step's verdict printed as it is
-/// known; the problems.
+/// The whole check: the copy locked here, then opened in the Sandbox (with the program inside from `tools`, under
+/// in\tools). Each step's verdict printed as it is known; the problems.
 pub fn run(
     chrome_bin: &Path,
     launcher: &Path,
     updater: &Path,
     work: &Path,
+    tools: &Path,
     timeout: f64,
     out: &mut dyn Write,
 ) -> Result<Vec<String>> {
@@ -373,9 +468,13 @@ pub fn run(
         work.join("in").join("expect.json"),
         dumps(json!({"passphrase": PASSPHRASE, "port": SANDBOX_PORT})),
     )?;
-    shared::write_script(&work.join("in").join("run.ps1"), RUN)?;
+    fs::create_dir_all(work.join("in").join("tools"))?;
+    for (name, _) in PROGRAMS {
+        let file = format!("{name}.exe");
+        files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
+    }
     let config = work.join("thoron-portable-passphrase.wsb");
-    fs::write(&config, wsb(work))?;
+    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
     shared::start(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -440,6 +539,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--updater", Kind::Text).required(),
         Opt::new("--work", Kind::Text).required(),
         Opt::new("--timeout", Kind::Float),
+        shared::tools_option(),
     ];
     let command = "sandbox-portable-passphrase-check";
     let help = shared::doc(DOC, "sandbox_portable_passphrase_check.py", command);
@@ -448,11 +548,16 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
+    let tools = shared::tools_folder(&a);
+    if let Err(stop) = shared::check_tools(&tools, &PROGRAMS) {
+        return stop.exit(err);
+    }
     let problems = match run(
         &path("--chrome-bin"),
         &path("--launcher"),
         &path("--updater"),
         &path("--work"),
+        &tools,
         a.float("--timeout").unwrap_or(900.0),
         out,
     ) {

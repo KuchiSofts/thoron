@@ -39,6 +39,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
+use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
 
@@ -72,32 +73,16 @@ pub const INVALID: &str = "not valid for specified chip";
 pub const PAGE: &str = "<!doctype html><title>t</title><body><script>let s = 0; for (let i = 0; i < 200000; i++) s = \
                         (s + i * 7) % 1000003; document.body.textContent = 'sse4 smoke ' + s;</script></body>";
 
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$r = [ordered]@{ done = $false }
-function Save { $r | ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 C:\Check\out\results.json }
-foreach ($step in @(@('sse4', 'native'), @('sse4', 'sde'), @('avx2', 'sde'))) {
-  $b, $mode = $step
-  $shot = "C:\Check\out\$b-$mode.png"
-  $flags = @('--no-sandbox', '--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=C:\prof-$b-$mode",
-             "--screenshot=$shot", '--window-size=480,200', 'file:///C:/Check/in/page.html')
-  if ($mode -eq 'sde') {
-    $prog = 'C:\Check\sde\sde.exe'
-    $a = @('-wsm', '-chip_check_die', '0', '-chip_check_emit_file', '1', '-chip_check_file',
-           "C:\Check\out\$b-chip-check.txt", '--', "C:\Check\$b\thoron.exe") + $flags
-  } else { $prog = "C:\Check\$b\thoron.exe"; $a = $flags }
-  $p = Start-Process $prog -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput "C:\Check\out\$b-$mode-out.txt" `
-       -RedirectStandardError "C:\Check\out\$b-$mode-err.txt"
-  $limit = if ($b -eq 'avx2') { 300000 } else { 1200000 }
-  $ended = $p.WaitForExit($limit)
-  if (-not $ended) { Stop-Process -Id $p.Id -Force; Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force }
-  Start-Sleep -Seconds 3
-  $r["$b-$mode-png"] = if (Test-Path $shot) { (Get-Item $shot).Length } else { 0 }
-  Save
-}
-$r.done = $true
-Save
-Stop-Computer -Force
-"#;
+/// The program that runs in the Sandbox at logon where PowerShell ran run.ps1; cargo builds it beside this one.
+pub const INSIDE_PROG: &str = "thoron-sandbox-sse4-sde-inside";
+/// Where it is in the Sandbox: the folder of the page, shared read-only.
+pub const INSIDE_EXE: &str = r"C:\Check\in\thoron-sandbox-sse4-sde-inside.exe";
+pub const INSIDE_DOC: &str = "What Windows Sandbox runs at logon for thoron-sandbox-sse4-sde-check (its run.ps1 was): \
+                              each browser headless, as it is and under Intel SDE, the screenshots' sizes in \
+                              C:\\Check\\out\\results.json, then the PC shut down. Only inside Windows Sandbox.";
+/// The three runs in order: the build, and how it runs.
+pub const STEPS: [(&str, &str); 3] = [("sse4", "native"), ("sse4", "sde"), ("avx2", "sde")];
+const RESULTS: &str = r"C:\Check\out\results.json";
 
 /// `xml.sax.saxutils.escape`.
 fn escape(text: &str) -> String {
@@ -105,7 +90,7 @@ fn escape(text: &str) -> String {
 }
 
 /// The Sandbox's configuration: no network, no GPU, `read_only` folders mapped read-only under C:\Check, `out`
-/// writable as C:\Check\out, and the script started at logon.
+/// writable as C:\Check\out, and [`INSIDE_EXE`] started at logon.
 pub fn wsb(read_only: &[(&str, &Path)], out: &Path) -> String {
     let mut folders: String = read_only
         .iter()
@@ -125,8 +110,8 @@ pub fn wsb(read_only: &[(&str, &Path)], out: &Path) -> String {
     format!(
         "<Configuration><Networking>Disable</Networking><VGpu>Disable</VGpu><MemoryInMB>5120</MemoryInMB>\
          <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
-         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>powershell.exe -NoProfile \
-         -ExecutionPolicy Bypass -File C:\\Check\\in\\run.ps1</Command></LogonCommand></Configuration>"
+         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>{INSIDE_EXE}</Command></LogonCommand>\
+         </Configuration>"
     )
 }
 
@@ -219,26 +204,51 @@ pub fn run(sde: &Path, sse4: &Path, avx2: &Path, timeout: f64) -> Result<Outcome
             return Err(Crash(format!("{} has no {name}", folder.display())));
         }
     }
+    let inside = inside_program()?;
     if sandbox_open()? {
         return Err(Crash(
             "a Windows Sandbox is open; close it first (only one can run)".into(),
         ));
     }
     let work = py::mkdtemp("sse4-sde-", None).map_err(|e| io_crash(e, &std::env::temp_dir()))?;
-    let found = in_sandbox(&work, sde, sse4, avx2, timeout);
+    let found = in_sandbox(&work, sde, sse4, avx2, timeout, &inside);
     py::rmtree_quiet(&work);
     found
 }
 
-fn in_sandbox(work: &Path, sde: &Path, sse4: &Path, avx2: &Path, timeout: f64) -> Result<Outcome, Crash> {
+/// [`INSIDE_PROG`] beside this program, where cargo builds both; refused before anything starts when it is not
+/// there.
+pub fn inside_program() -> Result<PathBuf, Crash> {
+    let folder = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
+    let program = folder.join(format!("{INSIDE_PROG}.exe"));
+    if program.is_file() {
+        Ok(program)
+    } else {
+        Err(Crash(format!(
+            "{} has no {INSIDE_PROG}.exe (cargo build --release -p thoron-qa-checks builds it)",
+            folder.display()
+        )))
+    }
+}
+
+fn in_sandbox(
+    work: &Path,
+    sde: &Path,
+    sse4: &Path,
+    avx2: &Path,
+    timeout: f64,
+    inside: &Path,
+) -> Result<Outcome, Crash> {
     let (input, out) = (work.join("in"), work.join("out"));
     fs::create_dir(&input).map_err(|e| io_crash(e, &input))?;
     fs::create_dir(&out).map_err(|e| io_crash(e, &out))?;
     let page = input.join("page.html");
     py::write_text(&page, PAGE).map_err(|e| io_crash(e, &page))?;
-    let script = input.join("run.ps1");
-    let text = format!("\u{feff}{}", RUN.replace('\n', "\r\n"));
-    fs::write(&script, text).map_err(|e| io_crash(e, &script))?;
+    let program = input.join(format!("{INSIDE_PROG}.exe"));
+    fs::copy(inside, &program).map_err(|e| io_crash(e, &program))?;
     let config = work.join("check.wsb");
     let folders: [(&str, &Path); 4] = [("in", &input), ("sde", sde), ("sse4", sse4), ("avx2", avx2)];
     py::write_text(&config, &wsb(&folders, &out)).map_err(|e| io_crash(e, &config))?;
@@ -315,4 +325,190 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     };
     let _ = writeln!(out, "WINDOWS SSE4 SDE CHECK: {verdict}");
     u8::from(failed > 0)
+}
+
+// --- inside the Sandbox ---------------------------------------------------------------------------------------------
+
+/// What [`INSIDE_PROG`] does to the Sandbox; the tests give their own.
+pub trait Sandbox {
+    /// `$env:USERNAME`.
+    fn user(&self) -> String;
+    /// `Start-Process program -ArgumentList args -PassThru -NoNewWindow -RedirectStandardOutput stdout
+    /// -RedirectStandardError stderr`: the process started (its handle here), or why it could not start.
+    fn start(&self, program: &str, args: &[String], stdout: &str, stderr: &str) -> std::io::Result<usize>;
+    /// `$p.WaitForExit(ms)`: whether it ended in time.
+    fn wait(&self, process: usize, ms: u64) -> bool;
+    /// `Stop-Process -Id $p.Id -Force`.
+    fn kill(&self, process: usize);
+    /// `Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force`.
+    fn kill_browsers(&self);
+    /// `Start-Sleep -Seconds seconds`.
+    fn sleep(&self, seconds: u64);
+    /// `if (Test-Path $path) { (Get-Item $path).Length } else { 0 }`.
+    fn size(&self, path: &str) -> Ps;
+    /// `Set-Content -Encoding utf8 path text`; a failure is not fatal (`$ErrorActionPreference = 'Continue'`).
+    fn save(&self, path: &str, text: &str);
+    /// `Stop-Computer -Force`.
+    fn stop_computer(&self);
+}
+
+/// The steps run.ps1 took, one after the other, with the findings saved after each; the exit status. Anywhere but
+/// in Windows Sandbox (whose account is WDAGUtilityAccount) it stops at once, since it ends every browser and
+/// shuts the PC down (run.ps1 had no such guard: only the Sandbox ever ran it).
+pub fn inside(sandbox: &dyn Sandbox, out: &mut dyn Write) -> u8 {
+    if sandbox.user().to_lowercase() != "wdagutilityaccount" {
+        let _ = writeln!(out, "only inside Windows Sandbox");
+        return 2;
+    }
+    let mut r = Ps::ordered([("done", false.into())]);
+    let save = |r: &Ps| sandbox.save(RESULTS, &powershell::convert_to_json(r, 3));
+    // the script's $p and $ended: a step whose program did not start left both as the step before had them
+    let mut last: Option<usize> = None;
+    let mut ended: Option<bool> = None;
+    for (b, mode) in STEPS {
+        let shot = format!(r"C:\Check\out\{b}-{mode}.png");
+        let mut flags: Vec<String> = ["--no-sandbox", "--headless=new", "--disable-gpu", "--no-first-run"]
+            .map(String::from)
+            .to_vec();
+        flags.extend([
+            format!(r"--user-data-dir=C:\prof-{b}-{mode}"),
+            format!("--screenshot={shot}"),
+            "--window-size=480,200".to_string(),
+            "file:///C:/Check/in/page.html".to_string(),
+        ]);
+        let (program, args) = if mode == "sde" {
+            let mut args: Vec<String> = [
+                "-wsm",
+                "-chip_check_die",
+                "0",
+                "-chip_check_emit_file",
+                "1",
+                "-chip_check_file",
+            ]
+            .map(String::from)
+            .to_vec();
+            args.extend([
+                format!(r"C:\Check\out\{b}-chip-check.txt"),
+                "--".to_string(),
+                format!(r"C:\Check\{b}\thoron.exe"),
+            ]);
+            args.extend(flags);
+            (r"C:\Check\sde\sde.exe".to_string(), args)
+        } else {
+            (format!(r"C:\Check\{b}\thoron.exe"), flags)
+        };
+        let started = sandbox.start(
+            &program,
+            &args,
+            &format!(r"C:\Check\out\{b}-{mode}-out.txt"),
+            &format!(r"C:\Check\out\{b}-{mode}-err.txt"),
+        );
+        if let Ok(process) = started {
+            last = Some(process);
+        }
+        let limit = if b == "avx2" { 300_000 } else { 1_200_000 };
+        // $p.WaitForExit: the step before's process (ended by then) says true; on $null it threw and $ended stayed
+        if let Some(process) = last {
+            ended = Some(sandbox.wait(process, limit));
+        }
+        // -not $ended: true while it is $null (the first step's program did not start), so every browser is ended
+        if !ended.unwrap_or(false) {
+            if let Some(process) = last {
+                sandbox.kill(process);
+            }
+            sandbox.kill_browsers();
+        }
+        sandbox.sleep(3);
+        r.set(format!("{b}-{mode}-png"), sandbox.size(&shot));
+        save(&r);
+    }
+    r.set("done", true.into());
+    save(&r);
+    sandbox.stop_computer();
+    0
+}
+
+/// The Sandbox itself.
+#[derive(Default)]
+pub struct RealSandbox {
+    processes: std::cell::RefCell<Vec<std::process::Child>>,
+}
+
+impl Sandbox for RealSandbox {
+    fn user(&self) -> String {
+        std::env::var("USERNAME").unwrap_or_default()
+    }
+
+    fn start(&self, program: &str, args: &[String], stdout: &str, stderr: &str) -> std::io::Result<usize> {
+        let mut command = Command::new(program);
+        // Start-Process joins its arguments with spaces and quotes none of them
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(args.join(" "));
+        }
+        #[cfg(not(windows))]
+        command.args(args);
+        let child = command
+            .stdout(fs::File::create(stdout)?)
+            .stderr(fs::File::create(stderr)?)
+            .spawn()?;
+        let mut processes = self.processes.borrow_mut();
+        processes.push(child);
+        Ok(processes.len() - 1)
+    }
+
+    fn wait(&self, process: usize, ms: u64) -> bool {
+        let end = Instant::now() + Duration::from_millis(ms);
+        loop {
+            let ended = self.processes.borrow_mut()[process].try_wait();
+            match ended {
+                Ok(Some(_)) => return true,
+                Err(_) => return false,
+                Ok(None) if Instant::now() >= end => return false,
+                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
+    fn kill(&self, process: usize) {
+        let _ = self.processes.borrow_mut()[process].kill();
+    }
+
+    fn kill_browsers(&self) {
+        let _ = Command::new("taskkill.exe")
+            .args(["/F", "/IM", "thoron.exe"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+
+    fn sleep(&self, seconds: u64) {
+        std::thread::sleep(Duration::from_secs(seconds));
+    }
+
+    fn size(&self, path: &str) -> Ps {
+        match fs::metadata(path) {
+            Ok(meta) if meta.is_file() => Ps::Int(meta.len() as i64),
+            // a folder has no Length: PowerShell wrote null
+            Ok(_) => Ps::Null,
+            Err(_) => Ps::Int(0),
+        }
+    }
+
+    fn save(&self, path: &str, text: &str) {
+        let _ = powershell::set_content_utf8(Path::new(path), text);
+    }
+
+    fn stop_computer(&self) {
+        let _ = Command::new("shutdown.exe").args(["/s", "/f", "/t", "0"]).status();
+    }
+}
+
+/// The program inside the Sandbox: its command line (no options), the steps, the exit status.
+pub fn inside_cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if let Err(exit) = Parser::new(INSIDE_PROG, INSIDE_DOC, Vec::new()).parse(argv) {
+        return stop(exit.into(), out, err);
+    }
+    inside(&RealSandbox::default(), out)
 }

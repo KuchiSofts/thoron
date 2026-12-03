@@ -15,6 +15,7 @@ pub mod guide_click;
 pub mod guide_logon;
 pub mod guide_run;
 pub mod guide_setpw;
+pub mod logon;
 pub mod pages;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
@@ -72,7 +73,14 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_browser_update_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
+        sandbox_policy_netlog::INSIDE_COMMANDS,
+        sandbox_portable_drive_check::INSIDE,
+        sandbox_portable_passphrase_check::INSIDE,
+        sandbox_portable_traces::INSIDE,
+        sandbox_import_guide_check::INSIDE,
+        sandbox_thoron_setup_check::INSIDE,
         sandbox_settings_import_check::INSIDE,
+        sandbox_smartscreen_check::INSIDE,
     ]
     .concat()
 }

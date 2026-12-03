@@ -404,3 +404,20 @@ fn test_the_stand_in_serves_the_release_files_only() {
         ]
     );
 }
+
+#[test]
+fn test_a_programs_version_is_read_from_its_resource_without_powershell() {
+    // a file without a version resource, or none at all: PowerShell printed nothing
+    let temp = Temp::new("update-version");
+    let text = temp.path().join("notes.txt");
+    fs::write(&text, b"no version here").unwrap();
+    assert_eq!(file_version(&text).unwrap(), "");
+    assert_eq!(file_version(&temp.path().join("none.exe")).unwrap(), "");
+    // Windows' own programs have one (the same text as PowerShell's, checked by hand on 7 files)
+    if cfg!(windows) {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let found = file_version(&Path::new(&root).join("System32").join("cmd.exe")).unwrap();
+        let first = found.split('.').next().unwrap_or_default();
+        assert!(first.parse::<u32>().is_ok() && found.contains('.'), "{found}");
+    }
+}

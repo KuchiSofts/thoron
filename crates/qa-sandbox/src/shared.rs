@@ -92,9 +92,8 @@ pub fn program(tools: &Path, name: &str) -> PathBuf {
     tools.join(format!("{name}.exe"))
 }
 
-/// Each program (its name and its cargo package) copied from `tools` into `dest`; a missing one is refused before
-/// anything is started.
-pub fn copy_tools(tools: &Path, programs: &[(&str, &str)], dest: &Path) -> Result<(), SystemExit> {
+/// Each program (its name and its cargo package) is in `tools`; else what to build, before anything is started.
+pub fn check_tools(tools: &Path, programs: &[(&str, &str)]) -> Result<(), SystemExit> {
     for (name, package) in programs {
         if !program(tools, name).is_file() {
             return Err(SystemExit(format!(
@@ -103,6 +102,13 @@ pub fn copy_tools(tools: &Path, programs: &[(&str, &str)], dest: &Path) -> Resul
             )));
         }
     }
+    Ok(())
+}
+
+/// Each program (its name and its cargo package) copied from `tools` into `dest`; a missing one is refused before
+/// anything is started.
+pub fn copy_tools(tools: &Path, programs: &[(&str, &str)], dest: &Path) -> Result<(), SystemExit> {
+    check_tools(tools, programs)?;
     std::fs::create_dir_all(dest).map_err(|e| SystemExit(format!("OSError: {e}")))?;
     for (name, _) in programs {
         let file = format!("{name}.exe");

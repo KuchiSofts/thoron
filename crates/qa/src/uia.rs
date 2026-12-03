@@ -135,6 +135,8 @@ pub trait Element: Sized {
     fn automation_id(&self) -> Result<String, Failure>;
     /// `Current.Name`.
     fn name(&self) -> Result<String, Failure>;
+    /// `Current.ClassName`.
+    fn class_name(&self) -> Result<String, Failure>;
     /// `Current.ControlType`, as UI Automation's control type ID.
     fn control_type(&self) -> Result<i32, Failure>;
     /// `Current.BoundingRectangle` ([`Rect::EMPTY`] when the element has none).
@@ -800,6 +802,13 @@ pub mod com {
             unsafe { self.element.CurrentName() }
                 .map(|name| name.to_string())
                 .map_err(|e| Failure::new("get_Name", 0, words(&e)))
+        }
+
+        fn class_name(&self) -> Result<String, Failure> {
+            // SAFETY: a plain property read of an element UI Automation gave.
+            unsafe { self.element.CurrentClassName() }
+                .map(|name| name.to_string())
+                .map_err(|e| Failure::new("get_ClassName", 0, words(&e)))
         }
 
         fn control_type(&self) -> Result<i32, Failure> {

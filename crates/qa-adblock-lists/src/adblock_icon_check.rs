@@ -472,6 +472,7 @@ pub use windows::{menu_window, run, toolbar_buttons, windows};
 #[cfg(windows)]
 mod windows {
     use super::*;
+    pub use thoron_qa::adblock_icon_check::{menu_window, windows};
     use thoron_qa::adblock_site_switch_check::{devtools_port, open};
     use thoron_qa::cdp::WebSocket;
     use thoron_qa::win::{self, Hwnd};
@@ -481,20 +482,6 @@ mod windows {
 
     fn need(value: &Value, key: &str) -> Result<f64> {
         get(value, key).and_then(number_of).ok_or_else(|| Error::key(key))
-    }
-
-    /// `_windows()`: the visible top-level windows of the browser: its window, and the menu while it shows.
-    pub fn windows(pid: u32) -> Vec<Hwnd> {
-        win::browser_windows(pid)
-    }
-
-    /// `_menu_window()`: the menu's own window is shown: one of the browser's top-level windows about 330 px wide
-    /// and tall enough (a tooltip is a window too, a small one).
-    pub fn menu_window(pid: u32) -> bool {
-        windows(pid).into_iter().any(|hwnd| {
-            let r = win::window_rect(hwnd);
-            250 < r.width() && r.width() < 450 && r.height() > 300
-        })
     }
 
     /// `toolbar_buttons()`: every small button of the browser's windows, top to bottom, then left to right. UI

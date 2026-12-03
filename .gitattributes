@@ -19,7 +19,7 @@
 *.cmd text eol=crlf
 *.rc text eol=crlf
 
-# The browser source overlay is kept byte for byte: its tree hash is verified (tools/build/source_tree.py).
+# The browser source overlay is kept byte for byte: its tree hash is verified (thoron-build source-tree).
 source/overlay/** -text
 
 # Golden session files written by browsers (SNSS) are binary.

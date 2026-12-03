@@ -20,7 +20,7 @@ fix must not break is in the [threat model](THREAT_MODEL.md).
 | Upstream Thorium (https://github.com/Alex313031/thorium, https://github.com/gz83/thorium) | A refreshed patch series for a new Chromium | Weekly, and at every Chrome major version |
 | Thoron's private vulnerability reports (the repository's Security tab) | Problems in Thoron's own code; [`SECURITY.md`](../../SECURITY.md) promises an answer within 72 hours | Daily |
 | A catalogue of vulnerabilities known to be exploited, such as the one CISA keeps | A second signal that a CVE is exploited in the wild | During triage |
-| Advisories for what Thoron adds: the Rust crates of Thoron adblock (pinned in `Cargo.lock`, vendored by `tools/build/rust_crates.py`) and the pinned uBlock Origin package its scriptlets come from (https://github.com/gorhill/uBlock) | A fix Thoron has to pick up itself | Weekly |
+| Advisories for what Thoron adds: the Rust crates of Thoron adblock (pinned in `Cargo.lock`, vendored by `thoron-build rust-crates`) and the pinned uBlock Origin package its scriptlets come from (https://github.com/gorhill/uBlock) | A fix Thoron has to pick up itself | Weekly |
 
 The watch is a person looking, every day. Nothing automatic exists yet. Proposed: a scheduled check
 that compares the current stable Chromium version with the one in `source/UPSTREAM.json` and opens an
@@ -74,7 +74,7 @@ Commands are run from the repository root in the build window of
    (as the drill of 2026-11-17 did) goes without `security.json`, and the notes say that Chrome names
    the fixes when the version reaches stable.
 2. Open the tracking issue. Check the machine:
-   `py -3 -I tools\build\pipeline.py preflight --root <build root> --need-gb 250`.
+   `thoron-build pipeline preflight --root <build root> --need-gb 250`.
 
 **Source**
 
@@ -84,12 +84,12 @@ Commands are run from the repository root in the build window of
 4. See how Thoron's series fits, without changing the checkout:
 
    ```powershell
-   py -3 -I tools\build\rebase_report.py --tree <build tree> --src <chromium src> `
+   thoron-build rebase-report --tree <build tree> --src <chromium src> `
        --chromium <new version> --out <scratch>\fit.md
    ```
 
    The build tree is the work tree `source/` was exported from, or the output of
-   `tools\build\source_tree.py materialize`. Exit status 1 means a patch is rejected or missing.
+   `thoron-build source-tree materialize`. Exit status 1 means a patch is rejected or missing.
 5. Refresh what does not apply, in the work tree. A refreshed patch keeps its `Origin:`, `Author:`
    and `License:` lines:
 
@@ -103,14 +103,14 @@ Commands are run from the repository root in the build window of
    and have a person review every finding (ROADMAP **S.1**):
 
    ```powershell
-   py -3 -I tools\audit\audit_diff.py <upstream clone> <old commit> <new commit> --section all --strict
+   thoron-audit audit-diff <upstream clone> <old commit> <new commit> --section all --strict
    ```
 7. Apply to the new checkout, as in `WINDOWS.md`, sections 6 and 7:
 
    ```powershell
-   py -3 -I tools\build\pipeline.py apply --tree <build tree> --src <chromium src> --profile avx2 --log <log file>
-   py -3 -I tools\build\thoron_identity.py --src <chromium src>
-   py -3 -I tools\build\rust_crates.py --src <chromium src>
+   thoron-build pipeline apply --tree <build tree> --src <chromium src> --profile avx2 --log <log file>
+   thoron-identity --src <chromium src>
+   thoron-build rust-crates --src <chromium src>
    ```
 
    `apply` must end with `0 rejects`. It applies with Git's `core.autocrlf` off whatever the PC says
@@ -118,16 +118,16 @@ Commands are run from the repository root in the build window of
    patch adds). Anything applied by hand gets `git -c core.autocrlf=false apply`. To start over, reset
    the main checkout **and** the nested repositories the series patches (`third_party/ffmpeg`, `v8`,
    `third_party/search_engines_data/resources`, `third_party/zstd/src`); a reset of `src` alone leaves
-   their half-applied state behind. When a patch no longer fits, `tools/build/rebase_merge.py` moves the
+   their half-applied state behind. When a patch no longer fits, `thoron-build rebase-merge` moves the
    series: each patch on temporary indexes, three-way merged against the older Chromium where it does not
    apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). Upstream's `setup.py`
    stops at the first patch that does not apply, before its last two steps: upstream's string step (the
    product's name and Thorium's translations in the string files) and the copies of the processor
    profile. After patches fixed by hand, run them from `setup.py` itself
    (`setup.apply_grd_rebase(<tree>, <src>)` and `setup.execute_profile_plan(setup.profile_copy_plan("avx2",
-   <tree>, <src>))`), then Thoron's identity step (`tools/build/thoron_identity.py`), which refuses a tree
+   <tree>, <src>))`), then Thoron's identity step (`thoron-identity`), which refuses a tree
    where upstream's string step has not run. A change made later in the built tree goes into its patch with
-   `tools/build/patch_edit.py`: `snapshot` before the change, `push --patch <its series path>` after.
+   `thoron-build patch-edit`: `snapshot` before the change, `push --patch <its series path>` after.
 8. Set the versions. A new Chromium starts at rebuild 0; a Thoron-only fix on the same Chromium is the
    next rebuild. Thoron's own version is the next one after the newest release tag; `next` prints it
    (fetch the tags first):
@@ -143,9 +143,9 @@ Commands are run from the repository root in the build window of
    in `CHANGELOG.md` (section 5) in the same change:
 
    ```powershell
-   py -3 -I tools\build\source_tree.py export --tree <work tree> --base <upstream commit> --out source `
+   thoron-build source-tree export --tree <work tree> --base <upstream commit> --out source `
        --chromium <new version> --repository <upstream repository>
-   py -3 -I tools\build\source_tree.py verify --upstream <upstream clone> --source source
+   thoron-build source-tree verify --upstream <upstream clone> --source source
    ```
 
    The checks of `.github/workflows/checks.yml` must pass on that change.
@@ -156,14 +156,14 @@ Commands are run from the repository root in the build window of
     section 8). The other variants follow in the order of `BUILD_BUDGET.md`.
 
     ```powershell
-    py -3 -I tools\build\release_args.py compose --platform win --upstream <upstream args file> `
+    thoron-build release-args compose --platform win --upstream <upstream args file> `
         --source "<upstream> <commit> <args file>" --out <out dir>\args.gn
-    py -3 -I tools\build\release_args.py check --platform win --args <out dir>\args.gn
+    thoron-build release-args check --platform win --args <out dir>\args.gn
     gn gen <out dir>
     autoninja -j 12 -C <out dir> chrome mini_installer
     ```
 
-11. Write the build record: `py -3 -I tools\build\pipeline.py buildinfo ...` (`WINDOWS.md`, section 9).
+11. Write the build record: `thoron-build pipeline buildinfo ...` (`WINDOWS.md`, section 9).
     It names the source of the build: the source tag (`v<Thoron version>`), the commit under it and the
     Chromium tag. Build from a tree with nothing uncommitted, or step 13 refuses the record.
 
@@ -244,11 +244,11 @@ Commands are run from the repository root in the build window of
 
 | Check | Tool | Passes when |
 |---|---|---|
-| Unit tests, docs and privacy linter, binary policy | `py -3 -m unittest discover -s tools -t .`, `tools/docs/check_docs.py --private`, `tools/audit/binary_policy.py` | All three report no problem, locally and in the checks workflow |
-| The release is built from what `main` holds | `tools/build/source_tree.py verify` | The tree hash matches the one on record |
+| Unit tests, docs and privacy linter, binary policy | `py -3 -m unittest discover -s tools -t .`, `tools/docs/check_docs.py --private`, `thoron-audit binary-policy` | All three report no problem, locally and in the checks workflow |
+| The release is built from what `main` holds | `thoron-build source-tree verify` | The tree hash matches the one on record |
 | Every patch names its origin, author and licence | `tools/legal/patch_headers.py lint` | Nothing is reported |
-| Anything taken from upstream is audited | `tools/audit/audit_diff.py --strict` | A person has reviewed every finding |
-| Release configuration | `tools/build/release_args.py check` (also run by `release.py prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
+| Anything taken from upstream is audited | `thoron-audit audit-diff --strict` | A person has reviewed every finding |
+| Release configuration | `thoron-build release-args check` (also run by `release.py prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
 | Version | `tools/release/version.py check` (also run by `release.py prepare`) | Higher than the last release |
 | Sandbox (ROADMAP S.5) | `tools/qa/sandbox_check.py --evidence <file>`, given to `release.py prepare --sandbox-evidence` | Every renderer, the GPU process and each utility process that declares a sandbox run sandboxed as Windows itself reports it, `chrome://sandbox` and `chrome://gpu` agree, and the control run with `--no-sandbox` is caught; the evidence is of this build. It stays with the build's records and is not published |
 | Network contacts (ROADMAP S.10) | `tools/qa/netlog_hosts.py --seconds 240 --json <file>` on the build, given to `release.py prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
@@ -258,7 +258,7 @@ Commands are run from the repository root in the build window of
 | Source and licences (ROADMAP **L.2**) | `release.py prepare` and `publish` | The build record names the source tag, its commit and the Chromium tag; the licence bundle holds the GPL text |
 | Credits (ROADMAP **L.3**) | `release.py prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `release.py prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
-| The build starts, the sandbox is in force, nothing crashes | `tools/build/smoke.py` | `SMOKE: PASSED` |
+| The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
 | The last release's updater installs this one (THREAT_MODEL U14) | `tools/qa/portable_update_check.py --previous <the last release's portable .zip> --report <file>`, given to `release.py prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `tools/qa/sandbox_browser_update_check.py --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `release.py prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
 | Package contents | `tools/release/package_audit.py` (also run by `release.py prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
@@ -321,13 +321,13 @@ and the cause becomes a roadmap task.
 [ ] Day 0 noted; class decided and written in the tracking issue (or the private advisory)
 [ ] security.json written from the Chrome Releases post
 [ ] Chromium fetched at the new tag; chrome/VERSION reads the new version
-[ ] rebase_report.py: no patch rejected or missing (or each one refreshed, headers kept)
-[ ] Nothing else merged from upstream (or audit_diff.py --strict, every finding reviewed)
-[ ] pipeline.py apply: 0 rejects; thoron_identity.py and rust_crates.py run
+[ ] rebase-report: no patch rejected or missing (or each one refreshed, headers kept)
+[ ] Nothing else merged from upstream (or audit-diff --strict, every finding reviewed)
+[ ] pipeline apply: 0 rejects; thoron-identity and rust-crates run
 [ ] version.py: build version and Thoron version set
 [ ] source/ exported and verified; CHANGELOG has its Security line; the checks workflow passed
-[ ] release_args.py check passed; build finished; BUILDINFO written
-[ ] smoke.py: SMOKE: PASSED
+[ ] release-args check passed; build finished; BUILDINFO written
+[ ] smoke: SMOKE: PASSED
 [ ] profile_rehearsal.py on a copy of a real profile: everything kept
 [ ] bench.py (offline) compared with the last release
 [ ] portable_update_check.py --previous <last release's portable .zip> --report: PASSED

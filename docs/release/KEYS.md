@@ -29,7 +29,7 @@ Made on 2026-11-22 (UTC). The same values are in [keys/PUBLIC-KEYS.json](keys/PU
 | minisign (`SHA256SUMS`) | `RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf` |
 | APT (OpenPGP fingerprint) | `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
 
-The two Ed25519 keys are release build settings (`tools/build/release_args.py`): `release.py prepare`
+The two Ed25519 keys are release build settings (`thoron-build release-args`): `release.py prepare`
 refuses a release build without them, and refuses a public key given for signing that is not the one the
 build holds. A build made for testing has neither, so it asks for no update (docs/security/NETWORK.md).
 

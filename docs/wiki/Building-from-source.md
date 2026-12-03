@@ -25,8 +25,8 @@ To check the overlay, or to write the build tree:
 
 ```shell
 git clone https://github.com/gz83/thorium upstream
-py -3 -I tools/build/source_tree.py verify --upstream upstream --source source
-py -3 -I tools/build/source_tree.py materialize --upstream upstream --source source --out <new folder>
+cargo run -q --release -p thoron-build -- source-tree verify --upstream upstream --source source
+cargo run -q --release -p thoron-build -- source-tree materialize --upstream upstream --source source --out <new folder>
 ```
 
 `verify` puts the overlay on the pinned commit and compares the tree hash with the one on record, so a
@@ -75,15 +75,15 @@ The Windows guide, in short:
 1. Install Visual Studio and the Windows SDK.
 2. Prepare the PowerShell window with `tools/build/win_env.ps1`. It changes nothing machine-wide: it sets the
    build folder, moves `TEMP` into it, puts depot_tools first on `PATH` and pins depot_tools.
-3. Get depot_tools, and run the preflight check (`tools/build/pipeline.py preflight`): free space, cloud-synced
+3. Get depot_tools, and run the preflight check (`thoron-build pipeline preflight`): free space, cloud-synced
    paths and spaces in the path.
 4. Fetch the Chromium source with `gclient`, pinned to the release tag, without git history.
-5. Apply the upstream overlay and the patch series (`tools/build/pipeline.py apply`). It stops on any rejected
+5. Apply the upstream overlay and the patch series (`thoron-build pipeline apply`). It stops on any rejected
    hunk and keeps the full log.
-6. Make the tree Thoron (`tools/build/thoron_identity.py`): the name, icons, program and installer file names,
+6. Make the tree Thoron (`thoron-identity`): the name, icons, program and installer file names,
    install and profile folder, registry, app ID and COM IDs. It stops without changing anything if an expected
    spot is missing, and running it again changes nothing.
-7. Compose the release settings with `tools/build/release_args.py`: upstream's arguments for the processor
+7. Compose the release settings with `thoron-build release-args`: upstream's arguments for the processor
    variant with Thoron's privacy choices (no RLZ tracking library, no bundled Widevine, no Google API keys in
    `args.gn`).
    Every choice and its reason is in
@@ -113,9 +113,9 @@ The portable `.tar.xz` is made from the `.deb` by `tools/release/portable_linux.
 
 ## Checking the build
 
-1. Write the build record, `BUILDINFO.json`, with `tools/build/pipeline.py buildinfo`. It holds the exact tool
+1. Write the build record, `BUILDINFO.json`, with `thoron-build pipeline buildinfo`. It holds the exact tool
    versions and no personal paths.
-2. Run the smoke test, `tools/build/smoke.py`. It starts the browser with a fresh, throwaway profile, always with
+2. Run the smoke test, `thoron-browser-checks smoke`. It starts the browser with a fresh, throwaway profile, always with
    the sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed. It must
    print `SMOKE: PASSED`. On Linux it also proves the sandbox from `/proc`: every renderer must run under a
    seccomp-BPF filter and in its own PID namespace.
@@ -127,13 +127,14 @@ before and after.
 
 ## The repository's own tools
 
-The repository's tools (audit, docs and credits checks, release, import and QA tools) need only Python 3.11 or
-newer:
+The repository's tools need Python 3.11 or newer (docs and credits checks, release and QA tools), and Rust
+(rustup's stable toolchain) for its programs in `crates/` (audit, build and import):
 
 ```shell
 py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v   # tests
 py -3 -I tools/docs/check_docs.py                               # docs, links, house style
-py -3 -I tools/audit/binary_policy.py                            # no prebuilt or proprietary binaries
+cargo test --workspace --locked                                 # the Rust programs' tests
+cargo run -q -p thoron-audit -- binary-policy                   # no prebuilt or proprietary binaries
 ```
 
 Contributions are welcome.

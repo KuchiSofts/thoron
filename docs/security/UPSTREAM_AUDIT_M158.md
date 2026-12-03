@@ -34,8 +34,8 @@ How to read it:
 
 Thoron's build tree is the pinned upstream commit with [`source/overlay/`](../../source/overlay) on top
 and the files in [`source/REMOVED.txt`](../../source/REMOVED.txt) left out
-([`tools/build/source_tree.py`](../../tools/build/source_tree.py)). The build then runs one upstream
-script, `setup.py` ([`tools/build/pipeline.py`](../../tools/build/pipeline.py)). It copies upstream's
+([`thoron-build source-tree`](../../crates/build-tools/src/source_tree.rs), `tools/build/source_tree.py` at the time). The build then runs one upstream
+script, `setup.py` ([`thoron-build pipeline`](../../crates/build-tools/src/pipeline.rs), `tools/build/pipeline.py` at the time). It copies upstream's
 `src/` files into Chromium, merges the translation tables and applies the patch series. `setup.py`
 did not change in this range, and it names neither `.github/`, `infra/macos/` nor the three scripts in
 the last row below. A finding about a file Thoron does not carry is settled by that.
@@ -46,7 +46,7 @@ the last row below. A finding about a file Thoron does not carry is settled by t
 | 5 patch files: `GPC.patch`, `android-extensions-opt-in-ui.patch`, `android-extensions-support.patch`, `enable-ctrl-tab-mru.patch`, `enable-extension-in-incognito.patch` | Not carried (`source/REMOVED.txt`); the reasons are in [`M158_REBASE.md`](../build/M158_REBASE.md) |
 | `other/thorium-build-config-and-simd.patch` | Built, but withheld from the published source (ROADMAP **L.1**). It is the only one of the seven withheld files that changed in this range; the other six, among them `thorium-default-api-keys.patch`, are the same file at both ends |
 | `other/v8-linux-woa-snapshot-toolchain.patch` | Deleted upstream; `v8-linux-snapshot-toolchain.patch` replaces it and Thoron carries that |
-| 6 files under `src/` | Copied as they are. `thorium_flag_entries.h` then gets Thoron's edits in the identity step (`OVERLAY_EDITS` in [`tools/build/thoron_identity.py`](../../tools/build/thoron_identity.py)) |
+| 6 files under `src/` | Copied as they are. `thorium_flag_entries.h` then gets Thoron's edits in the identity step (`OVERLAY_EDITS` in [`thoron-identity`](../../crates/identity/src/edits.rs); `tools/build/thoron_identity.py` at the time) |
 | `patch_scripts/` | The series file is Thoron's own (`source/overlay/patch_scripts/series/series`). The translation tables are used as they are (**inferred** from `setup.py`, which runs `merge_thorium_xtb.py` on that folder) |
 | `.github/`, `infra/macos/`, `chromium_sync.py`, `trunk.py`, `version.py`, upstream's `README.md` and `docs/` | Part of the upstream tree only. Thoron's build does not read them, and Thoron's repository does not hold them |
 
@@ -218,7 +218,7 @@ The audit's main finding, the new switch, reached the report only by chance: two
 | Changes to extension installs, sandbox policy, hardening build flags, data at rest, the quarantine mark, the installer and the registry were not security-feature changes | This range: 0 lines. Upstream's existing `disable-encryption.patch`, `thorium-sandbox-compat.patch` and `disable-download-quarantine.patch`, tried as if newly added: nothing reported | `audit_diff.py` knows these topics. This range now gives 67 lines in 7 files, 58 of them in the patch of findings 8 and 9. Test: one real upstream line per topic |
 | A new switch or flag was not listed | The flag entry of finding 8 was in no category | New review category `flags_switches`: every `chrome://flags` entry and every switch named by a string |
 | A new CI workflow was not listed | Finding 1 | CI workflow and action changes are listed, and `--strict` fails on them. It matters when upstream is merged rather than overlaid: a merged workflow runs with this repository's token |
-| A patch file is read as text: a refreshed patch looks like hundreds of changed lines, and a line of context cannot be told from a line the patch adds | 42 changed patch files in this range, 28 of them unchanged in what they do | New tool [`patch_delta.py`](../../tools/audit/patch_delta.py). It reads each hunk by its declared line counts and also compares the lines outside the hunks, so a header-like line or a changed binary payload cannot pass as "same" |
+| A patch file is read as text: a refreshed patch looks like hundreds of changed lines, and a line of context cannot be told from a line the patch adds | 42 changed patch files in this range, 28 of them unchanged in what they do | New tool [`patch_delta.py`](../../crates/audit/src/patch_delta.rs) (now `thoron-audit patch-delta`). It reads each hunk by its declared line counts and also compares the lines outside the hunks, so a header-like line or a changed binary payload cannot pass as "same" |
 
 Limits that remain, for the reviewer to cover by reading:
 

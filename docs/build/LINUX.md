@@ -34,13 +34,14 @@ The `thoron` user has no password and no `sudo`; the one step that needs root is
 `wsl -d Ubuntu-24.04 -u root`.
 
 WSL limits its memory (24 GB on the reference machine). For the build, raise it only while
-building, with a byte-exact backup of `.wslconfig`, then restore it:
+building, with a byte-exact backup of `.wslconfig` (`thoron-build wslconfig`, built as in
+[`WINDOWS.md`](WINDOWS.md), section 3), then restore it:
 
 ```powershell
-py -3 -I tools\build\wslconfig.py raise          # prints the backup file name (see BUILD_BUDGET for values)
+thoron-build wslconfig raise                     # prints the backup file name (see BUILD_BUDGET for values)
 wsl --shutdown                                   # stops every WSL distro briefly
 # ... build ...
-py -3 -I tools\build\wslconfig.py restore <backup file>
+thoron-build wslconfig restore <backup file>
 wsl --shutdown
 ```
 
@@ -82,10 +83,12 @@ gn gen out/stock-check-arm64 --args='is_debug=false is_component_build=false tar
 ## 3. Upstream overlay and patches
 
 Copy the upstream M156 tree and this repository into the Linux file system with `git archive`
-(no history), and apply it with the same pipeline as on Windows:
+(no history). Build Thoron's own tools there, Rust programs of this repository (with rustup's stable Rust:
+`cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-browser-checks`, then
+`export PATH="$PWD/target/release:$PATH"`), and apply it with the same pipeline as on Windows:
 
 ```bash
-python3 -I tools/build/pipeline.py apply --tree ~/thoron-build/upstream-M156 \
+thoron-build pipeline apply --tree ~/thoron-build/upstream-M156 \
     --src ~/thoron-build/chromium/src --profile avx2 --log ~/thoron-build/logs/apply-M156-linux.log
 ```
 
@@ -95,14 +98,14 @@ that is how upstream ships them, so do not convert them.
 ## 4. Build
 
 The release configuration is upstream's `other/AVX2/AVX2_args.gn` with Thoron's privacy choices
-applied by `tools/build/release_args.py` (see [`RELEASE_ARGS.md`](RELEASE_ARGS.md); Widevine is
+applied by `thoron-build release-args` (see [`RELEASE_ARGS.md`](RELEASE_ARGS.md); Widevine is
 downloaded from Google at runtime instead of being bundled):
 
 ```bash
-python3 -I tools/build/release_args.py compose --platform linux --upstream <upstream>/other/AVX2/AVX2_args.gn \
+thoron-build release-args compose --platform linux --upstream <upstream>/other/AVX2/AVX2_args.gn \
     --source "gz83 <commit> other/AVX2/AVX2_args.gn" --out out/thoron-m156-avx2/args.gn
-python3 -I tools/build/release_args.py check --platform linux --args out/thoron-m156-avx2/args.gn
-python3 -I tools/build/pipeline.py preflight --root ~/thoron-build --need-gb 200 --require-wsl-memory-gb 40
+thoron-build release-args check --platform linux --args out/thoron-m156-avx2/args.gn
+thoron-build pipeline preflight --root ~/thoron-build --need-gb 200 --require-wsl-memory-gb 40
 autoninja -j 16 -C out/thoron-m156-avx2 chrome
 ```
 
@@ -118,7 +121,7 @@ Run the smoke test with a fresh profile. On Linux it proves the sandbox from `/p
 must run under a seccomp-BPF filter and in its own PID namespace.
 
 ```bash
-python3 -I tools/build/smoke.py --browser out/thoron-m156-avx2/thorium --work ~/thoron-build/smoke/linux \
+thoron-browser-checks smoke --browser out/thoron-m156-avx2/thorium --work ~/thoron-build/smoke/linux \
     --jxl-sample third_party/blink/web_tests/external/wpt/jpegxl/resources/3x3_srgb_lossless.jxl
 ```
 
@@ -182,7 +185,7 @@ package on a clean Ubuntu machine, the update of a moved copy to a newer version
 Thoron's decisions (its only tuning, `-mtune=cortex-a72`, changes no instruction: any ARMv8-A runs the result):
 
 ```bash
-python3 -I tools/build/release_args.py compose --platform linux --upstream <upstream>/arm/raspi/raspi_args.gn \
+thoron-build release-args compose --platform linux --upstream <upstream>/arm/raspi/raspi_args.gn \
     --source "gz83 <commit> arm/raspi/raspi_args.gn" --out out/thoron-m158-arm64/args.gn
 autoninja -C out/thoron-m158-arm64 chrome chrome/installer/linux:stable_deb
 python3 -I tools/release/elf_check.py --deb out/thoron-m158-arm64/thoron-browser_<version>_arm64.deb --variant linux-arm64

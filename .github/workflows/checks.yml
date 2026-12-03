@@ -35,7 +35,7 @@ jobs:
       - name: Docs and privacy linter
         run: python -I tools/docs/check_docs.py --private
       - name: No prebuilt or proprietary binaries
-        run: python -I tools/audit/binary_policy.py
+        run: cargo run --quiet --locked -p thoron-audit -- binary-policy
 
   rust:
     name: Rust tools (${{ matrix.os }})
@@ -76,4 +76,4 @@ jobs:
           git init -q upstream
           git -C upstream fetch -q --depth 1 --filter=blob:none "$repository" "$commit"
       - name: Verify
-        run: python -I tools/build/source_tree.py verify --upstream upstream --source source
+        run: cargo run --quiet --locked --release -p thoron-build -- source-tree verify --upstream upstream --source source

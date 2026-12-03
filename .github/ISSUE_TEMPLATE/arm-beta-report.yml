@@ -142,7 +142,7 @@ body:
     id: optional
     attributes:
       label: Optional results
-      description: "Protected video plays or does not play; what tools/build/smoke.py printed; benchmark results (Speedometer 3, JetStream 2, MotionMark)."
+      description: "Protected video plays or does not play; what thoron-browser-checks smoke printed; benchmark results (Speedometer 3, JetStream 2, MotionMark)."
   - type: checkboxes
     id: confirm
     attributes:

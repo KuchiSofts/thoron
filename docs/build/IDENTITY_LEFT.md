@@ -1,6 +1,6 @@
 # What still carries Thorium's name (ROADMAP B.3)
 
-The identity step ([`tools/build/thoron_identity.py`](../../tools/build/thoron_identity.py)) renames
+The identity step ([`thoron-identity`](../../crates/identity/src/lib.rs)) renames
 Thorium to Thoron wherever a person reads the product's name. Three kinds of "Thorium" are left in a
 Thoron build on purpose. This page lists them, says why, and proposes how the first kind can change.
 [`tools/qa/identity_check.py`](../../tools/qa/identity_check.py) reads a build and its installer and

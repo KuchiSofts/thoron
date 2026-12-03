@@ -285,7 +285,7 @@ def thoron_version_problems(thoron: str | None, tags: list[str]) -> list[str]:
 # --- the source and the licences (ROADMAP L.2) -------------------------------------------------------------
 
 def read_buildinfo(path: Path) -> dict:
-    """The build record, as tools/build/buildinfo.py writes it."""
+    """The build record, as thoron-build buildinfo writes it."""
     try:
         info = json.loads(path.read_text(encoding="utf-8-sig"))
     except ValueError as exc:
@@ -303,7 +303,7 @@ def source_problems(info: dict, thoron: str | None, chromium: str | None) -> lis
     tag, chromium_tag, commit = (info.get(key) for key in ("source_tag", "chromium_tag", "thoron_commit"))
     if not isinstance(tag, str) or not tag:
         out.append("no source tag (source_tag): set Thoron's version and write the record again with "
-                   "tools/build/buildinfo.py")
+                   "thoron-build buildinfo")
     elif thoron and tag != release_tag(thoron):
         out.append(f"the source tag is {tag}, and the build is Thoron {thoron} ({release_tag(thoron)})")
     if not isinstance(chromium_tag, str) or not chromium_tag:
@@ -462,7 +462,7 @@ def browser_problems(chrome_bin: Path, version: str) -> list[str]:
         out.append(f"{version}/Locales/en-US.pak cannot be read, so its product name cannot be checked")
     else:
         out += [f"en-US.pak lacks {s.decode()!r}: the product is not named Thoron (run upstream's string step "
-                "and tools/build/thoron_identity.py)" for s in BRANDED_STRINGS if s not in strings]
+                "and thoron-identity)" for s in BRANDED_STRINGS if s not in strings]
         out += [f"en-US.pak holds {s.decode()!r}: the About page must say 'Based on Chromium'"
                 for s in MISNAMED_BASE if s in strings]
         out += [f"en-US.pak holds {s.decode()!r}: the product is still named Chromium" for s in UNBRANDED_STRINGS

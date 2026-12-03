@@ -515,7 +515,7 @@ py -3 -I tools/docs/check_docs.py                           # docs, links and ho
 py -3 -I tools/audit/binary_policy.py                       # no prebuilt or proprietary binaries
 ```
 
-The pictures in this README are recorded from a build with [`tools/docs/demo/record.py`](tools/docs/demo/record.py),
+The pictures in this README are recorded from a build with [`thoron-demo`](crates/demo),
 on a new profile and a made-up local site.
 
 ## Documentation

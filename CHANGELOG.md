@@ -310,8 +310,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
-- **Import:** the Chrome passwords guide is a small Rust program, `thoron-chrome-passwords.exe`, and no longer needs Python. It checks, guides and wipes as before, also on Ctrl+C.
-- **Import:** browser detection and the whole-profile import are small Rust programs too, `thoron-detect.exe` and `thoron-import-profile.exe`, and need no Python. Their output and the import report are byte for byte the ones of the Python tools, and the import is about twice as fast (1.7 GB in 4,600 files: 10 s against 25 s).
+- **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools, and the QA checks. The profile import is about twice as fast.
 - **Docs:** the guides agree with each other and with what is built: profile snapshots and rollback (a portable copy's command line today), each filter list's own update schedule, Safe Browsing without a key, and the scope of the first release (Windows x64).
 - **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
 - **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.
@@ -361,6 +360,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Release:** a minisign key inside the repository, the build tree or the release folder is refused before anything is packaged, as the other keys already were.
 - **Import:** the import report said no database of the copy could be read when the destination's path held a `#` (such as `Backup #1`); it counts them now.
 - **Import:** the Chrome passwords guide wipes the exported file however it ends (an error, Ctrl+C, a program that does not start), and only touches copies of that file, never other files with a similar name.
 - **Release tools:** the speed check of a release no longer lets idle CPU rise from zero unnoticed, and refuses a benchmark measured another way than its baseline.

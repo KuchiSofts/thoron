@@ -53,10 +53,48 @@ const LIBRARY: u16 = 0x2000;
 #[derive(Debug, PartialEq, Eq)]
 pub struct PortableError(pub String);
 
+/// The mark of an error Python did not catch (`PortableError::uncaught`).
+const UNCAUGHT: char = '\u{1}';
+
+impl PortableError {
+    /// An error Python did not catch: the build stopped with a traceback whose last line is `text`, exit status 1,
+    /// and what it had written stayed.
+    pub fn uncaught(text: impl Into<String>) -> PortableError {
+        PortableError(format!("{UNCAUGHT}{}", text.into()))
+    }
+
+    pub fn is_uncaught(&self) -> bool {
+        self.0.starts_with(UNCAUGHT)
+    }
+}
+
 impl std::fmt::Display for PortableError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(self.0.strip_prefix(UNCAUGHT).unwrap_or(&self.0))
     }
+}
+
+/// `text.encode("ascii")`: Python's UnicodeEncodeError (uncaught) for a text that is not ASCII.
+fn ascii(text: String) -> Result<Vec<u8>, PortableError> {
+    let chars: Vec<char> = text.chars().collect();
+    let Some(start) = chars.iter().position(|c| !c.is_ascii()) else {
+        return Ok(text.into_bytes());
+    };
+    let end = start + chars[start..].iter().take_while(|c| !c.is_ascii()).count();
+    let what = if end - start == 1 {
+        let c = chars[start] as u32;
+        let escape = match c {
+            0..=0xff => format!("\\x{c:02x}"),
+            0x100..=0xffff => format!("\\u{c:04x}"),
+            _ => format!("\\U{c:08x}"),
+        };
+        format!("character '{escape}' in position {start}")
+    } else {
+        format!("characters in position {start}-{}", end - 1)
+    };
+    Err(PortableError::uncaught(format!(
+        "UnicodeEncodeError: 'ascii' codec can't encode {what}: ordinal not in range(128)"
+    )))
 }
 
 fn err<T>(text: impl Into<String>) -> Result<T, PortableError> {
@@ -583,9 +621,15 @@ pub fn sha256_of(path: &Path) -> Result<String, PortableError> {
         .map_err(|e| PortableError(py::open_error(&e, path)))
 }
 
-fn times(epoch: i64) -> FileTimes {
-    let at = UNIX_EPOCH + Duration::from_secs(epoch.max(0) as u64);
-    FileTimes::new().set_accessed(at).set_modified(at)
+/// The fixed time of every file. A time no file can have is Python's uncaught OverflowError (os.utime of a number
+/// beyond time_t; between about the year 33658 and that, Python's own arithmetic on Windows gave other errors or
+/// other times, which these programs do not copy).
+fn times(epoch: i64) -> Result<FileTimes, PortableError> {
+    let at = (epoch < i64::MAX)
+        .then(|| UNIX_EPOCH.checked_add(Duration::from_secs(epoch.max(0) as u64)))
+        .flatten()
+        .ok_or_else(|| PortableError::uncaught("OverflowError: timestamp out of range for platform time_t"))?;
+    Ok(FileTimes::new().set_accessed(at).set_modified(at))
 }
 
 fn create_new(path: &Path) -> Result<File, PortableError> {
@@ -625,7 +669,7 @@ fn copy(src: &Path, dst: &Path, epoch: i64) -> Result<(), PortableError> {
         .write(true)
         .open(dst)
         .map_err(|e| PortableError(py::os_error(&e, dst)))?;
-    file.set_times(times(epoch))
+    file.set_times(times(epoch)?)
         .map_err(|e| PortableError(py::os_error(&e, dst)))
 }
 
@@ -635,14 +679,26 @@ fn write_file(dst: &Path, data: &[u8], epoch: i64) -> Result<(), PortableError> 
         .write_all(data)
         .map_err(|e| PortableError(py::open_error(&e, dst)))?;
     output
-        .set_times(times(epoch))
+        .set_times(times(epoch)?)
         .map_err(|e| PortableError(py::os_error(&e, dst)))
 }
 
 /// The package as a .zip with the one folder FOLDER inside: the same files give the same bytes.
 pub fn write_zip(package: &Path, archive: &Path, epoch: i64) -> Result<(), PortableError> {
+    // time.gmtime() of Windows' C runtime reads no time after 3001-01-01 07:59:59 UTC (OSError, caught)
+    if epoch > 32_535_244_799 {
+        return err("[Errno 22] Invalid argument");
+    }
     let fail = |e: std::io::Error| PortableError(py::open_error(&e, archive));
     let mut z = zip::Writer::create(archive, true).map_err(fail)?;
+    // a .zip holds no year after 2107: Python's zipfile failed packing the first header (uncaught struct.error)
+    // and closed the .zip it had opened, empty
+    if epoch >= 4_354_819_200 {
+        z.close().map(drop).map_err(fail)?;
+        return Err(PortableError::uncaught(
+            "struct.error: 'H' format requires 0 <= number <= 65535",
+        ));
+    }
     for name in files(package)? {
         let mut info = ZipInfo::new(&format!("{FOLDER}/{name}"), zip::date_time(epoch)).map_err(PortableError)?;
         info.compress_type = zip::DEFLATED;
@@ -738,9 +794,14 @@ pub fn build_with(
         }
         copy(updater, &home.join(UPDATER), epoch)?;
         copy(launcher, &package.join(LAUNCHER), epoch)?;
-        write_file(&package.join(BROWSER_DIR).join(CURRENT), &current_text(&version), epoch)?;
-        write_file(&package.join(VARIANT_FILE), &variant_text(variant), epoch)?;
-        write_file(&package.join(README), readme_text(&version, variant).as_bytes(), epoch)?;
+        // .encode("ascii") of each text, as Python wrote them
+        write_file(
+            &package.join(BROWSER_DIR).join(CURRENT),
+            &ascii(format!("{version}\n"))?,
+            epoch,
+        )?;
+        write_file(&package.join(VARIANT_FILE), &ascii(format!("{variant}\n"))?, epoch)?;
+        write_file(&package.join(README), &ascii(readme_text(&version, variant))?, epoch)?;
         let problems = audit_with(hooks, &package, Some(variant))?;
         if !problems.is_empty() {
             return err(format!("the package fails its audit: {}", problems.join("; ")));
@@ -771,8 +832,11 @@ pub fn build_with(
         Ok(())
     })();
     if let Err(e) = made {
-        let _ = fs::remove_dir_all(&package);
-        let _ = fs::remove_file(&archive);
+        // Python removed what it had written only for the errors it caught
+        if !e.is_uncaught() {
+            let _ = fs::remove_dir_all(&package);
+            let _ = fs::remove_file(&archive);
+        }
         return Err(e);
     }
     Ok(Made {
@@ -821,6 +885,10 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     let cmd = a.get("cmd").unwrap_or_default().to_string();
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let fail = |err: &mut dyn Write, e: PortableError| {
+        if e.is_uncaught() {
+            let _ = writeln!(err, "{e}");
+            return 1;
+        }
         let _ = writeln!(err, "portable: {e}");
         2
     };

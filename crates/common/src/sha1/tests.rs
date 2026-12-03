@@ -71,3 +71,16 @@ fn sha1_of_a_file_is_the_sha1_of_its_bytes() {
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(got.unwrap(), digest(&data));
 }
+
+#[test]
+fn sha1_gives_the_standard_digests() {
+    // from qa-adblock-engine's copy: FIPS 180 examples, one block, two blocks, and a million letters
+    let hex = |data: &[u8]| -> String { hex(&digest(data)) };
+    assert_eq!(hex(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    assert_eq!(hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    assert_eq!(
+        hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+    );
+    assert_eq!(hex(&vec![b'a'; 1_000_000]), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+}

@@ -24,8 +24,8 @@
 //! - [`site_switch`]: the per-site switch (P5.16).
 //!
 //! [`server`] is the local web server (HTTP/1.0 or HTTP/1.1 as each check's Python one), [`mv2`] the ad test
-//! page of tools/build/mv2_check.py that the per-site switch check loads, [`sha1`] the hash a WebSocket
-//! handshake needs, [`common`] what the checks write alike.
+//! page of tools/build/mv2_check.py that the per-site switch check loads, [`common`] what the checks write
+//! alike. The hash a WebSocket handshake needs is thoron_common's SHA-1.
 
 use std::path::PathBuf;
 
@@ -44,7 +44,6 @@ pub mod proceed;
 pub mod redirect;
 pub mod rules;
 pub mod server;
-pub mod sha1;
 pub mod site_switch;
 pub mod strict;
 pub mod syntax;

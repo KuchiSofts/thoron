@@ -14,6 +14,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::sha1;
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
@@ -22,7 +23,7 @@ use thoron_qa::py;
 
 use crate::common::{self, full, get, Stop};
 use crate::server::{Protocol, Reply, Server};
-use crate::{mv2, sha1, Options};
+use crate::{mv2, Options};
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
 pub const SITE: &str = "127.0.0.1";

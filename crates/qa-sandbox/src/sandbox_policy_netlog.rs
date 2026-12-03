@@ -25,7 +25,7 @@ pub const DOC: &str = r#"What Thoron's policies switch off, measured (ROADMAP S.
 docs/security/NETWORK.md names policies that switch a contact off. Setting a policy needs the machine's
 registry, which a test must not touch on this PC, so this check runs in Windows Sandbox (a clean Windows, gone
 when it closes). Unlike the installer check, its network is on: the measurement is online, as
-`netlog_hosts.py` is, and the browser really reaches the hosts it asks for.
+`thoron-qa-linux netlog-hosts` is, and the browser really reaches the hosts it asks for.
 
 In the Sandbox the build's installer installs Thoron for the user, then Thoron runs twice, each time on a new
 profile, headless, with `about:blank` and Chromium's network log, for --seconds:

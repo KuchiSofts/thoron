@@ -102,7 +102,7 @@ pub fn report_text(problems: &[String], newer: &str, older: &str, previous: Opti
             .map_or(String::new(), |n| n.to_string_lossy().into_owned())
     });
     format!(
-        "Portable update check (tools/qa/portable_update_check.py)\nBuild: {newer}\nFrom: {older}\nPrevious package: \
+        "Portable update check (thoron-qa-portable portable-update-check)\nBuild: {newer}\nFrom: {older}\nPrevious package: \
          {previous}\nPORTABLE UPDATE CHECK: {}\n",
         if problems.is_empty() { "PASSED" } else { "FAILED" }
     )
@@ -364,7 +364,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .help("a scratch folder; `portable-update` is made in it"),
         Opt::new("--previous", Kind::Text)
             .help("the last release's portable package (.zip): its own updater installs this build (THREAT_MODEL U14)"),
-        Opt::new("--report", Kind::Text).help("write the result for release.py prepare --update-check"),
+        Opt::new("--report", Kind::Text).help("write the result for thoron-release release prepare --update-check"),
     ];
     let a = match crate::parse(PROG, crate::texts::PORTABLE_UPDATE_CHECK, &opts, argv, out, err) {
         Ok(a) => a,

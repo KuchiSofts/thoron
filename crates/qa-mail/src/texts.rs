@@ -8,7 +8,7 @@
 pub const MAIL_AUTO_BACKUP_DOC: &str = r#"Thoron M-Notifier's backup written by itself into a chosen folder, checked end to end and offline (ROADMAP
 P5.77).
 
-A local server stands in for the mail server, with made-up mailboxes, as in `mail_imap_check.py`; nothing leaves
+A local server stands in for the mail server, with made-up mailboxes, as in `thoron-qa-mail mail-imap-check`; nothing leaves
 the PC and no real account is used. The M-Notifier's own page is opened as a tab and its Backup tab is worked
 through its own switch, buttons and fields. The browser is told to look every few seconds instead of every two
 minutes, and is given the folder instead of the system's dialog. Steps:
@@ -110,7 +110,7 @@ Exit status 0 only when every step passes.
 pub const MAIL_MANAGE_DOC: &str = r#"Thoron M-Notifier's accounts in the person's order, its mailboxes and the accounts of its list edited, and its
 backup saved by the browser into a file, checked end to end and offline (ROADMAP P5.81).
 
-A local server stands in for the mail server, with made-up mailboxes, as in `mail_imap_check.py`; nothing leaves
+A local server stands in for the mail server, with made-up mailboxes, as in `thoron-qa-mail mail-imap-check`; nothing leaves
 the PC and no real account is used. The M-Notifier's own page is opened as a tab and worked as a person works it,
 through its own buttons where a person would press one. Steps:
 
@@ -139,7 +139,7 @@ The envelope is next to the address bar (in the toolbar), in the address bar, or
 chooses, as Thoron adblock's shield. The toolbar and the address bar are part of the window, which a headless
 browser does not draw, so this check runs the browser with a window placed off the screen and finds the
 envelopes with Windows UI Automation (their names follow what they say). A local server stands in for Gmail
-(as in mail_check.py) with a made-up account; nothing leaves the PC. The M-Notifier's menu is opened as a tab
+(as in thoron-qa-mail mail-check) with a made-up account; nothing leaves the PC. The M-Notifier's menu is opened as a tab
 and its settings are changed there as a person does. Steps:
 
     place     in the toolbar only (the default), in the address bar only, and in both
@@ -160,7 +160,7 @@ Exit status 0 when every step passes (or the check does not apply, on another sy
 /// tools/qa/mail_settings_check.py's docstring: the help of `thoron-qa-mail mail-settings-check`
 pub const MAIL_SETTINGS_DOC: &str = r#"Thoron M-Notifier's settings page and its sounds, checked end to end and offline (ROADMAP P5.82).
 
-A local server stands in for the mail server, with made-up mailboxes (`mail_imap_check.py`); nothing leaves the
+A local server stands in for the mail server, with made-up mailboxes (`thoron-qa-mail mail-imap-check`); nothing leaves the
 PC and no real account is used. The sound is counted, not heard (the offline checks' switch), so what was
 played and what was held back are read from the page's state. Steps:
 
@@ -201,7 +201,7 @@ pub const MAIL_XN_DOC: &str = r#"Thoron M-Notifier reads X-notifier's file of ac
 X-notifier exports its accounts to a file sealed with a passphrase ("chrome.xn"). The M-Notifier's page reads
 such a file: its Google accounts go into a list the M-Notifier keeps (address, the name the person gave it, the
 password encrypted by the system), one whose password is an app password becomes a mailbox, and what is not
-mail is left out. Here the file is written by `xn_file.py` with made-up accounts, local servers stand in for
+mail is left out. Here the file is written by thoron-qa-checks' `xn_file` with made-up accounts, local servers stand in for
 Gmail and for a mail server, and no outside name can be resolved: nothing leaves the PC. Steps:
 
     wrong     a wrong passphrase: the page says so and nothing is taken
@@ -246,11 +246,11 @@ pub const ABOUT_UPDATER_STATES_DOC: &str = r#"Every state of the About page's up
 
 It needs a build that trusts the published TEST key (`thoron_update_public_key` set to the test key of
 components/thoron_update/make_test_vectors.py, whose private half is in the repository; nothing shipped trusts
-it). That build runs as a portable copy (`tools/release/portable.py build`), so an update goes into the copy's
+it). That build runs as a portable copy (`thoron-release portable build`), so an update goes into the copy's
 own folder and never into this PC's own Thoron. github.com, where the updater looks, is mapped to a local HTTPS
 server (`--host-resolver-rules`) with a certificate made for this run and trusted by this browser only
 (`--ignore-certificate-errors-spki-list`); every other name is unresolvable. The manifests are signed with the
-test key, as `release.py` signs a release's.
+test key, as `thoron-release release` signs a release's.
 
 Each case starts from a fresh copy of the portable folder, opens chrome://settings/help (which asks the
 updater to look and to install what it finds) and reads the update line every 0.3 s. A line that names
@@ -283,7 +283,7 @@ pub const THORON_SETUP_DOC: &str = r#"ThoronSetup.exe, the one installer for goo
 
 The build of ThoronSetup for tests (thoron_setup_for_tests.exe: it trusts only the published test key of the
 reference tool and takes its release from a folder) is given releases that the reference tool,
-tools/update/manifest.py, makes and signs with that test key. The "installer" of a release is a stand-in
+thoron-update-manifest, makes and signs with that test key. The "installer" of a release is a stand-in
 program (any program that ends by itself; thoron_update.exe prints its usage). Then:
 
     good        the release verifies: the stand-in is downloaded, checked and run (exit 0)
@@ -300,7 +300,7 @@ program (any program that ends by itself; thoron_update.exe prints its usage). T
                 keeps its build (`--variant=win-x64-sse4`: the release has no SSE4 installer, exit 3); on a
                 metered connection nothing is downloaded (exit 10)
     shipped     (with --shipped) the ThoronSetup.exe that ships holds none of the test build's switches and
-                not the test key (tools/release/release.py checks it the same way)
+                not the test key (thoron-release release checks it the same way)
 
     py -3 -I tools/qa/thoron_setup_check.py --setup <out>\thoron_setup_for_tests.exe
         --stand-in <out>\thoron_update.exe --work <scratch dir> [--shipped <out>\ThoronSetup.exe]
@@ -318,8 +318,8 @@ AddressSanitizer reports of its own before the targets are built, so they are ru
                                       published test key and runs the whole check
     thoron_update_delta_list_fuzzer   a delta's file list (delta.json), from 158.0.8127.3010 to .6500
 
-`seeds` writes valid inputs for both, made with the reference tools (tools/update/manifest.py, the
-format of tools/release/delta.py), so the run starts from inputs that get all the way through.
+`seeds` writes valid inputs for both, made with the reference tools (thoron-update-manifest, the
+format of thoron-release delta), so the run starts from inputs that get all the way through.
 `run` runs a target for a time with its corpus and dictionary, keeps what it finds in the corpus, and
 reports the number of inputs, the coverage it reached and every crash (libFuzzer writes the input that
 crashed as crash-<hash> in the artifact folder).

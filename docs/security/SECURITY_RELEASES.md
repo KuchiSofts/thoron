@@ -244,14 +244,14 @@ Commands are run from the repository root in the build window of
 
 | Check | Tool | Passes when |
 |---|---|---|
-| Unit tests, docs and privacy linter, binary policy | `py -3 -m unittest discover -s tools -t .`, `cargo run -q -p thoron-docs -- check --private`, `thoron-audit binary-policy` | All three report no problem, locally and in the checks workflow |
+| Unit tests, docs and privacy linter, binary policy | `cargo test --workspace`, `cargo run -q -p thoron-docs -- check --private`, `thoron-audit binary-policy` | All three report no problem, locally and in the checks workflow |
 | The release is built from what `main` holds | `thoron-build source-tree verify` | The tree hash matches the one on record |
 | Every patch names its origin, author and licence | `thoron-legal patch-headers lint` | Nothing is reported |
 | Anything taken from upstream is audited | `thoron-audit audit-diff --strict` | A person has reviewed every finding |
 | Release configuration | `thoron-build release-args check` (also run by `thoron-release release prepare`) | No difference from Thoron's choices, no Google API keys in `args.gn` |
 | Version | `thoron-release version check` (also run by `thoron-release release prepare`) | Higher than the last release |
 | Sandbox (ROADMAP S.5) | `thoron-qa-browser sandbox-check --evidence <file>`, given to `thoron-release release prepare --sandbox-evidence` | Every renderer, the GPU process and each utility process that declares a sandbox run sandboxed as Windows itself reports it, `chrome://sandbox` and `chrome://gpu` agree, and the control run with `--no-sandbox` is caught; the evidence is of this build. It stays with the build's records and is not published |
-| Network contacts (ROADMAP S.10) | `tools/qa/netlog_hosts.py --seconds 240 --json <file>` on the build, given to `thoron-release release prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
+| Network contacts (ROADMAP S.10) | `thoron-qa-linux netlog-hosts --seconds 240 --json <file>` on the build, given to `thoron-release release prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
 | Sandbox on Linux (ROADMAP S.5) | `thoron-qa-linux linux-apparmor-vm-check --evidence <file>`, given to `thoron-release release prepare --sandbox-evidence` for a Linux release | On Ubuntu's own kernel with AppArmor (its cloud image in a VM): the `.deb`'s `chrome://sandbox` reads "You are adequately sandboxed", the portable copy without a profile refuses to run without its sandbox, and with the README's profile it is sandboxed; the evidence is of this build. It stays with the build's records |
 | The product's name, no build for tests | `thoron-release release prepare` | The English strings name Thoron and none of the About page's lines name Chromium; the browser does not trust the updater's test key |
 | Thoron version | `thoron-release release prepare` (the next one: `thoron-release version next`) | The next version after the newest release tag; `0.1.1` when there is none |
@@ -273,7 +273,7 @@ damages a profile or ships without its sandbox is worse than a late one.
 ### 4.2 May wait until after a class A release
 
 - The online benchmark suites and the soak test (ROADMAP **Q.1**, **Q.4**). The offline run of
-  `thoron-qa bench` (`tools/qa/bench.py`) takes minutes and is still compared with the last release.
+  `thoron-qa bench` takes minutes and is still compared with the last release.
 - The long verification of features the update did not touch. What it finds becomes a known issue or
   the next release.
 - The SSE4, Linux and ARM64 variants: they follow the first variant as they pass the same checks.
@@ -324,23 +324,23 @@ and the cause becomes a roadmap task.
 [ ] rebase-report: no patch rejected or missing (or each one refreshed, headers kept)
 [ ] Nothing else merged from upstream (or audit-diff --strict, every finding reviewed)
 [ ] pipeline apply: 0 rejects; thoron-identity and rust-crates run
-[ ] version.py: build version and Thoron version set
+[ ] thoron-release version set: build version and Thoron version set
 [ ] source/ exported and verified; CHANGELOG has its Security line; the checks workflow passed
 [ ] release-args check passed; build finished; BUILDINFO written
 [ ] smoke: SMOKE: PASSED
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
-[ ] bench.py (offline) compared with the last release
+[ ] thoron-qa bench (offline) compared with the last release
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
 [ ] The release folder holds the installer, the portable .zip, BUILDINFO and the licence bundle
 [ ] The keys unlocked from the backup for this release (thoron-key-ceremony unlock), locked after (lock)
 [ ] SHA256SUMS signed and the signature verified
 [ ] update.json signed (critical for class A and E) and verified with thoron-update-manifest verify
-[ ] netlog_hosts.py --json of this build given to prepare --network-report: every host in NETWORK.md
+[ ] thoron-qa-linux netlog-hosts --json of this build given to prepare --network-report: every host in NETWORK.md
 [ ] Windows, once Thoron has a certificate: the installer built with thoron_authenticode_command_file and
     prepare given --authenticode-command: every program signed and timestamped (docs/release/SIGNING.md)
 [ ] Linux: thoron-qa linux-package-check PASSED; thoron-qa-linux linux-apparmor-vm-check --evidence PASSED, given to prepare --sandbox-evidence
-[ ] Linux: apt_repo.py build from the release's .deb files; its files ready for the release `apt` (docs/release/APT.md)
+[ ] Linux: thoron-release apt-repo build from the release's .deb files; its files ready for the release `apt` (docs/release/APT.md)
 [ ] thoron-release release publish --version <Thoron version>: draft created
 [ ] The owner has read and published the draft
 [ ] Wiki published; advisory published (class E, F); issue closed
@@ -384,7 +384,7 @@ What the drill showed:
   Thorium, found almost nothing to rename. None of the checks of that day looked at the product's name;
   the About page's update states, checked the same evening (ROADMAP P3.9), showed "Chromium is up to
   date". Fixed the same day: the two steps run on the tree, the identity step run again, the browser
-  built again (13 minutes); the identity step now refuses such a tree, and `release.py prepare` refuses a
+  built again (13 minutes); the identity step now refuses such a tree, and `thoron-release release prepare` refuses a
   browser whose English strings do not name Thoron, or that trusts the updater's test key.
 - An install for every user of the PC (`--system-level`), updated while it ran, seemed to hang in the
   clean Windows. The hang was the check's own registry read; the update itself took 16 s and works as
@@ -453,6 +453,6 @@ S.9 stays open until a drill makes the draft on GitHub, which needs the owner's 
 6. Where the signing key is while it signs is question 2 of the
    [threat model](THREAT_MODEL.md#9-open-questions-for-the-owner).
 7. The soak test of a class A release. Section 4.2 lets it follow the release, but
-   `release.py prepare` refuses a release without an 8-hour soak report of the same build (found by
+   `thoron-release release prepare` refuses a release without an 8-hour soak report of the same build (found by
    the drill of 2026-11-17). Either the runbook asks for the soak before every release, or `prepare`
    learns to accept a class A release (`--critical`) with the soak named as owed within 14 days.

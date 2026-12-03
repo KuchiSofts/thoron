@@ -442,7 +442,7 @@ pub fn to_markdown(found: &Map<String, Value>, label: &str, seconds: f64, page: 
         format!("# Hosts contacted by a fresh {label} profile"),
         String::new(),
         format!(
-            "Measured with `tools/qa/netlog_hosts.py`: headless, throwaway profile, {page}, {} s, no user action.",
+            "Measured with `thoron-qa-linux netlog-hosts`: headless, throwaway profile, {page}, {} s, no user action.",
             py::format_g(seconds)
         ),
         String::new(),

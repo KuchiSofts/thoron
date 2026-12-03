@@ -25,11 +25,11 @@ Exit status 0 only when every step passes.
 "#;
 
 /// tools/qa/linux_about_updater_check.py: docstring.
-pub const LINUX_ABOUT_UPDATER_DOC: &str = r"The About page and the updater of a Linux copy (ROADMAP P3.23), as tools/qa/about_updater_check.py checks them
+pub const LINUX_ABOUT_UPDATER_DOC: &str = r"The About page and the updater of a Linux copy (ROADMAP P3.23), as thoron-qa-linux about-updater-check checks them
 on Windows. Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, as the user `tester`, headless, with every outside name
-unresolvable and a network log, tools/qa/about_updater_check.py runs twice:
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, as the user `tester`, headless, with every outside name
+unresolvable and a network log, thoron-qa-linux about-updater-check runs twice:
 
     deb         the copy the `.deb` installed (updated by apt; the updater only says what is out)
     portable    a portable copy unpacked from the `.tar.xz` (it updates itself: its version folder sits beside
@@ -72,7 +72,7 @@ pub const APPARMOR_DOC: &str = r#"Thoron's sandbox under AppArmor on a real Ubun
 WSL's kernel has no AppArmor, so the Linux package check cannot see whether the .deb's AppArmor profile lets
 the sandbox make its user namespaces on an Ubuntu that restricts them (23.10 and later). This check boots
 Ubuntu's own 24.04 cloud image (its checksum list signed by Ubuntu's cloud image key, checked with gpgv) in QEMU
-inside a clean test machine of tools/qa/wsl_test_vm.py, without KVM (QEMU emulates the processor, so it is slow),
+inside a clean test machine of thoron-qa wsl-test-vm, without KVM (QEMU emulates the processor, so it is slow),
 and inside it, with cloud-init:
 
     system       the kernel restricts unprivileged user namespaces and AppArmor is on
@@ -88,7 +88,7 @@ the check's own tools.
 
     py -3 -I tools/qa/linux_apparmor_vm_check.py --deb <thoron-browser_*.deb> --archive <portable .tar.xz>
         --root <test machines folder> --work <scratch> [--machine thoron-test-2404] [--evidence <file>]
-With --evidence the file `release.py prepare --sandbox-evidence` asks of a Linux release (ROADMAP S.5) is written:
+With --evidence the file `thoron-release release prepare --sandbox-evidence` asks of a Linux release (ROADMAP S.5) is written:
 the build's version, the kernel's AppArmor state and the chrome://sandbox texts; it stays with the build's records.
 Exit status 0 only when every step passes.
 "#;
@@ -193,8 +193,8 @@ sync
 /// tools/qa/linux_apt_repo_check.py: docstring.
 pub const APT_REPO_DOC: &str = r"Thoron's signed APT repository with apt itself (ROADMAP P2.10). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, as root, the release packages go into a flat repository
-made by tools/release/apt_repo.py and signed with a throwaway key (the real one is the owner's, P2.11). A local
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, as root, the release packages go into a flat repository
+made by thoron-release apt-repo and signed with a throwaway key (the real one is the owner's, P2.11). A local
 server answers as GitHub does: the release's download address redirects to a file host. With the key's keyring in
 `Signed-By` and nothing else trusted:
 
@@ -210,7 +210,7 @@ server answers as GitHub does: the release's download address redirects to a fil
 
     py -3 -I tools/qa/linux_apt_repo_check.py --deb avx2=<.deb> --deb sse4=<.deb> --deb arm64=<.deb>
         --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
-        [--gnupg-home <a GnuPG home of key_ceremony.py unlock> --key <its fingerprint>]
+        [--gnupg-home <a GnuPG home of thoron-key-ceremony unlock> --key <its fingerprint>]
 
 With --gnupg-home and --key the repository is signed with that key instead of a throwaway one: Thoron's own APT
 signing subkey, unlocked for the check (docs/release/KEYS.md). Its copy in the test machine and in the scratch
@@ -237,7 +237,7 @@ echo done > "$out/reached"
 /// tools/qa/linux_arm64_smoke_check.py: docstring.
 pub const ARM64_DOC: &str = r#"The Linux ARM64 package run under emulation (ROADMAP P2b.3). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py (an x64 machine), Ubuntu's own ARM64 libraries come from
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm (an x64 machine), Ubuntu's own ARM64 libraries come from
 its ports archive (multiarch, `dpkg --add-architecture arm64`) and QEMU's user-mode emulation of AArch64 runs ARM64
 programs. Then:
 
@@ -298,24 +298,24 @@ done
 /// tools/qa/linux_browser_update_check.py: docstring.
 pub const BROWSER_UPDATE_DOC: &str = r"A Linux copy that updates itself, updated by its own updater (ROADMAP P3.23). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, as the plain user `tester` (who has no sudo), the
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, as the plain user `tester` (who has no sudo), the
 portable package is unpacked (with --per-user, installed from it with `install-for-this-user` into
 ~/.local/share/thoron, its profile in ~/.config/thoron, and the unpacked folder removed) and started headless.
 github.com, where the updater looks, is a server on the machine's own 127.0.0.1 (`--host-resolver-rules`, every
 other name unresolvable) with a certificate made for this run and trusted by this browser only; it serves an
 update manifest signed on this PC (the private key never enters the machine) whose `portable` entry names the next
-version's update .zip, made as a release makes it (tools/release/portable_linux.py update-zip). As on Windows
-(tools/qa/about_updater_states_check.py) the next version is this build's package with its version folder named
+version's update .zip, made as a release makes it (thoron-release portable-linux update-zip). As on Windows
+(thoron-qa-mail about-updater-states-check) the next version is this build's package with its version folder named
 as the next version, so the version a start runs is told by the folder. Then:
 
-    first start  Thoron starts, makes its profile and is closed; tools/qa/profile_check.py takes its snapshot
+    first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot
     update       Thoron starts again and its About page asks the updater to look: the line says it is updating,
                  with its percentage, then asks for a relaunch; the next version's folder is beside the old one.
                  With --scheduled (a per-user install), the command of the systemd user timer's unit runs instead,
                  word for word, while Thoron is closed, and ends by itself
     relaunch     Thoron is closed and started again: `Application/current` names the next version and the
                  browser runs from its folder
-    profile      profile_check.py finds the profile 1:1; no sudo or pkexec ran at any time
+    profile      thoron-profile-check finds the profile 1:1; no sudo or pkexec ran at any time
 
     py -3 -I tools/qa/linux_browser_update_check.py --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
@@ -420,7 +420,7 @@ pub const DARK_MODE_DOC: &str = r#"Thoron on Linux follows the desktop's light a
 
 Chromium 158 reads the desktop's style from the XDG desktop portal (`org.freedesktop.appearance`
 `color-scheme`, what GNOME's and KDE's Settings write) and listens for its changes; Thorium's own patch for this
-was not carried over to 158. This check proves it on a clean Ubuntu test machine of tools/qa/wsl_test_vm.py:
+was not carried over to 158. This check proves it on a clean Ubuntu test machine of thoron-qa wsl-test-vm:
 the .deb is installed with the portal and its GTK backend, and in a D-Bus session of the user `tester` on the
 machine's display (WSLg) Thoron is started with DevTools on 127.0.0.1 and a throwaway profile. Then the
 desktop's style is switched as GNOME's Settings switch it (`gsettings set org.gnome.desktop.interface
@@ -480,13 +480,13 @@ pub const KEYRING_DOC: &str = r#"Saved passwords on Linux with GNOME's keyring o
 
 On Linux Chromium keeps the key of saved passwords in the desktop's keyring (GNOME's through libsecret, KDE's
 KWallet), under the name `Chromium Safe Storage`; Thoron keeps that name, so a Thorium profile copied into Thoron
-keeps its passwords readable without moving a key. On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py,
+keeps its passwords readable without moving a key. On a clean Ubuntu test machine of thoron-qa wsl-test-vm,
 Thoron and upstream's thorium-browser are installed with the desktop's keyring; in a D-Bus session of the user
 `tester`, through DevTools on 127.0.0.1:
 
     thorium saves   Thorium saves a made-up password on its password page (the store it would use for a
                     form); Login Data holds it encrypted with the keyring's key ("v11"), never in plain text
-    imported        the profile is copied into Thoron (tools/migrate/import_profile.py, verified by SHA-256)
+    imported        the profile is copied into Thoron (thoron-import-profile, verified by SHA-256)
                     and Thoron shows that password, readable, on its own password page
     thoron saves    Thoron saves a second made-up password; after a restart both are there and readable,
                     and Login Data holds both encrypted ("v11")
@@ -542,7 +542,7 @@ echo done > "$out/reached"
 /// tools/qa/linux_per_user_install_check.py: docstring.
 pub const PER_USER_DOC: &str = r"Thoron installed for one Linux user, with its update timer (ROADMAP P3.10, design 7.5a). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, the user `tester` (with a systemd user manager, as a
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, the user `tester` (with a systemd user manager, as a
 desktop login gives one) unpacks the portable package and, with a `sudo` on its path that only writes down that it
 was asked, runs its `install-for-this-user`:
 
@@ -612,7 +612,7 @@ echo done > "$out/reached"
 /// tools/qa/linux_portable_check.py: docstring.
 pub const PORTABLE_DOC: &str = r"The Linux portable package on a clean Ubuntu machine (ROADMAP P2.9, P3.12). Run on Windows.
 
-On a test machine of tools/qa/wsl_test_vm.py, put back to its clean state, the user `tester` unpacks the
+On a test machine of thoron-qa wsl-test-vm, put back to its clean state, the user `tester` unpacks the
 .tar.xz into a folder whose name has a space and accented and Cyrillic letters, with nothing installed but
 what the browser needs to run (apt, from the .deb's own dependency list), and:
 
@@ -623,7 +623,7 @@ what the browser needs to run (apt, from the .deb's own dependency list), and:
     moved       the folder is moved to another name and started again: the profile comes along and is used
     sandbox     chrome://sandbox of that browser, read through DevTools, says it is adequately sandboxed
     update      (when the package carries `thoron_update`) the moved copy updates itself to a newer version and
-                back, keeping its profile (tools/qa/linux_portable_update.py)
+                back, keeping its profile (thoron-qa-linux linux-portable-update)
                 (WSL has no AppArmor; on Ubuntu with it, the launcher says what an administrator must allow)
 
     py -3 -I tools/qa/linux_portable_check.py --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
@@ -677,7 +677,7 @@ start "$moved/ThoronPortable" moved
 grep -q "profile.*__MOVED__\|__MOVED__" "$moved/ThoronPortable/User Data/Local State" 2>/dev/null; echo $? > "$out/moved-named"
 [ -f "$moved/ThoronPortable/User Data/Local State" ] && echo yes > "$out/moved-profile"
 [ -e /home/tester/.config/thoron ] && echo yes >> "$out/config-thoron"
-# the update of the moved copy (tools/qa/linux_portable_update.py), when the package carries its updater
+# the update of the moved copy (thoron-qa-linux linux-portable-update), when the package carries its updater
 if [ -x "$moved/ThoronPortable/Application/$(head -n1 "$moved/ThoronPortable/Application/current")/thoron_update" ]; then
   as_tester "$W/tools/thoron-qa-linux" linux-portable-update --package "$moved/ThoronPortable" \
     --out "$out/update.json" > "$out/update.txt" 2>&1
@@ -688,7 +688,7 @@ echo done > "$out/reached"
 /// tools/qa/linux_portable_lock_check.py: docstring.
 pub const PORTABLE_LOCK_DOC: &str = r#"A Linux portable copy locked with a passphrase, end to end (ROADMAP P4.9 on Linux). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, the user `tester` unpacks the portable package and starts
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, the user `tester` unpacks the portable package and starts
 it through its own launcher, headless, in a D-Bus session with GNOME's keyring (unlocked with a made-up password).
 The launcher's question is answered by a stand-in for zenity that types made-up answers and writes down what it was
 asked. Steps:
@@ -771,9 +771,9 @@ printf '%s\n' "$line"
 
 /// tools/qa/linux_portable_update.py: docstring.
 pub const PORTABLE_UPDATE_DOC: &str = r"The update of a Linux portable copy (ROADMAP P3.12, P3.6), run inside a Linux machine by
-tools/qa/linux_portable_check.py. Offline: the browser runs headless and nothing is downloaded.
+thoron-qa-linux linux-portable-check. Offline: the browser runs headless and nothing is downloaded.
 
-As the Windows check does (tools/qa/portable_launcher_check.py), the build in the package is put in twice: the
+As the Windows check does (thoron-qa-portable portable-launcher-check), the build in the package is put in twice: the
 package's own version and, beside it, the same files as a newer version, so which one a start runs is told by the
 folder `chrome://version` names. In the package's folder:
 
@@ -790,7 +790,7 @@ folder `chrome://version` names. In the package's folder:
 /// tools/qa/linux_settings_import_check.py: docstring.
 pub const SETTINGS_IMPORT_DOC: &str = r#"Settings' import from another browser of the Chromium family, on Linux (ROADMAP P3.14). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, Thoron and upstream's thorium-browser are installed
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, Thoron and upstream's thorium-browser are installed
 with GNOME's keyring; in a D-Bus session of the user `tester` (the keyring unlocked with a made-up password),
 headless, through DevTools on 127.0.0.1:
 
@@ -809,7 +809,7 @@ headless, through DevTools on 127.0.0.1:
                 both passwords and the cookie counted, and no address or other value
     untouched   Thorium's files are as they were before the import
 
---desktop kde does the same with KDE's KWallet in place of GNOME's keyring, set up as linux_keyring_check.py
+--desktop kde does the same with KDE's KWallet in place of GNOME's keyring, set up as thoron-qa-linux linux-keyring-check
 --desktop kde sets it up (the wallet opened as at sign-in, the browsers choosing KWallet by themselves): Thoron's
 import then reads Thorium's key from the open wallet.
 
@@ -864,7 +864,7 @@ pub const SETTINGS_IMPORT_IMPORT_JS: &str = r"
 /// tools/qa/linux_sse4_smoke_check.py: docstring.
 pub const SSE4_DOC: &str = r#"The Linux SSE4 package on an emulated processor without AVX (ROADMAP P2.7). Run on Windows.
 
-On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, the SSE4 `.deb` is installed with apt and the browser runs
+On a clean Ubuntu test machine of thoron-qa wsl-test-vm, the SSE4 `.deb` is installed with apt and the browser runs
 headless under QEMU's user-mode emulation of an Intel Westmere (2010: SSE4.2, no AVX), every process of it: the
 browser process directly, and its renderer, utility and GPU processes through Chromium's own launch prefixes
 (`--renderer-cmd-prefix`, `--utility-cmd-prefix`, `--gpu-launcher`). An AVX instruction outside the code that picks
@@ -922,7 +922,7 @@ start_page control
 pub const WIDEVINE_DOC: &str = r"Widevine is not shipped and still works when a site needs it (ROADMAP P2.6). ONLINE, unlike the other
 checks: run it on purpose.
 
-Thoron does not ship Google's Widevine module (it may not be redistributed; `tools/release/package_audit.py`
+Thoron does not ship Google's Widevine module (it may not be redistributed; `thoron-release package-audit`
 checks the package). The browser downloads it from Google's component updater when it is needed, as Chromium
 does. This check uses a throwaway profile and asks for it the way chrome://components does. It contacts
 Google's update server and, for the last step, the Shaka Player project's Widevine test stream and test licence

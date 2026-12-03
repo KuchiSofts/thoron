@@ -56,7 +56,7 @@ pub const DOC: &str = r#"An installed Thoron updated by its own updater, on a cl
 In Windows Sandbox (a clean Windows, gone when it closes, networking off) the older build is installed for the
 user. github.com, where the updater looks, is a server on the Sandbox's own 127.0.0.1 (`--host-resolver-rules`,
 every other name unresolvable) with a certificate made for this run and trusted by this browser only
-(`--ignore-certificate-errors-spki-list`); it serves an update manifest, signed on this PC as `release.py` signs a
+(`--ignore-certificate-errors-spki-list`); it serves an update manifest, signed on this PC as `thoron-release release` signs a
 release's, that names the newer build's installer as the package of an installed copy. Then, as a person would:
 
     first start  Thoron starts, makes its profile and is closed; a file is put into the profile, and
@@ -368,7 +368,7 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
             .map(text_of)
             .unwrap_or_default();
         out.push(format!(
-            "profile: profile_check.py found a difference: {}",
+            "profile: thoron-profile-check found a difference: {}",
             last_chars(py::strip(&compare), 400)
         ));
     }
@@ -484,7 +484,7 @@ pub fn run(
 /// copy of which release updated itself to, and whether every step passed.
 pub fn report_text(installer_name: &str, older: &str, newer: &str, ntlm_proxy: bool, found: &[String]) -> String {
     let mut lines = vec![
-        "Installed update check (tools/qa/sandbox_browser_update_check.py)".to_string(),
+        "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)".to_string(),
         format!("Build: {newer}"),
         format!("From: {older}"),
         format!("Previous installer: {installer_name}"),
@@ -520,7 +520,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--manifest-key", Kind::Text).help("sign with this private key (a release build trusts Thoron's)"),
         Opt::new("--through-ntlm-proxy", Kind::Flag)
             .help("every request through a proxy that asks for a Windows (NTLM) sign-in (ROADMAP P4.3)"),
-        Opt::new("--report", Kind::Text).help("write the result for release.py prepare --installed-update-check"),
+        Opt::new("--report", Kind::Text)
+            .help("write the result for thoron-release release prepare --installed-update-check"),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];

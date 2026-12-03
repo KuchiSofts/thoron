@@ -252,7 +252,7 @@ for, and triage works from reproduction and from module and offset.
    otherwise for security reports.
 4. The labels of section 5 need someone with rights on the repository to create them.
 5. `*.dmp` in `.gitignore`: proposed, so a dump cannot be committed by accident.
-6. The no-upload check of section 1: proposed as an addition to `tools/qa/netlog_hosts.py` or
+6. The no-upload check of section 1: proposed as an addition to `thoron-qa-linux netlog-hosts` or
    `thoron-browser-checks smoke`.
 7. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
    and correct this page.

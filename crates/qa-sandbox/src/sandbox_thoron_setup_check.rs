@@ -26,7 +26,7 @@ use crate::shared;
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"ThoronSetup installs real Thoron releases, one after the other, on a clean Windows (ROADMAP P3.19). Windows only.
 
-tools/qa/thoron_setup_check.py runs ThoronSetup's build for tests on this PC with a stand-in for the installer.
+thoron-qa-mail thoron-setup-check runs ThoronSetup's build for tests on this PC with a stand-in for the installer.
 This check gives it the real installers of two builds, in Windows Sandbox (a clean Windows, gone when it closes,
 its network off). The releases are made and signed here with the published test key, the only key the build for
 tests trusts; it reads a release from a folder (`--from-folder`) and says its outcome in a file
@@ -51,7 +51,7 @@ Windows Sandbox already runs (only one can, and it closes its own at the end), a
 holds nothing but what it writes there itself (in, out and a .wsb file).
 
 The shipped ThoronSetup.exe differs from this build only by the key it trusts and by the switches for tests,
-which it does not have (thoron_setup_check.py --shipped checks that, and release.py before a release). It cannot
+which it does not have (thoron-qa-mail thoron-setup-check --shipped checks that, and thoron-release release before a release). It cannot
 be pointed at another server, so its own run with Thoron's key waits for the first published release: in the
 Sandbox neither a hosts file entry nor Windows' proxy setting reached its HTTP client (measured 2026-11-27).
 

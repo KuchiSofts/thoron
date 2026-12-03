@@ -52,13 +52,14 @@ the last row below. A finding about a file Thoron does not carry is settled by t
 
 ## 3. Method
 
-Run from the repository root of a clone that has upstream's history:
+Run from the repository root of a clone that has upstream's history (the audit ran the Python tools
+`tools/audit/audit_diff.py` and `patch_delta.py`; `thoron-audit` takes the same arguments):
 
 ```shell
-py -3 -I tools/audit/audit_diff.py . de9a1bc6 efc0fffc256e7402ad4c3dc38ae1e5754221c03d --strict
-py -3 -I tools/audit/audit_diff.py . de9a1bc6 efc0fffc256e7402ad4c3dc38ae1e5754221c03d --json
-py -3 -I tools/audit/patch_delta.py . de9a1bc6 efc0fffc256e7402ad4c3dc38ae1e5754221c03d --show
-py -3 -I tools/audit/patch_delta.py . efc0fffc256e7402ad4c3dc38ae1e5754221c03d HEAD:source/overlay --show other/developer-crx-installation.patch
+thoron-audit audit-diff . de9a1bc6 efc0fffc256e7402ad4c3dc38ae1e5754221c03d --strict
+thoron-audit audit-diff . de9a1bc6 efc0fffc256e7402ad4c3dc38ae1e5754221c03d --json
+thoron-audit patch-delta . de9a1bc6 efc0fffc256e7402ad4c3dc38ae1e5754221c03d --show
+thoron-audit patch-delta . efc0fffc256e7402ad4c3dc38ae1e5754221c03d HEAD:source/overlay --show other/developer-crx-installation.patch
 git log --stat --no-renames de9a1bc6..efc0fffc256e7402ad4c3dc38ae1e5754221c03d
 git show <commit>
 ```

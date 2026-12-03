@@ -33,12 +33,12 @@ and the memory of 20 tabs); the report gives the median and the spread ((max - m
 value repeatable when the spread is within 3 %. Idle CPU is a value near 0, and 3 % of 0.1 % of the
 processor is less than one timer of the browser adds, so it counts as repeatable when its runs are within
 0.1 points of the whole processor (REPEATABLE_FLOOR). The online suites (Speedometer 3, JetStream 2,
-MotionMark) are `tools/qa/online_bench.py`.
+MotionMark) are `thoron-qa-browser online-bench`.
 
 With --series N the whole measurement is made N times, one series after the other, and each measure also gets
 the median of each series and their spread ((max - min) / median of the medians): the suite is repeatable when
 the medians of its series agree within 3 % (or within the floor), whatever single runs did. The release gate
-(tools/qa/perf_gate.py) compares medians, so that is the repeatability it needs; a single run on a PC in use can
+(thoron-perf-gate) compares medians, so that is the repeatability it needs; a single run on a PC in use can
 still be thrown off by other work, and the per-run spread stays in the report beside it. The overall median and
 per-run spread are then those of every run of every series. The baseline is measured in series, so a release
 benchmark for the gate is too (--series 3); the gate refuses one in single runs.
@@ -357,7 +357,7 @@ Save
 Stop-Computer -Force
 "#;
 
-/// tools/qa/wsl_test_vm.py's docstring: the help of `thoron-qa wsl-test-vm`
+/// thoron-qa wsl-test-vm's docstring: the help of `thoron-qa wsl-test-vm`
 pub const WSL_VM_DOC: &str = r#"Ubuntu test machines that go back to a clean state in one step (ROADMAP Q.6), as WSL distributions.
 
 Each test machine is its own WSL distribution named `thoron-test-<release>` (Ubuntu 24.04 and 26.04 LTS from
@@ -377,18 +377,18 @@ what a desktop Ubuntu has), and its desktop is WSLg (Wayland and X11 windows, no
 /// tools/qa/linux_package_check.py's docstring: the help of `thoron-qa linux-package-check`
 pub const LINUX_PACKAGE_DOC: &str = r#"Thoron's Linux package on clean Ubuntu machines (ROADMAP P2.4, P2.9, P2.21, P2.6, S.5). Run on Windows.
 
-On each test machine of tools/qa/wsl_test_vm.py (Ubuntu 24.04 and 26.04, WSL distributions put back to their
+On each test machine of thoron-qa wsl-test-vm (Ubuntu 24.04 and 26.04, WSL distributions put back to their
 clean state first; networking on for apt and, with --online, for the Widevine step) this check, as root and as
 the plain user `tester`:
 
     install      installs the .deb with apt, which brings what it depends on; its files are listed
     names        no installed file or folder is named after Thorium, no Widevine module is in it, and none of
-                 upstream's extras (tools/release/package_audit.py's rules)
+                 upstream's extras (thoron-release package-audit's rules)
     coexists     upstream's thorium-browser .deb installs beside it: no file belongs to both, `thoron` and
                  `thorium-browser` are both there with a desktop entry each, each opens on the machine's
                  display (WSLg) for 20 s, and each keeps its profile in its own folder (~/.config/thoron,
                  ~/.config/thorium)
-    sandbox      chrome://sandbox, read through DevTools (tools/qa/cdp.py), reports the sandbox as on: the
+    sandbox      chrome://sandbox, read through DevTools (thoron-qa cdp), reports the sandbox as on: the
                  Seccomp-BPF layer and the namespace layer; the page's text is kept as the release's evidence
     lintian      lintian finds no error in the package, with the tags Chromium's own lint step accepts for its
                  packages (installed into /opt, libraries linked in, a set-user-id sandbox helper)
@@ -396,9 +396,9 @@ the plain user `tester`:
                  the same package with a higher version installs over it and leaves the profile byte for
                  byte as it was; Thoron opens it again afterwards
     remove       `apt remove` takes the program and its command away and leaves the person's profile
-    widevine     (--online) tools/qa/widevine_check.py on the installed browser: the module is fetched when
+    widevine     (--online) thoron-qa-linux widevine-check on the installed browser: the module is fetched when
                  asked for and a page gets Widevine keys (no playback: the machine has no sound)
-    network      (--netlog) tools/qa/netlog_hosts.py on the installed browser: the hosts a fresh profile
+    network      (--netlog) thoron-qa-linux netlog-hosts on the installed browser: the hosts a fresh profile
                  contacts on its own, written next to the results (hosts.md) for docs/security/NETWORK.md
 
 With `--ozone x11` the browsers use WSLg's X11 display instead of its Wayland one: after WSLg restarted, its

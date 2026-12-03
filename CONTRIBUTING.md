@@ -29,10 +29,9 @@ Example: `fix: keep tab group colours when importing from Edge (P3.15)`
 
 A change is complete only when **all** of these are true:
 
-1. Tests: new behaviour has tests that failed before the change and pass after it. Run them with
-   `py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v`, and for the Rust tools in `crates/`
-   `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
-   `cargo test --workspace`, plus any browser tests for the area. New tools are written in Rust.
+1. Tests: new behaviour has tests that failed before the change and pass after it. For the tools in `crates/`
+   run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
+   `cargo test --workspace`, plus any browser tests for the area. Thoron's tools are written in Rust.
 2. Security review: you have checked for new network endpoints, binaries, flags, permissions and
    data paths, and explained them in the PR.
 3. Docs updated in the same change:

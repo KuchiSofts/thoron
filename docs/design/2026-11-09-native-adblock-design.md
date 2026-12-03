@@ -27,7 +27,7 @@ limits:
 - G2. It reads the same filter lists people already trust (EasyList, EasyPrivacy, uBlock filters,
   malware lists), with the same syntax.
 - G3. Faster page loads and lower CPU and memory than uBlock Origin alone, measured with
-  `tools/qa/bench.py` on ad-heavy local test pages.
+  `thoron-qa bench` on ad-heavy local test pages.
 - G4. It keeps working on every Chromium version, with no dependency on Manifest V2.
 - G5. Per-site switch ("block ads on this site": on/off) in the page info bubble, kept across updates.
 
@@ -132,7 +132,7 @@ end with `ERR_BLOCKED_BY_CLIENT`. It is off unless the `ThoronNativeAdblock` fea
 (6.9 MB) are taken at build time from the pinned uBlock Origin CRX and shipped next to the browser; the
 engine is built from them on a background thread at the first page load.
 
-On the local ad test page of `tools/build/mv2_check.py --native` (offline, fresh profile, no extension),
+On the local ad test page of `thoron-browser-checks mv2-check --native` (offline, fresh profile, no extension),
 the engine alone blocked **all 10** ad requests; none reached the server. uBlock Origin on the same page
 blocks 9 of 10 (its first request goes out while it starts). Cosmetic filtering stays uBlock Origin's job.
 
@@ -171,7 +171,7 @@ per list: where it came from, its rule count and what happened) are written atom
 start the saved engine is used when this browser version wrote it; after a browser update the shipped
 engine is used until the next check. Profiles and browsing data are never touched.
 
-Tested offline with `tools/qa/adblock_update_check.py` (a local list server, throwaway profiles, the
+Tested offline with `thoron-adblock-update-check` (a local list server, throwaway profiles, the
 browser accepts a test list address only on loopback): a good update is used within about 2 seconds and
 blocks a new test host; after a restart the saved engine blocks it from the first request with no
 download; a shrunken list, a list with `@@*`, a web page instead of a list, and an update that drops
@@ -259,7 +259,7 @@ Chromium a Rust panic ends the process. The check was only put on record after t
 read, so a list that made the parser abort would have ended the browser 2 minutes after every start, for
 as long as the list host served it. Now the check is recorded first, with the result "interrupted", and
 the final result replaces it; after an abort the next attempt is 4 days away and the previous engine stays
-in use. `tools/qa/adblock_update_check.py` tests it by serving a valid but very long list and killing the
+in use. `thoron-adblock-update-check` tests it by serving a valid but very long list and killing the
 browser the moment the record appears: the record is there, and the next start downloads nothing, keeps
 the previous engine and stays up (8 scenarios pass). Not done: a fuzz run of the parser itself (P5.17).
 
@@ -315,7 +315,7 @@ the previous engine and stays up (8 scenarios pass). Not done: a fuzz run of the
 
 ## 9. Proof that it is better (measured, not claimed)
 
-Before it is turned on by default, with `tools/qa/bench.py` and new ad-heavy local test pages (copies
+Before it is turned on by default, with `thoron-qa bench` and new ad-heavy local test pages (copies
 of typical news and recipe page structures with ad and tracker requests, served on 127.0.0.1):
 
 | Measure | Target |
@@ -1671,7 +1671,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
 - Safety kept. Before any list is read, the lists being looked for are put on record as not due for
   4 days: a list that stopped the browser while it was read is not fetched again at every start. Every
   check an update must pass (size, shrinking, allow-all, probes) is unchanged.
-- Checked by `tools/qa/adblock_update_check.py`: after the "good" update each list's next time is what
+- Checked by `thoron-adblock-update-check`: after the "good" update each list's next time is what
   its Expires line says; with only EasyList's time passed, only EasyList is downloaded (new "due-one"
   step); every earlier scenario still passes. The reading of the Expires line has engine tests.
 
@@ -2180,7 +2180,7 @@ response's body. Thoron is the browser, so it does it for every page:
 - Making one: `thoron-adblock-resources keygen` (`crates/adblock-resources`) makes the key (offline; the private key goes to a
   file outside the repository, the public key is printed as the C++ array), `sign` signs a resource list with
   a serial, `verify` checks a file as the browser does.
-- With a release: `tools/release/release.py prepare --adblock-key <private key file> --adblock-public-key
+- With a release: `thoron-release release prepare --adblock-key <private key file> --adblock-public-key
   <base64> --adblock-serial <YYYYMMDDNN>` signs the `thoron_adblock_resources.json` of the build it packages
   and writes `thoron_adblock_resources.signed` into the release folder, once it verifies with the key copies
   hold. Without the key the step is left out. The file is not part of the draft: copies ask the release tagged

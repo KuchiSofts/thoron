@@ -90,7 +90,7 @@ password in plain text while it exists.
 
 Use an installed Thoron for this, not a portable copy ([why](Portable#usb-drives-and-other-pcs)).
 
-The tool needs Python 3.11 or newer and a copy of Thoron's repository. The full steps are in
+The tool is a small program, `thoron-chrome-passwords.exe`, that needs nothing else installed. The full steps are in
 [IMPORT.md, section 4](https://github.com/KuchiSofts/thoron/blob/main/docs/user/IMPORT.md#4-chromes-saved-passwords).
 The guide goes like this:
 

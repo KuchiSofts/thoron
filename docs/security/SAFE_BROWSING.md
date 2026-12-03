@@ -46,7 +46,8 @@ addresses
   "Thoron blocked this page", or the page itself. It opens the phishing page every 15 s until it is
   stopped, so the time of the first list is known to 15 s. Downloads are read from `chrome://downloads`.
 - Requests. In ten of the runs the browser also wrote Chromium's network log
-  (`--switch=--log-net-log=<file>`), read with `tools/qa/netlog_hosts.py`: host, path without query,
+  (`--switch=--log-net-log=<file>`), read with `tools/qa/netlog_hosts.py` (now `thoron-qa-linux netlog-hosts`):
+  host, path without query,
   seconds since the start, answer. Queries are dropped because they hold the API key.
 - Without the keys. A build that is not Google Chrome takes its keys from the environment when the
   variables are set (from the source: `google_apis/api_key_cache.cc`, line 89, and
@@ -403,7 +404,7 @@ published source has no key)
 - Settings, "Privacy and security", "Security": say that Safe Browsing is not part of this build
   instead of offering it, and do not offer Enhanced protection in any build. The page's files were not
   looked up.
-- Check: with `--no-google-keys`, [`netlog_hosts.py`](../../tools/qa/netlog_hosts.py) run with
+- Check: with `--no-google-keys`, `thoron-qa-linux netlog-hosts` run with
   `--absent safebrowsing.googleapis.com --absent sb-ssl.google.com` passes, and the test downloads are
   held back for their file type as in the third column of 3.1.
 

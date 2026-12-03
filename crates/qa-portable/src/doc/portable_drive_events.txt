@@ -1,6 +1,6 @@
 What happens to a portable copy on a USB drive that is write-protected, or pulled out while Thoron runs
 (ROADMAP P2.8, P3.12). Windows only, as an administrator, and only in a throwaway Windows: it makes, attaches and
-detaches a virtual disk with diskpart. tools/qa/sandbox_portable_drive_check.py runs it in Windows Sandbox.
+detaches a virtual disk with diskpart. thoron-qa-sandbox sandbox-portable-drive-check runs it in Windows Sandbox.
 
 The package is built from a build and unpacked to a virtual disk formatted FAT32 (drive letter W:); started once
 through its launcher, a setting changed, closed normally. Then:

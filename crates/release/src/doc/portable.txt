@@ -22,9 +22,9 @@ itself and starts nothing when it cannot (Chromium would then use the PC's own p
 program, so no console opens. The rules the `.cmd` launcher before it had to keep (code pages, delayed
 expansion, a `%NAME%` in the folder's name) are gone with it: no command interpreter reads the folder's name or
 the arguments any more. What it still does not do, and what a portable copy leaves on the PC as measured by
-tools/qa/portable_check.py, is in docs/release/PORTABLE.md.
+thoron-qa-portable portable-check, is in docs/release/PORTABLE.md.
 
-A package is refused, and nothing is written, when the build's folder fails `package_audit.py`, holds anything
+A package is refused, and nothing is written, when the build's folder fails `thoron-release package-audit`, holds anything
 that looks like a profile or the leftovers of a used browser, holds a link or already holds an updater; when
 the launcher or the updater is not a Windows program for x64 (the launcher a window program); and when the
 variant is not one of those the launcher knows. A package is never overwritten. The .zip is reproducible:

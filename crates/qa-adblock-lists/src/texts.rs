@@ -63,7 +63,7 @@ pub const MENULISTS_CALL: &str = r#"(async () => { const {sendWithPromise} = awa
 pub const RESOURCES_DOC: &str = r#"Signed updates of Thoron adblock's scriptlets and stand-ins, checked end to end and offline (ROADMAP P5.23).
 
 The scriptlets run inside every page, so a newer copy is only taken in when it is signed with Thoron's key and
-newer than the copy in use (tools/release/adblock_resources.py makes such a file). Here a local server stands in
+newer than the copy in use (thoron-adblock-resources makes such a file). Here a local server stands in
 for the list servers and for the place updates come from (the browser accepts only loopback addresses for
 that), and a key made for this run stands in for Thoron's (a switch the browser honours only then). The
 update adds a scriptlet that marks the page; "My filters" ask for it on a test page. Steps:

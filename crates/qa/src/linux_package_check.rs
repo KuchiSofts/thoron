@@ -242,7 +242,10 @@ pub fn problems(found: &Path, online: bool) -> Problems {
         upgrade.push("Thoron did not open again after the upgrade".into());
     }
     if online && r("widevine_exit") != "0" {
-        widevine.push(format!("tools/qa/widevine_check.py: {}", tail(&r("widevine.txt"), 500)));
+        widevine.push(format!(
+            "thoron-qa-linux widevine-check: {}",
+            tail(&r("widevine.txt"), 500)
+        ));
     }
     let left_text = r("after-remove.txt");
     let left = py::split(&left_text);

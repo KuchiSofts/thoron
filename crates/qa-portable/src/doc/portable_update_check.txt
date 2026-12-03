@@ -1,6 +1,6 @@
 A portable copy updated from its release's package, end to end and offline (ROADMAP P3.20, P3.12).
 
-The release's package is made by tools/release/portable.py from a build, with the launcher and the updater given.
+The release's package is made by thoron-release portable from a build, with the launcher and the updater given.
 A portable copy one version older is made from the same package (its version folder renamed, so which version a
 start runs is told by the folder chrome://version names), or, with --previous, the last release's own portable
 package is the older copy, so that the updater which runs is the one people have (THREAT_MODEL U14). In a folder with spaces, accented, Cyrillic and Chinese
@@ -22,5 +22,5 @@ letters:
 Nothing leaves the PC: the browser runs headless with every outside name unresolvable.
     thoron-qa-portable portable-update-check --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
         --updater <thoron_update.exe> --work <scratch dir> [--previous <last release's portable .zip>]
-        [--report <file for release.py prepare --update-check>]
+        [--report <file for thoron-release release prepare --update-check>]
 Exit status 0 only when every step passes.

@@ -2305,15 +2305,16 @@ mod installed_update_check_gate_tests {
 
     #[test]
     fn test_the_report_of_the_sandbox_browser_update_check_passes() {
-        // the report as tools/qa/sandbox_browser_update_check.py writes it (its report_text), for --installed-update-check
+        // the report as thoron-qa-sandbox sandbox-browser-update-check writes it (its report_text), for
+        // --installed-update-check
         let report = format!(
-            "Installed update check (tools/qa/sandbox_browser_update_check.py)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n\
+            "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n\
              Previous installer: thoron_{LAST_RELEASE}_AVX2_mini_installer.exe\nRoute: direct\n\
              SANDBOX BROWSER UPDATE CHECK: PASSED\n"
         );
         assert_eq!(problems(&report), Vec::<String>::new());
         let failed = format!(
-            "Installed update check (tools/qa/sandbox_browser_update_check.py)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n\
+            "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)\nBuild: {BUILD}\nFrom: {LAST_RELEASE}\n\
              Previous installer: x.exe\nRoute: a proxy that asks for a Windows (NTLM) sign-in\nProblem: update: no \
              relaunch\nSANDBOX BROWSER UPDATE CHECK: FAILED\n"
         );
@@ -2372,7 +2373,7 @@ mod sandbox_gate_tests {
             rel::sandbox_evidence_problems(Some(&evidence), BUILD, "linux"),
             ["the sandbox check did not pass"]
         );
-        assert!(rel::sandbox_evidence_problems(None, BUILD, "linux")[0].contains("linux_apparmor_vm_check.py"));
+        assert!(rel::sandbox_evidence_problems(None, BUILD, "linux")[0].contains("linux-apparmor-vm-check"));
     }
 }
 

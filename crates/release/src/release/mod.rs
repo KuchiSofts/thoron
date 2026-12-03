@@ -721,24 +721,24 @@ fn prepare_parser() -> Parser {
             Opt::value("--security").help("security.json: the fixes the notes name"),
             Opt::value("--highlights").help("a hand-written opening of the notes"),
             Opt::value("--network-report").help(
-                "tools/qa/netlog_hosts.py's --json of this build (ROADMAP S.10): every host it contacted must be \
+                "thoron-qa-linux netlog-hosts' --json of this build (ROADMAP S.10): every host it contacted must be \
                  in docs/security/NETWORK.md",
             ),
             Opt::value("--sandbox-evidence").help(
-                "the sandbox evidence of this build: tools/qa/sandbox_check.py's (Windows) or \
-                 linux_apparmor_vm_check.py's (Linux) (ROADMAP S.5); kept with the build's records, not published",
+                "the sandbox evidence of this build: thoron-qa-browser sandbox-check's (Windows) or thoron-qa-linux \
+                 linux-apparmor-vm-check's (Linux) (ROADMAP S.5); kept with the build's records, not published",
             ),
-            Opt::value("--soak").help("tools/qa/soak.py's report of an 8 h run of this build (ROADMAP Q.4)"),
+            Opt::value("--soak").help("thoron-qa-browser soak's report of an 8 h run of this build (ROADMAP Q.4)"),
             Opt::value("--update-check").help(
-                "tools/qa/portable_update_check.py's --report: the last release's own portable package updated to \
-                 this build (THREAT_MODEL U14)",
+                "thoron-qa-portable portable-update-check's --report: the last release's own portable package \
+                 updated to this build (THREAT_MODEL U14)",
             ),
             Opt::value("--installed-update-check").help(
-                "tools/qa/sandbox_browser_update_check.py's --report: the last release, installed, updated itself \
-                 to this build (THREAT_MODEL U14)",
+                "thoron-qa-sandbox sandbox-browser-update-check's --report: the last release, installed, updated \
+                 itself to this build (THREAT_MODEL U14)",
             ),
             Opt::value("--bench").help(
-                "tools/qa/bench.py --series 3's result for this build; it is compared with docs/perf/baseline.json \
+                "thoron-qa bench --series 3's result for this build; it is compared with docs/perf/baseline.json \
                  (ROADMAP Q.3)",
             ),
             Opt::value("--manifest-key").help("the private key file that signs the update manifest"),

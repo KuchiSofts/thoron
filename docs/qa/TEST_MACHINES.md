@@ -5,7 +5,7 @@ that never had Thoron.
 
 ## Windows 11 x64: Windows Sandbox
 
-Windows Sandbox is a clean Windows at every start and is gone when it closes. The checks in `tools/qa/sandbox_*.py`
+Windows Sandbox is a clean Windows at every start and is gone when it closes. The checks of `thoron-qa-sandbox`
 write a configuration (networking off, no GPU, one folder it may only read and one it writes its findings to)
 and a PowerShell script that runs at logon, start the Sandbox and read the findings back. They cover the
 installer, the first start, updates while Thoron runs, ThoronSetup installing one release after another,

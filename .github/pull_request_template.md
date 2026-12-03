@@ -8,7 +8,8 @@
 
 ## Checklist
 
-- [ ] The tests pass: `py -3 -I -m unittest discover -s tools -t . -p "test_*.py"`
+- [ ] The tests pass: `cargo test --workspace`, with `cargo fmt --all --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` clean
 - [ ] `cargo run -q -p thoron-docs -- check` reports no problem
 - [ ] README, ROADMAP, CHANGELOG and the docs it touches are updated, as [CONTRIBUTING.md](../CONTRIBUTING.md) asks
 - [ ] New network endpoints, binaries, flags, permissions or data paths are named and explained above

@@ -5,10 +5,9 @@ packages are. It is signed. This page is the format and the rules for reading it
 builds the updater in the browser (P3.3) and the small installer (P3.19).
 
 The reference is the program `thoron-update-manifest` ([`crates/update-manifest`](../../crates/update-manifest)),
-and beside it [`tools/update/manifest.py`](../../tools/update/manifest.py), which the release script still
-imports; the two make the same bytes and the same signatures. They build, check, sign and verify manifests,
-and their tests ([`crates/update-manifest/src/tests.rs`](../../crates/update-manifest/src/tests.rs),
-[`tools/update/tests/test_manifest.py`](../../tools/update/tests/test_manifest.py)) hold this page and the
+which the release program uses too; it makes the bytes and signatures the Python tool `tools/update/manifest.py`
+made before it. It builds, checks, signs and verifies manifests, and its tests
+([`crates/update-manifest/src/tests.rs`](../../crates/update-manifest/src/tests.rs)) hold this page and the
 code together. The C++ side gives the same answer as `check_update()` there for
 every input. Where this page and the reference differ, that is a bug in one of them.
 
@@ -78,7 +77,7 @@ The written form:
 - A boolean is `true` or `false`.
 - The file ends with one LF after the last `}`. Line ends are LF.
 
-A valid manifest holds no list, no null, no empty object and no zero. In Python the form is
+A valid manifest holds no list, no null, no empty object and no zero. The form is Python's
 `json.dumps(data, indent=2, sort_keys=True) + "\n"`; the example in section 8 shows it byte for byte.
 
 ## 4. The fields
@@ -418,7 +417,7 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   newer one while its release is still the newest.
 
 For signing and for checking by hand there is a command line (`cargo build --release -p
-thoron-update-manifest` builds it into `target\release`; `tools/update/manifest.py` takes the same commands):
+thoron-update-manifest` builds it into `target\release`):
 
 ```
 thoron-update-manifest validate update.json
@@ -442,7 +441,7 @@ thoron-update-manifest example --out example.json
   - a right clock: it refuses a manifest whose `published` is more than 10 minutes ahead of it, and one
     that has expired.
 - `--host` (repeatable) sets the allowed hosts; the default is `github.com`.
-- `sign` and `verify` need the Python package `cryptography`; `example` and `validate` do not.
+- `sign` and `verify` use Ed25519 of Thoron's own code (`thoron-common`); nothing else is installed.
 - The tool never overwrites a file. Of a file that is no manifest (another file given by mistake), a
   message names at most the keys, never the content.
 - A manifest is good for 30 days. Sign a new one (the same release, new dates, the next serial) at every
@@ -489,7 +488,7 @@ thoron-update-manifest example --out example.json
   no trusted key signed, or one that introduces no key (section 5), is ignored. The purpose prefix keeps a
   statement from ever being taken for a manifest's signature, and the other way round.
   `thoron-update-manifest key-statement` writes one, `check-key-statement` checks it; the drill is
-  `tools/update/tests/test_key_rotation.py` and its port in `crates/update-manifest/src/tests.rs`, and the
+  in `crates/update-manifest/src/tests.rs` (before, `tools/update/tests/test_key_rotation.py`), and the
   updater's own check reads a statement made by the tool
   (`components/thoron_update/key_rotation_unittest.cc`).
 - `critical` speaks for this release only. A copy two releases behind does not learn that the release

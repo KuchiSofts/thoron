@@ -187,7 +187,7 @@ fn run(name: &str, a: &args::Parsed, env: &mut Env) -> crate::Result<()> {
             );
             let _ = writeln!(
                 env.out,
-                "    apt_repo.py --gnupg-home {} --key {}",
+                "    thoron-release apt-repo --gnupg-home {} --key {}",
                 shown(&out.join(APT_HOME)),
                 crate::field(&info, "apt_fingerprint")
             );

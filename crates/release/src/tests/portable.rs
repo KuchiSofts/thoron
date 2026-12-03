@@ -3,7 +3,7 @@
 
 //! The Windows portable package (ROADMAP P2.8, P3.12), tried with stand-ins for the programs: the first bytes of a
 //! Windows program are all the audit reads. (The launcher's own tests, which start a built thoron_launcher.exe,
-//! stay with tools/release/tests/test_portable.py while portable.py stays for release.py.)
+//! are in launcher_run.rs.)
 
 use std::fs::{self, File, FileTimes};
 use std::path::{Path, PathBuf};

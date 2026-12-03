@@ -1133,7 +1133,7 @@ fn run_in(a: &Options, root: &Path, steps: &mut Steps) -> Result<()> {
         &audits,
         &format!(
             "{} files, Thoron {} ({}), a .zip of {size:.0} MB; the portable audit of the folder and of the .zip and \
-             package_audit.py pass",
+             the package audit pass",
             made.files, made.version, a.variant
         ),
     );

@@ -214,33 +214,10 @@ pub struct Counts {
 
 pub type Secrets = Vec<(&'static str, Counts)>;
 
-/// A folder made for this run, as Python's `tempfile.mkdtemp(prefix=..., dir=...)` makes it.
+/// A folder made for this run, as Python's `tempfile.mkdtemp(prefix=..., dir=...)` makes it (thoron-common's: only
+/// its owner may use it, on Windows too).
 fn make_scratch(near: &Path) -> io::Result<PathBuf> {
-    const NAME: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    for _ in 0..1000 {
-        let name: String = os::random(8)
-            .iter()
-            .map(|byte| NAME[usize::from(*byte) % NAME.len()] as char)
-            .collect();
-        let folder = near.join(format!("{SCRATCH_PREFIX}{name}"));
-        #[cfg(unix)]
-        let builder = {
-            let mut builder = fs::DirBuilder::new();
-            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-            builder
-        };
-        #[cfg(not(unix))]
-        let builder = fs::DirBuilder::new();
-        match builder.create(&folder) {
-            Ok(()) => return Ok(folder),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "No usable temporary directory name found",
-    ))
+    thoron_common::python::mkdtemp(SCRATCH_PREFIX, Some(near))
 }
 
 /// The folders of `user_data` that are profiles (they hold `Preferences`), in the order Python sorts paths.

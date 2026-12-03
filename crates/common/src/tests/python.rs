@@ -755,3 +755,92 @@ fn test_floats_as_python_reads_them() {
     assert_eq!(float("x"), None);
     assert_eq!(float(""), None);
 }
+
+#[test]
+fn casefold_is_pythons_for_every_character() {
+    // sha256(''.join(chr(c).casefold() for c in range(0x110000) if not 0xd800 <= c < 0xe000).encode())
+    let all: String = (0..0x110000u32)
+        .filter_map(char::from_u32)
+        .map(|c| casefold(&c.to_string()))
+        .collect();
+    assert_eq!(
+        crate::sha256::hex(&crate::sha256::digest(all.as_bytes())),
+        "0b6a26871128d7c8ad48627484bd71d3270ab34d7ffdd4539299ea376e8792d5"
+    );
+    assert_eq!(casefold("Straße ΣΑΣ ﬃ"), "strasse σασ ffi");
+    assert_eq!(casefold("\u{ab70}\u{13f8}"), "\u{13a0}\u{13f0}");
+}
+
+#[test]
+fn path_mkdir_is_pathlibs() {
+    let tmp = TempDir::new("thoron-common-mkdir-").unwrap();
+    let deep = tmp.path().join("a").join("b");
+    assert_eq!(
+        path_mkdir(&deep, true, false, false).unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    path_mkdir(&deep, true, true, true).unwrap();
+    assert!(deep.is_dir());
+    path_mkdir(&deep, true, true, true).unwrap();
+    assert_eq!(
+        path_mkdir(&deep, true, true, false).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+}
+
+/// The DACL of a folder as Windows keeps it, in SDDL.
+#[cfg(windows)]
+fn dacl_of(path: &std::path::Path) -> String {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn GetFileSecurityW(name: *const u16, what: u32, sd: *mut u8, length: u32, needed: *mut u32) -> i32;
+        fn ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd: *const u8,
+            revision: u32,
+            what: u32,
+            text: *mut *mut u16,
+            length: *mut u32,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(memory: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+    }
+    const DACL: u32 = 4;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut needed = 0u32;
+    // SAFETY: a NUL-terminated path; with no buffer the call only says how many bytes it needs
+    unsafe { GetFileSecurityW(wide.as_ptr(), DACL, std::ptr::null_mut(), 0, &mut needed) };
+    let mut sd = vec![0u8; needed as usize];
+    // SAFETY: `sd` has the `needed` bytes the call asked for
+    let got = unsafe { GetFileSecurityW(wide.as_ptr(), DACL, sd.as_mut_ptr(), needed, &mut needed) };
+    assert_ne!(got, 0, "{}", std::io::Error::last_os_error());
+    let mut text: *mut u16 = std::ptr::null_mut();
+    let mut length = 0u32;
+    // SAFETY: `sd` holds the descriptor GetFileSecurityW wrote; the string the call allocates is freed below
+    let made =
+        unsafe { ConvertSecurityDescriptorToStringSecurityDescriptorW(sd.as_ptr(), 1, DACL, &mut text, &mut length) };
+    assert_ne!(made, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: `text` points at `length` UTF-16 units (its NUL among them) the call allocated
+    let units = unsafe { std::slice::from_raw_parts(text, length as usize) };
+    let sddl = String::from_utf16_lossy(units).trim_end_matches('\0').to_string();
+    // SAFETY: allocated by the call above with LocalAlloc, not used after this
+    unsafe { LocalFree(text.cast()) };
+    sddl
+}
+
+#[cfg(windows)]
+#[test]
+fn mkdtemp_and_private_folders_are_owner_only_as_pythons() {
+    // Python 3.12.8: tempfile.mkdtemp() and Path.mkdir(mode=0o700) on Windows, read back the same way
+    let tmp = TempDir::new("thoron-common-private-").unwrap();
+    let made = mkdtemp("x-", Some(tmp.path())).unwrap();
+    assert_eq!(dacl_of(&made), "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)");
+    let private = tmp.path().join("p");
+    mkdir_private(&private).unwrap();
+    assert_eq!(dacl_of(&private), "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)");
+    let plain = tmp.path().join("q");
+    path_mkdir(&plain, false, false, false).unwrap();
+    assert_ne!(dacl_of(&plain), "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)");
+}

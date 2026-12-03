@@ -455,7 +455,7 @@ opens thoron-browser thoron
 opens thorium-browser thorium
 ls -A /home/tester/.config > "$out/config-dirs.txt" 2>&1
 step sandbox
-as_tester python3 -I "$TOOLS/qa/cdp.py" --browser /usr/bin/thoron-browser --work /tmp/cdp --page chrome://sandbox \
+as_tester "$TOOLS/thoron-qa" cdp --browser /usr/bin/thoron-browser --work /tmp/cdp --page chrome://sandbox \
   --png /tmp/sandbox.png --text "$out/sandbox.txt" > "$out/cdp.txt" 2>&1
 step lintian
 apt-get install -y -qq lintian > "$out/apt-lintian.txt" 2>&1
@@ -486,12 +486,12 @@ after=$(cd /home/tester/.config/thoron && find . -type f -print0 | sort -z | xar
 opens thoron-browser thoron-again
 if [ "$ONLINE" = 1 ]; then
   step widevine
-  as_tester python3 -I "$TOOLS/qa/widevine_check.py" --browser /usr/bin/thoron-browser --work /tmp/widevine --no-playback \
+  as_tester "$TOOLS/thoron-qa-linux" widevine-check --browser /usr/bin/thoron-browser --work /tmp/widevine --no-playback \
     > "$out/widevine.txt" 2>&1; echo $? > "$out/widevine_exit"
 fi
 if [ "$NETLOG" = 1 ]; then
   step network
-  as_tester python3 -I "$TOOLS/qa/netlog_hosts.py" --browser /usr/bin/thoron-browser --work /tmp/netlog --seconds 240 --runs 2 \
+  as_tester "$TOOLS/thoron-qa-linux" netlog-hosts --browser /usr/bin/thoron-browser --work /tmp/netlog --seconds 240 --runs 2 \
     --label "Thoron 158 on Linux" --md "$out/hosts.md" --json "$out/hosts.json" > "$out/netlog.txt" 2>&1
   echo $? > "$out/netlog_exit"
 fi
@@ -583,9 +583,9 @@ pub const KDE_SCRIPT: &str = r#"#!/bin/bash
 # Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null
 # As root inside a clean test machine: $1 work folder, $2 Thoron's .deb, $3 upstream's .deb, $4 tools, $5 the
-# check whose probe runs in the KDE session (a file of tools/qa)
+# check whose probe runs in the KDE session (a command of thoron-qa-linux)
 set -u
-W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"; CHECK="${5:-linux_keyring_check.py}"
+W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"; CHECK="${5:-linux-keyring-check}"
 out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
 export DEBIAN_FRONTEND=noninteractive
 cp "$DEB" /tmp/thoron.deb; cp "$UP" /tmp/upstream.deb
@@ -632,7 +632,7 @@ if [ "$kde" = 6 ]; then
   kwalletd6 > "$out/kwalletd.txt" 2>&1 &
   for i in $(seq 30); do call $front $front_path isEnabled > /dev/null 2>&1 && break; sleep 1; done
 fi
-python3 -I "$TOOLS/qa/$CHECK" probe --tools "$TOOLS" --out "$out/probe.json" --store desktop > "$out/probe.txt" 2>&1
+"$TOOLS/thoron-qa-linux" "$CHECK" probe --tools "$TOOLS" --out "$out/probe.json" --store desktop > "$out/probe.txt" 2>&1
 handle=$(call $front $front_path open kdewallet 0 thoron-keyring-check | tr -dc '0-9-')
 call $front $front_path folderList "$handle" thoron-keyring-check > "$out/wallet-folders.txt"
 call $front $front_path entryList "$handle" 'Chromium Keys' thoron-keyring-check > "$out/wallet-chromium-keys.txt"

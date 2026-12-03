@@ -114,8 +114,8 @@ fn test_the_desktop_store_gives_no_switch() {
 
 #[test]
 fn test_the_kde_session_runs_the_check_it_is_given() {
-    assert!(KDE_SCRIPT.contains("CHECK=\"${5:-linux_keyring_check.py}\""));
-    assert!(KDE_SESSION.contains("\"$TOOLS/qa/$CHECK\" probe"));
+    assert!(KDE_SCRIPT.contains("CHECK=\"${5:-linux-keyring-check}\""));
+    assert!(KDE_SESSION.contains("\"$TOOLS/thoron-qa-linux\" \"$CHECK\" probe"));
     // this probe writes a "v10" value with it
     assert!(KDE_SCRIPT.contains("openssl"));
 }

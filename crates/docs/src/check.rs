@@ -35,7 +35,7 @@ use crate::roadmap;
 /// A line holding this is not checked for private data (test fixtures only).
 pub const ALLOW_MARKER: &str = "privacy-check: allow";
 /// Account names a home folder path may have: examples, and the plain account of the throwaway Linux test
-/// machines tools/qa/wsl_test_vm.py makes.
+/// machines `thoron-qa wsl-test-vm` makes.
 pub const HOME_ALLOWED: [&str; 3] = ["user", "alex", "tester"];
 const LEGEND_SYMBOLS: [&str; 4] = ["\u{2b1c}", "\u{1f504}", "\u{2705}", "\u{26d4}"];
 

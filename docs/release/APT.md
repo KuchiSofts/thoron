@@ -49,7 +49,7 @@ one in the repository are the same file.
 - `Valid-Until` is 30 days after signing by default (at most 90). Without it, someone could keep serving an old,
   validly signed index and hold back a security update for good.
 
-`tools/qa/linux_apt_repo_check.py` checks all of this with apt itself on a clean Ubuntu, with a throwaway key
+`thoron-qa-linux linux-apt-repo-check` checks all of this with apt itself on a clean Ubuntu, with a throwaway key
 and a local server that redirects the way GitHub does: the update, an install of `thoron-browser-sse4`, an
 upgrade that brings the newer SSE4.2 build and never the AVX2 one, and four refusals (a changed `InRelease`, an
 index signed with another key, an expired index, a package list that is not the one `InRelease` names).

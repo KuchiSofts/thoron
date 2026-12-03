@@ -236,6 +236,7 @@ fn test_long_outputs_keep_their_end_as_python_slices_them() {
 fn test_the_script_is_the_pythons() {
     assert!(SCRIPT.starts_with("#!/bin/bash\n# Other work may share this WSL machine"));
     assert!(SCRIPT.ends_with("step done\n"));
-    assert!(SCRIPT.contains("python3 -I \"$TOOLS/qa/cdp.py\" --browser /usr/bin/thoron-browser"));
+    assert!(SCRIPT.contains("\"$TOOLS/thoron-qa\" cdp --browser /usr/bin/thoron-browser"));
+    assert!(!SCRIPT.contains("python3"));
     assert!(!SCRIPT.contains('\r'));
 }

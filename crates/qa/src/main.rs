@@ -236,6 +236,10 @@ fn linux_package_main(argv: &[String]) -> ExitCode {
              restarted, until WSL does)",
         ),
         Opt::new("--json", Kind::Text),
+        Opt::new("--linux-tools", Kind::Text).required().help(
+            "the Linux build of Thoron's tools (the target folder cargo-linux.sh built them in, release or debug): \
+             its programs run inside the test machine",
+        ),
     ];
     let description = doc(
         texts::LINUX_PACKAGE_DOC,
@@ -256,6 +260,7 @@ fn linux_package_main(argv: &[String]) -> ExitCode {
         netlog: a.flag("--netlog"),
         ozone: a.text("--ozone").unwrap_or("wayland").to_string(),
         json: a.text("--json").map(PathBuf::from),
+        linux_tools: path(&a, "--linux-tools"),
     };
     ExitCode::from(linux_package_check::main(
         &options,

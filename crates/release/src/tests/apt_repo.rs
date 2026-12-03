@@ -325,3 +325,28 @@ mod signed {
         ));
     }
 }
+
+#[test]
+fn test_a_member_name_that_is_not_ascii_writes_nothing() {
+    // Python read the name with "replace" and could not write it back with .encode("ascii"): an uncaught
+    // UnicodeEncodeError, nothing written (the 60-byte header is checked in every build, not only in debug)
+    let mut data = original();
+    let at = data.windows(16).position(|w| w == b"data.tar.xz     ").unwrap();
+    data[at + 2] = 0xff;
+    assert_eq!(
+        ar::variant_deb(&data, "linux-x64-sse4"),
+        Err(ar::AptError::Other(
+            "UnicodeEncodeError: 'ascii' codec can't encode character '\\ufffd' in position 2: ordinal not in \
+             range(128)"
+                .into()
+        ))
+    );
+    data[at + 3] = 0xfe;
+    assert_eq!(
+        ar::variant_deb(&data, "linux-x64-sse4"),
+        Err(ar::AptError::Other(
+            "UnicodeEncodeError: 'ascii' codec can't encode characters in position 2-3: ordinal not in range(128)"
+                .into()
+        ))
+    );
+}

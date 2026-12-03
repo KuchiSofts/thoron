@@ -65,7 +65,10 @@ fn field<'a>(fields: &'a Fields, name: &str) -> Option<&'a str> {
 
 // ----- the .deb (an ar archive: debian-binary, control.tar.*, data.tar.*) ------------------------------------
 
-fn ar(members: &[(String, Vec<u8>)], mtime: i64) -> Vec<u8> {
+/// An `ar` archive of `members`; as Python's `.encode("ascii")` and `assert len(header) == 60` did, a member name
+/// that is not ASCII (a byte of 0x80 or more of the input .deb, read as U+FFFD) and a header that is not 60 bytes
+/// are errors Python did not catch, and nothing is written.
+fn ar(members: &[(String, Vec<u8>)], mtime: i64) -> Result<Vec<u8>, AptError> {
     let mut out = b"!<arch>\n".to_vec();
     for (name, data) in members {
         let header = format!(
@@ -75,14 +78,41 @@ fn ar(members: &[(String, Vec<u8>)], mtime: i64) -> Vec<u8> {
             "100644",
             data.len()
         );
-        debug_assert_eq!(header.len(), 60);
+        if let Some(error) = ascii_error(&header) {
+            return Err(AptError::Other(error));
+        }
+        if header.len() != 60 {
+            return Err(AptError::Other("AssertionError".into()));
+        }
         out.extend(header.into_bytes());
         out.extend(data);
         if data.len() % 2 == 1 {
             out.push(b'\n');
         }
     }
-    out
+    Ok(out)
+}
+
+/// Python's UnicodeEncodeError of `text.encode("ascii")`, for its first run of characters that are not ASCII.
+fn ascii_error(text: &str) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let start = chars.iter().position(|c| !c.is_ascii())?;
+    let end = start + chars[start..].iter().take_while(|c| !c.is_ascii()).count();
+    let what = if end - start == 1 {
+        // UnicodeEncodeError.__str__ writes the character as an escape, never as itself
+        let c = chars[start] as u32;
+        let escape = match c {
+            0..=0xff => format!("\\x{c:02x}"),
+            0x100..=0xffff => format!("\\u{c:04x}"),
+            _ => format!("\\U{c:08x}"),
+        };
+        format!("character '{escape}' in position {start}")
+    } else {
+        format!("characters in position {start}-{}", end - 1)
+    };
+    Some(format!(
+        "UnicodeEncodeError: 'ascii' codec can't encode {what}: ordinal not in range(128)"
+    ))
 }
 
 /// A control.tar member as a plain tar (its members are read by `tar_members`).
@@ -252,7 +282,7 @@ pub fn variant_deb(deb: &[u8], variant: &str) -> Result<Vec<u8>, AptError> {
             xz::compress(&tarred, 9).map_err(|e| AptError::Other(e.to_string()))?,
         ));
     }
-    Ok(ar(&out, now()))
+    ar(&out, now())
 }
 
 pub fn deb_name(fields: &Fields) -> Result<String, AptError> {

@@ -124,6 +124,28 @@ pub fn os_error(e: &io::Error, path: &Path) -> crate::Error {
     }
 }
 
+/// `path.mkdir(parents=parents, exist_ok=exist_ok)` with pathlib's steps and errors: a missing parent made first
+/// (when `parents`), and the OSError of the folder that could not be made, with its path.
+pub fn mkdir(path: &Path, parents: bool, exist_ok: bool) -> crate::Result<()> {
+    match fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound && parents => {
+            let parent = match path.parent() {
+                Some(p) if p.as_os_str().is_empty() => Path::new("."),
+                Some(p) => p,
+                None => return Err(os_error(&e, path)),
+            };
+            if parent == path {
+                return Err(os_error(&e, path));
+            }
+            mkdir(parent, true, true)?;
+            mkdir(path, false, exist_ok)
+        }
+        Err(_) if exist_ok && path.is_dir() => Ok(()),
+        Err(e) => Err(os_error(&e, path)),
+    }
+}
+
 /// `path.write_text(text, encoding="utf-8")` with Python's errors: the OSError `open()` raises ([`open_error`]).
 pub fn write_text_py(path: &Path, text: &str) -> crate::Result<()> {
     if cfg!(windows) && path.is_dir() {

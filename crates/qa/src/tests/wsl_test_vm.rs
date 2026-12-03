@@ -132,3 +132,54 @@ fn test_run_refuses_a_persons_distribution_before_wsl_is_called() {
         "error: 'Ubuntu' is not a test machine (its name must start with 'thoron-test-')\n"
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn restore_names_the_folders_as_python_writes_them() {
+    // Python passes str(Path): a root given with "/" reaches wsl.exe with "\" (checked with the restored
+    // tools/qa/wsl_test_vm.py), and the time limits are 60 s for the listing and 900 s for the rest
+    let tmp = Temp::new("vm-slashes");
+    std::fs::create_dir_all(tmp.path().join("clean")).unwrap();
+    std::fs::write(tmp.path().join("clean").join("thoron-test-2404.tar"), b"tar").unwrap();
+    let root = std::path::PathBuf::from(tmp.path().display().to_string().replace('\\', "/"));
+    let calls: RefCell<Vec<(Vec<String>, f64)>> = RefCell::default();
+    let wsl = |args: &[&str], timeout: f64| -> Result<Output> {
+        calls
+            .borrow_mut()
+            .push((args.iter().map(|a| a.to_string()).collect(), timeout));
+        let listing: Vec<u8> = "thoron-test-2404\r\n"
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        Ok(Output {
+            code: 0,
+            stdout: if args[0] == "--list" { listing } else { Vec::new() },
+            stderr: Vec::new(),
+        })
+    };
+    restore_with(&wsl, &root, "thoron-test-2404").unwrap();
+    let base = tmp.path().display().to_string();
+    let calls = calls.borrow();
+    assert_eq!(calls[0], (vec!["--list".to_string(), "--quiet".to_string()], 60.0));
+    assert_eq!(
+        calls[1],
+        (vec!["--unregister".to_string(), "thoron-test-2404".to_string()], 900.0)
+    );
+    assert_eq!(
+        calls[2],
+        (
+            vec![
+                "--import".to_string(),
+                "thoron-test-2404".to_string(),
+                format!("{base}\\thoron-test-2404"),
+                format!("{base}\\clean\\thoron-test-2404.tar"),
+            ],
+            900.0
+        )
+    );
+    let none = std::path::PathBuf::from(format!("{}/none", base.replace('\\', "/")));
+    assert_eq!(
+        restore_with(&wsl, &none, "thoron-test-2404").unwrap_err().to_string(),
+        format!("no clean snapshot of thoron-test-2404 at {base}\\none\\clean\\thoron-test-2404.tar")
+    );
+}

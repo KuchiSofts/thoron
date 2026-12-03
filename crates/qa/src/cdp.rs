@@ -463,7 +463,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let result = match inspect(&a.browser, &a.work, page, a.settle, 1280, 1600, a.start_wait) {
         Ok(result) => result,
         Err(e) => {
-            let _ = writeln!(err, "{}: {e}", e.kind());
+            let _ = writeln!(err, "{}", e.line());
             return 1;
         }
     };

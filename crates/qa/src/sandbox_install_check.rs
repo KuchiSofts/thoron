@@ -53,7 +53,7 @@ pub fn wsb(work: &Path) -> String {
             format!(
                 "<MappedFolder><HostFolder>{}</HostFolder><SandboxFolder>{INSIDE}\\{name}</SandboxFolder>\
                  <ReadOnly>{}</ReadOnly></MappedFolder>",
-                escape(&work.join(name).display().to_string()),
+                escape(&files::py_path(&work.join(name))),
                 if *name == "in" { "true" } else { "false" }
             )
         })
@@ -571,7 +571,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     ) {
         Ok(found) => report(&found, out),
         Err(e) => {
-            let _ = writeln!(err, "{}: {e}", e.kind());
+            let _ = writeln!(err, "{}", e.line());
             1
         }
     }

@@ -423,7 +423,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         report(&results, a.json.as_deref(), out)
     })();
     done.unwrap_or_else(|e| {
-        let _ = writeln!(err, "{}: {e}", e.kind());
+        let _ = writeln!(err, "{}", e.line());
         1
     })
 }

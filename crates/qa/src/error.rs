@@ -33,6 +33,8 @@ pub enum Error {
     Vm(String),
     /// subprocess.TimeoutExpired: a program that did not end in time.
     Expired(String),
+    /// StopIteration: `next()` of an iterator with nothing more (its text is empty).
+    Iteration,
 }
 
 impl Error {
@@ -68,6 +70,18 @@ impl Error {
             Error::Bench(_) => "BenchError",
             Error::Vm(_) => "VmError",
             Error::Expired(_) => "subprocess.TimeoutExpired",
+            Error::Iteration => "StopIteration",
+        }
+    }
+
+    /// The last line of the traceback Python prints for it: "FileNotFoundError: [Errno 2] ...", or the class
+    /// alone when its text is empty ("StopIteration").
+    pub fn line(&self) -> String {
+        let text = self.to_string();
+        if text.is_empty() {
+            self.kind().to_string()
+        } else {
+            format!("{}: {text}", self.kind())
         }
     }
 }
@@ -86,6 +100,7 @@ impl fmt::Display for Error {
             | Error::Bench(t)
             | Error::Vm(t)
             | Error::Expired(t) => t,
+            Error::Iteration => "",
         };
         f.write_str(text)
     }

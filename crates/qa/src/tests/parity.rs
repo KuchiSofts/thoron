@@ -169,6 +169,44 @@ fn errors_are_named_as_python_names_them() {
 }
 
 #[test]
+fn a_program_that_runs_too_long_is_named_by_its_argument_list() {
+    // subprocess.TimeoutExpired: "Command '<repr of the list>' timed out after <timeout> seconds"
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("ping", &["-n", "3", "127.0.0.1"])
+    } else {
+        ("sleep", &["2"])
+    };
+    let e = match crate::process::run(std::process::Command::new(program).args(args), Some(0.2)) {
+        Err(e) => e,
+        Ok(_) => panic!("it should not have ended in time"),
+    };
+    let mut items = vec![program.to_string()];
+    items.extend(args.iter().map(|a| a.to_string()));
+    assert_eq!(
+        e.to_string(),
+        format!(
+            "Command '{}' timed out after 0.2 seconds",
+            thoron_common::python::list(&items)
+        )
+    );
+    assert_eq!(e.kind(), "subprocess.TimeoutExpired");
+}
+
+#[test]
+fn a_crash_ends_with_the_last_line_python_prints() {
+    assert_eq!(Error::Iteration.line(), "StopIteration");
+    assert_eq!(Error::Runtime(String::new()).line(), "RuntimeError");
+    assert_eq!(Error::key("b").line(), "KeyError: 'b'");
+    let out = crate::process::Output {
+        code: 0,
+        stdout: b"a\r\nb\rc\n".to_vec(),
+        stderr: Vec::new(),
+    };
+    // text=True reads every line end as \n
+    assert_eq!(out.text(), "a\nb\nc\n");
+}
+
+#[test]
 fn reading_a_file_fails_as_python_open_fails() {
     let tmp = Temp::new("parity-read");
     let missing = tmp.0.join("none.txt");

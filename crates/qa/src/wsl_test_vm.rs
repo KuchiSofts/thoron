@@ -13,7 +13,7 @@ use std::process::Command;
 
 use crate::error::{Error, Result};
 use crate::process::{self, Output};
-use crate::py;
+use crate::{files, py};
 
 pub use crate::texts::WSL_VM_DOC;
 
@@ -81,7 +81,10 @@ pub fn restore_with(wsl: Wsl, root: &Path, name: &str) -> Result<()> {
     let name = checked_name(name)?;
     let tar = snapshot(root, name)?;
     if !tar.is_file() {
-        return Err(Error::Vm(format!("no clean snapshot of {name} at {}", tar.display())));
+        return Err(Error::Vm(format!(
+            "no clean snapshot of {name} at {}",
+            files::py_path(&tar)
+        )));
     }
     let both = |done: &Output| {
         let mut all = done.stdout.clone();
@@ -95,9 +98,10 @@ pub fn restore_with(wsl: Wsl, root: &Path, name: &str) -> Result<()> {
         }
     }
     let place = root.join(name);
-    std::fs::create_dir_all(&place)?;
-    let place_text = place.display().to_string();
-    let tar_text = tar.display().to_string();
+    std::fs::create_dir_all(&place).map_err(|e| files::os_error(&e, &place))?;
+    // str(path): the separators as Python writes them
+    let place_text = files::py_path(&place);
+    let tar_text = files::py_path(&tar);
     let done = wsl(&["--import", name, &place_text, &tar_text], 900.0)?;
     if done.code != 0 {
         return Err(Error::Vm(format!("{name} could not be imported: {}", both(&done))));
@@ -176,7 +180,7 @@ pub fn main(action: &Action, out: &mut dyn Write, err: &mut dyn Write) -> i64 {
             1
         }
         Err(e) => {
-            let _ = writeln!(err, "{}: {e}", e.kind());
+            let _ = writeln!(err, "{}", e.line());
             1
         }
     }

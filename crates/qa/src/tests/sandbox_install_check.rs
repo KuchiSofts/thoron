@@ -505,3 +505,13 @@ fn test_the_run_script_is_written_as_windows_powershell_reads_it() {
     assert!(script.starts_with(b"\xef\xbb\xbf$ErrorActionPreference = 'Continue'\r\n$r = [ordered]@{}\r\n"));
     assert!(!RUN.contains('\r'));
 }
+
+#[cfg(windows)]
+#[test]
+fn the_shared_folders_are_named_as_python_writes_them() {
+    // str(work / name): "/" becomes "\", empty and "." parts go (as the restored sandbox_install_check.py
+    // writes the configuration)
+    let config = wsb(Path::new("C:/a//b/./w"));
+    assert!(config.contains("<HostFolder>C:\\a\\b\\w\\in</HostFolder>"), "{config}");
+    assert!(config.contains("<HostFolder>C:\\a\\b\\w\\out</HostFolder>"), "{config}");
+}

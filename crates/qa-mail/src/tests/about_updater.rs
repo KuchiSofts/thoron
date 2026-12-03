@@ -79,3 +79,41 @@ fn test_the_messages_are_python_s() {
         ]
     );
 }
+
+// from qa-linux, which had a copy of the check (the same names as above, other assertions)
+mod from_qa_linux {
+    use serde_json::json;
+
+    use crate::about_updater_check::{github_lines, judge};
+
+    #[test]
+    fn test_github_names_are_found_once_each() {
+        let log =
+            "\"host\":\"GitHub.com\" \"url\":\"https://objects.githubusercontent.com/x\" github.com notgithub.com";
+        assert_eq!(github_lines(log), ["github.com", "objects.githubusercontent.com"]);
+        assert_eq!(github_lines("nothing here"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_without_a_key_nothing_is_shown_or_asked() {
+        let quiet = json!({"found": true, "shown": false, "text": "", "based": "Based on Chromium 159"});
+        assert_eq!(judge(&quiet, &[], false), Vec::<String>::new());
+        let asked = judge(&quiet, &["github.com".into()], false);
+        assert_eq!(asked, ["network: without a key, the updater asked github.com"]);
+        let thoron = json!({"found": true, "shown": false, "based": "Based on Thoron"});
+        assert_eq!(
+            judge(&thoron, &[], false),
+            ["page: the line under the version says 'Based on Thoron', not 'Based on Chromium'"]
+        );
+    }
+
+    #[test]
+    fn test_with_a_key_the_line_shows_and_github_is_asked() {
+        let shown = json!({"found": true, "shown": true, "text": "x"});
+        assert_eq!(judge(&shown, &["github.com".into()], true), Vec::<String>::new());
+        assert_eq!(
+            judge(&json!({"found": false}), &[], true),
+            ["page: the About page's update line was not found"]
+        );
+    }
+}

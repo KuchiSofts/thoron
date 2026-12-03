@@ -627,6 +627,7 @@ dependencies = [
  "thoron-common",
  "thoron-key-ceremony",
  "thoron-qa",
+ "thoron-qa-mail",
  "thoron-release",
  "thoron-update-manifest",
 ]

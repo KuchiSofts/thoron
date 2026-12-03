@@ -9,6 +9,9 @@
 //! - `thoron-perf-gate`: a release's benchmark against the baseline (Q.3)
 //! - `thoron-cpu-trace`: processor use of a running browser, process by process (P5.3)
 //! - `thoron-sandbox-sse4-sde-check`: the SSE4 build on an emulated processor without AVX (P2.7)
+//! - `thoron-profile-check`: did a new version keep a profile 1:1 (Q.7)
+//!
+//! and [`xn_file`], X-notifier's file of accounts written and read for the mail checks (P5.80).
 //!
 //! The checks that start a browser, Windows Sandbox or a trace are run by a person; their parts that need none of
 //! that are tested here.
@@ -19,10 +22,13 @@ pub mod cpu_trace;
 pub mod delta_apply_check;
 pub mod perf_gate;
 pub mod process;
+pub mod profile_check;
 pub mod py;
 pub mod pyjson;
 pub mod sandbox_sse4_sde_check;
+pub mod sqlite;
 pub mod updater_handoff_check;
+pub mod xn_file;
 
 use std::io::Write;
 

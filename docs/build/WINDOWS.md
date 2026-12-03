@@ -329,9 +329,10 @@ one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q
 4. Only then install over the real Thorium. The installer first asks "Do you want to install
    Thorium?".
 5. When you have used the new version and closed it again, compare the real profile with the
-   snapshot from before:
-   `py -3 -I tools\qa\profile_check.py snapshot "$env:LOCALAPPDATA\Thorium\User Data" --out after.json`,
-   then `py -3 -I tools\qa\profile_check.py compare before.json after.json` must report 1:1.
+   snapshot from before (`cargo build --release -p thoron-qa-checks` builds the program into
+   `target\release`):
+   `target\release\thoron-profile-check.exe snapshot "$env:LOCALAPPDATA\Thorium\User Data" --out after.json`,
+   then `target\release\thoron-profile-check.exe compare before.json after.json` must report 1:1.
 
 The tool refuses to start while the browser of that profile runs or the profile was written a moment
 ago, or when the work folder is inside
@@ -340,7 +341,7 @@ groups are compared for a profile that is set to continue where you left off. Wi
 a start opens a new tab page and the earlier tabs are not expected back, so they are not compared;
 with `--headless` (no window) they are not compared either. In both cases the tools say so. To look
 at the copy yourself instead, copy
-`User Data` by hand, take the two snapshots with `profile_check.py`, and open the copy with:
+`User Data` by hand, take the two snapshots with `thoron-profile-check`, and open the copy with:
 
 ```powershell
 & <out dir>\thoron.exe --user-data-dir="<copy>\User Data" --no-first-run --no-default-browser-check `

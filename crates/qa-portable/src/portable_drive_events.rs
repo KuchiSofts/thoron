@@ -528,7 +528,7 @@ pub fn run(m: &dyn Machine, a: &Options, out: &mut dyn Write) -> Result<Vec<Stri
     let belongs = move |image: &str| crate::util::normcase(image).starts_with(&root);
     let first = pc::one_start(&package, &working, &temp, Some(21), &belongs)?;
     let mut found = bad;
-    found.extend(first.error.clone());
+    found.extend(first.error.clone().filter(|e| !e.is_empty()));
     if !py::eq_of(first.after.as_ref(), &serde_json::json!(21)) {
         found.push("the setting was not changed".into());
     }

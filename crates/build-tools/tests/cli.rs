@@ -57,7 +57,10 @@ fn git(cwd: &Path, args: &[&str]) -> String {
 fn test_help_and_unknown_commands() {
     let (code, out, _) = run(&["--help"]);
     assert_eq!(code, Some(0));
+    assert!(out.starts_with("usage: thoron-build [-h]"), "{out}");
     assert!(out.contains("thoron-build source-tree"));
+    let (code, short, _) = run(&["-h"]);
+    assert_eq!((code, short), (Some(0), out));
     let (code, _, err) = run(&["nothing"]);
     assert_eq!(code, Some(2));
     assert!(err.contains("unknown command nothing"));

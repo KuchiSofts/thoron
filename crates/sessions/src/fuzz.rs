@@ -23,8 +23,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::pyjson::{self, Style};
-use crate::pyrandom::Random;
 use crate::*;
+use thoron_common::pyrandom::Random;
 
 pub const EDGE_BYTES: [u8; 6] = [0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF];
 pub const HUGE: [u32; 7] = [

@@ -30,7 +30,6 @@
 
 pub mod fuzz;
 pub mod pyjson;
-pub mod pyrandom;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;

@@ -10,9 +10,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use serde_json::{json, Value};
+use thoron_common::pyrandom::Random;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http;
-use thoron_sessions::pyrandom::Random;
 
 use super::{assert_almost, assert_near, Temp};
 use crate::soak::{self, Proc, SoakResult, Verdict};

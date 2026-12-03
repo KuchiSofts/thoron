@@ -5,12 +5,13 @@
 //! SHA-512 and Ed25519, the system's own SQLite, paths resolved as Python's pathlib resolves them, text printed as
 //! Python prints it, tar archives as Python's `tarfile` reads and writes them, xz read by its own decoder and
 //! written by the system's, DER, RSA keys made by Windows' CNG, TLS servers for local stand-ins by Windows'
-//! SChannel, and random bytes from the system's generator.
+//! SChannel, random bytes from the system's generator, and Python's `random.Random` for seeded fuzzing.
 
 pub mod der;
 pub mod ed25519;
 pub mod json;
 pub mod paths;
+pub mod pyrandom;
 pub mod python;
 pub mod random;
 pub mod rsa;

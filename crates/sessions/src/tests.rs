@@ -9,9 +9,9 @@
 use super::*;
 use crate::fuzz::Fixed;
 use crate::pyjson::{JsonError, Style};
-use crate::pyrandom::Random;
 use std::collections::BTreeMap;
 use std::time::Duration;
+use thoron_common::pyrandom::Random;
 
 const BROWSERS: [&str; 3] = ["chrome", "thorium", "thoron"];
 
@@ -1522,21 +1522,6 @@ fn the_built_in_golden_files_are_all_of_them() {
     for (name, data) in fuzz::GOLDEN {
         assert_eq!(fs::read(golden_folder().join(name)).unwrap(), data);
     }
-}
-
-#[test]
-fn python_s_random_numbers() {
-    // random.Random(12345): [randrange(10) x5], random(), randbytes(7), randint(1, 64), choice('abcdef')
-    let mut r = Random::new(12345);
-    let five: Vec<usize> = (0..5).map(|_| r.randrange(10)).collect();
-    assert_eq!(five, [6, 0, 4, 5, 3]);
-    assert_eq!(r.random(), 0.27024484102434043);
-    assert_eq!(r.randbytes(7), [0x50, 0xaa, 0xac, 0x6f, 0x5f, 0x64, 0x29]);
-    assert_eq!(r.randint(1, 64), 48);
-    assert_eq!(*r.choice(&['a', 'b', 'c', 'd', 'e', 'f']), 'a');
-    assert_eq!(Random::new(-7).randrange(1000), 331);
-    assert_eq!(Random::new(0).randrange(1000), 864);
-    assert_eq!(Random::new((1 << 40) + 3).randrange(1000), 225);
 }
 
 #[test]

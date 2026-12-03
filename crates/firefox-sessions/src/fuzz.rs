@@ -21,9 +21,9 @@
 
 use std::sync::OnceLock;
 
+use thoron_common::pyrandom::Random;
 use thoron_sessions::fuzz::{self as runner, Fuzzer};
 use thoron_sessions::pyjson::{self, Style, Value};
-use thoron_sessions::pyrandom::Random;
 
 use crate::*;
 

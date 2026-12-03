@@ -598,7 +598,6 @@ dependencies = [
  "thoron-common",
  "thoron-qa",
  "thoron-qa-checks",
- "thoron-sessions",
 ]
 
 [[package]]

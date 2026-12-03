@@ -6,8 +6,8 @@
 use std::io;
 use std::process::ExitCode;
 
+use thoron_common::pyrandom::Random;
 use thoron_firefox_sessions::fuzz;
-use thoron_sessions::pyrandom::Random;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args_os()

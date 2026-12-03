@@ -7,8 +7,8 @@
 use super::*;
 use std::fs::File;
 use std::time::{Duration, SystemTime};
+use thoron_common::pyrandom::Random;
 use thoron_common::python::repr;
-use thoron_sessions::pyrandom::Random;
 
 fn golden_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/migrate/tests/data/sessions/firefox")

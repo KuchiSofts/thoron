@@ -44,7 +44,7 @@ address of its own, because "the newest release" can only be one channel's.
 | Unknown keys are refused at every level | A key the updater does not know is a key it cannot check. Growth goes through a new schema (section 1) |
 | Times are text in UTC (`2026-12-01T12:00:00Z`), not numbers | Readable in review, one spelling, and no 32-bit limit in 2038 |
 | `serial` is the UTC day of `published` plus a two-digit count | It only goes up, and it cannot run ahead of the calendar: a manifest dated in the future is refused before its serial is stored, so no mistake can use up the serials that later manifests need |
-| The build version (four numbers) decides what is newer; the Thoron version is for people | It is the version Windows, the installer and Chromium compare, see [`tools/release/version.py`](../../tools/release/version.py). `chromium_version` must agree with it, so the three cannot drift apart |
+| The build version (four numbers) decides what is newer; the Thoron version is for people | It is the version Windows, the installer and Chromium compare, see [`thoron-release version`](../../crates/release/src/version.rs). `chromium_version` must agree with it, so the three cannot drift apart |
 | `min_updater_version` is a build version | The updater is built with the browser, so its version is the build it came with. No second counter to keep |
 | A manifest is good for 30 days by default and never for more than 90; the clock may be off by 24 hours | The expiry bounds how long a copy can be kept on an old release by replaying an old manifest. 24 hours covers a wrongly set time zone and is small next to 30 days |
 | The same version is "up to date"; a lower one is refused; the same serial is accepted | A copy that checks daily fetches the same manifest most days. Only something newer is ever installed, and only a manifest at least as new as the last accepted one is believed |
@@ -141,7 +141,7 @@ chose it, and an AVX-512 copy whose release has no AVX-512 package gets `no_pack
 | `portable` | The portable archive (`.zip`) | The update `.zip` (`thoron-<version>-<variant>-update.zip`) |
 
 On Linux both copies that update themselves, a portable copy and the per-user install, take `portable`. Its file
-is the version folder of the portable package as a `.zip` (`tools/release/portable_linux.py update-zip`), not
+is the version folder of the portable package as a `.zip` (`thoron-release portable-linux update-zip`), not
 the `.tar.xz` people download: the updater opens `.zip` packages only, the same code on Windows and Linux. A
 copy installed from the `.deb` is updated by APT; its About page reads this manifest only to say what is out.
 

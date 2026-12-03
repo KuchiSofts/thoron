@@ -40,16 +40,16 @@ ThoronPortable/
 ## 2. How it is made
 
 ```
-py -3 -I tools/release/portable.py build --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
+thoron-release portable build --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
     --updater <out>\thoron_update.exe --dist <folder> --variant win-x64-avx2
-py -3 -I tools/release/portable.py audit --package <folder>\ThoronPortable
-py -3 -I tools/release/portable.py audit --package <folder>\thoron-<version>-<variant>-portable.zip
+thoron-release portable audit --package <folder>\ThoronPortable
+thoron-release portable audit --package <folder>\thoron-<version>-<variant>-portable.zip
 ```
 
 `build` reads the build's `Chrome-bin` folder (what the installer's `chrome.7z` holds), the launcher and the
 updater the build wrote into its out dir, and never changes them. It refuses, and writes nothing, when:
 
-- the browser folder fails `tools/release/package_audit.py` (a Widevine module, a file named after Thorium,
+- the browser folder fails `thoron-release package-audit` (a Widevine module, a file named after Thorium,
   an upstream-only tool, no `thoron.exe`);
 - it has `thoron.exe` anywhere but at its top, or not exactly one version folder with `chrome.dll`;
 - it holds anything that looks like a profile or the leftovers of a browser that was installed and used

@@ -663,6 +663,16 @@ pub fn glob_files(root: &Path, patterns: &[&str]) -> Vec<PathBuf> {
     found
 }
 
+/// An error that stopped the check, as the last line of the traceback the Python tool ended with (a README.md
+/// that is not UTF-8: `UnicodeDecodeError: 'utf-8' codec can't decode ...`).
+pub fn exception(e: &io::Error) -> String {
+    if thoron_common::python::is_decode_error(e) {
+        format!("UnicodeDecodeError: {e}")
+    } else {
+        format!("OSError: {}", thoron_common::python::system_text(e))
+    }
+}
+
 /// What `thoron-docs check` does, its output written to `out`; returns the exit status (0 clean, 1 problems, 2 no
 /// README). `private_list` is the owner's list of private strings (`private_strings_file()`).
 pub fn run(root: &Path, private: bool, private_list: &Path, out: &mut dyn Write) -> io::Result<u8> {

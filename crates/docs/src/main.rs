@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use thoron_common::paths::repository;
-use thoron_common::pyargs::{read, Halt, Opt};
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_docs::{check, roadmap, wiki};
 
 const USAGE: &str = "\
@@ -35,19 +35,14 @@ private-strings list (never echoed), and nothing that describes one particular P
 drive other than C: (examples use the C: drive or a <placeholder>) and no exact CPU or GPU model (a build
 note names the class: cores and memory). A line containing \"privacy-check: allow\" is skipped (test
 fixtures only).
-    thoron-docs check [--root REPO] [--private]
-
-    --root REPO   repository root (default: the repository holding the current folder)
-    --private     also scan files we author for personal data";
+    thoron-docs check [--root REPO] [--private]";
 
 const ROADMAP: &str = "\
 Generate the README's roadmap and progress section from ROADMAP.md, the single source of truth.
 
 Rewrites only the text between <!-- roadmap:start --> and <!-- roadmap:end --> in README.md.
 `thoron-docs check` fails when that section is out of date, so every change keeps it current.
-    thoron-docs roadmap [--root REPO] [--check]
-
-    --check   exit 1 if README.md is out of date; write nothing";
+    thoron-docs roadmap [--root REPO] [--check]";
 
 const PUBLISH_WIKI: &str = "\
 Publish the project wiki from `docs/wiki/` (ROADMAP D.9).
@@ -60,47 +55,67 @@ page, and a page that is gone from there is removed. It is a step of every relea
 
 It clones the wiki into a temporary folder, copies, commits with time stamps in UTC and pushes. GitHub
 creates a wiki's repository only when its first page is saved on the website; until then this says so.
-Exit status: 0 published or nothing to do, 1 it could not publish.
+Exit status: 0 published or nothing to do, 1 it could not publish.";
 
-    --repo       <owner>/<name> on GitHub
-    --dry-run    show what would change; publish nothing";
-
-fn refuse(text: &str, usage: &str) -> ExitCode {
-    eprintln!("thoron-docs: {text}\n\n{usage}");
+fn refuse(text: &str) -> ExitCode {
+    eprintln!("thoron-docs: {text}\n\n{USAGE}");
     ExitCode::from(2)
 }
 
+/// The end of a command Python ended with a traceback: its last line, exit status 1.
 fn fail(text: impl std::fmt::Display) -> ExitCode {
-    eprintln!("thoron-docs: {text}");
+    eprintln!("{text}");
     ExitCode::from(1)
+}
+
+/// Each command's command line, as its Python tool's argparse read it.
+fn parser(command: &str) -> Option<Parser> {
+    let prog = format!("thoron-docs {command}");
+    Some(match command {
+        "check" => Parser::new(
+            prog,
+            CHECK,
+            vec![
+                Opt::value("--root").help("repository root (default: the repository holding the current folder)"),
+                Opt::flag("--private").help("also scan files we author for personal data"),
+            ],
+        ),
+        "roadmap" => Parser::new(
+            prog,
+            ROADMAP,
+            vec![
+                Opt::value("--root"),
+                Opt::flag("--check").help("exit 1 if README.md is out of date; write nothing"),
+            ],
+        ),
+        "publish-wiki" => Parser::new(
+            prog,
+            PUBLISH_WIKI,
+            vec![
+                Opt::value("--repo").required().help("<owner>/<name> on GitHub"),
+                Opt::value("--source"),
+                Opt::flag("--dry-run").help("show what would change; publish nothing"),
+            ],
+        ),
+        _ => return None,
+    })
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = args.split_first() else {
-        return refuse("a command is needed", USAGE);
+        return refuse("a command is needed");
     };
-    let (usage, specs): (&str, &[Opt]) = match command.as_str() {
-        "check" => (CHECK, &[Opt::value("--root"), Opt::flag("--private")]),
-        "roadmap" => (ROADMAP, &[Opt::value("--root"), Opt::flag("--check")]),
-        "publish-wiki" => (
-            PUBLISH_WIKI,
-            &[Opt::value("--repo"), Opt::value("--source"), Opt::flag("--dry-run")],
-        ),
-        "-h" | "--help" => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
-        }
-        other => return refuse(&format!("unknown command {other}"), USAGE),
+    if command == "-h" || command == "--help" {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    let Some(parser) = parser(command) else {
+        return refuse(&format!("unknown command {command}"));
     };
-    let options = match read(specs, rest) {
+    let options = match parser.parse(rest) {
         Ok(options) => options,
-        Err(Halt::Help) => {
-            println!("{usage}");
-            return ExitCode::SUCCESS;
-        }
-        Err(Halt::Error(text)) => return refuse(&text, usage),
-        Err(Halt::Done(stop)) => return ExitCode::from(stop.print() as u8),
+        Err(stop) => return ExitCode::from(stop.print() as u8),
     };
     let root = options.get("--root").map_or_else(repository, PathBuf::from);
     match command.as_str() {
@@ -115,7 +130,7 @@ fn main() -> ExitCode {
             let _ = out.flush();
             match done {
                 Ok(code) => ExitCode::from(code),
-                Err(e) => fail(e),
+                Err(e) => fail(check::exception(&e)),
             }
         }
         "roadmap" => match roadmap::run(&root, options.flag("--check")) {
@@ -126,10 +141,8 @@ fn main() -> ExitCode {
             Err(e) => fail(e),
         },
         _ => {
-            let repo = match options.required("--repo") {
-                Ok(repo) => repo,
-                Err(text) => return refuse(&text, usage),
-            };
+            // required: the parser has refused a command line without it
+            let repo = options.get("--repo").unwrap_or_default();
             let source = options
                 .get("--source")
                 .map_or_else(|| repository().join("docs").join("wiki"), PathBuf::from);
@@ -139,10 +152,11 @@ fn main() -> ExitCode {
                     println!("{}", wiki::summary(&touched, dry_run));
                     ExitCode::SUCCESS
                 }
-                Err(e) => {
+                Err(wiki::Failure::Wiki(e)) => {
                     println!("wiki: {e}");
                     ExitCode::from(1)
                 }
+                Err(wiki::Failure::Crash(e)) => fail(e),
             }
         }
     }

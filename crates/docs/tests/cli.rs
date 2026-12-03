@@ -107,5 +107,43 @@ fn wrong_arguments_are_refused_with_status_2() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("the following arguments are required: --repo"));
     let help = run(&["publish-wiki", "--help"]);
     assert_eq!(help.status.code(), Some(0));
-    assert!(stdout(&help).starts_with("Publish the project wiki"));
+    // argparse's help, as publish_wiki.py printed it: the usage, the docstring, the options
+    let help = stdout(&help).replace("\r\n", "\n");
+    assert!(help.starts_with(
+        "usage: thoron-docs publish-wiki [-h] --repo REPO [--source SOURCE] [--dry-run]\n\nPublish the project wiki"
+    ));
+    assert!(help.ends_with(
+        "options:\n  -h, --help       show this help message and exit\n  --repo REPO      <owner>/<name> on GitHub\n  \
+         --source SOURCE\n  --dry-run        show what would change; publish nothing\n"
+    ));
+}
+
+/// What stops roadmap is the last line of the traceback the Python tool ended with, on stderr, exit status 1.
+#[test]
+fn roadmap_errors_are_python_s_last_traceback_lines() {
+    let tmp = TempDir::new("thoron-docs-cli-").unwrap();
+    let root = tmp.path().to_string_lossy().into_owned();
+    fs::write(tmp.path().join("ROADMAP.md"), "## P0 - x\n- [ ] **P0.1** one\n").unwrap();
+    fs::write(tmp.path().join("README.md"), "no markers\n").unwrap();
+    let output = run(&["roadmap", "--root", &root]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n"),
+        "ValueError: README markers <!-- roadmap:start --> ... <!-- roadmap:end --> not found\n"
+    );
+    fs::write(
+        tmp.path().join("README.md"),
+        b"<!-- roadmap:start -->\xff<!-- roadmap:end -->",
+    )
+    .unwrap();
+    let output = run(&["roadmap", "--root", &root, "--check"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n"),
+        "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 22: invalid start byte\n"
+    );
+    fs::remove_file(tmp.path().join("README.md")).unwrap();
+    let output = run(&["roadmap", "--root", &root]);
+    assert!(String::from_utf8_lossy(&output.stderr)
+        .starts_with("FileNotFoundError: [Errno 2] No such file or directory: '"));
 }

@@ -459,3 +459,31 @@ fn test_the_texts_are_the_python_checks() {
     .collect();
     assert_eq!(py::dumps(&Value::Array(titles)), golden::BREAKAGE_TITLES);
 }
+
+#[cfg(windows)]
+#[test]
+fn the_browser_and_the_extension_are_named_as_pathlib_names_them() {
+    // _launch(): str(browser), --user-data-dir={profile}, --load-extension={extension}, all pathlib's text
+    let args = ab::launch_command(
+        Path::new("C:/b//thoron.exe"),
+        Path::new("C:/w/./p/"),
+        "native+ubo",
+        Some(Path::new("C:/ext/ubo/")),
+    );
+    assert_eq!(args[0], "C:\\b\\thoron.exe");
+    assert!(args.contains(&"--user-data-dir=C:\\w\\p".to_string()), "{args:?}");
+    assert!(args.contains(&"--load-extension=C:\\ext\\ubo".to_string()), "{args:?}");
+    let proof = crate::adblock_proof::launch_command(
+        Path::new("C:/b//thoron.exe"),
+        Path::new("C:/w/./p/"),
+        8080,
+        "ubo",
+        Some(Path::new("C:/ext/ubo/")),
+    );
+    assert_eq!(proof[0], "C:\\b\\thoron.exe");
+    assert!(proof.contains(&"--user-data-dir=C:\\w\\p".to_string()), "{proof:?}");
+    assert!(
+        proof.contains(&"--load-extension=C:\\ext\\ubo".to_string()),
+        "{proof:?}"
+    );
+}

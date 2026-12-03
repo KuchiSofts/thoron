@@ -1012,7 +1012,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     };
     let target = path("--out").unwrap_or_default();
     if let Err(e) = fs::write(&target, text.as_bytes()) {
-        let _ = writeln!(err, "OSError: {}", py::open_error(&e, &target));
+        // an uncaught OSError: its class (FileNotFoundError, PermissionError, ...) and its text
+        let _ = writeln!(err, "{}", thoron_common::python::open_error(&e, &py::path_str(&target)));
         return 1;
     }
     let _ = writeln!(out, "wrote {}", py::path_str(&target));

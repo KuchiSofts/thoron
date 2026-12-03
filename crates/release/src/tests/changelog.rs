@@ -786,3 +786,35 @@ fn test_a_sums_line_without_a_file_name_is_refused_as_python_did() {
         );
     }
 }
+
+#[test]
+fn test_notes_that_cannot_be_written_end_as_python_did() {
+    // write_text() was outside the try: the traceback's last line names the OSError's own class
+    let r = Repos::new();
+    let base = r.release();
+    let out = r.repo.join("no").join("NOTES.md");
+    let argv: Vec<String> = [
+        "--version",
+        &base.version,
+        "--chromium-old",
+        &base.chromium_old,
+        "--chromium-new",
+        &base.chromium_new,
+        "--repo",
+        &r.repo.to_string_lossy(),
+        "--since",
+        &base.since,
+        "--out",
+        &out.to_string_lossy(),
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    assert_eq!(cl::main(&argv, &mut stdout, &mut stderr), 1);
+    let shown = crate::py::repr(&crate::py::path_str(&out));
+    assert_eq!(
+        String::from_utf8(stderr).unwrap(),
+        format!("FileNotFoundError: [Errno 2] No such file or directory: {shown}\n")
+    );
+}

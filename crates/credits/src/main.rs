@@ -5,7 +5,7 @@
 
 use std::process::ExitCode;
 
-use thoron_pytext::args::{parse, ArgError, Spec};
+use thoron_common::pyargs::{read, Halt, Opt};
 
 const USAGE: &str = "\
 Regenerate the upstream-contributor list in CREDITS.md from GitHub.
@@ -20,21 +20,22 @@ Anonymous contributors are credited by name only (their e-mail is never written)
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let specs = [Spec::value("--repo"), Spec::value("--file"), Spec::value("--from-json")];
-    let options = match parse(&args, &specs) {
+    let specs = [Opt::value("--repo"), Opt::value("--file"), Opt::value("--from-json")];
+    let options = match read(&specs, &args) {
         Ok(options) => options,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        Err(ArgError::Usage(text)) => {
+        Err(Halt::Error(text)) => {
             eprintln!("thoron-credits: {text}\n\n{USAGE}");
             return ExitCode::from(2);
         }
+        Err(Halt::Done(stop)) => return ExitCode::from(stop.print() as u8),
     };
-    let repo = options.value("--repo").unwrap_or("Alex313031/thorium");
-    let file = options.value("--file").unwrap_or("CREDITS.md");
-    match thoron_credits::run(repo, file, options.value("--from-json")) {
+    let repo = options.get("--repo").unwrap_or("Alex313031/thorium");
+    let file = options.get("--file").unwrap_or("CREDITS.md");
+    match thoron_credits::run(repo, file, options.get("--from-json")) {
         Ok(line) => {
             println!("{line}");
             ExitCode::SUCCESS

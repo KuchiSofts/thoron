@@ -208,7 +208,7 @@ fn test_cli_parses_sizes() {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    let options = thoron_pytext::args::parse(&args, &SPECS).unwrap();
+    let options = thoron_common::pyargs::read(&SPECS, &args).unwrap();
     assert_eq!(parse_sizes(options.values("--sizes").unwrap()).unwrap(), [70, 150]);
     assert!(parse_sizes(&["x".to_string()]).is_err());
     assert_eq!(

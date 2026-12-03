@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use thoron_common::paths::repository;
+use thoron_common::pyargs::{read, Halt, Namespace, Opt};
 use thoron_legal::{headers, licenses, unlicensed};
-use thoron_pytext::args::{parse, ArgError, Options, Spec};
 
 const USAGE: &str = "\
 Thoron's licence tools for the upstream patch series.
@@ -88,36 +88,36 @@ fn say_all(lines: &[String], to_stderr: bool) {
 }
 
 /// The options of a command, or the exit status when they end the program (help or a usage error).
-fn options(args: &[String], specs: &[Spec], usage: &str) -> Result<Options, ExitCode> {
-    match parse(args, specs) {
+fn options(args: &[String], specs: &[Opt], usage: &str) -> Result<Namespace, ExitCode> {
+    match read(specs, args) {
         Ok(options) => Ok(options),
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             println!("{usage}");
             Err(ExitCode::SUCCESS)
         }
-        Err(ArgError::Usage(text)) => Err(refuse(&text, usage)),
+        Err(Halt::Error(text)) => Err(refuse(&text, usage)),
+        Err(Halt::Done(stop)) => Err(ExitCode::from(stop.print() as u8)),
     }
 }
 
 /// The values of options that must be given, in their order.
-fn required<'o>(options: &'o Options, names: &[&str], usage: &str) -> Result<Vec<&'o str>, ExitCode> {
+fn required<'o>(options: &'o Namespace, names: &[&str], usage: &str) -> Result<Vec<&'o str>, ExitCode> {
     names
         .iter()
         .map(|name| match options.required(name) {
             Ok(value) => Ok(value),
-            Err(ArgError::Usage(text)) => Err(refuse(&text, usage)),
-            Err(ArgError::Help) => Err(ExitCode::SUCCESS),
+            Err(text) => Err(refuse(&text, usage)),
         })
         .collect()
 }
 
 fn patch_licenses(args: &[String]) -> Result<ExitCode, ExitCode> {
     let specs = [
-        Spec::value("--tree"),
-        Spec::value("--credits"),
-        Spec::value("--out"),
-        Spec::value("--source"),
-        Spec::value("--research"),
+        Opt::value("--tree"),
+        Opt::value("--credits"),
+        Opt::value("--out"),
+        Opt::value("--source"),
+        Opt::value("--research"),
     ];
     let options = options(args, &specs, PATCH_LICENSES)?;
     let given = required(&options, &["--tree", "--credits", "--out"], PATCH_LICENSES)?;
@@ -126,8 +126,8 @@ fn patch_licenses(args: &[String]) -> Result<ExitCode, ExitCode> {
         PathBuf::from(given[1]),
         PathBuf::from(given[2]),
     );
-    let source = options.value("--source").unwrap_or("the upstream patch series");
-    let research = options.value("--research").map(PathBuf::from);
+    let source = options.get("--source").unwrap_or("the upstream patch series");
+    let research = options.get("--research").map(PathBuf::from);
     match licenses::run(&tree, &credits, &out, source, research.as_deref()) {
         Ok((lines, code)) => {
             say_all(&lines, false);
@@ -141,10 +141,10 @@ fn patch_headers(args: &[String]) -> Result<ExitCode, ExitCode> {
     let Some((command, rest)) = args.split_first() else {
         return Err(refuse("lint or add is needed", PATCH_HEADERS));
     };
-    let mut specs = vec![Spec::value("--tree"), Spec::value("--research")];
+    let mut specs = vec![Opt::value("--tree"), Opt::value("--research")];
     match command.as_str() {
         "lint" => {}
-        "add" => specs.push(Spec::value("--credits")),
+        "add" => specs.push(Opt::value("--credits")),
         "-h" | "--help" => {
             println!("{PATCH_HEADERS}");
             return Ok(ExitCode::SUCCESS);
@@ -188,10 +188,10 @@ fn unlicensed_patches(args: &[String]) -> Result<ExitCode, ExitCode> {
         }
         _ => return Err(refuse("check is needed", UNLICENSED_PATCHES)),
     }
-    let specs = [Spec::value("--repo"), Spec::value("--tree"), Spec::flag("--release")];
+    let specs = [Opt::value("--repo"), Opt::value("--tree"), Opt::flag("--release")];
     let options = options(&args[1..], &specs, UNLICENSED_PATCHES)?;
-    let repo = options.value("--repo").map_or_else(repository, PathBuf::from);
-    let tree = options.value("--tree").map(PathBuf::from);
+    let repo = options.get("--repo").map_or_else(repository, PathBuf::from);
+    let tree = options.get("--tree").map(PathBuf::from);
     match unlicensed::check(&repo, tree.as_deref(), options.flag("--release")) {
         Ok((bare, found)) => {
             let problems: Vec<String> = found.iter().map(|p| format!("unlicensed_patches: {p}")).collect();

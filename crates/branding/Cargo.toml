@@ -14,4 +14,3 @@ path = "src/main.rs"
 
 [dependencies]
 thoron-common = { path = "../common" }
-thoron-pytext = { path = "../pytext" }

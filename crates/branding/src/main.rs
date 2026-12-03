@@ -10,8 +10,8 @@ use std::process::ExitCode;
 use thoron_branding::browser::find_browser;
 use thoron_branding::{icons, social, wordmark};
 use thoron_common::paths::{as_posix, display};
+use thoron_common::pyargs::{read, Halt, Opt};
 use thoron_common::python::read_text;
-use thoron_pytext::args::{parse, ArgError, Spec};
 
 const USAGE: &str = "\
 Thoron's branding images, rendered from the logo SVG with a headless Chromium-family browser.
@@ -125,12 +125,12 @@ fn main() -> ExitCode {
     let Some((command, rest)) = args.split_first() else {
         return refuse("a command is needed", USAGE);
     };
-    let (usage, specs): (&str, Vec<Spec>) = match command.as_str() {
+    let (usage, specs): (&str, Vec<Opt>) = match command.as_str() {
         "export-icons" => (EXPORT_ICONS, icons::SPECS.to_vec()),
-        "wordmark" => (WORDMARK, vec![Spec::value("--svg"), Spec::value("--out")]),
+        "wordmark" => (WORDMARK, vec![Opt::value("--svg"), Opt::value("--out")]),
         "social" => (
             SOCIAL,
-            vec![Spec::value("--svg"), Spec::value("--out"), Spec::value("--browser")],
+            vec![Opt::value("--svg"), Opt::value("--out"), Opt::value("--browser")],
         ),
         "-h" | "--help" => {
             println!("{USAGE}");
@@ -138,13 +138,14 @@ fn main() -> ExitCode {
         }
         other => return refuse(&format!("unknown command {other}"), USAGE),
     };
-    let options = match parse(rest, &specs) {
+    let options = match read(&specs, rest) {
         Ok(options) => options,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             println!("{usage}");
             return ExitCode::SUCCESS;
         }
-        Err(ArgError::Usage(text)) => return refuse(&text, usage),
+        Err(Halt::Error(text)) => return refuse(&text, usage),
+        Err(Halt::Done(stop)) => return ExitCode::from(stop.print() as u8),
     };
     let sizes = match options.values("--sizes").map(icons::parse_sizes).transpose() {
         Ok(sizes) => sizes,
@@ -152,19 +153,18 @@ fn main() -> ExitCode {
     };
     let (svg, out) = match (options.required("--svg"), options.required("--out")) {
         (Ok(svg), Ok(out)) => (PathBuf::from(svg), PathBuf::from(out)),
-        (Err(ArgError::Usage(text)), _) | (_, Err(ArgError::Usage(text))) => return refuse(&text, usage),
-        _ => return refuse("--svg and --out are needed", usage),
+        (Err(text), _) | (_, Err(text)) => return refuse(&text, usage),
     };
     let done = match command.as_str() {
         "export-icons" => export_icons(
             &svg,
             &out,
-            options.value("--browser"),
-            options.value("--small-svg"),
+            options.get("--browser"),
+            options.get("--small-svg"),
             sizes.as_deref(),
         ),
         "wordmark" => make_wordmark(&svg, &out),
-        _ => make_social(&svg, &out, options.value("--browser")),
+        _ => make_social(&svg, &out, options.get("--browser")),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

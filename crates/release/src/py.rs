@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
-pub use thoron_common::python::{fixed, is_space, list, repr, split, splitlines, strip, universal_newlines};
+pub use thoron_common::python::{
+    decode, fixed, is_space, list, repr, split, splitlines, strip, universal_newlines, utf8_error,
+};
 
 /// A path as `str(pathlib.Path(...))` writes it: Windows' separator on Windows, no repeated separator, no `.`
 /// part and no separator at the end.
@@ -24,11 +26,6 @@ pub fn open_error(error: &std::io::Error, path: &Path) -> String {
 /// find the path specified: 'x'`, elsewhere as `open_error`.
 pub fn os_error(error: &std::io::Error, path: &Path) -> String {
     thoron_common::python::os_error(error, &path_str(path)).message
-}
-
-/// UTF-8 bytes as text, or Python's error.
-pub fn decode(data: &[u8]) -> Result<String, String> {
-    thoron_common::python::decode_utf8(data).map(str::to_string)
 }
 
 /// Text read as `Path.read_text(encoding="utf-8")` reads it: line ends made `\n`; with `sig` a byte order mark

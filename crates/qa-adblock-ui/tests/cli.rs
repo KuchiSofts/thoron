@@ -33,9 +33,9 @@ fn run(args: &[&str]) -> Output {
     Command::new(PROGRAM).args(args).output().unwrap()
 }
 
-/// What the program printed, with Python's line ends (CRLF on Windows) read as \n.
+/// What the program printed (its lines end with LF on every system).
 fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// A folder for one test, removed afterwards.
@@ -144,12 +144,10 @@ fn a_lists_file_without_what_the_check_needs_ends_it_before_a_browser_starts() {
         let out = run(&[command, "--browser", &browser, "--work", &work, "--lists", &lists]);
         assert_eq!(out.status.code(), Some(1), "{command}");
         assert_eq!(text(&out.stdout), format!("{line}\n"), "{command}");
-        if cfg!(windows) {
-            assert!(
-                out.stdout.ends_with(b"\r\n"),
-                "{command}: lines end as Python's print ends them"
-            );
-        }
+        assert!(
+            !out.stdout.contains(&b'\r'),
+            "{command}: printed lines end with LF on every system"
+        );
     }
     let out = run(&[
         "adblock-settings-check",

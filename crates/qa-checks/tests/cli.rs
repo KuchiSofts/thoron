@@ -27,18 +27,14 @@ fn run(program: &str, args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn every_program_prints_its_help() {
-    let line_end = if cfg!(windows) { "\r\n" } else { "\n" };
     for program in PROGRAMS {
         let (code, out, err) = run(program, &["--help"]);
         assert_eq!((code, err.as_str()), (Some(0), ""), "{program}");
         assert!(out.starts_with("usage: thoron-"), "{program}: {out}");
+        assert!(out.contains("\noptions:\n  -h, --help "), "{program}: {out}");
         assert!(
-            out.contains(&format!("{line_end}options:{line_end}  -h, --help ")),
-            "{program}: {out}"
-        );
-        assert!(
-            !out.replace("\r\n", "").contains('\n') || !cfg!(windows),
-            "{program}: a line end without CR"
+            !out.contains('\r'),
+            "{program}: printed lines end with LF on every system"
         );
     }
 }
@@ -62,7 +58,6 @@ fn the_updater_must_be_there() {
         program,
         &["--updater", &missing.display().to_string(), "--work", "unused"],
     );
-    let line_end = if cfg!(windows) { "\r\n" } else { "\n" };
     assert_eq!((code, out.as_str()), (Some(2), ""));
-    assert_eq!(err, format!("updater hand-off: the updater is not there{line_end}"));
+    assert_eq!(err, "updater hand-off: the updater is not there\n");
 }

@@ -15,7 +15,6 @@ use thoron_qa_adblock_lists::{
     adblock_live_update_check, adblock_menulists_check, adblock_proof, adblock_resources_check, adblock_trust_check,
     texts, ui_look_check, windows_security_check,
 };
-use thoron_qa_checks::PythonLines;
 
 const PROGRAM: &str = "thoron-qa-adblock-lists";
 const PROFILE: &str = "scratch folder for the throwaway profile";
@@ -165,11 +164,11 @@ fn read(prog: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<
             } else {
                 text
             };
-            let _ = PythonLines(io::stdout()).write_all(text.as_bytes());
+            let _ = io::stdout().write_all(text.as_bytes());
             Err(ExitCode::SUCCESS)
         }
         Outcome::Error(text) => {
-            let _ = PythonLines(io::stderr()).write_all(text.as_bytes());
+            let _ = io::stderr().write_all(text.as_bytes());
             Err(ExitCode::from(2))
         }
     }
@@ -197,8 +196,8 @@ fn run_check(check: &Check, argv: &[String]) -> ExitCode {
         &path(&a, "--browser"),
         &path(&a, "--work"),
         lists.as_deref(),
-        &mut PythonLines(io::stdout()),
-        &mut PythonLines(io::stderr()),
+        &mut io::stdout(),
+        &mut io::stderr(),
     );
     ExitCode::from(code)
 }
@@ -243,11 +242,7 @@ fn proof_main(argv: &[String]) -> ExitCode {
         out: path(&a, "--out"),
         md: a.text("--md").map(PathBuf::from),
     };
-    ExitCode::from(adblock_proof::main(
-        &options,
-        &mut PythonLines(io::stdout()),
-        &mut PythonLines(io::stderr()),
-    ))
+    ExitCode::from(adblock_proof::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
 fn breakage_main(argv: &[String]) -> ExitCode {
@@ -255,8 +250,8 @@ fn breakage_main(argv: &[String]) -> ExitCode {
     let description = doc("adblock-breakage", texts::BREAKAGE_DOC);
     let choices = "{list,run,inner,time}";
     let command = argv.first().map(String::as_str).unwrap_or("");
-    let mut stdout = PythonLines(io::stdout());
-    let mut stderr = PythonLines(io::stderr());
+    let mut stdout = io::stdout();
+    let mut stderr = io::stderr();
     if command == "-h" || command == "--help" {
         let _ = write!(
             stdout,
@@ -385,7 +380,7 @@ fn ui_look_main(argv: &[String]) -> ExitCode {
     let (browsers, labels) = (a.list("--browser"), a.list("--label"));
     if browsers.len() != labels.len() {
         let _ = write!(
-            PythonLines(io::stderr()),
+            io::stderr(),
             "{}\n{prog}: error: one --label for each --browser\n",
             args::usage(&prog, &opts, None)
         );
@@ -396,8 +391,8 @@ fn ui_look_main(argv: &[String]) -> ExitCode {
         &pairs,
         a.text("--out").unwrap_or_default(),
         &path(&a, "--work"),
-        &mut PythonLines(io::stdout()),
-        &mut PythonLines(io::stderr()),
+        &mut io::stdout(),
+        &mut io::stderr(),
     ))
 }
 

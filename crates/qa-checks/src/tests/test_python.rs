@@ -173,13 +173,3 @@ fn subcommands_are_read_as_argparse_reads_them() {
         format!("{usage}thoron-test: error: unrecognized arguments: c\n")
     );
 }
-
-#[test]
-fn printed_lines_end_as_python_ends_them() {
-    use std::io::Write;
-    let mut out = crate::PythonLines(Vec::new());
-    out.write_all(b"a\nb\n").unwrap();
-    write!(out, "c").unwrap();
-    let want: &[u8] = if cfg!(windows) { b"a\r\nb\r\nc" } else { b"a\nb\nc" };
-    assert_eq!(out.0, want);
-}

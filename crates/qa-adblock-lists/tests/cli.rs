@@ -96,12 +96,10 @@ fn each_command_has_the_python_checks_help() {
             help.contains(&format!("thoron-qa-adblock-lists {command} ")),
             "{command}"
         );
-        if cfg!(windows) {
-            assert!(
-                help.contains("\r\n") && !help.replace("\r\n", "").contains('\n'),
-                "{command}: CRLF"
-            );
-        }
+        assert!(
+            help.contains('\n') && !help.contains('\r'),
+            "{command}: lines end with LF on every system"
+        );
     }
     // the Python names of the commands are taken too
     assert_eq!(run(&["adblock_trust_check.py", "-h"]).status.code(), Some(0));
@@ -222,7 +220,7 @@ fn the_icon_check_needs_a_plain_host_rule_in_easylist() {
         assert_eq!(out.status.code(), Some(1));
         assert_eq!(
             text(&out.stdout),
-            "ICON CHECK: FAILED (EasyList holds no plain host rule)\r\n"
+            "ICON CHECK: FAILED (EasyList holds no plain host rule)\n"
         );
     } else {
         assert_eq!(out.status.code(), Some(0));

@@ -108,31 +108,6 @@ pub fn crashed(err: &mut dyn Write, e: &Error) -> u8 {
     1
 }
 
-/// Text written as Python's `print` writes it: on Windows every line ends in CRLF, also in a pipe or a file.
-pub struct PythonLines<W: Write>(pub W);
-
-impl<W: Write> Write for PythonLines<W> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if !cfg!(windows) {
-            return self.0.write(buf);
-        }
-        let mut start = 0;
-        for (i, byte) in buf.iter().enumerate() {
-            if *byte == b'\n' {
-                self.0.write_all(&buf[start..i])?;
-                self.0.write_all(b"\r\n")?;
-                start = i + 1;
-            }
-        }
-        self.0.write_all(&buf[start..])?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()
-    }
-}
-
 /// The command line every check takes: `--browser`, `--work` and, for some, `--lists`.
 pub struct Options {
     pub browser: PathBuf,

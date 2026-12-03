@@ -579,7 +579,6 @@ dependencies = [
  "thoron-adblock-resources",
  "thoron-common",
  "thoron-qa",
- "thoron-qa-checks",
 ]
 
 [[package]]

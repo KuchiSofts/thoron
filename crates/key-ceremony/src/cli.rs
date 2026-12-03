@@ -64,7 +64,11 @@ pub struct Env<'a> {
 }
 
 fn ask(env: &mut Env, prompt: &str) -> crate::Result<String> {
-    (env.ask)(prompt).map_err(|error| crate::CeremonyError(error.to_string()))
+    (env.ask)(prompt).map_err(|error| match error.kind() {
+        // getpass's own `raise EOFError`, which the Python tool did not catch
+        io::ErrorKind::UnexpectedEof => crate::CeremonyError::crash("EOFError"),
+        _ => crate::CeremonyError(error.to_string()),
+    })
 }
 
 fn ask_new_passphrase(env: &mut Env) -> crate::Result<String> {
@@ -118,7 +122,10 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
     match run(&name, &a, env) {
         Ok(()) => 0,
         Err(error) => {
-            let _ = writeln!(env.err, "key ceremony: {error}");
+            let _ = match error.crash_line() {
+                Some(line) => writeln!(env.err, "{line}"),
+                None => writeln!(env.err, "key ceremony: {error}"),
+            };
             1
         }
     }

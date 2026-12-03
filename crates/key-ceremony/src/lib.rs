@@ -71,8 +71,29 @@ pub struct CeremonyError(pub String);
 
 impl fmt::Display for CeremonyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(self.crash_line().unwrap_or(&self.0))
     }
+}
+
+/// Marks an error the Python tool did not catch.
+const CRASH: char = '\u{0}';
+
+impl CeremonyError {
+    /// An error the Python tool did not catch, as the last line of its traceback (`EOFError`, `AttributeError:
+    /// 'list' object has no attribute 'get'`): the program prints that line alone and stops with exit status 1.
+    pub fn crash(line: impl Into<String>) -> CeremonyError {
+        CeremonyError(format!("{CRASH}{}", line.into()))
+    }
+
+    /// The traceback's last line, for an error the Python tool did not catch.
+    pub fn crash_line(&self) -> Option<&str> {
+        self.0.strip_prefix(CRASH)
+    }
+}
+
+/// An OSError the Python tool did not catch, from `open()` of `path`.
+fn open_crash(error: &io::Error, path: &Path) -> CeremonyError {
+    CeremonyError::crash(thoron_common::python::open_error(error, &shown(path)).to_string())
 }
 
 impl std::error::Error for CeremonyError {}
@@ -150,6 +171,27 @@ fn read_ascii(path: &Path) -> io::Result<String> {
     }
     let text = String::from_utf8(raw).unwrap_or_default();
     Ok(text.replace("\r\n", "\n").replace('\r', "\n"))
+}
+
+/// [`read_ascii`] where Python's `read_text(encoding="ascii")` raised a UnicodeDecodeError that nothing caught: the
+/// error is that crash; what is left is the text or the OSError, for the caller.
+fn read_ascii_or_crash(path: &Path) -> Result<io::Result<String>> {
+    match read_ascii(path) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            Err(CeremonyError::crash(format!("UnicodeDecodeError: {error}")))
+        }
+        read => Ok(read),
+    }
+}
+
+/// `base64.b64decode(text, validate=True)` of a published key, whose errors the Python tool did not catch.
+fn b64decode_or_crash(text: &str) -> Result<Vec<u8>> {
+    if !text.is_ascii() {
+        return Err(CeremonyError::crash(
+            "ValueError: string argument should contain only ASCII characters",
+        ));
+    }
+    base64::decode_text(text, true).map_err(|error| CeremonyError::crash(format!("binascii.Error: {error}")))
 }
 
 /// A text file written as Python's `write_text(..., encoding="ascii")` writes it: on Windows each LF is CRLF.
@@ -331,9 +373,15 @@ fn minisign_checksum(key_id: &[u8], secret: &[u8]) -> Vec<u8> {
 
 /// A minisign key pair as `minisign -G -W` writes it: (secret key file, public key file).
 pub fn minisign_new() -> io::Result<(String, String)> {
-    let (seed, public) = ed25519_new()?;
+    let (seed, _) = ed25519_new()?;
     let mut key_id = [0u8; 8];
     random::fill(&mut key_id)?;
+    Ok(minisign_from(&seed, &key_id))
+}
+
+/// The minisign key pair of an Ed25519 `seed` with `key_id`, as `minisign -G -W` writes it.
+pub fn minisign_from(seed: &[u8; 32], key_id: &[u8; 8]) -> (String, String) {
+    let (seed, key_id, public) = (*seed, *key_id, ed25519::public_key(seed));
     let secret = [&seed[..], &public[..]].concat(); // libsodium's 64-byte secret key
     let raw_secret = [
         &b"Ed"[..],
@@ -346,13 +394,13 @@ pub fn minisign_new() -> io::Result<(String, String)> {
     ]
     .concat();
     let shown = format!("{:016X}", u64::from_le_bytes(key_id));
-    Ok((
+    (
         format!("untrusted comment: minisign secret key {shown}\n{}\n", b64(&raw_secret)),
         format!(
             "untrusted comment: minisign public key {shown}\n{}\n",
             b64(&[&b"Ed"[..], &key_id, &public].concat())
         ),
-    ))
+    )
 }
 
 /// (key id, 32-byte seed) of a secret key file that minisign did not encrypt.
@@ -827,7 +875,7 @@ impl Ceremony<'_> {
         let info = read_public(public)?;
         let mut found = Vec::new();
         for (name, which) in [(UPDATE_KEY, "update_manifest"), (ADBLOCK_KEY, "adblock_resources")] {
-            let published = base64::decode_text(&field(&info, which), true).unwrap_or_default();
+            let published = b64decode_or_crash(&field(&info, which))?;
             if !thoron_update_manifest::usable_key(&published) {
                 return refused(format!("the published {which} key is no usable key"));
             }
@@ -838,11 +886,11 @@ impl Ceremony<'_> {
             }
             found.push(format!("{name}: signs, the published key verifies"));
         }
-        let Ok(secret) = read_ascii(&keys.join(MINISIGN_KEY)) else {
+        let Ok(secret) = read_ascii_or_crash(&keys.join(MINISIGN_KEY))? else {
             return refused(format!("{MINISIGN_KEY} is missing"));
         };
         let minisign_pub = public.join(MINISIGN_PUB);
-        let minisign_public = read_ascii(&minisign_pub).map_err(|error| os(&error, &minisign_pub))?;
+        let minisign_public = read_ascii_or_crash(&minisign_pub)?.map_err(|error| open_crash(&error, &minisign_pub))?;
         let signature = minisign_sign(&secret, TEST_MESSAGE, "thoron key ceremony")?;
         if !minisign_verifies(&minisign_public, TEST_MESSAGE, &signature)? {
             return refused(format!("{MINISIGN_KEY} does not belong to the published minisign key"));
@@ -897,6 +945,12 @@ impl Ceremony<'_> {
         let mut nonce = [0u8; 12];
         random::fill(&mut salt).map_err(|error| CeremonyError(error.to_string()))?;
         random::fill(&mut nonce).map_err(|error| CeremonyError(error.to_string()))?;
+        self.seal_with(packed, passphrase, &salt, &nonce)
+    }
+
+    /// The backup of the zip `packed` with the salt and nonce given (the tests give fixed ones).
+    pub fn seal_with(&self, packed: &[u8], passphrase: &str, salt: &[u8; 16], nonce: &[u8; 12]) -> Result<Vec<u8>> {
+        let (salt, nonce) = (*salt, *nonce);
         let s = self.scrypt;
         let header = Value::map([
             ("n", Value::from(s.n as i64)),
@@ -1047,15 +1101,21 @@ pub fn read_public(public: &Path) -> Result<Value> {
     let path = public.join(PUBLIC_JSON);
     let text = std::fs::read(&path)
         .map_err(|error| CeremonyError(format!("{}: {}", shown(&path), python::os_error(&error, &path))))?;
-    let text = String::from_utf8(text).map_err(|error| {
-        let at = error.utf8_error().valid_up_to();
-        CeremonyError(format!(
-            "{}: 'utf-8' codec can't decode byte 0x{:02x} in position {at}: invalid start byte",
-            shown(&path),
-            error.as_bytes()[at]
-        ))
-    })?;
+    let text = match std::str::from_utf8(&text) {
+        Ok(text) => thoron_common::python::universal_newlines(text),
+        Err(error) => {
+            let reason = thoron_common::python::utf8_error(&text, error);
+            return refused(format!("{}: {reason}", shown(&path)));
+        }
+    };
     let info = pyjson::loads(&text).map_err(|error| CeremonyError(format!("{}: {error}", shown(&path))))?;
+    if !info.is_map() {
+        // info.get() of what is not a dict
+        return Err(CeremonyError::crash(format!(
+            "AttributeError: '{}' object has no attribute 'get'",
+            info.type_name()
+        )));
+    }
     for name in [
         "update_manifest",
         "adblock_resources",
@@ -1076,7 +1136,7 @@ pub fn read_public(public: &Path) -> Result<Value> {
             "{KEYRING} (or {ARMORED}) is missing or is not the one {PUBLIC_JSON} names"
         ));
     }
-    let Ok(minisign_public) = read_ascii(&public.join(MINISIGN_PUB)) else {
+    let Ok(minisign_public) = read_ascii_or_crash(&public.join(MINISIGN_PUB))? else {
         return refused(format!("{MINISIGN_PUB} is missing"));
     };
     if py_splitlines(&minisign_public).get(1).copied() != Some(field(&info, "minisign").as_str()) {
@@ -1111,9 +1171,9 @@ pub fn dearmor(text: &str) -> Result<Vec<u8>> {
 
 pub fn keyring_bytes(path: &Path) -> Result<Vec<u8>> {
     if path.file_name().is_some_and(|n| n == ARMORED) {
-        dearmor(&read_ascii(path).map_err(|error| os(&error, path))?)
+        dearmor(&read_ascii_or_crash(path)?.map_err(|error| open_crash(&error, path))?)
     } else {
-        std::fs::read(path).map_err(|error| os(&error, path))
+        std::fs::read(path).map_err(|error| open_crash(&error, path))
     }
 }
 

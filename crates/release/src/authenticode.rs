@@ -294,11 +294,6 @@ pub fn signatures_check(files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, Str
     }
 }
 
-/// [`signatures_check`], for the callers that gave the check a way to run programs: none is run any more.
-pub fn check(files: &[PathBuf], _run: Runner) -> Result<Vec<(PathBuf, String)>, String> {
-    signatures_check(files)
-}
-
 /// `Get-AuthenticodeSignature -LiteralPath <path>` as the check read it, with Windows' own functions (WinTrust and
 /// crypt32): the signature of a catalog first (WTGetSignatureInfo), and when that is not valid the file's own
 /// (WinVerifyTrust, no revocation check), as Windows PowerShell 5.1 does; the error that stopped the check when

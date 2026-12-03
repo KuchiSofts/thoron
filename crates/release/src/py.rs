@@ -61,10 +61,6 @@ impl std::fmt::Display for ReadError {
     }
 }
 
-/// `tempfile.mkdtemp(prefix=prefix, dir=dir)` as Python 3.12.4 and later make it (thoron-common's `try_mkdtemp`: on
-/// Windows a folder only its owner, SYSTEM and the Administrators may use).
-pub use thoron_common::python::try_mkdtemp as mkdtemp_private;
-
 /// A text as a case-insensitive pattern of ASCII letters sees it in Python (`re.IGNORECASE`): Python also takes the
 /// dotted capital I (U+0130) and the dotless small i (U+0131) for `i`, which Rust's simple case folding does not.
 pub fn ignorecase(text: &str) -> std::borrow::Cow<'_, str> {

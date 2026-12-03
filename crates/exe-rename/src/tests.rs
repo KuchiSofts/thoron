@@ -996,9 +996,11 @@ fn test_the_running_programs_and_the_desktop_as_powershell_read_them() {
     assert!(running.iter().any(|path| paths::norm(path) == paths::norm(&text(&me))));
     assert!(running.iter().all(|path| !path.is_empty()));
     let dirs = backend.default_shortcut_dirs().unwrap();
-    assert_eq!(dirs.len(), 3);
+    assert_eq!(dirs.len(), 4);
     // the desktop's path as Windows knows it: a full path, or nothing
     assert!(dirs[0].is_empty() || Path::new(&dirs[0]).is_absolute(), "{}", dirs[0]);
     assert!(dirs[1].ends_with(r"\Microsoft\Windows\Start Menu\Programs"));
     assert!(dirs[2].ends_with(r"\Microsoft\Internet Explorer\Quick Launch"));
+    // the taskbar pins: hidden, so the walk of Quick Launch does not enter it
+    assert!(dirs[3].ends_with(r"\Microsoft\Internet Explorer\Quick Launch\User Pinned"));
 }

@@ -365,6 +365,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **Program rename:** `thoron-exe-rename` retargets taskbar pins too, as its guide said; the shortcuts in the hidden `User Pinned` folder were never reached before.
 - **QA tools:** the native messaging Sandbox check waits until its test page can send a native message before asking the hosts, and reports a question that failed instead of reading it as no answers (it could fail on a fast PC).
 - **Import:** a portable copy that takes over an upstream Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
 - **Checks:** the ad blocking backup check stopped as its Python did where it could pass by mistake.

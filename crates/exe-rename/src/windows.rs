@@ -390,13 +390,16 @@ impl WindowsBackend {
         Ok(())
     }
 
-    /// The folders whose shortcuts are looked at: the desktop, the Start menu and the taskbar pins.
+    /// The folders whose shortcuts are looked at: the desktop, the Start menu and the taskbar pins. The pins are
+    /// in Quick Launch's hidden `User Pinned` folder, which the walk (as PowerShell's Get-ChildItem without -Force)
+    /// does not enter, so it is named here itself: the Python meant to retarget the pins and never reached them.
     pub fn default_shortcut_dirs(&mut self) -> Result<Vec<String>, Failure> {
         let appdata = std::env::var("APPDATA").map_err(|_| Failure::Failed("KeyError: 'APPDATA'".into()))?;
         Ok(vec![
             shell_link::desktop(),
             paths::join(&appdata, r"Microsoft\Windows\Start Menu\Programs"),
             paths::join(&appdata, r"Microsoft\Internet Explorer\Quick Launch"),
+            paths::join(&appdata, r"Microsoft\Internet Explorer\Quick Launch\User Pinned"),
         ])
     }
 

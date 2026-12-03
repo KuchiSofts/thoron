@@ -17,12 +17,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use serde_json::Value;
-use thoron_common::paths::{display, glob, name as path_name, posix_name};
-use thoron_common::python::{read_text, read_text_lossy, splitlines};
+use thoron_common::paths::{glob, name as path_name, posix_name};
+use thoron_common::pyjson::{self, Value};
+use thoron_common::python::{read_text, read_text_lossy, repr, splitlines};
 
 use crate::headers::header_fields;
-use crate::licenses::{load_research, read_table, series_patches, NOT_STATED, UNKNOWN};
+use crate::licenses::{file_error, load_research, read_table, series_patches, NOT_STATED, UNKNOWN};
+
+/// What stops the records' check: a ValueError that `check` reports as the one problem (a research row or JSON
+/// that cannot be read), or any other exception, which ends the program (the last line of its traceback).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    Value(String),
+    Fatal(String),
+}
 
 pub const INVENTORY: &str = "docs/legal/PATCH_LICENSES.md";
 pub const RESEARCH: &str = "tools/legal/patch_origins.tsv";
@@ -43,30 +51,63 @@ pub fn without_licence(inventory_md: &str) -> Vec<String> {
     names
 }
 
-/// The paths source/UPSTREAM.json withholds (`json.loads(...).get("withheld", {})`, as a set).
-fn withheld(upstream_json: &str) -> Result<BTreeSet<String>, String> {
-    let value: Value = serde_json::from_str(upstream_json).map_err(|e| e.to_string())?;
-    let Value::Object(top) = value else {
-        return Err(format!("{UPSTREAM} is not a JSON object"));
-    };
-    match top.get("withheld") {
-        None => Ok(BTreeSet::new()),
-        Some(Value::Object(map)) => Ok(map.keys().cloned().collect()),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|i| {
-                i.as_str()
-                    .map(str::to_string)
-                    .ok_or_else(|| format!("{UPSTREAM}: withheld holds {i}"))
-            })
-            .collect(),
-        Some(Value::String(text)) => Ok(text.chars().map(String::from).collect()),
-        Some(other) => Err(format!("{UPSTREAM}: withheld is {other}")),
+/// The paths source/UPSTREAM.json withholds: `set(json.loads(...).get("withheld", {}))`, each of them a str
+/// (`PurePosixPath(path)` takes nothing else; for several other values the first in the list is named).
+fn withheld(upstream_json: &str) -> Result<BTreeSet<String>, Failure> {
+    let value = pyjson::loads(upstream_json).map_err(|e| match e.python_name() {
+        "JSONDecodeError" | "ValueError" => Failure::Value(e.to_string()),
+        _ => Failure::Fatal(format!("{}: {e}", e.qualified_name())),
+    })?;
+    let fatal = |class: &str, message: String| Failure::Fatal(format!("{class}: {message}"));
+    if !value.is_map() {
+        return Err(fatal(
+            "AttributeError",
+            format!("'{}' object has no attribute 'get'", value.type_name()),
+        ));
     }
+    let items: Vec<Value> = match value.get("withheld") {
+        None => Vec::new(),
+        Some(Value::Map(pairs)) => pairs.iter().map(|(k, _)| Value::Str(k.clone())).collect(),
+        Some(Value::List(items)) => {
+            let unhashable = items.iter().find(|i| i.is_list() || i.is_map());
+            if let Some(item) = unhashable {
+                return Err(fatal("TypeError", format!("unhashable type: '{}'", item.type_name())));
+            }
+            items.clone()
+        }
+        Some(Value::Str(text)) => text
+            .code_points()
+            .map(|cp| Value::Str(pyjson::Text::from_code_points([cp])))
+            .collect(),
+        Some(other) => {
+            return Err(fatal(
+                "TypeError",
+                format!("'{}' object is not iterable", other.type_name()),
+            ))
+        }
+    };
+    let mut paths = BTreeSet::new();
+    for item in &items {
+        match item {
+            Value::Str(text) => {
+                paths.insert(text.to_string_lossy());
+            }
+            other => {
+                return Err(fatal(
+                    "TypeError",
+                    format!(
+                        "argument should be a str or an os.PathLike object where __fspath__ returns a str, not {}",
+                        repr(other.type_name())
+                    ),
+                ))
+            }
+        }
+    }
+    Ok(paths)
 }
 
-/// Why the records disagree. `overlay` holds the paths of the files in source/overlay. Err (Python's ValueError)
-/// for a research row or JSON that cannot be read.
+/// Why the records disagree. `overlay` holds the paths of the files in source/overlay. Err for a research row or
+/// JSON that cannot be read (a ValueError), or for what else Python raised on them.
 pub fn problems(
     inventory_md: &str,
     research_tsv: &str,
@@ -74,7 +115,7 @@ pub fn problems(
     overlay: &BTreeSet<String>,
     decisions_md: &str,
     release: bool,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Failure> {
     let rows: BTreeMap<String, String> = read_table(inventory_md)
         .into_iter()
         .map(|r| (r.patch, r.license))
@@ -85,7 +126,7 @@ pub fn problems(
         .filter(|(_, licence)| *licence == UNKNOWN)
         .map(|(name, _)| format!("{name}: the inventory says UNKNOWN; research it first"))
         .collect();
-    let research = load_research(research_tsv)?;
+    let research = load_research(research_tsv).map_err(Failure::Value)?;
     for name in &bare {
         let found = research.get(name).map_or("no row", |r| r.license.as_str());
         if found != NOT_STATED {
@@ -140,7 +181,7 @@ pub fn problems(
 pub fn tree_problems(tree: &Path, inventory_md: &str) -> Result<Vec<String>, String> {
     let rows: BTreeSet<String> = read_table(inventory_md).into_iter().map(|r| r.patch).collect();
     let bare: BTreeSet<String> = without_licence(inventory_md).into_iter().collect();
-    let series = series_patches(tree).map_err(|e| e.to_string())?;
+    let series = series_patches(tree)?;
     let names: BTreeSet<String> = series.iter().map(|rel| path_name(rel)).collect();
     let mut out: Vec<String> = names
         .difference(&rows)
@@ -157,7 +198,7 @@ pub fn tree_problems(tree: &Path, inventory_md: &str) -> Result<Vec<String>, Str
         if !path.is_file() {
             continue;
         }
-        let text = read_text_lossy(&path).map_err(|e| format!("{}: {e}", display(&path)))?;
+        let text = read_text_lossy(&path).map_err(|e| file_error(&e, &path))?;
         let fields = header_fields(&text);
         let said = fields.get("license").map_or("nothing", String::as_str);
         if (said == NOT_STATED) != bare.contains(&name) {
@@ -183,7 +224,7 @@ pub fn check(repo: &Path, tree: Option<&Path>, release: bool) -> Result<(Vec<Str
         if !path.is_file() {
             return Ok((Vec::new(), vec![format!("{rel} is not in the repository")]));
         }
-        texts.insert(rel, read_text(&path).map_err(|e| format!("{}: {e}", display(&path)))?);
+        texts.insert(rel, read_text(&path).map_err(|e| file_error(&e, &path))?);
     }
     let root = repo.join(OVERLAY);
     let overlay: BTreeSet<String> = glob(&root, "**/*")
@@ -208,7 +249,8 @@ pub fn check(repo: &Path, tree: Option<&Path>, release: bool) -> Result<(Vec<Str
         release,
     ) {
         Ok(found) => found,
-        Err(what) => return Ok((Vec::new(), vec![what])),
+        Err(Failure::Value(what)) => return Ok((Vec::new(), vec![what])),
+        Err(Failure::Fatal(what)) => return Err(what),
     };
     if let Some(tree) = tree {
         found.extend(tree_problems(tree, &texts[INVENTORY])?);

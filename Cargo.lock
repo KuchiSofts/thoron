@@ -629,7 +629,6 @@ name = "thoron-legal"
 version = "0.1.0"
 dependencies = [
  "regex",
- "serde_json",
  "thoron-common",
 ]
 

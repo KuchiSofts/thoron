@@ -15,10 +15,10 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use thoron_common::paths::{display, name as path_name};
+use thoron_common::paths::name as path_name;
 use thoron_common::python::{read_text, read_text_lossy, strip};
 
-use crate::licenses::{classify, load_projects, load_research, series_patches, Research, Row, UNKNOWN};
+use crate::licenses::{classify, file_error, load_projects, load_research, series_patches, Research, Row, UNKNOWN};
 
 pub const KEYS: [&str; 3] = ["Origin", "Author", "License"];
 
@@ -74,7 +74,10 @@ pub fn add_header(text: &str, row: &Row) -> Result<String, String> {
         return Ok(text.to_string());
     }
     if gone.len() != KEYS.len() {
-        return Err(format!("partial header (missing {}); fix it by hand", gone.join(", ")));
+        return Err(format!(
+            "HeaderError: partial header (missing {}); fix it by hand",
+            gone.join(", ")
+        ));
     }
     Ok(header(text, row) + text)
 }
@@ -96,13 +99,13 @@ fn header(text: &str, row: &Row) -> String {
 /// The patches of the series without the three lines, or whose licence differs from the research.
 pub fn lint(tree: &Path, research: Option<&Research>) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
-    for rel in series_patches(tree).map_err(|e| e.to_string())? {
+    for rel in series_patches(tree)? {
         let path = tree.join(&rel);
         if !path.is_file() {
             problems.push(format!("{rel}: missing file"));
             continue;
         }
-        let text = read_text_lossy(&path).map_err(|e| format!("{}: {e}", display(&path)))?;
+        let text = read_text_lossy(&path).map_err(|e| file_error(&e, &path))?;
         let gone = missing(&text);
         if !gone.is_empty() {
             problems.push(format!("{rel}: no {} line", gone.join(", ")));
@@ -123,7 +126,8 @@ pub fn lint(tree: &Path, research: Option<&Research>) -> Result<Vec<String>, Str
 
 /// What `thoron-legal patch-headers lint` does: the problems (for stderr), the line for stdout, the exit status.
 pub fn run_lint(tree: &Path, research: &Path) -> Result<(Vec<String>, String, u8), String> {
-    let research = load_research(&read_text(research).map_err(|e| format!("{}: {e}", display(research)))?)?;
+    let research = load_research(&read_text(research).map_err(|e| file_error(&e, research))?)
+        .map_err(|m| format!("ValueError: {m}"))?;
     let problems = lint(tree, Some(&research))?;
     let line = if problems.is_empty() {
         "patch headers: OK".to_string()
@@ -141,15 +145,15 @@ pub fn run_lint(tree: &Path, research: &Path) -> Result<(Vec<String>, String, u8
 /// What `thoron-legal patch-headers add` does: the headers written, a patch whose licence is unknown named on
 /// `said` as it is passed by. Returns the line for stdout.
 pub fn run_add(tree: &Path, credits: &Path, research: &Path, said: &mut dyn Write) -> Result<String, String> {
-    let read = |path: &Path| read_text(path).map_err(|e| format!("{}: {e}", display(path)));
-    let research = load_research(&read(research)?)?;
+    let read = |path: &Path| read_text(path).map_err(|e| file_error(&e, path));
+    let research = load_research(&read(research)?).map_err(|m| format!("ValueError: {m}"))?;
     let projects = load_projects(&read(credits)?);
     let patches_md_path = tree.join("docs").join("PATCHES.md");
-    let patches_md = read_text_lossy(&patches_md_path).map_err(|e| format!("{}: {e}", display(&patches_md_path)))?;
+    let patches_md = read_text_lossy(&patches_md_path).map_err(|e| file_error(&e, &patches_md_path))?;
     let mut added = 0;
-    for rel in series_patches(tree).map_err(|e| e.to_string())? {
+    for rel in series_patches(tree)? {
         let path = tree.join(&rel);
-        let raw = fs::read(&path).map_err(|e| format!("{}: {e}", display(&path)))?;
+        let raw = fs::read(&path).map_err(|e| file_error(&e, &path))?;
         // the patch's bytes are kept as they are; only what is put before them is new
         let text = String::from_utf8_lossy(&raw);
         if missing(&text).is_empty() {
@@ -163,7 +167,7 @@ pub fn run_add(tree: &Path, credits: &Path, research: &Path, said: &mut dyn Writ
         add_header(&text, &row)?;
         let mut out = header(&text, &row).into_bytes();
         out.extend_from_slice(&raw);
-        fs::write(&path, out).map_err(|e| format!("{}: {e}", display(&path)))?;
+        fs::write(&path, out).map_err(|e| file_error(&e, &path))?;
         added += 1;
     }
     Ok(format!("patch headers: added to {added} patch(es)"))

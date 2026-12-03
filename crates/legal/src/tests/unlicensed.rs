@@ -289,13 +289,14 @@ fn repo() -> PathBuf {
 fn test_the_repository_agrees_with_itself() {
     let (bare, found) = check(&repo(), None, false).unwrap();
     assert_eq!(found, Vec::<String>::new());
-    let json: serde_json::Value =
-        serde_json::from_str(&thoron_common::python::read_text(&repo().join(UPSTREAM)).unwrap()).unwrap();
-    let withheld: BTreeSet<String> = json["withheld"]
-        .as_object()
+    let json =
+        thoron_common::pyjson::loads(&thoron_common::python::read_text(&repo().join(UPSTREAM)).unwrap()).unwrap();
+    let withheld: BTreeSet<String> = json
+        .get("withheld")
+        .and_then(|w| w.as_map())
         .unwrap()
-        .keys()
-        .map(|p| thoron_common::paths::name(p))
+        .iter()
+        .map(|(p, _)| thoron_common::paths::name(&p.to_string_lossy()))
         .collect();
     let mut wanted: BTreeSet<String> = bare.into_iter().collect();
     wanted.extend(OTHER_WITHHELD.iter().map(|p| thoron_common::paths::name(p)));

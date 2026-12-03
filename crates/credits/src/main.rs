@@ -5,33 +5,38 @@
 
 use std::process::ExitCode;
 
-use thoron_common::pyargs::{read, Halt, Opt};
+use thoron_common::pyargs::{Opt, Parser};
 
-const USAGE: &str = "\
+/// contributors.py's docstring, which argparse prints after the usage.
+const DESCRIPTION: &str = "\
 Regenerate the upstream-contributor list in CREDITS.md from GitHub.
 
 Rewrites only the text between <!-- contributors:start --> and <!-- contributors:end -->.
 Anonymous contributors are credited by name only (their e-mail is never written). Bots are excluded.
     thoron-credits --repo Alex313031/thorium --file CREDITS.md [--from-json FILE]
+";
 
-    --repo        the GitHub repository (default: Alex313031/thorium)
-    --file        the file to rewrite (default: CREDITS.md)
-    --from-json   use a saved contributors JSON instead of calling GitHub";
+/// The command line, as contributors.py's argparse reads it.
+fn parser() -> Parser {
+    Parser::new(
+        "thoron-credits",
+        DESCRIPTION,
+        vec![
+            Opt::value("--repo").default("Alex313031/thorium"),
+            Opt::value("--file").default("CREDITS.md"),
+            Opt::value("--from-json").help("use a saved contributors JSON instead of calling GitHub"),
+        ],
+    )
+}
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let specs = [Opt::value("--repo"), Opt::value("--file"), Opt::value("--from-json")];
-    let options = match read(&specs, &args) {
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let options = match parser().parse(&args) {
         Ok(options) => options,
-        Err(Halt::Help) => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
-        }
-        Err(Halt::Error(text)) => {
-            eprintln!("thoron-credits: {text}\n\n{USAGE}");
-            return ExitCode::from(2);
-        }
-        Err(Halt::Done(stop)) => return ExitCode::from(stop.print() as u8),
+        Err(stop) => return ExitCode::from(stop.print() as u8),
     };
     let repo = options.get("--repo").unwrap_or("Alex313031/thorium");
     let file = options.get("--file").unwrap_or("CREDITS.md");
@@ -41,7 +46,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("thoron-credits: {e}");
+            // what Python's traceback ends with
+            eprintln!("{e}");
             ExitCode::from(1)
         }
     }

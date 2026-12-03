@@ -1,12 +1,13 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The programs a person runs beside Thoron (ROADMAP R.2): the import guide's tools (docs/user/IMPORT.md). Given
-//! with `--tools`, they are checked before anything is packaged (each one there, built for the variant's
-//! processor, and answering `--help` with 0 where this computer can run them) and put into one archive per
-//! platform and processor beside the installer: `thoron-<version>-win-x64-tools.zip`,
-//! `thoron-<version>-linux-x64-tools.tar.xz` and the like. The archive is listed in SHA256SUMS, so its minisign
-//! signature covers it, and its Windows programs are signed with Authenticode when the release signs.
+//! The programs a person runs beside Thoron (ROADMAP R.2): the import guide's tools (docs/user/IMPORT.md), and on
+//! Windows the portable takeover and the program rename. Given with `--tools`, they are checked before anything is
+//! packaged (each one there, built for the variant's processor, and answering `--help` with 0 where this computer
+//! can run them) and put into one archive per platform and processor beside the installer:
+//! `thoron-<version>-win-x64-tools.zip`, `thoron-<version>-linux-x64-tools.tar.xz` and the like. The archive is
+//! listed in SHA256SUMS, so its minisign signature covers it, and its Windows programs are signed with Authenticode
+//! when the release signs.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -19,26 +20,56 @@ use super::*;
 use crate::zip::{self, ZipInfo};
 use crate::{elf_check, pe_check, portable, portable_linux};
 
-/// The programs of the archive as `cargo build --release --locked` names them (with `.exe` on Windows).
-pub const TOOL_PROGRAMS: [(&str, &str); 5] = [
-    ("thoron-detect", "lists the browsers and profiles of your account"),
+/// The programs of the archive as `cargo build --release --locked` names them (with `.exe` on Windows), what each
+/// does, and whether it is for Windows only: the portable takeover needs Windows' DPAPI and the program rename
+/// moves a Windows install, so on Linux both only refuse and stay out of its archive.
+pub const TOOL_PROGRAMS: [(&str, &str, bool); 7] = [
+    (
+        "thoron-detect",
+        "lists the browsers and profiles of your account",
+        false,
+    ),
     (
         "thoron-import-profile",
         "copies Thorium's whole profile into an empty Thoron profile",
+        false,
     ),
     (
         "thoron-sessions",
         "brings the open windows, tabs and tab groups of Chrome, Thorium or Thoron",
+        false,
     ),
     (
         "thoron-firefox-sessions",
         "brings Firefox's open windows, tabs and tab groups",
+        false,
     ),
     (
         "thoron-chrome-passwords",
         "guides Chrome's password export into Thoron, then wipes the file",
+        false,
+    ),
+    (
+        "thoron-adopt-portable",
+        "takes a Thorium portable folder over into a Thoron portable copy",
+        true,
+    ),
+    (
+        "thoron-exe-rename",
+        "moves an install from before the program rename (thorium.exe) over",
+        true,
     ),
 ];
+
+/// The programs of `variant`'s archive and what each does.
+pub fn tool_programs(variant: &str) -> Vec<(&'static str, &'static str)> {
+    let windows = variant.starts_with("win-");
+    TOOL_PROGRAMS
+        .iter()
+        .filter(|(_, _, windows_only)| windows || !windows_only)
+        .map(|(name, what, _)| (*name, *what))
+        .collect()
+}
 /// The one folder inside the archive.
 pub const TOOLS_FOLDER: &str = "ThoronTools";
 pub const TOOLS_README: &str = "README.txt";
@@ -128,7 +159,7 @@ pub fn tools_problems(
         )]);
     }
     let mut out = Vec::new();
-    for (name, _) in TOOL_PROGRAMS {
+    for (name, _) in tool_programs(variant) {
         let file = tool_file(name, variant);
         let path = folder.join(&file);
         if !path.is_file() {
@@ -185,7 +216,7 @@ pub fn real_tool_help(program: &Path) -> Result<run::Done, String> {
     }
 }
 
-/// The archive's README.txt: what each program does, and where the guide is. CRLF line ends for Windows.
+/// The archive's README.txt: what each program does, and where its guide is. CRLF line ends for Windows.
 pub fn tools_readme(version: &str, variant: &str) -> String {
     let windows = variant.starts_with("win-");
     let system = if windows { "Windows" } else { "Linux" };
@@ -194,32 +225,47 @@ pub fn tools_readme(version: &str, variant: &str) -> String {
     } else {
         "x64"
     };
-    let title = format!("Thoron's import tools {version} for {system} ({processor})");
+    let title = format!("Thoron's tools {version} for {system} ({processor})");
     let mut lines: Vec<String> = vec![
         title.clone(),
         "=".repeat(title.len()),
         String::new(),
-        "Small programs that bring another browser's profile, open tabs and".into(),
-        "Chrome's saved passwords into Thoron. They need nothing else installed.".into(),
+        "Small programs to run beside Thoron. They need nothing else installed.".into(),
         String::new(),
     ];
-    let width = TOOL_PROGRAMS
+    let programs = tool_programs(variant);
+    let width = programs
         .iter()
         .map(|(name, _)| tool_file(name, variant).len())
         .max()
         .unwrap_or(0)
         + 2;
     lines.extend(
-        TOOL_PROGRAMS
+        programs
             .iter()
             .map(|(name, what)| format!("  {:<width$}{what}", tool_file(name, variant))),
     );
     lines.extend(
         [
             "",
-            "Each one says how it is used with --help. The guide, with every step:",
-            "docs/user/IMPORT.md in Thoron's source,",
-            "https://github.com/KuchiSofts/thoron/blob/main/docs/user/IMPORT.md",
+            "Each one says how it is used with --help. The guides, with every step,",
+            "are in Thoron's source, https://github.com/KuchiSofts/thoron:",
+            "",
+            "  docs/user/IMPORT.md                the imports",
+        ]
+        .map(String::from),
+    );
+    if windows {
+        lines.extend(
+            [
+                "  docs/user/PORTABLE_PASSPHRASE.md   the portable takeover",
+                "  docs/build/WINDOWS.md              the program rename",
+            ]
+            .map(String::from),
+        );
+    }
+    lines.extend(
+        [
             "",
             "Source, licence and credits: https://github.com/KuchiSofts/thoron",
             "",
@@ -256,7 +302,7 @@ pub fn add_tools(
     hooks: &Hooks,
 ) -> Result<PathBuf, Error> {
     let mut programs = Vec::new();
-    for (name, _) in TOOL_PROGRAMS {
+    for (name, _) in tool_programs(variant) {
         let file = tool_file(name, variant);
         let path = folder.join(&file);
         let wrong = machine_problems(&file, &read_bytes(&path)?, variant);

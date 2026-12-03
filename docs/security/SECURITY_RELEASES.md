@@ -205,7 +205,9 @@ Commands are run from the repository root in the build window of
     ```
 
     - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
-      the same commit and with the same options, then make the release from them:
+      the same commit and with the same options, but ThoronSetup.exe and the tools in one variant only
+      (`--without-setup` for the others, the SSE4 one keeping it until ROADMAP P2.29 decides; `--tools`
+      for one variant of each processor), then make the release from them:
       `thoron-release release combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
       --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>
       [--repo <repository>]`. It refuses folders whose `SHA256SUMS.minisig` does not hold with
@@ -221,9 +223,10 @@ Commands are run from the repository root in the build window of
     - The release folder also gets the portable `.zip` (made from `<out dir>\Chrome-bin`, or the folder
       `--chrome-bin` names) and the licence bundle `thoron-<build version>-licenses.zip` with the GPL
       text; both are in `SHA256SUMS`, and the manifest names the portable package beside the installer.
-    - `--tools` adds the import guide's programs as `thoron-<build version>-win-x64-tools.zip` (`.tar.xz`
-      on Linux), in `SHA256SUMS`; `prepare` refuses a missing program, one for another processor and one
-      that fails `--help`. With several variants, give it to one of each processor
+    - `--tools` adds the tools a person runs beside Thoron (the import guide's programs, and on Windows
+      the portable takeover and the program rename) as `thoron-<build version>-win-x64-tools.zip`
+      (`.tar.xz` on Linux), in `SHA256SUMS`; `prepare` refuses a missing program, one for another
+      processor and one that fails `--help`. With several variants, give it to one of each processor
       ([`docs/release/TOOLS.md`](../release/TOOLS.md)).
     - The notes' "Thoron changes" are the lines of `CHANGELOG.md`: the section of the version when there
       is one, else what waits under `[Unreleased]`.

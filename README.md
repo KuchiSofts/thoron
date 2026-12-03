@@ -143,7 +143,7 @@ There is no public release yet. From the first one on, every
 | `ThoronSetup.exe` | A small installer that always installs the newest release. The one link that stays valid. |
 | `thoron-<version>-<variant>-installer.exe` | The full installer of that release, for a PC with no network or for a version kept on file. |
 | `thoron-<version>-<variant>-portable.zip` | The portable package: unpack it anywhere and start `Thoron.exe`. |
-| `thoron-<version>-win-x64-tools.zip` | The import tools: small programs that bring a whole Thorium profile, open tabs and Chrome's saved passwords over ([how](docs/user/IMPORT.md)). |
+| `thoron-<version>-win-x64-tools.zip` | Small tools to run beside Thoron: they bring a whole Thorium profile, open tabs and Chrome's saved passwords over ([how](docs/user/IMPORT.md)), take a Thorium portable folder over, and move an install from before the program rename over. |
 | `SHA256SUMS`, `SHA256SUMS.minisig` | The checksums of every file, and their signature. |
 
 Thoron installs for your Windows account, without administrator rights, and offers to import from your other
@@ -199,13 +199,13 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 186 of 226 tasks done (82%) · roadmap updated 2026-12-02
+**Overall:** `████████████████░░░░` 186 of 227 tasks done (82%) · roadmap updated 2026-12-02
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
 | [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | Done |
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | In progress |
-| [P2 - First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` | 24/28 | In progress |
+| [P2 - First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` | 24/29 | In progress |
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
@@ -223,8 +223,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher (in progress)
 - P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues (in progress)
 - P2.25: The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else (in progress)
+- P2.29: Which `ThoronSetup.exe` a release of several variants carries (in progress)
 - P2b.4: Beta programme: ARM issue template and community tester checklist (in progress)
-- P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start (in progress)
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
@@ -286,6 +286,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P2.26: Repository hygiene and protection
 - [x] P2.27: Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
 - [x] P2.28: Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
+- [ ] P2.29: Which `ThoronSetup.exe` a release of several variants carries
 
 **P2b - ARM64**
 

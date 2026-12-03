@@ -1,9 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! ROADMAP R.2: a release carries the import guide's programs, one archive per platform and processor beside the
-//! installer. The programs here are made-up files with the headers of real ones; the keys are the fixture's,
-//! made in memory; `--help` is answered by the test unless a test runs a real program.
+//! ROADMAP R.2: a release carries the tools a person runs beside Thoron, one archive per platform and processor
+//! beside the installer; and P2.29: in a release of several variants, one variant carries ThoronSetup.exe and each
+//! processor's tools. The programs here are made-up files with the headers of real ones; the keys are the
+//! fixture's, made in memory; `--help` is answered by the test unless a test runs a real program, and Authenticode
+//! by a stand-in that stamps each signature differently, as a timestamp does.
 
 use std::cell::RefCell;
 use std::fs;
@@ -17,13 +19,25 @@ use super::support::{put, Temp};
 use crate::release::{self as rel, Assembly, Error, Hooks};
 use crate::run::Done;
 
-const PROGRAMS: [&str; 5] = [
+/// Every program of the Windows archive; the Linux one has the first five, as the portable takeover and the
+/// program rename only refuse there.
+const PROGRAMS: [&str; 7] = [
     "thoron-detect",
     "thoron-import-profile",
     "thoron-sessions",
     "thoron-firefox-sessions",
     "thoron-chrome-passwords",
+    "thoron-adopt-portable",
+    "thoron-exe-rename",
 ];
+
+fn programs(variant: &str) -> &'static [&'static str] {
+    if variant.starts_with("win-") {
+        &PROGRAMS
+    } else {
+        &PROGRAMS[..5]
+    }
+}
 
 /// A program for `variant`'s processor, as cargo builds it: a PE on Windows, an ELF on Linux.
 fn program_for(variant: &str, name: &str) -> Vec<u8> {
@@ -36,7 +50,8 @@ fn program_for(variant: &str, name: &str) -> Vec<u8> {
     [head, name.as_bytes().to_vec()].concat()
 }
 
-/// cargo's target/release for `variant`: the five programs, and what else a build leaves there.
+/// cargo's target/release for `variant`: the programs, and what else a build leaves there (on Linux the two
+/// Windows programs too: cargo builds them there as well).
 fn tools_folder(root: &Path, variant: &str) -> PathBuf {
     let folder = root.join(format!("target-{variant}")).join("release");
     for name in PROGRAMS {
@@ -106,8 +121,12 @@ mod naming_tests {
         }
         assert_eq!(rel::tool_file("thoron-detect", "win-x64-avx2"), "thoron-detect.exe");
         assert_eq!(rel::tool_file("thoron-detect", "linux-x64-avx2"), "thoron-detect");
-        let names: Vec<&str> = rel::TOOL_PROGRAMS.iter().map(|(n, _)| *n).collect();
+        let names: Vec<&str> = rel::TOOL_PROGRAMS.iter().map(|(n, _, _)| *n).collect();
         assert_eq!(names, PROGRAMS);
+        for variant in ["win-x64-avx2", "win-arm64-armv8", "linux-x64-avx2", "linux-arm64-armv8"] {
+            let names: Vec<&str> = rel::tool_programs(variant).iter().map(|(n, _)| *n).collect();
+            assert_eq!(names, programs(variant), "{variant}");
+        }
     }
 
     #[test]
@@ -124,16 +143,22 @@ mod naming_tests {
     #[test]
     fn test_the_readme_names_each_program_and_the_guide() {
         let windows = rel::tools_readme("1.2.3.4", "win-x64-avx2");
-        assert!(windows.starts_with("Thoron's import tools 1.2.3.4 for Windows (x64)\r\n"));
+        assert!(windows.starts_with("Thoron's tools 1.2.3.4 for Windows (x64)\r\n"));
         assert!(!windows.replace("\r\n", "").contains('\n'));
         let linux = rel::tools_readme("1.2.3.4", "linux-arm64-armv8");
-        assert!(linux.starts_with("Thoron's import tools 1.2.3.4 for Linux (ARM64)\n"));
+        assert!(linux.starts_with("Thoron's tools 1.2.3.4 for Linux (ARM64)\n"));
         assert!(!linux.contains('\r'));
         for name in PROGRAMS {
             assert!(windows.contains(&format!("  {name}.exe ")), "{name}");
-            assert!(linux.contains(&format!("  {name} ")), "{name}");
             assert!(!linux.contains(&format!("{name}.exe")), "{name}");
+            assert_eq!(
+                linux.contains(&format!("  {name} ")),
+                programs("linux-arm64-armv8").contains(&name),
+                "{name}"
+            );
         }
+        assert!(windows.contains("docs/user/PORTABLE_PASSPHRASE.md") && windows.contains("docs/build/WINDOWS.md"));
+        assert!(!linux.contains("PORTABLE_PASSPHRASE") && !linux.contains("WINDOWS.md"));
         for text in [&windows, &linux] {
             assert!(text.contains("docs/user/IMPORT.md"));
             assert!(text.is_ascii());
@@ -147,13 +172,13 @@ mod gate_tests {
     use super::*;
 
     #[test]
-    fn test_the_five_programs_built_for_the_variant_pass() {
+    fn test_the_programs_built_for_the_variant_pass() {
         let tmp = Temp::new("tools-gate");
         for variant in ["win-x64-avx2", "win-arm64-armv8", "linux-x64-sse4", "linux-arm64-armv8"] {
             let folder = tools_folder(tmp.path(), variant);
             let (problems, ran) = gate(&folder, variant, true, 0);
             assert_eq!(problems, Vec::<String>::new(), "{variant}");
-            let files: Vec<String> = PROGRAMS.iter().map(|n| rel::tool_file(n, variant)).collect();
+            let files: Vec<String> = programs(variant).iter().map(|n| rel::tool_file(n, variant)).collect();
             assert_eq!(ran, files, "{variant}: each one asked for --help, nothing else run");
         }
     }
@@ -168,7 +193,18 @@ mod gate_tests {
             problems,
             ["thoron-sessions.exe is missing (cargo build --release --locked -p thoron-sessions builds it)"]
         );
-        assert_eq!(ran.len(), 4);
+        assert_eq!(ran.len(), 6);
+        fs::remove_file(folder.join("thoron-exe-rename.exe")).unwrap();
+        let (problems, _) = gate(&folder, "win-x64-avx2", true, 0);
+        assert_eq!(
+            problems[1],
+            "thoron-exe-rename.exe is missing (cargo build --release --locked -p thoron-exe-rename builds it)"
+        );
+        // a Linux build needs no Windows program
+        let linux = tools_folder(tmp.path(), "linux-x64-avx2");
+        fs::remove_file(linux.join("thoron-adopt-portable")).unwrap();
+        fs::remove_file(linux.join("thoron-exe-rename")).unwrap();
+        assert_eq!(gate(&linux, "linux-x64-avx2", true, 0).0, Vec::<String>::new());
         let (problems, _) = gate(&tmp.join("nowhere"), "win-x64-avx2", true, 0);
         assert_eq!(problems, ["the folder nowhere is not there (--tools names it)"]);
     }
@@ -189,7 +225,7 @@ mod gate_tests {
         assert!(!ran.contains(&"thoron-detect.exe".to_string()));
         // the ARM64 release takes ARM64 programs only
         let (problems, _) = gate(&tools_folder(tmp.path(), "win-x64-sse4"), "win-arm64-armv8", true, 0);
-        assert_eq!(problems.len(), 5);
+        assert_eq!(problems.len(), 7);
         assert_eq!(problems[0], "thoron-detect.exe: built for x64, not arm64");
         // and Linux ELF programs of its own processor, with its loader
         let linux = tools_folder(tmp.path(), "linux-x64-avx2");
@@ -212,8 +248,9 @@ mod gate_tests {
         let tmp = Temp::new("tools-gate");
         let folder = tools_folder(tmp.path(), "win-x64-avx2");
         let (problems, _) = gate(&folder, "win-x64-avx2", true, 2);
-        assert_eq!(problems.len(), 5);
+        assert_eq!(problems.len(), 7);
         assert_eq!(problems[4], "thoron-chrome-passwords.exe --help ended with 2, not 0");
+        assert_eq!(problems[6], "thoron-exe-rename.exe --help ended with 2, not 0");
         let help = |program: &Path| -> Result<Done, String> {
             if rel::name_of(program) == "thoron-import-profile.exe" {
                 Err("it did not end within 60 s".into())
@@ -259,7 +296,7 @@ mod archive_tests {
     }
 
     fn expected_names(variant: &str) -> Vec<String> {
-        let mut names: Vec<String> = PROGRAMS
+        let mut names: Vec<String> = programs(variant)
             .iter()
             .map(|n| format!("ThoronTools/{}", rel::tool_file(n, variant)))
             .collect();
@@ -281,22 +318,13 @@ mod archive_tests {
         });
         assert_eq!(code, 0, "{out}{err}");
         let started = rel::can_start_tools(VARIANT);
-        assert_eq!(ran.borrow().len(), if started { 5 } else { 0 });
+        assert_eq!(ran.borrow().len(), if started { 7 } else { 0 });
         let said = if started {
-            "each of which answered --help\n"
+            "holds the tools, each of which answered --help\n"
         } else {
-            "they were not run (--help): this computer runs no programs for win-x64\n"
+            "holds the tools; they were not run (--help): this computer runs no programs for win-x64\n"
         };
-        assert!(
-            out.contains(&format!(
-                "release: {} holds the import guide's programs, {said}",
-                tools_zip()
-            )) || out.contains(&format!(
-                "release: {} holds the import guide's programs; {said}",
-                tools_zip()
-            )),
-            "{out}"
-        );
+        assert!(out.contains(&format!("release: {} {said}", tools_zip())), "{out}");
         let archive = f.dist.join(tools_zip());
         assert_eq!(zip_names(&archive), expected_names(VARIANT));
         for name in PROGRAMS {
@@ -528,14 +556,27 @@ mod archive_tests {
     }
 }
 
-/// Several variants in one release: the x64 archive is the same for AVX2 and SSE4, and taken once.
+/// Several variants in one release: the x64 archive is the same for AVX2 and SSE4, and taken once; signed with
+/// Authenticode, ThoronSetup.exe and the tools archive come from one variant (P2.29).
 mod combine_tests {
     use super::*;
+    use std::cell::Cell;
 
     fn prepared(f: &ReleaseFixture, variant: &str, dist: &Path, more: &[String]) {
+        prepared_signing(f, variant, dist, more, None);
+    }
+
+    /// prepare of one variant; with `stamps`, signed by a stand-in for the signing command that adds a signature
+    /// of its own to each file, as an RFC 3161 timestamp makes each signature differ.
+    fn prepared_signing(f: &ReleaseFixture, variant: &str, dist: &Path, more: &[String], stamps: Option<&Cell<u32>>) {
         f.record(vec![("variant", str_value(variant))]);
         let mut args = f.with_manifest(&[]);
         args.extend(more.iter().cloned());
+        if stamps.is_some() {
+            let command = f.root().join("sign.json");
+            fs::write(&command, "[\"stand-in-signer\"]").unwrap();
+            args.extend(argv!["--authenticode-command", command]);
+        }
         let (code, out, err) = f.prepare_with(
             &args,
             Prep {
@@ -543,10 +584,34 @@ mod combine_tests {
                 variant: Some(variant.into()),
                 ..Prep::default()
             },
-            |h| h.tool_help = Box::new(|_: &Path| done(0)),
+            |h| {
+                h.tool_help = Box::new(|_: &Path| done(0));
+                if let Some(stamps) = stamps {
+                    h.signing_run = Box::new(move |command: &[String]| {
+                        assert_eq!(command[0], "stand-in-signer");
+                        for file in &command[1..] {
+                            stamps.set(stamps.get() + 1);
+                            let mut data = fs::read(file).unwrap();
+                            data.extend(format!("+signature {}", stamps.get()).into_bytes());
+                            fs::write(file, data).unwrap();
+                        }
+                        done(0)
+                    });
+                    h.check_signatures = Box::new(|_: &[PathBuf]| Ok(Vec::new()));
+                }
+            },
         );
         assert_eq!(code, 0, "{out}{err}");
         f.minisign_stand_in(Some(dist));
+    }
+
+    /// The ThoronSetup.exe a build of `variant` writes: each build makes its own (the AVX2 build compiles it with
+    /// its AVX2 profile).
+    fn build_setup(f: &ReleaseFixture, variant: &str) {
+        put(
+            &f.out.join(rel::SETUP),
+            &[make_pe(0x8664, &[], &[]), format!("setup of {variant}").into_bytes()].concat(),
+        );
     }
 
     fn combine(f: &ReleaseFixture, sources: &[&Path], dist: &Path) -> (i32, String, String) {
@@ -590,6 +655,84 @@ mod combine_tests {
         let (code, out, err) = combine(&f, &[&avx2, &sse4_only], &dist);
         assert_eq!(code, 0, "{out}{err}");
         assert!(names(&dist).contains(&name));
+        f.minisign_stand_in(Some(&dist));
+        assert_eq!(
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_a_setup_and_tools_in_every_variant_stop_combine_when_they_differ() {
+        // the question of P2.29: each build makes its own ThoronSetup.exe, and with Authenticode every signature
+        // differs, so a file each variant carries differs between their folders and combine refuses the release
+        let f = ReleaseFixture::new();
+        let folder = tools_folder(&f.root(), "win-x64-avx2");
+        let stamps = Cell::new(0);
+        let (avx2, sse4) = (f.root().join("dist-avx2"), f.root().join("dist-sse4"));
+        build_setup(&f, "win-x64-avx2");
+        prepared_signing(&f, "win-x64-avx2", &avx2, &argv!["--tools", folder], Some(&stamps));
+        build_setup(&f, "win-x64-sse4");
+        prepared_signing(&f, "win-x64-sse4", &sse4, &argv!["--tools", folder], Some(&stamps));
+        let dist = f.root().join("dist-all");
+        let (code, out, err) = combine(&f, &[&avx2, &sse4], &dist);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains(
+                "release: ThoronSetup.exe differs between dist-avx2 and dist-sse4; each build makes its own and a \
+                 signature differs each time: prepare the other variants with --without-setup\n"
+            ),
+            "{err}"
+        );
+        assert!(
+            err.contains(&format!(
+                "release: thoron-{BUILD}-win-x64-tools.zip differs between dist-avx2 and dist-sse4; give --tools to \
+                 one variant of each processor\n"
+            )),
+            "{err}"
+        );
+        assert!(!dist.exists());
+        // unsigned, the setups of two builds differ all the same; the tools archive is then the same
+        let (avx2, sse4) = (f.root().join("unsigned-avx2"), f.root().join("unsigned-sse4"));
+        build_setup(&f, "win-x64-avx2");
+        prepared(&f, "win-x64-avx2", &avx2, &argv!["--tools", folder]);
+        build_setup(&f, "win-x64-sse4");
+        prepared(&f, "win-x64-sse4", &sse4, &argv!["--tools", folder]);
+        let (code, _, err) = combine(&f, &[&avx2, &sse4], &dist);
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("ThoronSetup.exe differs between unsigned-avx2 and unsigned-sse4"),
+            "{err}"
+        );
+        assert!(!err.contains("tools.zip differs"), "{err}");
+    }
+
+    #[test]
+    fn test_a_signed_release_takes_its_setup_and_tools_from_one_variant() {
+        let f = ReleaseFixture::new();
+        let folder = tools_folder(&f.root(), "win-x64-sse4");
+        let stamps = Cell::new(0);
+        let (avx2, sse4) = (f.root().join("dist-avx2"), f.root().join("dist-sse4"));
+        build_setup(&f, "win-x64-avx2");
+        prepared_signing(&f, "win-x64-avx2", &avx2, &argv!["--without-setup"], Some(&stamps));
+        assert!(!names(&avx2).iter().any(|n| n == rel::SETUP || n.contains("-tools.")));
+        build_setup(&f, "win-x64-sse4");
+        prepared_signing(&f, "win-x64-sse4", &sse4, &argv!["--tools", folder], Some(&stamps));
+        let dist = f.root().join("dist-all");
+        let (code, out, err) = combine(&f, &[&avx2, &sse4], &dist);
+        assert_eq!(code, 0, "{out}{err}");
+        let tools = format!("thoron-{BUILD}-win-x64-tools.zip");
+        for name in [rel::SETUP, tools.as_str()] {
+            assert_eq!(
+                fs::read(dist.join(name)).unwrap(),
+                fs::read(sse4.join(name)).unwrap(),
+                "{name}"
+            );
+        }
+        let setup = fs::read(dist.join(rel::SETUP)).unwrap();
+        assert!(String::from_utf8_lossy(&setup).contains("setup of win-x64-sse4+signature"));
+        let signed = zip_read(&dist.join(&tools), "ThoronTools/thoron-exe-rename.exe");
+        assert!(String::from_utf8_lossy(&signed).contains("thoron-exe-rename+signature "));
         f.minisign_stand_in(Some(&dist));
         assert_eq!(
             rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),

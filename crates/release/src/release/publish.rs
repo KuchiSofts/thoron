@@ -590,10 +590,24 @@ pub fn downloads(sums: &str) -> String {
     lines.join("\n")
 }
 
+/// What to do when a file several variants carry differs between them: the ones each build makes on its own, and
+/// the ones a signature makes differ, go into one variant's folder only (ROADMAP P2.29).
+fn one_carries_it(file: &str) -> &'static str {
+    if file == SETUP {
+        "; each build makes its own and a signature differs each time: prepare the other variants with \
+         --without-setup"
+    } else if file.ends_with("-tools.zip") || file.ends_with("-tools.tar.xz") {
+        "; give --tools to one variant of each processor"
+    } else {
+        ""
+    }
+}
+
 /// Why these single-variant release folders do not make one release: each must be whole (its files as its
 /// SHA256SUMS lists them, its manifest signed by the release key), all of one build from one commit, each of
 /// another variant, with the same notes apart from their file lists, the same manifest apart from its packages,
-/// and the files they share (the licence bundle, ThoronSetup.exe) the same.
+/// and the files they share (the licence bundle; ThoronSetup.exe and a tools archive, which one variant should
+/// carry) the same.
 ///
 /// Stricter than release.py on purpose: each part's SHA256SUMS.minisig must hold with the published minisign key
 /// (`published`, docs/release/keys/minisign.pub of --repo), so that no file and its line in SHA256SUMS can be
@@ -681,8 +695,9 @@ pub fn combine_problems(
                 Some((_, first)) => {
                     if sha256_file(&path)? != sha256_file(first)? {
                         out.push(format!(
-                            "{file} differs between {} and {name}",
-                            name_of(&parent_of(first))
+                            "{file} differs between {} and {name}{}",
+                            name_of(&parent_of(first)),
+                            one_carries_it(&file)
                         ));
                     }
                 }

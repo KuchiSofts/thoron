@@ -703,10 +703,15 @@ fn prepare_parser() -> Parser {
             ),
             Opt::value("--zucchini").help("Chromium's zucchini.exe; default: the one in the out dir"),
             Opt::value("--tools").help(
-                "the folder of the import guide's programs (thoron-detect, thoron-import-profile, thoron-sessions, \
-                 thoron-firefox-sessions, thoron-chrome-passwords), built with cargo build --release --locked for \
-                 the variant's processor; they go into thoron-<version>-<platform>-<arch>-tools.zip (.tar.xz on \
+                "the folder of the tools a person runs beside Thoron (thoron-detect, thoron-import-profile, \
+                 thoron-sessions, thoron-firefox-sessions, thoron-chrome-passwords, and on Windows \
+                 thoron-adopt-portable and thoron-exe-rename), built with cargo build --release --locked for the \
+                 variant's processor; they go into thoron-<version>-<platform>-<arch>-tools.zip (.tar.xz on \
                  Linux), listed in SHA256SUMS; without it no such archive is made (ROADMAP R.2)",
+            ),
+            Opt::flag("--without-setup").help(
+                "leave ThoronSetup.exe out of this variant's folder: each build makes its own, so in a release of \
+                 several variants only one of them carries it (ROADMAP P2.29)",
             ),
             Opt::value("--contributors").help(
                 "a saved list of upstream's contributors, as thoron-credits --from-json reads it; default: ask \
@@ -832,6 +837,7 @@ pub struct PrepareArgs {
     pub installed_delta_from: Vec<PathBuf>,
     pub zucchini: Option<PathBuf>,
     pub tools: Option<PathBuf>,
+    pub without_setup: bool,
     pub contributors: Option<PathBuf>,
     pub minisign_key: Option<PathBuf>,
     pub authenticode_command: Option<PathBuf>,
@@ -882,6 +888,7 @@ impl PrepareArgs {
             installed_delta_from: paths("--installed-delta-from"),
             zucchini: path("--zucchini"),
             tools: path("--tools"),
+            without_setup: a.flag("--without-setup"),
             contributors: path("--contributors"),
             minisign_key: path("--minisign-key"),
             authenticode_command: path("--authenticode-command"),
@@ -1292,6 +1299,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             zucchini: a.zucchini.clone(),
             installed_from: a.installed_delta_from.clone(),
             tools: a.tools.clone(),
+            without_setup: a.without_setup,
             sevenzip: Some(sevenzip.clone()),
             work: Some(parent_of(&a.dist)),
             ..Assembly::default()
@@ -1334,15 +1342,15 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             Some(_) if tools_started => {
                 let _ = writeln!(
                     out,
-                    "release: {} holds the import guide's programs, each of which answered --help",
+                    "release: {} holds the tools, each of which answered --help",
                     tools_name(&version, &a.variant)
                 );
             }
             Some(_) => {
                 let _ = writeln!(
                     out,
-                    "release: {} holds the import guide's programs; they were not run (--help): this computer \
-                     runs no programs for {}",
+                    "release: {} holds the tools; they were not run (--help): this computer runs no programs for \
+                     {}",
                     tools_name(&version, &a.variant),
                     tools_target(&a.variant)
                 );

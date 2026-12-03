@@ -705,8 +705,10 @@ pub struct Assembly {
     pub deltas_from: Vec<PathBuf>,
     pub zucchini: Option<PathBuf>,
     pub installed_from: Vec<PathBuf>,
-    /// With it, the archive of the import guide's programs (ROADMAP R.2): the folder they were built into.
+    /// With it, the archive of the tools a person runs beside Thoron (ROADMAP R.2): the folder they were built into.
     pub tools: Option<PathBuf>,
+    /// ThoronSetup.exe stays out: another variant of the release carries it (ROADMAP P2.29).
+    pub without_setup: bool,
     pub sevenzip: Option<String>,
     pub work: Option<PathBuf>,
     pub delta_reports: Vec<DeltaReport>,
@@ -739,7 +741,7 @@ fn assemble_windows(
         chrome_bin, dist, version, variant, &launcher, &updater, hooks,
     )?);
     let setup = out.join(SETUP);
-    if setup.is_file() {
+    if setup.is_file() && !a.without_setup {
         let found = setup_problems(&setup);
         if !found.is_empty() {
             return refuse(found.join("; "));
@@ -788,12 +790,12 @@ fn assemble_windows(
 }
 
 /// Fills the release folder. With `chrome_bin` the portable package of a Windows build is made beside the
-/// installer, with the launcher and the updater the build wrote into `out` unless others are named; with
-/// `licences` the licence bundle; with `tools` the archive of the import guide's programs (add_tools). With
-/// `signer` (authenticode_signer) every program a Windows release holds itself is signed before SHA256SUMS is
-/// written: the installer, ThoronSetup.exe, and copies of the portable package's launcher and updater, of the
-/// setup.exe an installed copy's delta carries and of the tools; the programs inside the installer were signed by
-/// its archive step. SHA256SUMS lists every file.
+/// installer (and ThoronSetup.exe, unless `without_setup`), with the launcher and the updater the build wrote into
+/// `out` unless others are named; with `licences` the licence bundle; with `tools` the archive of the tools a
+/// person runs beside Thoron (add_tools). With `signer` (authenticode_signer) every program a Windows release holds
+/// itself is signed before SHA256SUMS is written: the installer, ThoronSetup.exe, and copies of the portable
+/// package's launcher and updater, of the setup.exe an installed copy's delta carries and of the tools; the
+/// programs inside the installer were signed by its archive step. SHA256SUMS lists every file.
 #[allow(clippy::too_many_arguments)]
 pub fn assemble(
     out: &Path,

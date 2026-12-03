@@ -92,7 +92,9 @@ password or any other value.
    `thoron-chrome-passwords.exe`. From the first release on, each
    [release](https://github.com/KuchiSofts/thoron/releases) carries them beside the installer in one file,
    `thoron-<version>-win-x64-tools.zip` (`win-arm64` instead for an ARM64 PC, when the release has that
-   file; for Linux `thoron-<version>-linux-x64-tools.tar.xz`, the same programs without `.exe`). Download
+   file; for Linux `thoron-<version>-linux-x64-tools.tar.xz`, the same programs without `.exe`). On Windows
+   it also holds `thoron-adopt-portable.exe` and `thoron-exe-rename.exe`, the portable takeover
+   ([PORTABLE_PASSPHRASE.md](PORTABLE_PASSPHRASE.md)) and the program rename. Download
    it with `SHA256SUMS` and `SHA256SUMS.minisig` from the same release and check it as
    [INSTALL.md, section 5](INSTALL.md#5-check-a-download) shows (on Linux
    [INSTALL_LINUX.md, section 1a](INSTALL_LINUX.md#1a-check-a-download)): the signed list covers the

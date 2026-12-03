@@ -330,3 +330,16 @@ mod slices {
         let _: Value = json!(null);
     }
 }
+
+mod local_servers {
+    /// The Widevine check's page server and the APT check's in-machine server were BaseHTTPRequestHandlers with
+    /// do_GET alone: any other method gets the 501 page.
+    #[test]
+    fn test_only_get_is_answered() {
+        let page = crate::widevine::local().unwrap();
+        let posted = thoron_qa::http::fetch("POST", &format!("{}/play", page.base()), Some(b"x"), &[], 5.0).unwrap();
+        assert_eq!(posted.status, 501);
+        let got = thoron_qa::http::fetch("GET", &format!("{}/play", page.base()), None, &[], 5.0).unwrap();
+        assert_eq!(got.status, 200);
+    }
+}

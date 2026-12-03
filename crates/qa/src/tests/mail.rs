@@ -431,3 +431,22 @@ fn talk_or_end(port: u16, lines: &[&str]) -> String {
     }
     String::from_utf8_lossy(&out).into_owned()
 }
+
+/// As the Python handler: only GET (any other method gets the 501 page), and an account number of a digit int()
+/// refuses (a superscript) ends the handler without an answer.
+#[test]
+fn test_the_feeds_take_what_python_s_handler_took() {
+    let gmail = Gmail::start().unwrap();
+    let base = format!("http://127.0.0.1:{}", gmail.port);
+    let posted = http::fetch("POST", &format!("{base}/mail/u/0/feed/atom"), Some(b"x"), &[], 5.0).unwrap();
+    assert_eq!(posted.status, 501);
+    assert!(http::fetch("GET", &format!("{base}/mail/u/%C2%B2/feed/atom"), None, &[], 5.0).is_ok());
+    // the byte 0xB2 of the request line is "²" (read as Latin-1); the connection would stay open after an answer
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", gmail.port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(b"GET /mail/u/\xb2/feed/atom HTTP/1.1\r\nHost: x\r\n\r\n")
+        .unwrap();
+    let mut said = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut s, &mut said);
+    assert!(said.is_empty(), "{}", String::from_utf8_lossy(&said));
+}

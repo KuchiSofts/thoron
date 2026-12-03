@@ -85,7 +85,13 @@ pub fn by_variant(pairs: Vec<(String, PathBuf)>) -> Vec<(String, PathBuf)> {
 /// ".." part is refused, as a strict server would.
 pub fn serve(root: &Path) -> Result<Server> {
     let root = root.to_path_buf();
-    Ok(Server::start_on(PORT, move |request, reply| {
+    // a BaseHTTPRequestHandler with do_GET alone
+    let handling = thoron_qa::http::Handling {
+        methods: Some(&["GET"]),
+        read_body: false,
+        ..thoron_qa::http::Handling::default()
+    };
+    Ok(Server::start_handling(PORT, handling, move |request, reply| {
         let prefix = "/KuchiSofts/thoron/releases/download/apt/";
         let path = request.path.as_str();
         if path.contains("/./") || path.contains("/../") {

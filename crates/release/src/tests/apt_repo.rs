@@ -331,7 +331,7 @@ fn test_a_member_name_that_is_not_ascii_writes_nothing() {
     // Python read the name with "replace" and could not write it back with .encode("ascii"): an uncaught
     // UnicodeEncodeError, nothing written (the 60-byte header is checked in every build, not only in debug)
     let mut data = original();
-    let at = data.windows(16).position(|w| w == b"data.tar.xz     ").unwrap();
+    let at = data.windows(16).position(|w| w == b"data.tar.xz/    ").unwrap();
     data[at + 2] = 0xff;
     assert_eq!(
         ar::variant_deb(&data, "linux-x64-sse4"),

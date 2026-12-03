@@ -153,3 +153,22 @@ fn test_a_program_that_is_not_there_in_python_words() {
         "[WinError 2] The system cannot find the file specified"
     );
 }
+
+#[test]
+fn test_a_program_on_no_folder_of_path_in_python_words() {
+    // Rust's own search of PATH says "program not found" without a code of the system; Python had the system's
+    let error = std::io::Error::new(std::io::ErrorKind::NotFound, "program not found");
+    let said = crate::run::spawn_error(&error, "7z");
+    if cfg!(windows) {
+        assert_eq!(said, "[WinError 2] The system cannot find the file specified");
+    } else {
+        assert_eq!(said, "[Errno 2] No such file or directory: '7z'");
+    }
+    let missing = crate::run::output(&["thoron-no-such-program-anywhere".to_string()], None)
+        .err()
+        .unwrap();
+    assert!(
+        missing.starts_with(if cfg!(windows) { "[WinError 2] " } else { "[Errno 2] " }),
+        "{missing}"
+    );
+}

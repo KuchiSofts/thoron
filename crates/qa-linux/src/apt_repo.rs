@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{json, Map, Value};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::sha256;
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::http::Server;
@@ -729,16 +729,16 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     if is_probe {
         let sub = format!("{prog} probe");
-        let usage = thoron_qa::args::usage(&sub, &probe_opts, None);
+        let usage = thoron_common::pyargs::usage(&sub, &probe_opts, None);
         let debs = match debs_of(&sub, &usage, a.list("--deb"), err) {
             Ok(debs) => by_variant(debs),
             Err(code) => return code,
         };
-        let real = a.text("--real-home").map(PathBuf::from);
-        return probe(&path("--out"), &debs, real.as_deref(), a.text("--real-key"))
+        let real = a.get("--real-home").map(PathBuf::from);
+        return probe(&path("--out"), &debs, real.as_deref(), a.get("--real-key"))
             .unwrap_or_else(|e| machine::stopped(err, &e));
     }
     let usage = cli::usage_with_probe(&prog, &opts);
@@ -746,20 +746,19 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(debs) => by_variant(debs),
         Err(code) => return code,
     };
-    if debs.is_empty() || a.text("--root").is_none() || a.text("--work").is_none() || a.text("--linux-tools").is_none()
-    {
+    if debs.is_empty() || a.get("--root").is_none() || a.get("--work").is_none() || a.get("--linux-tools").is_none() {
         return cli::error(&usage, &prog, "--deb, --root, --work and --linux-tools are needed", err);
     }
-    if a.text("--gnupg-home").is_none() != a.text("--key").is_none() {
+    if a.get("--gnupg-home").is_none() != a.get("--key").is_none() {
         return cli::error(&usage, &prog, "--gnupg-home and --key go together", err);
     }
     let options = Options {
         debs,
         root: path("--root"),
         work: path("--work"),
-        machine: a.text("--machine").unwrap_or(MACHINE).to_string(),
-        gnupg_home: a.text("--gnupg-home").map(PathBuf::from),
-        key: a.text("--key").map(String::from),
+        machine: a.get("--machine").unwrap_or(MACHINE).to_string(),
+        gnupg_home: a.get("--gnupg-home").map(PathBuf::from),
+        key: a.get("--key").map(String::from),
         linux_tools: path("--linux-tools"),
     };
     main(&options, out, err)

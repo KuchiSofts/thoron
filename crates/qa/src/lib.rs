@@ -13,8 +13,8 @@
 //!   ad blocking checks that the others import;
 //! - `win`: the test browser's own windows on Windows (finding them, PrintWindow pictures of them only, posted
 //!   clicks, dialogs, UI Automation through PowerShell);
-//! - [`http`], [`process`], [`files`], [`py`], [`args`]: local HTTP (client and server), programs, files, and
-//!   values written and command lines read the way Python writes and reads them.
+//! - [`http`], [`process`], [`files`], [`py`]: local HTTP (client and server), programs, files, and values
+//!   written the way Python writes them (command lines are read with thoron-common's argparse).
 //!
 //! And what checks import from other checks, so each check moves to Rust on its own, under the name of the Python
 //! module it comes from:
@@ -47,7 +47,6 @@ pub mod adblock_strict_check;
 pub mod adblock_syntax_check;
 pub mod adblock_trust_check;
 pub mod adblock_update_check;
-pub mod args;
 pub mod bench;
 pub mod cdp;
 pub mod error;

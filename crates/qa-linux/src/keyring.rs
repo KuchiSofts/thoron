@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde_json::{json, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -449,13 +449,13 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     if is_probe {
-        let store = a.text("--store").unwrap_or("gnome-libsecret");
+        let store = a.get("--store").unwrap_or("gnome-libsecret");
         return probe(&path("--tools"), &path("--out"), store).unwrap_or_else(|e| machine::stopped(err, &e));
     }
     let needed = ["--deb", "--upstream", "--root", "--work", "--linux-tools"];
-    if needed.iter().any(|n| a.text(n).is_none()) {
+    if needed.iter().any(|n| a.get(n).is_none()) {
         return cli::error(
             &cli::usage_with_probe(&prog, &opts),
             &prog,
@@ -469,7 +469,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         root: path("--root"),
         work: path("--work"),
         machines: a.list("--machine"),
-        desktop: a.text("--desktop").unwrap_or("gnome").to_string(),
+        desktop: a.get("--desktop").unwrap_or("gnome").to_string(),
         linux_tools: path("--linux-tools"),
     };
     main(&options, out, err)

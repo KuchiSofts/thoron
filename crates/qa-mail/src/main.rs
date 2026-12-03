@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome};
+use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_mail::{
     about_updater_check, about_updater_states_check, mail_auto_backup_check, mail_bridge_check, mail_check,
     mail_imap_check, mail_manage_check, mail_place_check, mail_settings_check, mail_signin_check, mail_xn_check, texts,
@@ -90,10 +90,10 @@ fn usage() -> String {
 }
 
 /// The command line read, or the exit code of its help or its refusal.
-fn parse(prog: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<args::Parsed, ExitCode> {
+fn parse(prog: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<Namespace, ExitCode> {
     match args::parse(prog, description, opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             // argparse writes no description, and no empty line for it, when a parser has none
             let text = if description.is_empty() {
                 text.replacen("\n\n\n\noptions:", "\n\noptions:", 1)
@@ -103,15 +103,15 @@ fn parse(prog: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result
             let _ = io::stdout().write_all(text.as_bytes());
             Err(ExitCode::SUCCESS)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             Err(ExitCode::from(2))
         }
     }
 }
 
-fn path(parsed: &args::Parsed, name: &str) -> PathBuf {
-    PathBuf::from(parsed.text(name).unwrap_or_default())
+fn path(parsed: &Namespace, name: &str) -> PathBuf {
+    PathBuf::from(parsed.get(name).unwrap_or_default())
 }
 
 fn done(code: u8) -> ExitCode {
@@ -161,7 +161,7 @@ fn about_updater(argv: &[String]) -> ExitCode {
         &path(&parsed, "--browser"),
         &path(&parsed, "--work"),
         parsed.flag("--expect-key"),
-        parsed.float("--wait", 8.0),
+        parsed.float("--wait").unwrap_or(8.0),
         &mut io::stdout(),
         &mut io::stderr(),
     ))
@@ -194,7 +194,7 @@ fn about_updater_states(argv: &[String]) -> ExitCode {
         updater: path(&parsed, "--updater"),
         work: path(&parsed, "--work"),
         through_proxy: parsed.flag("--through-proxy"),
-        manifest_key: parsed.text("--manifest-key").map(PathBuf::from),
+        manifest_key: parsed.get("--manifest-key").map(PathBuf::from),
     };
     done(about_updater_states_check::main(
         &a,
@@ -226,7 +226,7 @@ fn thoron_setup(argv: &[String]) -> ExitCode {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let shipped = parsed.text("--shipped").map(PathBuf::from);
+    let shipped = parsed.get("--shipped").map(PathBuf::from);
     done(thoron_setup_check::main(
         &path(&parsed, "--setup"),
         &path(&parsed, "--stand-in"),
@@ -277,7 +277,7 @@ fn update_fuzz(argv: &[String]) -> ExitCode {
                 Err(code) => return code,
             };
             done(update_fuzz::main_seeds(
-                &python_path(parsed.text("--out").unwrap_or_default()),
+                &python_path(parsed.get("--out").unwrap_or_default()),
                 &mut io::stdout(),
                 &mut io::stderr(),
             ))
@@ -296,13 +296,13 @@ fn update_fuzz(argv: &[String]) -> ExitCode {
                 Ok(parsed) => parsed,
                 Err(code) => return code,
             };
-            let optional = |name: &str| parsed.text(name).map(python_path);
+            let optional = |name: &str| parsed.get(name).map(python_path);
             let a = update_fuzz::RunArgs {
-                fuzzer: python_path(parsed.text("--fuzzer").unwrap_or_default()),
-                corpus: python_path(parsed.text("--corpus").unwrap_or_default()),
+                fuzzer: python_path(parsed.get("--fuzzer").unwrap_or_default()),
+                corpus: python_path(parsed.get("--corpus").unwrap_or_default()),
                 dictionary: optional("--dict"),
-                seconds: parsed.int("--seconds", 3600),
-                artifacts: python_path(parsed.text("--artifacts").unwrap_or_default()),
+                seconds: parsed.int("--seconds").unwrap_or(3600),
+                artifacts: python_path(parsed.get("--artifacts").unwrap_or_default()),
                 log: optional("--log"),
                 md: optional("--md"),
             };

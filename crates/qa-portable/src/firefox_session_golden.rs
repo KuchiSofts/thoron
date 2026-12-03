@@ -287,7 +287,7 @@ pub fn plan_problems(reading: &Value) -> Result<Vec<String>> {
 pub const PROG: &str = "thoron-qa-portable firefox-session-golden";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--firefox", Kind::Text),
         Opt::new("--work", Kind::Text).required(),
@@ -297,12 +297,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
-    let firefox = PathBuf::from(a.text("--firefox").unwrap_or(DEFAULT_FIREFOX));
-    let out_dir = PathBuf::from(a.text("--out").unwrap_or_default());
+    let firefox = PathBuf::from(a.get("--firefox").unwrap_or(DEFAULT_FIREFOX));
+    let out_dir = PathBuf::from(a.get("--out").unwrap_or_default());
     let result = match build(&firefox, &crate::resolve(&work.to_string_lossy()), &out_dir) {
         Ok(result) => result,
         Err(e) => return crate::crashed(&e, err),

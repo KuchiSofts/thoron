@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{json, Map, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -261,12 +261,12 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     if is_probe {
         return probe(&path("--browser"), &path("--out")).unwrap_or_else(|e| machine::stopped(err, &e));
     }
     let needed = ["--deb", "--root", "--work", "--linux-tools"];
-    if needed.iter().any(|n| a.text(n).is_none()) {
+    if needed.iter().any(|n| a.get(n).is_none()) {
         return cli::error(
             &cli::usage_with_probe(&prog, &opts),
             &prog,

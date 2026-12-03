@@ -9,7 +9,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa_mail::about_updater_check;
 
 use crate::cli;
@@ -32,10 +32,10 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     about_updater_check::main(
-        &PathBuf::from(a.text("--browser").unwrap_or_default()),
-        &PathBuf::from(a.text("--work").unwrap_or_default()),
+        &PathBuf::from(a.get("--browser").unwrap_or_default()),
+        &PathBuf::from(a.get("--work").unwrap_or_default()),
         a.flag("--expect-key"),
-        a.float("--wait", 8.0),
+        a.float("--wait").unwrap_or(8.0),
         out,
         err,
     )

@@ -671,7 +671,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
 pub const PROG: &str = "thoron-qa-portable session-import-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text).required().help("thoron.exe"),
         Opt::new("--work", Kind::Text)
@@ -689,12 +689,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SESSION IMPORT CHECK: not on Windows, nothing to check");
         return 0;
     }
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
     let (browser, work) = (
-        crate::resolve(a.text("--browser").unwrap_or_default()),
+        crate::resolve(a.get("--browser").unwrap_or_default()),
         crate::resolve(&work.to_string_lossy()),
     );
     let mut problems = Vec::new();

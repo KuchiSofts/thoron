@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome, Parsed};
+use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa::{bench, cdp, linux_package_check, sandbox_install_check, texts, wsl_test_vm};
 
 const USAGE: &str = "\
@@ -29,22 +29,28 @@ fn doc(text: &str, script: &str, command: &str) -> String {
     text.replace(&format!("py -3 -I tools/qa/{script}"), &format!("thoron-qa {command}"))
 }
 
-fn read(prog: &str, description: &str, opts: &[Opt], argv: &[String], rest: Option<&str>) -> Result<Parsed, ExitCode> {
+fn read(
+    prog: &str,
+    description: &str,
+    opts: &[Opt],
+    argv: &[String],
+    rest: Option<&'static str>,
+) -> Result<Namespace, ExitCode> {
     match args::parse(prog, description, opts, argv, rest) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             let _ = io::stdout().write_all(text.as_bytes());
             Err(ExitCode::SUCCESS)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             Err(ExitCode::from(2))
         }
     }
 }
 
-fn path(parsed: &Parsed, name: &str) -> PathBuf {
-    PathBuf::from(parsed.text(name).unwrap_or_default())
+fn path(parsed: &Namespace, name: &str) -> PathBuf {
+    PathBuf::from(parsed.get(name).unwrap_or_default())
 }
 
 fn cdp_main(argv: &[String]) -> ExitCode {
@@ -70,11 +76,11 @@ fn cdp_main(argv: &[String]) -> ExitCode {
     let options = cdp::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
-        page: a.text("--page").unwrap_or_default().to_string(),
+        page: a.get("--page").unwrap_or_default().to_string(),
         png: path(&a, "--png"),
-        text: a.text("--text").map(PathBuf::from),
-        start_wait: a.float("--start-wait", 30.0),
-        settle: a.float("--settle", 4.0),
+        text: a.get("--text").map(PathBuf::from),
+        start_wait: a.float("--start-wait").unwrap_or(30.0),
+        settle: a.float("--settle").unwrap_or(4.0),
     };
     ExitCode::from(cdp::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -112,15 +118,15 @@ fn bench_main(argv: &[String]) -> ExitCode {
     let options = bench::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
-        runs: a.int("--runs", 5),
-        startup_runs: a.int("--startup-runs", bench::STARTUP_RUNS),
-        warmup: a.int("--warmup", 1),
+        runs: a.int("--runs").unwrap_or(5),
+        startup_runs: a.int("--startup-runs").unwrap_or(bench::STARTUP_RUNS),
+        warmup: a.int("--warmup").unwrap_or(1),
         profiles: a.flag("--profiles"),
         profile_windows: a.flag("--profile-windows"),
-        series: a.int("--series", 1),
-        label: a.text("--label").unwrap_or_default().to_string(),
+        series: a.int("--series").unwrap_or(1),
+        label: a.get("--label").unwrap_or_default().to_string(),
         out: path(&a, "--out"),
-        md: a.text("--md").map(PathBuf::from),
+        md: a.get("--md").map(PathBuf::from),
     };
     ExitCode::from(bench::main(
         &bench::Env::default(),
@@ -156,12 +162,12 @@ fn sandbox_install_main(argv: &[String]) -> ExitCode {
     let options = sandbox_install_check::Options {
         installer: path(&a, "--installer"),
         work: path(&a, "--work"),
-        update: a.text("--update").map(PathBuf::from),
-        installed_delta: a.text("--installed-delta").map(PathBuf::from),
-        delta_updater: a.text("--delta-updater").map(PathBuf::from),
-        delta_to: a.text("--delta-to").map(String::from),
+        update: a.get("--update").map(PathBuf::from),
+        installed_delta: a.get("--installed-delta").map(PathBuf::from),
+        delta_updater: a.get("--delta-updater").map(PathBuf::from),
+        delta_to: a.get("--delta-to").map(String::from),
         system_level: a.flag("--system-level"),
-        timeout: a.float("--timeout", 900.0),
+        timeout: a.float("--timeout").unwrap_or(900.0),
     };
     ExitCode::from(sandbox_install_check::main(
         &options,
@@ -205,14 +211,14 @@ fn wsl_test_vm_main(argv: &[String]) -> ExitCode {
         Err(code) => return code,
     };
     let root = path(&a, "--root");
-    let name = a.text("--name").unwrap_or_default().to_string();
+    let name = a.get("--name").unwrap_or_default().to_string();
     let todo = match action {
         "list" => wsl_test_vm::Action::List { root },
         "restore" => wsl_test_vm::Action::Restore { root, name },
         _ => wsl_test_vm::Action::Run {
             name,
-            timeout: a.float("--timeout", 3600.0),
-            command: a.rest.clone(),
+            timeout: a.float("--timeout").unwrap_or(3600.0),
+            command: a.list("command"),
         },
     };
     let code = wsl_test_vm::main(&todo, &mut io::stdout(), &mut io::stderr());
@@ -258,8 +264,8 @@ fn linux_package_main(argv: &[String]) -> ExitCode {
         machines: a.list("--machine"),
         online: a.flag("--online"),
         netlog: a.flag("--netlog"),
-        ozone: a.text("--ozone").unwrap_or("wayland").to_string(),
-        json: a.text("--json").map(PathBuf::from),
+        ozone: a.get("--ozone").unwrap_or("wayland").to_string(),
+        json: a.get("--json").map(PathBuf::from),
         linux_tools: path(&a, "--linux-tools"),
     };
     ExitCode::from(linux_package_check::main(

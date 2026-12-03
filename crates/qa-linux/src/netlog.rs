@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::bench::{self, Pages, PingServer};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
@@ -663,24 +663,24 @@ pub fn main_with(
                 prefs.insert(name, value);
             }
             Err(why) => {
-                let usage = thoron_qa::args::usage(&prog, &opts, None);
+                let usage = thoron_common::pyargs::usage(&prog, &opts, None);
                 return cli::error(&usage, &prog, &format!("argument --pref: {why}"), err);
             }
         }
     }
-    let seconds = a.float("--seconds", 120.0);
-    let label = a.text("--label").unwrap_or("browser").to_string();
+    let seconds = a.float("--seconds").unwrap_or(120.0);
+    let label = a.get("--label").unwrap_or("browser").to_string();
     let switches = a.list("--switch");
-    let page = a.text("--page").map(String::from);
+    let page = a.get("--page").map(String::from);
     let visible = a.flag("--visible");
     let runs = (|| -> Result<Vec<Value>> {
-        let names = match a.text("--annotations") {
+        let names = match a.get("--annotations") {
             Some(path) => Some(load_annotations(&files::read_text_lossy(Path::new(path))?)),
             None => None,
         };
         let job = Capture {
-            browser: PathBuf::from(a.text("--browser").unwrap_or_default()),
-            work: PathBuf::from(a.text("--work").unwrap_or_default()),
+            browser: PathBuf::from(a.get("--browser").unwrap_or_default()),
+            work: PathBuf::from(a.get("--work").unwrap_or_default()),
             seconds,
             switches: switches.clone(),
             prefs: prefs.clone(),
@@ -690,7 +690,9 @@ pub fn main_with(
             visible,
             again: a.flag("--again"),
         };
-        (0..a.int("--runs", 1).max(1)).map(|_| capture(&job, err)).collect()
+        (0..a.int("--runs").unwrap_or(1).max(1))
+            .map(|_| capture(&job, err))
+            .collect()
     })();
     let runs = match runs {
         Ok(runs) => runs,
@@ -724,14 +726,14 @@ pub fn main_with(
             + &detail_markdown(&later));
     }
     let written = (|| -> Result<()> {
-        if let Some(path) = a.text("--md") {
+        if let Some(path) = a.get("--md") {
             let path = Path::new(path);
             if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent)?;
             }
             files::write_text_newline(path, &md, "\n")?;
         }
-        if let Some(path) = a.text("--json") {
+        if let Some(path) = a.get("--json") {
             let path = Path::new(path);
             if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent)?;

@@ -14,7 +14,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_vivaldi_opera_check::wsb;
 use thoron_qa::{files, py};
@@ -305,8 +305,8 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         Ok(a) => a,
         Err(code) => return code,
     };
-    let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.text(name).unwrap_or_default()));
-    let timeout = a.float("--timeout", 2700.0);
+    let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
+    let timeout = a.float("--timeout").unwrap_or(2700.0);
     // only one Sandbox can run at a time, and the end of the check closes the one that runs
     if !hooks.sandbox.is_file() {
         let _ = writeln!(

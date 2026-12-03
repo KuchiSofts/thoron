@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome};
+use thoron_common::pyargs::{self as args, Kind, Opt, Stop};
 use thoron_qa_adblock_ui::shared::Options;
 use thoron_qa_adblock_ui::{
     adblock_advanced_check, adblock_catalog_check, adblock_grid_check, adblock_logger_check, adblock_menu_check,
@@ -208,20 +208,20 @@ fn run(check: &Check, argv: &[String]) -> ExitCode {
     }
     let prog = format!("{PROG} {}", check.command);
     let a = match args::parse(&prog, &doc(check), &opts, argv, None) {
-        Outcome::Parsed(parsed) => parsed,
-        Outcome::Help(text) => {
+        Ok(parsed) => parsed,
+        Err(Stop::Help(text)) => {
             let _ = io::stdout().lock().write_all(text.as_bytes());
             return ExitCode::SUCCESS;
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().lock().write_all(text.as_bytes());
             return ExitCode::from(2);
         }
     };
     let options = Options {
-        browser: PathBuf::from(a.text("--browser").unwrap_or_default()),
-        work: PathBuf::from(a.text("--work").unwrap_or_default()),
-        lists: a.text("--lists").map(PathBuf::from),
+        browser: PathBuf::from(a.get("--browser").unwrap_or_default()),
+        work: PathBuf::from(a.get("--work").unwrap_or_default()),
+        lists: a.get("--lists").map(PathBuf::from),
     };
     // what the check prints ends its lines with LF on every system
     let mut stdout = io::stdout().lock();

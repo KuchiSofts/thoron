@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome, Parsed};
+use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
     codec_check, cookie_persistence_check, credits_check, glic_check, language_detect_check, online_bench,
     password_check, safe_browsing_check, sandbox_check, site_crash_check, soak, video_check,
@@ -41,15 +41,15 @@ fn doc(text: &str, command: &str) -> String {
     text.replace(&format!("py -3 -I tools/qa/{script}"), &format!("{PROGRAM} {command}"))
 }
 
-fn read(command: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<Parsed, ExitCode> {
+fn read(command: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<Namespace, ExitCode> {
     let prog = format!("{PROGRAM} {command}");
     match args::parse(&prog, &doc(description, command), opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             let _ = io::stdout().write_all(text.as_bytes());
             Err(ExitCode::SUCCESS)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             Err(ExitCode::from(2))
         }
@@ -63,12 +63,12 @@ fn refuse(command: &str, opts: &[Opt], text: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn path(parsed: &Parsed, name: &str) -> PathBuf {
-    PathBuf::from(parsed.text(name).unwrap_or_default())
+fn path(parsed: &Namespace, name: &str) -> PathBuf {
+    PathBuf::from(parsed.get(name).unwrap_or_default())
 }
 
-fn text(parsed: &Parsed, name: &str, default: &str) -> String {
-    parsed.text(name).unwrap_or(default).to_string()
+fn text(parsed: &Namespace, name: &str, default: &str) -> String {
+    parsed.get(name).unwrap_or(default).to_string()
 }
 
 fn finish(code: u8) -> ExitCode {
@@ -103,9 +103,9 @@ fn online_bench_main(argv: &[String]) -> ExitCode {
         browser: path(&a, "--browser"),
         label: text(&a, "--label", "browser"),
         work: path(&a, "--work"),
-        runs: a.int("--runs", 3),
+        runs: a.int("--runs").unwrap_or(3),
         suites: a.list("--suite"),
-        json: a.text("--json").map(PathBuf::from),
+        json: a.get("--json").map(PathBuf::from),
         switches: a.list("--switch"),
     };
     finish(online_bench::main(&options, &mut io::stdout(), &mut io::stderr()))
@@ -132,7 +132,7 @@ fn soak_main(argv: &[String]) -> ExitCode {
     // type=seconds: each length read as argparse reads a value of that type
     let mut lengths = Vec::new();
     for (name, default) in [("--duration", "8h"), ("--interval", "5m"), ("--settle", "10s")] {
-        let given = a.text(name).unwrap_or(default);
+        let given = a.get(name).unwrap_or(default);
         match soak::seconds(given) {
             Ok(value) => lengths.push(value),
             Err(_) => {
@@ -145,8 +145,8 @@ fn soak_main(argv: &[String]) -> ExitCode {
             }
         }
     }
-    let threshold = a.float("--threshold", soak::THRESHOLD_MB_PER_HOUR);
-    let tabs = a.int("--tabs", 6);
+    let threshold = a.float("--threshold").unwrap_or(soak::THRESHOLD_MB_PER_HOUR);
+    let tabs = a.int("--tabs").unwrap_or(6);
     if tabs < 1 || threshold <= 0.0 {
         return refuse("soak", &opts, "--tabs and --threshold must be positive");
     }
@@ -158,8 +158,8 @@ fn soak_main(argv: &[String]) -> ExitCode {
         threshold,
         tabs,
         settle: lengths[2],
-        csv: a.text("--csv").map(PathBuf::from),
-        report: a.text("--report").map(PathBuf::from),
+        csv: a.get("--csv").map(PathBuf::from),
+        report: a.get("--report").map(PathBuf::from),
     };
     finish(soak::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -180,7 +180,7 @@ fn sandbox_check_main(argv: &[String]) -> ExitCode {
     let options = sandbox_check::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
-        evidence: a.text("--evidence").map(PathBuf::from),
+        evidence: a.get("--evidence").map(PathBuf::from),
         switches: a.list("--switch"),
     };
     finish(sandbox_check::main(
@@ -213,9 +213,9 @@ fn codec_check_main(argv: &[String]) -> ExitCode {
         make_media: a.flag("--make-media"),
         ffmpeg: text(&a, "--ffmpeg", "ffmpeg"),
         adapter: text(&a, "--adapter", "all"),
-        seconds: a.float("--seconds", 5.0),
-        drops: a.float("--drops", 1.0),
-        json: a.text("--json").map(PathBuf::from),
+        seconds: a.float("--seconds").unwrap_or(5.0),
+        drops: a.float("--drops").unwrap_or(1.0),
+        json: a.get("--json").map(PathBuf::from),
     };
     finish(codec_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -230,7 +230,7 @@ fn video_check_main(argv: &[String]) -> ExitCode {
     let options = video_check::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
-        out: a.text("--out").map(PathBuf::from),
+        out: a.get("--out").map(PathBuf::from),
     };
     finish(video_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -256,7 +256,7 @@ fn safe_browsing_check_main(argv: &[String]) -> ExitCode {
     let options = safe_browsing_check::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
-        wait: a.float("--wait", safe_browsing_check::WAIT_S),
+        wait: a.float("--wait").unwrap_or(safe_browsing_check::WAIT_S),
         safe_browsing: text(&a, "--safe-browsing", "on"),
         no_google_keys: a.flag("--no-google-keys"),
         downloads: a.flag("--downloads"),
@@ -366,7 +366,7 @@ fn site_crash_check_main(argv: &[String]) -> ExitCode {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
         urls: a.list("--url"),
-        seconds: a.float("--seconds", 60.0),
+        seconds: a.float("--seconds").unwrap_or(60.0),
     };
     finish(site_crash_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }

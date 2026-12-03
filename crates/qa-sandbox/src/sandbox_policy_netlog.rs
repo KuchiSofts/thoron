@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::netlog_hosts as nh;
@@ -319,11 +319,11 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let options = Options {
-        installer: PathBuf::from(a.text("--installer").unwrap_or_default()),
-        work: PathBuf::from(a.text("--work").unwrap_or_default()),
-        seconds: a.float("--seconds", 240.0),
-        timeout: a.float("--timeout", 1500.0),
-        md: a.text("--md").map(PathBuf::from),
+        installer: PathBuf::from(a.get("--installer").unwrap_or_default()),
+        work: PathBuf::from(a.get("--work").unwrap_or_default()),
+        seconds: a.float("--seconds").unwrap_or(240.0),
+        timeout: a.float("--timeout").unwrap_or(1500.0),
+        md: a.get("--md").map(PathBuf::from),
     };
     let resolve = thoron_common::paths::resolve;
     let done = run(

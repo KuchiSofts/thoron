@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use serde_json::{json, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
@@ -356,7 +356,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.text(name).unwrap_or_default()));
+    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
     let work = path("--work");
     let mut refused = (hooks.sandbox_refusal)();
     if refused.is_none() {
@@ -380,7 +380,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         let _ = writeln!(out, "PORTABLE DRIVE CHECK: refused ({refused})");
         return 2;
     }
-    let found = match run(hooks, &work, a.float("--timeout", 10800.0)) {
+    let found = match run(hooks, &work, a.float("--timeout").unwrap_or(10800.0)) {
         Ok(found) => found,
         Err(e) => {
             let _ = writeln!(err, "{}: {e}", e.kind());

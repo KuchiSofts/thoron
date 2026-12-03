@@ -103,9 +103,8 @@ fn a_missing_argument_is_refused_before_anything_starts() {
     }
     let out = run(&["online-bench", "--browser", "b", "--work", "w", "--suite", "octane"]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(text(&out.stderr).contains(
-        "argument --suite: invalid choice: 'octane' (choose from 'jetstream2', 'motionmark', 'speedometer3')"
-    ));
+    assert!(text(&out.stderr)
+        .contains("argument --suite: invalid choice: 'octane' (choose from jetstream2, motionmark, speedometer3)"));
 }
 
 #[test]

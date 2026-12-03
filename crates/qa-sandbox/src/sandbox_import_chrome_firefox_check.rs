@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
@@ -180,12 +180,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.text(name).unwrap_or_default()));
+    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
     match run(
         &path("--installer"),
         &path("--tools"),
         &path("--work"),
-        a.float("--timeout", 2400.0),
+        a.float("--timeout").unwrap_or(2400.0),
     ) {
         Ok(found) => report(&problems(&found), "IMPORT GUIDE, CHROME AND FIREFOX", out),
         Err(stop) => stop.exit(err),

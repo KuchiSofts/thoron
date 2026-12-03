@@ -307,7 +307,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
 pub const PROG: &str = "thoron-qa-portable portable-adopt-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
         Opt::new("--work", Kind::Text)
@@ -318,11 +318,11 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
-    let browser = crate::resolve(a.text("--browser").unwrap_or_default());
+    let browser = crate::resolve(a.get("--browser").unwrap_or_default());
     let problems = match run(&browser, &crate::resolve(&work.to_string_lossy()), out) {
         Ok(problems) => problems,
         Err(e) => return crate::crashed(&e, err),

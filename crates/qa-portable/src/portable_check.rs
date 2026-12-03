@@ -1196,8 +1196,8 @@ impl Default for Hooks<'_> {
 
 pub const PROG: &str = "thoron-qa-portable portable-check";
 
-pub fn opts() -> Vec<thoron_qa::args::Opt> {
-    use thoron_qa::args::{Kind, Opt};
+pub fn opts() -> Vec<thoron_common::pyargs::Opt> {
+    use thoron_common::pyargs::{Kind, Opt};
     vec![
         Opt::new("--chrome-bin", Kind::Text)
             .required()
@@ -1232,18 +1232,18 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         let _ = writeln!(out, "PORTABLE CHECK: does not apply here (the package is for Windows)");
         return 0;
     }
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = std::fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
     let options = Options {
-        chrome_bin: crate::resolve(a.text("--chrome-bin").unwrap_or_default()),
-        launcher: crate::resolve(a.text("--launcher").unwrap_or_default()),
-        updater: crate::resolve(a.text("--updater").unwrap_or_default()),
+        chrome_bin: crate::resolve(a.get("--chrome-bin").unwrap_or_default()),
+        launcher: crate::resolve(a.get("--launcher").unwrap_or_default()),
+        updater: crate::resolve(a.get("--updater").unwrap_or_default()),
         work: crate::resolve(&work.to_string_lossy()),
-        variant: a.text("--variant").unwrap_or("win-x64-avx2").to_string(),
+        variant: a.get("--variant").unwrap_or("win-x64-avx2").to_string(),
         drive_root: a.flag("--drive-root"),
-        case: a.text("--case").map(String::from),
+        case: a.get("--case").map(String::from),
     };
     let problems = match (hooks.run)(&options, out) {
         Ok(problems) => problems,

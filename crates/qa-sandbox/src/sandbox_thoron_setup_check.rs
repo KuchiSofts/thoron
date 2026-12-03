@@ -12,9 +12,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::Value as Manifest;
 use thoron_qa::about_updater_states_check as st;
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::{files, py};
@@ -548,9 +548,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         Ok(a) => a,
         Err(code) => return code,
     };
-    let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.text(name).unwrap_or_default()));
+    let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
     let work = resolve("--work");
-    let timeout = a.float("--timeout", 2400.0);
+    let timeout = a.float("--timeout").unwrap_or(2400.0);
     let mut versions = None;
     let mut refused = sandbox_refusal(hooks);
     if refused.is_none() {

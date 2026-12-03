@@ -11,7 +11,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod adblock;
-mod args;
 mod bench;
 mod cdp;
 mod files;

@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
@@ -329,8 +329,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.text(name).unwrap_or_default()));
-    match run(&path("--installer"), &path("--work"), a.float("--timeout", 1200.0)) {
+    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
+    match run(
+        &path("--installer"),
+        &path("--work"),
+        a.float("--timeout").unwrap_or(1200.0),
+    ) {
         Ok(found) => report(&found, out),
         Err(e) => {
             let _ = writeln!(err, "{}: {e}", e.kind());

@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::linux_package_check::{read, wsl_path};
 use thoron_qa::process;
@@ -145,9 +145,9 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let options = Options {
-        deb: PathBuf::from(a.text("--deb").unwrap_or_default()),
-        root: PathBuf::from(a.text("--root").unwrap_or_default()),
-        work: PathBuf::from(a.text("--work").unwrap_or_default()),
+        deb: PathBuf::from(a.get("--deb").unwrap_or_default()),
+        root: PathBuf::from(a.get("--root").unwrap_or_default()),
+        work: PathBuf::from(a.get("--work").unwrap_or_default()),
         machines: a.list("--machine"),
     };
     main(&options, out, err)

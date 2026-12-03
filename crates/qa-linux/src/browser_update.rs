@@ -12,10 +12,10 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
@@ -647,7 +647,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     if a.flag("--scheduled") && !a.flag("--per-user") {
-        let usage = thoron_qa::args::usage(&prog, &opts, None);
+        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
         return cli::error(
             &usage,
             &prog,
@@ -655,14 +655,14 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             err,
         );
     }
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let options = Options {
         archive: path("--archive"),
         deb: path("--deb"),
         root: path("--root"),
         work: path("--work"),
-        machine: a.text("--machine").unwrap_or(MACHINE).to_string(),
-        manifest_key: a.text("--manifest-key").map(PathBuf::from),
+        machine: a.get("--machine").unwrap_or(MACHINE).to_string(),
+        manifest_key: a.get("--manifest-key").map(PathBuf::from),
         per_user: a.flag("--per-user"),
         scheduled: a.flag("--scheduled"),
         linux_tools: path("--linux-tools"),

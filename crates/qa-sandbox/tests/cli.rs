@@ -19,6 +19,12 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+/// The usage at the top of a help, as one line: argparse wraps it at the terminal's width.
+fn one_line_usage(help: &str) -> String {
+    let usage = help.split("\n\n").next().unwrap_or("");
+    usage.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[test]
 fn without_a_command_it_says_what_there_is() {
     let out = run(PROGRAM, &[]);
@@ -37,8 +43,10 @@ fn each_check_has_its_docstring_as_help() {
         let out = run(PROGRAM, &[command, "-h"]);
         assert_eq!(out.status.code(), Some(0), "{command}");
         let help = text(&out.stdout);
+        // the usage as one line: argparse wraps it at the terminal's width
+        let usage = one_line_usage(&help);
         assert!(
-            help.starts_with(&format!("usage: thoron-qa-sandbox {command} ")),
+            usage.starts_with(&format!("usage: thoron-qa-sandbox {command} ")),
             "{command}: {help}"
         );
         let first = doc.lines().next().unwrap();

@@ -516,3 +516,15 @@ fn os_errors_are_told_in_pythons_words() {
         assert_eq!(open_error(&folder, "x").message, "[Errno 21] Is a directory: 'x'");
     }
 }
+
+/// From qa's argparse copy, whose float() this module's replaced.
+#[test]
+fn test_floats_as_python_reads_them() {
+    assert_eq!(float(" 2.5 "), Some(2.5));
+    assert_eq!(float("1_000.5"), Some(1000.5));
+    assert_eq!(float("inf"), Some(f64::INFINITY));
+    assert!(float("nan").unwrap().is_nan());
+    assert_eq!(float("1__0"), None);
+    assert_eq!(float("x"), None);
+    assert_eq!(float(""), None);
+}

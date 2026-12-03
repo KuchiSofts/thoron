@@ -826,7 +826,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text)
             .required()
@@ -849,11 +849,14 @@ pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let (browser, user_data, work) = (path("--browser"), path("--user-data"), path("--work"));
-    let (seconds, close_timeout) = (a.int("--seconds", 60), a.int("--close-timeout", CLOSE_TIMEOUT));
+    let (seconds, close_timeout) = (
+        a.int("--seconds").unwrap_or(60),
+        a.int("--close-timeout").unwrap_or(CLOSE_TIMEOUT),
+    );
     let (headless, minimized) = (a.flag("--headless"), a.flag("--minimized"));
-    let log = a.text("--browser-log").map(crate::resolve);
+    let log = a.get("--browser-log").map(crate::resolve);
     let say = |out: &mut dyn Write, text: &str| {
         let _ = writeln!(out, "profile rehearsal: {text}");
         let _ = out.flush();
@@ -894,7 +897,7 @@ pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &
             return 1;
         }
     };
-    if let Some(before_out) = a.text("--before-out") {
+    if let Some(before_out) = a.get("--before-out") {
         if matches!(&result.before, Value::Map(d) if !d.is_empty()) {
             if let Err(e) = files::write_text(
                 Path::new(before_out),

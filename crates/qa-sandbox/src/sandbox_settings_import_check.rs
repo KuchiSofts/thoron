@@ -14,8 +14,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::sqlite::{self, Connection};
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{wsb, Results};
@@ -377,12 +377,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.text(name).unwrap_or_default()));
+    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
     let found = match run(
         &path("--installer"),
         &shared::tools_folder(&a),
         &path("--work"),
-        a.float("--timeout", 1500.0),
+        a.float("--timeout").unwrap_or(1500.0),
     ) {
         Ok(found) => found,
         Err(stop) => return stop.exit(err),

@@ -630,7 +630,7 @@ pub fn run(a: &Options, out: &mut dyn Write) -> Result<Vec<String>> {
 pub const PROG: &str = "thoron-qa-portable portable-launcher-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--chrome-bin", Kind::Text).required(),
         Opt::new("--launcher", Kind::Text).required(),
@@ -646,16 +646,16 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "PORTABLE LAUNCHER CHECK: Windows only");
         return 1;
     }
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
     let options = Options {
-        chrome_bin: crate::resolve(a.text("--chrome-bin").unwrap_or_default()),
-        launcher: crate::resolve(a.text("--launcher").unwrap_or_default()),
-        cli: crate::resolve(a.text("--cli").unwrap_or_default()),
+        chrome_bin: crate::resolve(a.get("--chrome-bin").unwrap_or_default()),
+        launcher: crate::resolve(a.get("--launcher").unwrap_or_default()),
+        cli: crate::resolve(a.get("--cli").unwrap_or_default()),
         work: crate::resolve(&work.to_string_lossy()),
-        dumpbin: a.text("--dumpbin").map(PathBuf::from),
+        dumpbin: a.get("--dumpbin").map(PathBuf::from),
     };
     let problems = match run(&options, out) {
         Ok(problems) => problems,

@@ -634,7 +634,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--chrome-bin", Kind::Text).required(),
         Opt::new("--launcher", Kind::Text).required(),
@@ -658,13 +658,13 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         let _ = writeln!(out, "PORTABLE DRIVE EVENTS: refused, it runs only in Windows Sandbox");
         return 2;
     }
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let options = Options {
         chrome_bin: path("--chrome-bin"),
         launcher: path("--launcher"),
         updater: path("--updater"),
         work: path("--work"),
-        variant: a.text("--variant").unwrap_or("win-x64-avx2").to_string(),
+        variant: a.get("--variant").unwrap_or("win-x64-avx2").to_string(),
     };
     let problems = match (hooks.run)(hooks.machine, &options, out) {
         Ok(problems) => problems,

@@ -1152,7 +1152,7 @@ fn verdict(problems: &[String], out: &mut dyn Write) -> u8 {
 }
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
         Opt::new("--work", Kind::Text)
@@ -1173,8 +1173,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let out_dir = crate::resolve(a.text("--out").unwrap_or_default());
-    if let Some(profile) = a.text("--from-profile") {
+    let out_dir = crate::resolve(a.get("--out").unwrap_or_default());
+    if let Some(profile) = a.get("--from-profile") {
         return match write_golden(&crate::resolve(profile), &out_dir, "the browser's own session") {
             Ok((_, problems)) => verdict(&problems, out),
             Err(e) => crate::crashed(&e, err),
@@ -1184,12 +1184,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SESSION GOLDEN: not on Windows, nothing made");
         return 0;
     }
-    let port = a.int("--port", i64::from(PORT));
+    let port = a.int("--port").unwrap_or(i64::from(PORT));
     let Ok(port) = u16::try_from(port) else {
         return crate::crashed(&Error::Os(format!("bind(): port must be 0-65535: {port}")), err);
     };
-    let browser = crate::resolve(a.text("--browser").unwrap_or_default());
-    let work = crate::resolve(a.text("--work").unwrap_or_default());
+    let browser = crate::resolve(a.get("--browser").unwrap_or_default());
+    let work = crate::resolve(a.get("--work").unwrap_or_default());
     match make(&browser, &work, &out_dir, port, a.flag("--devtools-only"), out) {
         Ok(problems) => verdict(&problems, out),
         Err(e) => crate::crashed(&e, err),

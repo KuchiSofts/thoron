@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -334,8 +334,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let options = Options {
-        browser: PathBuf::from(a.text("--browser").unwrap_or_default()),
-        work: PathBuf::from(a.text("--work").unwrap_or_default()),
+        browser: PathBuf::from(a.get("--browser").unwrap_or_default()),
+        work: PathBuf::from(a.get("--work").unwrap_or_default()),
         playback: !a.flag("--no-playback"),
         visible: a.flag("--visible"),
     };

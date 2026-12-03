@@ -852,7 +852,7 @@ fn start(browser: &Path, work: &Path, server: &ProofServer, mode: &str, extensio
 /// `float(x)` of a page's load time.
 fn to_float(value: &Value) -> Result<f64> {
     match value {
-        Value::String(text) => thoron_qa::args::float(text)
+        Value::String(text) => thoron_common::python::float(text)
             .ok_or_else(|| Error::Value(format!("could not convert string to float: {}", py::repr(value)))),
         other => number_of(other).ok_or_else(|| {
             Error::Value(format!(

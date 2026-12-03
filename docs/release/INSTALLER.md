@@ -91,7 +91,7 @@ The update from 158.0.8127.3010 to 158.0.8127.6500 (the drill build of the
 | For every user | exit 0, status 2; the installer closed the running 3010 and updated in place; the next start ran 6500; the profile kept. With Thorium's installer alone the browser was ended from outside (it recorded its exit as "Crashed"); with Thoron's change it was asked to end its session first (3 windows of 9 processes; it saved and exited within a tenth of a second, recording "SessionEnded") | pass |
 
 An installed copy updated from a delta (`--installed-delta`, P4.1): the installed 158.0.8127.3010 and the
-delta to .6500 (31.2 MB) made by `tools/release/delta.py`; `thoron_update.exe --apply-installed-delta` made
+delta to .6500 (31.2 MB) made by `tools/release/delta.py` (now `thoron-release delta`); `thoron_update.exe --apply-installed-delta` made
 the new files and the new setup installed them in 18 s (exit 0); Thoron then started on .6500 with the
 profile kept, nothing was left in `Update`, and the new setup uninstalled it (exit 19). Pass.
 

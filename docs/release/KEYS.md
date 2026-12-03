@@ -57,7 +57,7 @@ copies itself in) and Git for Windows (its GnuPG); it can write only to the fold
 Python is needed. The two programs, `thoron-key-ceremony-sandbox.exe` and `thoron-key-ceremony.exe`
 (`crates/key-ceremony`), are built with `cargo build --release -p thoron-key-ceremony` and land in
 `target\release`; they also open the keys and backups made with the Python tool before them
-(`tools/release/key_ceremony.py`).
+(`tools/release/key_ceremony.py` (now `thoron-key-ceremony`)).
 
 ```powershell
 .\thoron-key-ceremony-sandbox.exe --out <new local folder> `

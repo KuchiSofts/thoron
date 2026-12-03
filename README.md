@@ -473,7 +473,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] L.3: Regenerate contributors and update `NOTICE` and `CREDITS` every release
 - [ ] L.4: Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
 - [ ] L.5: Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
-- [x] L.6: No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `tools/audit/binary_policy.py` enforces it
+- [x] L.6: No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `thoron-audit binary-policy` enforces it
 - [ ] L.7: Remove those binaries from the repository's git history as well, and include them in the GitHub Support cache request (D.6)
 - [ ] L.8: Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own; kept for now by the owner's decision (2026-11-09); the patch that carries them is withheld from `source/` (P2.25), so the repository does not publish them
 

@@ -6,7 +6,7 @@ launcher does, what the `.cmd` launcher before it could not do, what a portable 
 runs on, and what is not there yet.
 
 Everything under "measured" was measured on 2026-11-16 with the Windows x64 build 158.0.8127.3010 and the
-launcher and updater built from the same source, by `tools/qa/portable_check.py`,
+launcher and updater built from the same source, by `tools/qa/portable_check.py` (now `thoron-qa-portable portable-check`),
 `tools/qa/portable_launcher_check.py` and the tests of `tools/release/portable.py`. What was not measured is
 said so.
 
@@ -185,7 +185,7 @@ there, and is skipped when the account running it passes over such a rule).
 
 ### 4.1 Measured
 
-`tools/qa/portable_check.py` built the package, unpacked its `.zip` into three folders (one with spaces, one
+`tools/qa/portable_check.py` (now `thoron-qa-portable portable-check`) built the package, unpacked its `.zip` into three folders (one with spaces, one
 named in accented Latin, Cyrillic and CJK, one with `& % ! ^ ( )` and `%TEMP%`), started the browser through
 `Thoron.exe` three times in each (first, again, moved and renamed, the last into a folder named with `%OS%`)
 and once as the root of a drive letter. Ten starts, all headless, from a working directory that was not the
@@ -211,7 +211,7 @@ About the registry:
   programs' libraries.
 - The keys were there before the run: an installed Thoron makes the same ones, and the check cannot tell
   its writes from those of an installed Thoron in use at the same time.
-- On a PC that never had Thoron (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py`:
+- On a PC that never had Thoron (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py` (now `thoron-qa-sandbox sandbox-portable-traces`):
   the registry under `HKEY_CURRENT_USER`, the scheduled tasks and the names in `%LOCALAPPDATA%`, `%APPDATA%`
   and `%TEMP%` compared before and after two starts, the second after the folder was moved) the portable
   copy of 158.0.8127.6500 made `HKCU\Software\Thoron` with six values (`usagestats` 0, as usage
@@ -246,11 +246,11 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 - A real USB drive. A program cannot test one. A drive letter put on the package's own folder with
   `subst` was tested (the launcher and the browser both ran from `<letter>:\`), which proves the path
   handling at a drive root. The file systems of USB drives were tested on 2026-11-27
-  (`tools/qa/sandbox_portable_drive_check.py`): in Windows Sandbox, on a virtual disk formatted exFAT and on one
+  (`tools/qa/sandbox_portable_drive_check.py` (now `thoron-qa-sandbox sandbox-portable-drive-check`)): in Windows Sandbox, on a virtual disk formatted exFAT and on one
   formatted FAT32, each with a drive letter of its own, `portable_check.py` passed all 14 steps and
   `portable_update_check.py` all 6 (the update by the copy's own updater, the setting kept, the rollback with
   the profile put back byte for byte), with build 159.0.8154.3401. On a FAT32 disk of its own
-  (`tools/qa/portable_drive_events.py`, in the same run), after a first start: attached write-protected, the
+  (`tools/qa/portable_drive_events.py` (now `thoron-qa-portable portable-drive-events`), in the same run), after a first start: attached write-protected, the
   launcher said "the drive is write-protected or full" and started nothing (exit 4), and nothing new was in the
   PC's own Thoron folders (before the launcher's write test it ended with 0 and the browser it started was gone
   within 10 s, without a word); detached while Thoron ran, and attached again it started on the same profile,
@@ -306,7 +306,7 @@ PORTABLE CHECK: PASSED
 
 `thoron-qa-portable portable-launcher-check` checks the launcher and an update and rollback in the updater's
 layout. It takes the parts, not a finished package, and lays out its own folder with the same build in twice, as
-an older and a newer version. It was run (as `tools/qa/portable_launcher_check.py`, which took the same
+an older and a newer version. It was run (as `tools/qa/portable_launcher_check.py` (now `thoron-qa-portable portable-launcher-check`), which took the same
 arguments) with the parts taken out of a package `portable.py` built: its `Application\<version>` folder as the
 browser, its `Thoron.exe` and its `thoron_update.exe`:
 

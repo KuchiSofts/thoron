@@ -439,7 +439,7 @@ patches of the series, against the four repositories above and the two others wi
 showed:
 
 1. The release script does not stop on a patch without a licence. Its gate asks only that every
-   licence in the inventory is named in `NOTICE` (`tools/release/release.py`, lines 393-396), and
+   licence in the inventory is named in `NOTICE` (`tools/release/release.py` (now `thoron-release`), lines 393-396), and
    `NOTICE` names "NOT STATED" (line 51). Nothing in it looks at the withheld files.
    `patch_licenses.py` does fail on such a row, but it is run by hand. The new check below closes this
    once the release script calls it.

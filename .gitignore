@@ -27,7 +27,6 @@ thoron_*mini_installer.exe
 thoron_*mini_installer_*.exe
 
 # Python bytecode caches (tools/)
-__pycache__/
 *.pyc
 
 # Never commit browser profiles or personal data: passwords, cookies, sessions, history, keys.

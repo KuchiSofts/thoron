@@ -1315,40 +1315,10 @@ impl Style {
     }
 }
 
-/// `repr(value)` of a float: the shortest digits that read back the same, in Python's layout (an exponent below
-/// 1e-4 and from 1e16 on).
+/// `repr(value)` of a float: the shortest digits that read back the same (an exact tie to the even digit), in
+/// Python's layout (an exponent below 1e-4 and from 1e16 on).
 fn float_repr(value: f64) -> String {
-    if value.is_nan() {
-        return "nan".into();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    let sci = format!("{:e}", value.abs());
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
-    let n = digits.len() as i32;
-    let decpt = exp + 1;
-    let body = if decpt <= -4 || decpt > 16 {
-        let mut m = digits[..1].to_string();
-        if n > 1 {
-            m.push('.');
-            m.push_str(&digits[1..]);
-        }
-        format!("{m}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
-    } else if decpt <= 0 {
-        format!("0.{}{digits}", "0".repeat((-decpt) as usize))
-    } else if decpt >= n {
-        format!("{digits}{}.0", "0".repeat((decpt - n) as usize))
-    } else {
-        format!("{}.{}", &digits[..decpt as usize], &digits[decpt as usize..])
-    };
-    if value.is_sign_negative() {
-        format!("-{body}")
-    } else {
-        body
-    }
+    crate::python::float_repr(value)
 }
 
 fn quote(out: &mut Vec<u8>, text: &Text, ensure_ascii: bool) {

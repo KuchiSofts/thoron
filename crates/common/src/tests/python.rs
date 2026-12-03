@@ -368,6 +368,233 @@ fn test_median() {
     assert_eq!(median(&[4.0, 1.0, 2.0, 3.0]), Some(2.5));
 }
 
+// --- Python 3.12.8's own answers ----------------------------------------------------------------------------------
+
+/// `token(x)`: "n" for a NaN, "-0" for -0.0, else `repr(x)`.
+fn token(x: f64) -> String {
+    if x.is_nan() {
+        "n".into()
+    } else if x == 0.0 && x.is_sign_negative() {
+        "-0".into()
+    } else {
+        float_repr(x)
+    }
+}
+
+fn short_hash(text: &str) -> String {
+    crate::sha256::hex(&crate::sha256::digest(text.as_bytes()))[..16].to_string()
+}
+
+/// The lists of `make(seed)` (Python):
+///
+/// ```text
+/// POOL = [float('nan'), -0.0, 0.0, 1.0, -1.0, 2.5, float('inf'), float('-inf')]
+/// def make(seed):
+///     r = random.Random(seed)
+///     n = r.randrange(3000) if seed % 5 == 0 else r.randrange(200)
+///     out = []
+///     while len(out) < n:
+///         kind = r.randrange(5)
+///         if kind == 0:
+///             out.append(r.choice(POOL))
+///         elif kind == 1:
+///             start = r.randrange(100)
+///             out.extend(float(start + i) for i in range(r.randrange(80)))
+///         elif kind == 2:
+///             start = r.randrange(100)
+///             out.extend(float(start - i) for i in range(r.randrange(80)))
+///         else:
+///             out.append(float(r.randrange(30)))
+///     return out[:n]
+/// ```
+fn make(seed: i64) -> Vec<f64> {
+    const POOL: [f64; 8] = [f64::NAN, -0.0, 0.0, 1.0, -1.0, 2.5, f64::INFINITY, f64::NEG_INFINITY];
+    let mut r = crate::pyrandom::Random::new(seed);
+    let n = if seed % 5 == 0 {
+        r.randrange(3000)
+    } else {
+        r.randrange(200)
+    };
+    let mut out = Vec::new();
+    while out.len() < n {
+        match r.randrange(5) {
+            0 => out.push(*r.choice(&POOL)),
+            1 => {
+                let start = r.randrange(100) as f64;
+                out.extend((0..r.randrange(80)).map(|i| start + i as f64));
+            }
+            2 => {
+                let start = r.randrange(100) as f64;
+                out.extend((0..r.randrange(80)).map(|i| start - i as f64));
+            }
+            _ => out.push(r.randrange(30) as f64),
+        }
+    }
+    out.truncate(n);
+    out
+}
+
+#[test]
+fn sorted_keeps_pythons_order_of_equal_values_and_nans() {
+    // sha256(' '.join(token(x) for x in sorted(make(seed))))[:16], seeds 0 to 59
+    let python = [
+        "5bca2b2661eea79c",
+        "bfde0bceb5f1eb17",
+        "610781b49515f9e8",
+        "7e3a4bc8fb4c15fa",
+        "f9ed4c740c1d1cf4",
+        "1ffca66b5473209f",
+        "33ff641deb79ddb5",
+        "3d921c34591e66e9",
+        "0a0b08d2ca382dc1",
+        "3db4ab51cd78f8d9",
+        "1358d78af9cae79c",
+        "90e433bfa6475719",
+        "802c089b3c414e11",
+        "65b5b8322661f8fc",
+        "5cf171ae3124a841",
+        "8257b435e83caf62",
+        "fdff47bb904a7ec1",
+        "9155e5ab06deb4c8",
+        "c395a5b37b74b3f8",
+        "5ffee7e0d8b8e12b",
+        "d79fbecf961db220",
+        "e8104a7afb1029ad",
+        "27ec04431c2d64ac",
+        "b137826ce27f25be",
+        "fb54ba774064719a",
+        "ed3eaaf228dc6308",
+        "e156e03817bdcc70",
+        "10184ff6386691a0",
+        "a2bdd142e9b454cb",
+        "741101b26880b938",
+        "1c61234564addb74",
+        "3a95877531aac12c",
+        "3409506f29d018e7",
+        "0fb0511df669b901",
+        "f01250c4d585ed60",
+        "84b3d0afc7c631a3",
+        "a21e7e7cbb13a4e7",
+        "ab5f5ae7abf3432d",
+        "a9b16d4da13334be",
+        "4411b754cf3fa13d",
+        "3d0feba8d942c4d8",
+        "3e7120260c138457",
+        "eeed300d7abd72b7",
+        "7a84d8fc59cc0eb8",
+        "25aa316fa1a1627f",
+        "e320de3ad6e1d0ec",
+        "264f0759e00a2b3a",
+        "0c493b651c12a917",
+        "f311d6f70d7eb0a9",
+        "cf84d21e55cf1c63",
+        "b8d9de09bcd00f36",
+        "a7ba510095809f45",
+        "5c13bc56df1b46d2",
+        "ac161a77ac3e1536",
+        "4dbd89a12d12374a",
+        "d4503b35587a8041",
+        "f4102be46c36e9e6",
+        "39d722ca16a03afc",
+        "c98f46344b17be1b",
+        "d8bc8448286a5cf4",
+    ];
+    for (seed, want) in python.iter().enumerate() {
+        let got: Vec<String> = sorted(&make(seed as i64)).into_iter().map(token).collect();
+        assert_eq!(short_hash(&got.join(" ")), *want, "seed {seed}");
+    }
+    // -0.0 and 0.0 are equal to `<`: they keep their order, as in Python
+    let got: Vec<String> = sorted(&[0.0, -0.0, 1.0, -0.0, 0.0]).into_iter().map(token).collect();
+    assert_eq!(got, ["0.0", "-0", "-0", "0.0", "1.0"]);
+    assert_eq!(token(median(&[0.0, -0.0, 5.0]).unwrap_or(1.0)), "-0");
+    assert_eq!(token(median(&[-0.0, 0.0, -5.0]).unwrap_or(1.0)), "-0");
+    assert_eq!(token(median(&[f64::NAN, 1.0, 2.0]).unwrap_or(0.0)), "1.0");
+    assert_eq!(token(median(&[1.0, f64::NAN, 0.5]).unwrap_or(0.0)), "n");
+}
+
+#[test]
+fn median_is_statistics_medians() {
+    // token(statistics.median(make(seed))), seeds 0 to 59
+    let python = [
+        "57.0", "25.0", "14.5", "75.5", "-6.5", "74.0", "85.5", "101.5", "65.5", "24.5", "19.0", "67.0", "24.0",
+        "87.0", "81.0", "41.0", "27.0", "100.0", "17.5", "-6.0", "3.0", "49.5", "20.0", "83.0", "n", "50.0", "103.0",
+        "33.0", "82.5", "76.0", "69.5", "3.0", "27.0", "52.5", "14.0", "109.0", "59.5", "31.0", "33.0", "51.0", "69.0",
+        "59.0", "70.0", "85.0", "41.0", "-4.0", "88.0", "47.5", "12.5", "47.0", "79.0", "52.0", "48.0", "63.0", "44.0",
+        "37.0", "39.0", "70.5", "40.5", "113.0",
+    ];
+    for (seed, want) in python.iter().enumerate() {
+        assert_eq!(
+            token(median(&make(seed as i64)).unwrap_or(f64::NAN)),
+            *want,
+            "seed {seed}"
+        );
+    }
+}
+
+#[test]
+fn float_repr_takes_the_even_digit_of_an_exact_tie() {
+    // (x, repr(x)) from Python
+    let cases = [
+        (2f64.powi(46) + 0.125, "70368744177664.12"),
+        (2f64.powi(46) + 0.375, "70368744177664.38"),
+        (2f64.powi(47) + 0.25, "140737488355328.25"),
+        (2f64.powi(47) + 0.75, "140737488355328.75"),
+        (2f64.powi(53) + 2.0, "9007199254740994.0"),
+        (68109630502961.0 / 32.0, "2128425953217.5312"),
+        (255070884755961.0 / 16.0, "15941930297247.562"),
+        (2f64.powi(60) + 256.0, "1.1529215046068472e+18"),
+        (1e23, "1e+23"),
+        (5e-324, "5e-324"),
+        (1.5e-323, "1.5e-323"),
+    ];
+    for (x, want) in cases {
+        assert_eq!(float_repr(x), want, "{x:e}");
+        assert_eq!(float_repr(-x), format!("-{want}"), "{x:e}");
+    }
+}
+
+#[test]
+fn float_repr_is_pythons_for_random_doubles() {
+    // reprs(seed) from Python, seeds 0 to 3:
+    //
+    //     r = random.Random(seed); out = []
+    //     for _ in range(4000):
+    //         x = struct.unpack('<d', r.randbytes(8))[0]
+    //         if x != x or x in (inf, -inf): continue
+    //         out.append(repr(x))
+    //     for e in range(30, 80):
+    //         for _ in range(40):
+    //             m = int.from_bytes(r.randbytes(7), 'little') & ((1 << 52) - 1) | (1 << 52)
+    //             out.append(repr(m * 2.0 ** (e - 52)))
+    //     sha256(' '.join(out))[:16]
+    let python = [
+        "b329481ed2032316",
+        "d5876d9f08a27c8a",
+        "80e9f073d3a86658",
+        "7be4e0889a81a39c",
+    ];
+    for (seed, want) in python.iter().enumerate() {
+        let mut r = crate::pyrandom::Random::new(seed as i64);
+        let mut out = Vec::new();
+        for _ in 0..4000 {
+            let bytes: [u8; 8] = r.randbytes(8).try_into().unwrap_or_default();
+            let x = f64::from_le_bytes(bytes);
+            if x.is_finite() {
+                out.push(float_repr(x));
+            }
+        }
+        for e in 30..80 {
+            for _ in 0..40 {
+                let mut bytes = r.randbytes(7);
+                bytes.push(0);
+                let m = u64::from_le_bytes(bytes.try_into().unwrap_or_default()) & ((1 << 52) - 1) | (1 << 52);
+                out.push(float_repr(m as f64 * 2f64.powi(e - 52)));
+            }
+        }
+        assert_eq!(short_hash(&out.join(" ")), *want, "seed {seed}");
+    }
+}
+
 #[test]
 fn test_white_space_and_lines_are_strs() {
     assert_eq!(split(" a\x1cb\t c\u{a0}d "), vec!["a", "b", "c", "d"]);

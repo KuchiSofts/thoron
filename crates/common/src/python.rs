@@ -499,6 +499,38 @@ fn exponent(exp: i32) -> String {
     format!("e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
 }
 
+/// The digits Python's `repr()` writes for `x` (finite, above 0) and the exponent of the first: the fewest that read
+/// back as `x`, of those the nearest, and of two as near the one whose last digit is even (David Gay's dtoa, mode
+/// 0). Rust's shortest digits take the upper one of such a tie: 70368744177664.125 lies halfway between ...64.12
+/// and ...64.13, both read back as it, and Python writes ...64.12.
+fn shortest_digits(x: f64) -> (String, i32) {
+    let sci = format!("{x:e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let mut digits: Vec<u8> = mantissa.bytes().filter(|c| *c != b'.').collect();
+    let last = digits.len() - 1;
+    if digits.len() > 1 && (digits[last] - b'0') % 2 == 1 {
+        let mut lower = digits.clone();
+        lower[last] -= 1;
+        let lower_text = String::from_utf8_lossy(&lower);
+        let reads_back = format!("{}.{}e{exp}", &lower_text[..1], &lower_text[1..]).parse::<f64>() == Ok(x);
+        // a tie only when x is exactly the lower digits and a 5 after them: its exact digits (no f64 has more than
+        // 767) end there
+        if reads_back {
+            let exact = format!("{x:.800e}");
+            let (exact_mantissa, exact_exp) = exact.split_once('e').unwrap_or((&exact, "0"));
+            let exact_digits: String = exact_mantissa.chars().filter(|c| *c != '.').collect();
+            if exact_exp.parse() == Ok(exp) && exact_digits.trim_end_matches('0') == format!("{lower_text}5") {
+                while lower.len() > 1 && lower.last() == Some(&b'0') {
+                    lower.pop();
+                }
+                digits = lower;
+            }
+        }
+    }
+    (String::from_utf8_lossy(&digits).into_owned(), exp)
+}
+
 /// `repr(x)` of a float: the shortest text that reads back as `x`, fixed from 1e-4 to below 1e16, else with an
 /// exponent of at least two digits.
 pub fn float_repr(x: f64) -> String {
@@ -511,10 +543,7 @@ pub fn float_repr(x: f64) -> String {
     if x == 0.0 {
         return if x.is_sign_negative() { "-0.0" } else { "0.0" }.into();
     }
-    let sci = format!("{:e}", x.abs());
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let (digits, exp) = shortest_digits(x.abs());
     let sign = if x < 0.0 { "-" } else { "" };
     let decpt = exp + 1;
     if decpt <= -4 || decpt > 16 {
@@ -577,11 +606,18 @@ pub fn round_whole(x: f64) -> i64 {
     x.round_ties_even() as i64
 }
 
+/// `sorted(values)` of floats: Python's own sort (compared with `<`), so equal values (-0.0 and 0.0) keep their
+/// order and a NaN ends where Python puts it.
+pub fn sorted(values: &[f64]) -> Vec<f64> {
+    let mut sorted = values.to_vec();
+    crate::pysort::sort(&mut sorted, |a, b| a < b);
+    sorted
+}
+
 /// `statistics.median`: the middle value, or the mean of the two middle values. None for no values (Python raises
 /// StatisticsError).
 pub fn median(values: &[f64]) -> Option<f64> {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| a.total_cmp(b));
+    let sorted = sorted(values);
     let n = sorted.len();
     if n == 0 {
         return None;

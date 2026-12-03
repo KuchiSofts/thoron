@@ -19,6 +19,7 @@ pub mod pyargs;
 mod pychars;
 pub mod pyjson;
 pub mod pyrandom;
+pub mod pysort;
 pub mod python;
 pub mod random;
 pub mod rsa;

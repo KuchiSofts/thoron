@@ -51,10 +51,10 @@ pub fn median(values: &[f64]) -> f64 {
     thoron_common::python::median(values).unwrap_or(f64::NAN)
 }
 
-/// `max(values) - min(values)`.
+/// `max(values) - min(values)` (-inf for no values, where Python raises ValueError).
 pub fn range(values: &[f64]) -> f64 {
-    let max = values.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-    let min = values.iter().cloned().fold(f64::INFINITY, f64::min);
+    let max = thoron_common::python::max(values).unwrap_or(f64::NEG_INFINITY);
+    let min = thoron_common::python::min(values).unwrap_or(f64::INFINITY);
     max - min
 }
 

@@ -408,8 +408,8 @@ pub fn by_host(runs: &[Value]) -> Map<String, Value> {
 }
 
 fn span(values: &[f64]) -> String {
-    let low = values.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let low = thoron_common::python::min(values).unwrap_or(f64::INFINITY);
+    let high = thoron_common::python::max(values).unwrap_or(f64::NEG_INFINITY);
     if low == high {
         py::format_g(low)
     } else {
@@ -540,7 +540,7 @@ pub fn detail_markdown(runs: &[Value]) -> String {
                 let counts: Vec<f64> = per.values().map(|t| t.len() as f64).collect();
                 let firsts: Vec<f64> = per
                     .values()
-                    .map(|t| t.iter().copied().fold(f64::INFINITY, f64::min))
+                    .map(|t| thoron_common::python::min(t).unwrap_or(f64::INFINITY))
                     .collect();
                 format!(
                     "`{host}` (in {} of {count}, {} a run, first at {})",

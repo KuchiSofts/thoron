@@ -1072,3 +1072,22 @@ fn mkdir_names_the_folder_os_mkdir_failed_on() {
     let (_, at) = mkdir_at(&deep, false, true, false).unwrap_err();
     assert_eq!(at, deep);
 }
+
+#[test]
+fn max_and_min_keep_pythons_first_and_its_nan() {
+    // repr(max(v)), repr(min(v)) as Python 3.12 gave them
+    let n = f64::NAN;
+    let cases: [(&[f64], &str, &str); 5] = [
+        (&[n, 1.0, 2.0], "n", "n"),
+        (&[1.0, n, 2.0], "2.0", "1.0"),
+        (&[0.0, -0.0], "0.0", "0.0"),
+        (&[-0.0, 0.0], "-0", "-0"),
+        (&[3.0, 1.0, 2.0], "3.0", "1.0"),
+    ];
+    for (values, most, least) in cases {
+        assert_eq!(token(max(values).unwrap()), most, "{values:?}");
+        assert_eq!(token(min(values).unwrap()), least, "{values:?}");
+    }
+    assert_eq!(max(&[]), None);
+    assert_eq!(min(&[]), None);
+}

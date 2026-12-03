@@ -1003,10 +1003,11 @@ pub fn result(
         list.iter()
             .map(|p| number(get(p, "load_ms").and_then(|l| get(l, "median")))),
     );
-    let spread = list
+    let spreads: Vec<f64> = list
         .iter()
         .map(|p| number(get(p, "load_ms").and_then(|l| get(l, "spread_pct"))))
-        .fold(f64::NEG_INFINITY, f64::max);
+        .collect();
+    let spread = thoron_common::python::max(&spreads).unwrap_or(f64::NEG_INFINITY);
     let (possible, reached) = (sum_int("possible"), sum_int("reached"));
     let (needed, stand_ins_count) = (sum_len("needed_missing"), sum_len("stand_ins"));
     let (one, twenty) = memory;

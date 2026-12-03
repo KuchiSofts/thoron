@@ -66,7 +66,7 @@ pub fn kind_of(colour: &str) -> Result<&'static str> {
     if numbers.len() < 3 {
         return Ok("");
     }
-    if numbers.iter().cloned().fold(f64::NEG_INFINITY, f64::max) <= 1.0 {
+    if thoron_common::python::max(&numbers).unwrap_or(f64::NEG_INFINITY) <= 1.0 {
         // "color(srgb 0.9 0.9 0.92)"
         numbers = numbers.iter().map(|n| n * 255.0).collect();
     }

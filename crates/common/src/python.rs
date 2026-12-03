@@ -710,6 +710,19 @@ pub fn median_of(values: &[Number]) -> Option<Number> {
     Some(Number::Float(num_add(sorted[n / 2 - 1], sorted[n / 2]).as_f64() / 2.0))
 }
 
+/// `max(values)` of floats: the first, replaced by each later one that is greater (`>`), so a NaN counts only when
+/// it comes first and of 0.0 and -0.0 the first stays. None for no values (Python raises ValueError).
+pub fn max(values: &[f64]) -> Option<f64> {
+    let (&first, rest) = values.split_first()?;
+    Some(rest.iter().fold(first, |most, &x| if x > most { x } else { most }))
+}
+
+/// `min(values)` of floats: the first, replaced by each later one that is less (`<`); None for no values.
+pub fn min(values: &[f64]) -> Option<f64> {
+    let (&first, rest) = values.split_first()?;
+    Some(rest.iter().fold(first, |least, &x| if x < least { x } else { least }))
+}
+
 /// `sorted(values)` of floats: Python's own sort (compared with `<`), so equal values (-0.0 and 0.0) keep their
 /// order and a NaN ends where Python puts it.
 pub fn sorted(values: &[f64]) -> Vec<f64> {

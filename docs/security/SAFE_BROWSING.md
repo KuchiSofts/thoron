@@ -6,7 +6,9 @@ the options, the one that is recommended, and the work order for it. The keys th
 [NETWORK_REDUCTION.md](NETWORK_REDUCTION.md) (**S.15**).
 
 Status: measured 2026-11-16 on Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30, Windows x64) with
-[`tools/qa/safe_browsing_check.py`](../../tools/qa/safe_browsing_check.py). The source changes of the work
+`tools/qa/safe_browsing_check.py`, now
+[`thoron-qa-browser safe-browsing-check`](../../crates/qa-browser/src/safe_browsing_check.rs). The source
+changes of the work
 order (section 7) were made the same day (ROADMAP S.14): without an API key Safe Browsing counts as off, and
 the Phishing URL Blocklist is a default list of Thoron adblock. What is left is the key itself (L.8).
 
@@ -37,7 +39,8 @@ How to read it:
 
 ## 2. What was measured, and how
 
-- Tool. `safe_browsing_check.py` starts the browser headless on a new profile, opens the addresses
+- Tool. `thoron-qa-browser safe-browsing-check` starts the browser headless on a new profile, opens the
+addresses
   of Google's test site `testsafebrowsing.appspot.com` over the DevTools protocol and reads what the tab
   shows: the Safe Browsing warning (an error page whose data names it `SAFEBROWSING`), Thoron adblock's
   "Thoron blocked this page", or the page itself. It opens the phishing page every 15 s until it is
@@ -61,20 +64,20 @@ How to read it:
   entries Google put on its lists for testing: they show that the mechanism works, not how much of the
   real web it covers.
 
-The commands, from the repository's root:
+The commands (`cargo build --release -p thoron-qa-browser` builds the program):
 
 ```powershell
 # as the build ships: phishing and malware must be blocked (exit status 0)
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --downloads
 # the same without Google's API keys
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --no-google-keys --downloads
 # Thoron adblock alone
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --safe-browsing off --wait 0 --downloads
 # without the optimization guide's models (ROADMAP S.15); the second switch brings the first list forward
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --switch=--disable-features=OptimizationHints --switch=--safebrowsing-fast-initial-lists-update
 ```
 
@@ -361,7 +364,8 @@ files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patc
 - Two rules of Thoron's own for the two test addresses, `testsafebrowsing.appspot.com/s/phishing.html`
   and `.../s/malware.html` as page rules (`$doc`), so that any build can be shown to stop a harmful
   page, with or without Google. They prove the mechanism, as Google's own test entries do.
-- Check: `safe_browsing_check.py --safe-browsing off --wait 0` reports both pages as `adblock` and
+- Check: `thoron-qa-browser safe-browsing-check --safe-browsing off --wait 0` reports both pages as `adblock`
+and
   exits 0; `tools/qa/adblock_strict_check.py` still passes; and a host taken from the phishing list is
   stopped without being contacted: with `--page http://<a host of the list>/` and
   `"--switch=--host-resolver-rules=MAP * ~NOTFOUND"` added, that page is reported as `adblock` (no name
@@ -411,9 +415,10 @@ published source has no key)
 
 ## 8. Checking a build
 
-`safe_browsing_check.py` is online on purpose: it opens Google's test pages. It exits 0 only when the
+`thoron-qa-browser safe-browsing-check` is online on purpose: it opens Google's test pages. It exits 0 only
+when the
 phishing and the malware page are both blocked, by Safe Browsing or by Thoron adblock, and says which.
-Its unit tests (`tools/qa/tests/test_safe_browsing_check.py`) cover the decisions, not the run.
+Its unit tests (`crates/qa-browser/src/tests/test_safe_browsing_check.rs`) cover the decisions, not the run.
 
 With today's build it passes because of upstream's keys. It is the test of ROADMAP S.14 once 7.1 is
 built (it then passes with Safe Browsing off too) and of 7.2 once there is a key.

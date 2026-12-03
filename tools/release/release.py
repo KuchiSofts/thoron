@@ -759,9 +759,9 @@ SOAK_HOURS = 8.0
 
 def soak_problems(soak: Path | None, version: str) -> list[str]:
     """Why the release's soak test forbids it: there is none, it is of another build, shorter than 8 hours,
-    or it did not pass (tools/qa/soak.py: memory growing by more than its limit, a crash, an exit)."""
+    or it did not pass (thoron-qa-browser soak: memory growing by more than its limit, a crash, an exit)."""
     if soak is None:
-        return [f"no soak test of this build: run tools/qa/soak.py on it for {SOAK_HOURS:g} h and give --soak"]
+        return [f"no soak test of this build: run thoron-qa-browser soak on it for {SOAK_HOURS:g} h and give --soak"]
     try:
         text = soak.read_text(encoding="utf-8")
     except OSError as exc:
@@ -780,13 +780,13 @@ def soak_problems(soak: Path | None, version: str) -> list[str]:
 
 def sandbox_evidence_problems(evidence: Path | None, version: str, platform: str = "win") -> list[str]:
     """Why the release's sandbox evidence forbids it (ROADMAP S.5): there is none, it is of another build, or the
-    check did not pass. Windows: tools/qa/sandbox_check.py (what Windows says about each process, what
+    check did not pass. Windows: thoron-qa-browser sandbox-check (what Windows says about each process, what
     chrome://sandbox and chrome://gpu say, and the negative control with --no-sandbox). Linux:
     tools/qa/linux_apparmor_vm_check.py (on Ubuntu's own kernel with AppArmor: the .deb's chrome://sandbox, the
     portable copy refused without a profile and sandboxed with the README's). The evidence stays with the
     build's records; it is not published (it holds the process numbers and how the browser was started there)."""
     linux = platform == "linux"
-    tool = "tools/qa/linux_apparmor_vm_check.py" if linux else "tools/qa/sandbox_check.py"
+    tool = "tools/qa/linux_apparmor_vm_check.py" if linux else "thoron-qa-browser sandbox-check"
     if evidence is None:
         return [f"no sandbox evidence of this build: run {tool} --evidence <file> on it and give "
                 "--sandbox-evidence"]
@@ -1775,10 +1775,10 @@ def main(argv: list[str], run=None) -> int:
                     help="tools/qa/netlog_hosts.py's --json of this build (ROADMAP S.10): every host it contacted "
                          "must be in docs/security/NETWORK.md")
     a_.add_argument("--sandbox-evidence", type=Path,
-                    help="the sandbox evidence of this build: tools/qa/sandbox_check.py's (Windows) or "
+                    help="the sandbox evidence of this build: thoron-qa-browser sandbox-check's (Windows) or "
                          "linux_apparmor_vm_check.py's (Linux) (ROADMAP S.5); kept with the build's records, "
                          "not published")
-    a_.add_argument("--soak", type=Path, help=f"tools/qa/soak.py's report of an {SOAK_HOURS:g} h run of this "
+    a_.add_argument("--soak", type=Path, help=f"thoron-qa-browser soak's report of an {SOAK_HOURS:g} h run of this "
                     "build (ROADMAP Q.4)")
     a_.add_argument("--update-check", type=Path, help="tools/qa/portable_update_check.py's --report: the last "
                     "release's own portable package updated to this build (THREAT_MODEL U14)")

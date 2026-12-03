@@ -1,6 +1,7 @@
 # Online suites, and the AVX-512 build against AVX2 (2026-11-17)
 
-ROADMAP **Q.1** (the online suites) and **P5.11** (an AVX-512 variant). `tools/qa/online_bench.py`:
+ROADMAP **Q.1** (the online suites) and **P5.11** (an AVX-512 variant). `tools/qa/online_bench.py` (now
+`thoron-qa-browser online-bench`):
 Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1 from browserbench.org, 3 runs each, each run in a real
 window with a throwaway profile, extensions off, a covered window kept rendering. `tools/qa/bench.py --profiles`
 for the offline measures (5 runs after a warm-up). One Windows 11 x64 PC with AVX-512; **not idle**: other

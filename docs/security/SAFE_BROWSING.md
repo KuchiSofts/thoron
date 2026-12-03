@@ -340,7 +340,7 @@ build without a key, and every new profile's first minutes, with nothing. B is n
 
 ## 7. Work order
 
-Built on 2026-11-16: 7.3 without the wording in Settings (measured with the placeholder keys: the test downloads are kept back for their file type again, the list request is no longer made) and, of 7.1, the reading of lines that only name a host (`tools/qa/adblock_hosts_check.py`) and the Phishing URL Blocklist as a default list, in its form of page rules, fetched and not bundled (a new profile had it two minutes after its first start; a host of the list, opened with no name resolvable, was stopped without being contacted). Not built: the two rules for Google's test addresses, the wording in Settings, the key. Files of Chromium are named from the public source at tag 158.0.8127.30,
+Built on 2026-11-16: 7.3 without the wording in Settings (measured with the placeholder keys: the test downloads are kept back for their file type again, the list request is no longer made) and, of 7.1, the reading of lines that only name a host (`thoron-qa-adblock-engine adblock-hosts-check`) and the Phishing URL Blocklist as a default list, in its form of page rules, fetched and not bundled (a new profile had it two minutes after its first start; a host of the list, opened with no name resolvable, was stopped without being contacted). Not built: the two rules for Google's test addresses, the wording in Settings, the key. Files of Chromium are named from the public source at tag 158.0.8127.30,
 files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patch`.
 
 **7.1 Thoron adblock: the phishing list by default** (needs nobody)
@@ -362,7 +362,7 @@ files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patc
   and `.../s/malware.html` as page rules (`$doc`), so that any build can be shown to stop a harmful
   page, with or without Google. They prove the mechanism, as Google's own test entries do.
 - Check: `safe_browsing_check.py --safe-browsing off --wait 0` reports both pages as `adblock` and
-  exits 0; `tools/qa/adblock_strict_check.py` still passes; and a host taken from the phishing list is
+  exits 0; `thoron-qa-adblock-engine adblock-strict-check` still passes; and a host taken from the phishing list is
   stopped without being contacted: with `--page http://<a host of the list>/` and
   `"--switch=--host-resolver-rules=MAP * ~NOTFOUND"` added, that page is reported as `adblock` (no name
   resolves in that run, so nothing is contacted).

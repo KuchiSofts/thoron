@@ -932,15 +932,76 @@ impl std::fmt::Display for OsError {
     }
 }
 
-/// The class of an OSError with `errno`.
+/// The class of an OSError with `errno` (Objects/exceptions.c; on Windows the socket errors are Winsock's numbers,
+/// as Python defines them there).
 pub fn os_error_class(errno: i32) -> &'static str {
-    match errno {
-        2 => "FileNotFoundError",
-        1 | 13 => "PermissionError",
-        17 => "FileExistsError",
-        20 => "NotADirectoryError",
-        21 => "IsADirectoryError",
-        _ => "OSError",
+    let common = match errno {
+        1 | 13 => Some("PermissionError"),
+        2 => Some("FileNotFoundError"),
+        3 => Some("ProcessLookupError"),
+        4 => Some("InterruptedError"),
+        10 => Some("ChildProcessError"),
+        11 => Some("BlockingIOError"),
+        17 => Some("FileExistsError"),
+        20 => Some("NotADirectoryError"),
+        21 => Some("IsADirectoryError"),
+        32 => Some("BrokenPipeError"),
+        _ => None,
+    };
+    let sockets = if cfg!(windows) {
+        match errno {
+            10035..=10037 => Some("BlockingIOError"),
+            10053 => Some("ConnectionAbortedError"),
+            10054 => Some("ConnectionResetError"),
+            10058 => Some("BrokenPipeError"),
+            10060 => Some("TimeoutError"),
+            10061 => Some("ConnectionRefusedError"),
+            _ => None,
+        }
+    } else {
+        match errno {
+            114 | 115 => Some("BlockingIOError"),
+            103 => Some("ConnectionAbortedError"),
+            104 => Some("ConnectionResetError"),
+            108 => Some("BrokenPipeError"),
+            110 => Some("TimeoutError"),
+            111 => Some("ConnectionRefusedError"),
+            _ => None,
+        }
+    };
+    common.or(sockets).unwrap_or("OSError")
+}
+
+/// The errno Python gives a Windows error code (`winerror_to_errno`, PC/errmap.h), which picks the class of an
+/// OSError raised with a `winerror`.
+pub fn winerror_to_errno(code: i32) -> i32 {
+    // a Win32 error wrapped in an HRESULT (0x8007xxxx) is its own code
+    let code = if code as u32 & 0xFFFF_0000 == 0x8007_0000 {
+        code & 0xFFFF
+    } else {
+        code
+    };
+    match code {
+        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
+        10 => 7,
+        11 | 188..=202 => 8,
+        6 | 114 | 130 => 9,
+        128 | 129 => 10,
+        89 | 164 | 215 => 11,
+        7 | 8 | 9 | 1816 => 12,
+        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
+        80 | 183 => 17,
+        17 => 18,
+        267 => 20,
+        4 => 24,
+        112 => 28,
+        109 | 232 => 32,
+        145 => 41,
+        1113 => 42,
+        // Winsock's codes are errno values, a few of them less 10000
+        10004 | 10009 | 10013 | 10014 | 10022 | 10024 => code - 10000,
+        10000..=11999 => code,
+        _ => 22,
     }
 }
 
@@ -953,8 +1014,8 @@ pub fn system_text(error: &io::Error) -> String {
         _ => &text,
     };
     if cfg!(windows) {
-        text.trim_end_matches(|c: char| c == '.' || c.is_whitespace())
-            .to_string()
+        // FormatMessage's text with its trailing dots and characters up to the space taken off, as Python does
+        text.trim_end_matches(|c: char| c == '.' || c <= ' ').to_string()
     } else {
         text.to_string()
     }
@@ -968,7 +1029,7 @@ fn errno_text(errno: i32) -> &'static str {
         12 => "Not enough space",
         13 => "Permission denied",
         17 => "File exists",
-        18 => "Cross-device link",
+        18 => "Improper link",
         20 => "Not a directory",
         21 => "Is a directory",
         24 => "Too many open files",
@@ -1047,11 +1108,30 @@ pub fn open_error(error: &io::Error, filename: &str) -> OsError {
 pub fn os_error(error: &io::Error, filename: &str) -> OsError {
     match error.raw_os_error() {
         Some(code) if cfg!(windows) => OsError {
-            class: os_error_class(errno_of_windows(code)),
+            class: os_error_class(winerror_to_errno(code)),
             message: format!("[WinError {code}] {}: {}", system_text(error), repr(filename)),
         },
         _ => open_error(error, filename),
     }
+}
+
+/// A program's exit status as `subprocess`'s `returncode`: on Windows the unsigned 32-bit number (3221225477 for a
+/// crash), elsewhere the status or minus the signal that ended it.
+pub fn returncode(status: std::process::ExitStatus) -> i64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return -i64::from(signal);
+        }
+    }
+    status.code().map_or(-1, |code| {
+        if cfg!(windows) {
+            i64::from(code as u32)
+        } else {
+            i64::from(code)
+        }
+    })
 }
 
 /// The OSError Python's `subprocess` raises when `program` cannot be started: on Windows CreateProcess's error
@@ -1061,7 +1141,7 @@ pub fn spawn_error(error: &io::Error, program: &str) -> OsError {
     match error.raw_os_error() {
         Some(code) if cfg!(windows) => {
             return OsError {
-                class: os_error_class(errno_of_windows(code)),
+                class: os_error_class(winerror_to_errno(code)),
                 message: format!("[WinError {code}] {}", system_text(error)),
             };
         }

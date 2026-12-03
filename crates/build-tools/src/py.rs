@@ -347,23 +347,7 @@ pub fn utc_range_error(seconds: i64) -> Option<Failure> {
     (!(1..=9999).contains(&year)).then(|| Failure::new("ValueError", format!("year {year} is out of range")))
 }
 
-/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal elsewhere.
-pub fn returncode(status: std::process::ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return -i64::from(signal);
-        }
-    }
-    status.code().map_or(-1, |code| {
-        if cfg!(windows) {
-            i64::from(code as u32)
-        } else {
-            i64::from(code)
-        }
-    })
-}
+pub use thoron_common::python::returncode;
 
 /// The end of CalledProcessError's text for a returncode: `returned non-zero exit status 1.`, or for a signal
 /// `died with <Signals.SIGKILL: 9>.` (`died with unknown signal 40.` for one without a name).

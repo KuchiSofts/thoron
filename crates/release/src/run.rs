@@ -47,41 +47,7 @@ pub fn status_code(status: std::process::ExitStatus) -> Option<i32> {
 
 /// Python's words for a program that could not be started.
 pub fn spawn_error(error: &io::Error, program: &str) -> String {
-    #[cfg(windows)]
-    {
-        let _ = program;
-        if let Some(code) = error.raw_os_error() {
-            let text = error.to_string();
-            let text = text
-                .rsplit_once(" (os error ")
-                .map(|(t, _)| t.to_string())
-                .unwrap_or(text);
-            // Python leaves out the system message's trailing white space and dots
-            let text = text.trim_end_matches(|c: char| c <= ' ' || c == '.');
-            return format!("[WinError {code}] {text}");
-        }
-        // a program named without a folder and found on no folder of PATH: Rust's own search says "program not
-        // found", Windows' CreateProcess said this to Python
-        if error.kind() == io::ErrorKind::NotFound {
-            return "[WinError 2] The system cannot find the file specified".to_string();
-        }
-        error.to_string()
-    }
-    #[cfg(not(windows))]
-    {
-        if let Some(code) = error.raw_os_error() {
-            let text = error.to_string();
-            let text = text
-                .rsplit_once(" (os error ")
-                .map(|(t, _)| t.to_string())
-                .unwrap_or(text);
-            return format!("[Errno {code}] {text}: {}", crate::py::repr(program));
-        }
-        if error.kind() == io::ErrorKind::NotFound {
-            return format!("[Errno 2] No such file or directory: {}", crate::py::repr(program));
-        }
-        error.to_string()
-    }
+    thoron_common::python::spawn_error(error, program).message
 }
 
 /// `command` run with `input` on its standard input (without it, the program's standard input is this one's, as

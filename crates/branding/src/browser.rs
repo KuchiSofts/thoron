@@ -94,23 +94,7 @@ fn signal_name(number: i64) -> Option<&'static str> {
     }
 }
 
-/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal elsewhere.
-fn returncode(status: std::process::ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return -i64::from(signal);
-        }
-    }
-    status.code().map_or(-1, |code| {
-        if cfg!(windows) {
-            i64::from(code as u32)
-        } else {
-            i64::from(code)
-        }
-    })
-}
+use thoron_common::python::returncode;
 
 /// `subprocess.run([browser, *args], check=True, capture_output=True, timeout=120)`: an error when it cannot
 /// start, fails or takes longer than TIMEOUT (it is stopped then).

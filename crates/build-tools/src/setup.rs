@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::py::{self, Failure};
@@ -145,21 +145,7 @@ pub trait Console {
     }
 }
 
-/// `subprocess.run(...).returncode`: the exit status, or minus the signal that ended the program.
-fn returncode(status: ExitStatus) -> i64 {
-    #[cfg(windows)]
-    {
-        status.code().map_or(-1, |code| i64::from(code as u32))
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        match status.code() {
-            Some(code) => i64::from(code),
-            None => -i64::from(status.signal().unwrap_or(0)),
-        }
-    }
-}
+use thoron_common::python::returncode;
 
 fn child(command: &[String], cwd: Option<&Path>, env: Option<&[(String, String)]>) -> Command {
     let mut cmd = Command::new(&command[0]);

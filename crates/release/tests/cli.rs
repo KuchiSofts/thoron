@@ -107,3 +107,57 @@ fn test_refusals_of_the_command_line_are_argparses() {
     assert_eq!(code, Some(2));
     assert!(err.contains("error: argument --to: invalid int value: 'x'"));
 }
+
+#[test]
+fn test_a_program_it_runs_reads_this_ones_standard_input() {
+    // subprocess.run without input left the program the caller's standard input (a signing command may ask for
+    // its passphrase there): a 7-Zip stand-in reads the archive's one path from it
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("thoron-rel-stdin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let archive = dir.join("chrome.7z");
+    std::fs::write(&archive, b"").unwrap();
+    #[cfg(windows)]
+    let (seven, platform, path) = {
+        let seven = dir.join("7z.cmd");
+        std::fs::write(
+            &seven,
+            "@echo off\r\nset /p NAME=\r\necho.\r\necho ----------\r\necho Path = %NAME%\r\n",
+        )
+        .unwrap();
+        (seven, "win", "thoron.exe")
+    };
+    #[cfg(unix)]
+    let (seven, platform, path) = {
+        use std::os::unix::fs::PermissionsExt;
+        let seven = dir.join("7z");
+        std::fs::write(
+            &seven,
+            "#!/bin/sh\nread NAME\necho\necho ----------\necho \"Path = $NAME\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&seven, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (seven, "linux", "opt/kuchisofts/thoron/thoron")
+    };
+    let mut child = Command::new(PROGRAM)
+        .args(["package-audit", "--archive"])
+        .arg(&archive)
+        .arg("--sevenzip")
+        .arg(&seven)
+        .args(["--platform", platform])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{path}\n").as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "package audit: OK (1 entries)\n");
+    assert_eq!(out.status.code(), Some(0));
+}

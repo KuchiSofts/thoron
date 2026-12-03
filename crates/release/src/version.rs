@@ -32,7 +32,7 @@ fn err<T>(text: impl Into<String>) -> Result<T, VersionError> {
 }
 
 /// `count` numbers of 1 to `digits` digits joined by dots, as a Python pattern `^...$` matches them (which takes
-/// one line feed at the end too).
+/// one line feed at the end too) and `int()` reads them: `\d` is a decimal digit of any script.
 pub fn numbers(text: &str, count: usize, digits: usize) -> Option<Vec<u32>> {
     let text = text.strip_suffix('\n').unwrap_or(text);
     let parts: Vec<&str> = text.split('.').collect();
@@ -42,11 +42,11 @@ pub fn numbers(text: &str, count: usize, digits: usize) -> Option<Vec<u32>> {
     parts
         .iter()
         .map(|p| {
-            if p.is_empty() || p.len() > digits || !p.bytes().all(|b| b.is_ascii_digit()) {
-                None
-            } else {
-                p.parse().ok()
+            if p.is_empty() || p.chars().count() > digits {
+                return None;
             }
+            p.chars()
+                .try_fold(0u32, |n, c| thoron_common::python::digit(c).map(|d| n * 10 + d))
         })
         .collect()
 }
@@ -319,14 +319,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--previous-thoron"),
         ],
     };
-    // each command shows its help line as its description too
+    // a command's help line is listed under the commands only, as add_parser(help=...) does: no description
     let commands = COMMANDS
         .iter()
-        .map(|(name, help)| {
-            let mut command = Command::new(prog, name, help, opts(name));
-            command.parser.description = help.to_string();
-            command
-        })
+        .map(|(name, help)| Command::new(prog, name, help, opts(name)))
         .collect();
     let parser = Parser::new(prog, DOC, Vec::new()).commands(Some("cmd"), true, commands);
     let a = match parser.parse(argv) {

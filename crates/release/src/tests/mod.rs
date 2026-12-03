@@ -14,6 +14,7 @@ mod package_audit;
 mod pe_check;
 mod portable;
 mod portable_linux;
+mod python_made;
 mod release;
 mod release_gates;
 mod support;

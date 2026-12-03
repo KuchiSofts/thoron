@@ -228,3 +228,97 @@ fn test_a_signtool_failure_or_a_bad_result_stops_it() {
         Ok(Err(_))
     ));
 }
+
+#[test]
+fn test_a_signtool_that_cannot_start_ends_as_python_did() {
+    // sign() did not catch the OSError of subprocess.run: Python's traceback ended with its class and text
+    let dir = files_dir();
+    let mut gone = |_: &[String], _: u64| Err("[WinError 2] The system cannot find the file specified".to_string());
+    let argv: Vec<String> = [
+        "sign",
+        "--thumbprint",
+        THUMB,
+        "--timestamp",
+        TS,
+        "--signtool",
+        "nothere.exe",
+        &dir.join("thoron.exe").to_string_lossy(),
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(ac::main_with(&argv, &mut out, &mut err, &mut gone), 1);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "FileNotFoundError: [WinError 2] The system cannot find the file specified\n"
+    );
+    assert!(out.is_empty());
+}
+
+#[test]
+fn test_the_class_of_an_uncaught_error() {
+    use crate::run::exception_line;
+    assert_eq!(
+        exception_line("[WinError 5] Access is denied"),
+        "PermissionError: [WinError 5] Access is denied"
+    );
+    assert_eq!(
+        exception_line("[Errno 2] No such file or directory: 'x'"),
+        "FileNotFoundError: [Errno 2] No such file or directory: 'x'"
+    );
+    assert_eq!(
+        exception_line("Command '['a']' timed out after 3600 seconds"),
+        "subprocess.TimeoutExpired: Command '['a']' timed out after 3600 seconds"
+    );
+    assert_eq!(
+        exception_line("[WinError 193] %1 is not a valid Win32 application"),
+        "OSError: [WinError 193] %1 is not a valid Win32 application"
+    );
+}
+
+#[cfg(windows)]
+fn dacl_of(path: &Path) -> String {
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!(
+            "(Get-Acl -LiteralPath '{}').Sddl",
+            path.to_string_lossy().replace('\'', "''")
+        ))
+        .output()
+        .unwrap();
+    let sddl = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    sddl[sddl.find("D:").unwrap()..].to_string()
+}
+
+#[cfg(windows)]
+#[test]
+fn test_the_check_script_is_written_where_only_its_owner_may_write() {
+    // tempfile.TemporaryDirectory() of Python 3.12.4 and later: a protected owner-only ACL, so no other account can
+    // swap check.ps1 before PowerShell runs it (the ACL as Windows keeps it, the same as for a folder of Python's mkdtemp)
+    let out = check_lines(&[entry("a.exe", "Valid", true, "CN=Thoron")]);
+    let mut seen = Vec::new();
+    let mut run = |command: &[String], timeout: u64| {
+        let script = PathBuf::from(&command[6]);
+        let folder = script.parent().unwrap().to_path_buf();
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("tmp") && name.len() == 11, "{name}");
+        assert_eq!(timeout, 1800);
+        seen.push(dacl_of(&folder));
+        Ok(done(0, &out, ""))
+    };
+    assert_eq!(ac::check(&[PathBuf::from("a.exe")], &mut run), Ok(Vec::new()));
+    assert_eq!(
+        seen,
+        vec!["D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)".to_string()]
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn test_a_delta_scratch_folder_is_owner_only() {
+    let base = Temp::new("ac-private");
+    let made = crate::delta::mkdtemp("delta-", Some(base.path())).unwrap();
+    assert!(made.file_name().unwrap().to_string_lossy().starts_with("delta-"));
+    assert_eq!(dacl_of(&made), "D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+}

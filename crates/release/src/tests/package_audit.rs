@@ -133,3 +133,66 @@ fn test_paths_are_normalised_and_platforms_checked() {
     );
     assert_eq!(pa::audit_checked(&["Chrome-bin/thoron.exe"], "win"), Ok(Vec::new()));
 }
+
+#[test]
+fn test_7z_failure_text_as_python_reads_it() {
+    // text=True made "\r\n" one character before the 200 were counted
+    let stderr = format!("boom\r\n{}\r\n", "y".repeat(250));
+    let said = pa::failure_text(stderr.as_bytes());
+    assert_eq!(said, format!("boom\n{}", "y".repeat(195)));
+    assert_eq!(pa::failure_text(b"  only\r\n"), "only");
+}
+
+#[cfg(windows)]
+#[test]
+fn test_a_program_that_is_not_there_in_python_words() {
+    // Python leaves out the trailing dot of the system's message
+    let error = std::io::Error::from_raw_os_error(2);
+    assert_eq!(
+        crate::run::spawn_error(&error, "7z"),
+        "[WinError 2] The system cannot find the file specified"
+    );
+}
+
+#[test]
+fn test_a_program_on_no_folder_of_path_in_python_words() {
+    // Rust's own search of PATH says "program not found" without a code of the system; Python had the system's
+    let error = std::io::Error::new(std::io::ErrorKind::NotFound, "program not found");
+    let said = crate::run::spawn_error(&error, "7z");
+    if cfg!(windows) {
+        assert_eq!(said, "[WinError 2] The system cannot find the file specified");
+    } else {
+        assert_eq!(said, "[Errno 2] No such file or directory: '7z'");
+    }
+    let missing = crate::run::output(&["thoron-no-such-program-anywhere".to_string()], None)
+        .err()
+        .unwrap();
+    assert!(
+        missing.starts_with(if cfg!(windows) { "[WinError 2] " } else { "[Errno 2] " }),
+        "{missing}"
+    );
+}
+
+#[test]
+fn test_a_dotted_or_dotless_i_matches_as_in_python() {
+    // re.IGNORECASE of Python takes U+0130 and U+0131 for `i`: such names are found as Python found them
+    let names: Vec<String> = [
+        "thoron.exe",
+        "thor\u{130}um.dll",
+        "lib/thor\u{131}um.so",
+        "W\u{130}DEVINE/x.dll",
+        "credits/thorium_l\u{131}cense.txt",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(
+        pa::audit(&names, "win"),
+        vec![
+            "named after Thorium: thor\u{130}um.dll".to_string(),
+            "named after Thorium: lib/thor\u{131}um.so".to_string(),
+            "Widevine must not be bundled: W\u{130}DEVINE/x.dll".to_string(),
+        ]
+    );
+    assert_eq!(crate::py::ignorecase("ap\u{130}-ms-w\u{131}n"), "api-ms-win");
+}

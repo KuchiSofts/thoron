@@ -23,17 +23,17 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
 
 fn widevine(p: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, "(?i)widevine").is_match(p)
+    re(&R, "(?i)widevine").is_match(&py::ignorecase(p))
 }
 
 fn thorium(p: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, "(?i)thorium").is_match(p)
+    re(&R, "(?i)thorium").is_match(&py::ignorecase(p))
 }
 
 fn text_ok(p: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, r"(?i)(credits|licen[cs]e|notice|copying)[^/]*\n?\z").is_match(p)
+    re(&R, r"(?i)(credits|licen[cs]e|notice|copying)[^/]*\n?\z").is_match(&py::ignorecase(p))
 }
 
 fn upstream_only(p: &str) -> bool {
@@ -42,7 +42,7 @@ fn upstream_only(p: &str) -> bool {
         &R,
         r"(?i)(^|/)(thor_ver|pak|pak\.exe|content_shell\.pak|shell_resources\.pak)\n?\z",
     )
-    .is_match(p)
+    .is_match(&py::ignorecase(p))
 }
 
 fn program(platform: &str, p: &str) -> bool {
@@ -117,11 +117,20 @@ pub fn list_archive(archive: &Path, sevenzip: &str) -> Result<Vec<String>, Strin
     let command = vec![sevenzip.to_string(), "l".into(), "-slt".into(), py::path_str(archive)];
     let done = run::output(&command, None)?;
     if !done.ok() {
-        let said = run::text(&done.stderr);
-        let said: String = py::strip(&said).chars().take(200).collect();
-        return Err(format!("7-Zip could not list {}: {said}", py::path_str(archive)));
+        return Err(format!(
+            "7-Zip could not list {}: {}",
+            py::path_str(archive),
+            failure_text(&done.stderr)
+        ));
     }
     parse_7z_listing(&py::universal_newlines(&run::text(&done.stdout)))
+}
+
+/// `out.stderr.strip()[:200]` of 7-Zip run with text=True: its line ends made `\n` before the first 200
+/// characters are taken.
+pub fn failure_text(stderr: &[u8]) -> String {
+    let said = py::universal_newlines(&run::text(stderr));
+    py::strip(&said).chars().take(200).collect()
 }
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {

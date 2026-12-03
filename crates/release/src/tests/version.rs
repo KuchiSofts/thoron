@@ -301,3 +301,28 @@ fn test_the_tags_are_read_from_the_repository() {
     assert_eq!(next(&path), (0, "0.1.3\n".to_string()));
     assert_eq!(next(&arg(&repo.join("missing"))).0, 2);
 }
+
+#[test]
+fn test_digits_of_any_script_as_python_reads_them() {
+    // Python's `\d` and int() take every decimal digit (Arabic-Indic here), as the restored tool did
+    assert_eq!(
+        v::key("\u{661}\u{665}\u{668}.0.8127.3001").unwrap(),
+        [158, 0, 8127, 3001]
+    );
+    assert_eq!(v::thoron_key("\u{660}.1.1").unwrap(), [0, 1, 1]);
+    assert_eq!(
+        v::set_version_file("MAJOR=158\nMINOR=0\nBUILD=\u{668}\u{661}\u{662}\u{667}\nPATCH=30\n", 0).unwrap(),
+        "MAJOR=158\nMINOR=0\nBUILD=\u{668}\u{661}\u{662}\u{667}\nPATCH=3000\nTHORON_REBUILD=0\n"
+    );
+    // still at most five (four) digits, counted as characters
+    assert!(v::key("\u{661}\u{661}\u{661}\u{661}\u{661}\u{661}.0.0.0").is_err());
+    assert!(v::thoron_key("1.2.\u{661}\u{661}\u{661}\u{661}\u{661}").is_err());
+}
+
+#[test]
+fn test_a_command_help_has_no_description() {
+    // add_parser(name, help=...) lists the help under the commands; the command's own help has no description
+    let (code, out, _) = run(v::main, &["set", "--help"]);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("usage: thoron-release version set [-h] --src SRC --rebuild REBUILD\n\noptions:\n"));
+}

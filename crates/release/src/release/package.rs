@@ -428,7 +428,7 @@ pub fn older_installed(
     }
     let chrome = thoron_common::paths::resolve(&into.join(CHROME_BIN));
     let prefix = format!("ThoronPortable/Application/{old_version}/");
-    let mut z = zip::open(&zips[0]).map_err(|e| Error::Release(e.to_string()))?;
+    let mut z = zip::open(&zips[0]).map_err(|e| zip_error(e, &zips[0]))?;
     let infos = z.infos.clone();
     for info in infos {
         if info.is_dir() || !info.filename.starts_with(&prefix) {
@@ -448,7 +448,7 @@ pub fn older_installed(
             ));
         }
         make_dirs(&parent_of(&target))?;
-        let data = z.read(&info, None).map_err(|e| Error::Release(e.to_string()))?;
+        let data = z.read(&info, None).map_err(|e| zip_error(e, &zips[0]))?;
         fs::write(&target, data).map_err(|e| open_error(&e, &target))?;
     }
     let setup_dir = chrome.join(&old_version).join("Installer");
@@ -465,6 +465,31 @@ pub fn older_installed(
         return refuse(format!("{} holds no setup.exe", name_of(&exes[0])));
     }
     Ok((old_version, chrome))
+}
+
+/// The release's .deb that apt_repo cannot rename, as the Python script met it: its AptError was caught nowhere
+/// (a traceback); the ValueErrors under it (ElfError, a decoding) went up to main.
+fn apt_error(error: apt_repo::AptError) -> Error {
+    match error {
+        apt_repo::AptError::Apt(text) => Error::Crash(format!("tools.release.apt_repo.AptError: {text}")),
+        // release.py's main caught OSError and ValueError; anything else stopped it with a traceback
+        other if other.is_value_error() || other.is_os_error() => Error::Release(other.to_string()),
+        other => Error::Crash(other.traceback_line()),
+    }
+}
+
+/// A .zip that cannot be read, as the Python script met it: an OSError went up to main; zipfile's own errors
+/// (BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) were caught nowhere and stopped it with a
+/// traceback.
+fn zip_error(error: zip::ZipError, path: &Path) -> Error {
+    match error {
+        zip::ZipError::Os(text) => os_text(text, Some(path)),
+        zip::ZipError::Bad(text) => Error::Crash(format!("zipfile.BadZipFile: {text}")),
+        zip::ZipError::Zlib(text) => Error::Crash(format!("zlib.error: {text}")),
+        zip::ZipError::Eof => Error::Crash("EOFError".into()),
+        zip::ZipError::Other(text) if text.starts_with("File ") => Error::Crash(format!("RuntimeError: {text}")),
+        zip::ZipError::Other(text) => Error::Crash(format!("NotImplementedError: {text}")),
+    }
 }
 
 /// The installed copies' deltas (P4.1) from each older release, as published, to this one: made from the older
@@ -799,8 +824,7 @@ pub fn assemble(
         if platform == "linux" {
             // the package named for its variant (thoron-browser-sse4 for the SSE4.2 build), as the APT repository
             // has it, so that a .deb downloaded by hand never upgrades into the other x64 build (ROADMAP P2.10)
-            let deb =
-                apt_repo::variant_deb(&read_bytes(installer)?, variant).map_err(|e| Error::Release(e.to_string()))?;
+            let deb = apt_repo::variant_deb(&read_bytes(installer)?, variant).map_err(apt_error)?;
             fs::write(&target, deb).map_err(|e| open_error(&e, &target))?;
         } else {
             copy2(installer, &target)?;
@@ -856,6 +880,81 @@ pub fn assemble(
 // --- minisign --------------------------------------------------------------------------------------------------
 
 /// A text file read as ASCII (`read_text(encoding="ascii")`): the OSError, or the UnicodeDecodeError's text.
+/// The minisign key Thoron publishes, `<repo>/docs/release/keys/minisign.pub`, read and parsed before combine or
+/// publish write or upload anything; the error names --repo, which is the current folder unless it is given.
+pub fn published_minisign_key(repo: &Path) -> Result<String, Error> {
+    let path = repo.join(MINISIGN_PUBLIC);
+    let text = read_ascii(&path).map_err(|e| {
+        Error::Release(format!(
+            "--repo {}: the published minisign key {MINISIGN_PUBLIC} cannot be read ({}); --repo names the \
+             repository, the current folder by default",
+            shown(repo),
+            e.text()
+        ))
+    })?;
+    // an empty signature never holds; a key that cannot be read as one is refused here
+    thoron_key_ceremony::minisign_verifies(&text, b"", "")
+        .map_err(|e| Error::Release(format!("--repo {}: {MINISIGN_PUBLIC}: {}", shown(repo), e.0)))?;
+    Ok(text)
+}
+
+/// Whether `folder`'s SHA256SUMS.minisig is the published key's signature of its SHA256SUMS (a check the Python
+/// script did not make; the owner's decision, security first).
+pub fn minisig_holds(folder: &Path, published: &str) -> Result<bool, Error> {
+    let sums = read_bytes(&folder.join("SHA256SUMS"))?;
+    let Ok(signature) = String::from_utf8(read_bytes(&folder.join("SHA256SUMS.minisig"))?) else {
+        return Ok(false);
+    };
+    Ok(thoron_key_ceremony::minisign_verifies(published, &sums, &signature).unwrap_or(false))
+}
+
+/// Why a folder's SHA256SUMS signature does not hold with the published key, or nothing.
+pub fn minisig_problems(folder: &Path, published: &str) -> Result<Vec<String>, Error> {
+    if !folder.join("SHA256SUMS").is_file() {
+        return Ok(Vec::new()); // said already
+    }
+    if !folder.join("SHA256SUMS.minisig").is_file() {
+        return Ok(vec![
+            "no SHA256SUMS.minisig: prepare signs SHA256SUMS with --minisign-key".into(),
+        ]);
+    }
+    Ok(if minisig_holds(folder, published)? {
+        Vec::new()
+    } else {
+        vec![format!(
+            "SHA256SUMS.minisig does not hold with {MINISIGN_PUBLIC} of --repo: SHA256SUMS was changed after it \
+             was signed, or another key signed it"
+        )]
+    })
+}
+
+/// SHA256SUMS.minisig, made as `sign` makes it, checked with `published` (the key combine read before it wrote).
+pub fn sign_with(dist: &Path, key: &Path, published: &str, now: i64) -> Result<PathBuf, Error> {
+    let sums = read_bytes(&dist.join("SHA256SUMS"))?;
+    let comment = format!("timestamp:{now}\tfile:SHA256SUMS\thashed");
+    let secret = match read_ascii(key) {
+        Ok(secret) => secret,
+        Err(error) => {
+            let class = match &error {
+                Error::Release(_) => "UnicodeDecodeError",
+                other => class_name(other),
+            };
+            return refuse(format!("--minisign-key could not sign ({class})"));
+        }
+    };
+    let signature = thoron_key_ceremony::minisign_sign(&secret, &sums, &comment).map_err(|e| Error::Release(e.0))?;
+    let holds =
+        thoron_key_ceremony::minisign_verifies(published, &sums, &signature).map_err(|e| Error::Release(e.0))?;
+    if !holds {
+        return refuse(format!(
+            "--minisign-key is not the key {MINISIGN_PUBLIC} publishes: nothing was signed"
+        ));
+    }
+    let sig = dist.join("SHA256SUMS.minisig");
+    write_lf(&sig, &signature)?;
+    Ok(sig)
+}
+
 fn read_ascii(path: &Path) -> Result<String, Error> {
     let data = read_bytes(path)?;
     if let Some(at) = data.iter().position(|b| !b.is_ascii()) {

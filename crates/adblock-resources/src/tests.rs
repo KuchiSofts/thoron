@@ -188,3 +188,101 @@ fn a_serial_may_end_with_a_line_end_as_python_s_dollar_allows() {
     assert!(!serial_ok("202612010"));
     assert!(!serial_ok("20261201000"));
 }
+
+#[test]
+fn test_a_serial_of_ten_digits_of_any_script_is_one_as_python_s_pattern_takes_it() {
+    // `^\d{10}$` in Python: \d is a decimal digit of any script
+    assert!(serial_ok(
+        "\u{662}\u{660}\u{662}\u{666}\u{661}\u{662}\u{660}\u{661}\u{660}\u{660}"
+    ));
+    assert!(serial_ok(
+        "\u{ff12}\u{ff10}\u{ff12}\u{ff16}\u{ff11}\u{ff12}\u{ff10}\u{ff11}\u{ff10}\u{ff10}"
+    ));
+    assert!(!serial_ok(
+        "\u{662}\u{660}\u{662}\u{666}\u{661}\u{662}\u{660}\u{661}\u{660}"
+    ));
+    let (private, public) = key_pair("arabic serial");
+    let serial = "\u{662}\u{660}\u{662}\u{666}\u{661}\u{662}\u{660}\u{661}\u{660}\u{660}";
+    let signed = sign(RESOURCES, serial, &private).unwrap();
+    assert_eq!(verify(&signed, &public), Some(serial.to_string()));
+}
+
+#[test]
+fn test_what_is_not_a_resource_is_named_as_python_s_str_names_it() {
+    // `str(item)[:80]`: a string as it is, anything else as its repr
+    let refused = |text: &str| check_resources(text).unwrap_err().text;
+    assert_eq!(refused("[\"x\"]"), "not a resource: x");
+    // a lone surrogate as Python's stderr writes it, and 80 code points at most
+    let bs = '\x5c'; // a backslash: JSON's escape of a lone surrogate, and how Python's stderr writes one
+    assert_eq!(
+        refused(&format!("[\"{bs}ud800x\"]")),
+        format!("not a resource: {bs}ud800x")
+    );
+    assert_eq!(
+        refused(&format!("[[\"{bs}ud800\"]]")),
+        format!("not a resource: ['{bs}ud800']")
+    );
+    assert_eq!(
+        refused(&format!("[\"{}\"]", "\u{e9}".repeat(90))),
+        format!("not a resource: {}", "\u{e9}".repeat(80))
+    );
+    assert_eq!(refused("[[1, \"a\"]]"), "not a resource: [1, 'a']");
+    assert_eq!(refused("[{\"name\": \"\"}]"), "not a resource: {'name': ''}");
+}
+
+#[test]
+fn test_bytes_that_are_no_text_are_refused_in_python_s_words() {
+    let folder = std::env::temp_dir().join(format!("thoron-ar-utf8-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("r.json");
+    std::fs::write(&file, b"[{\"name\": \"\xc3\"}]").unwrap();
+    let error = read_text(&file).unwrap_err();
+    assert_eq!(error.kind, "UnicodeDecodeError");
+    assert_eq!(
+        error.text,
+        "'utf-8' codec can't decode byte 0xc3 in position 11: invalid continuation byte"
+    );
+    std::fs::write(&file, b"a\r\nb\rc").unwrap();
+    assert_eq!(read_text(&file).unwrap(), "a\nb\nc");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
+    // tools/release/adblock_resources.py at 100 columns: argparse's usage first, then the docstring
+    let help = parser().format_help_for(100);
+    assert!(help.starts_with(
+        "usage: thoron-adblock-resources [-h] {keygen,sign,verify} ...\n\nSigned updates of Thoron adblock's"
+    ));
+    assert!(help.ends_with(
+        "    thoron-adblock-resources sign --resources thoron_adblock_resources.json \\\n        \
+         --serial 2026120100 --key <private key file> --out thoron_adblock_resources.signed\n\n\
+         positional arguments:\n  {keygen,sign,verify}\n\noptions:\n  \
+         -h, --help            show this help message and exit\n"
+    ));
+    let commands = parser().commands.expect("the commands");
+    let sign = commands.list.into_iter().find(|c| c.name == "sign").unwrap();
+    assert_eq!(
+        sign.parser.format_help_for(100),
+        format!(
+            "usage: thoron-adblock-resources sign [-h] --resources RESOURCES --serial SERIAL --key KEY --out\n{}OUT\n\n\
+             options:\n  -h, --help            show this help message and exit\n  \
+             --resources RESOURCES\n  --serial SERIAL\n  --key KEY\n  --out OUT\n",
+            " ".repeat(37)
+        )
+    );
+    for argv in [
+        vec!["-h"],
+        vec!["--help"],
+        vec!["keygen", "-h"],
+        vec!["sign", "--help"],
+        vec!["verify", "-h"],
+    ] {
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(main_with(&argv, &mut out, &mut err), 0, "{argv:?}");
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.starts_with("usage: thoron-adblock-resources"), "{argv:?}: {out}");
+        assert!(err.is_empty());
+    }
+}

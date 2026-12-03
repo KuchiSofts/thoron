@@ -993,3 +993,64 @@ fn test_the_command_line() {
     assert_eq!(names_in(&s.tmp.join("d2")), vec!["ThoronPortable"]);
     assert!(!(s.tmp.join("d3").exists() || s.tmp.join("d4").exists()));
 }
+
+#[test]
+fn test_times_and_versions_python_could_not_write() {
+    let s = Setup::new();
+    let build = |dist: &str, epoch: i64, zipped: bool| {
+        po::build(
+            &s.src,
+            &s.tmp.join(dist),
+            "win-x64-avx2",
+            &s.launcher,
+            &s.updater,
+            epoch,
+            zipped,
+        )
+    };
+    // 2108-01-01: no .zip header holds that year; Python's zipfile stopped with an uncaught struct.error, left the
+    // .zip it had opened empty and the package folder as it was
+    let refused = build("d1", 4_354_819_200, true).unwrap_err();
+    assert!(refused.is_uncaught());
+    assert_eq!(
+        refused.to_string(),
+        "struct.error: 'H' format requires 0 <= number <= 65535"
+    );
+    let archive = s.tmp.join("d1").join(po::zip_name(VERSION, "win-x64-avx2"));
+    assert_eq!(
+        fs::read(&archive).unwrap(),
+        b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+    );
+    assert!(s.tmp.join("d1").join(po::FOLDER).join(po::README).is_file());
+    // without the .zip that year is fine; after 3001 Windows' gmtime refused (an OSError, caught: nothing stays)
+    assert!(build("d2", 4_354_819_200, false).is_ok());
+    let refused = build("d3", 100_000_000_000, true).unwrap_err();
+    assert!(!refused.is_uncaught());
+    assert_eq!(refused.to_string(), "[Errno 22] Invalid argument");
+    assert!(!s.tmp.join("d3").join(po::FOLDER).exists());
+    // a time no file can have: Python's uncaught OverflowError
+    let refused = build("d4", i64::MAX, false).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "OverflowError: timestamp out of range for platform time_t"
+    );
+}
+
+#[test]
+fn test_a_version_of_other_digits_cannot_be_written_as_ascii() {
+    // the version folder is found (Python's \d), but current_text() could not encode it: uncaught, files stay
+    let s = Setup::new();
+    let other = "\u{661}\u{665}\u{668}.0.8127.3010";
+    let files: Vec<(String, Vec<u8>)> = browser_files()
+        .into_iter()
+        .map(|(n, d)| (n.replace(VERSION, other), d))
+        .collect();
+    let src = browser(&s.tmp.join("Other-bin"), &files, false);
+    let refused = po::build(&src, &s.dist, "win-x64-avx2", &s.launcher, &s.updater, po::EPOCH, true).unwrap_err();
+    assert!(refused.is_uncaught());
+    assert_eq!(
+        refused.to_string(),
+        "UnicodeEncodeError: 'ascii' codec can't encode characters in position 0-2: ordinal not in range(128)"
+    );
+    assert!(s.dist.join(po::FOLDER).join(po::LAUNCHER).is_file());
+}

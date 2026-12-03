@@ -178,3 +178,57 @@ fn test_a_runtime_the_package_carries_is_fine() {
         Vec::<String>::new()
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn test_a_file_that_cannot_be_read_ends_as_python_did() {
+    // path.read_bytes() was outside the try: Python's traceback ended with the OSError, exit status 1
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = Temp::new("pc-locked");
+    let dll = root.join("locked.dll");
+    std::fs::write(&dll, b"MZ").unwrap();
+    let _lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&dll).unwrap();
+    let argv: Vec<String> = ["--folder", &root.path().to_string_lossy(), "--variant", "win-x64-avx2"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(pc::main(&argv, &mut out, &mut err), 1);
+    let shown = crate::py::path_str(&dll);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        format!(
+            "PermissionError: [Errno 13] Permission denied: {}\n",
+            crate::py::repr(&shown)
+        )
+    );
+    assert!(out.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_a_file_that_cannot_be_read_ends_as_python_did() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Temp::new("pc-locked");
+    let dll = root.join("locked.dll");
+    std::fs::write(&dll, b"MZ").unwrap();
+    std::fs::set_permissions(&dll, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&dll).is_ok() {
+        return; // run as root: every file can be read
+    }
+    let argv: Vec<String> = ["--folder", &root.path().to_string_lossy(), "--variant", "win-x64-avx2"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(pc::main(&argv, &mut out, &mut err), 1);
+    let shown = crate::py::path_str(&dll);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        format!(
+            "PermissionError: [Errno 13] Permission denied: {}\n",
+            crate::py::repr(&shown)
+        )
+    );
+    std::fs::set_permissions(&dll, std::fs::Permissions::from_mode(0o644)).unwrap();
+}

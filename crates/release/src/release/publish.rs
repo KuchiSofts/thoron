@@ -432,11 +432,15 @@ pub fn checksum_problems(dist: &Path) -> Result<Vec<String>, Error> {
 
 /// Every reason the release folder may not become a draft; empty when it may. This is all `publish` checks before
 /// it asks GitHub for anything, and none of it leaves this computer.
+///
+/// Stricter than release.py on purpose: SHA256SUMS.minisig must hold with the published minisign key (`published`,
+/// docs/release/keys/minisign.pub of --repo); the Python script only looked for the file.
 pub fn publish_problems(
     dist: &Path,
     version: &str,
     gh_repo: &str,
     public_key: &[u8; 32],
+    published: &str,
     now: i64,
 ) -> Result<Vec<String>, Error> {
     let mut out: Vec<String> = REQUIRED
@@ -446,6 +450,9 @@ pub fn publish_problems(
         .collect();
     if dist.join("SHA256SUMS").is_file() {
         out.extend(checksum_problems(dist)?);
+        if dist.join("SHA256SUMS.minisig").is_file() {
+            out.extend(minisig_problems(dist, published)?);
+        }
     }
     let tag = release_tag(version);
     out.extend(
@@ -587,7 +594,16 @@ pub fn downloads(sums: &str) -> String {
 /// SHA256SUMS lists them, its manifest signed by the release key), all of one build from one commit, each of
 /// another variant, with the same notes apart from their file lists, the same manifest apart from its packages,
 /// and the files they share (the licence bundle, ThoronSetup.exe) the same.
-pub fn combine_problems(sources: &[PathBuf], public_key: &[u8; 32], now: i64) -> Result<Vec<String>, Error> {
+///
+/// Stricter than release.py on purpose: each part's SHA256SUMS.minisig must hold with the published minisign key
+/// (`published`, docs/release/keys/minisign.pub of --repo), so that no file and its line in SHA256SUMS can be
+/// swapped between prepare and combine.
+pub fn combine_problems(
+    sources: &[PathBuf],
+    public_key: &[u8; 32],
+    published: &str,
+    now: i64,
+) -> Result<Vec<String>, Error> {
     let mut out: Vec<String> = Vec::new();
     if sources.len() < 2 {
         return Ok(vec![
@@ -621,6 +637,11 @@ pub fn combine_problems(sources: &[PathBuf], public_key: &[u8; 32], now: i64) ->
         variants.push(variant);
         if folder.join("SHA256SUMS").is_file() {
             out.extend(checksum_problems(folder)?.into_iter().map(|p| format!("{name}: {p}")));
+            out.extend(
+                minisig_problems(folder, published)?
+                    .into_iter()
+                    .map(|p| format!("{name}: {p}")),
+            );
         } else {
             out.push(format!("{name}: no SHA256SUMS"));
         }

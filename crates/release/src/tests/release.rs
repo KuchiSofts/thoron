@@ -411,6 +411,10 @@ pub struct ReleaseFixture {
     pub public: [u8; 32],
     pub adblock_private: [u8; 32],
     pub adblock_public: [u8; 32],
+    /// A made-up minisign key: its secret half signs SHA256SUMS here, its public half is the repository's
+    /// docs/release/keys/minisign.pub.
+    pub minisign_secret: String,
+    pub minisign_public: String,
 }
 
 impl Deref for ReleaseFixture {
@@ -436,6 +440,7 @@ impl ReleaseFixture {
         let root = f.root();
         let (private, public) = keygen();
         let (adblock_private, adblock_public) = keygen();
+        let (minisign_secret, minisign_public) = thoron_key_ceremony::minisign_new().unwrap();
         let fixture = ReleaseFixture {
             repo: root.join("repo"),
             keys: root.join("keys"),
@@ -451,6 +456,8 @@ impl ReleaseFixture {
             public,
             adblock_private,
             adblock_public,
+            minisign_secret,
+            minisign_public,
             f,
         };
         fs::create_dir_all(&fixture.repo).unwrap();
@@ -458,6 +465,10 @@ impl ReleaseFixture {
             fixture.repo_file(name, &content);
         }
         put(&fixture.gpl, GPL.as_bytes());
+        put(
+            &fixture.repo.join(rel::MINISIGN_PUBLIC),
+            fixture.minisign_public.as_bytes(),
+        );
         fixture.set_version(BUILD, Some(THORON));
         fs::write(fixture.out.join(rel::ADBLOCK_RESOURCES), resources()).unwrap();
         fs::write(&fixture.security, SECURITY).unwrap();
@@ -735,6 +746,8 @@ impl ReleaseFixture {
             GH_REPO,
             "--manifest-public-key",
             b64(public.unwrap_or(&self.public)),
+            "--repo",
+            self.repo,
         ]
     }
 
@@ -759,9 +772,14 @@ impl ReleaseFixture {
         })
     }
 
-    /// minisign is not run in a test; publish only looks for its file.
+    /// SHA256SUMS signed with the fixture's made-up minisign key, as prepare signs it with --minisign-key; combine
+    /// and publish check the signature with the repository's docs/release/keys/minisign.pub.
     pub fn minisign_stand_in(&self, dist: Option<&Path>) {
-        fs::write(dist.unwrap_or(&self.dist).join("SHA256SUMS.minisig"), "stand-in\n").unwrap();
+        let dist = dist.unwrap_or(&self.dist);
+        let sums = fs::read(dist.join("SHA256SUMS")).unwrap();
+        let comment = format!("timestamp:{}\tfile:SHA256SUMS\thashed", now());
+        let signature = thoron_key_ceremony::minisign_sign(&self.minisign_secret, &sums, &comment).unwrap();
+        fs::write(dist.join("SHA256SUMS.minisig"), signature).unwrap();
     }
 
     pub fn plan_with<'p>(&self, change: impl FnOnce(&mut rel::PlanOptions<'p>)) -> Result<rel::ManifestPlan, Error> {
@@ -1937,7 +1955,7 @@ mod combine_tests {
         assert_eq!(notes.matches("## Downloads").count(), 1);
         f.minisign_stand_in(Some(&dist));
         assert_eq!(
-            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap(),
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
             Vec::<String>::new()
         );
     }
@@ -1988,6 +2006,199 @@ mod combine_tests {
         let (code, _, err) = f.main(&args, now(), |_| {});
         assert_eq!(code, 2);
         assert!(err.contains("the key file is inside"), "{err}");
+    }
+
+    /// A part's SHA256SUMS with one more line, signed again so that only the gate under test refuses it.
+    fn resign(f: &ReleaseFixture, folder: &Path) {
+        let names: Vec<String> = names(folder)
+            .into_iter()
+            .filter(|n| !rel::UNLISTED.contains(&n.as_str()))
+            .collect();
+        let sums: String = names
+            .iter()
+            .map(|n| format!("{}  {n}\n", sha(&fs::read(folder.join(n)).unwrap())))
+            .collect();
+        fs::write(folder.join("SHA256SUMS"), sums).unwrap();
+        f.minisign_stand_in(Some(folder));
+    }
+
+    fn combine_with(f: &ReleaseFixture, sources: &[&Path], more: &[String], clock: i64) -> (i32, String, String) {
+        let mut args = argv!["combine"];
+        for source in sources {
+            args.extend(argv!["--from", source]);
+        }
+        args.extend(argv![
+            "--dist",
+            f.dist.with_file_name("dist-all"),
+            "--manifest-key",
+            f.keys.join("manifest.key"),
+            "--manifest-public-key",
+            b64(&f.public),
+        ]);
+        args.extend(more.iter().cloned());
+        f.main(&args, clock, |_| {})
+    }
+
+    #[test]
+    fn test_one_release_signed_with_the_published_minisign_key() {
+        let f = ReleaseFixture::new();
+        let (avx2, sse4) = two(&f);
+        let key = f.root().join("minisign.key");
+        fs::write(&key, &f.minisign_secret).unwrap();
+        let (code, out, err) = combine_with(
+            &f,
+            &[&avx2, &sse4],
+            &argv!["--repo", f.repo, "--minisign-key", key],
+            now(),
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let dist = f.dist.with_file_name("dist-all");
+        assert!(rel::minisig_holds(&dist, &f.minisign_public).unwrap());
+        let calls = RefCell::new(Vec::new());
+        let (code, out, err) = f.publish_with(Some(&dist), THORON, None, now(), &calls);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    #[test]
+    fn test_a_repository_without_the_published_key_is_refused_before_anything_is_written() {
+        let f = ReleaseFixture::new();
+        let (avx2, sse4) = two(&f);
+        let elsewhere = f.root().join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let (code, out, err) = combine_with(&f, &[&avx2, &sse4], &argv!["--repo", elsewhere], now());
+        assert_eq!(code, 2, "{out}{err}");
+        assert!(
+            err.contains("--repo ") && err.contains("docs/release/keys/minisign.pub cannot be read"),
+            "{err}"
+        );
+        assert!(!f.dist.with_file_name("dist-all").exists());
+        put(
+            &elsewhere.join(rel::MINISIGN_PUBLIC),
+            b"untrusted comment: x\nnot a key\n",
+        );
+        let (code, _, err) = combine_with(&f, &[&avx2, &sse4], &argv!["--repo", elsewhere], now());
+        assert_eq!(code, 2);
+        assert!(err.contains("minisign.pub is not a minisign public key"), "{err}");
+        assert!(!f.dist.with_file_name("dist-all").exists());
+    }
+
+    #[test]
+    fn test_a_part_whose_signature_does_not_hold_is_refused() {
+        // stricter than release.py on purpose: a file and its line in SHA256SUMS swapped after prepare
+        let f = ReleaseFixture::new();
+        let (avx2, sse4) = two(&f);
+        let licences = sse4.join(format!("thoron-{BUILD}-licenses.zip"));
+        let sums = read(&sse4.join("SHA256SUMS"));
+        fs::write(&licences, b"swapped").unwrap();
+        fs::write(
+            sse4.join("SHA256SUMS"),
+            sums.replace(
+                &sha(&fs::read(avx2.join(rel::name_of(&licences))).unwrap()),
+                &sha(b"swapped"),
+            ),
+        )
+        .unwrap();
+        let (code, _, err) = combine_with(&f, &[&avx2, &sse4], &argv!["--repo", f.repo], now());
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("dist-sse4: SHA256SUMS.minisig does not hold with docs/release/keys/minisign.pub"),
+            "{err}"
+        );
+        fs::remove_file(sse4.join("SHA256SUMS.minisig")).unwrap();
+        let (_, _, err) = combine_with(&f, &[&avx2, &sse4], &argv!["--repo", f.repo], now());
+        assert!(err.contains("dist-sse4: no SHA256SUMS.minisig"), "{err}");
+    }
+
+    #[test]
+    fn test_parts_of_different_builds_commits_keys_or_files_are_refused() {
+        let f = ReleaseFixture::new();
+        let (avx2, sse4) = two(&f);
+        let repo = argv!["--repo", f.repo];
+        let refused = |says: &str| {
+            let (code, out, err) = combine_with(&f, &[&avx2, &sse4], &repo, now());
+            assert_eq!(code, 1, "{out}{err}");
+            assert!(err.contains(says), "{says} in {err}");
+            assert!(out.contains("nothing was combined"), "{out}");
+            assert!(!f.dist.with_file_name("dist-all").exists());
+        };
+        // a folder that is no release folder of one variant, and one that is not there
+        let (_, _, err) = combine_with(&f, &[&avx2, &f.repo], &repo, now());
+        assert!(err.contains("repo: not a release folder of one variant"), "{err}");
+        let (_, _, err) = combine_with(&f, &[&avx2, &f.root().join("nothere")], &repo, now());
+        assert!(err.contains("nothere: not a folder"), "{err}");
+        // a part whose manifest another key signed
+        let (other_private, other_public) = keygen();
+        let (raw, good) = f.manifest(Some(&sse4));
+        let forged = mf::sign(&raw, &other_private, &other_public, &hosts(), now()).unwrap();
+        fs::write(sse4.join("update.json.sig"), &forged).unwrap();
+        refused("dist-sse4: its update manifest does not verify with the public key (SignatureError)");
+        fs::write(sse4.join("update.json.sig"), &good).unwrap();
+        // another build: its record names another version
+        let record = sse4.join(format!("BUILDINFO-{BUILD}-win-x64-sse4.json"));
+        let renamed = sse4.join("BUILDINFO-158.0.8127.3001-win-x64-sse4.json");
+        fs::rename(&record, &renamed).unwrap();
+        resign(&f, &sse4);
+        refused(&format!(
+            "the folders are of different builds: {BUILD}, 158.0.8127.3001"
+        ));
+        fs::rename(&renamed, &record).unwrap();
+        // another commit
+        let text = read(&record);
+        fs::write(&record, text.replace(COMMIT, &"1".repeat(40))).unwrap();
+        resign(&f, &sse4);
+        refused("the folders were built from different commits");
+        fs::write(&record, &text).unwrap();
+        // a file both hold that is not the same
+        let licences = format!("thoron-{BUILD}-licenses.zip");
+        let bundle = fs::read(sse4.join(&licences)).unwrap();
+        fs::write(sse4.join(&licences), b"other").unwrap();
+        resign(&f, &sse4);
+        refused(&format!("{licences} differs between dist and dist-sse4"));
+        fs::write(sse4.join(&licences), &bundle).unwrap();
+        resign(&f, &sse4);
+        // a part without notes, a manifest that is stale
+        fs::remove_file(sse4.join("NOTES.md")).unwrap();
+        refused("dist-sse4: no NOTES.md");
+        fs::copy(avx2.join("NOTES.md"), sse4.join("NOTES.md")).unwrap();
+        let (code, _, err) = combine_with(&f, &[&avx2, &sse4], &repo, now() + 40 * DAY);
+        assert_eq!(code, 1);
+        assert!(err.contains("release: update manifest: "), "{err}");
+        // a target folder that is not empty
+        let dist = f.dist.with_file_name("dist-all");
+        put(&dist.join("x"), b"x");
+        let (code, _, err) = combine_with(&f, &[&avx2, &sse4], &repo, now());
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("is not empty; a release folder is never overwritten"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_parts_whose_manifests_differ_beyond_their_packages_are_refused() {
+        let f = ReleaseFixture::new();
+        let (avx2, _) = two(&f);
+        let critical = f.dist.with_file_name("dist-critical");
+        let mut args = f.with_manifest(&[]);
+        args.push("--critical".into());
+        f.record(vec![("variant", str_value("win-x64-sse4"))]);
+        let (code, out, err) = f.prepare_with(
+            &args,
+            Prep {
+                dist: Some(critical.clone()),
+                variant: Some("win-x64-sse4".into()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&critical));
+        let (code, _, err) = combine_with(&f, &[&avx2, &critical], &argv!["--repo", f.repo], now());
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("the update manifests differ beyond their packages"),
+            "{err}"
+        );
     }
 }
 

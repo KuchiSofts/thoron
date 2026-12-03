@@ -325,3 +325,67 @@ mod signed {
         ));
     }
 }
+
+#[test]
+fn test_a_member_name_that_is_not_ascii_writes_nothing() {
+    // Python read the name with "replace" and could not write it back with .encode("ascii"): an uncaught
+    // UnicodeEncodeError, nothing written (the 60-byte header is checked in every build, not only in debug)
+    let mut data = original();
+    let at = data.windows(16).position(|w| w == b"data.tar.xz/    ").unwrap();
+    data[at + 2] = 0xff;
+    assert_eq!(
+        ar::variant_deb(&data, "linux-x64-sse4").unwrap_err().traceback_line(),
+        "UnicodeEncodeError: 'ascii' codec can't encode character '\\ufffd' in position 2: ordinal not in range(128)"
+    );
+    data[at + 3] = 0xfe;
+    assert_eq!(
+        ar::variant_deb(&data, "linux-x64-sse4").unwrap_err().traceback_line(),
+        "UnicodeEncodeError: 'ascii' codec can't encode characters in position 2-3: ordinal not in range(128)"
+    );
+}
+
+#[test]
+fn test_errors_python_did_not_catch_name_their_class() {
+    // build caught only AptError: the traceback's last line names the class; resign caught OSError and KeyError
+    let missing = ar::build(
+        &[(
+            std::path::PathBuf::from("no-such-dir/thoron-1.2.3.4-linux-x64-avx2.deb"),
+            "linux-x64-avx2".into(),
+        )],
+        &std::env::temp_dir().join(format!("thoron-apt-none-{}", std::process::id())),
+        std::path::Path::new("no-home"),
+        "0",
+        30,
+        Some(NOW),
+    )
+    .unwrap_err();
+    assert!(missing
+        .traceback_line()
+        .starts_with("FileNotFoundError: [Errno 2] No such file or directory: "));
+    assert!(missing.caught_by_resign());
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("thoron-apt-none-{}", std::process::id())));
+    let not_deb = ar::variant_deb(b"not a deb", "linux-x64-sse4").unwrap_err();
+    assert_eq!(
+        not_deb.traceback_line(),
+        "tools.release.elf_check.ElfError: not a .deb (no ar archive)"
+    );
+    assert!(not_deb.is_value_error() && !not_deb.caught_by_resign());
+    // gzip.decompress's own errors
+    let gz = crate::py_gzip::decompress(b"\x1f\x8bgarbage");
+    assert_eq!(gz.stop, Some(crate::py_gzip::Stop::Eof));
+    let gz = crate::py_gzip::decompress(b"PKxx");
+    assert_eq!(gz.stop.unwrap().text(), "Not a gzipped file (b'PK')");
+    assert!(crate::py_gzip::decompress(b"").stop.is_none());
+    let mut packed = deflate::gzip(b"hello");
+    packed.extend([0, 0, 0]);
+    packed.extend(deflate::gzip(b" world"));
+    let read = crate::py_gzip::decompress(&packed);
+    assert_eq!((read.data.as_slice(), read.stop), (&b"hello world"[..], None));
+    let mut bad = deflate::gzip(b"hello");
+    let n = bad.len();
+    bad[n - 8] ^= 1;
+    assert_eq!(
+        crate::py_gzip::decompress(&bad).stop.unwrap().text(),
+        "CRC check failed"
+    );
+}

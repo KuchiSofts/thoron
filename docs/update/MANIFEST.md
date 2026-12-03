@@ -391,7 +391,7 @@ with the next serial) and `sign`.
 
 ```
 thoron-release release prepare <the release's options> --manifest-key <private key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron --previous-manifest <the last update.json>
-thoron-release release publish --dist <release folder> --version <Thoron version> --gh-repo KuchiSofts/thoron --manifest-public-key <base64>
+thoron-release release publish --dist <release folder> --version <Thoron version> --gh-repo KuchiSofts/thoron --manifest-public-key <base64> [--repo <repository>]
 ```
 
 - `prepare` takes the build version and Thoron's version from the build tree (`chrome/VERSION`), and

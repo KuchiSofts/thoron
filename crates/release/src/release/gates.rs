@@ -34,7 +34,7 @@ pub fn read_version(src: &Path) -> Result<(String, bool), Error> {
     for key in ["MAJOR", "MINOR", "BUILD", "PATCH"] {
         match values.iter().find(|(k, _)| k == key) {
             Some((_, value)) => parts.push(py::strip(value).to_string()),
-            None => return refuse(py::repr(key)),
+            None => return Err(Error::Crash(format!("KeyError: {}", py::repr(key)))), // the script did not catch it
         }
     }
     let converted = values.iter().any(|(k, _)| k == "THORON_REBUILD");
@@ -75,7 +75,7 @@ pub fn preflight_with(
 ) -> Result<(String, Vec<String>), Error> {
     let args = read_text(&out.join("args.gn"), false)?;
     let mut problems: Vec<String> = (hooks.check_args)(&args, platform)
-        .map_err(Error::Release)?
+        .map_err(|text| Error::Crash(format!("tools.build.release_args.ArgsError: {text}")))? // not caught there
         .into_iter()
         .map(|p| format!("release args: {p}"))
         .collect();
@@ -191,7 +191,8 @@ pub fn source_problems(info: &Value, thoron: Option<&str>, chromium: Option<&str
     if !info.get("thoron_commit").and_then(Value::as_str).is_some_and(is_commit) {
         out.push("no commit (thoron_commit) for the source tag to stand on".into());
     }
-    if info.get("thoron_dirty") != Some(&Value::Bool(false)) {
+    // `is not False`: only false itself is clean (0, which == False in Python, is not)
+    if !matches!(info.get("thoron_dirty"), Some(Value::Bool(false))) {
         out.push(
             "the build was not made from a tree with nothing uncommitted (thoron_dirty): the source tag would not \
              hold what was built"
@@ -634,7 +635,8 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
         }
     };
     let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
-    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained).map_err(|c| Error::Release(c.0))
+    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained).map_err(|c| Error::Crash(c.0))
+    // a traceback in Python
 }
 
 fn search<'t>(pattern: &'static OnceLock<Regex>, text: &str, haystack: &'t str) -> Option<regex::Captures<'t>> {
@@ -655,28 +657,38 @@ fn report_text(path: &Path) -> Result<String, &'static str> {
     })
 }
 
+/// A report's text, or why it could not be read when that is an OSError (its class), which the gate says. A report
+/// that is not UTF-8 stops prepare: Python's gates caught only OSError, and the UnicodeDecodeError went up to main.
+fn report_text_os(path: &Path) -> Result<Result<String, &'static str>, Error> {
+    match py::read_text(path, false) {
+        Ok(text) => Ok(Ok(text)),
+        Err(py::ReadError::Os(text)) => Ok(Err(class_of(&text))),
+        Err(py::ReadError::Decode(text)) => Err(Error::Release(text)),
+    }
+}
+
 /// Why the release's soak test forbids it: there is none, it is of another build, shorter than 8 hours, or it did
 /// not pass (tools/qa/soak.py: memory growing by more than its limit, a crash, an exit).
-pub fn soak_problems(soak: Option<&Path>, version: &str) -> Vec<String> {
+pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
     static HOURS: OnceLock<Regex> = OnceLock::new();
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
     let Some(soak) = soak else {
-        return vec![format!(
+        return Ok(vec![format!(
             "no soak test of this build: run thoron-qa-browser soak on it for {} h and give --soak",
             hours_text()
-        )];
+        )]);
     };
-    let text = match report_text(soak) {
+    let text = match report_text_os(soak)? {
         Ok(text) => text,
-        Err(class) => return vec![format!("the soak report could not be read ({class})")],
+        Err(class) => return Ok(vec![format!("the soak report could not be read ({class})")]),
     };
     let mut out = Vec::new();
     let hours = search(&HOURS, r"(?m)^Soak: (\d+(?:\.\d+)?) h,", &text);
     let ran = hours.as_ref().map(|c| c[1].to_string());
     let long_enough = ran
         .as_deref()
-        .and_then(|h| h.parse::<f64>().ok())
+        .and_then(thoron_common::python::float)
         .is_some_and(|h| h >= SOAK_HOURS - 0.05);
     if !long_enough {
         out.push(format!(
@@ -695,7 +707,7 @@ pub fn soak_problems(soak: Option<&Path>, version: &str) -> Vec<String> {
     if !found(&PASSED, r"(?m)^SOAK: PASSED$", &text) {
         out.push("the soak test did not pass".into());
     }
-    out
+    Ok(out)
 }
 
 /// `f"{SOAK_HOURS:g}"`.
@@ -710,7 +722,7 @@ fn hours_text() -> String {
 /// linux-apparmor-vm-check (on Ubuntu's own kernel with AppArmor: the .deb's chrome://sandbox, the portable copy
 /// refused without a profile and sandboxed with the README's). The evidence stays with the build's records; it is
 /// not published (it holds the process numbers and how the browser was started there).
-pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platform: &str) -> Vec<String> {
+pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platform: &str) -> Result<Vec<String>, Error> {
     static LINUX_SEEN: OnceLock<Regex> = OnceLock::new();
     static WIN_SEEN: OnceLock<Regex> = OnceLock::new();
     static LINUX_PASSED: OnceLock<Regex> = OnceLock::new();
@@ -722,13 +734,13 @@ pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platfor
         "thoron-qa-browser sandbox-check"
     };
     let Some(evidence) = evidence else {
-        return vec![format!(
+        return Ok(vec![format!(
             "no sandbox evidence of this build: run {tool} --evidence <file> on it and give --sandbox-evidence"
-        )];
+        )]);
     };
-    let text = match report_text(evidence) {
+    let text = match report_text_os(evidence)? {
         Ok(text) => text,
-        Err(class) => return vec![format!("the sandbox evidence could not be read ({class})")],
+        Err(class) => return Ok(vec![format!("the sandbox evidence could not be read ({class})")]),
     };
     let mut out = Vec::new();
     let seen = if linux {
@@ -753,7 +765,7 @@ pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platfor
     if !passed {
         out.push("the sandbox check did not pass".into());
     }
-    out
+    Ok(out)
 }
 
 /// A host as NETWORK.md writes one in backquotes, or the one name Windows' proxy detection looks up.
@@ -804,45 +816,125 @@ pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path
         out.push("the network report holds no run".into());
     }
     let documented = doc_hosts(&read_text(&repo.join("docs/security/NETWORK.md"), false)?);
-    let mut seen = BTreeSet::new();
-    for run in runs.as_list().unwrap_or(&[]) {
-        match run.get("hosts") {
-            Some(Value::Map(hosts)) => seen.extend(hosts.iter().map(|(h, _)| h.to_string_lossy())),
-            Some(Value::List(hosts)) => seen.extend(hosts.iter().map(|h| py_str(Some(h)))),
-            _ => {}
+    // `{host for run in runs for host in (run.get("hosts") or {})} - documented`, sorted and joined
+    let mut seen: Vec<Value> = Vec::new();
+    for run in iterate(&runs)? {
+        if !matches!(run, Value::Map(_)) {
+            return Err(Error::Crash(format!(
+                "AttributeError: '{}' object has no attribute 'get'",
+                run.type_name()
+            )));
+        }
+        let hosts = run
+            .get("hosts")
+            .filter(|h| h.truthy())
+            .cloned()
+            .unwrap_or(Value::Map(Vec::new()));
+        for host in iterate(&hosts)? {
+            if matches!(host, Value::List(_) | Value::Map(_)) {
+                return Err(Error::Crash(format!(
+                    "TypeError: unhashable type: '{}'",
+                    host.type_name()
+                )));
+            }
+            if !seen.contains(&host) {
+                seen.push(host);
+            }
         }
     }
-    let unknown: Vec<String> = seen.into_iter().filter(|h| !documented.contains(h)).collect();
-    if !unknown.is_empty() {
+    seen.retain(|h| !h.as_str().is_some_and(|h| documented.contains(h)));
+    if !seen.is_empty() {
         out.push(format!(
             "contacted, but not in docs/security/NETWORK.md: {}",
-            unknown.join(", ")
+            sorted_names(seen)?.join(", ")
         ));
     }
     Ok(out)
 }
 
+/// `for item in value` of a JSON value, as Python iterates it: a list's items, an object's keys, a string's
+/// characters; anything else is not iterable (a TypeError the script did not catch).
+fn iterate(value: &Value) -> Result<Vec<Value>, Error> {
+    match value {
+        Value::List(items) => Ok(items.clone()),
+        Value::Map(pairs) => Ok(pairs.iter().map(|(k, _)| Value::Str(k.clone())).collect()),
+        Value::Str(text) => Ok(text
+            .to_string_lossy()
+            .chars()
+            .map(|c| Value::str(&c.to_string()))
+            .collect()),
+        other => Err(Error::Crash(format!(
+            "TypeError: '{}' object is not iterable",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `", ".join(sorted(hosts))` of hosts that are mostly names: names sort by code point; numbers sort but are no
+/// names to join, and names and other values do not sort together (a TypeError the script did not catch, as
+/// Python's; which two values it compares first depends on its set's order).
+fn sorted_names(mut hosts: Vec<Value>) -> Result<Vec<String>, Error> {
+    if hosts.iter().all(|h| matches!(h, Value::Str(_))) {
+        let mut names: Vec<pyjson::Text> = hosts
+            .iter()
+            .filter_map(|h| match h {
+                Value::Str(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        names.sort();
+        return Ok(names.iter().map(pyjson::Text::to_string_lossy).collect());
+    }
+    let number = |h: &Value| match h {
+        Value::Bool(b) => Some(f64::from(u8::from(*b))),
+        Value::Int(text) => text.parse::<f64>().ok(),
+        Value::Float(f) => Some(*f),
+        _ => None,
+    };
+    if hosts.len() > 1 && !hosts.iter().all(|h| number(h).is_some()) {
+        let first = hosts[0].type_name();
+        let other = hosts
+            .iter()
+            .map(Value::type_name)
+            .find(|t| *t != first)
+            .unwrap_or(first);
+        return Err(Error::Crash(format!(
+            "TypeError: '<' not supported between instances of '{other}' and '{first}'"
+        )));
+    }
+    hosts.sort_by(|a, b| number(a).partial_cmp(&number(b)).unwrap_or(std::cmp::Ordering::Equal));
+    Err(Error::Crash(format!(
+        "TypeError: sequence item 0: expected str instance, {} found",
+        hosts[0].type_name()
+    )))
+}
+
 /// Why it is not shown that the last release's own updater installs this build (THREAT_MODEL U14):
 /// tools/qa/portable_update_check.py --previous <the last release's portable package> --report, run on this build.
 /// The first release has no last release, so it needs none.
-pub fn update_check_problems(report: Option<&Path>, version: &str, previous: &str, first: bool) -> Vec<String> {
+pub fn update_check_problems(
+    report: Option<&Path>,
+    version: &str,
+    previous: &str,
+    first: bool,
+) -> Result<Vec<String>, Error> {
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static FROM: OnceLock<Regex> = OnceLock::new();
     static PACKAGE: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
     if first {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let Some(report) = report else {
-        return vec![
+        return Ok(vec![
             "no check that the last release's updater installs this build: run thoron-qa-portable \
              portable-update-check --previous <its portable package> --report on it and give --update-check"
                 .into(),
-        ];
+        ]);
     };
-    let text = match report_text(report) {
+    let text = match report_text_os(report)? {
         Ok(text) => text,
-        Err(class) => return vec![format!("the update check could not be read ({class})")],
+        Err(class) => return Ok(vec![format!("the update check could not be read ({class})")]),
     };
     let mut out = Vec::new();
     let build = search(&BUILD, r"(?m)^Build: (\S+)$", &text).map(|c| c[1].to_string());
@@ -865,7 +957,7 @@ pub fn update_check_problems(report: Option<&Path>, version: &str, previous: &st
     if !found(&PASSED, r"(?m)^PORTABLE UPDATE CHECK: PASSED$", &text) {
         out.push("the update check did not pass".into());
     }
-    out
+    Ok(out)
 }
 
 /// THREAT_MODEL U14 for installed copies: the last release, installed in a clean Windows, updated itself from its
@@ -878,25 +970,25 @@ pub fn installed_update_check_problems(
     previous: &str,
     first: bool,
     platform: &str,
-) -> Vec<String> {
+) -> Result<Vec<String>, Error> {
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static FROM: OnceLock<Regex> = OnceLock::new();
     static INSTALLER: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
     if first || platform != "win" {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let Some(report) = report else {
-        return vec![
+        return Ok(vec![
             "no check that the last release, installed, updates itself to this build: run \
              thoron-qa-sandbox sandbox-browser-update-check --installer <its installer> --newer <this build's> \
              --report on it and give --installed-update-check"
                 .into(),
-        ];
+        ]);
     };
-    let text = match report_text(report) {
+    let text = match report_text_os(report)? {
         Ok(text) => text,
-        Err(class) => return vec![format!("the installed update check could not be read ({class})")],
+        Err(class) => return Ok(vec![format!("the installed update check could not be read ({class})")]),
     };
     let mut out = Vec::new();
     let build = search(&BUILD, r"(?m)^Build: (\S+)$", &text).map(|c| c[1].to_string());
@@ -919,7 +1011,7 @@ pub fn installed_update_check_problems(
     if !found(&PASSED, r"(?m)^SANDBOX BROWSER UPDATE CHECK: PASSED$", &text) {
         out.push("the installed update check did not pass".into());
     }
-    out
+    Ok(out)
 }
 
 // --- the wiki (ROADMAP D.9) --------------------------------------------------------------------------------------

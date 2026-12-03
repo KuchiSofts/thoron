@@ -65,10 +65,11 @@ fn os_error(error: &std::io::Error, path: &Path) -> Error {
     }
 }
 
-/// A serial: ten digits, YYYYMMDDNN (`SERIAL.match(serial)`: a line end after them is allowed, as `$` allows one).
+/// A serial: ten digits, YYYYMMDDNN, as `SERIAL.match(serial)` takes it: `\d` is a decimal digit of any script,
+/// and a line end after them is allowed, as `$` allows one.
 pub fn serial_ok(serial: &str) -> bool {
     let digits = serial.strip_suffix('\n').unwrap_or(serial);
-    digits.len() == 10 && digits.bytes().all(|c| c.is_ascii_digit())
+    digits.chars().count() == 10 && digits.chars().all(|c| thoron_common::python::digit(c).is_some())
 }
 
 /// What the signature is over: the file without its signature line.
@@ -110,7 +111,16 @@ pub fn check_resources(text: &str) -> Result<(), Error> {
             && item.get("content").is_some()
             && item.get("kind").is_some();
         if !resource {
-            let shown: String = pyjson::repr(item).chars().take(80).collect();
+            // `str(item)[:80]`: a string as it is, anything else as its repr; a lone surrogate of a string as
+            // Python's stderr writes it (backslashreplace)
+            let shown: String = match item {
+                Value::Str(text) => text
+                    .code_points()
+                    .take(80)
+                    .map(|cp| char::from_u32(cp).map_or_else(|| format!("\\u{cp:04x}"), String::from))
+                    .collect(),
+                _ => pyjson::repr(item).chars().take(80).collect(),
+            };
             return Err(value_error(format!("not a resource: {shown}")));
         }
         match item.get("content") {
@@ -186,18 +196,19 @@ pub fn cpp_array(public: &[u8]) -> String {
 
 /// A text file as Python's `read_text(encoding="utf-8")` reads it: its line ends made LF.
 pub fn read_text(path: &Path) -> Result<String, Error> {
-    let raw = std::fs::read(path).map_err(|error| os_error(&error, path))?;
-    let text = String::from_utf8(raw).map_err(|error| {
-        let at = error.utf8_error().valid_up_to();
-        let byte = error.as_bytes()[at];
-        Error {
-            kind: "UnicodeDecodeError",
-            text: format!("'utf-8' codec can't decode byte 0x{byte:02x} in position {at}: invalid start byte"),
+    thoron_common::python::read_text(path).map_err(|error| {
+        if thoron_common::python::is_decode_error(&error) {
+            Error {
+                kind: "UnicodeDecodeError",
+                text: error.to_string(),
+            }
+        } else {
+            os_error(&error, path)
         }
-    })?;
-    Ok(text.replace("\r\n", "\n").replace('\r', "\n"))
+    })
 }
 
+/// The help's description: the Python tool's docstring, its command line naming this program.
 pub const USAGE: &str = "\
 Signed updates of Thoron adblock's scriptlets and stand-ins between releases (ROADMAP P5.23).
 
@@ -224,44 +235,47 @@ enters the repository, the build machine's tree or any log.
 
 With a release, thoron-release release prepare --adblock-key signs the resources of the build it packages.
 
-    thoron-adblock-resources sign --resources thoron_adblock_resources.json
-        --serial 2026120100 --key <private key file> --out thoron_adblock_resources.signed";
+    thoron-adblock-resources sign --resources thoron_adblock_resources.json \\
+        --serial 2026120100 --key <private key file> --out thoron_adblock_resources.signed
+";
 
-/// Runs the program; the exit code. An error the Python tool did not catch ends it as Python ended: its type and
-/// message on stderr, and 1.
-pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    use thoron_common::pyargs::{Halt, Opt, Parser};
-    let commands = ["keygen", "sign", "verify"];
-    let read = thoron_update_manifest::cli::command(argv, &commands).and_then(|(name, rest)| {
-        let required = |name: &'static str| Opt::value(name).required();
-        let opts = match name.as_str() {
-            "keygen" => vec![required("--out")],
-            "sign" => vec![
+/// The program's command line, as the Python tool's argparse read it: a required command (listed without help
+/// lines), then its arguments.
+pub fn parser() -> thoron_common::pyargs::Parser {
+    use thoron_common::pyargs::{Command, Opt, Parser};
+    let prog = "thoron-adblock-resources";
+    let required = |name: &'static str| Opt::value(name).required();
+    let commands = vec![
+        Command::new(prog, "keygen", "", vec![required("--out")]),
+        Command::new(
+            prog,
+            "sign",
+            "",
+            vec![
                 required("--resources"),
                 required("--serial"),
                 required("--key"),
                 required("--out"),
             ],
-            _ => vec![Opt::positional("file"), required("--public-key")],
-        };
-        let parsed = Parser::new(format!("thoron-adblock-resources {name}"), "", opts).read(rest)?;
-        Ok((name, parsed))
-    });
-    let (name, a) = match read {
-        Ok(found) => found,
-        Err(Halt::Help) => {
-            let _ = writeln!(out, "{USAGE}");
-            return 0;
-        }
-        Err(Halt::Error(message)) => {
-            let _ = writeln!(
-                err,
-                "usage: thoron-adblock-resources {{keygen,sign,verify}} ...\nthoron-adblock-resources: error: {message}"
-            );
-            return 2;
-        }
-        Err(Halt::Done(stop)) => return stop.write(out, err),
+        ),
+        Command::new(
+            prog,
+            "verify",
+            "",
+            vec![Opt::positional("file"), required("--public-key")],
+        ),
+    ];
+    Parser::new(prog, USAGE, Vec::new()).commands(Some("command"), true, commands)
+}
+
+/// Runs the program; the exit code. An error the Python tool did not catch ends it as Python ended: its type and
+/// message on stderr, and 1.
+pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let a = match parser().parse(argv) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(out, err),
     };
+    let name = a.get("command").unwrap_or_default().to_string();
     match run(&name, &a, out) {
         Ok(code) => code,
         Err(error) => {

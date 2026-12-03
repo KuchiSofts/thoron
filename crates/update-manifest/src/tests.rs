@@ -3731,3 +3731,93 @@ fn test_the_commands() {
         1
     );
 }
+
+/// The help of a command of the program, as argparse formats it for a terminal `columns` wide.
+fn command_help(name: &str, columns: i64) -> String {
+    let parser = crate::cli::parser();
+    let commands = parser.commands.expect("the commands");
+    let command = commands.list.into_iter().find(|c| c.name == name).expect("the command");
+    command.parser.format_help_for(columns)
+}
+
+#[test]
+fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
+    // tools/update/manifest.py at 100 columns: argparse's usage first, then the docstring, then the commands
+    let help = crate::cli::parser().format_help_for(100);
+    assert!(help.starts_with(
+        "usage: thoron-update-manifest [-h]\n                              \
+         {example,validate,sign,renew,key-statement,check-key-statement,verify}\n                              \
+         ...\n\nThe update manifest, schema 1: build, check, sign and verify (ROADMAP P3.1, P3.2).\n\n"
+    ));
+    assert!(help.ends_with(
+        "    thoron-update-manifest verify update.json --public-key <base64>\n\npositional arguments:\n  \
+         {example,validate,sign,renew,key-statement,check-key-statement,verify}\n    \
+         example             print a valid manifest with made-up packages\n    \
+         validate            list every problem of a manifest\n    \
+         sign                write the detached signature of a valid manifest\n    \
+         renew               the same release in a new manifest with later dates, ready to sign\n    \
+         key-statement       write a key statement: the old key signs the new public key (P4.7)\n    \
+         check-key-statement\n                        \
+         say which key a statement introduces under a trusted key\n    \
+         verify              check the signature, the manifest and its dates\n\noptions:\n  \
+         -h, --help            show this help message and exit\n"
+    ));
+    assert_eq!(
+        command_help("sign", 100),
+        "usage: thoron-update-manifest sign [-h] --key KEY --public-key PUBLIC_KEY\n                                   \
+         (--previous PREVIOUS | --first) [--out OUT] [--host HOST]\n                                   \
+         manifest\n\npositional arguments:\n  manifest\n\noptions:\n  \
+         -h, --help            show this help message and exit\n  \
+         --key KEY             the private key file (base64 of 32 bytes)\n  \
+         --public-key PUBLIC_KEY\n                        \
+         the public key copies of Thoron hold, base64 of 32 bytes: the private key\n                        \
+         must be its other half\n  \
+         --previous PREVIOUS   the manifest this one replaces: it must not go back\n  \
+         --first               the channel has no manifest yet\n  \
+         --out OUT             the signature file (default: <manifest>.sig)\n  \
+         --host HOST           a host packages may come from (default: github.com)\n"
+    );
+    // -h and --help of the program and of each command: the help on stdout, exit status 0, the usage first
+    for argv in [
+        vec!["-h"],
+        vec!["--help"],
+        vec!["sign", "-h"],
+        vec!["verify", "--help"],
+        vec!["renew", "-h"],
+    ] {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        let code = main_with(
+            &argv,
+            &mut Env {
+                now: 0,
+                private_key: None,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(code, 0, "{argv:?}");
+        assert!(out.starts_with("usage: thoron-update-manifest"), "{argv:?}: {out}");
+        assert!(err.is_empty());
+    }
+}
+
+#[test]
+fn test_renew_with_more_days_than_an_i64_holds_names_the_second_as_python_does() {
+    // Python's int has no limit: `published + valid_days * 86400` is named whole in the refusal
+    use crate::cli::wide_seconds;
+    assert_eq!(
+        wide_seconds("99999999999999999999", 1796000000),
+        "8640000000000001795913600"
+    );
+    assert_eq!(
+        wide_seconds("-99999999999999999999", 1796000000),
+        "-8639999999999998203913600"
+    );
+    assert_eq!(
+        wide_seconds(" 9_223_372_036_854_775_808 ", 1796000000),
+        "796899343984254425811200"
+    );
+    assert_eq!(wide_seconds("-9223372036854775809", -5), "-796899343984252629897605");
+}

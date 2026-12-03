@@ -4,7 +4,7 @@
 #![doc = include_str!("doc/elf_check.txt")]
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use thoron_common::{tar, xz};
@@ -192,12 +192,48 @@ pub fn problems_of(name: &str, data: &[u8], variant: &str) -> Vec<String> {
 
 /// (name, bytes) of every member of an `ar` archive (a .deb).
 pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
-    if !data.starts_with(b"!<arch>\n") {
-        return Err(ElfError::Elf("not a .deb (no ar archive)".into()));
+    ArMembers::new(data).collect()
+}
+
+/// The members of an `ar` archive one by one, as Python's generator `_ar_members` gave them: a reader that stops at
+/// the member it wants (data.tar, control.tar) never looks at what follows, so junk after it is no error. Where
+/// Python's generator would go back or stand still (a negative size), this one stops: Python looped there.
+pub struct ArMembers<'a> {
+    data: &'a [u8],
+    at: usize,
+    done: bool,
+}
+
+impl<'a> ArMembers<'a> {
+    pub fn new(data: &'a [u8]) -> ArMembers<'a> {
+        ArMembers {
+            data,
+            at: 0,
+            done: false,
+        }
     }
-    let mut out = Vec::new();
-    let mut at = 8;
-    while at + 60 <= data.len() {
+}
+
+impl Iterator for ArMembers<'_> {
+    type Item = Result<(String, Vec<u8>), ElfError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let data = self.data;
+        if self.at == 0 {
+            if !data.starts_with(b"!<arch>\n") {
+                self.done = true;
+                return Some(Err(ElfError::Elf("not a .deb (no ar archive)".into())));
+            }
+            self.at = 8;
+        }
+        let at = self.at;
+        if at + 60 > data.len() {
+            self.done = true;
+            return None;
+        }
         let header = &data[at..at + 60];
         let name: String = header[..16]
             .iter()
@@ -205,16 +241,13 @@ pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
             .collect();
         let name = py::strip(&name).trim_end_matches('/').to_string();
         let size_field = &header[48..58];
-        let Ok(text) =
-            std::str::from_utf8(size_field)
-                .map_err(|_| ())
-                .and_then(|t| if t.is_ascii() { Ok(t) } else { Err(()) })
-        else {
+        let Some(text) = std::str::from_utf8(size_field).ok().filter(|t| t.is_ascii()) else {
             let byte = size_field.iter().position(|b| !b.is_ascii()).unwrap_or(0);
-            return Err(ElfError::Uncaught(format!(
+            self.done = true;
+            return Some(Err(ElfError::Uncaught(format!(
                 "UnicodeDecodeError: 'ascii' codec can't decode byte 0x{:02x} in position {byte}: ordinal not in range(128)",
                 size_field[byte]
-            )));
+            ))));
         };
         let trimmed = py::strip(text);
         let size = if trimmed.is_empty() {
@@ -223,10 +256,11 @@ pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
             match thoron_common::python::int64(trimmed) {
                 Some(n) => n,
                 None => {
-                    return Err(ElfError::Uncaught(format!(
+                    self.done = true;
+                    return Some(Err(ElfError::Uncaught(format!(
                         "ValueError: invalid literal for int() with base 10: {}",
                         py::repr(trimmed)
-                    )))
+                    ))));
                 }
             }
         };
@@ -236,15 +270,15 @@ pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
         } else {
             (at + 60).saturating_add(size as usize).min(data.len())
         };
-        out.push((name, data[start..end.max(start)].to_vec()));
-        let step = 60i128 + size as i128 + (size as i128).rem_euclid(2);
-        let next = at as i128 + step;
+        let member = (name, data[start..end.max(start)].to_vec());
+        let next = at as i128 + 60 + size as i128 + (size as i128).rem_euclid(2);
         if next <= at as i128 {
-            break;
+            self.done = true;
+        } else {
+            self.at = next.min(usize::MAX as i128) as usize;
         }
-        at = next as usize;
+        Some(Ok(member))
     }
-    Ok(out)
 }
 
 /// The data of a member named `*.tar`, `*.tar.xz` or `*.tar.gz` as a plain tar (its members are read by
@@ -253,15 +287,82 @@ pub fn untar(name: &str, member: &[u8]) -> Result<Vec<u8>, ElfError> {
     let raw = if name.ends_with(".xz") {
         xz::decompress(member).map_err(|e| ElfError::Elf(e.to_string()))?
     } else if name.ends_with(".gz") {
-        let mut out = Vec::new();
-        flate2::read::MultiGzDecoder::new(member)
-            .read_to_end(&mut out)
-            .map_err(|_| ElfError::Elf("not a gzip file".into()))?;
-        out
+        gunzip_for_tar(member)?
     } else {
         member.to_vec()
     };
     Ok(raw)
+}
+
+/// Where Python's tarfile, reading a gzip stream as it goes (`tarfile.open(fileobj=..., mode="r:gz")`), first
+/// asked for more than `data` holds.
+#[derive(Debug, PartialEq, Eq)]
+enum TarRead {
+    /// Opening the archive: the first member's header (and the extended headers before it).
+    Open,
+    /// A later member's header.
+    Header,
+    /// A member's data, or what is passed over to reach the next header.
+    Data,
+    /// The archive ended within `data`: nothing more was read.
+    Done,
+}
+
+fn tar_read_at(data: &[u8]) -> TarRead {
+    let mut at = 0usize;
+    let mut first = true;
+    loop {
+        if at + 512 > data.len() {
+            return if first { TarRead::Open } else { TarRead::Header };
+        }
+        let block = &data[at..at + 512];
+        if block.iter().all(|b| *b == 0) {
+            return TarRead::Done;
+        }
+        let field = &block[124..136];
+        let size: u64 = if field[0] & 0x80 != 0 {
+            field[1..]
+                .iter()
+                .fold(0u64, |n, b| n.saturating_mul(256).saturating_add(u64::from(*b)))
+        } else {
+            let text: String = field.iter().map(|b| *b as char).collect();
+            u64::from_str_radix(text.trim_matches(|c: char| c == '\0' || c == ' '), 8).unwrap_or(0)
+        };
+        let extended = matches!(block[156], b'x' | b'g' | b'L' | b'K');
+        let end = (at as u64 + 512).saturating_add(size.div_ceil(512).saturating_mul(512));
+        if end > data.len() as u64 {
+            return match (extended, first) {
+                (true, true) => TarRead::Open,
+                (true, false) => TarRead::Header,
+                _ => TarRead::Data,
+            };
+        }
+        if !extended {
+            first = false;
+        }
+        at = end as usize;
+    }
+}
+
+/// A gzip member of a .deb as Python's tarfile met it: the gzip data read as `gzip.GzipFile` reads it, and an error
+/// in it only where tarfile asked for the bytes past it, with the words and the class Python raised there. Opening
+/// the archive, a stream that is not gzip is tarfile's "not a gzip file"; zlib's error under a header is tarfile's
+/// "zlib error: ..."; an end inside the data, and zlib's error under a member's data, were not caught.
+fn gunzip_for_tar(member: &[u8]) -> Result<Vec<u8>, ElfError> {
+    use crate::py_gzip::Stop;
+    let read = crate::py_gzip::decompress(member);
+    let Some(stop) = read.stop else {
+        return Ok(read.data);
+    };
+    let uncaught = |stop: &Stop| ElfError::Uncaught(format!("{}: {}", stop.class(), stop.text()));
+    match (tar_read_at(&read.data), &stop) {
+        (TarRead::Done, _) => Ok(read.data),
+        (_, Stop::Eof) => Err(uncaught(&stop)),
+        (TarRead::Open, Stop::BadGzip(_)) => Err(ElfError::Elf("not a gzip file".into())),
+        (TarRead::Open | TarRead::Header, Stop::Zlib(text)) => Err(ElfError::Elf(format!("zlib error: {text}"))),
+        (_, Stop::BadGzip(text)) => Err(ElfError::Elf(text.clone())),
+        (TarRead::Data, Stop::Zlib(_)) => Err(uncaught(&stop)),
+    }
 }
 
 /// The members of a plain tar, each with its data, read as Python reads them.
@@ -277,7 +378,8 @@ pub fn lstrip_dot_slash(name: &str) -> &str {
 /// (path, bytes) of every regular file in a .deb's data.tar.*.
 pub fn deb_files(deb: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
     let data = fs::read(deb).map_err(|e| ElfError::Elf(py::open_error(&e, deb)))?;
-    for (name, member) in ar_members(&data)? {
+    for found in ArMembers::new(&data) {
+        let (name, member) = found?;
         if name.starts_with("data.tar") {
             if name.ends_with(".zst") {
                 return Err(ElfError::Elf(

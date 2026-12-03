@@ -711,3 +711,255 @@ fn python_s_text_helpers() {
     assert_eq!(py_strip("\u{1f} x \t"), "x");
     assert_eq!(midnight_utc(Some(-0.5)), -86400);
 }
+
+// --- byte for byte as tools/release/key_ceremony.py ---------------------------------------------------------------
+// Computed by the Python tool with os.urandom and its Ed25519 key given (salt 1..16, nonce 101..112, seed 32..63,
+// key id f0 01 02 03 04 05 06 87) and scrypt's n at 2**14.
+
+const PY_SEALED: &str = "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6IDE2Mzg0LCAibm9uY2UiOiAiWldabmFHbHFhMnh0Ym05dyIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICJBUUlEQkFVR0J3Z0pDZ3NNRFE0UEVBPT0ifQokbXWYrpE0R+elAELlRAR5bdWcCfC+evj5BApFa+QLG2HgtQ4/B0M3ViCfoc+v/EOmMlNelZQjA6psDyQLew6TyQ+z1suONyBOauxfkEiMF1yDEOIGE6epgmelfqEG2y0b4+7Aa3H0nrho2X0AucpQnM+EHdvkvCuigPfaRpRBfwhP0DZidv2C//a03nmZ7EX8f31FB/rE5pIsmD1gRrm6lAR/yre/oa0jcnPgotkGqclt+Y8Dhvk2dhI27MA1TfLkfIzePVd0G8RlGT/C9TkVZjFMJzOo4Wi4dKjxATKRlC/Vda0iqXUvGdHdPTrF/bdOmuAo+dMhhnT0Xurbj0MzcWSnNFOtXRf5UNDpoJFwuRiL1N/4sefc+mawTKfE2csve3wpeSGpWh+td/Wk9Fr/tQRHsNnsH/7bdUoFbgCCZfkZ+9vkgH6KCVZwBPz7jx5QfMauVK+mXGNO3PcjVDURlNN1GHPoxM3NrifpB4wXcWTq1I7TyT0eneAgltCO2lEMYj1KiFUf9Wauzk6Tr2oE7LBgb+OVexHV/FBXP+rxWhrUEFtiqz5vWLk904WXP1j8Em1G6H8B32eIeCacxsmzAbsnptOli+hGZaFpDOo22QDl6z8N+ElxdE4nrdrqcDVPxo8c3sZKKbwN1PZQHsatBpYe18qtwAYXpIdpohT730CvK3RwRj9xoXTb/LdXzL9iIxeFtVLvBgTffgC41K0OuRH1WOHwLLYzLNyR+CvY";
+const PY_SEALED_NFD: &str = "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6IDE2Mzg0LCAibm9uY2UiOiAiWldabmFHbHFhMnh0Ym05dyIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICJBUUlEQkFVR0J3Z0pDZ3NNRFE0UEVBPT0ifQq0gK/Vyeg9lwEfXWmV1AcbHqXounaeJXOXyEf84KVpxIXunywBpQCzFjW8kONQkrdXBfSOR7yOOKFKzO9kyzt7UVnkhNvav7C3TfBF2hzaLhzZGsmTddBUoUbFuiLs8wcPC82R8IMOnMhq0utx6UG/I8dUe+DK2V5tSddEvVjpe1vMKGqys2DhLH0e0Y09Cj1+3BXrnzvWQv7x/muyVjTeXbmhYpvRfXocYHzrkBmvey0+47UaA2v1R4ExCCwh9gRWIXSI19Ayy3eJ59jS5KOY8IP7hDJJ5ns60XEnPEiKVvio9fy7phlgUs8e4ch5MubhlGjSVPtQ/6q4xnpdE9WbrHDjkQEQPlccUDA2GoPkNQrekuZvH/rKGT97UrDyDibfTQ4obiIQEg/el1ivJu44y5QCF1j14EQeowi1d6jDoaAZwkuQ3n7U/iFQKqtFNj1PB31v8ZngzgATESJZ/sUFimzAUZ/DgClhOaqmJbt+b0Fex9RguvEainhWubwF0nIlPl0LOaihA4WNECpqu5jJfFg7dDwq7+w2fSuS9OCrxHD8aRit9TKHjxrqotZo2HHkg+Bg0RRFvHzTkSk7ZOyznl+gu6LbGAKSk9SLunEepSlxUy8tyKFWWNyfUZCB9Asae/GFBDkI/uFCuAo6pNSsX0NPW9vM9wK3rLrpcX9u79uFvfIsB513y4oLzcl/MsENXk5K+hRiUt0rRJrRSlJb4gBUDobhEM7YSaXKKYrP";
+
+fn python_files() -> Vec<(String, Vec<u8>)> {
+    vec![
+        ("update-manifest.key".into(), b"AAAA\r\n".to_vec()),
+        ("public/minisign.pub".into(), b"untrusted comment: x\nRWQ\n".to_vec()),
+        ("apt-gnupg/private-keys-v1.d/a.key".into(), [0u8, 0xff].repeat(10)),
+        ("minisign.key".into(), Vec::new()),
+    ]
+}
+
+#[test]
+fn test_the_backup_is_python_s_byte_for_byte() {
+    let ceremony = Ceremony {
+        apt: &FakeApt,
+        scrypt: FAST,
+    };
+    let salt: [u8; 16] = std::array::from_fn(|i| i as u8 + 1);
+    let nonce: [u8; 12] = std::array::from_fn(|i| i as u8 + 101);
+    let packed = zip::pack(&python_files());
+    let sealed = ceremony.seal_with(&packed, PASSPHRASE, &salt, &nonce).unwrap();
+    assert_eq!(b64(&sealed), PY_SEALED);
+    // the passphrase in its NFC form: e and a combining acute accent are one letter
+    let nfd = "cafe\u{301} horse battery staple again";
+    let sealed = ceremony.seal_with(&packed, nfd, &salt, &nonce).unwrap();
+    assert_eq!(b64(&sealed), PY_SEALED_NFD);
+    assert_eq!(
+        opened(&sealed, "caf\u{e9} horse battery staple again").unwrap(),
+        python_files()
+    );
+    let python = base64::decode_text(PY_SEALED, true).unwrap();
+    assert_eq!(opened(&python, PASSPHRASE).unwrap(), python_files());
+}
+
+#[test]
+fn test_the_minisign_files_are_python_s_byte_for_byte() {
+    let seed: [u8; 32] = std::array::from_fn(|i| i as u8 + 32);
+    let (secret, public) = minisign_from(&seed, &[0xf0, 1, 2, 3, 4, 5, 6, 0x87]);
+    assert_eq!(secret, "untrusted comment: minisign secret key 87060504030201F0\nRWQAAEIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AECAwQFBocgISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+PymsuuFBvMrwsi4alNNNC8c2HlJtC/4SyJeUvJMilm3XFGgnPcWxmXmMDmEOnk7DyrwOBp980GAKjsqgvTtCwKE=\n");
+    assert_eq!(public, "untrusted comment: minisign public key 87060504030201F0\nRWTwAQIDBAUGhymsuuFBvMrwsi4alNNNC8c2HlJtC/4SyJeUvJMilm3X\n");
+    let signature = minisign_sign(&secret, b"SHA256SUMS\n", "timestamp:1700000000\tfile:SHA256SUMS").unwrap();
+    assert_eq!(signature, "untrusted comment: signature from minisign secret key\nRUTwAQIDBAUGh5+qIFjNWxz2IhfHOEhOgQkH/0rAe/njsHpU5eA8BuJuW+8GKqIVSrHRmEl7ytIw9O/iloSgNBr7aZPmNuGTZgM=\ntrusted comment: timestamp:1700000000\tfile:SHA256SUMS\nMRb1xZOHLNfc3m2qWtYLQ/krOMiEWGN8aX0llaCD56RowcDsEuL2MVo5Trsdqsu+HP4D4lN/Slw6XWHmNEBnDw==\n");
+    assert_eq!(
+        minisign_sign(&secret, b"", "\u{e9}t\u{e9}").unwrap(),
+        "untrusted comment: signature from minisign secret key\nRUTwAQIDBAUGh5CyaW9XiXK3HHc1mh1CK4F1xS4TupLnBcHDoGn+J1aTAK7nA+Bv5CxsaltF16hTm56zaMWvziOLYjSS49zeSgE=\ntrusted comment: \u{e9}t\u{e9}\nPZNyQC3zcC3xzvf2bmpREXdit2EKI9lRCnOVYAl/VQPQo4d2di6vEUF9+E0DZyiUWhnnmr87sVDeyRbtNw5uCw==\n"
+    );
+}
+
+/// A public folder whose PUBLIC-KEYS.json is `json`, with a keyring that matches the one in `public_json(..)`.
+fn odd_public(case: &Case, json: &[u8], minisign_pub: &[u8]) -> PathBuf {
+    let public = case.root.join("odd-public");
+    std::fs::create_dir_all(&public).unwrap();
+    std::fs::write(public.join(PUBLIC_JSON), json).unwrap();
+    std::fs::write(public.join(KEYRING), b"keyring").unwrap();
+    std::fs::write(public.join(MINISIGN_PUB), minisign_pub).unwrap();
+    public
+}
+
+fn public_json() -> Vec<u8> {
+    let sha = sha256::hex(&sha256::digest(b"keyring"));
+    format!(
+        "{{\"update_manifest\": \"a\", \"adblock_resources\": \"b\", \"minisign\": \"RWQ\", \"apt_fingerprint\": \"F\", \
+         \"apt_keyring_sha256\": \"{sha}\"}}"
+    )
+    .into_bytes()
+}
+
+#[test]
+fn test_read_public_words_its_refusals_as_python() {
+    // what key_ceremony.py printed (or the last line of its traceback, for what it did not catch)
+    let case = Case::new();
+    let crash = |json: &[u8], minisign_pub: &[u8]| {
+        let error = read_public(&odd_public(&case, json, minisign_pub)).unwrap_err();
+        error.crash_line().map(str::to_string).ok_or(error.0)
+    };
+    for (json, kind) in [
+        ("[]", "list"),
+        ("\"x\"", "str"),
+        ("5", "int"),
+        ("null", "NoneType"),
+        ("1.5", "float"),
+    ] {
+        let line = format!("AttributeError: '{kind}' object has no attribute 'get'");
+        assert_eq!(crash(json.as_bytes(), b""), Ok(line));
+    }
+    let refused = |json: &[u8]| {
+        let public = odd_public(&case, json, b"");
+        let error = read_public(&public).unwrap_err();
+        assert_eq!(error.crash_line(), None);
+        error.0.replace(&format!("{}: ", shown(&public.join(PUBLIC_JSON))), "")
+    };
+    // the text's line ends are made LF before JSON reads it, as read_text() does
+    assert_eq!(
+        refused(b"{\r\n  \"a\": 1,\r\n  \"b\": \r\n}\r\n"),
+        "Expecting value: line 4 column 1 (char 20)"
+    );
+    assert_eq!(
+        refused(b"{\"a\": \"\xc3(\"}"),
+        "'utf-8' codec can't decode byte 0xc3 in position 7: invalid continuation byte"
+    );
+    assert_eq!(
+        refused(b"{\"a\": \"\xe2\x82"),
+        "'utf-8' codec can't decode bytes in position 7-8: unexpected end of data"
+    );
+    // a minisign.pub that is not ASCII is a UnicodeDecodeError, not a missing file
+    assert_eq!(
+        crash(&public_json(), "untr\u{e9}sted\nRWQ\n".as_bytes()),
+        Ok("UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 4: ordinal not in range(128)".into())
+    );
+    let info = read_public(&odd_public(&case, &public_json(), b"c\nRWQ\n")).unwrap();
+    assert_eq!(field(&info, "minisign"), "RWQ");
+}
+
+#[test]
+fn test_the_backup_header_is_read_as_python_reads_it() {
+    // int() of a header number takes digits of any script and white space; an infinite float was an OverflowError
+    // that key_ceremony.py did not catch; json.loads() of the bytes takes a UTF-8 byte order mark
+    let backup = |header: &str| {
+        let mut raw = MAGIC.to_vec();
+        raw.extend_from_slice(header.as_bytes());
+        raw.extend_from_slice(b"\nnot the ciphertext");
+        opened(&raw, PASSPHRASE).unwrap_err()
+    };
+    let fields = |n: &str| {
+        format!(
+            "{{\"cipher\": \"AES-256-GCM\", \"format\": 1, \"kdf\": \"scrypt\", \"n\": {n}, \"nonce\": \
+             \"ZWZnaGlqa2xtbm9w\", \"p\": 1, \"r\": 8, \"salt\": \"AQIDBAUGBwgJCgsMDQ4PEA==\"}}"
+        )
+    };
+    let wrong = "the passphrase is wrong, or the backup was changed or damaged";
+    for n in [
+        "16384",
+        "\" 16384 \"",
+        "\"16_384\"",
+        "\"\u{ff11}\u{ff16}\u{ff13}\u{ff18}\u{ff14}\"",
+        "16384.9",
+    ] {
+        assert_eq!(backup(&fields(n)).0, wrong, "{n}");
+    }
+    assert_eq!(backup(&format!("\u{feff}{}", fields("16384"))).0, wrong);
+    for n in ["1e400", "-Infinity"] {
+        assert_eq!(
+            backup(&fields(n)).crash_line(),
+            Some("OverflowError: cannot convert float infinity to integer")
+        );
+    }
+    for n in ["NaN", "\"0x4000\"", "null", "[16384]"] {
+        assert_eq!(backup(&fields(n)).0, "the backup's header is damaged", "{n}");
+    }
+    let salt = fields("16384").replace("\"AQID", "\"\u{e9}AQID");
+    assert_eq!(backup(&salt).0, "the backup's header is damaged");
+    let junk = fields("16384").replace("AQIDBAUG", "AQ!ID*BAUG ");
+    assert_eq!(backup(&junk).0, wrong);
+}
+
+#[test]
+fn test_a_missing_backup_is_named_as_python_named_it() {
+    let case = Case::new();
+    let missing = case.root.join("nope.thoronkeys");
+    let said = error_of(case.ceremony().restore_test(&missing, &case.root, PASSPHRASE));
+    let reason = if cfg!(windows) {
+        "[WinError 2] The system cannot find the file specified"
+    } else {
+        "[Errno 2] No such file or directory"
+    };
+    let path = shown(&missing);
+    assert_eq!(
+        said,
+        format!("{path}: {reason}: {}", thoron_common::python::repr(&path))
+    );
+}
+
+#[test]
+fn test_a_passphrase_file_that_cannot_be_read_ends_as_python_did() {
+    // key_ceremony_sandbox.py did not catch these: the last line of its traceback, exit status 1, no Sandbox
+    let case = Case::new();
+    let run = |file: &Path| {
+        let args: Vec<String> = ["--restore-test", "b.thoronkeys", "--public", "pub", "--passphrase-file"]
+            .iter()
+            .map(|a| a.to_string())
+            .chain([file.to_string_lossy().into_owned()])
+            .collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = sandbox::main_with(&args, &mut out, &mut err);
+        (code, String::from_utf8(err).unwrap())
+    };
+    let missing = case.root.join("nope.txt");
+    let path = thoron_common::python::repr(&shown(&missing));
+    assert_eq!(
+        run(&missing),
+        (
+            1,
+            format!("FileNotFoundError: [Errno 2] No such file or directory: {path}\n")
+        )
+    );
+    let bad = case.root.join("bad.txt");
+    std::fs::write(&bad, b"secret\xff").unwrap();
+    assert_eq!(
+        run(&bad),
+        (
+            1,
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 6: invalid start byte\n".into()
+        )
+    );
+}
+
+#[test]
+fn test_an_uncaught_error_is_left_to_the_caller() {
+    // key_ceremony.py's main did not catch it: the program prints its traceback's last line; the Sandbox's ceremony,
+    // which ran that main, keeps the exception as the step's error, with nothing of the step said
+    let case = Case::new();
+    let public = odd_public(&case, b"[]", b"");
+    let run = |argv: &[&str], crash: bool| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut ask = |_: &str| -> io::Result<String> { Err(io::Error::new(io::ErrorKind::UnexpectedEof, "EOF")) };
+        let mut env = cli::Env {
+            ceremony: case.ceremony(),
+            ask: &mut ask,
+            network_route: &|| false,
+            out: &mut out,
+            err: &mut err,
+        };
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        let done = if crash {
+            cli::run_cli(&argv, &mut env).map_err(|error| error.crash_line().map(str::to_string))
+        } else {
+            Ok(cli::main_with(&argv, &mut env))
+        };
+        (done, String::from_utf8(err).unwrap())
+    };
+    let shown = public.to_string_lossy().into_owned();
+    let list = "AttributeError: 'list' object has no attribute 'get'";
+    assert_eq!(
+        run(&["show", "--public", &shown], true),
+        (Err(Some(list.into())), String::new())
+    );
+    assert_eq!(run(&["show", "--public", &shown], false), (Ok(1), format!("{list}\n")));
+    let backup = case.root.join("b").to_string_lossy().into_owned();
+    let restore = ["restore-test", "--backup", &backup, "--public", &shown];
+    assert_eq!(run(&restore, true), (Err(Some("EOFError".into())), String::new()));
+    assert_eq!(run(&restore, false), (Ok(1), "EOFError\n".into()));
+    let missing = case.root.join("none").to_string_lossy().into_owned();
+    let refused = run(&["show", "--public", &missing], true);
+    assert_eq!(refused.0, Ok(1));
+    assert!(refused.1.starts_with("key ceremony: "), "{}", refused.1);
+}

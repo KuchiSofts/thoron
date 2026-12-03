@@ -35,4 +35,5 @@ entry of a Linux variant names that file (ROADMAP P3.23); `update-zip` checks it
 for byte.
 
 The .tar.xz is packed by the system's liblzma (Windows' own tar.exe, xz on Linux), single-threaded at preset 9:
-the encoder Python's lzma module used, so the bytes are the same; it is read by thoron-common's own decoder.
+the encoder Python's lzma module used, so the bytes are Python's where that liblzma encodes as the one Python
+shipped (a test holds a package the Python made); it is read by thoron-common's own decoder.

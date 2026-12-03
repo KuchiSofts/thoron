@@ -88,7 +88,10 @@ fn merge_re() -> &'static Regex {
 
 fn issue_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, r"(?i)\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s+#([0-9]+)")
+    re(
+        &R,
+        r"(?i)\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)[\s\x1c-\x1f]+#(\d+)",
+    )
 }
 
 fn version_heading_re() -> &'static Regex {
@@ -299,16 +302,23 @@ pub fn group_commits(subjects: &[String]) -> Vec<(String, Vec<String>)> {
     groups
 }
 
-pub fn issues<S: AsRef<str>>(messages: &[S]) -> Vec<u128> {
+/// The issue numbers the messages fix, in order, each once: `sorted({int(n) ...})` of Python, whose `\d` is a
+/// digit of any script and whose int has no limit, so the numbers are kept as decimal text.
+pub fn issues<S: AsRef<str>>(messages: &[S]) -> Vec<String> {
     let mut found = BTreeSet::new();
     for m in messages {
-        for c in issue_re().captures_iter(m.as_ref()) {
-            if let Ok(n) = c[1].parse::<u128>() {
-                found.insert(n);
-            }
+        let text = py::ignorecase(m.as_ref());
+        for c in issue_re().captures_iter(&text) {
+            let digits: String = c[1]
+                .chars()
+                .filter_map(|ch| thoron_common::python::digit(ch).and_then(|d| char::from_digit(d, 10)))
+                .collect();
+            let digits = digits.trim_start_matches('0');
+            let digits = if digits.is_empty() { "0" } else { digits };
+            found.insert((digits.len(), digits.to_string()));
         }
     }
-    found.into_iter().collect()
+    found.into_iter().map(|(_, n)| n).collect()
 }
 
 /// `Path(p).name`.
@@ -611,8 +621,8 @@ pub fn section_lines(lines: &[String]) -> Vec<String> {
 /// Whether a line of the short changelog is for those who build and check Thoron (its label says so).
 pub fn behind_the_scenes(line: &str) -> bool {
     label_re().captures(py::strip(line)).is_some_and(|c| {
-        let label = py::strip(&c[1]).to_lowercase();
-        BEHIND_THE_SCENES.iter().any(|b| b.to_lowercase() == label)
+        let label = py::casefold(py::strip(&c[1]));
+        BEHIND_THE_SCENES.iter().any(|b| py::casefold(b) == label)
     })
 }
 
@@ -859,13 +869,17 @@ pub fn render_with(r: &Release, log: Log) -> Result<String, RenderError> {
         if py::strip(l).is_empty() {
             continue;
         }
+        // `l.split(None, 1)`: a hash followed only by white space is one part too, which Python could not unpack
         let trimmed = l.trim_start_matches(py::is_space);
-        let Some(at) = trimmed.find(py::is_space) else {
+        let split = trimmed
+            .find(py::is_space)
+            .map(|at| (&trimmed[..at], trimmed[at..].trim_start_matches(py::is_space)))
+            .filter(|(_, rest)| !rest.is_empty());
+        let Some((h, rest)) = split else {
             return Err(RenderError::Other(
                 "not enough values to unpack (expected 2, got 1)".into(),
             ));
         };
-        let (h, rest) = (&trimmed[..at], trimmed[at..].trim_start_matches(py::is_space));
         rows.push((h.to_string(), py::strip(rest).trim_start_matches('*').to_string()));
     }
     if rows.is_empty() {
@@ -999,7 +1013,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     };
     let target = path("--out").unwrap_or_default();
     if let Err(e) = fs::write(&target, text.as_bytes()) {
-        let _ = writeln!(err, "OSError: {}", py::open_error(&e, &target));
+        // an uncaught OSError: its class (FileNotFoundError, PermissionError, ...) and its text
+        let _ = writeln!(err, "{}", thoron_common::python::open_error(&e, &py::path_str(&target)));
         return 1;
     }
     let _ = writeln!(out, "wrote {}", py::path_str(&target));

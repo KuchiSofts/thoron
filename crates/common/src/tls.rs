@@ -8,9 +8,10 @@
 //!
 //! The certificate's key is an ECDSA P-256 key of CNG's software key storage. SChannel signs in the system's
 //! security process, which reaches a key only by its name (it refuses a key held only in memory), so the key is
-//! stored under a name of its own (`thoron-tls-<time>-<random>`) for as long as the certificate lives and deleted
-//! when it is dropped; a key that a killed run left is deleted by a later one once it is a day old. No
-//! certificate store is touched.
+//! stored under a name of its own (`thoron-tls-<time>-<process id>-<random>`) for as long as the certificate
+//! lives and deleted when it is dropped. A key that a run left (killed, or ended while a connection's thread still
+//! held the certificate) is deleted by a later run: at once when the process that made it no longer runs, else
+//! once it is a day old. No certificate store is touched.
 //!
 //! The browser is told to trust the certificate by the SHA-256 of its public key (`spki_pin`, what
 //! `--ignore-certificate-errors-spki-list` takes); a mailbox pins the SHA-256 of the whole certificate

@@ -20,8 +20,8 @@ use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 
-pub use crate::shared::ad_host;
 use crate::shared::{self, caught, eval, verdict, Options};
+pub use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const DOC: &str = r#"Native ad blocking, the toolbar menu, its switches, the element picker and the zapper, checked end to end and
 offline (ROADMAP P5.31).

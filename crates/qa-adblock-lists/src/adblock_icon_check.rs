@@ -819,7 +819,7 @@ pub fn main(browser: &Path, work: &Path, lists: Option<&Path>, out: &mut dyn Wri
         Ok(text) => text,
         Err(e) => return common::crashed(&e, err),
     };
-    let Some(host) = crate::adblock_earlyhints_check::ad_host(&text) else {
+    let Some(host) = thoron_qa::adblock_earlyhints_check::ad_host(&text) else {
         let _ = writeln!(out, "ICON CHECK: FAILED (EasyList holds no plain host rule)");
         return 1;
     };

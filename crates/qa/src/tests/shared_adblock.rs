@@ -55,6 +55,24 @@ fn test_the_first_plain_host_rule_of_easylist_is_the_ad_host() {
     assert_eq!(ad_host("! thoron-list: easylist\n||x.example^$script\n"), None);
 }
 
+// from qa-adblock-lists, which had a copy of ad_host
+#[test]
+fn test_the_ad_host_is_easylists_first_plain_host_rule() {
+    let lists = "! thoron-list: other\n||first.example^\n! thoron-list: easylist\n||ads.example/x^\n\
+                 ||porn-ads.example^\n  ||ads2.example^  \n||ads3.example^\n";
+    assert_eq!(ad_host(lists).as_deref(), Some("ads2.example"));
+    assert_eq!(ad_host("! thoron-list: easylist\n##.ad\n"), None);
+}
+
+// from qa-adblock-ui, which had a copy of ad_host
+#[test]
+fn test_the_ad_host_is_the_first_plain_host_rule_of_easylist() {
+    let text = "! thoron-list: ublock-filters\n||early.example^\n! thoron-list: easylist\n||ads.example^$script\n\
+                ||porn-ads.example^\n||plain.example^\n||later.example^\n";
+    assert_eq!(ad_host(text).as_deref(), Some("plain.example"));
+    assert_eq!(ad_host("! thoron-list: easyprivacy\n||t.example^\n"), None);
+}
+
 #[test]
 fn test_the_ad_host_and_a_generic_rule_come_from_easylist() {
     assert_eq!(ad_host(MENU_LISTS).as_deref(), Some("ads.example"));

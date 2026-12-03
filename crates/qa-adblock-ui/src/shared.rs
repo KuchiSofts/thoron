@@ -1,48 +1,21 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks of this group share: the helpers they import from checks of other groups (`ad_host` of
-//! tools/qa/adblock_earlyhints_check.py, `split_lists` of tools/qa/adblock_update_check.py, ported here under
-//! the same names until they are in thoron-qa), their `_eval` and DevTools steps, their command line, and
-//! Python's ways of printing what they saw.
+//! What the checks of this group share: a helper they import from a check of another group (`split_lists` of
+//! tools/qa/adblock_update_check.py, ported here under the same name until it is in thoron-qa), their `_eval` and
+//! DevTools steps, their command line, their page server's answers, and Python's ways of printing what they saw.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use thoron_qa::adblock_cosmetic_check::NOT_FOR_REPORTS;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
 
 /// The line that starts each list in the bundled lists file.
 pub const MARKER: &str = "! thoron-list: ";
-
-fn host_rule() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^$").expect("the host rule pattern"))
-}
-
-/// adblock_earlyhints_check.ad_host: the first rule of EasyList that blocks a whole host and nothing more.
-pub fn ad_host(lists_text: &str) -> Option<String> {
-    let mut current = String::new();
-    for line in py::splitlines(lists_text).into_iter().map(py::strip) {
-        if let Some(rest) = line.strip_prefix(MARKER) {
-            current = py::strip(rest).to_string();
-        } else if current == "easylist" {
-            if let Some(m) = host_rule().captures(line) {
-                let host = &m[1];
-                if !NOT_FOR_REPORTS.iter().any(|word| host.contains(word)) {
-                    return Some(host.to_string());
-                }
-            }
-        }
-    }
-    None
-}
 
 /// `text.splitlines(keepends=True)`.
 pub fn splitlines_keepends(text: &str) -> Vec<&str> {

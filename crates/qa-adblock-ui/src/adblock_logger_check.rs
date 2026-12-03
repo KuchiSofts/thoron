@@ -19,8 +19,8 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{self, Protocol};
 use thoron_qa::{bench, files, py};
 
-pub use crate::shared::ad_host;
 use crate::shared::{self, caught, text_of, Options, Steps};
+pub use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const DOC: &str = r#"Native ad blocking, the logger on chrome://adblock, checked end to end and offline (ROADMAP P5.42).
 

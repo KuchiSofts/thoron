@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The parts the checks stand on: queries read as parse_qs reads them, `html.unescape`, the HTTPS address, the PNG
-//! file, the ad host, paths as pathlib prints them, and the signing of the resources.
+//! file, paths as pathlib prints them, and the signing of the resources.
 
 use std::io::Read;
 
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use thoron_qa::py;
 
 use super::golden;
-use crate::{adblock_earlyhints_check, common, html, https, pngfile};
+use crate::{common, html, https, pngfile};
 
 #[test]
 fn test_queries_are_read_as_parse_qs_reads_them() {
@@ -60,20 +60,6 @@ fn test_the_png_holds_the_picture() {
         .unwrap();
     assert_eq!(raw, [0, 255, 0, 0, 0, 0, 255]);
     assert!(png.ends_with(&[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]));
-}
-
-#[test]
-fn test_the_ad_host_is_easylists_first_plain_host_rule() {
-    let lists = "! thoron-list: other\n||first.example^\n! thoron-list: easylist\n||ads.example/x^\n\
-                 ||porn-ads.example^\n  ||ads2.example^  \n||ads3.example^\n";
-    assert_eq!(
-        adblock_earlyhints_check::ad_host(lists).as_deref(),
-        Some("ads2.example")
-    );
-    assert_eq!(
-        adblock_earlyhints_check::ad_host("! thoron-list: easylist\n##.ad\n"),
-        None
-    );
 }
 
 #[test]

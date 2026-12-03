@@ -19,8 +19,8 @@ use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
 use crate::common::{self, eval_value, get, open_tab};
-use crate::earlyhints::ad_host;
 use crate::Options;
+use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const PAGE_HOST: &str = "rules-check.test";
 pub const OTHER_HOST: &str = "other-rules.test";

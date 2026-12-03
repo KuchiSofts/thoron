@@ -20,8 +20,8 @@ use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-pub use crate::shared::ad_host;
 use crate::shared::{self, caught, eval, verdict, Options};
+pub use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const DOC: &str = r#"Native ad blocking, the menu's grid of rules (uBlock Origin's dynamic filtering pane), checked end to end and
 offline (ROADMAP P5.45).

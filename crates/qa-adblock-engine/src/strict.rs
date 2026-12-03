@@ -23,8 +23,8 @@ use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get, get_text, open_tab};
-use crate::earlyhints::ad_host;
 use crate::Options;
+use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
 pub const PLAIN_HOST: &str = "plain-strict.test";

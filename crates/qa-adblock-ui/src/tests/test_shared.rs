@@ -13,14 +13,6 @@ use crate::shared::*;
 use thoron_qa::error::Error;
 
 #[test]
-fn test_the_ad_host_is_the_first_plain_host_rule_of_easylist() {
-    let text = "! thoron-list: ublock-filters\n||early.example^\n! thoron-list: easylist\n||ads.example^$script\n\
-                ||porn-ads.example^\n||plain.example^\n||later.example^\n";
-    assert_eq!(ad_host(text).as_deref(), Some("plain.example"));
-    assert_eq!(ad_host("! thoron-list: easyprivacy\n||t.example^\n"), None);
-}
-
-#[test]
 fn test_split_lists_keeps_each_lists_text_by_its_id() {
     let text = "! thoron-list: easylist\n||a.example^\n! comment\n! thoron-list: easyprivacy\r\n||b.example^\n";
     let lists = split_lists(text);

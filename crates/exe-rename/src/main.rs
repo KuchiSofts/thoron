@@ -3,6 +3,7 @@
 
 //! thoron-exe-rename: a Thoron install made before the program rename moved over, with a backup and an undo.
 
+#[cfg(windows)]
 use std::io::{self, Write};
 use std::process::ExitCode;
 
@@ -42,6 +43,7 @@ pub fn parser() -> Parser {
     )
 }
 
+#[cfg(windows)]
 fn say(text: &str) {
     let _ = writeln!(io::stdout(), "{text}");
 }

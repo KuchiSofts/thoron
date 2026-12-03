@@ -25,7 +25,7 @@
 //! (the Python tool could not read them then).
 
 pub mod os;
-pub mod pyjson;
+pub mod text;
 
 use std::fmt;
 use std::fs::{self, File};
@@ -33,10 +33,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use pyjson::{Style, Value};
 use thoron_common::base64;
 use thoron_common::json::{self as report, Out};
 use thoron_common::paths::resolve;
+use thoron_common::pyjson::{self, Style, Text, Value};
 use thoron_common::python::repr;
 use thoron_common::sqlite::{self, Value as Cell};
 pub use thoron_import_profile::{import_profile, ImportError, STOPPED};
@@ -133,18 +133,6 @@ fn key_of(bytes: &[u8]) -> Option<Key> {
 }
 
 /// Whether Python counts a JSON value as true.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Int(digits) => digits != "0",
-        Value::Float(value) => *value != 0.0,
-        Value::Str(units) => !units.is_empty(),
-        Value::List(items) => !items.is_empty(),
-        Value::Map(pairs) => !pairs.is_empty(),
-    }
-}
-
 /// The profile key of an upstream portable `Local State`, and how it was kept: "unprotected" (Thorium's
 /// --disable-encryption: "DPAPI" and the 32 bytes themselves) or "this account" (a real DPAPI blob this Windows
 /// account opens). Refused otherwise: another account's key, or Chrome's app-bound key.
@@ -155,12 +143,13 @@ pub fn read_key(local_state: &Value) -> Result<(Key, &'static str), AdoptError> 
     let Some(text) = crypt
         .and_then(|crypt| crypt.get("encrypted_key"))
         .and_then(Value::as_text)
+        .map(Text::to_string_lossy)
     else {
         return Err(refused("its Local State holds no key for passwords and cookies"));
     };
     if crypt
         .and_then(|crypt| crypt.get("app_bound_encrypted_key"))
-        .is_some_and(truthy)
+        .is_some_and(Value::truthy)
     {
         return Err(refused(
             "its passwords and cookies are locked to the browser that made them (app-bound)",
@@ -356,7 +345,7 @@ pub fn source_user_data(given: &Path) -> Result<PathBuf, AdoptError> {
 
 /// A JSON file as the Python tool read it (`json.loads(path.read_text(encoding="utf-8"))`).
 fn read_json(path: &Path) -> Result<Value, AdoptError> {
-    let text = pyjson::decode_text(&fs::read(path)?).map_err(|error| AdoptError::Failed(error.to_string()))?;
+    let text = text::decode_text(&fs::read(path)?).map_err(AdoptError::Failed)?;
     pyjson::loads(&text).map_err(|error| AdoptError::Failed(error.to_string()))
 }
 
@@ -449,9 +438,12 @@ fn take_over(
     let state_path = work.join("Local State");
     let mut state = read_json(&state_path)?;
     let protected = protected_key(key)?;
-    set_in(&mut state, "os_crypt", "encrypted_key", Value::text(&protected))?;
+    set_in(&mut state, "os_crypt", "encrypted_key", Value::str(&protected))?;
     set_in(&mut state, "thoron_portable", "locked", Value::Bool(false))?;
-    fs::write(&state_path, pyjson::encode_text(&pyjson::dumps(&state, Style::Compact)))?;
+    fs::write(
+        &state_path,
+        text::encode_text(&pyjson::dumps(&state, Style::default().separators(",", ":"))),
+    )?;
     // the copy opens with what it now holds, on this PC and account
     let (again, how) = read_key(&read_json(&state_path)?)?;
     if again != *key || how != THIS_ACCOUNT {

@@ -156,7 +156,7 @@ fn steps(
     files::write_text(&thoron.join("Application").join("current"), "v\n").map_err(|e| caught(e.into()))?;
     let taken = adopt_portable::adopt(upstream, thoron).map_err(|e| adopt_error(e).map_err(Uncaught))?;
     let state_text = files::read_text(&thoron.join("User Data").join("Local State")).map_err(|e| caught(e.into()))?;
-    let state = adopt_portable::pyjson::loads(&state_text).map_err(|e| caught(Error::Value(format!("{e:?}"))))?;
+    let state = thoron_common::pyjson::loads(&state_text).map_err(|e| caught(Error::Value(e.to_string())))?;
     let mut found = if hashes(upstream).map_err(caught)? == before {
         Vec::new()
     } else {

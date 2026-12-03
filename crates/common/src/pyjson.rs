@@ -51,6 +51,30 @@ impl Text {
         text
     }
 
+    /// The text of UTF-16 code units (Windows' text): a pair is its character, a lone surrogate stays itself.
+    pub fn from_utf16(units: &[u16]) -> Text {
+        let mut text = Text::new();
+        for unit in char::decode_utf16(units.iter().copied()) {
+            text.push(unit.map_or_else(|lone| u32::from(lone.unpaired_surrogate()), u32::from));
+        }
+        text
+    }
+
+    /// The text in UTF-16 code units, a lone surrogate as itself.
+    pub fn to_utf16(&self) -> Vec<u16> {
+        let mut units = Vec::with_capacity(self.0.len());
+        for cp in self.code_points() {
+            if cp >= 0x10000 {
+                let v = cp - 0x10000;
+                units.push(0xD800 | (v >> 10) as u16);
+                units.push(0xDC00 | (v & 0x3FF) as u16);
+            } else {
+                units.push(cp as u16);
+            }
+        }
+        units
+    }
+
     /// Adds one code point (a surrogate too).
     pub fn push(&mut self, cp: u32) {
         push_code_point(&mut self.0, cp);
@@ -81,20 +105,10 @@ impl Text {
     /// Python's `text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")`: a surrogate pair held
     /// as two code points becomes its character, a lone surrogate U+FFFD.
     pub fn to_string_lossy(&self) -> String {
-        if let Some(text) = self.as_str() {
-            return text.to_string();
+        match self.as_str() {
+            Some(text) => text.to_string(),
+            None => String::from_utf16_lossy(&self.to_utf16()),
         }
-        let mut units = Vec::with_capacity(self.0.len());
-        for cp in self.code_points() {
-            if cp >= 0x10000 {
-                let v = cp - 0x10000;
-                units.push(0xD800 | (v >> 10) as u16);
-                units.push(0xDC00 | (v & 0x3FF) as u16);
-            } else {
-                units.push(cp as u16);
-            }
-        }
-        String::from_utf16_lossy(&units)
     }
 
     /// Python's `text.encode("utf-8", "replace")`: each surrogate becomes `?`.

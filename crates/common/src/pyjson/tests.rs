@@ -795,4 +795,10 @@ fn values_are_built_changed_and_read_as_python_dicts_are() {
         dumps_bytes(&lone, Style::default().ensure_ascii(false)),
         b"\"it's \xed\xa0\x80\""
     );
+    // Windows' UTF-16 and back, a lone surrogate kept
+    let units = [0xD83D, 0xDE00, 0x61, 0xD800];
+    let text = Text::from_utf16(&units);
+    assert_eq!(text.code_points().collect::<Vec<_>>(), vec![0x1F600, 0x61, 0xD800]);
+    assert_eq!(text.to_utf16(), units);
+    assert_eq!(text.to_string_lossy(), "\u{1f600}a\u{fffd}");
 }

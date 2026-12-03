@@ -34,6 +34,7 @@ pub mod portable_passphrase_check;
 pub mod portable_update_check;
 pub mod profile_rehearsal;
 pub mod release;
+pub mod scripts;
 pub mod session_golden;
 pub mod session_import_check;
 pub mod texts;

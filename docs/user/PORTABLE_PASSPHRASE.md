@@ -66,8 +66,10 @@ All on `chrome://thoron-portable` in the unlocked copy:
   carry on as if nothing happened; if it was changed by someone who could not open it, Thoron refuses it.
 - To take over an upstream Thorium portable folder, which keeps passwords unprotected (ROADMAP P4.10):
   with Thoron's portable copy closed and its `User Data` empty, run
-  `thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>` (until releases
-  carry the program, `cargo build --release -p thoron-adopt-portable` builds it into `target\release`). It
+  `thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>` (the program is
+  in each release's tools file, `thoron-<version>-win-x64-tools.zip`, as [IMPORT.md](IMPORT.md#1-before-you-start)
+  says; until a release is out, `cargo build --release --locked -p thoron-adopt-portable` builds it into
+  `target\release`). It
   copies the folder and checks every file, leaves the original as it was, writes the copy's key protected from
   the start (it is never unprotected on the copy's drive) and checks that every saved password and cookie still
   opens. Then start the Thoron copy and lock it here. The original

@@ -559,8 +559,14 @@ pub struct Hooks<'a> {
     pub verify_adblock: AdblockVerify<'a>,
     /// The portable package's `build`: (browser folder, release folder, variant, launcher, updater).
     pub build_portable: PortableBuild<'a>,
+    /// The Authenticode signing command (--authenticode-command), run with the files to sign.
+    pub signing_run: SigningCommand<'a>,
+    /// Windows' check that files are signed, trusted and timestamped: the files that are not, with why.
+    pub check_signatures: SignaturesCheck<'a>,
 }
 
+pub type SigningCommand<'a> = Box<dyn Fn(&[String]) -> Result<run::Done, String> + 'a>;
+pub type SignaturesCheck<'a> = Box<dyn Fn(&[PathBuf]) -> Result<Vec<(PathBuf, String)>, String> + 'a>;
 pub type KeyRead<'a> = Box<dyn Fn(&Path) -> Result<[u8; 32], mf::Error> + 'a>;
 pub type GitLog<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<changelog::Commit>, String> + 'a>;
 pub type Tags<'a> = Box<dyn Fn(&Path) -> Result<Vec<String>, String> + 'a>;
@@ -634,6 +640,8 @@ impl Default for Hooks<'_> {
             build_portable: Box::new(|chrome_bin, dist, variant, launcher, updater| {
                 portable::build(chrome_bin, dist, variant, launcher, updater, portable::EPOCH, true)
             }),
+            signing_run: Box::new(real_signing_run),
+            check_signatures: Box::new(real_signature_check),
         }
     }
 }
@@ -775,6 +783,11 @@ fn publish_parser() -> Parser {
             Opt::value("--manifest-public-key")
                 .required()
                 .help("the public key copies of Thoron hold, base64 of 32 bytes"),
+            // not in release.py: publish checks SHA256SUMS.minisig with the key the repository publishes
+            Opt::value("--repo").help(
+                "the repository whose docs/release/keys/minisign.pub SHA256SUMS.minisig must hold with; default: \
+                 the current folder",
+            ),
         ],
     )
 }
@@ -900,6 +913,7 @@ pub struct CombineArgs {
 #[derive(Clone, Debug, Default)]
 pub struct PublishArgs {
     pub dist: PathBuf,
+    pub repo: PathBuf,
     pub version: String,
     pub gh_repo: String,
     pub manifest_public_key: String,
@@ -945,6 +959,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         _ => {
             let a = PublishArgs {
                 dist: path_arg(a.get("--dist").unwrap_or_default()),
+                repo: path_arg(a.get("--repo").unwrap_or(".")),
                 version: a.get("--version").unwrap_or_default().to_string(),
                 gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
                 manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
@@ -1141,10 +1156,15 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 vec!["Authenticode signing is for a Windows release".into()],
             );
         } else {
-            signer = Some(authenticode_signer(command_file, Box::new(real_signing_run))?);
+            signer = Some(authenticode_signer(
+                command_file,
+                Box::new(|c: &[String]| (hooks.signing_run)(c)),
+            )?);
             // what the installer holds was signed in its archive step (GN's thoron_authenticode_command_file)
             if let Some(chrome_bin) = chrome_bin.as_ref().filter(|c| c.is_dir()) {
-                let found = signature_problems(std::slice::from_ref(chrome_bin), &mut real_signature_check)?;
+                let found = signature_problems(std::slice::from_ref(chrome_bin), &mut |f: &[PathBuf]| {
+                    (hooks.check_signatures)(f)
+                })?;
                 add(
                     "authenticode",
                     found
@@ -1276,7 +1296,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 .filter(|f| py_suffix(&name_of(f)).to_lowercase() == ".exe")
                 .cloned()
                 .collect();
-            let unsigned = signature_problems(&programs, &mut real_signature_check)?;
+            let unsigned = signature_problems(&programs, &mut |f: &[PathBuf]| (hooks.check_signatures)(f))?;
             if !unsigned.is_empty() {
                 return refuse(format!("authenticode: {}", unsigned.join("; ")));
             }
@@ -1439,7 +1459,8 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
 /// `publish`: the checks, then the draft.
 pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
     let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
-    let problems = publish_problems(&a.dist, &a.version, &a.gh_repo, &public_key, (hooks.now)())?;
+    let published = published_minisign_key(&a.repo)?;
+    let problems = publish_problems(&a.dist, &a.version, &a.gh_repo, &public_key, &published, (hooks.now)())?;
     if !problems.is_empty() {
         return Ok(report_problems(&problems, "published", out, err));
     }
@@ -1476,14 +1497,16 @@ pub fn combine_command(a: &CombineArgs, hooks: &Hooks, out: &mut dyn Write, err:
     }
     let private_key = read_signing_key(&a.manifest_key, "--manifest-key", &keep_out_of, hooks)?;
     let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
+    // read and parsed before anything is written (release.py read it only to sign, after the folder was made)
+    let published = published_minisign_key(&a.repo)?;
     let now = (hooks.now)();
-    let problems = combine_problems(&a.sources, &public_key, now)?;
+    let problems = combine_problems(&a.sources, &public_key, &published, now)?;
     if !problems.is_empty() {
         return Ok(report_problems(&problems, "combined", out, err));
     }
     let mut files = combine(&a.sources, &a.dist, &private_key, &public_key, now, hooks)?;
     match &a.minisign_key {
-        Some(key) => files.push(sign(&a.dist, key, Some(&a.repo), Some((hooks.now)()))?),
+        Some(key) => files.push(sign_with(&a.dist, key, &published, (hooks.now)())?),
         None => {
             let _ = writeln!(
                 out,

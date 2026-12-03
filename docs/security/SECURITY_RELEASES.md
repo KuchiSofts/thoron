@@ -197,8 +197,10 @@ Commands are run from the repository root in the build window of
     - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
       the same commit and with the same options, then make the release from them:
       `thoron-release release combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
-      --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>`. It refuses
-      folders of different builds or commits, of the same variant, with notes or manifests that differ
+      --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>
+      [--repo <repository>]`. It refuses folders whose `SHA256SUMS.minisig` does not hold with
+      `docs/release/keys/minisign.pub` of `--repo` (the current folder unless given), folders of
+      different builds or commits, of the same variant, with notes or manifests that differ
       beyond their files, or with a file that is not what their `SHA256SUMS` lists; it makes one
       `SHA256SUMS`, one set of notes listing every file, and one update manifest naming every variant,
       signed, and `publish` then takes that folder.
@@ -228,7 +230,7 @@ Commands are run from the repository root in the build window of
 
     ```powershell
     thoron-release release publish --dist <release folder> --version <Thoron version> `
-        --gh-repo KuchiSofts/thoron --manifest-public-key <public key>
+        --gh-repo KuchiSofts/thoron --manifest-public-key <public key> [--repo <repository>]
     ```
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is

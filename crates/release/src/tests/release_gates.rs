@@ -232,7 +232,7 @@ mod dry_run_tests {
         assert!(inside.contains(&format!("ThoronPortable/Application/{BUILD}/thoron.exe")));
         assert!(inside.contains(&"ThoronPortable/Thoron.exe".to_string()));
         assert_eq!(
-            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap(),
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
             Vec::<String>::new()
         );
         let calls: Calls = RefCell::new(Vec::new());
@@ -288,14 +288,15 @@ mod dry_run_tests {
                 };
                 assert!(matches!(verified, Err(mf::Error::Signature(_))), "{name} {offset}");
                 fs::write(dist.join(name), &flipped).unwrap();
-                let found = rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap();
+                let found =
+                    rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap();
                 assert_eq!(found.len(), 1, "{name} {offset} {found:?}");
                 assert!(found[0].contains("update manifest: the signature does not hold with the public key given"));
             }
             fs::write(dist.join(name), content).unwrap();
         }
         assert_eq!(
-            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, now()).unwrap(),
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
             Vec::<String>::new()
         );
         assert!(raw.len() > 500);
@@ -2695,5 +2696,183 @@ mod parity_tests {
             rel::older_installed(&tmp.join("old"), "win-x64-avx2", "7z", &tmp.join("into"), &mut run).unwrap_err(),
             Error::Crash("zipfile.BadZipFile: File is not a zip file".into())
         );
+    }
+
+    #[test]
+    fn test_the_review_s_two_wrong_shapes_are_refused_as_python_did() {
+        // A: runs as an object: Python iterated its keys and stopped with a traceback (exit 1, nothing packaged)
+        assert_eq!(
+            network(r#"{"1": {"hosts": {"tracker.example.net": 2}}}"#),
+            Err(Error::Crash(
+                "AttributeError: 'str' object has no attribute 'get'".into()
+            ))
+        );
+        // B: hosts as a string: Python iterated its characters, none of which the page lists
+        assert_eq!(
+            network(r#"[{"hosts": "tracker.example.net"}]"#),
+            Ok(vec![
+                "contacted, but not in docs/security/NETWORK.md: ., a, c, e, k, l, m, n, p, r, t, x".to_string()
+            ])
+        );
+        assert_eq!(
+            network(r#"[{"hosts": 3}]"#),
+            Err(Error::Crash("TypeError: 'int' object is not iterable".into()))
+        );
+    }
+
+    fn prepare_on(platform: &str, f: &ReleaseFixture, more: &[String]) -> (i32, String, String) {
+        let mut args = argv![
+            "prepare",
+            "--src",
+            f.src,
+            "--out",
+            f.out,
+            "--platform",
+            platform,
+            "--variant",
+            VARIANT,
+            "--previous",
+            "156.0.8078.28",
+            "--buildinfo",
+            f.buildinfo,
+            "--dist",
+            f.dist,
+            "--repo",
+            f.repo,
+            "--since",
+            "v0.1.1",
+            "--chromium-old",
+            "156.0.8078.80"
+        ];
+        args.extend(more.iter().cloned());
+        f.main(&args, now(), |_| {})
+    }
+
+    #[test]
+    fn test_a_linux_release_with_a_manifest_key_is_refused() {
+        let f = ReleaseFixture::new();
+        let (code, _, err) = prepare_on("linux", &f, &f.with_manifest(&[]));
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("a Linux copy does not update itself from an update manifest yet (ROADMAP P3.23)"),
+            "{err}"
+        );
+        assert!(!f.dist.exists());
+    }
+
+    #[test]
+    fn test_a_build_without_chrome_7z_and_signing_on_linux_are_problems() {
+        let f = ReleaseFixture::new();
+        fs::remove_file(f.out.join("chrome.7z")).unwrap();
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err.contains("release: missing chrome.7z\n"), "{err}");
+        let command = f.root().join("sign.json");
+        fs::write(&command, r#"["signer"]"#).unwrap();
+        let (code, _, err) = prepare_on("linux", &f, &argv!["--authenticode-command", command]);
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("release: authenticode: Authenticode signing is for a Windows release\n"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_authenticode_through_prepare() {
+        let f = ReleaseFixture::new();
+        let command = f.root().join("sign.json");
+        fs::write(&command, r#"["signer", "sign"]"#).unwrap();
+        let more = argv!["--authenticode-command", command];
+        let signed = RefCell::new(Vec::<String>::new());
+        let checks = std::cell::Cell::new(0);
+        let unsigned = |files: &[PathBuf]| -> Result<Vec<(PathBuf, String)>, String> {
+            Ok(files.iter().map(|p| (p.clone(), "NotSigned".to_string())).collect())
+        };
+        // the browser folder's programs are not signed: a problem, nothing packaged (row 29)
+        let (code, _, err) = f.prepare_with(&more, Prep::default(), |h| h.check_signatures = Box::new(unsigned));
+        assert_eq!(code, 1);
+        assert!(
+            err.contains(
+                "release: authenticode: thoron.exe: NotSigned (build the installer with \
+                 thoron_authenticode_command_file)"
+            ),
+            "{err}"
+        );
+        assert!(!f.dist.exists());
+        // the browser folder is signed, a program of the release is not after signing: stopped (row 52)
+        let (code, _, err) = f.prepare_with(&more, Prep::default(), |h| {
+            h.signing_run = Box::new(|command: &[String]| {
+                signed.borrow_mut().extend(command[2..].iter().cloned());
+                Ok(crate::run::Done {
+                    code: Some(0),
+                    stdout: Vec::new(),
+                    stderr: Vec::new(),
+                })
+            });
+            h.check_signatures = Box::new(|files: &[PathBuf]| {
+                checks.set(checks.get() + 1);
+                if checks.get() == 1 {
+                    Ok(Vec::new())
+                } else {
+                    unsigned(files)
+                }
+            });
+        });
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("is incomplete; remove it before running prepare again"),
+            "{err}"
+        );
+        assert!(
+            err.contains(&format!(
+                "release: authenticode: thoron-{BUILD}-{VARIANT}-installer.exe: NotSigned"
+            )),
+            "{err}"
+        );
+        assert!(
+            signed.borrow().iter().any(|f| f.ends_with("-installer.exe")),
+            "{:?}",
+            signed.borrow()
+        );
+        // everything signed: the release says so
+        fs::remove_dir_all(&f.dist).unwrap();
+        let (code, out, err) = f.prepare_with(&more, Prep::default(), |h| {
+            h.signing_run = Box::new(|_: &[String]| {
+                Ok(crate::run::Done {
+                    code: Some(0),
+                    stdout: Vec::new(),
+                    stderr: Vec::new(),
+                })
+            });
+            h.check_signatures = Box::new(|_: &[PathBuf]| Ok(Vec::new()));
+        });
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("release: every program of the release is signed with Authenticode and timestamped"));
+    }
+
+    #[test]
+    fn test_publish_checks_the_minisign_signature_with_the_published_key() {
+        // stricter than release.py on purpose: the Python script only looked for the file
+        let f = ReleaseFixture::new();
+        let (code, out, err) = f.prepare(&f.with_manifest(&[]));
+        assert_eq!(code, 0, "{out}{err}");
+        fs::write(f.dist.join("SHA256SUMS.minisig"), "stand-in\n").unwrap();
+        let calls = RefCell::new(Vec::new());
+        let (code, _, err) = f.publish(&calls);
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("release: SHA256SUMS.minisig does not hold with docs/release/keys/minisign.pub of --repo"),
+            "{err}"
+        );
+        assert!(calls.borrow().is_empty());
+        f.minisign_stand_in(None);
+        let mut args = f.publish_args(None, THORON, None);
+        let at = args.len() - 1;
+        args[at] = rel::shown(&f.root().join("elsewhere")); // a --repo without the key
+        let (code, _, err) = f.main(&args, now(), |_| {});
+        assert_eq!(code, 2);
+        assert!(err.contains("docs/release/keys/minisign.pub cannot be read"), "{err}");
+        let (code, out, err) = f.publish(&calls);
+        assert_eq!(code, 0, "{out}{err}");
     }
 }

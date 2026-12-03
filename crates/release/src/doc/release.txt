@@ -46,13 +46,20 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              this step is left out.
     combine  makes one release folder from the folders prepare made for several variants of one build:
              their files, one SHA256SUMS, the notes with every file and one update manifest that names
-             every variant, signed again (P2.12).
+             every variant, signed again (P2.12). Before it writes anything it reads the published minisign
+             key, docs/release/keys/minisign.pub of --repo (the current folder unless given), and each
+             folder's SHA256SUMS.minisig must hold with it.
     publish  creates the GitHub release, always as a draft, and only when SHA256SUMS is signed, the folder
              holds exactly the files SHA256SUMS lists, the build record names the draft's tag as its
              source tag, the licence bundle holds the GPL text, and the update manifest verifies with the
              public key and names those files at the draft's addresses. The draft's tag is put on the
              commit the build record names. A person reviews and publishes it (design: releases stay
              drafts). The wiki is never published from here: publish prints the commands that do it.
+             SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current
+             folder unless given).
+Checking the minisign signatures in combine and publish is stricter than tools/release/release.py on purpose
+(the owner's decision, security first): the Python script only looked for the file, so a file and its line in
+SHA256SUMS could be swapped between prepare and combine or publish.
 
 A private key is read from the file named on the command line and from nowhere else. It is never written,
 printed or copied, and a key file inside the repository, the build tree or the release folder is refused.
@@ -72,8 +79,9 @@ signature, and a manifest is signed again, with new dates, while its release is 
          [--adblock-resources <json>]]
     thoron-release release combine --from <release folder> --from <release folder> --dist <folder>
         --manifest-key <key file> --manifest-public-key <base64> [--minisign-key <key file>]
+        [--repo <repository>]
     thoron-release release publish --dist <folder> --version <version> --gh-repo KuchiSofts/thoron
-        --manifest-public-key <base64>
+        --manifest-public-key <base64> [--repo <repository>]
 
 The draft's tag is v<version>. A manifest gives its packages the addresses of the tag v<Thoron version>
 (v0.1.2), so a release with a manifest is published with --version <Thoron version>.

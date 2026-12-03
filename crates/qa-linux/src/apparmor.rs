@@ -7,7 +7,7 @@
 //! `thoron-qa cdp`, both of the Linux build of the tools (Python's http.server and cdp.py were used there).
 
 use std::fs;
-use std::io::{Read as _, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -55,10 +55,12 @@ pub fn results(serial: &str) -> Result<Map<String, Value>> {
     let packed = base64::engine::general_purpose::STANDARD
         .decode(joined)
         .map_err(|e| Error::Value(e.to_string()))?;
-    let mut data = Vec::new();
-    flate2::read::MultiGzDecoder::new(&packed[..])
-        .read_to_end(&mut data)
-        .map_err(|e| Error::Value(format!("not a gzip file: {e}")))?;
+    // gzip read with zlib's checks (thoron-common's)
+    let read = thoron_common::py_gzip::decompress(&packed);
+    if let Some(stop) = read.stop {
+        return Err(Error::Value(format!("not a gzip file: {}", stop.text())));
+    }
+    let data = read.data;
     for (item, bytes) in tar::members(&data).map_err(|e| Error::Value(e.to_string()))? {
         let name = item.name.trim_start_matches(['.', '/']).to_string();
         if item.is_file() && !name.contains('/') {

@@ -1,13 +1,12 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! gzip data read as Python's `gzip` module reads it, with its errors: every member, zeros between members
-//! passed over, the header's fields, the CRC-32 and the length at the end of each member.
-//!
-//! A deflate stream that cannot be read is zlib's error -3; zlib names what it found wrong, and this reader (and
-//! thoron-common's .zip reader) says "invalid block type" for every such error.
+//! gzip data read as Python 3.12's `gzip.decompress` reads it, with its errors: every member, zeros between members
+//! passed over, the header's fields, the deflate data as zlib reads it (its error -3 in its own words where the
+//! data is damaged), the CRC-32 and the length at the end of each member.
 
-use thoron_common::deflate::crc32;
+use crate::deflate::crc32;
+use crate::inflate::Decompress;
 
 /// Why gzip data stopped being read, as Python raised it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +27,6 @@ pub struct Read {
 }
 
 pub const EOF_TEXT: &str = "Compressed file ended before the end-of-stream marker was reached";
-pub const ZLIB_TEXT: &str = "Error -3 while decompressing data: invalid block type";
 
 impl Stop {
     /// The class of the error as Python's traceback names it.
@@ -60,7 +58,7 @@ fn header(data: &[u8], at: usize) -> Result<Option<usize>, Stop> {
     if magic != b"\x1f\x8b" {
         return Err(Stop::BadGzip(format!(
             "Not a gzipped file ({})",
-            thoron_common::zip::bytes_repr(magic)
+            crate::zip::bytes_repr(magic)
         )));
     }
     if rest.len() < 10 {
@@ -100,7 +98,8 @@ fn header(data: &[u8], at: usize) -> Result<Option<usize>, Stop> {
     Ok(Some(at + pos))
 }
 
-/// `gzip.decompress(data)`: every member, or the first error with what was read before it.
+/// `gzip.decompress(data)`: every member, or the first error with what was read before it (the members before,
+/// and of the member with damaged deflate data what zlib read before the damage).
 pub fn decompress(input: &[u8]) -> Read {
     let mut data = Vec::new();
     let mut at = 0;
@@ -110,38 +109,25 @@ pub fn decompress(input: &[u8]) -> Read {
             Ok(None) => return Read { data, stop: None },
             Err(stop) => return Read { data, stop: Some(stop) },
         };
-        let mut inflate = flate2::Decompress::new(false);
-        let mut member = Vec::new();
-        let mut buffer = vec![0u8; 1 << 16];
-        let ended = loop {
-            let before_in = inflate.total_in() as usize;
-            let before_out = inflate.total_out();
-            let status = inflate.decompress(&input[start + before_in..], &mut buffer, flate2::FlushDecompress::None);
-            let produced = (inflate.total_out() - before_out) as usize;
-            member.extend_from_slice(&buffer[..produced]);
-            match status {
-                Ok(flate2::Status::StreamEnd) => break true,
-                Ok(_) if produced == 0 && inflate.total_in() as usize == before_in => break false,
-                Ok(_) => continue,
-                Err(_) => {
-                    data.extend(member);
-                    return Read {
-                        data,
-                        stop: Some(Stop::Zlib(ZLIB_TEXT.into())),
-                    };
-                }
-            }
-        };
-        let end = start + inflate.total_in() as usize;
-        if !ended || input.len() < end + 8 {
+        let mut inflate = Decompress::new();
+        let (member, error) = inflate.decompress_keeping(&input[start..], 0);
+        if let Some(error) = error {
+            data.extend(member);
+            return Read {
+                data,
+                stop: Some(Stop::Zlib(error.0)),
+            };
+        }
+        let rest = &inflate.unused_data;
+        if !inflate.eof || rest.len() < 8 {
             data.extend(member);
             return Read {
                 data,
                 stop: Some(Stop::Eof),
             };
         }
-        let crc = u32::from_le_bytes(input[end..end + 4].try_into().unwrap_or_default());
-        let length = u32::from_le_bytes(input[end + 4..end + 8].try_into().unwrap_or_default());
+        let crc = u32::from_le_bytes([rest[0], rest[1], rest[2], rest[3]]);
+        let length = u32::from_le_bytes([rest[4], rest[5], rest[6], rest[7]]);
         if crc != crc32(&member, 0) {
             data.extend(member);
             return Read {
@@ -157,7 +143,8 @@ pub fn decompress(input: &[u8]) -> Read {
             };
         }
         data.extend(member);
-        at = end + 8;
+        // the next member: after the 8 bytes, zero bytes passed over
+        at = input.len() - rest.len() + 8;
         while at < input.len() && input[at] == 0 {
             at += 1;
         }

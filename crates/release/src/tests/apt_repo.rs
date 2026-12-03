@@ -371,21 +371,21 @@ fn test_errors_python_did_not_catch_name_their_class() {
     );
     assert!(not_deb.is_value_error() && !not_deb.caught_by_resign());
     // gzip.decompress's own errors
-    let gz = crate::py_gzip::decompress(b"\x1f\x8bgarbage");
-    assert_eq!(gz.stop, Some(crate::py_gzip::Stop::Eof));
-    let gz = crate::py_gzip::decompress(b"PKxx");
+    let gz = thoron_common::py_gzip::decompress(b"\x1f\x8bgarbage");
+    assert_eq!(gz.stop, Some(thoron_common::py_gzip::Stop::Eof));
+    let gz = thoron_common::py_gzip::decompress(b"PKxx");
     assert_eq!(gz.stop.unwrap().text(), "Not a gzipped file (b'PK')");
-    assert!(crate::py_gzip::decompress(b"").stop.is_none());
+    assert!(thoron_common::py_gzip::decompress(b"").stop.is_none());
     let mut packed = deflate::gzip(b"hello");
     packed.extend([0, 0, 0]);
     packed.extend(deflate::gzip(b" world"));
-    let read = crate::py_gzip::decompress(&packed);
+    let read = thoron_common::py_gzip::decompress(&packed);
     assert_eq!((read.data.as_slice(), read.stop), (&b"hello world"[..], None));
     let mut bad = deflate::gzip(b"hello");
     let n = bad.len();
     bad[n - 8] ^= 1;
     assert_eq!(
-        crate::py_gzip::decompress(&bad).stop.unwrap().text(),
+        thoron_common::py_gzip::decompress(&bad).stop.unwrap().text(),
         "CRC check failed"
     );
 }

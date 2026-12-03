@@ -10,7 +10,6 @@ rust-version.workspace = true
 
 [dependencies]
 thoron-common = { path = "../common" }
-flate2 = "1"
 regex = "1"
 
 [[bin]]

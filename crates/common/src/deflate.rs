@@ -1146,12 +1146,7 @@ mod tests {
                 nine,
                 "{name} at level 9"
             );
-            let mut back = Vec::new();
-            std::io::Read::read_to_end(
-                &mut flate2::read::DeflateDecoder::new(&chunked(&data, 6)[..]),
-                &mut back,
-            )
-            .unwrap();
+            let back = crate::inflate::decompress(&chunked(&data, 6)).unwrap();
             assert!(back == data, "{name}: inflates to itself");
         }
     }

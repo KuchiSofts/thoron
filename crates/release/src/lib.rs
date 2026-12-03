@@ -27,7 +27,6 @@ pub mod pe_check;
 pub mod portable;
 pub mod portable_linux;
 pub mod py;
-pub mod py_gzip;
 pub mod release;
 pub mod run;
 pub mod version;

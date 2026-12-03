@@ -370,7 +370,10 @@ fn test_what_ends_the_python_handler_ends_the_session() {
     let server = ImapServer::start("u@example.com", "pw", "", None).unwrap();
     let auth = b64(b"\0u@example.com\0pw");
     let said = talk_or_end(server.port, &["\u{e9}1 CAPABILITY", "a2 CAPABILITY"]);
-    assert!(!said.contains("* CAPABILITY IMAP4rev1") && !said.contains("a2 OK"), "{said}");
+    assert!(
+        !said.contains("* CAPABILITY IMAP4rev1") && !said.contains("a2 OK"),
+        "{said}"
+    );
     let said = talk_or_end(
         server.port,
         &[
@@ -405,10 +408,25 @@ fn talk_or_end(port: u16, lines: &[&str]) -> String {
         if !line.is_empty() && stream.write_all(format!("{line}\r\n").as_bytes()).is_err() {
             break;
         }
+        // everything the answer sends, until the server is quiet for a moment (or has ended the session)
+        let mut ended = false;
         let mut buffer = [0u8; 4096];
-        match stream.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => out.extend_from_slice(&buffer[..n]),
+        loop {
+            match stream.read(&mut buffer) {
+                Ok(0) => {
+                    ended = true;
+                    break;
+                }
+                Ok(n) => out.extend_from_slice(&buffer[..n]),
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break,
+                Err(_) => {
+                    ended = true;
+                    break;
+                }
+            }
+        }
+        if ended {
+            break;
         }
     }
     String::from_utf8_lossy(&out).into_owned()

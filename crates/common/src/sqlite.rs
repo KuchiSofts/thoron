@@ -4,7 +4,9 @@
 //! The operating system's own SQLite, to count and check the databases of a copied profile: `winsqlite3.dll`
 //! from System32 on Windows (only from there, so a DLL beside the program is never loaded in its place), the
 //! system's `libsqlite3.so.0` on Linux. Nothing is downloaded or built in, and Windows Update keeps it current.
-//! When it cannot be loaded, every query fails, which the report says ("could not be read").
+//! When it cannot be loaded, every query fails, which the report says ("could not be read"). Queries read every row
+//! with values of each kind SQLite keeps (as Python's `sqlite3` gives them: None, int, float, str, bytes) and take
+//! parameters for their `?` places.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
@@ -24,6 +26,20 @@ type ColumnTextFn = unsafe extern "C" fn(Stmt, c_int) -> *const c_char;
 type FinalizeFn = unsafe extern "C" fn(Stmt) -> c_int;
 type ErrcodeFn = unsafe extern "C" fn(Db) -> c_int;
 type ExecFn = unsafe extern "C" fn(Db, *const c_char, *const c_void, *mut c_void, *mut *mut c_char) -> c_int;
+type ColumnCountFn = unsafe extern "C" fn(Stmt) -> c_int;
+type ColumnTypeFn = unsafe extern "C" fn(Stmt, c_int) -> c_int;
+type ColumnDoubleFn = unsafe extern "C" fn(Stmt, c_int) -> f64;
+type ColumnBlobFn = unsafe extern "C" fn(Stmt, c_int) -> *const c_void;
+type ColumnBytesFn = unsafe extern "C" fn(Stmt, c_int) -> c_int;
+type ColumnNameFn = unsafe extern "C" fn(Stmt, c_int) -> *const c_char;
+type BindCountFn = unsafe extern "C" fn(Stmt) -> c_int;
+type BindNullFn = unsafe extern "C" fn(Stmt, c_int) -> c_int;
+type BindIntFn = unsafe extern "C" fn(Stmt, c_int, i64) -> c_int;
+type BindDoubleFn = unsafe extern "C" fn(Stmt, c_int, f64) -> c_int;
+// the last argument is the destructor; SQLITE_TRANSIENT (-1) has SQLite copy the bytes at once
+type BindTextFn = unsafe extern "C" fn(Stmt, c_int, *const c_char, c_int, isize) -> c_int;
+type BindBlobFn = unsafe extern "C" fn(Stmt, c_int, *const c_void, c_int, isize) -> c_int;
+type ChangesFn = unsafe extern "C" fn(Db) -> c_int;
 
 struct Api {
     open: OpenFn,
@@ -35,6 +51,19 @@ struct Api {
     finalize: FinalizeFn,
     errcode: ErrcodeFn,
     exec: ExecFn,
+    column_count: ColumnCountFn,
+    column_type: ColumnTypeFn,
+    column_double: ColumnDoubleFn,
+    column_blob: ColumnBlobFn,
+    column_bytes: ColumnBytesFn,
+    column_name: ColumnNameFn,
+    bind_count: BindCountFn,
+    bind_null: BindNullFn,
+    bind_int: BindIntFn,
+    bind_double: BindDoubleFn,
+    bind_text: BindTextFn,
+    bind_blob: BindBlobFn,
+    changes: ChangesFn,
 }
 
 // SAFETY: the table only holds addresses of functions of a library that stays loaded.
@@ -45,13 +74,24 @@ const SQLITE_OPEN_READONLY: c_int = 0x01;
 const SQLITE_OPEN_READWRITE: c_int = 0x02;
 const SQLITE_OPEN_CREATE: c_int = 0x04;
 const SQLITE_ROW: c_int = 100;
+const SQLITE_DONE: c_int = 101;
 const SQLITE_CANTOPEN: c_int = 14;
+const SQLITE_TOOBIG: c_int = 18;
+const SQLITE_INTEGER: c_int = 1;
+const SQLITE_FLOAT: c_int = 2;
+const SQLITE_TEXT: c_int = 3;
+const SQLITE_BLOB: c_int = 4;
+const SQLITE_TRANSIENT: isize = -1;
 
 /// Why a query failed: SQLite's result code, or no SQLite at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     Missing,
     Code(c_int),
+    /// The query has another number of `?` places than parameters were given.
+    Bindings,
+    /// A text column that is not UTF-8.
+    Decode,
 }
 
 impl Error {
@@ -59,6 +99,8 @@ impl Error {
     pub fn python_name(self) -> &'static str {
         match self {
             Error::Missing => "no SQLite library",
+            Error::Bindings => "ProgrammingError",
+            Error::Decode => "OperationalError",
             Error::Code(code) => match code & 0xFF {
                 2 | 12 => "InternalError",
                 7 => "MemoryError",
@@ -70,6 +112,86 @@ impl Error {
             },
         }
     }
+}
+
+/// A value of a column, or a parameter of a query, as Python's `sqlite3` gives and takes them: None, int,
+/// float, str and bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(String),
+    Blob(Vec<u8>),
+}
+
+impl Value {
+    /// The text of a TEXT value.
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Value::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The number of an INTEGER value.
+    pub fn as_integer(&self) -> Option<i64> {
+        match self {
+            Value::Integer(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// The bytes of a BLOB value.
+    pub fn as_blob(&self) -> Option<&[u8]> {
+        match self {
+            Value::Blob(bytes) => Some(bytes),
+            _ => None,
+        }
+    }
+}
+
+impl From<&str> for Value {
+    fn from(text: &str) -> Value {
+        Value::Text(text.to_string())
+    }
+}
+
+impl From<String> for Value {
+    fn from(text: String) -> Value {
+        Value::Text(text)
+    }
+}
+
+impl From<i64> for Value {
+    fn from(n: i64) -> Value {
+        Value::Integer(n)
+    }
+}
+
+impl From<f64> for Value {
+    fn from(x: f64) -> Value {
+        Value::Real(x)
+    }
+}
+
+impl From<Vec<u8>> for Value {
+    fn from(bytes: Vec<u8>) -> Value {
+        Value::Blob(bytes)
+    }
+}
+
+impl From<&[u8]> for Value {
+    fn from(bytes: &[u8]) -> Value {
+        Value::Blob(bytes.to_vec())
+    }
+}
+
+/// The rows of a query: the names of its columns, then its rows in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rows {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<Value>>,
 }
 
 fn api() -> Option<&'static Api> {
@@ -133,6 +255,19 @@ fn load() -> Option<Api> {
         finalize: symbol!(c"sqlite3_finalize", FinalizeFn),
         errcode: symbol!(c"sqlite3_errcode", ErrcodeFn),
         exec: symbol!(c"sqlite3_exec", ExecFn),
+        column_count: symbol!(c"sqlite3_column_count", ColumnCountFn),
+        column_type: symbol!(c"sqlite3_column_type", ColumnTypeFn),
+        column_double: symbol!(c"sqlite3_column_double", ColumnDoubleFn),
+        column_blob: symbol!(c"sqlite3_column_blob", ColumnBlobFn),
+        column_bytes: symbol!(c"sqlite3_column_bytes", ColumnBytesFn),
+        column_name: symbol!(c"sqlite3_column_name", ColumnNameFn),
+        bind_count: symbol!(c"sqlite3_bind_parameter_count", BindCountFn),
+        bind_null: symbol!(c"sqlite3_bind_null", BindNullFn),
+        bind_int: symbol!(c"sqlite3_bind_int64", BindIntFn),
+        bind_double: symbol!(c"sqlite3_bind_double", BindDoubleFn),
+        bind_text: symbol!(c"sqlite3_bind_text", BindTextFn),
+        bind_blob: symbol!(c"sqlite3_bind_blob", BindBlobFn),
+        changes: symbol!(c"sqlite3_changes", ChangesFn),
     })
 }
 
@@ -233,6 +368,147 @@ impl Connection {
             Some(Cell::Text(value)) => value,
             _ => None,
         })
+    }
+
+    /// Every row of the one statement `sql`, with `params` bound to its `?` places in order
+    /// (`db.execute(sql, params).fetchall()`, and `cursor.description`'s names).
+    pub fn query(&self, sql: &str, params: &[Value]) -> Result<Rows, Error> {
+        self.statement(sql, params, true).map(|(rows, _)| rows)
+    }
+
+    /// Every row of `sql` with `params` bound ([`Connection::query`] without the names).
+    pub fn rows(&self, sql: &str, params: &[Value]) -> Result<Vec<Vec<Value>>, Error> {
+        self.query(sql, params).map(|found| found.rows)
+    }
+
+    /// Runs the one statement `sql` with `params` bound to its `?` places (`db.execute(sql, params)`): the
+    /// number of rows it inserted, changed or deleted.
+    pub fn run(&self, sql: &str, params: &[Value]) -> Result<usize, Error> {
+        self.statement(sql, params, false).map(|(_, changed)| changed)
+    }
+
+    fn statement(&self, sql: &str, params: &[Value], keep_rows: bool) -> Result<(Rows, usize), Error> {
+        let sql = CString::new(sql).map_err(|_| Error::Code(1))?;
+        let mut stmt: Stmt = std::ptr::null_mut();
+        // SAFETY: an open handle, a NUL-terminated statement, a place for the prepared statement.
+        let result = unsafe { (self.api.prepare)(self.db, sql.as_ptr(), -1, &mut stmt, std::ptr::null_mut()) };
+        if result != 0 {
+            // SAFETY: finalize takes a null statement too.
+            unsafe { (self.api.finalize)(stmt) };
+            return Err(Error::Code(self.errcode()));
+        }
+        if stmt.is_null() {
+            // only white space or a comment: no statement, no rows
+            return Ok((
+                Rows {
+                    columns: Vec::new(),
+                    rows: Vec::new(),
+                },
+                0,
+            ));
+        }
+        let found = self.bind_and_step(stmt, params, keep_rows);
+        // SAFETY: the statement was prepared above and is finalized once, after its last use.
+        unsafe { (self.api.finalize)(stmt) };
+        found
+    }
+
+    fn bind_and_step(&self, stmt: Stmt, params: &[Value], keep_rows: bool) -> Result<(Rows, usize), Error> {
+        // SAFETY: a prepared statement.
+        let wanted = unsafe { (self.api.bind_count)(stmt) };
+        if usize::try_from(wanted).ok() != Some(params.len()) {
+            return Err(Error::Bindings);
+        }
+        for (i, param) in params.iter().enumerate() {
+            let place = i as c_int + 1;
+            // SAFETY: a prepared statement and a place it has; SQLITE_TRANSIENT makes SQLite copy text and
+            // bytes before the call returns, so they need not outlive it.
+            let result = unsafe {
+                match param {
+                    Value::Null => (self.api.bind_null)(stmt, place),
+                    Value::Integer(n) => (self.api.bind_int)(stmt, place, *n),
+                    Value::Real(x) => (self.api.bind_double)(stmt, place, *x),
+                    Value::Text(text) => {
+                        let n = c_int::try_from(text.len()).map_err(|_| Error::Code(SQLITE_TOOBIG))?;
+                        (self.api.bind_text)(stmt, place, text.as_ptr().cast(), n, SQLITE_TRANSIENT)
+                    }
+                    Value::Blob(bytes) => {
+                        let n = c_int::try_from(bytes.len()).map_err(|_| Error::Code(SQLITE_TOOBIG))?;
+                        (self.api.bind_blob)(stmt, place, bytes.as_ptr().cast(), n, SQLITE_TRANSIENT)
+                    }
+                }
+            };
+            if result != 0 {
+                return Err(Error::Code(result));
+            }
+        }
+        // SAFETY: a prepared statement; the names stay valid until it is finalized and are copied at once.
+        let columns = unsafe {
+            let count = (self.api.column_count)(stmt);
+            (0..count)
+                .map(|i| {
+                    let name = (self.api.column_name)(stmt, i);
+                    if name.is_null() {
+                        String::new()
+                    } else {
+                        CStr::from_ptr(name).to_string_lossy().into_owned()
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut rows = Vec::new();
+        loop {
+            // SAFETY: a prepared statement with every place bound.
+            let step = unsafe { (self.api.step)(stmt) };
+            if step == SQLITE_DONE {
+                break;
+            }
+            if step != SQLITE_ROW {
+                return Err(Error::Code(self.errcode()));
+            }
+            if keep_rows {
+                rows.push(self.row(stmt, columns.len())?);
+            }
+        }
+        // SAFETY: an open handle.
+        let changed = unsafe { (self.api.changes)(self.db) };
+        Ok((Rows { columns, rows }, usize::try_from(changed).unwrap_or(0)))
+    }
+
+    fn row(&self, stmt: Stmt, count: usize) -> Result<Vec<Value>, Error> {
+        let mut row = Vec::with_capacity(count);
+        for i in 0..count as c_int {
+            // SAFETY: a statement on a row and a column it has; the bytes are copied before the next step. The
+            // length is asked for after the pointer, as SQLite documents.
+            let value = unsafe {
+                match (self.api.column_type)(stmt, i) {
+                    SQLITE_INTEGER => Value::Integer((self.api.column_int)(stmt, i)),
+                    SQLITE_FLOAT => Value::Real((self.api.column_double)(stmt, i)),
+                    SQLITE_TEXT => {
+                        let text = (self.api.column_text)(stmt, i);
+                        let n = (self.api.column_bytes)(stmt, i).max(0) as usize;
+                        let bytes = if text.is_null() || n == 0 {
+                            Vec::new()
+                        } else {
+                            std::slice::from_raw_parts(text.cast::<u8>(), n).to_vec()
+                        };
+                        Value::Text(String::from_utf8(bytes).map_err(|_| Error::Decode)?)
+                    }
+                    SQLITE_BLOB => {
+                        let blob = (self.api.column_blob)(stmt, i);
+                        let n = (self.api.column_bytes)(stmt, i).max(0) as usize;
+                        Value::Blob(if blob.is_null() || n == 0 {
+                            Vec::new()
+                        } else {
+                            std::slice::from_raw_parts(blob.cast::<u8>(), n).to_vec()
+                        })
+                    }
+                    _ => Value::Null,
+                }
+            };
+            row.push(value);
+        }
+        Ok(row)
     }
 
     /// Runs every statement of `sql`.

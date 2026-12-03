@@ -472,7 +472,9 @@ pub fn older_installed(
 fn apt_error(error: apt_repo::AptError) -> Error {
     match error {
         apt_repo::AptError::Apt(text) => Error::Crash(format!("tools.release.apt_repo.AptError: {text}")),
-        apt_repo::AptError::Other(text) => Error::Release(text),
+        // release.py's main caught OSError and ValueError; anything else stopped it with a traceback
+        other if other.is_value_error() || other.is_os_error() => Error::Release(other.to_string()),
+        other => Error::Crash(other.traceback_line()),
     }
 }
 

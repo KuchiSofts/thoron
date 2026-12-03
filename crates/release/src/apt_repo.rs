@@ -4,7 +4,7 @@
 #![doc = include_str!("doc/apt_repo.txt")]
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use thoron_common::{deflate, sha256, sha512, tar, xz};
@@ -29,18 +29,91 @@ pub const PACKAGES: &[(&str, &str)] = &[
 ];
 pub const INDEX_FILES: &[&str] = &["Packages", "Packages.gz"];
 
-/// A refusal or a failure of the repository (Python's AptError), or an error Python did not catch.
+/// A refusal or a failure of the repository (Python's AptError), or an error of Python's own under the tool.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AptError {
     Apt(String),
-    /// An error of a file, an archive or a decoding, which the tool reports or not as Python did.
-    Other(String),
+    /// An error of a file, an archive or a decoding: its class as Python's traceback names it
+    /// (`FileNotFoundError`, `KeyError`, `tools.release.elf_check.ElfError`, `_lzma.LZMAError`, ...) and `str()`
+    /// of it. `resign` caught the OSErrors and KeyErrors (and said only their text); `build` caught none of them.
+    Other {
+        class: String,
+        text: String,
+    },
+}
+
+impl AptError {
+    fn other(class: &str, text: impl Into<String>) -> AptError {
+        AptError::Other {
+            class: class.to_string(),
+            text: text.into(),
+        }
+    }
+
+    /// An error of the system as Python raised it.
+    fn os(error: thoron_common::python::OsError) -> AptError {
+        AptError::other(error.class, error.message)
+    }
+
+    /// A KeyError: its text is the key's repr.
+    fn key(name: &str) -> AptError {
+        AptError::other("KeyError", py::repr(name))
+    }
+
+    /// A program that could not be started (subprocess.run's OSError).
+    fn spawn(text: String) -> AptError {
+        let line = run::exception_line(&text);
+        let class = line.strip_suffix(&format!(": {text}")).unwrap_or("OSError").to_string();
+        AptError::Other { class, text }
+    }
+
+    /// The last line of Python's traceback for this error.
+    pub fn traceback_line(&self) -> String {
+        match self {
+            AptError::Apt(text) => format!("tools.release.apt_repo.AptError: {text}"),
+            AptError::Other { class, text } if text.is_empty() => class.clone(),
+            AptError::Other { class, text } => format!("{class}: {text}"),
+        }
+    }
+
+    /// Whether it is an OSError (gzip.BadGzipFile is one).
+    pub fn is_os_error(&self) -> bool {
+        matches!(self, AptError::Other { class, .. } if [
+            "OSError",
+            "FileNotFoundError",
+            "PermissionError",
+            "FileExistsError",
+            "NotADirectoryError",
+            "IsADirectoryError",
+            "gzip.BadGzipFile",
+        ]
+        .contains(&class.as_str()))
+    }
+
+    /// Whether `resign` caught it (`except (AptError, OSError, KeyError)`).
+    pub fn caught_by_resign(&self) -> bool {
+        match self {
+            AptError::Apt(_) => true,
+            AptError::Other { class, .. } => self.is_os_error() || class == "KeyError",
+        }
+    }
+
+    /// Whether it is a ValueError of Python's (ElfError, a decoding), which the release script's main caught.
+    pub fn is_value_error(&self) -> bool {
+        matches!(self, AptError::Other { class, .. } if [
+            "tools.release.elf_check.ElfError",
+            "ValueError",
+            "UnicodeDecodeError",
+            "UnicodeEncodeError",
+        ]
+        .contains(&class.as_str()))
+    }
 }
 
 impl std::fmt::Display for AptError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AptError::Apt(text) | AptError::Other(text) => f.write_str(text),
+            AptError::Apt(text) | AptError::Other { text, .. } => f.write_str(text),
         }
     }
 }
@@ -51,7 +124,28 @@ fn apt<T>(text: impl Into<String>) -> Result<T, AptError> {
 
 impl From<elf_check::ElfError> for AptError {
     fn from(e: elf_check::ElfError) -> AptError {
-        AptError::Other(e.to_string())
+        match e {
+            elf_check::ElfError::Elf(text) => AptError::other("tools.release.elf_check.ElfError", text),
+            // the text of a ValueError of Python's own names its class already
+            elf_check::ElfError::Uncaught(text) => match text.split_once(": ") {
+                Some((class, rest)) => AptError::other(class, rest),
+                None => AptError::other(&text, ""),
+            },
+        }
+    }
+}
+
+/// `data.decode("utf-8")`: Python's UnicodeDecodeError when it is not UTF-8.
+fn utf8(data: &[u8]) -> Result<String, AptError> {
+    py::decode(data).map_err(|text| AptError::other("UnicodeDecodeError", text))
+}
+
+/// `gzip.decompress(data)` with Python's errors.
+fn gunzip(data: &[u8]) -> Result<Vec<u8>, AptError> {
+    let read = crate::py_gzip::decompress(data);
+    match read.stop {
+        None => Ok(read.data),
+        Some(stop) => Err(AptError::other(stop.class(), stop.text())),
     }
 }
 
@@ -79,10 +173,10 @@ fn ar(members: &[(String, Vec<u8>)], mtime: i64) -> Result<Vec<u8>, AptError> {
             data.len()
         );
         if let Some(error) = ascii_error(&header) {
-            return Err(AptError::Other(error));
+            return Err(AptError::other("UnicodeEncodeError", error));
         }
         if header.len() != 60 {
-            return Err(AptError::Other("AssertionError".into()));
+            return Err(AptError::other("AssertionError", ""));
         }
         out.extend(header.into_bytes());
         out.extend(data);
@@ -110,21 +204,15 @@ fn ascii_error(text: &str) -> Option<String> {
     } else {
         format!("characters in position {start}-{}", end - 1)
     };
-    Some(format!(
-        "UnicodeEncodeError: 'ascii' codec can't encode {what}: ordinal not in range(128)"
-    ))
+    Some(format!("'ascii' codec can't encode {what}: ordinal not in range(128)"))
 }
 
 /// A control.tar member as a plain tar (its members are read by `tar_members`).
 fn control_tar(member_name: &str, data: &[u8]) -> Result<Vec<u8>, AptError> {
     let raw = if member_name.ends_with(".xz") {
-        xz::decompress(data).map_err(|e| AptError::Other(e.to_string()))?
+        xz::decompress(data).map_err(|e| AptError::other("_lzma.LZMAError", e.to_string()))?
     } else if member_name.ends_with(".gz") {
-        let mut out = Vec::new();
-        flate2::read::MultiGzDecoder::new(data)
-            .read_to_end(&mut out)
-            .map_err(|e| AptError::Other(e.to_string()))?;
-        out
+        gunzip(data)?
     } else {
         data.to_vec()
     };
@@ -136,7 +224,7 @@ fn control_tar(member_name: &str, data: &[u8]) -> Result<Vec<u8>, AptError> {
 
 /// The members of a plain tar, each with its data.
 fn tar_members(raw: &[u8]) -> Result<Vec<(tar::Header, &[u8])>, AptError> {
-    tar::members(raw).map_err(|e| AptError::Other(e.to_string()))
+    tar::members(raw).map_err(|e| AptError::other("tarfile.ReadError", e.to_string()))
 }
 
 /// A control stanza as (field, value) in order; a value's continuation lines are kept as they are.
@@ -176,7 +264,7 @@ pub fn control_of(deb: &[u8]) -> Result<Fields, AptError> {
             let raw = control_tar(&name, &member)?;
             for (item, data) in tar_members(&raw)? {
                 if item.is_file() && lstrip_dot_slash(&item.name) == "control" {
-                    let text = py::decode(data).map_err(AptError::Other)?;
+                    let text = utf8(data)?;
                     return parse_fields(&text);
                 }
             }
@@ -253,7 +341,7 @@ pub fn variant_deb(deb: &[u8], variant: &str) -> Result<Vec<u8>, AptError> {
         for (mut item, item_data) in tar_members(&raw)? {
             let mut content = if item.is_file() { Some(item_data.to_vec()) } else { None };
             if item.is_file() && lstrip_dot_slash(&item.name) == "control" {
-                let text = py::decode(content.as_deref().unwrap_or_default()).map_err(AptError::Other)?;
+                let text = utf8(content.as_deref().unwrap_or_default())?;
                 let mut changed: Fields = Vec::new();
                 for (f, value) in parse_fields(&text)? {
                     let value = match f.as_str() {
@@ -276,19 +364,19 @@ pub fn variant_deb(deb: &[u8], variant: &str) -> Result<Vec<u8>, AptError> {
                 Some(content) => new.add_data(&item, content),
                 None => new.add(&item),
             }
-            .map_err(|e| AptError::Other(e.to_string()))?;
+            .map_err(|e| AptError::other("OSError", e.to_string()))?;
         }
-        let tarred = new.finish().map_err(|e| AptError::Other(e.to_string()))?;
+        let tarred = new.finish().map_err(|e| AptError::other("OSError", e.to_string()))?;
         out.push((
             "control.tar.xz".to_string(),
-            xz::compress(&tarred, 9).map_err(|e| AptError::Other(e.to_string()))?,
+            xz::compress(&tarred, 9).map_err(|e| AptError::other("_lzma.LZMAError", e.to_string()))?,
         ));
     }
     ar(&out, now())
 }
 
 pub fn deb_name(fields: &Fields) -> Result<String, AptError> {
-    let get = |name: &str| field(fields, name).ok_or_else(|| AptError::Other(py::repr(name)));
+    let get = |name: &str| field(fields, name).ok_or_else(|| AptError::key(name));
     Ok(format!(
         "{}_{}_{}.deb",
         get("Package")?,
@@ -400,7 +488,7 @@ pub fn sign(release: &[u8], gnupg_home: &Path, key: &str) -> Result<(Vec<u8>, Ve
     for extra in [vec!["--clearsign"], vec!["--armor", "--detach-sign"]] {
         let mut line = base.clone();
         line.extend(extra.iter().map(|s| s.to_string()));
-        made.push(run::output(&line, Some(release)).map_err(AptError::Other)?);
+        made.push(run::output(&line, Some(release)).map_err(AptError::spawn)?);
     }
     for done in &made {
         if !done.ok() || done.stdout.is_empty() {
@@ -420,7 +508,7 @@ pub fn public_keyring(gnupg_home: &Path, key: &str) -> Result<Vec<u8>, AptError>
         .iter()
         .map(|s| s.to_string())
         .collect();
-    let done = run::output(&line, None).map_err(AptError::Other)?;
+    let done = run::output(&line, None).map_err(AptError::spawn)?;
     if !done.ok() || done.stdout.is_empty() {
         return apt("gpg could not export the public key");
     }
@@ -428,11 +516,11 @@ pub fn public_keyring(gnupg_home: &Path, key: &str) -> Result<Vec<u8>, AptError>
 }
 
 fn write_file(path: &Path, data: &[u8]) -> Result<(), AptError> {
-    fs::write(path, data).map_err(|e| AptError::Other(py::open_error(&e, path)))
+    fs::write(path, data).map_err(|e| AptError::os(thoron_common::python::open_error(&e, &py::path_str(path))))
 }
 
 fn read_file(path: &Path) -> Result<Vec<u8>, AptError> {
-    fs::read(path).map_err(|e| AptError::Other(py::open_error(&e, path)))
+    fs::read(path).map_err(|e| AptError::os(thoron_common::python::open_error(&e, &py::path_str(path))))
 }
 
 /// The repository's files in `out` (empty or missing): the packages named for their variants, the index, Release,
@@ -451,7 +539,7 @@ pub fn build(
     if !(1..=90).contains(&valid_days) {
         return apt("--valid-days is 1 to 90: an index that never expires can be served again for good");
     }
-    fs::create_dir_all(out).map_err(|e| AptError::Other(py::os_error(&e, out)))?;
+    fs::create_dir_all(out).map_err(|e| AptError::os(thoron_common::python::os_error(&e, &py::path_str(out))))?;
     let now = at.unwrap_or_else(now);
     let (mut stanzas, mut architectures, mut written, mut seen) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (path, variant) in debs {
@@ -503,23 +591,19 @@ pub fn resign(
     }
     let packages = read_file(&folder.join("Packages"))?;
     let packed = read_file(&folder.join("Packages.gz"))?;
-    let mut unpacked = Vec::new();
-    flate2::read::MultiGzDecoder::new(&packed[..])
-        .read_to_end(&mut unpacked)
-        .map_err(|e| AptError::Other(e.to_string()))?;
-    if unpacked != packages {
+    if gunzip(&packed)? != packages {
         return apt("Packages.gz is not Packages");
     }
     let mut architectures = Vec::new();
-    let text = py::decode(&packages).map_err(AptError::Other)?;
+    let text = utf8(&packages)?;
     for stanza in text.split("\n\n") {
         if py::strip(stanza).is_empty() {
             continue;
         }
         let fields = parse_fields(stanza)?;
-        let filename = field(&fields, "Filename").ok_or_else(|| AptError::Other(py::repr("Filename")))?;
+        let filename = field(&fields, "Filename").ok_or_else(|| AptError::key("Filename"))?;
         let deb = folder.join(filename.split_once('/').map(|(_, rest)| rest).unwrap_or(filename));
-        let sha = field(&fields, "SHA256").ok_or_else(|| AptError::Other(py::repr("SHA256")))?;
+        let sha = field(&fields, "SHA256").ok_or_else(|| AptError::key("SHA256"))?;
         let same = deb.is_file() && sha256::hex(&sha256::digest(&read_file(&deb)?)) == sha;
         if !same {
             let name = deb
@@ -530,7 +614,7 @@ pub fn resign(
         }
         architectures.push(
             field(&fields, "Architecture")
-                .ok_or_else(|| AptError::Other(py::repr("Architecture")))?
+                .ok_or_else(|| AptError::key("Architecture"))?
                 .to_string(),
         );
     }
@@ -622,8 +706,13 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                     say(out, &written);
                     0
                 }
-                Err(e) => {
+                // resign caught AptError, OSError and KeyError; anything else was a traceback
+                Err(e) if e.caught_by_resign() => {
                     let _ = writeln!(err, "apt_repo: {e}");
+                    1
+                }
+                Err(e) => {
+                    let _ = writeln!(err, "{}", e.traceback_line());
                     1
                 }
             }
@@ -660,8 +749,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                     let _ = writeln!(err, "apt_repo: {text}");
                     1
                 }
-                Err(AptError::Other(text)) => {
-                    let _ = writeln!(err, "{text}");
+                // build caught only AptError
+                Err(e) => {
+                    let _ = writeln!(err, "{}", e.traceback_line());
                     1
                 }
             }

@@ -80,6 +80,16 @@ pub trait TlsContext: Send + Sync {
     fn wrap(&self, stream: TcpStream) -> io::Result<Box<dyn Stream>>;
 }
 
+/// A TLS side made from a certificate, as Proton Mail Bridge's (`ssl.SSLContext(PROTOCOL_TLS_SERVER)` with
+/// `load_cert_chain`): Windows' SChannel; other systems say they are not supported yet.
+pub struct Tls(pub thoron_common::tls::Server);
+
+impl TlsContext for Tls {
+    fn wrap(&self, stream: TcpStream) -> io::Result<Box<dyn Stream>> {
+        Ok(Box::new(self.0.accept(stream)?))
+    }
+}
+
 /// What [`ImapServer`] keeps; a step may change it, as a person changes a password.
 pub struct ImapState {
     /// Every sign-in it takes: name to password.

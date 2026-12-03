@@ -133,3 +133,23 @@ fn test_paths_are_normalised_and_platforms_checked() {
     );
     assert_eq!(pa::audit_checked(&["Chrome-bin/thoron.exe"], "win"), Ok(Vec::new()));
 }
+
+#[test]
+fn test_7z_failure_text_as_python_reads_it() {
+    // text=True made "\r\n" one character before the 200 were counted
+    let stderr = format!("boom\r\n{}\r\n", "y".repeat(250));
+    let said = pa::failure_text(stderr.as_bytes());
+    assert_eq!(said, format!("boom\n{}", "y".repeat(195)));
+    assert_eq!(pa::failure_text(b"  only\r\n"), "only");
+}
+
+#[cfg(windows)]
+#[test]
+fn test_a_program_that_is_not_there_in_python_words() {
+    // Python leaves out the trailing dot of the system's message
+    let error = std::io::Error::from_raw_os_error(2);
+    assert_eq!(
+        crate::run::spawn_error(&error, "7z"),
+        "[WinError 2] The system cannot find the file specified"
+    );
+}

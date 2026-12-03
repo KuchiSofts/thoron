@@ -36,6 +36,8 @@ pub fn spawn_error(error: &io::Error, program: &str) -> String {
                 .rsplit_once(" (os error ")
                 .map(|(t, _)| t.to_string())
                 .unwrap_or(text);
+            // Python leaves out the system message's trailing white space and dots
+            let text = text.trim_end_matches(|c: char| c <= ' ' || c == '.');
             return format!("[WinError {code}] {text}");
         }
         error.to_string()

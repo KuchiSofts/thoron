@@ -1,0 +1,179 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Tests of the delta packages. The Zucchini tool is not needed: patches are made by a stand-in that copies the
+//! newer file (as a patch it is "too big" or "small" as each test wants), and the real tool's round trip runs only
+//! when THORON_TEST_ZUCCHINI names a zucchini.exe.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::support::{put, Temp};
+use crate::delta as dl;
+use crate::pyjson::{self, Value};
+use crate::zip;
+
+const OLD: &str = "158.0.8127.3000";
+const NEW: &str = "158.0.8127.3010";
+
+fn folder(tmp: &Temp, name: &str, version: &str, contents: &[(&str, &[u8])]) -> PathBuf {
+    let root = tmp.join(name);
+    for (path, data) in contents {
+        put(&root.join(path.replace("<v>", version)), data);
+    }
+    root
+}
+
+#[test]
+fn test_the_version_folder_is_matched_to_the_newer_one() {
+    assert_eq!(
+        dl::older_path(&format!("{NEW}/chrome.dll"), OLD, NEW),
+        format!("{OLD}/chrome.dll")
+    );
+    assert_eq!(dl::older_path("thoron.exe", OLD, NEW), "thoron.exe");
+    assert_eq!(dl::older_path(&format!("{NEW}x/a"), OLD, NEW), format!("{NEW}x/a"));
+}
+
+#[test]
+fn test_each_file_is_same_patched_or_whole() {
+    let tmp = Temp::new("delta");
+    let old = folder(
+        &tmp,
+        "old",
+        OLD,
+        &[
+            ("thoron.exe", b"launcher"),
+            ("<v>/chrome.dll", &[b'a'; 1000]),
+            ("<v>/gone.dat", b"gone"),
+        ],
+    );
+    let new = folder(
+        &tmp,
+        "new",
+        NEW,
+        &[
+            ("thoron.exe", b"launcher"),
+            ("<v>/chrome.dll", &[b'b'; 1000]),
+            ("<v>/new.dat", b"new"),
+            ("<v>/big.dat", &[b'c'; 100]),
+        ],
+    );
+    fs::write(old.join(OLD).join("big.dat"), [b'd'; 100]).unwrap();
+    // a small patch for chrome.dll, a big one for the rest
+    let mut gen = |_: &Path, b: &Path, patch: &Path| {
+        let size = if b.file_name().unwrap() == "chrome.dll" { 10 } else { 99 };
+        fs::write(patch, vec![b'p'; size]).unwrap();
+        Ok(true)
+    };
+    let (entries, _) = dl::plan(&old, &new, &mut gen, tmp.path(), dl::MOST_PATCH_SHARE).unwrap();
+    let mut how: Vec<(String, String)> = entries.iter().map(|e| (e.path.clone(), e.how.clone())).collect();
+    how.sort();
+    let mut want = vec![
+        ("thoron.exe".to_string(), "same".to_string()),
+        (format!("{NEW}/chrome.dll"), "patch".into()),
+        (format!("{NEW}/new.dat"), "whole".into()),
+        (format!("{NEW}/big.dat"), "whole".into()),
+    ];
+    want.sort();
+    assert_eq!(how, want);
+    let same = entries.iter().find(|e| e.how == "same").unwrap();
+    assert_eq!(same.from_path.as_deref(), Some("thoron.exe"));
+    let patch = entries.iter().find(|e| e.how == "patch").unwrap();
+    assert_eq!(patch.from_path, Some(format!("{OLD}/chrome.dll")));
+    assert_eq!(
+        patch.from_sha256,
+        Some(dl::sha256_of(&old.join(OLD).join("chrome.dll")).unwrap())
+    );
+    assert_eq!(patch.sha256, dl::sha256_of(&new.join(NEW).join("chrome.dll")).unwrap());
+}
+
+#[test]
+fn test_the_delta_is_reproducible_and_holds_what_its_list_says() {
+    let tmp = Temp::new("delta");
+    let old = folder(
+        &tmp,
+        "old",
+        OLD,
+        &[("thoron.exe", b"launcher"), ("<v>/chrome.dll", &[b'a'; 1000])],
+    );
+    let new = folder(
+        &tmp,
+        "new",
+        NEW,
+        &[
+            ("thoron.exe", b"launcher"),
+            ("<v>/chrome.dll", &[b'b'; 1000]),
+            ("<v>/new.dat", b"new"),
+        ],
+    );
+    let mut gen = |_: &Path, _: &Path, patch: &Path| {
+        fs::write(patch, [b'p'; 10]).unwrap();
+        Ok(true)
+    };
+    let mut outs = Vec::new();
+    for n in 0..2 {
+        let (entries, stored) = dl::plan(&old, &new, &mut gen, tmp.path(), dl::MOST_PATCH_SHARE).unwrap();
+        let out = tmp.join(&format!("d{n}.delta"));
+        dl::write(&out, &entries, &stored, OLD, NEW, dl::EPOCH).unwrap();
+        outs.push(fs::read(&out).unwrap());
+    }
+    assert_eq!(outs[0], outs[1]);
+    let mut z = zip::Reader::open(&tmp.join("d0.delta")).unwrap();
+    let info = z.getinfo("delta.json").unwrap().clone();
+    let data = pyjson::loads(&String::from_utf8(z.read(&info, None).unwrap()).unwrap()).unwrap();
+    assert_eq!(
+        (data.get("format"), data.get("from"), data.get("to")),
+        (Some(&Value::Int(1)), Some(&Value::str(OLD)), Some(&Value::str(NEW)))
+    );
+    let mut names: Vec<String> = z.infos.iter().map(|i| i.filename.clone()).collect();
+    names.sort();
+    assert_eq!(names, vec!["delta.json", "patch/0", "whole/1"]);
+}
+
+#[test]
+fn test_two_folders_of_one_version_are_refused() {
+    let tmp = Temp::new("delta");
+    let a = folder(&tmp, "a", NEW, &[("<v>/x", b"1")]);
+    let b = folder(&tmp, "b", NEW, &[("<v>/x", b"2")]);
+    let mut tool = |_: &[String]| -> Result<i64, String> { panic!("the tool is not run") };
+    assert!(dl::make(&a, &b, Path::new("zucchini.exe"), &tmp.join("x.delta"), None, &mut tool).is_err());
+}
+
+#[test]
+fn test_a_real_round_trip_gives_the_newer_files() {
+    // only where THORON_TEST_ZUCCHINI names a zucchini.exe
+    let Some(zucchini) = std::env::var_os("THORON_TEST_ZUCCHINI") else {
+        return;
+    };
+    let tmp = Temp::new("delta");
+    let counted: Vec<u8> = (0..=255u8).collect::<Vec<u8>>().repeat(64);
+    let mut changed: Vec<u8> = (0..=255u8).collect::<Vec<u8>>().repeat(63);
+    changed.extend([0u8; 256]);
+    let old = folder(
+        &tmp,
+        "old",
+        OLD,
+        &[("thoron.exe", &counted), ("<v>/x.bin", &[0u8; 4096])],
+    );
+    let new = folder(
+        &tmp,
+        "new",
+        NEW,
+        &[
+            ("thoron.exe", &changed),
+            ("<v>/x.bin", &[0u8; 4096]),
+            ("<v>/y.bin", b"new"),
+        ],
+    );
+    let report = dl::make(
+        &old,
+        &new,
+        Path::new(&zucchini),
+        &tmp.join("r.delta"),
+        Some(tmp.path()),
+        &mut dl::real_tool,
+    )
+    .unwrap();
+    assert_eq!(report.files, 3);
+    assert_eq!(report.same, 1);
+}

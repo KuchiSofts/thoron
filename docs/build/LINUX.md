@@ -161,20 +161,22 @@ file does not hide the next.
 
 **The portable package (P2.9, P3.12)** is made from that `.deb`: its files under `/opt/kuchisofts/thoron` go into
 `ThoronPortable/Application/<version>/`, beside a shell launcher `thoron`, `variant` and `Application/current`
-(the Windows package's layout), packed reproducibly into `thoron-<version>-<variant>-portable.tar.xz`:
+(the Windows package's layout), packed reproducibly into `thoron-<version>-<variant>-portable.tar.xz` by
+`thoron-release`, the release program (`cargo build --release -p thoron-release` builds it into
+`target/release`; it packs with the `xz` program of XZ Utils):
 
 ```bash
 autoninja -C out/thoron-m158-avx2 components/thoron_update:thoron_update_cli   # the updater's command line
-python3 -I tools/release/portable_linux.py build --deb out/thoron-m158-avx2/thoron-browser_<version>_AVX2.deb \
+thoron-release portable-linux build --deb out/thoron-m158-avx2/thoron-browser_<version>_AVX2.deb \
     --variant linux-x64-avx2 --dist <folder> --updater out/thoron-m158-avx2/thoron_update
 ```
 
 A release also gets `thoron-<version>-<variant>-update.zip`, the same version folder as a `.zip`, because the
-browser's updater opens no `.tar.xz` (`portable_linux.py update-zip --archive <the .tar.xz> --dist <folder>`, which
-`release.py` runs and which checks the `.zip` holds the `.tar.xz`'s files byte for byte); the update manifest
-names it. `tools/qa/linux_browser_update_check.py` updates a portable copy from its About page, and a per-user
-install from its About page or through its daily timer's own command, on a clean Ubuntu machine as a user without
-sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
+browser's updater opens no `.tar.xz` (`thoron-release portable-linux update-zip --archive <the .tar.xz> --dist
+<folder>`, which `release.py` runs too and which checks the `.zip` holds the `.tar.xz`'s files byte for byte);
+the update manifest names it. `tools/qa/linux_browser_update_check.py` updates a portable copy from its About
+page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
+machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
 
 The launcher sets `BREAKPAD_DUMP_LOCATION`, because Chromium on Linux otherwise keeps crash reports beside the
 default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `tools/qa/linux_portable_check.py` checks the
@@ -188,7 +190,7 @@ Thoron's decisions (its only tuning, `-mtune=cortex-a72`, changes no instruction
 thoron-build release-args compose --platform linux --upstream <upstream>/arm/raspi/raspi_args.gn \
     --source "gz83 <commit> arm/raspi/raspi_args.gn" --out out/thoron-m158-arm64/args.gn
 autoninja -C out/thoron-m158-arm64 chrome chrome/installer/linux:stable_deb
-python3 -I tools/release/elf_check.py --deb out/thoron-m158-arm64/thoron-browser_<version>_arm64.deb --variant linux-arm64
+thoron-release elf-check --deb out/thoron-m158-arm64/thoron-browser_<version>_arm64.deb --variant linux-arm64
 ```
 
 The smoke test (P2b.3) is `tools/qa/linux_arm64_smoke_check.py`: on a clean x64 Ubuntu test machine it adds

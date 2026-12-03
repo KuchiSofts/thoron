@@ -1,0 +1,26 @@
+Delta packages (ROADMAP P4.1): the files of a newer version made from those of an older one.
+
+A delta turns the version folder of one release (the build's Chrome-bin folder, `Application\<version>` of a
+portable copy) into that of a newer one. For each file of the newer folder it holds one of:
+
+    same    the file of the older folder at the same place (the folder named after the version is matched to
+            the newer one's), byte for byte; nothing is stored
+    patch   a Zucchini patch (Chromium's components/zucchini) from that older file; kept only when it is clearly
+            smaller than the file (at most 80 %)
+    whole   the file itself
+
+The delta is a .zip, reproducible as the portable package is (sorted names, one fixed time):
+
+    delta.json          {"format": 1, "from": <older version>, "to": <newer version>, "files": [...]}, each file
+                        with its path, size and SHA-256 in the newer folder, how it is made, and for `same` and
+                        `patch` the older file's path and SHA-256
+    patch/<n>           the patches
+    whole/<n>           the whole files
+
+Before a delta is kept it is applied, with the Zucchini tool, to the older folder in a scratch folder, and every
+file is compared with the newer one: a delta that does not give the newer files byte for byte is never written.
+The updater applies a delta with the same Zucchini code (thoron_update --apply-delta) and checks every file
+against its SHA-256 before the swap.
+
+    thoron-release delta make --old <older version folder> --new <newer version folder>
+        --zucchini <out>\zucchini.exe --out <file.delta> [--work <scratch dir>]

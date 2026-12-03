@@ -100,7 +100,7 @@ way to its pinned Chromium version.
 
 On Linux the steps are the same, with `autoninja` making `chrome` and then the `.deb`
 (`chrome/installer/linux:stable_deb`). A Linux build took about 2 hours 37 minutes on the reference machine.
-The portable `.tar.xz` is made from the `.deb` by `tools/release/portable_linux.py`.
+The portable `.tar.xz` is made from the `.deb` by `thoron-release portable-linux`.
 
 ### Other processors
 

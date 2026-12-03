@@ -59,7 +59,7 @@ Thoron's own APT signing subkey on Ubuntu 26.04, whose apt verifies with Sequoia
 ## 4. For the release
 
 ```
-py -3 -I tools/release/apt_repo.py build --deb <release>/thoron-<version>-linux-x64-avx2.deb \
+thoron-release apt-repo build --deb <release>/thoron-<version>-linux-x64-avx2.deb \
     --deb <release>/thoron-<version>-linux-x64-sse4.deb --deb <release>/thoron-<version>-linux-arm64-armv8.deb \
     --out <apt folder> --gnupg-home <the APT key's GnuPG folder> --key <its fingerprint>
 ```
@@ -68,7 +68,7 @@ Then the files of `<apt folder>` replace those of the release `apt` (the owner p
 before `Valid-Until` passes, the same packages are signed again:
 
 ```
-py -3 -I tools/release/apt_repo.py resign --repo <apt folder> --gnupg-home <...> --key <fingerprint>
+thoron-release apt-repo resign --repo <apt folder> --gnupg-home <...> --key <fingerprint>
 ```
 
 `resign` checks first that every package is the one the index names. The signing key is the APT key's signing

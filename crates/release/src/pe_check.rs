@@ -1,0 +1,340 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+#![doc = include_str!("doc/pe_check.txt")]
+
+use std::collections::HashSet;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+
+use crate::args::{Opt, Parser};
+use crate::elf_check::{path_key, relative, rglob};
+use crate::py;
+
+pub const DOC: &str = include_str!("doc/pe_check.txt");
+
+pub const MOST_IMPORTS: usize = 4096;
+
+pub fn machine_name(machine: u16) -> String {
+    match machine {
+        0x8664 => "x64".into(),
+        0xAA64 => "arm64".into(),
+        0x14C => "x86".into(),
+        0xA641 => "arm64ec".into(),
+        0x1C4 => "arm".into(),
+        other => format!("{other:#x}"),
+    }
+}
+
+fn runtime(name: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^(msvcp\d+.*|vcruntime\d+.*|concrt\d+.*|vccorlib\d+.*|ucrtbased|msvcr\d+.*)\.dll\n?\z")
+            .unwrap()
+    })
+    .is_match(name)
+}
+
+fn api_set(name: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)^(api|ext)-ms-[a-z0-9-]+\.dll\n?\z").unwrap())
+        .is_match(name)
+}
+
+/// Why a file is not a PE file this check can read: its own reason, or a field read past the end of the file
+/// (Python's struct.error).
+#[derive(Debug, PartialEq, Eq)]
+pub struct PeError(pub String);
+
+/// The parts of a PE file this check needs: its machine and the DLLs it imports.
+pub struct Pe<'a> {
+    data: &'a [u8],
+    pub machine: u16,
+    directories: Vec<(u32, u32)>,
+    sections: Vec<(u64, u64, u64, u64)>,
+}
+
+fn word(data: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([data[at], data[at + 1]])
+}
+
+fn dword(data: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(data[at..at + 4].try_into().unwrap_or_default())
+}
+
+/// A 32-bit field, or Python's struct.error when it lies past the end.
+fn dword_checked(data: &[u8], at: usize) -> Result<u32, PeError> {
+    if at + 4 > data.len() {
+        return Err(PeError(format!(
+            "unpack_from requires a buffer of at least {} bytes for unpacking 4 bytes at offset {at} (actual buffer size is {})",
+            at + 4,
+            data.len()
+        )));
+    }
+    Ok(dword(data, at))
+}
+
+impl<'a> Pe<'a> {
+    pub fn new(data: &'a [u8]) -> Result<Pe<'a>, PeError> {
+        if data.len() < 64 || &data[..2] != b"MZ" {
+            return Err(PeError("no MZ header".into()));
+        }
+        let pe = dword(data, 0x3C) as usize;
+        if pe + 24 > data.len() || &data[pe..pe + 4] != b"PE\0\0" {
+            return Err(PeError("no PE header".into()));
+        }
+        let machine = word(data, pe + 4);
+        let sections = word(data, pe + 6) as usize;
+        let optional_size = word(data, pe + 20) as usize;
+        let optional = pe + 24;
+        if optional + optional_size > data.len() || optional_size < 2 {
+            return Err(PeError("the optional header is cut off".into()));
+        }
+        let magic = word(data, optional);
+        let (dirs_at, count_at) = match magic {
+            0x20B => (optional + 112, optional + 108), // PE32+
+            0x10B => (optional + 96, optional + 92),   // PE32
+            _ => return Err(PeError(format!("unknown optional header {magic:#x}"))),
+        };
+        let count = dword_checked(data, count_at)?.min(16) as usize;
+        let directories = (0..count)
+            .filter(|i| dirs_at + 8 * i + 8 <= optional + optional_size)
+            .map(|i| (dword(data, dirs_at + 8 * i), dword(data, dirs_at + 8 * i + 4)))
+            .collect();
+        let table = optional + optional_size;
+        let mut list = Vec::new();
+        for i in 0..sections {
+            let at = table + 40 * i;
+            if at + 40 > data.len() {
+                return Err(PeError("the section table is cut off".into()));
+            }
+            let vsize = dword(data, at + 8) as u64;
+            let va = dword(data, at + 12) as u64;
+            let raw_size = dword(data, at + 16) as u64;
+            let raw_ptr = dword(data, at + 20) as u64;
+            list.push((va, vsize.max(raw_size), raw_ptr, raw_size));
+        }
+        Ok(Pe {
+            data,
+            machine,
+            directories,
+            sections: list,
+        })
+    }
+
+    pub fn offset(&self, rva: u64) -> Option<u64> {
+        self.sections
+            .iter()
+            .find(|(va, size, _, raw_size)| *va <= rva && rva < va + size && rva - va < *raw_size)
+            .map(|(va, _, raw_ptr, _)| raw_ptr + rva - va)
+    }
+
+    pub fn string(&self, rva: u64) -> Result<String, PeError> {
+        let at = self
+            .offset(rva)
+            .ok_or_else(|| PeError("a name lies outside the file".into()))?;
+        let start = (at as usize).min(self.data.len());
+        let window = &self.data[start..(start + 260).min(self.data.len())];
+        let end = window
+            .iter()
+            .position(|b| *b == 0)
+            .ok_or_else(|| PeError("a name has no end".into()))?;
+        Ok(window[..end]
+            .iter()
+            .map(|b| if b.is_ascii() { *b as char } else { '\u{fffd}' })
+            .collect())
+    }
+
+    fn directory(&self, index: usize) -> (u32, u32) {
+        self.directories.get(index).copied().unwrap_or((0, 0))
+    }
+
+    /// The DLLs of the import table, then those of the delay-import table.
+    pub fn imports(&self) -> Result<Vec<String>, PeError> {
+        let mut names = Vec::new();
+        for (index, entry_size, name_field, what) in [(1, 20, 3, "import"), (13, 32, 1, "delay-import")] {
+            let (rva, _) = self.directory(index);
+            if rva == 0 {
+                continue;
+            }
+            let at = self
+                .offset(rva as u64)
+                .ok_or_else(|| PeError(format!("the {what} table lies outside the file")))?
+                as usize;
+            for i in 0..MOST_IMPORTS {
+                if at + entry_size * i + entry_size > self.data.len() {
+                    return Err(PeError(format!("the {what} table is cut off")));
+                }
+                let entry: Vec<u32> = (0..entry_size / 4)
+                    .map(|k| dword(self.data, at + entry_size * i + 4 * k))
+                    .collect();
+                if entry.iter().all(|v| *v == 0) {
+                    break;
+                }
+                names.push(self.string(entry[name_field] as u64)?);
+            }
+        }
+        Ok(names)
+    }
+}
+
+/// The processor a PE file is built for (its COFF header's machine), read without the rest.
+pub fn file_machine(data: &[u8]) -> Result<u16, PeError> {
+    if data.len() < 64 || &data[..2] != b"MZ" {
+        return Err(PeError("no MZ header".into()));
+    }
+    let pe = dword(data, 0x3C) as usize;
+    if pe + 6 > data.len() || &data[pe..pe + 4] != b"PE\0\0" {
+        return Err(PeError("no PE header".into()));
+    }
+    Ok(word(data, pe + 4))
+}
+
+pub fn machine_of(variant: &str) -> Result<u16, PeError> {
+    let parts: Vec<&str> = variant.split('-').collect();
+    if parts.len() == 3 && parts[0] == "win" {
+        match parts[1] {
+            "x64" => return Ok(0x8664),
+            "arm64" => return Ok(0xAA64),
+            _ => {}
+        }
+    }
+    Err(PeError(format!("{variant} is not a Windows variant this check knows")))
+}
+
+/// `Path.suffix`: the name's last `.part`, empty for a name that ends with a dot or only begins with one.
+pub fn suffix(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match name.rfind('.') {
+        Some(at) if at > 0 && at < name.len() - 1 => name[at..].to_string(),
+        _ => String::new(),
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub fn system_names(system32: Option<&Path>) -> HashSet<String> {
+    let Some(system32) = system32.filter(|p| p.is_dir()) else {
+        return HashSet::new();
+    };
+    // a library may have another ending: bthprops.cpl (Bluetooth), winspool.drv
+    let Ok(entries) = fs::read_dir(system32) else {
+        return HashSet::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| [".dll", ".drv", ".exe", ".cpl", ".ocx"].contains(&suffix(p).to_lowercase().as_str()))
+        .map(|p| name_of(&p).to_lowercase())
+        .collect()
+}
+
+/// The problems of every program and library in `folder`, and how many files were read.
+pub fn check_folder(folder: &Path, variant: &str, system: &HashSet<String>) -> Result<(Vec<String>, usize), PeError> {
+    let want = machine_of(variant)?;
+    let mut files: Vec<PathBuf> = rglob(folder)
+        .into_iter()
+        .filter(|p| p.is_file() && [".exe", ".dll"].contains(&suffix(p).to_lowercase().as_str()))
+        .collect();
+    files.sort_by_key(|p| path_key(p));
+    let packaged: HashSet<String> = files.iter().map(|p| name_of(p).to_lowercase()).collect();
+    let mut problems = Vec::new();
+    for path in &files {
+        let rel = relative(path, folder);
+        let data = fs::read(path).map_err(|e| PeError(py::open_error(&e, path)))?;
+        let read = Pe::new(&data).and_then(|pe| pe.imports().map(|imports| (pe.machine, imports)));
+        let (machine, imports) = match read {
+            Ok(found) => found,
+            Err(e) => {
+                problems.push(format!("{rel}: not a PE file this check can read ({})", e.0));
+                continue;
+            }
+        };
+        if machine != want {
+            problems.push(format!(
+                "{rel}: built for {}, not {}",
+                machine_name(machine),
+                machine_name(want)
+            ));
+        }
+        for name in imports {
+            let low = name.to_lowercase();
+            if runtime(&low) && !packaged.contains(&low) {
+                problems.push(format!(
+                    "{rel}: imports {name}, Visual Studio's runtime, which a clean PC does not have"
+                ));
+            } else if !(packaged.contains(&low) || api_set(&low) || system.contains(&low) || runtime(&low)) {
+                problems.push(format!(
+                    "{rel}: imports {name}, which is neither in the package nor part of Windows"
+                ));
+            }
+        }
+    }
+    Ok((problems, files.len()))
+}
+
+pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let parser = Parser::new(
+        "thoron-release pe-check",
+        DOC,
+        vec![
+            Opt::value("--folder")
+                .required()
+                .help("the package's browser folder (Chrome-bin)"),
+            Opt::value("--variant")
+                .required()
+                .help("win-x64-avx2, win-x64-sse4 or win-arm64-armv8"),
+            Opt::value("--system32"),
+        ],
+    );
+    let a = match parser.parse(argv, out, err) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
+    let system32 = match a.get("--system32") {
+        Some(path) => PathBuf::from(path),
+        None => {
+            let root = std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+            root.join("System32")
+        }
+    };
+    let folder = PathBuf::from(a.get("--folder").unwrap_or_default());
+    let found = check_folder(
+        &folder,
+        a.get("--variant").unwrap_or_default(),
+        &system_names(Some(&system32)),
+    );
+    let (problems, count) = match found {
+        Ok(found) => found,
+        Err(e) => {
+            let _ = writeln!(err, "pe check: {}", e.0);
+            return 2;
+        }
+    };
+    for problem in &problems {
+        let _ = writeln!(err, "pe check: {problem}");
+    }
+    let verdict = if problems.is_empty() {
+        "OK".to_string()
+    } else {
+        format!("{} problem(s)", problems.len())
+    };
+    let _ = writeln!(out, "pe check: {count} programs and libraries, {verdict}");
+    if problems.is_empty() {
+        0
+    } else {
+        1
+    }
+}

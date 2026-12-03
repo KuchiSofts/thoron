@@ -1,0 +1,11 @@
+Every program and library of a Linux package is built for the processor of its variant (ROADMAP P2b.2, P2.7).
+
+Reads a .deb (an `ar` archive with its files in data.tar.*) or a folder, finds every ELF file by its first bytes
+and reads its header with its own reader (nothing is run): it must be 64-bit, little-endian, for the variant's
+processor (x86-64 for linux-x64, AArch64 for linux-arm64), and a program that names a loader must name that
+processor's (/lib64/ld-linux-x86-64.so.2, /lib/ld-linux-aarch64.so.1). A package with no ELF file at all, or
+without the browser's program, fails as well.
+
+    thoron-release elf-check --deb out/<dir>/thoron-browser_<version>_arm64.deb --variant linux-arm64
+    thoron-release elf-check --dir <unpacked package> --variant linux-x64
+Exit status 0 only when every ELF file matches.

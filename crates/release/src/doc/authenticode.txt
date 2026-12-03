@@ -1,0 +1,23 @@
+Authenticode signatures of Thoron's Windows programs and libraries (ROADMAP S.8). Windows only.
+
+    sign    every .exe and .dll given (files, or folders taken whole) is signed with signtool: the code signing
+            certificate is picked from the Windows certificate store by its SHA-1 thumbprint (so its private key
+            stays in the store or on the hardware token its issuer requires, never in a file or on a command
+            line), with SHA-256 digests and an RFC 3161 timestamp from the given server, so the signature stays
+            valid after the certificate expires; then every file is checked as below
+    check   every .exe and .dll is Authenticode-signed, Windows trusts the signature (its status is Valid) and it
+            carries a timestamp
+
+The release (tools/release/release.py prepare --authenticode-command) and the installer's archive step
+(chrome/tools/build/win/create_installer_archive.py, the GN argument thoron_authenticode_command_file) run the
+`sign` command a person writes once, as a JSON list in a file:
+
+    ["C:/thoron/thoron-release.exe", "authenticode", "sign", "--thumbprint", "<SHA-1>",
+     "--timestamp", "<RFC 3161 URL of the certificate's issuer>"]
+
+to which the files to sign are appended.
+
+    thoron-release authenticode sign --thumbprint <SHA-1> --timestamp <URL> [--signtool <signtool.exe>]
+        [--description Thoron] <file or folder> ...
+    thoron-release authenticode check <file or folder> ...
+Exit status 0 when every file is signed and checks.

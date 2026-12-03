@@ -30,12 +30,12 @@ in a file or on a command line.
    the command as a JSON list; the files to sign are appended to it:
 
    ```json
-   ["py", "-3", "-I", "C:/thoron/tools/release/authenticode.py", "sign",
+   ["C:/thoron/thoron-release.exe", "authenticode", "sign",
     "--thumbprint", "<the certificate's SHA-1 thumbprint>", "--timestamp", "<the issuer's RFC 3161 URL>"]
    ```
 
-   `authenticode.py sign` finds `signtool.exe` in the Windows SDK (or takes `--signtool`), signs, and checks
-   every file it signed: signed, trusted by Windows, timestamped.
+   `thoron-release authenticode sign` finds `signtool.exe` in the Windows SDK (or takes `--signtool`), signs,
+   and checks every file it signed: signed, trusted by Windows, timestamped.
 3. The build. In the release build's `args.gn`:
 
    ```gn
@@ -48,10 +48,17 @@ in a file or on a command line.
    It refuses the release when a program inside the installer (its `Chrome-bin`) is not signed, signs the copies
    of section 1, and checks every program of the release folder before it writes `SHA256SUMS`. Without the
    option it says that the programs are not signed.
-5. A check at any time: `py -3 -I tools/release/authenticode.py check <folder or files>`.
+5. A check at any time: `thoron-release authenticode check <folder or files>`.
+
+`thoron-release.exe` is the repository's release program (`cargo build --release -p thoron-release` builds it
+into `target\release`); it took the place of `tools/release/authenticode.py`, with the same command lines and
+checks.
 
 ## 3. What is tested, and what is not yet
 
+- `thoron-release authenticode` with stand-ins for signtool and PowerShell: the command lines, the batches and
+  the reading of the check. Its run in Windows Sandbox is still to do; the run below was made with
+  `authenticode.py`, which it replaced.
 - `authenticode.py` in Windows Sandbox with a throwaway certificate trusted in the Sandbox only: three of the
   build's programs signed with SHA-256 and a timestamp from a public timestamp server (which receives only a
   hash), checked, then one byte of one changed: the check refuses it (hash mismatch).

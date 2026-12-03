@@ -75,6 +75,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_native_messaging_check::INSIDE,
         sandbox_policy_netlog::INSIDE_COMMANDS,
         sandbox_portable_drive_check::INSIDE,
+        sandbox_portable_passphrase_check::INSIDE,
         sandbox_portable_traces::INSIDE,
         sandbox_import_guide_check::INSIDE,
         sandbox_thoron_setup_check::INSIDE,

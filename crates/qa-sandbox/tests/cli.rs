@@ -93,6 +93,7 @@ fn the_logon_commands_refuse_outside_the_sandbox() {
         "native-messaging-logon",
         "policy-netlog-logon",
         "portable-drive-logon",
+        "portable-passphrase-logon",
         "portable-traces-logon",
         "thoron-setup-logon",
     ] {

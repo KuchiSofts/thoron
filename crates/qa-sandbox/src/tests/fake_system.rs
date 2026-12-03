@@ -47,6 +47,15 @@ pub struct FakeSystem {
     pub window_programs: Vec<&'static str>,
     /// What single processes print into their redirected output and errors, by the number of their start.
     pub printed_by_start: Vec<(usize, Vec<u8>, Vec<u8>)>,
+    /// Files a program writes when a dialog's button is pressed (a browser unlocked writes its port file).
+    pub on_press: Vec<(String, Vec<u8>)>,
+    /// What `Invoke-WebRequest` throws (None: it gets its answer).
+    pub put_error: Option<String>,
+    /// The cookie a browser sends to the page of `record_cookies` when it is asked to open it (None: it does
+    /// not go there).
+    pub cookie_sent: Option<&'static str>,
+    /// The pages that listen: port and file.
+    pub listening: RefCell<Vec<(u16, String)>>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -98,6 +107,10 @@ impl FakeSystem {
             launches: true,
             window_programs: Vec::new(),
             printed_by_start: Vec::new(),
+            on_press: Vec::new(),
+            put_error: None,
+            cookie_sent: None,
+            listening: RefCell::new(Vec::new()),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -442,6 +455,63 @@ impl System for FakeSystem {
 
     fn click(&self, dialog: isize, button: i32) {
         self.log(format!("click {dialog} {button}"));
+    }
+
+    fn pids(&self, name: &str) -> Vec<u32> {
+        if name == "thoron" {
+            (0..self.browsers.get() as u32).map(|i| 4000 + i).collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize> {
+        self.log(format!("find dialog {item} of {pids:?}"));
+        self.dialogs
+            .borrow()
+            .iter()
+            .find(|(p, _)| pids.contains(p))
+            .map(|(_, d)| *d)
+    }
+
+    fn set_item_text(&self, dialog: isize, item: i32, text: &str) {
+        self.log(format!("set text {dialog} {item} {text}"));
+    }
+
+    fn press(&self, dialog: isize, item: i32) {
+        self.log(format!("press {dialog} {item}"));
+        for (path, bytes) in &self.on_press {
+            self.put(path, bytes);
+        }
+    }
+
+    fn remove_file(&self, path: &str) {
+        self.log(format!("Remove-Item {path}"));
+        self.files.borrow_mut().remove(path);
+    }
+
+    fn record_cookies(&self, port: u16, file: &str) {
+        self.log(format!("listen {port} {file}"));
+        self.listening.borrow_mut().push((port, file.to_string()));
+    }
+
+    fn stop_pages(&self) {
+        self.log("stop pages".into());
+        self.listening.borrow_mut().clear();
+    }
+
+    fn http_put(&self, url: &str) -> Result<(), String> {
+        self.log(format!("PUT {url}"));
+        if let Some(error) = &self.put_error {
+            return Err(error.clone());
+        }
+        let page = self.listening.borrow().first().cloned();
+        if let (Some(cookie), Some((port, file))) = (self.cookie_sent, page) {
+            if url.ends_with(&format!("127.0.0.1%3A{port}%2Fget")) {
+                self.put(&file, format!("\u{feff}{cookie}\r\n").as_bytes());
+            }
+        }
+        Ok(())
     }
 
     fn close_window(&self, window: isize) {

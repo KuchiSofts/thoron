@@ -144,6 +144,26 @@ pub trait System {
     fn find_dialog(&self, pid: u32) -> Option<isize>;
     /// A task dialog's button pressed by its ID: TDM_CLICK_BUTTON sent to it.
     fn click(&self, dialog: isize, button: i32);
+    /// `Get-Process <name> -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }`: the ids of the processes of
+    /// that name.
+    fn pids(&self, name: &str) -> Vec<u32>;
+    /// The first visible dialog (window class #32770) of one of these processes that has a control with this ID
+    /// (GetDlgItem), in Windows' order of top-level windows.
+    fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize>;
+    /// WM_SETTEXT sent to a dialog's control: its text set.
+    fn set_item_text(&self, dialog: isize, item: i32, text: &str);
+    /// A dialog's button pressed: WM_COMMAND with the button's ID (and its window) posted to the dialog.
+    fn press(&self, dialog: isize, item: i32);
+    /// `Remove-Item <path> -Force -ErrorAction SilentlyContinue`: a file deleted when it is there.
+    fn remove_file(&self, path: &str);
+    /// A page at http://127.0.0.1:<port>/ that writes the Cookie header of each request it gets into `file` as
+    /// `Set-Content -Encoding utf8` writes it, then answers "seen", until [`System::stop_pages`]. One that cannot
+    /// listen gives up without a word, as the hidden PowerShell that served it did.
+    fn record_cookies(&self, port: u16, file: &str);
+    /// The pages of [`System::record_cookies`] stopped.
+    fn stop_pages(&self);
+    /// `Invoke-WebRequest -UseBasicParsing -Method Put <url> | Out-Null`. Err: the message of what it threw.
+    fn http_put(&self, url: &str) -> Result<(), String>;
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -169,6 +189,8 @@ pub trait System {
 #[derive(Default)]
 pub struct Real {
     processes: RefCell<Vec<Child>>,
+    /// Set to stop the pages of `record_cookies`.
+    pages_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl System for Real {
@@ -367,6 +389,49 @@ impl System for Real {
         native::click(dialog, button);
     }
 
+    fn pids(&self, name: &str) -> Vec<u32> {
+        native::processes_named(name)
+    }
+
+    fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize> {
+        native::find_dialog_with(pids, item)
+    }
+
+    fn set_item_text(&self, dialog: isize, item: i32, text: &str) {
+        native::set_item_text(dialog, item, text);
+    }
+
+    fn press(&self, dialog: isize, item: i32) {
+        native::press(dialog, item);
+    }
+
+    fn remove_file(&self, path: &str) {
+        let _ = fs::remove_file(path);
+    }
+
+    fn record_cookies(&self, port: u16, file: &str) {
+        let stop = self.pages_stop.clone();
+        let file = file.to_string();
+        std::thread::spawn(move || {
+            if let Err(e) = cookie_page(port, &file, &stop) {
+                eprintln!("the page on port {port} did not start: {}", system_message(&e));
+            }
+        });
+    }
+
+    fn stop_pages(&self) {
+        self.pages_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn http_put(&self, url: &str) -> Result<(), String> {
+        // Invoke-WebRequest's own time limit: 100 s
+        match thoron_qa::http::fetch("PUT", url, None, &[], 100.0) {
+            Ok(reply) if reply.status < 400 => Ok(()),
+            Ok(reply) => Err(web_error(reply.status, &reply.reason, &reply.body)),
+            Err(e) => Err(web_failure(&e.to_string())),
+        }
+    }
+
     fn sleep(&self, ms: u64) {
         std::thread::sleep(Duration::from_millis(ms));
     }
@@ -513,6 +578,98 @@ pub fn set_lines(system: &dyn System, path: &str, lines: &[String]) {
 /// A program's output as PowerShell decodes it: in the console's output code page.
 pub fn console_text(bytes: &[u8]) -> String {
     native::console_text(bytes)
+}
+
+/// The page of `record_cookies`: each request on its own thread, as the listener took one after another
+/// without waiting on a browser's idle connections.
+fn cookie_page(port: u16, file: &str, stop: &std::sync::atomic::AtomicBool) -> io::Result<()> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))?;
+    listener.set_nonblocking(true)?;
+    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let file = file.to_string();
+                std::thread::spawn(move || {
+                    let _ = answer_with_cookies(stream, &file);
+                });
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// One request: its Cookie header (several joined with ", "; none is "") written down as
+/// `Set-Content -Encoding utf8 <file> ([string]$c.Request.Headers['Cookie'])` wrote it, then "seen" answered.
+fn answer_with_cookies(mut stream: std::net::TcpStream, file: &str) -> io::Result<()> {
+    use std::io::Read;
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    let mut head = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = stream.read(&mut chunk)?;
+        if n == 0 || head.len() > 65536 {
+            return Ok(());
+        }
+        head.extend_from_slice(&chunk[..n]);
+    }
+    let text = String::from_utf8_lossy(&head);
+    let cookies: Vec<&str> = text
+        .split("\r\n")
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.trim().eq_ignore_ascii_case("cookie"))
+        .map(|(_, value)| value.trim())
+        .collect();
+    let mut bytes = b"\xef\xbb\xbf".to_vec();
+    bytes.extend_from_slice(cookies.join(", ").as_bytes());
+    bytes.extend_from_slice(b"\r\n");
+    if let Err(e) = fs::write(file, bytes) {
+        eprintln!("Set-Content : {}", system_message(&e));
+    }
+    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nseen")
+}
+
+/// What Invoke-WebRequest (Windows PowerShell 5.1) threw for an answer with an error status (measured): the
+/// answer's text with its HTML tags (`<...>`) taken out, or, when nothing is left, .NET's words for the status.
+pub fn web_error(status: u16, reason: &str, body: &[u8]) -> String {
+    let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
+    let text = String::from_utf8_lossy(body);
+    let mut left = String::new();
+    let mut rest: &str = &text;
+    while let Some(open) = rest.find('<') {
+        left.push_str(&rest[..open]);
+        match rest[open..].find('>') {
+            Some(close) => rest = &rest[open + close + 1..],
+            None => {
+                left.push_str(&rest[open..]);
+                rest = "";
+            }
+        }
+    }
+    left.push_str(rest);
+    if left.is_empty() {
+        format!("The remote server returned an error: ({status}) {reason}.")
+    } else {
+        left
+    }
+}
+
+/// What Invoke-WebRequest threw when there was no answer, from the words of the HTTP client's error: no
+/// connection (measured), its time limit, or a connection that broke.
+pub fn web_failure(error: &str) -> String {
+    if error.contains("nonnumeric port") {
+        "Invalid URI: Invalid port specified.".into()
+    } else if error.contains("timed out") {
+        "The operation has timed out.".into()
+    } else if error.contains("<urlopen error") {
+        "Unable to connect to the remote server".into()
+    } else {
+        "The underlying connection was closed: An unexpected error occurred on a receive.".into()
+    }
 }
 
 /// A folder and all it holds copied (a file copied as it is).
@@ -1036,6 +1193,33 @@ mod native {
         }
     }
 
+    /// The script's `[Win]::Unlock`: the first top-level window, in Windows' order, of one of the processes that
+    /// is visible, of class #32770, and has a control with this ID.
+    pub fn find_dialog_with(pids: &[u32], item: i32) -> Option<isize> {
+        use thoron_qa::win;
+        win::top_level_windows().into_iter().find(|window| {
+            pids.contains(&win::window_pid(*window))
+                && win::is_visible(*window)
+                && win::class_name(*window) == "#32770"
+                && has_item(*window, item)
+        })
+    }
+
+    /// GetDlgItem found the control.
+    fn has_item(dialog: isize, item: i32) -> bool {
+        use windows::Win32::UI::WindowsAndMessaging::GetDlgItem;
+        // SAFETY: a plain call on a window handle; one that is gone has no controls.
+        unsafe { GetDlgItem(Some(hwnd(dialog)), item).is_ok_and(|control| !control.is_invalid()) }
+    }
+
+    pub fn set_item_text(dialog: isize, item: i32, text: &str) {
+        thoron_qa::win::set_dialog_text(dialog, item, text);
+    }
+
+    pub fn press(dialog: isize, item: i32) {
+        thoron_qa::win::press_dialog_button(dialog, item);
+    }
+
     /// TDM_CLICK_BUTTON (WM_USER + 102) sent to a task dialog.
     pub fn click(dialog: isize, button: i32) {
         // SAFETY: a plain message to a window handle; one that is gone ignores it.
@@ -1227,6 +1411,14 @@ mod native {
     }
 
     pub fn click(_dialog: isize, _button: i32) {}
+
+    pub fn find_dialog_with(_pids: &[u32], _item: i32) -> Option<isize> {
+        None
+    }
+
+    pub fn set_item_text(_dialog: isize, _item: i32, _text: &str) {}
+
+    pub fn press(_dialog: isize, _item: i32) {}
 
     pub fn main_windows(_processes: &[u32]) -> Vec<isize> {
         Vec::new()

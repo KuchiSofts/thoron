@@ -305,20 +305,72 @@ pub fn current_limits(path: &Path) -> Result<Vec<(String, String)>> {
     Ok(result)
 }
 
-fn home() -> PathBuf {
-    if cfg!(windows) {
-        if let Some(profile) = std::env::var_os("USERPROFILE") {
-            return PathBuf::from(profile);
+/// `Path.home()`: on Windows USERPROFILE, else HOMEDRIVE with HOMEPATH; elsewhere HOME (without its trailing
+/// slashes), else the password database's entry. Python's RuntimeError when there is none, or when what is found
+/// starts with `~`.
+fn home() -> Result<PathBuf> {
+    let none = || Failure::new("RuntimeError", "Could not determine home directory.");
+    let found = if cfg!(windows) {
+        if std::env::var_os("USERPROFILE").is_none() && std::env::var_os("HOMEPATH").is_none() {
+            return Err(none());
         }
-        let drive = std::env::var_os("HOMEDRIVE").unwrap_or_default();
-        let mut home = PathBuf::from(drive);
-        home.push(std::env::var_os("HOMEPATH").unwrap_or_default());
-        return home;
+        thoron_common::paths::home().to_string_lossy().into_owned()
+    } else {
+        let home = match std::env::var_os("HOME") {
+            Some(home) => home.to_string_lossy().into_owned(),
+            None => password_home().ok_or_else(none)?,
+        };
+        match home.trim_end_matches('/') {
+            "" => "/".to_string(),
+            trimmed => trimmed.to_string(),
+        }
+    };
+    if found.starts_with('~') {
+        return Err(none());
     }
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/".into()))
+    Ok(PathBuf::from(found))
+}
+
+/// The home folder the password database has for this user (`pwd.getpwuid(os.getuid()).pw_dir`).
+#[cfg(target_os = "linux")]
+fn password_home() -> Option<String> {
+    use std::ffi::{c_char, CStr};
+    #[repr(C)]
+    struct Passwd {
+        name: *mut c_char,
+        password: *mut c_char,
+        uid: u32,
+        gid: u32,
+        gecos: *mut c_char,
+        dir: *mut c_char,
+        shell: *mut c_char,
+    }
+    extern "C" {
+        fn getuid() -> u32;
+        fn getpwuid(uid: u32) -> *mut Passwd;
+    }
+    // SAFETY: getuid has no preconditions; getpwuid gives null or an entry that stays valid until the next call,
+    // and its home folder is copied out at once.
+    unsafe {
+        let entry = getpwuid(getuid());
+        if entry.is_null() || (*entry).dir.is_null() {
+            return None;
+        }
+        Some(CStr::from_ptr((*entry).dir).to_string_lossy().into_owned())
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn password_home() -> Option<String> {
+    None
 }
 
 pub fn main(prog: &str, argv: &[String]) -> u8 {
+    // Python found the home folder for --path's default before reading the command line (even for --help)
+    let home = match home() {
+        Ok(home) => home,
+        Err(failure) => return crate::crash(&failure),
+    };
     let p = Parser::new(
         prog,
         DESCRIPTION,
@@ -334,7 +386,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
     };
     let path = match a.get("--path") {
         Some(given) => PathBuf::from(py::path_str(given)),
-        None => PathBuf::from(py::path_str(&home().join(".wslconfig").to_string_lossy())),
+        None => PathBuf::from(py::path_str(&home.join(".wslconfig").to_string_lossy())),
     };
     let run = || -> Result<u8> {
         match a.get("command").unwrap_or("") {

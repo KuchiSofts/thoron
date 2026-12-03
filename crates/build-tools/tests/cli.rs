@@ -339,3 +339,24 @@ fn test_command_help_has_no_description_as_python() {
         );
     }
 }
+
+/// Without a home folder Python's wslconfig stopped before reading its command line (its --path default).
+#[test]
+fn test_wslconfig_without_home_as_python() {
+    let mut cmd = Command::new(PROGRAM);
+    cmd.args(["wslconfig", "--help"]);
+    for name in ["USERPROFILE", "HOMEPATH", "HOMEDRIVE"] {
+        cmd.env_remove(name);
+    }
+    if cfg!(windows) {
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"),
+            "RuntimeError: Could not determine home directory.\n"
+        );
+    } else {
+        let out = cmd.env("HOME", "~nobody").output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+    }
+}

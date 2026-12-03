@@ -29,7 +29,8 @@ impl Drop for Temp {
 }
 
 fn run(args: &[&std::ffi::OsStr]) -> (Option<i32>, String, String) {
-    let out = Command::new(PROGRAM).args(args).output().unwrap();
+    // the help is wrapped for the terminal's width, as argparse wraps it: a fixed one here
+    let out = Command::new(PROGRAM).args(args).env("COLUMNS", "80").output().unwrap();
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).into(),
@@ -37,51 +38,60 @@ fn run(args: &[&std::ffi::OsStr]) -> (Option<i32>, String, String) {
     )
 }
 
+/// argparse's usage line for a terminal 80 wide.
+const USAGE: &str = "usage: thoron-exe-rename [-h] [--thoron THORON] [--thorium THORIUM]
+                         [--backup-dir BACKUP_DIR]
+                         {plan,apply,restore}
+";
+
 #[test]
 fn its_help_and_its_arguments() {
+    // the Python tool's argparse: its usage, help and words on stderr, exit status 2
     let (code, out, _) = run(&["--help".as_ref()]);
     assert_eq!(code, Some(0));
     assert!(
-        out.starts_with("Move a Thoron install made before the program file rename"),
+        out.starts_with(&format!(
+            "{USAGE}\nMove a Thoron install made before the program file rename"
+        )),
         "{out}"
     );
     assert!(
-        out.contains("thoron-exe-rename restore --backup-dir <same folder>"),
-        "{out}"
-    );
-    let (code, _, err) = run(&[]);
-    assert_eq!(code, Some(2));
-    assert!(
-        err.starts_with("thoron-exe-rename: the following arguments are required: action"),
-        "{err}"
-    );
-    let (code, _, err) = run(&["bogus".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(
-        err.starts_with(
-            "thoron-exe-rename: argument action: invalid choice: 'bogus' (choose from 'plan', 'apply', 'restore')"
+        out.ends_with(
+            "    thoron-exe-rename restore --backup-dir <same folder>\n\npositional arguments:\n  \
+             {plan,apply,restore}\n\noptions:\n  -h, --help            show this help message and exit\n  --thoron \
+             THORON\n  --thorium THORIUM\n  --backup-dir BACKUP_DIR\n"
         ),
-        "{err}"
+        "{out}"
     );
-    let (code, _, err) = run(&["plan".as_ref(), "apply".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(
-        err.starts_with("thoron-exe-rename: unrecognized arguments: apply"),
-        "{err}"
-    );
-    let (code, _, err) = run(&["plan".as_ref(), "--backup".as_ref(), "x".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(err.starts_with("thoron-exe-rename: unknown argument --backup"), "{err}");
+    for (args, error) in [
+        (&[][..], "the following arguments are required: action"),
+        (
+            &["bogus"],
+            "argument action: invalid choice: 'bogus' (choose from plan, apply, restore)",
+        ),
+        (&["plan", "apply"], "unrecognized arguments: apply"),
+        (&["plan", "--bogus", "x"], "unrecognized arguments: --bogus x"),
+        (
+            &["plan", "--backup-dir"],
+            "argument --backup-dir: expected one argument",
+        ),
+    ] {
+        let args: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_ref()).collect();
+        let (code, out, err) = run(&args);
+        assert_eq!((code, out.as_str()), (Some(2), ""));
+        assert_eq!(err, format!("{USAGE}thoron-exe-rename: error: {error}\n"));
+    }
 }
 
 #[cfg(windows)]
 #[test]
 fn refusals_that_change_nothing() {
-    let (code, _, err) = run(&["restore".as_ref()]);
-    assert_eq!(code, Some(2));
-    assert!(
-        err.starts_with("thoron-exe-rename: restore needs --backup-dir"),
-        "{err}"
+    // parser.error(...) of the Python tool, after the command line was read
+    let (code, out, err) = run(&["restore".as_ref()]);
+    assert_eq!((code, out.as_str()), (Some(2), ""));
+    assert_eq!(
+        err,
+        format!("{USAGE}thoron-exe-rename: error: restore needs --backup-dir\n")
     );
     let tmp = Temp::new("refused");
     let folder = tmp.0.join("Thorium").join("Application");

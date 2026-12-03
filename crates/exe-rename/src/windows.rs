@@ -389,7 +389,7 @@ impl WindowsBackend {
         let input = folder.join("in.json");
         let full = format!(
             "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; \
-             $in = Get-Content -Raw -Encoding UTF8 $env:THORON_LNK_IN | ConvertFrom-Json; {script}"
+             $in = Get-Content -LiteralPath $env:THORON_LNK_IN -Raw -Encoding UTF8 | ConvertFrom-Json; {script}"
         );
         let ran = fs::write(&input, encode_text(&pyjson::dumps(data, Style::default()))).and_then(|()| {
             Command::new(powershell_program())
@@ -579,6 +579,75 @@ impl Backend for WindowsBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A key of this test's own under HKEY_CURRENT_USER\Software, removed with its one subkey when the test ends.
+    struct TestKey(String);
+
+    impl Drop for TestKey {
+        fn drop(&mut self) {
+            let mut backend = WindowsBackend::new();
+            let _ = backend.delete_key(&format!("{}\\sub", self.0));
+            let _ = backend.delete_key(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_round_trip_through_the_real_registry_in_a_test_key() {
+        let key = TestKey(format!(r"Software\ThoronTest-{}", std::process::id()));
+        let root = key.0.as_str();
+        let mut backend = WindowsBackend::new();
+        assert_eq!(backend.read_key(root).unwrap(), None);
+        let multi = |items: &[&str]| RegValue::Multi(items.iter().map(|item| crate::wide(item)).collect());
+        // every kind the program reads and writes, as winreg wrote and read them
+        let written: Values = vec![
+            (String::new(), RegValue::text("the default"), REG_SZ),
+            ("sz".into(), RegValue::text("a \u{fc} \u{1F600} b"), REG_SZ),
+            ("expand".into(), RegValue::text(r"%TEMP%\x"), REG_EXPAND_SZ),
+            ("dword".into(), RegValue::Int(0xdead_beef), REG_DWORD),
+            ("qword".into(), RegValue::Int(u64::MAX), REG_QWORD),
+            ("multi".into(), multi(&["a", "", "b"]), REG_MULTI_SZ),
+            ("binary".into(), RegValue::Bytes(vec![1, 2, 3]), 3),
+            ("empty binary".into(), RegValue::None, 3),
+        ];
+        for (name, value, kind) in &written {
+            backend.set_value(root, name, value, *kind).unwrap();
+        }
+        let mut read = backend.read_key(root).unwrap().unwrap();
+        let mut want = written.clone();
+        read.sort_by(|a, b| a.0.cmp(&b.0));
+        want.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(read, want);
+        // a subkey: read with the key's values first, then its own
+        let sub = format!("{root}\\sub");
+        backend.set_value(&sub, "x", &RegValue::text("y"), REG_SZ).unwrap();
+        let rows = backend.read_values(&[root]).unwrap();
+        assert_eq!(rows.len(), written.len() + 1);
+        assert!(rows[..written.len()].iter().all(|row| row.key == root));
+        assert_eq!(
+            rows.last().unwrap(),
+            &Row {
+                key: sub.clone(),
+                name: "x".into(),
+                value: RegValue::text("y"),
+                kind: REG_SZ,
+            }
+        );
+        // write_key: the key holds exactly the values given afterwards
+        let kept: Values = vec![
+            (String::new(), RegValue::text("new"), REG_SZ),
+            ("dword".into(), RegValue::Int(5), REG_DWORD),
+        ];
+        backend.write_key(root, &kept).unwrap();
+        let mut read = backend.read_key(root).unwrap().unwrap();
+        read.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(read, kept);
+        // delete_key never forces a key that has subkeys
+        assert!(backend.delete_key(root).is_err());
+        backend.delete_key(&sub).unwrap();
+        backend.delete_key(root).unwrap();
+        assert_eq!(backend.read_key(root).unwrap(), None);
+        assert!(backend.read_values(&[root]).unwrap().is_empty());
+    }
 
     #[test]
     fn values_read_and_written_as_winreg_does() {

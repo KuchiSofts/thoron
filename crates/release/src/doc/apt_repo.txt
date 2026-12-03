@@ -23,3 +23,6 @@ AVX2 build would stop on a processor without AVX2). `variant_deb()` writes the r
         (the same packages signed again, before the index's Valid-Until passes)
     thoron-release apt-repo sources --repo KuchiSofts/thoron     (the person's .sources file)
 The signing key is the owner's APT key (P2.11); a test makes a throwaway one.
+
+The renamed package's control.tar.xz is packed through the xz program (XZ Utils), single-threaded at preset 9, as
+Python's lzma module packed it.

@@ -27,6 +27,7 @@ thoron-common = { path = "../common" }
 thoron-firefox-sessions = { path = "../firefox-sessions" }
 thoron-qa = { path = "../qa" }
 thoron-qa-checks = { path = "../qa-checks" }
+thoron-release = { path = "../release" }
 thoron-sessions = { path = "../sessions" }
 
 [target.'cfg(unix)'.dependencies]

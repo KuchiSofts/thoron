@@ -13,9 +13,9 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
 
-use crate::release::portable as po;
 use crate::util;
 use crate::winsys::{self, Started};
+use thoron_release::portable as po;
 
 /// A plain setting of the profile, 16 until someone changes it.
 pub const SETTING: &str = "webkit.webprefs.default_font_size";
@@ -1126,7 +1126,7 @@ fn run_in(a: &Options, root: &Path, steps: &mut Steps) -> Result<()> {
         .collect();
     let mut audits = po::audit(&made.package, Some(&a.variant)).map_err(portable)?;
     audits.extend(po::audit(&made.zip, None).map_err(portable)?);
-    audits.extend(crate::release::package_audit::audit(&listed, "win"));
+    audits.extend(thoron_release::package_audit::audit(&listed, "win"));
     let size = std::fs::metadata(&made.zip)?.len() as f64 / 1e6;
     steps.step(
         "package",

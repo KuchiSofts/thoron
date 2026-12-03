@@ -15,7 +15,7 @@ use thoron_qa::error::{Error, Result};
 use super::{args, text, Temp};
 use crate::portable_check::Found;
 use crate::portable_drive_events::{self as ev, Events, Held, Launched, Machine, Options, Seen};
-use crate::release::portable as po;
+use thoron_release::portable as po;
 
 const EVENTS_ARGS: [&str; 8] = ["--chrome-bin", "c", "--launcher", "l", "--updater", "u", "--work", "w"];
 

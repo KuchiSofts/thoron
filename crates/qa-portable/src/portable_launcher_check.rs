@@ -284,7 +284,7 @@ pub fn one_start(package: &Path, change: Option<i64>) -> Result<Started> {
     // the browser was started by the launcher, not by this program: wait until no program of the package runs
     let belongs = belongs_to(package);
     for _ in 0..60 {
-        if pc::own_processes(&belongs, crate::release::portable::PROGRAM)?.is_empty() {
+        if pc::own_processes(&belongs, thoron_release::portable::PROGRAM)?.is_empty() {
             break;
         }
         py::sleep(0.5);

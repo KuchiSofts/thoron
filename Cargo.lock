@@ -655,6 +655,7 @@ dependencies = [
  "thoron-firefox-sessions",
  "thoron-qa",
  "thoron-qa-checks",
+ "thoron-release",
  "thoron-sessions",
 ]
 

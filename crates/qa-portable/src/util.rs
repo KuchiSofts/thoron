@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use thoron_qa::error::{Error, Result};
 
-use crate::release::zip::{Reader, ZipError};
+use thoron_release::zip::{Reader, ZipError};
 
 /// `repr()` of a list of texts: `['a', 'b']`.
 pub fn list(items: &[String]) -> String {
@@ -399,5 +399,5 @@ pub fn rglob_any(folder: &Path) -> io::Result<Vec<PathBuf>> {
 
 /// `path.relative_to(root).as_posix()`.
 pub fn posix(path: &Path, root: &Path) -> String {
-    crate::release::relative(path, root)
+    thoron_release::elf_check::relative(path, root)
 }

@@ -13,8 +13,8 @@ use thoron_qa::{files, py};
 
 use crate::portable_check as pc;
 use crate::portable_launcher_check as pl;
-use crate::release::portable;
 use crate::util;
+use thoron_release::portable;
 
 pub const PLACE: &str = "\u{dc}n\u{ef}c\u{f8}d\u{e9} update \u{41f}\u{440}\u{438}\u{43c}\u{435}\u{440} \u{4f8b} & more";
 pub const OLDER: &str = "158.0.8127.3000";

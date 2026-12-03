@@ -10,7 +10,7 @@ use thoron_common::sha256;
 
 use super::Temp;
 use crate::portable_update_check as pu;
-use crate::release::zip::{self, ZipInfo};
+use thoron_release::zip::{self, ZipInfo};
 
 #[test]
 fn test_an_update_says_each_step() {

@@ -13,8 +13,8 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
 
 use crate::portable_check::{self as pc, Found};
-use crate::release::portable as po;
 use crate::winsys::{self, Started};
+use thoron_release::portable as po;
 
 pub const LETTER: &str = "W";
 /// The account of Windows Sandbox.

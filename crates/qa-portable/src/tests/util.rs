@@ -6,8 +6,8 @@
 use std::fs;
 
 use super::{args, Temp};
-use crate::release::zip::{self, ZipInfo};
 use crate::util;
+use thoron_release::zip::{self, ZipInfo};
 
 #[test]
 fn test_normpath_as_os_path_has_it() {

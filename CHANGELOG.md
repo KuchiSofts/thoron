@@ -312,6 +312,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **QA tools:** ten Windows Sandbox checks no longer run PowerShell inside the Sandbox (native messaging, SSE4 under SDE, policy netlog, portable drive, portable traces, ThoronSetup, the import guide, the portable passphrase and SmartScreen): the Sandbox starts `thoron-qa-sandbox-inside` (`thoron-sandbox-sse4-sde-inside` for SSE4), copied in from `--tools`, which takes the same steps; the browser update check reads an installer's version from its version resource instead of asking PowerShell. Each was run in a real Sandbox.
 - **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools (upstream's `setup.py` too, as `thoron-build setup`), and the QA checks, which reach UI Automation and Windows' signature check through Windows' own interfaces instead of PowerShell. The profile import is about twice as fast. The checks workflow runs on Rust alone; Chromium's own build still uses Python.
 - **Docs:** the guides agree with each other and with what is built: profile snapshots and rollback (a portable copy's command line today), each filter list's own update schedule, Safe Browsing without a key, and the scope of the first release (Windows x64).
 - **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
@@ -362,6 +363,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the native messaging Sandbox check waits until its test page can send a native message before asking the hosts, and reports a question that failed instead of reading it as no answers (it could fail on a fast PC).
 - **Import:** a portable copy that takes over an upstream Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
 - **Checks:** the ad blocking backup check stopped as its Python did where it could pass by mistake.
 - **Release:** a minisign key inside the repository, the build tree or the release folder is refused before anything is packaged, as the other keys already were.

@@ -195,22 +195,12 @@ fn text_file(text: &str) -> String {
     }
 }
 
-fn scratch() -> std::io::Result<PathBuf> {
-    let base = std::env::temp_dir();
-    for n in 0..1000u32 {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
-            .unwrap_or(0);
-        let dir = base.join(format!(
-            "tmp{:08x}",
-            stamp ^ n.wrapping_mul(0x9e37_79b9) ^ std::process::id()
-        ));
-        if fs::create_dir(&dir).is_ok() {
-            return Ok(dir);
-        }
-    }
-    Err(std::io::Error::other("no scratch folder could be made"))
+/// `tempfile.TemporaryDirectory()`: `tmp` and eight random characters in the temp folder, that only its owner may
+/// use (on Windows a protected owner-only ACL, as Python 3.12.4 and later make it), so no other account can
+/// change check.ps1 before PowerShell reads it. The error is Python's uncaught OSError.
+fn scratch() -> Result<PathBuf, String> {
+    py::mkdtemp_private("tmp", None)
+        .map_err(|(e, path)| thoron_common::python::os_error(&e, &py::path_str(&path)).to_string())
 }
 
 /// Python's `str()` of a JSON value read from the check.
@@ -231,7 +221,7 @@ pub fn check(files: &[PathBuf], run: Runner) -> Result<Vec<(PathBuf, String)>, S
     if files.is_empty() {
         return Ok(Vec::new());
     }
-    let tmp = scratch().map_err(|e| e.to_string())?;
+    let tmp = scratch()?;
     let done = (|| {
         let listing = tmp.join("files.txt");
         let names: Vec<String> = files.iter().map(|f| py::path_str(f)).collect();

@@ -100,6 +100,7 @@ pub fn output(command: &[String], input: Option<&[u8]>) -> Result<Done, String> 
 
 /// The last line of Python's traceback for an error of running a program that a tool did not catch: the
 /// exception's class before its text (`FileNotFoundError: [WinError 2] ...`, `subprocess.TimeoutExpired: ...`).
+/// A text that names its class already (`KeyError: 'path'`) is that line as it is.
 pub fn exception_line(text: &str) -> String {
     let number = |prefix: &str| -> Option<i32> {
         let rest = text.strip_prefix(prefix)?;
@@ -118,7 +119,7 @@ pub fn exception_line(text: &str) -> String {
     } else if text.starts_with("Command '") && text.contains("' returned non-zero exit status ") {
         "subprocess.CalledProcessError"
     } else {
-        "OSError"
+        return text.to_string();
     };
     format!("{class}: {text}")
 }

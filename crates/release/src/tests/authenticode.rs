@@ -276,3 +276,49 @@ fn test_the_class_of_an_uncaught_error() {
         "OSError: [WinError 193] %1 is not a valid Win32 application"
     );
 }
+
+#[cfg(windows)]
+fn dacl_of(path: &Path) -> String {
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!(
+            "(Get-Acl -LiteralPath '{}').Sddl",
+            path.to_string_lossy().replace('\'', "''")
+        ))
+        .output()
+        .unwrap();
+    let sddl = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    sddl[sddl.find("D:").unwrap()..].to_string()
+}
+
+#[cfg(windows)]
+#[test]
+fn test_the_check_script_is_written_where_only_its_owner_may_write() {
+    // tempfile.TemporaryDirectory() of Python 3.12.4 and later: a protected owner-only ACL, so no other account can
+    // swap check.ps1 before PowerShell runs it (the ACL as Windows keeps it, the same as for a folder of Python's mkdtemp)
+    let out = check_lines(&[entry("a.exe", "Valid", true, "CN=Thoron")]);
+    let mut seen = Vec::new();
+    let mut run = |command: &[String], timeout: u64| {
+        let script = PathBuf::from(&command[6]);
+        let folder = script.parent().unwrap().to_path_buf();
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("tmp") && name.len() == 11, "{name}");
+        assert_eq!(timeout, 1800);
+        seen.push(dacl_of(&folder));
+        Ok(done(0, &out, ""))
+    };
+    assert_eq!(ac::check(&[PathBuf::from("a.exe")], &mut run), Ok(Vec::new()));
+    assert_eq!(
+        seen,
+        vec!["D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)".to_string()]
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn test_a_delta_scratch_folder_is_owner_only() {
+    let base = Temp::new("ac-private");
+    let made = crate::delta::mkdtemp("delta-", Some(base.path())).unwrap();
+    assert!(made.file_name().unwrap().to_string_lossy().starts_with("delta-"));
+    assert_eq!(dacl_of(&made), "D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+}

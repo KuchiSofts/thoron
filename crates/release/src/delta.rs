@@ -330,9 +330,9 @@ pub fn apply_with_tool(
     Ok(problems)
 }
 
-/// A scratch folder (Python's `tempfile.mkdtemp(prefix=..., dir=...)`).
+/// A scratch folder (Python's `tempfile.mkdtemp(prefix=..., dir=...)`: only its owner may use it).
 pub fn mkdtemp(prefix: &str, dir: Option<&Path>) -> Result<PathBuf, DeltaError> {
-    match thoron_common::python::try_mkdtemp(prefix, dir) {
+    match py::mkdtemp_private(prefix, dir) {
         Ok(path) => Ok(path),
         Err((e, _)) if e.kind() == std::io::ErrorKind::AlreadyExists => err(e.to_string()),
         Err((e, path)) => err(py::os_error(&e, &path)),

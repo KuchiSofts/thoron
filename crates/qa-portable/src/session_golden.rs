@@ -883,7 +883,7 @@ pub fn plan_problems(want: &Value, got: &Value) -> Vec<String> {
         if !open_windows.iter().any(|w| py::eq(w, &listed)) {
             problems.push(format!(
                 "a recently closed window that was not open: {}",
-                py::repr(&listed)
+                py::str(&listed)
             ));
         }
     }

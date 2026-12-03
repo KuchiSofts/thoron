@@ -83,6 +83,13 @@ pub struct FakeSystem {
     /// A start whose arguments hold this text makes a thoron.exe process with this id (its command line the
     /// program and its arguments); closing its main window (the window with its id) ends it.
     pub spawns: Vec<(&'static str, u32)>,
+    /// What happens on a start, by its number: the program's own doing (files it writes, a browser it ends).
+    #[allow(clippy::type_complexity)]
+    pub on_start: Vec<(usize, Box<dyn Fn(&FakeSystem)>)>,
+    /// Starts, by their number, that run until they are ended.
+    pub running_starts: Vec<usize>,
+    /// The version resource of programs, by path (the last one given for a path is its own).
+    pub versions: RefCell<Vec<(String, String)>>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -151,6 +158,9 @@ impl FakeSystem {
             statuses: Vec::new(),
             web_texts: Vec::new(),
             spawns: Vec::new(),
+            on_start: Vec::new(),
+            running_starts: Vec::new(),
+            versions: RefCell::new(Vec::new()),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -419,6 +429,9 @@ impl System for FakeSystem {
             }
         }
         let start = self.processes.borrow().len();
+        for (_, act) in self.on_start.iter().filter(|(s, _)| *s == start) {
+            act(self);
+        }
         let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
         if let Some(file) = &how.stdout {
             self.put(file, printed.map_or(&[][..], |(_, out, _)| out));
@@ -451,7 +464,7 @@ impl System for FakeSystem {
             .iter()
             .find(|(p, _)| program.ends_with(p))
             .map_or(1, |(_, n)| *n);
-        !self.hanging.contains(&program) && times >= needed
+        !self.hanging.contains(&program) && !self.running_starts.contains(&process) && times >= needed
     }
 
     fn exit_code(&self, process: usize) -> Option<i64> {
@@ -666,6 +679,16 @@ impl System for FakeSystem {
             }
         }
         Ok(())
+    }
+
+    fn file_version(&self, path: &str) -> Option<String> {
+        self.log(format!("version {path}"));
+        if !self.exists(path) {
+            return None;
+        }
+        // a program given no version has no version resource
+        let versions = self.versions.borrow();
+        versions.iter().rev().find(|(p, _)| p == path).map(|(_, v)| v.clone())
     }
 
     fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {

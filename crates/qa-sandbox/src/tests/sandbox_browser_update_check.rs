@@ -18,7 +18,9 @@ use serde_json::{json, Value};
 use thoron_qa::about_updater_states_check::{test_key, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
 
+use super::fake_system::FakeSystem;
 use super::{merge, object, Temp};
+use crate::logon::{self, System};
 use crate::sandbox_browser_update_check::*;
 
 const OLDER: &str = "159.0.8154.1300";
@@ -268,6 +270,344 @@ fn test_the_proxy_refuses_anything_but_github() {
     );
 }
 
+const RESULTS: &str = r"C:\ThoronTest\out\results.json";
+const INSIDE_EXE: &str = r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe";
+const PROFILE_CHECK: &str = r"C:\ThoronTest\in\tools\thoron-profile-check.exe";
+const PIN: &str = "pin-of-the-stand-in";
+const TEXTS: [&str; 4] = [
+    "Checking for updates",
+    "Updating Thoron (40%)",
+    "Updating Thoron (100%)",
+    "Nearly up to date! Relaunch Thoron to finish updating.",
+];
+
+fn app(s: &FakeSystem) -> String {
+    format!(r"{}\Thoron\Application", s.env("LOCALAPPDATA"))
+}
+
+fn data(s: &FakeSystem) -> String {
+    format!(r"{}\Thoron\User Data", s.env("LOCALAPPDATA"))
+}
+
+/// The browser ended, as `drive close` ends it.
+fn end_browser(s: &FakeSystem) {
+    s.browsers.set(0);
+    s.windows.borrow_mut().clear();
+}
+
+/// A Sandbox where everything does what it should. Its starts, by number: 0 the installer, 1 the stand-in, 2 Thoron,
+/// 3 drive close, 4 the snapshot before, 5 Thoron, 6 drive update, 7 drive close (the new thoron.exe moved in), 8
+/// Thoron, 9 drive after, 10 drive close, 11 the snapshot after, 12 the comparison.
+fn updater(ntlm: bool) -> FakeSystem {
+    let mut s = FakeSystem::sandbox();
+    s.put(r"C:\ThoronTest\in\install\thoron-159-installer.exe", b"MZ");
+    s.window_programs = vec![r"Application\thoron.exe"];
+    s.running_starts = vec![1];
+    s.rest = Some(Box::new(|s: &FakeSystem, _url: &str| {
+        if s.running("thoron") {
+            Ok(json!([{"type": "page", "url": "chrome://newtab/"}]))
+        } else {
+            Err("Unable to connect to the remote server".into())
+        }
+    }));
+    s.printed_by_start = vec![(12, b"same\r\n".to_vec(), Vec::new())];
+    let (app, temp) = (app(&s), s.env("TEMP"));
+    let exe = format!(r"{app}\thoron.exe");
+    let new_exe = format!(r"{app}\new_thoron.exe");
+    let installed = (exe.clone(), app.clone());
+    let pin = format!(r"{temp}\github-spki.txt");
+    let (updated, moved) = (app.clone(), (exe, new_exe));
+    s.on_start = vec![
+        (
+            0,
+            Box::new(move |s: &FakeSystem| {
+                let (exe, app) = &installed;
+                s.put(exe, b"MZ");
+                s.put(&format!(r"{app}\{OLDER}\thoron.dll"), b"MZ");
+                s.versions.borrow_mut().push((exe.clone(), OLDER.into()));
+            }),
+        ),
+        (
+            1,
+            Box::new(move |s: &FakeSystem| {
+                s.put(&pin, format!("{PIN}\r\n").as_bytes());
+                if ntlm {
+                    let lines = "12:00:01 asked for an NTLM sign-in\r\n12:00:01 NTLM message 1\r\n\
+                                 12:00:02 NTLM message 3\r\n12:00:02 tunnel to github.com:443\r\n";
+                    s.put(r"C:\ThoronTest\out\proxy.txt", lines.as_bytes());
+                }
+            }),
+        ),
+        (3, Box::new(end_browser)),
+        (
+            6,
+            Box::new(move |s: &FakeSystem| {
+                let seen = json!({"texts": TEXTS, "beats": [], "errors": []});
+                s.put(r"C:\ThoronTest\out\drive-update.json", seen.to_string().as_bytes());
+                s.put(&format!(r"{updated}\{NEWER}\thoron.dll"), b"MZ");
+                s.put(&format!(r"{updated}\new_thoron.exe"), b"MZ");
+            }),
+        ),
+        (
+            7,
+            Box::new(move |s: &FakeSystem| {
+                end_browser(s);
+                let (exe, new_exe) = &moved;
+                s.files.borrow_mut().remove(new_exe);
+                s.versions.borrow_mut().push((exe.clone(), NEWER.into()));
+            }),
+        ),
+        (
+            9,
+            Box::new(|s: &FakeSystem| {
+                let seen = json!({"texts": ["Checking for updates", "Thoron is up to date"], "errors": []});
+                s.put(r"C:\ThoronTest\out\drive-after.json", seen.to_string().as_bytes());
+            }),
+        ),
+        (10, Box::new(end_browser)),
+    ];
+    s
+}
+
+fn results_text(s: &FakeSystem) -> String {
+    s.text(RESULTS).unwrap().trim_start_matches('\u{feff}').to_string()
+}
+
+fn results(s: &FakeSystem) -> Results {
+    object(serde_json::from_str(&results_text(s)).unwrap())
+}
+
+fn starts(s: &FakeSystem) -> Vec<String> {
+    s.done
+        .borrow()
+        .iter()
+        .filter(|line| line.starts_with("start "))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_found() {
+    let s = updater(false);
+    let mut out = Vec::new();
+    assert_eq!(logon(&s, Some("direct"), &mut out), 0);
+    let found = results(&s);
+    assert_eq!(problems(&found, OLDER, NEWER, false), Vec::<String>::new());
+    // the findings in the script's order
+    let text = results_text(&s);
+    let keys = [
+        "reached",
+        "install_exit",
+        "installed_version",
+        "server_running",
+        "first_start",
+        "first_closed",
+        "snapshot_before",
+        "second_start",
+        "texts",
+        "update_errors",
+        "new_exe_waiting",
+        "folders_after_update",
+        "second_closed",
+        "third_start",
+        "running_version",
+        "new_exe_left",
+        "text_after",
+        "after_errors",
+        "third_closed",
+        "marker_kept",
+        "snapshot_after",
+        "compare_exit",
+        "compare",
+        "proxy",
+        "done",
+    ];
+    let at: Vec<usize> = keys
+        .iter()
+        .map(|key| text.find(&format!("\"{key}\":")).unwrap_or_else(|| panic!("{key}")))
+        .collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
+    assert_eq!(found["reached"], json!("profile"));
+    assert_eq!(found["install_exit"], json!(0));
+    assert_eq!(found["texts"], json!(TEXTS));
+    assert_eq!(found["update_errors"], json!([]));
+    assert_eq!(found["folders_after_update"], json!([OLDER, NEWER]));
+    assert_eq!(found["text_after"], json!("Thoron is up to date"));
+    assert_eq!(found["after_errors"], json!([]));
+    assert_eq!(found["compare"], json!("same\r\n"));
+    assert_eq!(found["proxy"], json!([]));
+    assert_eq!(
+        s.text(&format!(r"{}\Default\update-marker.txt", data(&s))).unwrap(),
+        "\u{feff}kept?\r\n"
+    );
+    let (app, data, temp) = (app(&s), data(&s), s.env("TEMP"));
+    let thoron = format!(
+        r#"start {app}\thoron.exe --no-first-run --no-default-browser-check --lang=en-US --remote-debugging-port=9335 "--host-resolver-rules=MAP github.com 127.0.0.1:4443, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --ignore-certificate-errors-spki-list={PIN}"#
+    );
+    let drive = |what: &str| {
+        format!(
+            r#"start {INSIDE_EXE} drive {what} 9335 "C:\ThoronTest\out\drive-{what}.json" -NoNewWindow 2> C:\ThoronTest\out\drive-{what}-err.txt"#
+        )
+    };
+    let snapshot = |name: &str| {
+        format!(
+            r#"start {PROFILE_CHECK} snapshot "{data}" --out "C:\ThoronTest\out\profile-{name}.json" -NoNewWindow > C:\ThoronTest\out\profile-{name}.txt 2> C:\ThoronTest\out\profile-{name}-err.txt"#
+        )
+    };
+    assert_eq!(
+        starts(&s),
+        vec![
+            format!(r"start {temp}\installer.exe --silent --do-not-launch-chrome"),
+            format!(r#"start {INSIDE_EXE} serve-github 4443 direct "{temp}\github-spki.txt" -WindowStyle Hidden"#),
+            thoron.clone(),
+            drive("close"),
+            snapshot("before"),
+            thoron.clone(),
+            drive("update"),
+            drive("close"),
+            thoron,
+            drive("after"),
+            drive("close"),
+            snapshot("after"),
+            format!(
+                r#"start {PROFILE_CHECK} compare "C:\ThoronTest\out\profile-before.json" "C:\ThoronTest\out\profile-after.json" -NoNewWindow > C:\ThoronTest\out\profile-compare.txt 2> C:\ThoronTest\out\profile-compare-err.txt"#
+            ),
+        ]
+    );
+    // the drives have their time and 60 s more; the installer and the profile checks five minutes
+    let done = s.done.borrow();
+    for wait in [
+        "wait 0 300000",
+        "wait 3 90000",
+        "wait 4 300000",
+        "wait 6 960000",
+        "wait 9 150000",
+    ] {
+        assert!(done.iter().any(|line| line == wait), "{wait}");
+    }
+    assert_eq!(done.last().unwrap(), "Stop-Computer -Force");
+}
+
+#[test]
+fn test_through_the_sign_in_proxy_the_steps_keep_its_log() {
+    let s = updater(true);
+    assert_eq!(logon(&s, Some("ntlm"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(problems(&found, OLDER, NEWER, true), Vec::<String>::new());
+    assert_eq!(found["proxy"].as_array().unwrap().len(), 4);
+    assert_eq!(found["proxy"][3], json!("12:00:02 tunnel to github.com:443"));
+    let starts = starts(&s);
+    assert!(starts[1].contains(" serve-github 4443 ntlm "), "{}", starts[1]);
+    assert!(
+        starts[2].contains(
+            r#" --proxy-server=http://127.0.0.1:3128 "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --ignore"#
+        ),
+        "{}",
+        starts[2]
+    );
+}
+
+#[test]
+fn test_what_the_drives_did_not_write_is_kept_as_powershell_kept_it() {
+    // no JSON from `drive update` and `drive after`: @($null.texts) is a list of one $null (measured)
+    let mut s = updater(false);
+    s.on_start.retain(|(start, _)| *start != 6 && *start != 9);
+    assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["texts"], json!([null]));
+    assert_eq!(found["update_errors"], json!([null]));
+    assert_eq!(found["new_exe_waiting"], json!(false));
+    assert_eq!(found["folders_after_update"], json!([OLDER]));
+    assert_eq!(found["text_after"], json!(""));
+    assert_eq!(found["after_errors"], json!([null]));
+
+    // a single text, and an empty list of texts
+    let mut s = updater(false);
+    s.on_start.retain(|(start, _)| *start != 9);
+    s.on_start.push((
+        9,
+        Box::new(|s: &FakeSystem| {
+            let seen = json!({"texts": "Thoron is up to date", "errors": ["late"]});
+            s.put(r"C:\ThoronTest\out\drive-after.json", seen.to_string().as_bytes());
+        }),
+    ));
+    assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["text_after"], json!("Thoron is up to date"));
+    assert_eq!(found["after_errors"], json!(["late"]));
+}
+
+#[test]
+fn test_a_drive_that_does_not_end_is_stopped_and_thoron_found_still_running() {
+    let mut s = updater(false);
+    s.hanging = vec![INSIDE_EXE.to_string()];
+    s.on_start.retain(|(start, _)| *start != 3);
+    assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["first_start"], json!(true));
+    assert_eq!(found["first_closed"], json!(false));
+    let done = s.done.borrow();
+    assert!(done.iter().any(|line| line == "kill 3"));
+    let trace = s.text(r"C:\ThoronTest\out\trace.txt").unwrap();
+    assert!(trace.contains("12:34:56 drive close stopped after 90 s\r\n"), "{trace}");
+}
+
+#[test]
+fn test_a_program_without_a_version_resource_has_no_version() {
+    let s = updater(false);
+    s.versions.borrow_mut().clear();
+    let exe = format!(r"{}\thoron.exe", app(&s));
+    s.put(&exe, b"MZ");
+    assert_eq!(s.file_version(&exe), None);
+    // the installer that installs nothing: '' as the script wrote it, and $null for the version read later
+    let mut s = updater(false);
+    s.on_start.retain(|(start, _)| *start != 0);
+    assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["installed_version"], json!(""));
+    assert_eq!(found["running_version"], json!(null));
+}
+
+#[test]
+fn test_what_throws_ends_the_steps_with_its_words() {
+    // no installer in `in`
+    let s = updater(false);
+    s.files
+        .borrow_mut()
+        .remove(r"C:\ThoronTest\in\install\thoron-159-installer.exe");
+    assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["error"], json!(logon::NULL_PATH));
+    assert_eq!(found["reached"], json!("install"));
+    assert_eq!(found["done"], json!(true));
+    assert_eq!(s.done.borrow().last().unwrap(), "Stop-Computer -Force");
+
+    // the stand-in does not start
+    let mut s = updater(false);
+    s.not_starting = vec![INSIDE_EXE.to_string()];
+    assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["reached"], json!("server"));
+    let error = found["error"].as_str().unwrap();
+    assert!(
+        error.starts_with("This command cannot be run due to the error: "),
+        "{error}"
+    );
+}
+
+#[test]
+fn test_outside_the_sandbox_or_without_its_way_it_stops_at_once() {
+    let s = FakeSystem::elsewhere();
+    let mut out = Vec::new();
+    assert_eq!(logon(&s, Some("direct"), &mut out), 2);
+    assert!(s.done.borrow().is_empty());
+    assert_eq!(String::from_utf8(out).unwrap(), "only inside Windows Sandbox\n");
+    let s = FakeSystem::sandbox();
+    assert_eq!(logon(&s, Some("both"), &mut Vec::new()), 2);
+    assert_eq!(logon(&s, None, &mut Vec::new()), 2);
+    assert!(s.files.borrow().is_empty());
+}
+
 fn prepared(temp: &Temp, ntlm_proxy: bool) -> std::path::PathBuf {
     let d = temp.path();
     let (older, newer) = (d.join("older.exe"), d.join("newer.exe"));
@@ -278,19 +618,25 @@ fn prepared(temp: &Temp, ntlm_proxy: bool) -> std::path::PathBuf {
     work
 }
 
-fn script_of(work: &Path) -> String {
-    let bytes = fs::read(work.join("in/run.ps1")).unwrap();
-    assert_eq!(&bytes[..3], b"\xef\xbb\xbf");
-    String::from_utf8(bytes[3..].to_vec()).unwrap().replace("\r\n", "\n")
-}
-
 #[test]
 fn test_through_the_sign_in_proxy_there_is_no_direct_route() {
     let temp = Temp::new("route");
-    let run = script_of(&prepared(&temp, true));
-    assert!(run.contains("--proxy-server=http://127.0.0.1:3128"));
-    assert!(!run.contains("MAP github.com"));
-    assert!(run.contains("'ntlm'"));
+    let work = prepared(&temp, true);
+    let config = fs::read_to_string(work.join("thoron-test.wsb")).unwrap();
+    assert!(
+        config.contains(
+            r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe browser-update-logon ntlm</Command>"
+        ),
+        "{config}"
+    );
+    let flags = browser_flags(true);
+    assert!(flags.contains(&"--proxy-server=http://127.0.0.1:3128".to_string()));
+    assert!(!flags.iter().any(|flag| flag.contains("MAP github.com")));
+    assert_eq!(
+        browser_flags(false)[4],
+        "\"--host-resolver-rules=MAP github.com 127.0.0.1:4443, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\""
+    );
+    assert!(crate::inside_commands().iter().any(|(name, _)| *name == LOGON));
 }
 
 #[test]
@@ -322,17 +668,19 @@ fn test_the_manifest_names_the_newer_installer_for_an_installed_copy() {
         fs::read(www.join(format!("thoron-{NEWER}-{VARIANT}-installer.exe"))).unwrap(),
         b"newer installer"
     );
-    let run = script_of(&work);
-    // the stand-in makes its certificate in the Sandbox and the script hands its hash to the browser
-    assert!(run.contains("'serve-github', '4443', 'direct', ('\"' + $pin + '\"')"));
-    assert!(run.contains("$flags += \"--ignore-certificate-errors-spki-list=$spki\""));
-    assert!(!run.replace("@(", "").replace("@{", "").contains('@')); // every place filled
-    assert!(!run.contains("python"));
+    // the Sandbox starts the steps at logon; no script is written
+    assert!(!work.join("in/run.ps1").exists());
     assert!(fs::read_to_string(work.join("in/read_status.js"))
         .unwrap()
         .contains("shown"));
     let config = fs::read_to_string(work.join("thoron-test.wsb")).unwrap();
     assert!(config.contains("<Networking>Disable</Networking>"));
+    assert!(
+        config.contains(
+            r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe browser-update-logon direct</Command>"
+        ),
+        "{config}"
+    );
     serde_json::from_slice::<Value>(&raw).unwrap();
 }
 
@@ -355,7 +703,6 @@ fn test_the_programs_are_copied_in_from_tools() {
             fs::read(work.join("in/tools").join(format!("{name}.exe"))).unwrap(),
             name.as_bytes()
         );
-        assert!(script_of(&work).contains(&format!("'C:\\ThoronTest\\in\\tools\\{name}.exe'")));
     }
 }
 

@@ -141,6 +141,10 @@ pub trait System {
     /// `(Get-Process -Id <pid> -ErrorAction SilentlyContinue).MainWindowHandle` of each of these processes that
     /// has one.
     fn main_windows_of(&self, pids: &[u32]) -> Vec<isize>;
+    /// `(Get-Item <path>).VersionInfo.FileVersion`: the FileVersion text of a program's version resource ("" for a
+    /// resource without one). None ($null): the file is not there (Get-Item wrote its error and gave nothing) or
+    /// has no version resource.
+    fn file_version(&self, path: &str) -> Option<String>;
     /// `$process.CloseMainWindow()`: WM_CLOSE posted to the window, unless it is disabled.
     fn close_window(&self, window: isize);
     /// `Get-Process`: each process's id with the path of its program (`$_.Path`; "" when it cannot be read).
@@ -414,6 +418,14 @@ impl System for Real {
 
     fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {
         native::main_windows(pids)
+    }
+
+    fn file_version(&self, path: &str) -> Option<String> {
+        let path = std::path::Path::new(path);
+        if !path.exists() {
+            return None;
+        }
+        crate::sandbox_browser_update_check::version_resource(path, "FileVersion")
     }
 
     fn close_window(&self, window: isize) {

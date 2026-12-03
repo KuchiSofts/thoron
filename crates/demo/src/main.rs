@@ -50,7 +50,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             // an uncaught error, as Python ends with it: its last line, exit status 1
-            eprintln!("{}: {e}", e.kind());
+            eprintln!("{}: {e}", thoron_demo::class_of(&e));
             ExitCode::from(1)
         }
     }

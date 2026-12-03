@@ -59,8 +59,18 @@ fn taskkill(pid: u32) {
 }
 
 /// `close(port)`: a normal exit through DevTools, as when a person closes the browser.
+/// What urlopen raises when it cannot connect: URLError, `<urlopen error [WinError 10061] ...>` (an OSError).
+fn urlopen_error(error: Error) -> Error {
+    match error {
+        Error::Connection(text) if crate::connection_class(&text) == "ConnectionRefusedError" => {
+            Error::Os(format!("<urlopen error {text}>"))
+        }
+        other => other,
+    }
+}
+
 pub fn close(port: u16) -> Result<()> {
-    let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
+    let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0).map_err(urlopen_error)?;
     let mut ws = WebSocket::new(&py::str_of(version.get("webSocketDebuggerUrl")))?;
     let result = match ws.call("Browser.close", json!({})) {
         Err(e) if !e.is_os() => Err(e),
@@ -109,7 +119,7 @@ pub fn devtools_port(profile: &Path, timeout: f64) -> Result<u16> {
 
 /// `targets(port)`: what DevTools lists.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    match http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)? {
+    match http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0).map_err(urlopen_error)? {
         Value::Array(items) => Ok(items),
         _ => Ok(Vec::new()),
     }
@@ -287,7 +297,7 @@ impl Scene {
     /// `__enter__`: the local site, a warm-up start, then the browser on the page at `path`.
     pub fn open(browser: &Path, work: &Path, path: &str, extra: &[String]) -> Result<Scene> {
         let profile = work.join("profile");
-        let certificate = site::certificate()?;
+        let certificate = site::certificate(work)?;
         let spki = certificate.spki_pin();
         let server = site::Server::start(&certificate)?;
         warm_up(browser, &profile, server.port, &spki, extra)?;
@@ -498,7 +508,7 @@ fn finish(rec: &Recorder, work: &Path, target: &Path, keep: bool, out: &mut dyn 
 /// `probe(browser, work, out)`: a trial: the page, one picture, the elements UI Automation sees.
 pub fn probe(browser: &Path, work: &Path, out: &Path) -> Result<()> {
     let profile = work.join("profile");
-    let certificate = site::certificate()?;
+    let certificate = site::certificate(work)?;
     let spki = certificate.spki_pin();
     let mut server = site::Server::start(&certificate)?;
     warm_up(browser, &profile, server.port, &spki, &[])?;
@@ -593,7 +603,8 @@ pub fn mail(browser: &Path, work: &Path, target: &Path, keep: bool, out: &mut dy
             s.port
         ),
         10.0,
-    )?;
+    )
+    .map_err(urlopen_error)?;
     let mut settings = WebSocket::new(&py::str_of(created.get("webSocketDebuggerUrl")))?;
     py::sleep(2.0);
     let ask = |what: &str| {
@@ -640,7 +651,8 @@ pub fn mail(browser: &Path, work: &Path, target: &Path, keep: bool, out: &mut dy
             py::str_of(created.get("id"))
         ),
         10.0,
-    )?;
+    )
+    .map_err(urlopen_error)?;
     py::sleep(2.0);
     let envelope = s.element("Thoron M-Notifier", false)?;
     // the menu opened and closed once: its page stays, hidden, and is told to look for mail

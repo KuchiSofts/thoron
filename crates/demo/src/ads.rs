@@ -5,6 +5,10 @@
 //!
 //! Every product, offer and name is made up. The pictures are drawn here at twice their size, so they stay sharp
 //! in a recording made at a device scale of 2.
+//!
+//! Not byte for byte the Python's: Pillow drew them with FreeType, which this program does not have. The
+//! pictures have the same size, colours, text and layout and differ only at the edges of letters and shapes
+//! (about 2% of the pixels, compared side by side on 2026-12-03), so their PNG files differ.
 
 use std::io;
 

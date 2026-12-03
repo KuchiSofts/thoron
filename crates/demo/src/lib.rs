@@ -192,14 +192,81 @@ pub fn run(a: &Options, out: &mut dyn Write) -> Result<()> {
     if !cfg!(windows) {
         return Err(Error::Os("the demo recorder runs on Windows only".into()));
     }
-    std::fs::create_dir_all(&a.out)?;
+    mkdir_parents(&a.out).map_err(|(e, path)| os_failure(&e, &path))?;
     let dir = a.work.clone().unwrap_or_else(std::env::temp_dir);
-    let work = files::mkdtemp("demo-", &dir)?;
+    let work = thoron_common::python::try_mkdtemp("demo-", Some(&dir)).map_err(|(e, path)| os_failure(&e, &path))?;
     let result = record_scene(a, &work, out);
     if !a.keep_frames {
         files::rmtree(&work);
     }
     result
+}
+
+/// `Path.mkdir(parents=True, exist_ok=True)`: the folder and the ones it is in; on a failure, the folder Python's
+/// error names.
+pub fn mkdir_parents(path: &Path) -> std::result::Result<(), (std::io::Error, PathBuf)> {
+    match std::fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let parent = path.parent().filter(|p| !p.as_os_str().is_empty() && *p != path);
+            let Some(parent) = parent else {
+                return Err((e, path.to_path_buf()));
+            };
+            mkdir_parents(parent)?;
+            match std::fs::create_dir(path) {
+                Err(e) if !path.is_dir() => Err((e, path.to_path_buf())),
+                _ => Ok(()),
+            }
+        }
+        Err(_) if path.is_dir() => Ok(()),
+        Err(e) => Err((e, path.to_path_buf())),
+    }
+}
+
+/// The OSError Python's `os` functions raise for `error` on `path` (`[WinError 3] ...: 'path'`).
+fn os_failure(error: &std::io::Error, path: &Path) -> Error {
+    Error::Os(thoron_common::python::os_error(error, &pure_path(path)).message)
+}
+
+/// The class Python gives an error, as the last line of its traceback starts: an OSError with a code of the
+/// system becomes its subclass (FileNotFoundError for `[WinError 2]` or `[Errno 2]`, FileExistsError, ...).
+pub fn class_of(error: &Error) -> &'static str {
+    if let Error::Connection(text) = error {
+        return connection_class(text);
+    }
+    if let Error::Os(text) = error {
+        if text.starts_with("<urlopen error ") {
+            return "urllib.error.URLError";
+        }
+        let code = |prefix: &str| {
+            text.strip_prefix(prefix)
+                .and_then(|rest| rest.split(']').next())
+                .and_then(|n| n.parse::<i32>().ok())
+        };
+        if let Some(code) = code("[WinError ") {
+            return thoron_common::python::os_error(&std::io::Error::from_raw_os_error(code), "").class;
+        }
+        if let Some(errno) = code("[Errno ") {
+            return thoron_common::python::os_error_class(errno);
+        }
+    }
+    error.kind()
+}
+
+/// The ConnectionError subclass Python makes from the code of the system in `text` (`[WinError 10061] ...`).
+pub fn connection_class(text: &str) -> &'static str {
+    let code = text
+        .strip_prefix("[WinError ")
+        .or_else(|| text.strip_prefix("[Errno "))
+        .and_then(|rest| rest.split(']').next())
+        .and_then(|n| n.parse::<i32>().ok());
+    match code {
+        Some(10061 | 111) => "ConnectionRefusedError",
+        Some(10054 | 104) => "ConnectionResetError",
+        Some(10053 | 103) => "ConnectionAbortedError",
+        Some(32) => "BrokenPipeError",
+        _ => "ConnectionError",
+    }
 }
 
 #[cfg(windows)]

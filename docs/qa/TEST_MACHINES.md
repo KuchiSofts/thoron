@@ -7,7 +7,8 @@ that never had Thoron.
 
 Windows Sandbox is a clean Windows at every start and is gone when it closes. The checks of `thoron-qa-sandbox`
 write a configuration (networking off, no GPU, one folder it may only read and one it writes its findings to)
-and a PowerShell script that runs at logon, start the Sandbox and read the findings back. They cover the
+and what runs at logon (a command of `thoron-qa-sandbox-inside`, the program they copy in, or a PowerShell
+script for the checks not yet moved to it), start the Sandbox and read the findings back. They cover the
 installer, the first start, updates while Thoron runs, ThoronSetup installing one release after another,
 the portable package on exFAT and FAT32 drives, a portable copy's traces, policies, imports and the portable passphrase on a new PC. Dialog buttons are found by their IDs, never by their words, because the
 Sandbox shows the host's Windows language.

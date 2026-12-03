@@ -95,7 +95,7 @@ pub fn logon(system: &dyn logon::System, out: &mut dyn Write) -> u8 {
 }
 
 fn logon_main(_args: &[String]) -> u8 {
-    logon(&logon::Real, &mut io::stdout())
+    logon(&logon::Real::default(), &mut io::stdout())
 }
 
 /// A test extension with a key of its own (so its id is known before it is loaded); its id.

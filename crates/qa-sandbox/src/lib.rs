@@ -74,6 +74,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_browser_update_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
+        sandbox_policy_netlog::INSIDE_COMMANDS,
         sandbox_settings_import_check::INSIDE,
     ]
     .concat()

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+mod fake_system;
 mod fake_uia;
 mod guide_click;
 mod guide_logon;

@@ -3,13 +3,17 @@
 
 //! tools/qa/sandbox_policy_netlog.py: what Thoron's policies switch off, measured in Windows Sandbox (ROADMAP
 //! S.10). Its whole description is [`DOC`], the help of `thoron-qa-sandbox sandbox-policy-netlog`.
+//!
+//! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `policy-netlog-logon` of
+//! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
@@ -17,7 +21,8 @@ use thoron_qa::netlog_hosts as nh;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, escape, read_results, Results};
 
-use crate::shared;
+use crate::logon::{self, Start, System};
+use crate::shared::{self, Inside, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"What Thoron's policies switch off, measured (ROADMAP S.10). Windows only.
@@ -38,7 +43,7 @@ to switch off must not be asked in the run with them, and one they are meant to 
 the build does not ask even without the policies is named, as nothing could be shown for it.
 
     py -3 -I tools/qa/sandbox_policy_netlog.py --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch>
-        [--seconds 240] [--md <report.md>]
+        [--seconds 240] [--md <report.md>] [--tools <target>\release]
 "#;
 
 /// Where the shared folders are inside the Sandbox.
@@ -71,54 +76,201 @@ pub const POLICIES: [(&str, i64, &[&str], Effect); 5] = [
     ("BlockExternalExtensions", 1, &[], Effect::Off),
 ];
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$out = 'C:\ThoronTest\out'
-$seconds = [int](Get-Content 'C:\ThoronTest\in\seconds.txt' -Raw)
-function Trace($text) { Add-Content -Encoding utf8 -Path (Join-Path $out 'trace.txt') -Value "$(Get-Date -Format HH:mm:ss) $text" }
-$r = [ordered]@{}
-try {
-  $shared = Get-ChildItem 'C:\ThoronTest\in' -Filter '*.exe' | Select-Object -First 1
-  $installer = Join-Path $env:TEMP $shared.Name
-  Copy-Item $shared.FullName $installer
-  Trace 'install'
-  $p = Start-Process $installer -ArgumentList '--silent', '--do-not-launch-chrome' -PassThru
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force }
-  $r.install_exit = $p.ExitCode
-  $exe = Join-Path $env:LOCALAPPDATA 'Thoron\Application\thoron.exe'
-  foreach ($run in @('without', 'with')) {
-    if ($run -eq 'with') {
-      New-Item -Path 'HKLM:\SOFTWARE\Policies\Chromium' -Force | Out-Null
-      foreach ($line in Get-Content 'C:\ThoronTest\in\policies.txt') {
-        $name, $value = $line.Split('=')
-        New-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Chromium' -Name $name -Value ([int]$value) -PropertyType DWord -Force | Out-Null
-      }
-      $r.policies = @(Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Chromium' | Get-Member -MemberType NoteProperty |
-                      Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { $_.Name })
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "policy-netlog-logon";
+/// What runs inside the Sandbox for this check.
+pub const INSIDE_COMMANDS: &[Inside] = &[(LOGON, logon_main)];
+/// The program the check copies into the Sandbox, with its cargo package.
+pub const PROGRAMS: [(&str, &str); 1] = [(INSIDE_PROGRAM, "thoron-qa-sandbox")];
+
+/// What `Copy-Item` threw for the installer when `in` had none.
+pub const NO_INSTALLER: &str = "Cannot bind argument to parameter 'Path' because it is null.";
+/// What `Start-Sleep -Seconds $seconds` threw when in\seconds.txt held no number.
+pub const NO_SECONDS: &str = "Cannot validate argument on parameter 'Seconds'. The argument is null, empty, or an \
+     element of the argument collection contains a null value. Supply a collection that does not contain any null \
+     values and then try the command again.";
+/// What `New-ItemProperty` threw for a line of policies.txt with no name.
+pub const NO_NAME: &str = "Cannot bind argument to parameter 'Name' because it is an empty string.";
+/// What `[int]$value` threw for a line of policies.txt with more than one `=` (its value then a list).
+pub const LIST_VALUE: &str =
+    "Cannot convert the \"System.Object[]\" value of type \"System.Object[]\" to type \"System.Int32\".";
+
+/// `policy-netlog-logon`, what the Sandbox runs at logon (run.ps1 was). The installer found in `in` is installed,
+/// then Thoron runs twice on a new profile, headless with Chromium's network log, for the seconds of
+/// in\seconds.txt: without policies, then with those of in\policies.txt set in [`POLICY_KEY`]. What came of it
+/// is written to out\results.json (the steps' times to out\trace.txt) and the PC is shut down. A step that threw
+/// in the script ends the runs with its message as `error`. Anywhere but in Windows Sandbox it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
     }
-    $profile = Join-Path $env:TEMP "profile-$run"
-    $log = Join-Path $out "netlog-$run.json"
-    Trace "run $run"
-    $r["launched_$run"] = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
-    $b = Start-Process $exe -ArgumentList '--headless=new', "--user-data-dir=$profile", '--no-first-run',
-      '--no-default-browser-check', "--log-net-log=$log", '--net-log-capture-mode=Default', 'about:blank' -PassThru
-    Start-Sleep -Seconds $seconds
-    Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 5
-  }
-} catch {
-  $r.error = "$_"
+    let folder = logon::inside_path(&["out"]);
+    let seconds = seconds_to_run(system);
+    let trace = |text: &str| {
+        let line = format!("{} {text}", system.clock());
+        if let Err(e) = system.add_line(&logon::join(&folder, "trace.txt"), &line) {
+            eprintln!("Add-Content : {}", logon::system_message(&e));
+        }
+    };
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = runs(system, seconds, &trace, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    let results = logon::join(&folder, "results.json");
+    if let Err(e) = system.set_content(&results, &powershell::convert_to_json(&r, 4)) {
+        eprintln!("Set-Content : {}", logon::system_message(&e));
+    }
+    trace("done");
+    system.stop_computer();
+    0
 }
-$r.done = $true
-$r | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $out 'results.json')
-Trace 'done'
-Stop-Computer -Force
-"#;
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
+
+/// `$seconds = [int](Get-Content 'C:\ThoronTest\in\seconds.txt' -Raw)`: None when the conversion threw (the
+/// variable then never set); a file that could not be read is 0, as `[int]$null` is.
+fn seconds_to_run(system: &dyn System) -> Option<i32> {
+    let text = logon::read_text(system, &logon::inside_path(&["in", "seconds.txt"])).unwrap_or_default();
+    match logon::to_int(&text) {
+        Ok(seconds) => Some(seconds),
+        Err(error) => {
+            eprintln!("{error}");
+            None
+        }
+    }
+}
+
+/// `Start-Sleep -Seconds $seconds`; Err: what it threw.
+fn sleep_for(system: &dyn System, seconds: Option<i32>) -> std::result::Result<(), String> {
+    match seconds {
+        None => Err(NO_SECONDS.to_string()),
+        Some(n) if n < 0 => Err(format!(
+            "Cannot validate argument on parameter 'Seconds'. The {n} argument is less than the minimum allowed \
+             range of 0. Supply an argument that is greater than or equal to 0 and then try the command again."
+        )),
+        Some(n) => {
+            system.sleep(n as u64 * 1000);
+            Ok(())
+        }
+    }
+}
+
+/// `[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000` as PowerShell divides an Int64: an integer when it
+/// divides exactly, else a double.
+pub fn unix_seconds(ms: i64) -> Ps {
+    if ms % 1000 == 0 {
+        Ps::Int(ms / 1000)
+    } else {
+        Ps::Double(ms as f64 / 1000.0)
+    }
+}
+
+/// The script's `try` block: the install and the two runs, `r` filled as they go. Err: the message of what threw.
+fn runs(
+    system: &dyn System,
+    seconds: Option<i32>,
+    trace: &dyn Fn(&str),
+    r: &mut Ps,
+) -> std::result::Result<(), String> {
+    let input = logon::inside_path(&["in"]);
+    let out = logon::inside_path(&["out"]);
+    // Get-ChildItem 'C:\ThoronTest\in' -Filter '*.exe' | Select-Object -First 1
+    let shared = system
+        .list(&input)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, _)| name)
+        .find(|name| name.to_lowercase().ends_with(".exe"))
+        .ok_or_else(|| NO_INSTALLER.to_string())?;
+    let temp = system.env("TEMP");
+    let installer = logon::join(&temp, &shared);
+    if let Err(e) = system.copy(&logon::join(&input, &shared), &installer) {
+        eprintln!("Copy-Item : {}", logon::system_message(&e));
+    }
+    trace("install");
+    let quiet = ["--silent", "--do-not-launch-chrome"].map(String::from);
+    let p = system
+        .start(&installer, &quiet, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    if !system.wait(p, Some(300_000)) {
+        system.kill(p);
+    }
+    r.set("install_exit", system.exit_code(p).map_or(Ps::Null, Ps::Int));
+    let exe = logon::join(&system.env("LOCALAPPDATA"), r"Thoron\Application\thoron.exe");
+    for run in ["without", "with"] {
+        if run == "with" {
+            set_policies(system, r)?;
+        }
+        let profile = logon::join(&temp, &format!("profile-{run}"));
+        let log = logon::join(&out, &format!("netlog-{run}.json"));
+        trace(&format!("run {run}"));
+        r.set(format!("launched_{run}"), unix_seconds(system.now_ms()));
+        let flags = [
+            "--headless=new".to_string(),
+            format!("--user-data-dir={profile}"),
+            "--no-first-run".into(),
+            "--no-default-browser-check".into(),
+            format!("--log-net-log={log}"),
+            "--net-log-capture-mode=Default".into(),
+            "about:blank".into(),
+        ];
+        system
+            .start(&exe, &flags, &Start::default())
+            .map_err(|e| logon::start_failed(&e))?;
+        sleep_for(system, seconds)?;
+        system.kill_named("thoron");
+        system.sleep(5000);
+    }
+    Ok(())
+}
+
+/// The policies of in\policies.txt (`name=value` lines) set in [`POLICY_KEY`], made anew; `policies` is then the
+/// names the key holds, in Get-Member's order. Err: the message of what threw.
+fn set_policies(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
+    if let Err(e) = system.new_key(POLICY_KEY) {
+        eprintln!("New-Item : {}", logon::system_message(&e));
+    }
+    let lines = logon::read_lines(system, &logon::inside_path(&["in", "policies.txt"])).unwrap_or_default();
+    for line in lines {
+        // $name, $value = $line.Split('='): $value is $null for no `=`, a list for more than one
+        let parts: Vec<&str> = line.split('=').collect();
+        let value = match parts.len() {
+            1 => 0,
+            2 => logon::to_int(parts[1])?,
+            _ => return Err(LIST_VALUE.into()),
+        };
+        if parts[0].is_empty() {
+            return Err(NO_NAME.into());
+        }
+        if let Err(e) = system.set_dword(POLICY_KEY, parts[0], value) {
+            eprintln!("New-ItemProperty : {}", logon::system_message(&e));
+        }
+    }
+    // Get-ItemProperty | Get-Member -MemberType NoteProperty, without the provider's own (PSPath and so on)
+    let mut names: Vec<String> = system
+        .value_names(POLICY_KEY)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| !name.get(..2).is_some_and(|start| start.eq_ignore_ascii_case("ps")))
+        .collect();
+    names.sort_by(|a, b| logon::ordinal_ignore_case(a, b));
+    r.set("policies", Ps::List(names.into_iter().map(Ps::Str).collect()));
+    Ok(())
+}
+
+/// in\policies.txt as the check writes it: a `name=value` line a policy.
+pub fn policies_text() -> String {
+    let policies: Vec<String> = POLICIES.iter().map(|(n, v, _, _)| format!("{n}={v}")).collect();
+    policies.join("\n")
+}
 
 /// The hosts a run asked, each with how many requests.
 pub type Hosts = BTreeMap<String, i64>;
 
-/// The Sandbox: networking on (an online measurement), no GPU, the two shared folders, the script at logon.
+/// The Sandbox: networking on (an online measurement), no GPU, the two shared folders, [`LOGON`] at logon.
 pub fn wsb(work: &Path) -> String {
     let folders: String = ["in", "out"]
         .iter()
@@ -134,8 +286,8 @@ pub fn wsb(work: &Path) -> String {
     format!(
         "<Configuration><VGpu>Disable</VGpu><Networking>Default</Networking><MemoryInMB>4096</MemoryInMB>\
          <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
-         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>powershell.exe -NoProfile \
-         -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1</Command></LogonCommand></Configuration>"
+         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>{}</Command></LogonCommand></Configuration>",
+        escape(&logon::logon_command(LOGON))
     )
 }
 
@@ -203,13 +355,13 @@ pub fn report(without: &Hosts, with: &Hosts, seconds: f64) -> String {
     lines.join("\n") + "\n"
 }
 
-/// The Sandbox run: the installer, the run's length and the policies put in, the Sandbox started, its findings
-/// read until it is done or `timeout` seconds have passed, then the Sandbox closed.
-pub fn run(installer: &Path, work: &Path, seconds: f64, timeout: f64) -> Result<Results> {
+/// The Sandbox's input in `work`: the installer, the run's length, the policies, the program inside (from
+/// `tools`, under in\tools so that it is not taken for the installer) and the configuration.
+pub fn prepare(installer: &Path, work: &Path, tools: &Path, seconds: f64) -> Result<PathBuf> {
     if work.exists() {
         fs::remove_dir_all(work)?;
     }
-    fs::create_dir_all(work.join("in"))?;
+    fs::create_dir_all(work.join("in").join("tools"))?;
     fs::create_dir(work.join("out"))?;
     files::copy2(
         installer,
@@ -219,11 +371,20 @@ pub fn run(installer: &Path, work: &Path, seconds: f64, timeout: f64) -> Result<
         work.join("in").join("seconds.txt"),
         (seconds.trunc() as i64).to_string(),
     )?;
-    let policies: Vec<String> = POLICIES.iter().map(|(n, v, _, _)| format!("{n}={v}")).collect();
-    files::write_text(&work.join("in").join("policies.txt"), &policies.join("\n"))?;
-    shared::write_script(&work.join("in").join("run.ps1"), RUN)?;
+    files::write_text(&work.join("in").join("policies.txt"), &policies_text())?;
+    for (name, _) in PROGRAMS {
+        let file = format!("{name}.exe");
+        files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
+    }
     let config = work.join("thoron-policies.wsb");
     fs::write(&config, wsb(work))?;
+    Ok(config)
+}
+
+/// The Sandbox run: its input prepared, the Sandbox started, its findings read until it is done or `timeout`
+/// seconds have passed, then the Sandbox closed.
+pub fn run(installer: &Path, work: &Path, tools: &Path, seconds: f64, timeout: f64) -> Result<Results> {
+    let config = prepare(installer, work, tools, seconds)?;
     shared::start(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -249,6 +410,7 @@ pub struct Options {
     pub seconds: f64,
     pub timeout: f64,
     pub md: Option<PathBuf>,
+    pub tools: PathBuf,
 }
 
 /// What the run found: the report printed (and written to `md`), the policies the browser saw, the notes and the
@@ -311,6 +473,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--seconds", Kind::Float),
         Opt::new("--timeout", Kind::Float),
         Opt::new("--md", Kind::Text),
+        shared::tools_option(),
     ];
     let command = "sandbox-policy-netlog";
     let help = shared::doc(DOC, "sandbox_policy_netlog.py", command);
@@ -324,11 +487,16 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         seconds: a.float("--seconds").unwrap_or(240.0),
         timeout: a.float("--timeout").unwrap_or(1500.0),
         md: a.get("--md").map(PathBuf::from),
+        tools: shared::tools_folder(&a),
     };
+    if let Err(stop) = shared::check_tools(&options.tools, &PROGRAMS) {
+        return stop.exit(err);
+    }
     let resolve = thoron_common::paths::resolve;
     let done = run(
         &resolve(&options.installer),
         &resolve(&options.work),
+        &options.tools,
         options.seconds,
         options.timeout,
     )

@@ -13,6 +13,7 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 use thoron_common::rsa::KeyPair;
 
+use super::fake_system::FakeSystem;
 use super::Temp;
 use crate::sandbox_native_messaging_check::*;
 
@@ -185,7 +186,7 @@ fn test_cng_makes_a_key_of_2048_bits() {
 #[test]
 fn test_the_sandbox_script_refuses_outside_the_sandbox() {
     // the logon stops at once, as run.ps1's first line did (exit 2)
-    let system = Logon::new("someone");
+    let system = FakeSystem::elsewhere();
     let mut out = Vec::new();
     assert_eq!(logon(&system, &mut out), 2);
     assert_eq!(String::from_utf8(out).unwrap(), "only inside Windows Sandbox\n");
@@ -197,53 +198,15 @@ fn test_the_sandbox_script_refuses_outside_the_sandbox() {
 
 // --- inside the Sandbox --------------------------------------------------------------------------------------------
 
-/// The system as the logon sees it: who runs it, and what it did, in order.
-struct Logon {
-    user: &'static str,
-    starts: bool,
-    done: std::cell::RefCell<Vec<String>>,
-}
-
-impl Logon {
-    fn new(user: &'static str) -> Logon {
-        Logon {
-            user,
-            starts: true,
-            done: Default::default(),
-        }
-    }
-}
-
-impl crate::logon::System for Logon {
-    fn user(&self) -> String {
-        self.user.to_string()
-    }
-
-    fn run_logged(&self, program: &str, args: &[&str], log: &str) -> std::io::Result<i64> {
-        self.done
-            .borrow_mut()
-            .push(format!("{program} {} *> {log}", args.join(" ")));
-        if self.starts {
-            Ok(1)
-        } else {
-            Err(std::io::ErrorKind::NotFound.into())
-        }
-    }
-
-    fn stop_computer(&self) {
-        self.done.borrow_mut().push("Stop-Computer -Force".to_string());
-    }
-}
-
 #[test]
 fn test_the_script_runs_the_program_inside_not_python() {
     // run.ps1: & "$in\tools\thoron-qa-sandbox-inside.exe" native-messaging *> 'C:\ThoronTest\out\inside.txt', then
     // Stop-Computer -Force, whatever came of the program
     for starts in [true, false] {
-        let system = Logon {
-            starts,
-            ..Logon::new("WDAGUtilityAccount")
-        };
+        let mut system = FakeSystem::sandbox();
+        if !starts {
+            system.not_starting.push(crate::logon::inside_program());
+        }
         let mut out = Vec::new();
         assert_eq!(logon(&system, &mut out), 0);
         assert!(out.is_empty());

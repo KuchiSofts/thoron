@@ -351,21 +351,8 @@ fn thoron_opens(system: &dyn System, r: &mut Ps, app: &str, label: &str) -> Resu
         .start(app, &args, &Start::default())
         .map_err(|e| logon::start_failed(&e))?;
     system.sleep(25_000);
-    let pages = match system.rest_json(&format!("http://127.0.0.1:{DEVTOOLS_PORT}/json/list"), 10.0) {
-        Ok(Value::Array(targets)) => targets,
-        Ok(Value::Null) | Err(_) => Vec::new(),
-        Ok(one) => vec![one],
-    };
-    let urls = pages
-        .iter()
-        .filter(|t| {
-            t.get("type")
-                .and_then(Value::as_str)
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("page"))
-        })
-        .map(|t| logon::ps_of_json(t.get("url").unwrap_or(&Value::Null)))
-        .collect();
-    r.set(format!("{label}_opened"), Ps::List(urls));
+    let pages = logon::page_tabs(system, DEVTOOLS_PORT);
+    r.set(format!("{label}_opened"), logon::tab_urls(&pages));
     close_all(system, r, "thoron");
     Ok(())
 }

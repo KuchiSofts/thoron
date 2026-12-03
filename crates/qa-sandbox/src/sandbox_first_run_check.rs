@@ -122,55 +122,23 @@ fn mark(system: &dyn System, r: &mut Ps, step: &str) {
     logon::trace(system, &logon::inside_path(&["out"]), &format!("step: {step}"));
 }
 
-/// The script's `Tabs`: DevTools' targets of type page (case ignored, as -eq compares), none when the list
-/// could not be read.
+/// The script's `Tabs`, on [`PORT`].
 pub fn tabs(system: &dyn System) -> Vec<Value> {
-    let listed = match system.rest_json(&format!("http://127.0.0.1:{PORT}/json/list"), 10.0) {
-        Ok(Value::Array(targets)) => targets,
-        Ok(Value::Null) | Err(_) => Vec::new(),
-        Ok(one) => vec![one],
-    };
-    listed
-        .into_iter()
-        .filter(|t| {
-            t.get("type")
-                .and_then(Value::as_str)
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("page"))
-        })
-        .collect()
+    logon::page_tabs(system, PORT)
 }
 
-/// `@($tabs | ForEach-Object { $_.url })`: each tab's address as ConvertFrom-Json gave it (measured: a missing
-/// one is kept as $null).
+/// `@($tabs | ForEach-Object { $_.url })`.
 pub fn urls(tabs: &[Value]) -> Ps {
-    Ps::List(
-        tabs.iter()
-            .map(|t| logon::ps_of_json(t.get("url").unwrap_or(&Value::Null)))
-            .collect(),
-    )
+    logon::tab_urls(tabs)
 }
 
-/// The first tab whose address is like `<start>*` (case ignored).
-fn tab_like<'a>(tabs: &'a [Value], start: &str) -> Option<&'a Value> {
-    tabs.iter().find(|t| url_text(t).to_lowercase().starts_with(start))
-}
-
-/// `"$($tab.url)"`.
-fn url_text(tab: &Value) -> String {
-    logon::ps_of_json(tab.get("url").unwrap_or(&Value::Null)).text()
-}
+use logon::{tab_like, url_text};
 
 /// The script's `Evaluate`: Runtime.evaluate in a tab through its DevTools socket; the answer as DevTools sent
-/// it (its JSON text). Err: what threw.
+/// it (its JSON text), at most 64 KiB of it, waited for up to 10 s. Err: what threw.
 pub fn evaluate(system: &dyn System, tab: &Value, expression: &str) -> std::result::Result<String, String> {
-    let socket = match tab.get("webSocketDebuggerUrl") {
-        None | Some(Value::Null) => return Err(logon::NO_SOCKET.into()),
-        Some(url) => logon::ps_of_json(url).text(),
-    };
-    let message = json!({"id": 1, "method": "Runtime.evaluate",
-                         "params": {"expression": expression, "returnByValue": true}});
-    // ConvertTo-Json -Compress: no spaces
-    system.devtools_message(&socket, &message.to_string())
+    let params = json!({"expression": expression, "returnByValue": true});
+    logon::cdp(system, tab, "Runtime.evaluate", params, logon::SOCKET_BUFFER, 10.0)
 }
 
 /// The value an answer of [`evaluate`] carries.

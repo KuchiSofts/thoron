@@ -72,6 +72,12 @@ pub struct FakeSystem {
     pub others: RefCell<Vec<&'static str>>,
     /// Downloads that fail: a part of the address and the words of the error.
     pub download_errors: Vec<(&'static str, String)>,
+    /// The command lines of programs that run: the program's file name, its id and its command line.
+    pub command_lines: RefCell<Vec<(&'static str, u32, String)>>,
+    /// What a program run by a script's line writes (output and errors as one), by a part of its arguments.
+    pub merged: Vec<(&'static str, Vec<u8>)>,
+    /// The status each HTTPS address answers with (none: no answer came).
+    pub statuses: Vec<(&'static str, u16)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -134,6 +140,9 @@ impl FakeSystem {
             devtools: None,
             others: RefCell::new(Vec::new()),
             download_errors: Vec::new(),
+            command_lines: RefCell::new(Vec::new()),
+            merged: Vec::new(),
+            statuses: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -546,6 +555,43 @@ impl System for FakeSystem {
         self.listening.borrow_mut().clear();
     }
 
+    fn command_lines(&self, name: &str) -> Vec<(u32, String)> {
+        self.command_lines
+            .borrow()
+            .iter()
+            .filter(|(program, _, _)| program.eq_ignore_ascii_case(name))
+            .map(|(_, pid, line)| (*pid, line.clone()))
+            .collect()
+    }
+
+    fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
+        let line = args.join(" ");
+        self.log(format!("{program} {line} 2>&1"));
+        if self.not_starting.iter().any(|p| p == program) {
+            return Err(io::Error::from_raw_os_error(2));
+        }
+        Ok(self
+            .merged
+            .iter()
+            .find(|(part, _)| line.contains(part))
+            .map(|(_, bytes)| bytes.clone())
+            .unwrap_or_default())
+    }
+
+    fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {
+        self.log(format!("status {url} -TimeoutSec {seconds}"));
+        self.statuses
+            .iter()
+            .find(|(u, _)| *u == url)
+            .map(|(_, status)| *status)
+            .ok_or_else(|| "Unable to connect to the remote server".to_string())
+    }
+
+    fn send_keys(&self, keys: &str) -> Result<(), String> {
+        self.log(format!("SendWait {keys}"));
+        crate::logon::key_strokes(keys).map(|_| ())
+    }
+
     fn download(&self, url: &str, file: &str) -> Result<(), String> {
         self.log(format!("download {url} {file}"));
         if let Some((_, error)) = self.download_errors.iter().find(|(part, _)| url.contains(part)) {
@@ -572,7 +618,7 @@ impl System for FakeSystem {
         }
     }
 
-    fn devtools_message(&self, socket: &str, message: &str) -> Result<String, String> {
+    fn devtools_message(&self, socket: &str, message: &str, _buffer: usize, _seconds: f64) -> Result<String, String> {
         self.log(format!("send {socket} {message}"));
         match &self.devtools {
             Some(answer) => answer(self, socket, message),
@@ -580,8 +626,12 @@ impl System for FakeSystem {
         }
     }
 
-    fn http_put(&self, url: &str) -> Result<(), String> {
-        self.log(format!("PUT {url}"));
+    fn http_put(&self, url: &str, seconds: f64) -> Result<(), String> {
+        self.log(if seconds == 100.0 {
+            format!("PUT {url}")
+        } else {
+            format!("PUT {url} -TimeoutSec {seconds}")
+        });
         if let Some(error) = &self.put_error {
             return Err(error.clone());
         }

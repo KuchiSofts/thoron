@@ -162,12 +162,24 @@ fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
     Ok(pyjson::dumps(&reading, pyjson::Style::default()))
 }
 
-/// `_names()`: a text, or a list of texts, as a list.
-fn names(value: Option<&Value>) -> Vec<String> {
+/// `_names()`: `[value] if isinstance(value, str) else list(value or [])`: a text as a list, a list as it is, a
+/// dict's keys.
+fn names(value: Option<&Value>) -> Vec<Value> {
     match value {
-        Some(Value::String(text)) => vec![text.clone()],
-        Some(Value::Array(items)) => items.iter().map(py::str).collect(),
+        Some(Value::String(text)) => vec![Value::String(text.clone())],
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
         _ => Vec::new(),
+    }
+}
+
+/// `part in s` of Python for what `_names()` gives: a part of a text, an item of a list, a key of a dict.
+fn within(part: &str, s: &Value) -> bool {
+    match s {
+        Value::String(text) => text.contains(part),
+        Value::Array(items) => items.iter().any(|item| item.as_str() == Some(part)),
+        Value::Object(map) => map.contains_key(part),
+        _ => false,
     }
 }
 
@@ -283,12 +295,12 @@ pub fn problems(r: &Results) -> Steps {
     check(
         &mut out,
         "named",
-        !name.is_empty() && seen.iter().any(|s| s.contains(&name) && s.contains("added remotely")),
+        !name.is_empty() && seen.iter().any(|s| within(&name, s) && within("added remotely", s)),
         || {
             format!(
                 "no menu entry names {} as added remotely: {}",
                 repr(&name),
-                py::repr(&Value::Array(seen.iter().cloned().map(Value::String).collect()))
+                py::repr(&Value::Array(seen.clone()))
             )
         },
     );

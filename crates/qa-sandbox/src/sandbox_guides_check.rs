@@ -386,10 +386,16 @@ pub fn problems(r: &Results) -> Problems {
         py::truthy_of(r.get("remove_question")),
         "no Uninstall question".into(),
     );
-    let boxes: Vec<Value> = match r.get("remove_boxes").filter(|b| py::truthy(b)) {
-        Some(Value::String(b)) => vec![Value::String(b.clone())],
-        Some(Value::Array(items)) => items.clone(),
-        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
+    // `boxes = r.get("remove_boxes") or []`, a text made a list; a dict is gone through by its keys and printed
+    // as it is
+    let shown = match r.get("remove_boxes").filter(|b| py::truthy(b)) {
+        Some(Value::String(b)) => Value::Array(vec![Value::String(b.clone())]),
+        Some(other) => other.clone(),
+        None => Value::Array(Vec::new()),
+    };
+    let boxes: Vec<Value> = match &shown {
+        Value::Array(items) => items.clone(),
+        Value::Object(map) => map.keys().map(|k| Value::String(k.clone())).collect(),
         _ => Vec::new(),
     };
     check(
@@ -397,7 +403,7 @@ pub fn problems(r: &Results) -> Problems {
         !boxes.is_empty() && boxes.iter().all(|b| b.as_str().is_some_and(|b| b.ends_with("= Off"))),
         format!(
             "the box that deletes browsing data is not unticked: {}",
-            py::repr(&Value::Array(boxes.clone()))
+            py::repr(&shown)
         ),
     );
     for (key, text) in [

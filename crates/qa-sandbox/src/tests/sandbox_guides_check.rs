@@ -132,3 +132,20 @@ fn test_buttons_are_pressed_by_id_or_by_default_never_by_their_words() {
 fn test_the_guide_command_is_run_as_the_guide_writes_it() {
     assert!(RUN.contains("Set-Content -Path \"$env:LOCALAPPDATA\\Thoron\\Application\\update-mode\" -Value off"));
 }
+
+#[test]
+fn test_the_boxes_are_printed_as_python_printed_them() {
+    // `boxes = r.get("remove_boxes") or []`: a dict is gone through by its keys and printed as it is
+    let mut r = good();
+    r.insert("remove_boxes".into(), json!({"box = On": 1}));
+    let found = problems(&r);
+    assert_eq!(
+        step(&found, "remove, installed, step 4"),
+        &vec!["the box that deletes browsing data is not unticked: {'box = On': 1}".to_string()]
+    );
+    r.insert("remove_boxes".into(), json!("box = On"));
+    assert_eq!(
+        step(&problems(&r), "remove, installed, step 4"),
+        &vec!["the box that deletes browsing data is not unticked: ['box = On']".to_string()]
+    );
+}

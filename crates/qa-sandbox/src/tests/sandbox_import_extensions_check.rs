@@ -240,3 +240,17 @@ fn test_the_preferences_keep_what_python_kept_and_fail_where_it_failed() {
         "{err}"
     );
 }
+
+#[test]
+fn test_the_menu_entries_are_printed_as_python_printed_them() {
+    // `_names()` keeps what it is given (a dict as its keys), and the problem prints them as Python's list did
+    let found = failures(json!({"menu": {"Other": 1}, "bubble": [1, null]}));
+    assert!(
+        found.contains(&"no menu entry names 'Dark Reader' as added remotely: ['Other', 1, None]".to_string()),
+        "{found:?}"
+    );
+    assert_eq!(
+        failures(json!({"menu": {"Dark Reader was added remotely": 1}, "bubble": []})),
+        Vec::<String>::new()
+    );
+}

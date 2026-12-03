@@ -324,6 +324,8 @@ pub fn build(
         ("Application/current", format!("{version}\n").into_bytes(), 0o644),
     ];
     let io = |e: std::io::Error| PackageError(e.to_string());
+    // the .xz bytes are those of the liblzma in Windows' tar.exe or the system's xz program: Python's own where
+    // that liblzma encodes as the one Python shipped (src/tests/python_made.rs holds a package the Python made)
     let file = xz::Writer::create(&archive, 9).map_err(|e| PackageError(py::open_error(&e, &archive)))?;
     let mut writer = tar::Writer::new(file, tar::Format::Pax);
     for path in [

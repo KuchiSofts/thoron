@@ -13,7 +13,12 @@
 
 pub mod about_updater_states_check;
 pub mod der;
+pub mod guide_run;
+pub mod rsa;
 pub mod sandbox_browser_update_check;
+pub mod sandbox_chrome_passwords_check;
+pub mod sandbox_native_messaging_check;
+pub mod sandbox_thoron_setup_check;
 pub mod shared;
 pub mod tls;
 
@@ -24,13 +29,18 @@ pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) 
 #[rustfmt::skip]
 pub const CHECKS: &[(&str, &str, &str, Main)] = &[
     ("sandbox-browser-update-check", "sandbox_browser_update_check.py", sandbox_browser_update_check::DOC, sandbox_browser_update_check::main),
+    ("sandbox-chrome-passwords-check", "sandbox_chrome_passwords_check.py", sandbox_chrome_passwords_check::DOC, sandbox_chrome_passwords_check::main),
+    ("sandbox-native-messaging-check", "sandbox_native_messaging_check.py", sandbox_native_messaging_check::DOC, sandbox_native_messaging_check::main),
+    ("sandbox-thoron-setup-check", "sandbox_thoron_setup_check.py", sandbox_thoron_setup_check::DOC, sandbox_thoron_setup_check::main),
 ];
 
 /// Every command of the program inside the Sandbox.
 #[rustfmt::skip]
 pub fn inside_commands() -> Vec<shared::Inside> {
     [
+        guide_run::INSIDE,
         sandbox_browser_update_check::INSIDE,
+        sandbox_native_messaging_check::INSIDE,
     ]
     .concat()
 }

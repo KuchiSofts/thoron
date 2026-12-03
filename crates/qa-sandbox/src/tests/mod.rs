@@ -9,7 +9,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+mod guide_run;
 mod sandbox_browser_update_check;
+mod sandbox_chrome_passwords_check;
+mod sandbox_native_messaging_check;
+mod sandbox_thoron_setup_check;
 mod shared;
 
 /// A folder for one test, removed afterwards.

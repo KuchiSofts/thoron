@@ -9,19 +9,28 @@
 //! files; this one copies thoron-qa-sandbox-inside.exe (`serve-pages`) and thoron-qa-portable.exe
 //! (`session-golden`) from `--tools` instead. The Sandbox with networking on ([`wsb`]) and the reading of the
 //! session reader ([`tab_urls`]) are thoron-qa's, which other checks share.
+//!
+//! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `vivaldi-opera-logon` of
+//! thoron-qa-sandbox-inside. On purpose unlike the script: Vivaldi's feed is read as UTF-8 through WinHTTP and its
+//! XML by [`crate::xml`] (a feed that is not XML is named in that reader's words), and the downloads use
+//! URLDownloadToFileW, so a failed one throws Windows' words, not Invoke-WebRequest's.
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
 pub use thoron_qa::sandbox_vivaldi_opera_check::{tab_urls, wsb};
 
+use crate::logon::{self, Start, System};
+use crate::sandbox_import_chrome_firefox_check::{tool_run, Tool, TOOL_FILES};
 use crate::sandbox_import_guide_check::{need, os_error};
-use crate::shared::{self, SystemExit};
+use crate::shared::{self, Inside, SystemExit};
+use crate::xml::{self, Element};
 
 /// The two browsers, by the names thoron-detect gives them.
 pub const BROWSERS: [&str; 2] = ["Vivaldi", "Opera"];
@@ -114,9 +123,8 @@ pub fn run(detect: &Path, sessions: &Path, tools: &Path, work: &Path, timeout: f
     files::copy2(detect, &work.join("in/thoron-detect.exe")).map_err(os_error)?;
     files::copy2(sessions, &work.join("in/thoron-sessions.exe")).map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
-    shared::write_script(&work.join("in/run.ps1"), RUN).map_err(os_error)?;
     let config = work.join("thoron-vivaldi-opera.wsb");
-    files::write_text(&config, &wsb(work)).map_err(os_error)?;
+    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -209,133 +217,314 @@ thoron-detect.exe and thoron-sessions.exe handed in from the PC (the tools need 
 Exit status 0 only when both steps pass for both browsers. Nothing is installed on the PC itself.
 "#;
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$ProgressPreference = 'SilentlyContinue'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Mark($step) { $r.reached = $step; Save }
-$tools = 'C:\ThoronTest\in\tools'
-function Tool($arguments) {
-  $o = Join-Path $env:TEMP 'tool-out.txt'; $e = Join-Path $env:TEMP 'tool-err.txt'
-  $p = Start-Process (Join-Path $tools 'thoron-qa-portable.exe') -ArgumentList $arguments -RedirectStandardOutput $o `
-         -RedirectStandardError $e `
-         -NoNewWindow -PassThru -WorkingDirectory $tools
-  $null = $p.Handle
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
-  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -ErrorAction SilentlyContinue)");
-           errors = ("$(Get-Content $e -Raw -ErrorAction SilentlyContinue)") }
-}
-function Program($name, $arguments) {
-  # one of the programs handed in, with these arguments: its exit code and what it printed (UTF-8)
-  $o = Join-Path $env:TEMP 'program-out.txt'; $e = Join-Path $env:TEMP 'program-err.txt'
-  $p = Start-Process (Join-Path 'C:\ThoronTest\in' $name) -ArgumentList $arguments -RedirectStandardOutput $o `
-         -RedirectStandardError $e -NoNewWindow -PassThru
-  $null = $p.Handle
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
-  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -Encoding utf8 -ErrorAction SilentlyContinue)");
-           errors = ("$(Get-Content $e -Raw -Encoding utf8 -ErrorAction SilentlyContinue)") }
-}
-function Detect {
-  # thoron-detect.exe --json: its exit code and what it printed
-  return (Program 'thoron-detect.exe' @('--json'))
-}
-function CloseAll($name) {
-  Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }
-  $end = (Get-Date).AddSeconds(40)
-  while ((Get-Process $name -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-  $r["$($name)_left_running"] = [bool](Get-Process $name -ErrorAction SilentlyContinue)
-  Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force
-}
-try {
-  $pages = Join-Path $env:USERPROFILE 'pages'
-  New-Item -ItemType Directory -Force $pages | Out-Null
-  $one = Join-Path $pages 'thoron-tab-one.html'; $two = Join-Path $pages 'thoron-tab-two.html'
-  Set-Content -Encoding ascii $one '<title>thoron-tab-one</title>one'
-  Set-Content -Encoding ascii $two '<title>thoron-tab-two</title>two'
-  # the pages of session_golden's server (thoron-qa-sandbox-inside serve-pages), which thoron-qa-portable
-  # session-import-check serves again on the host
-  $server = Start-Process (Join-Path $tools 'thoron-qa-sandbox-inside.exe') -ArgumentList 'serve-pages', '47640' -PassThru -WindowStyle Hidden
-  Start-Sleep -Seconds 3
-  $urls = @('http://127.0.0.1:47640/p/thoron-tab-one', 'http://127.0.0.1:47640/p/thoron-tab-two')
-  $downloads = Join-Path $env:USERPROFILE 'Downloads'
-  New-Item -ItemType Directory -Force $downloads | Out-Null
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "vivaldi-opera-logon";
+/// The program's commands inside the Sandbox.
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// The port of the page server in the Sandbox.
+pub const PAGES_PORT: u16 = 47640;
+/// The two pages written to %USERPROFILE%\pages: their files and their text.
+pub const PAGES: [(&str, &str); 2] = [
+    ("thoron-tab-one.html", "<title>thoron-tab-one</title>one"),
+    ("thoron-tab-two.html", "<title>thoron-tab-two</title>two"),
+];
+/// The name looked up until the Sandbox's network answers.
+pub const NETWORK_HOST: &str = "update.vivaldi.com";
+/// Vivaldi's feed of its newest version for Windows x64.
+pub const VIVALDI_FEED: &str = "https://update.vivaldi.com/update/1.0/public/appcast.x64.xml";
+/// Opera's newest installer for Windows.
+pub const OPERA_URL: &str = "https://net.geo.opera.com/opera/stable/windows";
+/// Invoke-WebRequest's own time limit, with no -TimeoutSec.
+pub const WEB_SECONDS: f64 = 100.0;
+/// What Invoke-WebRequest threw for an address that was $null or "" (measured).
+pub const NO_URI: &str = "Cannot validate argument on parameter 'Uri'. The argument is null or empty. Provide an \
+                          argument that is not null or empty, and then try the command again.";
+/// What it threw for more than one address (measured).
+pub const URIS: &str = "Cannot convert 'System.Object[]' to the type 'System.Uri' required by parameter 'Uri'. \
+                        Specified method is not supported.";
+/// The files the script's `Program` sends a program's output and errors to, in %TEMP%.
+pub const PROGRAM_FILES: [&str; 2] = ["program-out.txt", "program-err.txt"];
 
-  Mark 'network'
-  # the Sandbox's network may come up a little after logon
-  for ($i = 0; $i -lt 90; $i++) {
-    try { [void][System.Net.Dns]::GetHostAddresses('update.vivaldi.com'); break } catch { Start-Sleep -Seconds 2 }
-  }
-  Mark 'vivaldi download'
-  $feed = [xml](Invoke-WebRequest -UseBasicParsing 'https://update.vivaldi.com/update/1.0/public/appcast.x64.xml').Content
-  $item = $feed.rss.channel.item | Select-Object -First 1
-  $vivaldiUrl = $item.enclosure.url
-  $r.vivaldi_version = $item.enclosure.version
-  $vivaldiSetup = Join-Path $downloads 'Vivaldi.x64.exe'
-  Invoke-WebRequest -UseBasicParsing $vivaldiUrl -OutFile $vivaldiSetup
-  Mark 'vivaldi install'
-  $p = Start-Process $vivaldiSetup -ArgumentList '--vivaldi-silent', '--do-not-launch-chrome' -PassThru
-  $null = $p.WaitForExit(600000)
-  $vivaldi = Join-Path $env:LOCALAPPDATA 'Vivaldi\Application\vivaldi.exe'
-  $r.vivaldi_installed = Test-Path $vivaldi
-  if ($r.vivaldi_installed) {
-    Mark 'vivaldi start'
-    Start-Process $vivaldi -ArgumentList (@('--no-first-run', '--no-default-browser-check') + $urls)
-    Start-Sleep -Seconds 30
-    CloseAll 'vivaldi'
-  }
-
-  Mark 'opera download'
-  $operaSetup = Join-Path $downloads 'OperaSetup.exe'
-  Invoke-WebRequest -UseBasicParsing 'https://net.geo.opera.com/opera/stable/windows' -OutFile $operaSetup
-  Mark 'opera install'
-  $p = Start-Process $operaSetup -ArgumentList '--silent', '--allusers=0', '--launchopera=0', '--setdefaultbrowser=0', '--import-browser-data=0', '--enable-stats=0' -PassThru
-  $null = $p.WaitForExit(900000)
-  $opera = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs\Opera') -Filter 'opera.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-  $r.opera_installed = [bool]$opera
-  if ($opera) {
-    Mark 'opera start'
-    Start-Process $opera.FullName -ArgumentList (@('--no-first-run', '--no-default-browser-check') + $urls)
-    Start-Sleep -Seconds 40
-    CloseAll 'opera'
-  }
-
-  Mark 'golden'
-  # each browser's own session (the two pages it was opened with) as golden files, with what describes the machine
-  # taken out (thoron-qa-portable session-golden --from-profile): the host restores them in Thoron (thoron-qa-portable
-  # session-import-check)
-  $vp0 = Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data\Default'
-  $op0 = Join-Path $env:APPDATA 'Opera Software\Opera Stable\Default'
-  if (-not (Test-Path $op0)) { $op0 = Join-Path $env:APPDATA 'Opera Software\Opera Stable' }
-  foreach ($pair in @(@('vivaldi', $vp0), @('opera', $op0))) {
-    $g = Tool @('session-golden', '--browser', 'unused', '--work', $env:TEMP, '--out',
-                ('"' + (Join-Path $out ('golden\' + $pair[0])) + '"'), '--from-profile', ('"' + $pair[1] + '"'))
-    $r["$($pair[0])_golden_exit"] = $g.exit
-    $r["$($pair[0])_golden"] = ($g.text + $g.errors)
-  }
-  Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-  Mark 'detect'
-  $d = Detect
-  $r.detect_exit = $d.exit
-  $r.detect = $d.text
-  Mark 'tabs'
-  $vp = Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data\Default'
-  $op = Join-Path $env:APPDATA 'Opera Software\Opera Stable\Default'
-  if (-not (Test-Path $op)) { $op = Join-Path $env:APPDATA 'Opera Software\Opera Stable' }
-  foreach ($pair in @(@('vivaldi', $vp), @('opera', $op))) {
-    # Start-Process joins the arguments with spaces: a path with a space is quoted
-    $t = Program 'thoron-sessions.exe' @('read', '--profile', ('"' + $pair[1] + '"'))
-    $r["$($pair[0])_tabs_exit"] = $t.exit
-    $r["$($pair[0])_tabs"] = $t.text
-    $r["$($pair[0])_tabs_errors"] = $t.errors
-    $r["$($pair[0])_session_files"] = @(Get-ChildItem (Join-Path $pair[1] 'Sessions') -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-  }
-} catch {
-  $r.error = "$_"
+/// `[xml]$content`. None: the content was "" (an empty document). Err: .NET's words, as the cast threw them.
+pub fn read_feed(content: &str) -> std::result::Result<Option<Element>, String> {
+    if content.is_empty() {
+        return Ok(None);
+    }
+    xml::parse(content)
+        .map(Some)
+        .map_err(|e| format!("Cannot convert value \"{content}\" to type \"System.Xml.XmlDocument\". Error: \"{e}\""))
 }
-$r.done = $true
-Save
-Start-Sleep -Seconds 2
-shutdown.exe /s /t 0
-"#;
+
+/// `($feed.rss.channel.item | Select-Object -First 1).enclosure`: the enclosures of the feed's first item.
+pub fn first_enclosures(feed: &Element) -> Vec<&Element> {
+    if !xml::local(&feed.name).eq_ignore_ascii_case("rss") {
+        return Vec::new();
+    }
+    feed.named("channel")
+        .flat_map(|channel| channel.named("item"))
+        .next()
+        .map(|item| item.named("enclosure").collect())
+        .unwrap_or_default()
+}
+
+/// `$enclosure.<name>`: each enclosure's attribute (`version` is `sparkle:version`), those without one left out.
+pub fn attribute_of(enclosures: &[&Element], name: &str) -> Vec<String> {
+    enclosures
+        .iter()
+        .filter_map(|e| e.attribute(name).map(str::to_string))
+        .collect()
+}
+
+/// The values as PowerShell holds what member enumeration gave: $null, one, or a list.
+fn one_value(values: Vec<String>) -> Ps {
+    match values.len() {
+        0 => Ps::Null,
+        1 => Ps::Str(values.into_iter().next().unwrap_or_default()),
+        _ => Ps::List(values.into_iter().map(Ps::Str).collect()),
+    }
+}
+
+/// The address `Invoke-WebRequest -Uri` was given. Err: what it threw for none or for more than one.
+pub fn the_uri(values: &[String]) -> std::result::Result<String, String> {
+    match values {
+        [one] if !one.is_empty() => Ok(one.clone()),
+        [] | [_] => Err(NO_URI.into()),
+        _ => Err(URIS.into()),
+    }
+}
+
+/// `vivaldi-opera-logon`, what the Sandbox runs at logon (run.ps1 was): the page server started; Vivaldi and Opera
+/// downloaded, installed, opened on the two pages and closed; each one's session made into golden files
+/// (thoron-qa-portable session-golden); thoron-detect and thoron-sessions run. Each step is written to
+/// out\results.json as it is reached; a step that threw ends the steps with its message as `error`; then the PC
+/// is shut down. Under any other account than the Sandbox's it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    save(system, &r);
+    system.sleep(2000);
+    if let Err(e) = system.run_quiet("shutdown.exe", &["/s", "/t", "0"]) {
+        eprintln!("{}", logon::not_run("shutdown.exe", &e));
+    }
+    0
+}
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
+
+/// The script's `Save`: the findings so far, ConvertTo-Json -Depth 6.
+fn save(system: &dyn System, r: &Ps) {
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 6);
+}
+
+/// The script's `Mark`: the step reached, saved.
+fn mark(system: &dyn System, r: &mut Ps, step: &str) {
+    r.set("reached", Ps::from(step));
+    save(system, r);
+}
+
+/// The script's `Program`: one of the programs handed in (C:\ThoronTest\in\<name>), its output and errors read
+/// back as UTF-8; "timeout" when it had not ended after five minutes (then ended). Err: Start-Process threw.
+fn program(system: &dyn System, name: &str, args: &[String]) -> std::result::Result<Tool, String> {
+    tool_run(
+        system,
+        &logon::inside_path(&["in", name]),
+        args,
+        None,
+        PROGRAM_FILES,
+        true,
+    )
+}
+
+/// The script's `CloseAll`: each window of the browser closed as a person closes it, up to 40 s for it to end,
+/// whether it was still running written down as `<name>_left_running`, whatever still runs ended.
+fn close_all(system: &dyn System, r: &mut Ps, name: &str) {
+    for window in system.main_windows(name) {
+        system.close_window(window);
+    }
+    let end = system.now_ms() + 40_000;
+    while system.running(name) && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    r.set(format!("{name}_left_running"), Ps::Bool(system.running(name)));
+    system.kill_named(name);
+}
+
+/// The two browsers' profiles: Vivaldi's Default; Opera's Default, or its folder itself when there is none.
+fn profiles(system: &dyn System) -> [(&'static str, String); 2] {
+    let vivaldi = logon::join(&system.env("LOCALAPPDATA"), r"Vivaldi\User Data\Default");
+    let mut opera = logon::join(&system.env("APPDATA"), r"Opera Software\Opera Stable\Default");
+    if !system.exists(&opera) {
+        opera = logon::join(&system.env("APPDATA"), r"Opera Software\Opera Stable");
+    }
+    [("vivaldi", vivaldi), ("opera", opera)]
+}
+
+/// A browser started on the two pages: `@('--no-first-run', '--no-default-browser-check') + $urls`.
+fn opened(system: &dyn System, browser: &str, urls: &[String]) -> std::result::Result<(), String> {
+    let mut args = vec!["--no-first-run".to_string(), "--no-default-browser-check".to_string()];
+    args.extend(urls.iter().cloned());
+    system
+        .start(browser, &args, &Start::default())
+        .map(|_| ())
+        .map_err(|e| logon::start_failed(&e))
+}
+
+/// The script's steps, in its order. Err: what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
+    let home = system.env("USERPROFILE");
+    let local = system.env("LOCALAPPDATA");
+    let pages = logon::join(&home, "pages");
+    if let Err(e) = system.make_dirs(&pages) {
+        eprintln!("New-Item : {}", logon::system_message(&e));
+    }
+    for (file, text) in PAGES {
+        if let Err(e) = logon::set_content_ascii(system, &logon::join(&pages, file), text) {
+            eprintln!("Set-Content : {}", logon::system_message(&e));
+        }
+    }
+    // the pages of session_golden's server (thoron-qa-sandbox-inside serve-pages), which thoron-qa-portable
+    // session-import-check serves again on the host
+    let how = Start {
+        hidden: true,
+        ..Start::default()
+    };
+    let args = ["serve-pages".to_string(), PAGES_PORT.to_string()];
+    let server = system
+        .start(&logon::inside_program(), &args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(3000);
+    let urls: Vec<String> = MARKS
+        .iter()
+        .map(|mark| format!("http://127.0.0.1:{PAGES_PORT}/p/{mark}"))
+        .collect();
+    let downloads = logon::join(&home, "Downloads");
+    if let Err(e) = system.make_dirs(&downloads) {
+        eprintln!("New-Item : {}", logon::system_message(&e));
+    }
+
+    mark(system, r, "network");
+    // the Sandbox's network may come up a little after logon
+    for _ in 0..90 {
+        if system.resolves(NETWORK_HOST) {
+            break;
+        }
+        system.sleep(2000);
+    }
+    mark(system, r, "vivaldi download");
+    let content = system.web_text(VIVALDI_FEED, WEB_SECONDS)?;
+    let feed = read_feed(&content)?;
+    let enclosures = feed.as_ref().map(first_enclosures).unwrap_or_default();
+    let url = attribute_of(&enclosures, "url");
+    r.set("vivaldi_version", one_value(attribute_of(&enclosures, "version")));
+    let vivaldi_setup = logon::join(&downloads, "Vivaldi.x64.exe");
+    system.download(&the_uri(&url)?, &vivaldi_setup)?;
+    mark(system, r, "vivaldi install");
+    let args = ["--vivaldi-silent", "--do-not-launch-chrome"].map(String::from);
+    let p = system
+        .start(&vivaldi_setup, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(600_000));
+    let vivaldi = logon::join(&local, r"Vivaldi\Application\vivaldi.exe");
+    let installed = system.exists(&vivaldi);
+    r.set("vivaldi_installed", Ps::Bool(installed));
+    if installed {
+        mark(system, r, "vivaldi start");
+        opened(system, &vivaldi, &urls)?;
+        system.sleep(30_000);
+        close_all(system, r, "vivaldi");
+    }
+
+    mark(system, r, "opera download");
+    let opera_setup = logon::join(&downloads, "OperaSetup.exe");
+    system.download(OPERA_URL, &opera_setup)?;
+    mark(system, r, "opera install");
+    let args = [
+        "--silent",
+        "--allusers=0",
+        "--launchopera=0",
+        "--setdefaultbrowser=0",
+        "--import-browser-data=0",
+        "--enable-stats=0",
+    ]
+    .map(String::from);
+    let p = system
+        .start(&opera_setup, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(900_000));
+    // Get-ChildItem -Filter 'opera.exe' -Recurse | Select-Object -First 1
+    let opera = logon::walk(system, &logon::join(&local, r"Programs\Opera"))
+        .into_iter()
+        .find(|(_, item)| item.name.eq_ignore_ascii_case("opera.exe"))
+        .map(|(path, _)| path);
+    r.set("opera_installed", Ps::Bool(opera.is_some()));
+    if let Some(opera) = opera {
+        mark(system, r, "opera start");
+        opened(system, &opera, &urls)?;
+        system.sleep(40_000);
+        close_all(system, r, "opera");
+    }
+
+    mark(system, r, "golden");
+    // each browser's own session (the two pages it was opened with) as golden files, with what describes the
+    // machine taken out (thoron-qa-portable session-golden --from-profile): the host restores them in Thoron
+    // (thoron-qa-portable session-import-check)
+    let tools = logon::inside_path(&["in", "tools"]);
+    let portable = logon::join(&tools, "thoron-qa-portable.exe");
+    for (name, profile) in profiles(system) {
+        let args: Vec<String> = vec![
+            "session-golden".into(),
+            "--browser".into(),
+            "unused".into(),
+            "--work".into(),
+            system.env("TEMP"),
+            "--out".into(),
+            format!("\"{}\"", logon::inside_path(&["out", "golden", name])),
+            "--from-profile".into(),
+            format!("\"{profile}\""),
+        ];
+        let g = tool_run(system, &portable, &args, Some(tools.clone()), TOOL_FILES, false)?;
+        r.set(format!("{name}_golden_exit"), g.exit);
+        r.set(format!("{name}_golden"), Ps::Str(g.text + &g.errors));
+    }
+    system.kill(server);
+    mark(system, r, "detect");
+    let d = program(system, "thoron-detect.exe", &["--json".to_string()])?;
+    r.set("detect_exit", d.exit);
+    r.set("detect", Ps::Str(d.text));
+    mark(system, r, "tabs");
+    for (name, profile) in profiles(system) {
+        // Start-Process joins the arguments with spaces: a path with a space is quoted
+        let args = ["read".to_string(), "--profile".to_string(), format!("\"{profile}\"")];
+        let t = program(system, "thoron-sessions.exe", &args)?;
+        // the script's answer for a run that timed out had no errors at all
+        let errors = if t.exit == Ps::from("timeout") {
+            Ps::Null
+        } else {
+            Ps::Str(t.errors)
+        };
+        r.set(format!("{name}_tabs_exit"), t.exit);
+        r.set(format!("{name}_tabs"), Ps::Str(t.text));
+        r.set(format!("{name}_tabs_errors"), errors);
+        // @(Get-ChildItem <profile>\Sessions -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        let files = system
+            .list(&logon::join(&profile, "Sessions"))
+            .map(|items| {
+                items
+                    .into_iter()
+                    .filter(|item| !item.hidden)
+                    .map(|item| Ps::Str(item.name))
+                    .collect()
+            })
+            .unwrap_or_default();
+        r.set(format!("{name}_session_files"), Ps::List(files));
+    }
+    Ok(())
+}

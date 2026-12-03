@@ -693,23 +693,16 @@ fn copy_into(system: &dyn System, from: &str, to: &str) {
     }
 }
 
-/// `Get-ChildItem -Recurse -File <root> -Filter 'Session_*' -ErrorAction SilentlyContinue | ForEach-Object {
-/// $_.FullName.Substring($root.Length) }`: a folder's files, then those of each of its folders in turn, as
-/// PowerShell 5.1 walks them (measured); hidden ones are left out, as without -Force.
-fn session_files(system: &dyn System, root: &str, folder: &str, found: &mut Vec<String>) {
-    let Ok(items) = system.list(folder) else {
-        return;
-    };
-    let shown: Vec<_> = items.into_iter().filter(|item| !item.hidden).collect();
-    for item in shown.iter().filter(|item| !item.folder) {
-        if item.name.to_lowercase().starts_with("session_") {
-            let path = logon::join(folder, &item.name);
-            found.push(path.get(root.len()..).unwrap_or_default().to_string());
-        }
-    }
-    for item in shown.iter().filter(|item| item.folder) {
-        session_files(system, root, &logon::join(folder, &item.name), found);
-    }
+/// `@(Get-ChildItem -Recurse -File <root> -Filter 'Session_*' -ErrorAction SilentlyContinue | ForEach-Object {
+/// $_.FullName.Substring($root.Length) })`, in the order PowerShell walks them ([`logon::walk`]).
+fn session_files(system: &dyn System, root: &str) -> Ps {
+    Ps::List(
+        logon::walk(system, root)
+            .into_iter()
+            .filter(|(_, item)| !item.folder && item.name.to_lowercase().starts_with("session_"))
+            .map(|(path, _)| Ps::Str(path.get(root.len()..).unwrap_or_default().to_string()))
+            .collect(),
+    )
 }
 
 /// The script's steps, in its order. Err: what threw.
@@ -757,12 +750,7 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
             &logon::inside_path(&["in", "sources", &field(s, "folder")]),
             &root,
         );
-        let mut made = Vec::new();
-        session_files(system, &root, &root, &mut made);
-        r.set(
-            format!("made_{}", field(s, "folder")),
-            Ps::List(made.into_iter().map(Ps::Str).collect()),
-        );
+        r.set(format!("made_{}", field(s, "folder")), session_files(system, &root));
     }
     let Some(listed) = &sources else {
         return Err(EXPAND_NULL.into());

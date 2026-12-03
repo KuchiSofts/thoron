@@ -305,9 +305,25 @@ pub fn tool(system: &dyn System, programs: &str, program: &str, args: &[String])
 /// `Tool` for a program by its path, started in `cwd` (None: where this program started, as Start-Process without
 /// -WorkingDirectory starts it).
 pub fn tool_in(system: &dyn System, program: &str, args: &[String], cwd: Option<String>) -> Result<Tool, String> {
+    tool_run(system, program, args, cwd, TOOL_FILES, true)
+}
+
+/// The files a script's `Tool` sends a program's output and errors to, in %TEMP%.
+pub const TOOL_FILES: [&str; 2] = ["tool-out.txt", "tool-err.txt"];
+
+/// A script's `Tool` (or `Program`) in full: its output and errors sent to these files in %TEMP% and read back as
+/// UTF-8 (`-Encoding utf8`), or else as Get-Content reads a file without it ([`logon::read_text_default`]).
+pub fn tool_run(
+    system: &dyn System,
+    program: &str,
+    args: &[String],
+    cwd: Option<String>,
+    files: [&str; 2],
+    utf8: bool,
+) -> Result<Tool, String> {
     let temp = system.env("TEMP");
-    let out = logon::join(&temp, "tool-out.txt");
-    let err = logon::join(&temp, "tool-err.txt");
+    let out = logon::join(&temp, files[0]);
+    let err = logon::join(&temp, files[1]);
     let how = Start {
         no_new_window: true,
         stdout: Some(out.clone()),
@@ -324,8 +340,14 @@ pub fn tool_in(system: &dyn System, program: &str, args: &[String], cwd: Option<
             errors: String::new(),
         });
     }
-    // Get-Content -Raw -Encoding utf8 of a file that is not there is $null, and "$()" of it ""
-    let read = |file: &str| logon::read_text(system, file).unwrap_or_default();
+    // Get-Content -Raw of a file that is not there is $null, and "$()" of it ""
+    let read = |file: &str| {
+        if utf8 {
+            logon::read_text(system, file).unwrap_or_default()
+        } else {
+            logon::read_text_default(system, file).unwrap_or_default()
+        }
+    };
     Ok(Tool {
         exit: system.exit_code(p).map_or(Ps::Null, Ps::Int),
         text: read(&out),

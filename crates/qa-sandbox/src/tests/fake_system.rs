@@ -78,6 +78,8 @@ pub struct FakeSystem {
     pub merged: Vec<(&'static str, Vec<u8>)>,
     /// The status each HTTPS address answers with (none: no answer came).
     pub statuses: Vec<(&'static str, u16)>,
+    /// What each address answers a GET with: its text, or the words of what threw (none: no answer came).
+    pub web_texts: Vec<(&'static str, Result<String, String>)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -108,6 +110,7 @@ impl FakeSystem {
                 ("TEMP", format!(r"{home}\AppData\Local\Temp")),
                 ("LOCALAPPDATA", format!(r"{home}\AppData\Local")),
                 ("APPDATA", format!(r"{home}\AppData\Roaming")),
+                ("USERPROFILE", home.to_string()),
             ],
             clock: "12:34:56",
             now: Cell::new(1_764_763_200_250),
@@ -143,6 +146,7 @@ impl FakeSystem {
             command_lines: RefCell::new(Vec::new()),
             merged: Vec::new(),
             statuses: Vec::new(),
+            web_texts: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -576,6 +580,15 @@ impl System for FakeSystem {
             .find(|(part, _)| line.contains(part))
             .map(|(_, bytes)| bytes.clone())
             .unwrap_or_default())
+    }
+
+    fn web_text(&self, url: &str, seconds: f64) -> Result<String, String> {
+        self.log(format!("web {url} -TimeoutSec {seconds}"));
+        self.web_texts
+            .iter()
+            .find(|(u, _)| *u == url)
+            .map(|(_, answer)| answer.clone())
+            .unwrap_or_else(|| Err("Unable to connect to the remote server".to_string()))
     }
 
     fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {

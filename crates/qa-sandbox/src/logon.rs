@@ -194,6 +194,9 @@ pub trait System {
     /// `(Invoke-WebRequest <url> -UseBasicParsing -TimeoutSec <seconds>).StatusCode` over HTTPS, redirects
     /// followed: the status, whatever it is. Err: the words of what threw when no answer came.
     fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String>;
+    /// `(Invoke-WebRequest -UseBasicParsing <url> -TimeoutSec <seconds>).Content` over HTTPS: the answer's text
+    /// (read as UTF-8). Err: the words of what threw ([`web_error`], [`web_failure`]).
+    fn web_text(&self, url: &str, seconds: f64) -> Result<String, String>;
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -531,6 +534,21 @@ impl System for Real {
         native::send_input(&key_strokes(keys)?)
     }
 
+    fn web_text(&self, url: &str, seconds: f64) -> Result<String, String> {
+        match thoron_qa_adblock_lists::https::get(url, "Mozilla/5.0", &[], seconds, WEB_TEXT_LIMIT) {
+            Ok(answer) if answer.status < 400 => {
+                let body = answer.body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&answer.body);
+                Ok(String::from_utf8_lossy(body).into_owned())
+            }
+            Ok(answer) => Err(web_error(
+                answer.status,
+                thoron_qa::http::reason(answer.status),
+                &answer.body,
+            )),
+            Err(e) => Err(web_failure(&e.to_string())),
+        }
+    }
+
     fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {
         // WinHTTP, Windows' own client, as the workspace's HTTPS GET makes it (no body is read)
         thoron_qa_adblock_lists::https::get(url, "Mozilla/5.0", &[], seconds, 0)
@@ -651,6 +669,31 @@ pub fn screen() -> Screen {
     match thoron_qa::uia::com::ComDesktop::new() {
         Ok(desktop) => Screen::Com(desktop),
         Err(failure) => Screen::Broken(failure),
+    }
+}
+
+/// The most of a page's text [`System::web_text`] reads.
+pub const WEB_TEXT_LIMIT: usize = 16 << 20;
+
+/// `Get-ChildItem -Recurse <folder>` (without -Force) as Windows PowerShell 5.1 walks it (measured): the items of a
+/// folder (its folders first), then those of each of its folders in turn; hidden ones are left out and not gone
+/// into. Each item with its full path; none from a folder that cannot be read.
+pub fn walk(system: &dyn System, folder: &str) -> Vec<(String, Item)> {
+    let mut found = Vec::new();
+    walk_into(system, folder, &mut found);
+    found
+}
+
+fn walk_into(system: &dyn System, folder: &str, found: &mut Vec<(String, Item)>) {
+    let Ok(items) = system.list(folder) else {
+        return;
+    };
+    let shown: Vec<Item> = items.into_iter().filter(|item| !item.hidden).collect();
+    for item in &shown {
+        found.push((join(folder, &item.name), item.clone()));
+    }
+    for item in shown.iter().filter(|item| item.folder) {
+        walk_into(system, &join(folder, &item.name), found);
     }
 }
 

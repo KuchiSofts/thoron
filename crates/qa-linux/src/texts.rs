@@ -1,0 +1,1031 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The texts of the checks, word for word as the Python checks have them: their docstrings (the help of each
+//! command), the shell scripts they run in the test machines, and the scripts they give the browser.
+
+/// tools/qa/about_updater_check.py: docstring.
+pub const ABOUT_UPDATER_DOC: &str = r#"What the About page says about updates, and what the updater asks for, in a real build (ROADMAP P3.9, P3.20).
+
+The build starts headless with a fresh profile of its own and every outside name unresolvable, without
+--disable-background-networking (so the updater may do what it does on its own), and with a network log.
+The About page (chrome://settings/help) is opened, as a person opening it asks for a look.
+
+    without a key (every build until the key ceremony, P2.11): the page shows no update line, and the
+    updater asks no host at all, neither on its own nor when the page opens (no name that belongs to
+    GitHub in the network log)
+    with --expect-key: the page shows a line, and the updater asked github.com (offline here, so the
+    line is the error that the manifest could not be fetched)
+
+    based on   when the page shows the line under the version ("Based on Chromium <version>", in builds with a
+               Thoron rebuild number), it names Chromium: on 2026-11-25 every 159 build read "Based on Thoron"
+
+    py -3 -I tools/qa/about_updater_check.py --browser <Chrome-bin>\thoron.exe --work <scratch dir> [--expect-key]
+Exit status 0 only when every step passes.
+"#;
+
+/// tools/qa/linux_about_updater_check.py: docstring.
+pub const LINUX_ABOUT_UPDATER_DOC: &str = r"The About page and the updater of a Linux copy (ROADMAP P3.23), as tools/qa/about_updater_check.py checks them
+on Windows. Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, as the user `tester`, headless, with every outside name
+unresolvable and a network log, tools/qa/about_updater_check.py runs twice:
+
+    deb         the copy the `.deb` installed (updated by apt; the updater only says what is out)
+    portable    a portable copy unpacked from the `.tar.xz` (it updates itself: its version folder sits beside
+                `current`)
+
+Without a release key (every build until P2.11) each shows no update line on chrome://settings/help and asks no
+host, neither on its own nor when the page opens; with --expect-key each shows a line and asked github.com.
+
+    py -3 -I tools/qa/linux_about_updater_check.py --deb <thoron-browser_*.deb> --archive <portable .tar.xz>
+        --root <test machines folder> --work <scratch> [--machine thoron-test-2604] [--expect-key]
+Exit status 0 only when both pass.
+";
+
+/// tools/qa/linux_about_updater_check.py: SCRIPT.
+pub const LINUX_ABOUT_UPDATER_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 the .deb, $3 the portable .tar.xz, $4 tools, $5 --expect-key or ""
+set -u
+W="$1"; DEB="$2"; ARCHIVE="$3"; TOOLS="$4"; KEY="$5"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+apt-get install -y -qq /tmp/thoron.deb > "$out/apt-install.txt" 2>&1; echo $? > "$out/install_exit"
+runuser -u tester -- mkdir -p /home/tester/portable
+runuser -u tester -- tar -xf "$ARCHIVE" -C /home/tester/portable; echo $? > "$out/unpack_exit"
+prog=$(ls -d /home/tester/portable/ThoronPortable/Application/*/thoron | head -1)
+for step in deb portable; do
+  [ "$step" = deb ] && browser=/opt/kuchisofts/thoron/thoron || browser="$prog"
+  runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" about-updater-check --browser "$browser" \
+    --work "/tmp/about-$step" $KEY > "$out/$step.txt" 2>&1
+  echo $? > "$out/${step}_exit"
+done
+"#;
+
+/// tools/qa/linux_apparmor_vm_check.py: docstring.
+pub const APPARMOR_DOC: &str = r#"Thoron's sandbox under AppArmor on a real Ubuntu kernel (ROADMAP S.5, D.2). Run on Windows.
+
+WSL's kernel has no AppArmor, so the Linux package check cannot see whether the .deb's AppArmor profile lets
+the sandbox make its user namespaces on an Ubuntu that restricts them (23.10 and later). This check boots
+Ubuntu's own 24.04 cloud image (its checksum list signed by Ubuntu's cloud image key, checked with gpgv) in QEMU
+inside a clean test machine of tools/qa/wsl_test_vm.py, without KVM (QEMU emulates the processor, so it is slow),
+and inside it, with cloud-init:
+
+    system       the kernel restricts unprivileged user namespaces and AppArmor is on
+    deb          the .deb installs, its profile `thoron-browser` is loaded, and its chrome://sandbox reads
+                 "You are adequately sandboxed" with the namespace and Seccomp-BPF layers
+    portable     the portable copy without a profile of its own: its launcher says what to do, and the browser
+                 refuses to run without its sandbox (no page is shown)
+    readme       with a profile made as the portable package's README says (the .deb's, with the copy's path),
+                 the portable copy's chrome://sandbox reads "You are adequately sandboxed"
+
+The results come back on the VM's second serial port. Nothing of this PC goes into the VM but the packages and
+the check's own tools.
+
+    py -3 -I tools/qa/linux_apparmor_vm_check.py --deb <thoron-browser_*.deb> --archive <portable .tar.xz>
+        --root <test machines folder> --work <scratch> [--machine thoron-test-2404] [--evidence <file>]
+With --evidence the file `release.py prepare --sandbox-evidence` asks of a Linux release (ROADMAP S.5) is written:
+the build's version, the kernel's AppArmor state and the chrome://sandbox texts; it stays with the build's records.
+Exit status 0 only when every step passes.
+"#;
+
+/// tools/qa/linux_apparmor_vm_check.py: HOST_SCRIPT.
+pub const APPARMOR_HOST_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+W="$1"; DEB="$2"; ARCHIVE="$3"; TOOLS="$4"; CACHE="$5"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq > /dev/null 2>&1
+apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils ubuntu-cloudimage-keyring gpgv curl \
+  > "$out/apt-host.txt" 2>&1; echo $? > "$out/host_deps_exit"
+mkdir -p "$CACHE"; cd "$CACHE" || exit 1
+# the image, checked against Ubuntu's signed checksum list (fetched again each run)
+curl -fsSL -o SHA256SUMS "@@IMAGE_URL@@/SHA256SUMS" && curl -fsSL -o SHA256SUMS.gpg "@@IMAGE_URL@@/SHA256SUMS.gpg"
+gpgv --keyring /usr/share/keyrings/ubuntu-cloudimage-keyring.gpg SHA256SUMS.gpg SHA256SUMS > "$out/gpgv.txt" 2>&1
+echo $? > "$out/gpgv_exit"
+want=$(grep " \*\?@@IMAGE@@$" SHA256SUMS | cut -d' ' -f1)
+if [ -z "$want" ] || [ "$(sha256sum @@IMAGE@@ 2>/dev/null | cut -d' ' -f1)" != "$want" ]; then
+  curl -fsSL -o @@IMAGE@@.part "@@IMAGE_URL@@/@@IMAGE@@" && mv @@IMAGE@@.part @@IMAGE@@
+fi
+[ -n "$want" ] && [ "$(sha256sum @@IMAGE@@ | cut -d' ' -f1)" = "$want" ]; echo $? > "$out/image_exit"
+# what the VM fetches from this machine (QEMU's user network: this machine is 10.0.2.2 there)
+serve=/var/tmp/serve; rm -rf "$serve"; mkdir -p "$serve"
+cp "$DEB" "$serve/thoron.deb"; cp "$ARCHIVE" "$serve/portable.tar.xz"
+tar -C "$(dirname "$TOOLS")" -cf "$serve/tools.tar" "$(basename "$TOOLS")"
+cp "$W/vm-check.sh" "$serve/vm-check.sh"
+( cd "$serve" && exec "$TOOLS/thoron-qa-linux" http-server 18099 --bind 0.0.0.0 ) > "$out/http.txt" 2>&1 &
+http=$!
+vmdir=/var/tmp/vm; rm -rf "$vmdir"; mkdir -p "$vmdir"
+cp "$CACHE/@@IMAGE@@" "$vmdir/base.img"   # on this machine's own disk, not the Windows drive
+qemu-img create -q -f qcow2 -F qcow2 -b "$vmdir/base.img" "$vmdir/disk.qcow2" 20G
+cloud-localds "$vmdir/seed.img" "$W/user-data" "$W/meta-data"
+start=$(date +%s)
+timeout 9000 qemu-system-x86_64 -machine q35 -cpu max -smp 4 -m 4096 -accel tcg,thread=multi \
+  -drive file="$vmdir/disk.qcow2",if=virtio -drive file="$vmdir/seed.img",if=virtio,format=raw \
+  -nic user,model=virtio-net-pci -display none -no-reboot \
+  -serial file:"$out/console.txt" -serial file:"$out/results.txt" > "$out/qemu.txt" 2>&1
+echo $? > "$out/qemu_exit"; echo $(( $(date +%s) - start )) > "$out/vm_seconds"
+kill "$http" 2>/dev/null
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_apparmor_vm_check.py: USER_DATA.
+pub const APPARMOR_USER_DATA: &str = r#"#cloud-config
+users:
+  - name: tester
+    shell: /bin/bash
+    lock_passwd: true
+runcmd:
+  - [bash, -c, "curl -fsS http://10.0.2.2:18099/vm-check.sh -o /root/vm-check.sh && bash /root/vm-check.sh; poweroff"]
+"#;
+
+/// tools/qa/linux_apparmor_vm_check.py: META_DATA.
+pub const APPARMOR_META_DATA: &str = r"instance-id: thoron-apparmor-check
+local-hostname: thoron-apparmor-check
+";
+
+/// tools/qa/linux_apparmor_vm_check.py: VM_SCRIPT.
+pub const APPARMOR_VM_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+H=http://10.0.2.2:18099
+# a folder the user tester can write in (root's own is closed to it)
+out=/var/tmp/out; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+{ uname -r; echo "restrict=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>&1)";
+  echo "enabled=$(aa-enabled 2>&1)"; } > "$out/system.txt"
+mkdir -p /var/tmp/qa; chmod 755 /var/tmp/qa; cd /var/tmp/qa || exit 1
+curl -fsS $H/thoron.deb -o thoron.deb && curl -fsS $H/portable.tar.xz -o portable.tar.xz \
+  && curl -fsS $H/tools.tar -o tools.tar; echo $? > "$out/fetch_exit"
+mkdir -p /opt/qa && tar -xf tools.tar -C /opt/qa
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+apt-get install -y -qq ./thoron.deb > "$out/apt.txt" 2>&1; echo $? > "$out/install_exit"
+aa-status > "$out/aa-status.txt" 2>&1
+cp /etc/apparmor.d/thoron-browser "$out/profile.txt" 2>/dev/null
+cdp() { runuser -u tester -- /opt/qa/tools/thoron-qa cdp --browser "$1" --work "/tmp/cdp-$2" \
+  --page chrome://sandbox --png "/tmp/$2.png" --text "$out/sandbox-$2.txt" --start-wait 900 --settle 30 \
+  > "$out/cdp-$2.txt" 2>&1; echo $? > "$out/cdp_$2_exit"; }
+cdp /usr/bin/thoron-browser deb
+runuser -u tester -- mkdir -p /home/tester/p
+runuser -u tester -- tar -xf portable.tar.xz -C /home/tester/p
+prog=$(ls -d /home/tester/p/ThoronPortable/Application/*/thoron | head -1)
+runuser -u tester -- timeout 900 /home/tester/p/ThoronPortable/thoron --headless=new --no-first-run \
+  --dump-dom about:blank > "$out/portable-stdout.txt" 2> "$out/portable-stderr.txt"
+echo $? > "$out/portable_exit"
+# the README's way: the .deb's profile with the copy's path
+sed -E "s#^profile [^ ]+ [^ ]+#profile thoron-portable-check $prog#" /etc/apparmor.d/thoron-browser \
+  > /etc/apparmor.d/thoron-portable-check
+cp /etc/apparmor.d/thoron-portable-check "$out/readme-profile.txt"
+apparmor_parser -r /etc/apparmor.d/thoron-portable-check > "$out/parser.txt" 2>&1; echo $? > "$out/parser_exit"
+cdp "$prog" readme
+echo reached > "$out/reached"
+{ echo "@@BEGIN@@"; tar -C "$out" -cz . | base64 -w 76; echo "@@END@@"; } > /dev/ttyS1
+sync
+"#;
+
+/// tools/qa/linux_apt_repo_check.py: docstring.
+pub const APT_REPO_DOC: &str = r"Thoron's signed APT repository with apt itself (ROADMAP P2.10). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, as root, the release packages go into a flat repository
+made by tools/release/apt_repo.py and signed with a throwaway key (the real one is the owner's, P2.11). A local
+server answers as GitHub does: the release's download address redirects to a file host. With the key's keyring in
+`Signed-By` and nothing else trusted:
+
+    update      `apt-get update` reads the signed InRelease and lists thoron-browser (amd64, arm64) and
+                thoron-browser-sse4
+    install     `apt-get install thoron-browser-sse4` installs the SSE4.2 build from the repository
+    upgrade     a newer version in the repository: `apt-get upgrade` brings the newer SSE4.2 build and never the
+                AVX2 one (another package, which conflicts)
+    tampered    a changed InRelease is refused (its signature is bad)
+    other key   an index signed with another key is refused
+    expired     an index past its Valid-Until is refused
+    packages    a package list that is not the one InRelease names is refused (its hash)
+
+    py -3 -I tools/qa/linux_apt_repo_check.py --deb avx2=<.deb> --deb sse4=<.deb> --deb arm64=<.deb>
+        --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
+        [--gnupg-home <a GnuPG home of key_ceremony.py unlock> --key <its fingerprint>]
+
+With --gnupg-home and --key the repository is signed with that key instead of a throwaway one: Thoron's own APT
+signing subkey, unlocked for the check (docs/release/KEYS.md). Its copy in the test machine and in the scratch
+folder is deleted at the end, and the test machine is restored from its clean state before each check.
+Exit status 0 only when every step passes.
+";
+
+/// tools/qa/linux_apt_repo_check.py: SCRIPT.
+pub const APT_REPO_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 tools, $3.. the packages as variant=path
+set -u
+W="$1"; TOOLS="$2"; shift 2
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq > /dev/null 2>&1
+apt-get install -y -qq gnupg gpgv > "$out/apt-tools.txt" 2>&1
+"$TOOLS/thoron-qa-linux" linux-apt-repo-check probe --tools "$TOOLS" --out "$out/probe.json" "$@" \
+  > "$out/probe.txt" 2>&1
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_arm64_smoke_check.py: docstring.
+pub const ARM64_DOC: &str = r#"The Linux ARM64 package run under emulation (ROADMAP P2b.3). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py (an x64 machine), Ubuntu's own ARM64 libraries come from
+its ports archive (multiarch, `dpkg --add-architecture arm64`) and QEMU's user-mode emulation of AArch64 runs ARM64
+programs. Then:
+
+    install     the ARM64 `.deb` installs with apt, its dependencies taken as ARM64 packages, as on an ARM64 PC
+    version     `thoron --version` runs under emulation and names Thoron
+    page        twice, the browser starts headless with its usual processes (the children it starts are emulated
+                too: qemu-user registers itself for ARM64 programs, from the machine's next start on, so the machine
+                is restarted between the install and the starts), opens a local page and prints the page after its
+                script ran ("arm64 smoke 42": the program, its resources, V8 and Blink work)
+
+The sandbox needs kernel help that user-mode emulation does not give, so these starts on a throwaway profile and a
+local page have none (`--no-sandbox`): a test of the program, not of its sandbox, which needs an ARM64 PC (P2b.5).
+
+    py -3 -I tools/qa/linux_arm64_smoke_check.py --deb <thoron-browser_*_arm64.deb> --root <test machines folder>
+        --work <scratch> [--machine thoron-test-2604]
+Exit status 0 only when every step passes.
+"#;
+
+/// tools/qa/linux_arm64_smoke_check.py: PAGE.
+pub const ARM64_PAGE: &str = r"data:text/html,<title>t</title><p id=x>arm64 smoke</p><script>document.getElementById('x').textContent += ' ' + (6*7)</script>";
+
+/// tools/qa/linux_arm64_smoke_check.py: SCRIPT.
+pub const ARM64_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean x64 test machine: $1 the ARM64 .deb, $2 the results folder, $3 install or run
+set -uo pipefail
+DEB="$1"; OUT="$2"; STEP="$3"
+mkdir -p "$OUT"; chmod 777 "$OUT"
+if [ "$STEP" = install ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+  dpkg --add-architecture arm64
+  # the machine's own sources are for amd64 only; ARM64's come from the ports archive
+  f=/etc/apt/sources.list.d/ubuntu.sources
+  [ -f "$f" ] && ! grep -q '^Architectures:' "$f" && sed -i '/^Types:/a Architectures: amd64' "$f"
+  printf 'Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\nSuites: %s %s-updates %s-security\nComponents: main universe\nArchitectures: arm64\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+    "$codename" "$codename" "$codename" > /etc/apt/sources.list.d/ports-arm64.sources
+  apt-get update -qq > "$OUT/apt-update.txt" 2>&1
+  apt-get install -y -qq qemu-user libc6:arm64 > "$OUT/apt-qemu.txt" 2>&1; echo $? > "$OUT/qemu_exit"
+  cp "$DEB" /tmp/thoron-arm64.deb
+  apt-get install -y -qq /tmp/thoron-arm64.deb > "$OUT/apt-thoron.txt" 2>&1; echo $? > "$OUT/install_exit"
+  exit 0
+fi
+prog=/opt/kuchisofts/thoron/thoron
+file -b "$prog" > "$OUT/file.txt"
+timeout 900 qemu-aarch64 -L / "$prog" --version > "$OUT/version.txt" 2>&1; echo $? > "$OUT/version_exit"
+for run in first second; do
+  work=$(mktemp -d)
+  timeout 1800 qemu-aarch64 -L / "$prog" --headless=new --no-zygote --no-sandbox --disable-gpu --no-first-run \
+    --user-data-dir="$work/profile" --virtual-time-budget=5000 --dump-dom "$PAGE_URL" \
+    > "$OUT/dom-$run.txt" 2> "$OUT/stderr-$run.txt"
+  echo $? > "$OUT/$run-exit"
+  rm -rf "$work"
+done
+"#;
+
+/// tools/qa/linux_browser_update_check.py: docstring.
+pub const BROWSER_UPDATE_DOC: &str = r"A Linux copy that updates itself, updated by its own updater (ROADMAP P3.23). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, as the plain user `tester` (who has no sudo), the
+portable package is unpacked (with --per-user, installed from it with `install-for-this-user` into
+~/.local/share/thoron, its profile in ~/.config/thoron, and the unpacked folder removed) and started headless.
+github.com, where the updater looks, is a server on the machine's own 127.0.0.1 (`--host-resolver-rules`, every
+other name unresolvable) with a certificate made for this run and trusted by this browser only; it serves an
+update manifest signed on this PC (the private key never enters the machine) whose `portable` entry names the next
+version's update .zip, made as a release makes it (tools/release/portable_linux.py update-zip). As on Windows
+(tools/qa/about_updater_states_check.py) the next version is this build's package with its version folder named
+as the next version, so the version a start runs is told by the folder. Then:
+
+    first start  Thoron starts, makes its profile and is closed; tools/qa/profile_check.py takes its snapshot
+    update       Thoron starts again and its About page asks the updater to look: the line says it is updating,
+                 with its percentage, then asks for a relaunch; the next version's folder is beside the old one.
+                 With --scheduled (a per-user install), the command of the systemd user timer's unit runs instead,
+                 word for word, while Thoron is closed, and ends by itself
+    relaunch     Thoron is closed and started again: `Application/current` names the next version and the
+                 browser runs from its folder
+    profile      profile_check.py finds the profile 1:1; no sudo or pkexec ran at any time
+
+    py -3 -I tools/qa/linux_browser_update_check.py --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
+        --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
+        [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled]]
+Exit status 0 only when every step passes.
+";
+
+/// tools/qa/linux_browser_update_check.py: SCRIPT.
+pub const BROWSER_UPDATE_SCRIPT: &str = r#"#!/bin/bash
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+W="$1"; TOOLS="$2"; SPKI="$3"; DEB="$4"; COPY="${5:-portable}"; HOW="${6:-about}"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+# what the browser needs to run, as apt resolves the .deb's dependencies; then the package itself goes again
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+cp "$DEB" /tmp/thoron.deb && chmod 644 /tmp/thoron.deb
+apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
+dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get install -y -qq curl >> "$out/apt-deps.txt" 2>&1
+step() { echo "$1" > "$out/reached"; }
+as_tester() { runuser -u tester -- env HOME=/home/tester "$@"; }
+PKG=/home/tester/p/ThoronPortable
+PROFILE="$PKG/User Data"
+PROFILE_ARG=""
+APP="$PKG/Application"
+start_thoron() {  # $1 a name for the files; waits until DevTools answers
+  as_tester bash -c "cd '$PKG' && exec ./thoron --headless=new --no-first-run --no-default-browser-check --remote-debugging-port=@DEVTOOLS@ '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=$SPKI $PROFILE_ARG about:blank" > "$out/$1-run.txt" 2>&1 &
+  for i in $(seq 60); do curl -s -m 2 http://127.0.0.1:@DEVTOOLS@/json/version > /dev/null && return 0; sleep 1; done
+  return 1
+}
+drive() {  # $1 update or close; $2 seconds
+  timeout $(( $2 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check drive "$1" @DEVTOOLS@ "$out/drive-$1.json" "$TOOLS" "$W/read_status.js" "$APP" > "$out/drive-$1-err.txt" 2>&1
+}
+stop_thoron() {
+  drive close 30
+  for i in $(seq 60); do pgrep -u tester -f "$APP/" > /dev/null || return 0; sleep 1; done
+  pkill -KILL -u tester -f "$APP/"; return 1
+}
+watch_sudo() {  # every process that asks for root during the run
+  while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
+}
+
+step unpack
+as_tester mkdir -p /home/tester/p
+as_tester tar -xf "$W/older.tar.xz" -C /home/tester/p; echo $? > "$out/unpack_exit"
+if [ "$COPY" = per-user ]; then
+  # installed for this user from the folder, which then goes: the installed copy is the one that runs
+  as_tester /home/tester/p/ThoronPortable/install-for-this-user > "$out/per-user-install.txt" 2>&1
+  echo $? > "$out/per-user_exit"
+  as_tester rm -rf /home/tester/p
+  PKG=/home/tester/.local/share/thoron; PROFILE=/home/tester/.config/thoron; APP="$PKG/Application"
+  # the per-user copy's profile is Chromium's own default; a headless start keeps a folder of its own unless told
+  PROFILE_ARG="--user-data-dir=$PROFILE"
+fi
+head -n 1 "$APP/current" > "$out/current-before.txt"
+watch_sudo & watcher=$!
+"$TOOLS/thoron-qa-linux" linux-browser-update-check serve "$W/www" "$W/tls" @PORT@ "$out/served.txt" > "$out/serve.txt" 2>&1 &
+server=$!
+sleep 2
+
+step "first start"
+start_thoron first && echo yes > "$out/first-started"
+sleep 5
+stop_thoron && echo yes > "$out/first-closed"
+as_tester "$TOOLS/thoron-profile-check" snapshot "$PROFILE" --out "$out/profile-before.json" > "$out/snapshot-before.txt" 2>&1
+echo $? > "$out/snapshot-before_exit"
+
+step update
+if [ "$HOW" = scheduled ]; then
+  # what the systemd user timer runs, word for word, with the stand-in's address and certificate added
+  cmd=$(sed -n 's/^ExecStart=//p' /home/tester/.config/systemd/user/thoron-update.service)
+  echo "$cmd" > "$out/scheduled-command.txt"
+  timeout 900 runuser -u tester -- env HOME=/home/tester bash -c "$cmd '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=$SPKI" > "$out/scheduled-run.txt" 2>&1
+  echo $? > "$out/scheduled_exit"
+else
+  start_thoron second && echo yes > "$out/second-started"
+  drive update 900
+fi
+ls "$APP" > "$out/folders-after-update.txt"
+head -n 1 "$APP/current" > "$out/current-after-update.txt"
+
+step relaunch
+stop_thoron && echo yes > "$out/second-closed"
+start_thoron third && echo yes > "$out/third-started"
+sleep 5
+pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
+readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
+stop_thoron && echo yes > "$out/third-closed"
+head -n 1 "$APP/current" > "$out/current-after.txt"
+
+step profile
+as_tester "$TOOLS/thoron-profile-check" snapshot "$PROFILE" --out "$out/profile-after.json" > "$out/snapshot-after.txt" 2>&1
+as_tester "$TOOLS/thoron-profile-check" compare "$out/profile-before.json" "$out/profile-after.json" > "$out/compare.txt" 2>&1
+echo $? > "$out/compare_exit"
+kill $watcher $server 2>/dev/null
+step done
+"#;
+
+/// tools/qa/linux_dark_mode_check.py: docstring.
+pub const DARK_MODE_DOC: &str = r#"Thoron on Linux follows the desktop's light and dark style while it runs (ROADMAP P2.22). Run on Windows.
+
+Chromium 158 reads the desktop's style from the XDG desktop portal (`org.freedesktop.appearance`
+`color-scheme`, what GNOME's and KDE's Settings write) and listens for its changes; Thorium's own patch for this
+was not carried over to 158. This check proves it on a clean Ubuntu test machine of tools/qa/wsl_test_vm.py:
+the .deb is installed with the portal and its GTK backend, and in a D-Bus session of the user `tester` on the
+machine's display (WSLg) Thoron is started with DevTools on 127.0.0.1 and a throwaway profile. Then the
+desktop's style is switched as GNOME's Settings switch it (`gsettings set org.gnome.desktop.interface
+color-scheme`), without restarting anything:
+
+    starts light  with the style "default" a web page and Thoron's own Settings page see a light scheme
+                  (`prefers-color-scheme: light`)
+    goes dark     after "prefer-dark" both see a dark scheme within 10 s
+    back light    after "default" again both are light again within 10 s
+
+    py -3 -I tools/qa/linux_dark_mode_check.py --deb <thoron-browser_*.deb> --root <test machines folder>
+        --work <scratch> [--machine thoron-test-2404]
+Exit status 0 only when every step passes on every machine.
+"#;
+
+/// tools/qa/linux_dark_mode_check.py: SCRIPT.
+pub const DARK_MODE_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 Thoron's .deb, $3 tools
+set -u
+W="$1"; DEB="$2"; TOOLS="$3"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+apt-get install -y -qq /tmp/thoron.deb dbus-x11 dbus-user-session xdg-desktop-portal xdg-desktop-portal-gtk \
+  dconf-cli dconf-gsettings-backend gsettings-desktop-schemas > "$out/apt-install.txt" 2>&1
+echo $? > "$out/install_exit"
+# the machine's display (WSLg's Wayland; its X11 socket is not always there) comes up a little after the
+# machine starts
+for i in $(seq 90); do [ -S /mnt/wslg/runtime-dir/wayland-0 ] && break; sleep 1; done
+[ -S /mnt/wslg/runtime-dir/wayland-0 ] && echo yes > "$out/display" || echo no > "$out/display"
+mkdir -p /home/tester/.config/xdg-desktop-portal
+printf '[preferred]\ndefault=gtk\n' > /home/tester/.config/xdg-desktop-portal/portals.conf
+chown -R tester:tester /home/tester/.config
+runuser -u tester -- env HOME=/home/tester DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir \
+  XDG_CURRENT_DESKTOP=GNOME dbus-run-session -- bash -c "
+    gsettings set org.gnome.desktop.interface color-scheme default
+    portal=\$(ls /usr/libexec/xdg-desktop-portal /usr/lib/xdg-desktop-portal 2>/dev/null | head -1)
+    gtkportal=\$(ls /usr/libexec/xdg-desktop-portal-gtk /usr/lib/xdg-desktop-portal-gtk 2>/dev/null | head -1)
+    \$gtkportal > '$out/portal-gtk.txt' 2>&1 &
+    sleep 2
+    \$portal > '$out/portal.txt' 2>&1 &
+    sleep 3
+    '$TOOLS/thoron-qa-linux' linux-dark-mode-check probe --browser /usr/bin/thoron-browser --out '$out/probe.json' \
+      > '$out/probe.txt' 2>&1
+  "
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_dark_mode_check.py: SCHEME_JS.
+pub const DARK_MODE_SCHEME_JS: &str = r"matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'";
+
+/// tools/qa/linux_keyring_check.py: docstring.
+pub const KEYRING_DOC: &str = r#"Saved passwords on Linux with GNOME's keyring or KDE's KWallet (ROADMAP P3.16, P5.8). Run on Windows.
+
+On Linux Chromium keeps the key of saved passwords in the desktop's keyring (GNOME's through libsecret, KDE's
+KWallet), under the name `Chromium Safe Storage`; Thoron keeps that name, so a Thorium profile copied into Thoron
+keeps its passwords readable without moving a key. On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py,
+Thoron and upstream's thorium-browser are installed with the desktop's keyring; in a D-Bus session of the user
+`tester`, through DevTools on 127.0.0.1:
+
+    thorium saves   Thorium saves a made-up password on its password page (the store it would use for a
+                    form); Login Data holds it encrypted with the keyring's key ("v11"), never in plain text
+    imported        the profile is copied into Thoron (tools/migrate/import_profile.py, verified by SHA-256)
+                    and Thoron shows that password, readable, on its own password page
+    thoron saves    Thoron saves a second made-up password; after a restart both are there and readable,
+                    and Login Data holds both encrypted ("v11")
+    one key         the keyring holds the key under `Chromium Safe Storage`, once (Thoron and Thorium share it)
+
+--desktop gnome (the default): GNOME's keyring, unlocked with a made-up password, on the machine's display,
+and the browsers started with `--password-store=gnome-libsecret`.
+
+--desktop kde: KDE's KWallet as a KDE session has it (XDG_CURRENT_DESKTOP=KDE), and the browsers choose it by
+themselves, as on a KDE desktop: KWallet 6 (kwalletd6 in front of ksecretd) where Ubuntu has it, KWallet 5
+(kwalletd5) otherwise. The wallet `kdewallet` is made and opened the way KDE's PAM module does it at sign-in
+(`pamOpen` with a hash of a made-up password), so its first-use dialog never comes; KWallet asks no question
+when a program opens an open wallet ("Prompt on Open" is off, KWallet's default). The KWallet programs run on
+a virtual display inside the test machine (Xvfb), nothing on the PC's screen. "one key" there: the wallet's
+folder `Chromium Keys` holds `Chromium Safe Storage` and nothing else, and there is no `Thorium Keys` or
+`Thoron Keys` folder.
+
+    py -3 -I tools/qa/linux_keyring_check.py --deb <thoron-browser_*.deb> --upstream <thorium-browser_*.deb>
+        --root <test machines folder> --work <scratch> [--machine thoron-test-2404] [--desktop kde]
+Exit status 0 only when every step passes on every machine.
+"#;
+
+/// tools/qa/linux_keyring_check.py: SCRIPT.
+pub const KEYRING_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 Thoron's .deb, $3 upstream's .deb, $4 tools
+set -u
+W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb; cp "$UP" /tmp/upstream.deb
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+apt-get install -y -qq /tmp/thoron.deb /tmp/upstream.deb dbus-x11 gnome-keyring libsecret-tools sqlite3 \
+  > "$out/apt-install.txt" 2>&1
+echo $? > "$out/install_exit"
+# the machine's display (WSLg's Wayland; its X11 socket is not always there) comes up a little after the
+# machine starts
+for i in $(seq 90); do [ -S /mnt/wslg/runtime-dir/wayland-0 ] && break; sleep 1; done
+[ -S /mnt/wslg/runtime-dir/wayland-0 ] && echo yes > "$out/display" || echo no > "$out/display"
+runuser -u tester -- env HOME=/home/tester DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir \
+  XDG_CURRENT_DESKTOP=GNOME dbus-run-session -- bash -c "
+    eval \$(printf 'made-up-keyring-password' | gnome-keyring-daemon --unlock --components=secrets)
+    export GNOME_KEYRING_CONTROL SSH_AUTH_SOCK
+    '$TOOLS/thoron-qa-linux' linux-keyring-check probe --tools '$TOOLS' --out '$out/probe.json' > '$out/probe.txt' 2>&1
+    secret-tool search --all application chromium > '$out/keyring-chromium.txt' 2>&1
+    secret-tool search --all application thorium > '$out/keyring-thorium.txt' 2>&1
+    secret-tool search --all application thoron > '$out/keyring-thoron.txt' 2>&1
+  "
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_per_user_install_check.py: docstring.
+pub const PER_USER_DOC: &str = r"Thoron installed for one Linux user, with its update timer (ROADMAP P3.10, design 7.5a). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, the user `tester` (with a systemd user manager, as a
+desktop login gives one) unpacks the portable package and, with a `sudo` on its path that only writes down that it
+was asked, runs its `install-for-this-user`:
+
+    no admin     the install and the removal never ask for `sudo` (or anything else that needs root)
+    install      the program in ~/.local/share/thoron (no profile there), a menu entry, the user timer
+                 thoron-update.timer enabled
+    timer run    the timer's job (thoron-update.service) runs Thoron headless once, on a profile folder of its own,
+                 and ends with success within a few minutes
+    profile      the installed copy keeps its profile in ~/.config/thoron, as the .deb's (a headless start in
+                 ~/.config/thoron-headless, as Chromium does), never in its program folder
+    removed      `--remove` takes away the program, the menu entry and the timer; the profile stays, and nothing
+                 of Thoron is left in the user's folder but its profiles, the NSS certificate store Chromium
+                 makes for the user (~/.local/share/pki) and the unpacked package
+
+    py -3 -I tools/qa/linux_per_user_install_check.py --archive <thoron-*-linux-x64-*-portable.tar.xz>
+        --deb <thoron-browser_*.deb> --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
+(The .deb only brings the libraries the browser needs, as a desktop has them, and is removed again.)
+Exit status 0 only when every step passes.
+";
+
+/// tools/qa/linux_per_user_install_check.py: SCRIPT.
+pub const PER_USER_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 the portable .tar.xz, $3 the .deb (for its dependencies)
+set -u
+W="$1"; ARCHIVE="$2"; DEB="$3"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+# what the browser needs to run, as a desktop has it: the .deb's dependencies, the .deb itself removed again
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb
+apt-get update -qq > /dev/null 2>&1
+apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
+dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+uid=$(id -u tester)
+loginctl enable-linger tester
+for i in $(seq 60); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
+as_tester() { runuser -u tester -- env HOME=/home/tester XDG_RUNTIME_DIR="/run/user/$uid" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" PATH="/home/tester/fake-bin:/usr/bin:/bin" "$@"; }
+# a sudo that only writes down that it was asked
+mkdir -p /home/tester/fake-bin
+printf '#!/bin/sh\necho "sudo $*" >> %s/sudo-asked.txt\nexit 1\n' "$out" > /home/tester/fake-bin/sudo
+chmod 755 /home/tester/fake-bin/sudo; chown -R tester: /home/tester/fake-bin
+as_tester mkdir -p /home/tester/Downloads/thoron
+as_tester tar -xf "$ARCHIVE" -C /home/tester/Downloads/thoron
+pkg=/home/tester/Downloads/thoron/ThoronPortable
+( cd /home/tester && find . -path ./Downloads -prune -o -print | sort ) > "$out/before.txt"
+as_tester "$pkg/install-for-this-user" > "$out/install.txt" 2>&1; echo $? > "$out/install_exit"
+dest=/home/tester/.local/share/thoron
+ls -A "$dest" > "$out/dest.txt" 2>&1
+as_tester systemctl --user is-enabled thoron-update.timer > "$out/timer-enabled.txt" 2>&1
+as_tester systemctl --user list-timers --all > "$out/timers.txt" 2>&1
+start=$(date +%s)
+as_tester timeout 600 systemctl --user start thoron-update.service > "$out/service-start.txt" 2>&1
+echo $? > "$out/service_exit"; echo $(( $(date +%s) - start )) > "$out/service_seconds"
+as_tester systemctl --user show -p Result -p ExecMainStatus thoron-update.service > "$out/service-show.txt" 2>&1
+as_tester timeout 300 "$dest/thoron" --headless=new --no-first-run --dump-dom about:blank > /dev/null 2>&1
+ls -d /home/tester/.config/thoron* 2>/dev/null > "$out/profiles.txt"
+ls -A "$dest" > "$out/dest-after-start.txt" 2>&1
+( cd /home/tester && find . -path ./Downloads -prune -o -print | sort ) > "$out/installed.txt"
+as_tester "$dest/install-for-this-user" --remove > "$out/remove.txt" 2>&1; echo $? > "$out/remove_exit"
+as_tester systemctl --user list-timers --all > "$out/timers-after.txt" 2>&1
+( cd /home/tester && find . -path ./Downloads -prune -o -print | sort ) > "$out/after.txt"
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_portable_check.py: docstring.
+pub const PORTABLE_DOC: &str = r"The Linux portable package on a clean Ubuntu machine (ROADMAP P2.9, P3.12). Run on Windows.
+
+On a test machine of tools/qa/wsl_test_vm.py, put back to its clean state, the user `tester` unpacks the
+.tar.xz into a folder whose name has a space and accented and Cyrillic letters, with nothing installed but
+what the browser needs to run (apt, from the .deb's own dependency list), and:
+
+    starts      `./thoron` starts the browser (headless: the test machines' display is not always there) and
+                it answers on DevTools; the
+                profile is the package's own `User Data`, which the launcher made, and nothing appears in
+                ~/.config/thoron (crash reports included)
+    moved       the folder is moved to another name and started again: the profile comes along and is used
+    sandbox     chrome://sandbox of that browser, read through DevTools, says it is adequately sandboxed
+    update      (when the package carries `thoron_update`) the moved copy updates itself to a newer version and
+                back, keeping its profile (tools/qa/linux_portable_update.py)
+                (WSL has no AppArmor; on Ubuntu with it, the launcher says what an administrator must allow)
+
+    py -3 -I tools/qa/linux_portable_check.py --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
+        --deb <the same release's .deb, for its dependency list> --root <test machines folder> --work <scratch>
+Exit status 0 only when every step passes.
+";
+
+/// tools/qa/linux_portable_check.py: SCRIPT.
+pub const PORTABLE_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root in a clean test machine: $1 work folder, $2 the .tar.xz, $3 the .deb (for what it depends on)
+set -u
+W="$1"; TAR="$2"; DEB="$3"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+# what the browser needs to run, as apt resolves the .deb's dependencies; then the package itself goes
+cp "$DEB" /tmp/thoron.deb
+apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
+dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+as_tester() { runuser -u tester -- env HOME=/home/tester DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 \
+  XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir "$@"; }
+dir="/home/tester/__FOLDER__"
+as_tester mkdir -p "$dir"
+as_tester tar -xJf "$TAR" -C "$dir"; echo $? > "$out/unpack_exit"
+# the machine's display (WSLg's Wayland; its X11 socket is not always there) comes up a little after the
+# machine starts
+for i in $(seq 90); do [ -S /mnt/wslg/runtime-dir/wayland-0 ] && break; sleep 1; done
+[ -S /mnt/wslg/runtime-dir/wayland-0 ] && echo yes > "$out/display" || echo no > "$out/display"
+pkg="$dir/ThoronPortable"
+start() {  # $1 package folder, $2 name: the launcher with DevTools on 127.0.0.1, until it answers (at most 60 s)
+  # (the first start on a freshly made machine takes a while: fonts and caches are made then)
+  as_tester bash -c "cd \"\$1\" || exit 1; ./thoron --no-first-run --no-default-browser-check --headless=new --remote-debugging-port=9445 \
+    about:blank > '$out/$2-run.txt' 2>&1 & p=\$!; \
+    for i in \$(seq 60); do sleep 1; curl -s http://127.0.0.1:9445/json/version > '$out/$2-version.json' && \
+      [ -s '$out/$2-version.json' ] && break; done; sleep 10; \
+    if kill -0 \$p 2>/dev/null; then echo running > '$out/$2-ran'; kill -TERM \$p; sleep 8; kill -KILL \$p 2>/dev/null; fi; true" _ "$1"
+}
+apt-get install -y -qq curl > /dev/null 2>&1
+start "$pkg" first
+ls -A "$pkg" > "$out/package-after.txt"
+[ -f "$pkg/User Data/Local State" ] && echo yes > "$out/profile-made"
+[ -e /home/tester/.config/thoron ] && echo yes > "$out/config-thoron"
+as_tester env BREAKPAD_DUMP_LOCATION=/tmp/cdp-crash "$W/tools/thoron-qa" cdp --browser "$pkg/Application/$(head -n1 "$pkg/Application/current")/thoron" \
+  --work /tmp/cdp --page chrome://sandbox --png /tmp/sandbox.png --text "$out/sandbox.txt" > "$out/cdp.txt" 2>&1
+moved="/home/tester/__MOVED__"
+as_tester mv "$dir" "$moved"
+before=$(stat -c %s "$moved/ThoronPortable/User Data/Local State" 2>/dev/null)
+start "$moved/ThoronPortable" moved
+grep -q "profile.*__MOVED__\|__MOVED__" "$moved/ThoronPortable/User Data/Local State" 2>/dev/null; echo $? > "$out/moved-named"
+[ -f "$moved/ThoronPortable/User Data/Local State" ] && echo yes > "$out/moved-profile"
+[ -e /home/tester/.config/thoron ] && echo yes >> "$out/config-thoron"
+# the update of the moved copy (tools/qa/linux_portable_update.py), when the package carries its updater
+if [ -x "$moved/ThoronPortable/Application/$(head -n1 "$moved/ThoronPortable/Application/current")/thoron_update" ]; then
+  as_tester "$W/tools/thoron-qa-linux" linux-portable-update --package "$moved/ThoronPortable" \
+    --out "$out/update.json" > "$out/update.txt" 2>&1
+fi
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_portable_lock_check.py: docstring.
+pub const PORTABLE_LOCK_DOC: &str = r#"A Linux portable copy locked with a passphrase, end to end (ROADMAP P4.9 on Linux). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, the user `tester` unpacks the portable package and starts
+it through its own launcher, headless, in a D-Bus session with GNOME's keyring (unlocked with a made-up password).
+The launcher's question is answered by a stand-in for zenity that types made-up answers and writes down what it was
+asked. Steps:
+
+    seed       an unlocked copy saves a password (GNOME's key, "v11") and a cookie; closed, a second password with
+               Chromium's fixed key ("v10") goes into its Login Data, as a browser without a keyring writes it
+    lock       chrome://thoron-portable locks the copy: a recovery key shown and confirmed, the key file written, the
+               copy marked as locked with its values still to be encrypted again; the values are as they were
+    wrong      a wrong passphrase: the browser stops without starting, the launcher asks again, and quitting the
+               question ends it; nothing changed
+    unlock     the passphrase opens the copy: both passwords and the cookie read back in the browser; then every
+               value in the databases is encrypted with the copy's key ("t10"), no checked copy of a database is
+               left, nothing is pending, and no value is in a file as it is
+    second     a second start while the copy is open asks nothing and is left to Chromium's own singleton (0 when
+               the open browser takes it; 21, profile in use, when a headless one does not answer), never a second
+               browser on the same profile
+    recovery   the recovery key, typed as a person might (small letters, no dashes), opens the copy
+    remember   the page remembers this PC in the user's keyring (one item there): the next start asks nothing and the
+               passwords read; the page forgets it: the start after asks again, and the keyring's item is gone
+    change     the page changes the passphrase: the old one is refused, the new one opens the copy
+    tampered   a changed byte in the key file opens nothing (the passphrase is refused, nothing starts); a damaged
+               key file stops the browser at once and the launcher shows why
+    forged     Local State edited to ask for the lock's removal without the page's proof: the next start (with the
+               passphrase) drops the request, the lock stays and the values stay under the copy's key
+    remove     the page removes the lock with the passphrase: the next start (with the passphrase once more) puts
+               every value back under Chromium's fixed key ("v10", which every Linux build reads), removes the key
+               file, keeps the copy's key only for reading (Local State's former key) and no checked copy is left;
+               the start after asks nothing, and both passwords and the cookie read
+    relock     locked again: the lock takes the former key again (Local State keeps it no longer), and the start
+               after it with the passphrase encrypts the values again; both passwords and the cookie read
+    taken      the key file taken away and Local State edited to say "not locked": the browser finds the lock's values
+               and stops (82), the launcher asks at once with the browser's reason, and "start without them" sets
+               the locked databases aside (kept, not deleted) and starts the copy
+    missing    locked again, then without its key file: the launcher asks first; "start without them" starts the
+               copy unlocked
+
+    py -3 -I tools/qa/linux_portable_lock_check.py --archive <thoron-*-linux-x64-*-portable.tar.xz>
+        --deb <thoron-browser_*.deb> --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
+(The .deb only brings the libraries the browser needs, as a desktop has them, and is removed again.)
+Exit status 0 only when every step passes.
+"#;
+
+/// tools/qa/linux_portable_lock_check.py: SCRIPT.
+pub const PORTABLE_LOCK_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 the portable .tar.xz, $3 the .deb (for its dependencies),
+# $4 tools
+set -u
+W="$1"; ARCHIVE="$2"; DEB="$3"; TOOLS="$4"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb
+apt-get update -qq > /dev/null 2>&1
+apt-get install -y -qq /tmp/thoron.deb dbus-x11 gnome-keyring libsecret-tools > "$out/apt-deps.txt" 2>&1
+echo $? > "$out/deps_exit"
+dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+runuser -u tester -- mkdir -p /home/tester/Downloads/thoron
+runuser -u tester -- tar -xf "$ARCHIVE" -C /home/tester/Downloads/thoron
+# the user's own runtime folder (root's would be inherited, and GNOME's keyring cannot start in it)
+install -d -m 700 -o tester -g tester /tmp/xdg-tester
+runuser -u tester -- env HOME=/home/tester XDG_RUNTIME_DIR=/tmp/xdg-tester XDG_CURRENT_DESKTOP=GNOME     dbus-run-session -- bash -c "
+    eval \$(printf 'made-up-keyring-password' | gnome-keyring-daemon --unlock --components=secrets)
+    export GNOME_KEYRING_CONTROL SSH_AUTH_SOCK
+    '$TOOLS/thoron-qa-linux' linux-portable-lock-check probe --tools '$TOOLS' \
+      --package /home/tester/Downloads/thoron/ThoronPortable --out '$out/probe.json' > '$out/probe.txt' 2>&1
+  "
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_portable_lock_check.py: FAKE_ZENITY.
+pub const PORTABLE_LOCK_FAKE_ZENITY: &str = r#"#!/bin/sh
+printf 'ZENITY' >> "$ZENITY_LOG"; for a in "$@"; do printf ' [%s]' "$a" >> "$ZENITY_LOG"; done; echo >> "$ZENITY_LOG"
+case "$*" in *--entry*) ;; *) exit 0 ;; esac
+line=$(head -n 1 "$TYPED")
+[ -n "$line" ] || exit 1
+sed -i 1d "$TYPED"
+printf '%s\n' "$line"
+"#;
+
+/// tools/qa/linux_portable_update.py: docstring.
+pub const PORTABLE_UPDATE_DOC: &str = r"The update of a Linux portable copy (ROADMAP P3.12, P3.6), run inside a Linux machine by
+tools/qa/linux_portable_check.py. Offline: the browser runs headless and nothing is downloaded.
+
+As the Windows check does (tools/qa/portable_launcher_check.py), the build in the package is put in twice: the
+package's own version and, beside it, the same files as a newer version, so which one a start runs is told by the
+folder `chrome://version` names. In the package's folder:
+
+    start     `./thoron` starts the version `current` names, with the profile in the package; the home page is
+              set (a setting of the profile)
+    update    the updater of that version, `thoron_update --apply`, puts the newer version in place; the next
+              start runs it and keeps the home page
+    status    `thoron_update --status` names the newer version as current and the older as previous
+    rollback  `thoron_update --rollback --confirm`; the next start runs the older version again, the home page kept
+
+    python3 -I tools/qa/linux_portable_update.py --package <ThoronPortable folder> --out <results.json>
+";
+
+/// tools/qa/linux_settings_import_check.py: docstring.
+pub const SETTINGS_IMPORT_DOC: &str = r#"Settings' import from another browser of the Chromium family, on Linux (ROADMAP P3.14). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, Thoron and upstream's thorium-browser are installed
+with GNOME's keyring; in a D-Bus session of the user `tester` (the keyring unlocked with a made-up password),
+headless, through DevTools on 127.0.0.1:
+
+    source      Thorium saves a made-up password on its password page (encrypted with the keyring's key,
+                "v11") and gets a persistent cookie for example.org (secure, HTTP only); then, closed, its
+                profile gets a bookmark, a history entry and a second password encrypted with Chromium's fixed
+                key ("v10", what a browser without a keyring writes), all made up
+    listed      Thoron's Settings import (chrome://settings/importData, its own messages) lists "Thorium" and
+                not Thoron itself
+    import      the import of bookmarks, history, passwords and cookies from Thorium ends with success
+    passwords   after a restart Thoron shows both passwords, readable, on its own password page
+    cookie      the cookie is in Thoron's cookie jar with its value, right after the import and after a restart
+    the data    Thoron's profile holds the bookmark (on its empty bookmarks bar, as Chromium puts it) and the
+                history entry
+    the report  the profile holds `Thoron import report.json`: from Thorium, the bookmark, the history entry,
+                both passwords and the cookie counted, and no address or other value
+    untouched   Thorium's files are as they were before the import
+
+--desktop kde does the same with KDE's KWallet in place of GNOME's keyring, set up as linux_keyring_check.py
+--desktop kde sets it up (the wallet opened as at sign-in, the browsers choosing KWallet by themselves): Thoron's
+import then reads Thorium's key from the open wallet.
+
+    py -3 -I tools/qa/linux_settings_import_check.py --deb <thoron-browser_*.deb> --upstream <thorium-browser_*.deb>
+        --root <test machines folder> --work <scratch> [--machine thoron-test-2604] [--desktop kde]
+Exit status 0 only when every step passes on every machine.
+"#;
+
+/// tools/qa/linux_settings_import_check.py: SCRIPT.
+pub const SETTINGS_IMPORT_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 work folder, $2 Thoron's .deb, $3 upstream's .deb, $4 tools
+set -u
+W="$1"; DEB="$2"; UP="$3"; TOOLS="$4"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+cp "$DEB" /tmp/thoron.deb; cp "$UP" /tmp/upstream.deb
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+apt-get install -y -qq /tmp/thoron.deb /tmp/upstream.deb dbus-x11 gnome-keyring libsecret-tools sqlite3 openssl \
+  > "$out/apt-install.txt" 2>&1
+echo $? > "$out/install_exit"
+runuser -u tester -- env HOME=/home/tester XDG_CURRENT_DESKTOP=GNOME dbus-run-session -- bash -c "
+    eval \$(printf 'made-up-keyring-password' | gnome-keyring-daemon --unlock --components=secrets)
+    export GNOME_KEYRING_CONTROL SSH_AUTH_SOCK
+    '$TOOLS/thoron-qa-linux' linux-settings-import-check probe --tools '$TOOLS' --out '$out/probe.json' \
+      > '$out/probe.txt' 2>&1
+  "
+echo done > "$out/reached"
+"#;
+
+/// tools/qa/linux_settings_import_check.py: IMPORT_JS.
+pub const SETTINGS_IMPORT_IMPORT_JS: &str = r"
+(async () => {
+  const cr = await import('chrome://resources/js/cr.js');
+  const browsers = await cr.sendWithPromise('initializeImportDialog');
+  const names = browsers.map(b => b.name);
+  const thorium = browsers.find(b => b.name === 'Thorium');
+  if (!thorium) return JSON.stringify({names, status: 'no Thorium'});
+  const status = new Promise(resolve => cr.addWebUiListener('import-data-status-changed', s => {
+    if (s !== 'inProgress') resolve(s);
+  }));
+  chrome.send('importData', [thorium.index, {
+    import_dialog_bookmarks: true, import_dialog_history: true, import_dialog_saved_passwords: true,
+    import_dialog_search_engine: false, import_dialog_autofill_form_data: false, import_dialog_cookies: true,
+    import_dialog_startup: false, import_dialog_extensions: false, import_dialog_open_tabs: false}]);
+  const timeout = new Promise(resolve => setTimeout(() => resolve('timed out'), 240000));
+  return JSON.stringify({names, status: await Promise.race([status, timeout])});
+})()
+";
+
+/// tools/qa/linux_sse4_smoke_check.py: docstring.
+pub const SSE4_DOC: &str = r#"The Linux SSE4 package on an emulated processor without AVX (ROADMAP P2.7). Run on Windows.
+
+On a clean Ubuntu test machine of tools/qa/wsl_test_vm.py, the SSE4 `.deb` is installed with apt and the browser runs
+headless under QEMU's user-mode emulation of an Intel Westmere (2010: SSE4.2, no AVX), every process of it: the
+browser process directly, and its renderer, utility and GPU processes through Chromium's own launch prefixes
+(`--renderer-cmd-prefix`, `--utility-cmd-prefix`, `--gpu-launcher`). An AVX instruction outside the code that picks
+one at run time stops a process with an illegal instruction. As a control, the AVX2 package the same way must
+fail: that shows the emulation really refuses AVX.
+
+    install     both packages install with apt (each in turn, they share their name)
+    version     `thoron --version` of the SSE4 package runs on the emulated Westmere
+    page        twice, the SSE4 browser opens a local page and prints it after its script ran ("sse4 smoke 42")
+    control     the AVX2 browser on the same emulated processor does not print the page
+
+The sandbox needs kernel help that user-mode emulation does not give, so these starts on a throwaway profile and a
+local page have none (`--no-sandbox`).
+
+    py -3 -I tools/qa/linux_sse4_smoke_check.py --deb <thoron-browser_*_SSE4.deb> --control <thoron-browser_*_AVX2.deb>
+        --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
+Exit status 0 only when every step passes.
+"#;
+
+/// tools/qa/linux_sse4_smoke_check.py: PAGE.
+pub const SSE4_PAGE: &str = r"data:text/html,<title>t</title><p id=x>sse4 smoke</p><script>document.getElementById('x').textContent += ' ' + (6*7)</script>";
+
+/// tools/qa/linux_sse4_smoke_check.py: SCRIPT.
+pub const SSE4_SCRIPT: &str = r#"#!/bin/bash
+# Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+# As root inside a clean test machine: $1 the SSE4 .deb, $2 the AVX2 .deb, $3 the results folder
+set -uo pipefail
+SSE4="$1"; AVX2="$2"; OUT="$3"
+mkdir -p "$OUT"; chmod 777 "$OUT"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq > "$OUT/apt-update.txt" 2>&1
+apt-get install -y -qq qemu-user > "$OUT/apt-qemu.txt" 2>&1; echo $? > "$OUT/qemu_exit"
+prog=/opt/kuchisofts/thoron/thoron
+q="qemu-x86_64 -cpu $CPU"
+start_page() {  # $1 name for the files
+  work=$(mktemp -d)
+  timeout 1800 $q "$prog" --headless=new --no-zygote --no-sandbox --disable-gpu --no-first-run \
+    --renderer-cmd-prefix="$q" --utility-cmd-prefix="$q" --gpu-launcher="$q" \
+    --user-data-dir="$work/profile" --virtual-time-budget=5000 --dump-dom "$PAGE_URL" \
+    > "$OUT/dom-$1.txt" 2> "$OUT/stderr-$1.txt"
+  echo $? > "$OUT/$1-exit"
+  rm -rf "$work"
+}
+cp "$SSE4" /tmp/sse4.deb; cp "$AVX2" /tmp/avx2.deb
+apt-get install -y -qq /tmp/sse4.deb > "$OUT/apt-sse4.txt" 2>&1; echo $? > "$OUT/sse4_exit"
+timeout 900 $q "$prog" --version > "$OUT/version.txt" 2>&1; echo $? > "$OUT/version_exit"
+start_page first
+start_page second
+apt-get install -y -qq --allow-downgrades /tmp/avx2.deb > "$OUT/apt-avx2.txt" 2>&1; echo $? > "$OUT/avx2_exit"
+start_page control
+"#;
+
+/// tools/qa/widevine_check.py: docstring.
+pub const WIDEVINE_DOC: &str = r"Widevine is not shipped and still works when a site needs it (ROADMAP P2.6). ONLINE, unlike the other
+checks: run it on purpose.
+
+Thoron does not ship Google's Widevine module (it may not be redistributed; `tools/release/package_audit.py`
+checks the package). The browser downloads it from Google's component updater when it is needed, as Chromium
+does. This check uses a throwaway profile and asks for it the way chrome://components does. It contacts
+Google's update server and, for the last step, the Shaka Player project's Widevine test stream and test licence
+server, played by a local page with the Shaka Player library (pinned, checked by its hash). Steps:
+
+    absent    on a fresh profile the browser has no Widevine module (version 0.0.0.0)
+    fetched   asked for, the component updater downloads and installs it
+    keys      a page gets Widevine through Encrypted Media Extensions: key system access, media keys, and
+              a licence request from the module for a test key id (after a restart of the browser if the
+              running one cannot load the new module)
+    plays     the Widevine test stream plays (its time moves on)
+
+    py -3 -I tools/qa/widevine_check.py --browser <out>\thoron.exe --work <scratch dir> [--no-playback]
+Exit status 0 only when every step passes.
+";
+
+/// tools/qa/widevine_check.py: PLAYER_PAGE.
+pub const WIDEVINE_PLAYER_PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>widevine playback</title>
+<video id="v" muted autoplay width="640"></video>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.11.0/shaka-player.compiled.js" integrity="sha384-XNcTTgbNeIx0wra+jzL4dD/FGK837OUayKB78VdFn9O+dFXDUdGLjcCQWpYahICo" crossorigin="anonymous"></script>
+<script>
+window.playError = '';
+(async () => {
+  try {
+    shaka.polyfill.installAll();
+    const player = new shaka.Player();
+    await player.attach(document.getElementById('v'));
+    player.addEventListener('error', (e) => { window.playError = 'shaka ' + e.detail.code; });
+    player.configure({drm: {servers: {'com.widevine.alpha': 'https://cwip-shaka-proxy.appspot.com/no_auth'}}});
+    await player.load('https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine/dash.mpd');
+    await document.getElementById('v').play();
+  } catch (e) {
+    window.playError = String(e && e.code ? 'shaka ' + e.code : e);
+  }
+})();
+</script>"#;
+
+/// tools/qa/widevine_check.py: VERSION.
+pub const WIDEVINE_VERSION: &str = r"import('chrome://resources/js/cr.js').then((cr) => cr.sendWithPromise('requestComponentsData')).then((d) => JSON.stringify((d.components || []).filter((c) => c.id === 'oimompecagnajdejgnnjijobebaeigek').map((c) => ({version: c.version, status: c.status}))[0] || null))";
+
+/// tools/qa/widevine_check.py: ASK.
+pub const WIDEVINE_ASK: &str =
+    r"chrome.send('checkUpdate', ['oimompecagnajdejgnnjijobebaeigek']); JSON.stringify('asked')";
+
+/// tools/qa/widevine_check.py: KEYS.
+pub const WIDEVINE_KEYS: &str = r#"(async () => {
+  const kid = new Uint8Array(16).fill(7);
+  const data = new Uint8Array([0x08, 0x01, 0x12, 0x10, ...kid]);
+  const system = [0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6, 0x4a, 0xce, 0xa3, 0xc8, 0x27, 0xdc, 0xd5, 0x1d, 0x21, 0xed];
+  const size = 32 + data.length;
+  const box = new Uint8Array([0, 0, 0, size, 0x70, 0x73, 0x73, 0x68, 0, 0, 0, 0, ...system,
+                              0, 0, 0, data.length, ...data]);
+  try {
+    const access = await navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+      initDataTypes: ['cenc'],
+      videoCapabilities: [{contentType: 'video/mp4; codecs="avc1.42E01E"', robustness: 'SW_SECURE_CRYPTO'}],
+    }]);
+    const keys = await access.createMediaKeys();
+    const session = keys.createSession();
+    const bytes = await new Promise((done, fail) => {
+      session.addEventListener('message', (e) => done(e.message.byteLength));
+      session.generateRequest('cenc', box.buffer).catch((e) => fail(e));
+      setTimeout(() => fail(new Error('no message from the module in 20 s')), 20000);
+    });
+    return JSON.stringify({access: true, message: bytes});
+  } catch (e) {
+    return JSON.stringify({access: false, error: String(e && e.name ? e.name + ': ' + e.message : e)});
+  }
+})()"#;
+
+/// tools/qa/widevine_check.py: PLAYING.
+pub const WIDEVINE_PLAYING: &str = r"(() => { const v = document.querySelector('video');
+  return JSON.stringify(v ? {time: v.currentTime, error: v.error ? v.error.message : (window.playError || ''),
+                             ready: v.readyState} : null); })()";
+
+/// tools/qa/netlog_hosts.py: docstring.
+pub const NETLOG_DOC: &str = r#"Which outside hosts a fresh profile contacts on its own, what asks for each and when (ROADMAP S.10, S.15).
+
+Starts the browser headless on a throwaway profile with a local page (127.0.0.1) and Chromium's network
+log turned on, waits, stops it, and reads the log. Nothing is typed or clicked, so every host listed is
+contacted by the browser itself. This is an online measurement: the browser really reaches those hosts.
+The log may be cut off when the browser is stopped; the parser does not need valid JSON. On Windows the
+component updater hands its downloads to the system's background transfer service, which the browser's
+log does not see; the tool has the browser make them itself, so that they are counted. It reports:
+
+    hosts     every host other than the local machine that appears in the log, with how often
+    requests  every request the browser made: the host, when (seconds after the browser was started),
+              what asked (Chromium gives every caller of the network a "traffic annotation" and logs its
+              number; the name is shown where it is known, and --annotations reads the whole table from
+              a Chromium checkout), the path without its query, and the answer
+    lookups   names the browser looked up without asking them anything
+    ahead     connections the browser opened before any request for them (preconnects)
+    arrived   the components the profile held at the end (what the downloads were)
+
+    py -3 -I tools/qa/netlog_hosts.py --browser <out>\thoron.exe --work C:\thoron-build\netlog --seconds 240
+        --runs 3 --label "Thoron 158" --md <scratch>\hosts.md --json <scratch>\hosts.json
+    py -3 -I tools/qa/netlog_hosts.py ... --switch=--disable-features=OptimizationHints
+        --absent optimizationguide-pa.googleapis.com
+    py -3 -I tools/qa/netlog_hosts.py ... --page chrome://newtab/
+Exit status 1 when a host named with --absent is anywhere in a log (the test of ROADMAP S.15).
+
+What it prints is made to be published: queries are dropped, extension and component ids are replaced by
+<id> (an extension another program registered on the PC would name that program), and an address of the
+local network is not shown. Read a report once before it is published all the same. A raw log
+(--keep-log) holds the PC's addresses and paths: never commit one.
+"#;

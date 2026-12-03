@@ -568,6 +568,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-qa-linux"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "flate2",
+ "libc",
+ "num-bigint",
+ "regex",
+ "serde_json",
+ "thoron-common",
+ "thoron-key-ceremony",
+ "thoron-qa",
+ "thoron-release",
+ "thoron-update-manifest",
+]
+
+[[package]]
 name = "thoron-release"
 version = "0.1.0"
 dependencies = [

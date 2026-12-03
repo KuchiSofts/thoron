@@ -5,9 +5,10 @@
 //! P2.6, S.5), run on Windows. Its whole description is [`LINUX_PACKAGE_DOC`], the help of
 //! `thoron-qa linux-package-check`.
 //!
-//! The Linux checks share [`wsl_path`], [`read`] and [`sandbox_on`]. The script inside each machine
-//! ([`SCRIPT`]) runs the Python tools of the repository there (cdp.py among them), so the repository's `tools`
-//! folder is copied in: the program looks for it from the current folder up, then from its own place up.
+//! The Linux checks share [`wsl_path`], [`read`], [`sandbox_on`] and [`linux_tools`]. The script inside each
+//! machine ([`SCRIPT`]) runs programs of the Linux build of the tools there (`thoron-qa cdp`, and
+//! `thoron-qa-linux widevine-check` and `netlog-hosts`; it ran the repository's Python tools), so they are copied in
+//! from `--linux-tools`, the target folder cargo-linux.sh built them in.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -275,51 +276,23 @@ pub fn problems(found: &Path, online: bool) -> Problems {
     out
 }
 
-/// The repository whose `tools` folder goes into the machines: the first folder holding tools/qa/cdp.py from the
-/// current folder up, then from the program's own folder up.
-pub fn repo() -> Result<PathBuf> {
-    let mut starts = Vec::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        starts.push(cwd);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        starts.push(exe);
-    }
-    for start in starts {
-        for folder in start.ancestors() {
-            if folder.join("tools").join("qa").join("cdp.py").is_file() {
-                return Ok(folder.to_path_buf());
-            }
-        }
-    }
-    Err(Error::Os(
-        "the repository's tools folder was not found: run this from the repository".into(),
-    ))
-}
+/// The programs of the Linux build of the tools this check runs inside the machines.
+pub const PROGRAMS: [&str; 2] = ["thoron-qa", "thoron-qa-linux"];
 
-fn ignored(name: &str) -> bool {
-    let name = if cfg!(windows) {
-        name.to_lowercase()
-    } else {
-        name.to_string()
-    };
-    name == "__pycache__" || name.ends_with(".pyc")
-}
-
-/// `shutil.copytree(source, dest, ignore=ignore_patterns("__pycache__", "*.pyc"))`.
-fn copy_tools(source: &Path, dest: &Path) -> Result<()> {
+/// The programs of the Linux build of the tools (`--linux-tools`, the target folder cargo-linux.sh built them in)
+/// that a check runs inside a test machine, copied into `dest`.
+pub fn linux_tools(source: &Path, dest: &Path, programs: &[&str]) -> Result<()> {
     fs::create_dir_all(dest)?;
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        if ignored(&entry.file_name().to_string_lossy()) {
-            continue;
+    for program in programs {
+        let from = source.join(program);
+        if !from.is_file() {
+            return Err(Error::Os(format!(
+                "{program} is not in {}: build the Linux tools first (cargo-linux.sh build --release -p thoron-qa \
+                 -p thoron-qa-linux -p thoron-qa-checks -p thoron-import-profile)",
+                source.display()
+            )));
         }
-        let (from, to) = (entry.path(), dest.join(entry.file_name()));
-        if fs::metadata(&from)?.is_dir() {
-            copy_tools(&from, &to)?;
-        } else {
-            files::copy2(&from, &to)?;
-        }
+        files::copy2(&from, &dest.join(program))?;
     }
     Ok(())
 }
@@ -335,6 +308,7 @@ pub fn run_machine(
     online: bool,
     netlog: bool,
     ozone: &str,
+    linux_tools_folder: &Path,
 ) -> Result<Value> {
     vm::restore(root, name)?;
     let folder = work.join(name);
@@ -343,7 +317,7 @@ pub fn run_machine(
     let script = folder.join("check.sh");
     fs::write(&script, SCRIPT)?;
     let tools = folder.join("tools");
-    copy_tools(&repo()?.join("tools"), &tools)?;
+    linux_tools(linux_tools_folder, &tools, &PROGRAMS)?;
     let args = [
         wsl_path(&script)?,
         wsl_path(&folder)?,
@@ -386,6 +360,8 @@ pub struct Options {
     pub netlog: bool,
     pub ozone: String,
     pub json: Option<PathBuf>,
+    /// The Linux build of the tools (`--linux-tools`).
+    pub linux_tools: PathBuf,
 }
 
 /// Each machine's verdicts printed, the results written as JSON when asked, and the total. The exit code.
@@ -439,6 +415,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 a.online,
                 a.netlog,
                 &a.ozone,
+                &a.linux_tools,
             )?);
         }
         report(&results, a.json.as_deref(), out)

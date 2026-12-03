@@ -440,9 +440,15 @@ pub fn dialog_there() -> String {
 
 /// Thorium chosen in the dialog's list: its index, -1 when it is not listed, -2 with no dialog.
 pub fn choose() -> String {
+    choose_browser("Thorium")
+}
+
+/// The browser whose name Settings lists starting with `name` chosen in the dialog's list: its index, -1 when it
+/// is not listed, -2 with no dialog.
+pub fn choose_browser(name: &str) -> String {
     format!(
         "(() => {{ {DIALOG} if (!d) return -2; const s = d.shadowRoot.getElementById('browserSelect'); const i = \
-         Array.from(s.options).findIndex(o => o.textContent.trim().startsWith('Thorium')); if (i < 0) return -1; \
+         Array.from(s.options).findIndex(o => o.textContent.trim().startsWith('{name}')); if (i < 0) return -1; \
          s.selectedIndex = i; s.dispatchEvent(new Event('change')); return i; }})()"
     )
 }
@@ -521,47 +527,17 @@ fn mark(system: &dyn System, r: &mut Ps, step: &str) {
 /// The script's `Evaluate`: Runtime.evaluate in a tab (a promise waited for), and the value of the answer as
 /// ConvertFrom-Json gives it; the answer's text when it is not JSON. Err: what threw.
 pub fn evaluate(system: &dyn System, tab: &Value, expression: &str) -> std::result::Result<Ps, String> {
-    let params = json!({"expression": expression, "returnByValue": true, "awaitPromise": true});
-    let text = logon::cdp(system, tab, "Runtime.evaluate", params, CDP_BUFFER, CDP_SECONDS)?;
-    Ok(answer_value(&text))
+    logon::evaluate(system, tab, expression, CDP_BUFFER, CDP_SECONDS)
 }
 
-/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw. An empty
-/// text gives $null (ConvertFrom-Json refused it without throwing).
-pub fn answer_value(text: &str) -> Ps {
-    if text.trim().is_empty() {
-        return Ps::Null;
-    }
-    match serde_json::from_str::<Value>(text) {
-        Ok(reply) => reply
-            .get("result")
-            .and_then(|r| r.get("result"))
-            .and_then(|r| r.get("value"))
-            .map_or(Ps::Null, logon::ps_of_json),
-        Err(_) => Ps::Str(text.to_string()),
-    }
-}
-
-/// The script's `Inside`: `thoron-qa-sandbox-inside.exe` run with these arguments, what it wrote (output and
-/// errors) as Out-String gives it, trimmed. On purpose unlike the script: a line it wrote to its errors is kept
-/// as written, where PowerShell wrapped it in its own error text. Err: it could not start.
+/// The script's `Inside` ([`logon::run_inside`]).
 fn inside(system: &dyn System, args: &[&str]) -> std::result::Result<Ps, String> {
-    let program = logon::inside_program();
-    let bytes = system
-        .run_merged(&program, args)
-        .map_err(|e| logon::not_run(&program, &e))?;
-    let lines = logon::lines_of(&logon::console_text(&bytes));
-    Ok(Ps::Str(lines.join("\r\n").trim().to_string()))
+    logon::run_inside(system, args)
 }
 
 /// The script's `Ours`: the ids of the browser's processes started on the import's profile.
 fn ours(system: &dyn System) -> Vec<u32> {
-    system
-        .command_lines("thoron.exe")
-        .into_iter()
-        .filter(|(_, line)| line.to_lowercase().contains("import test"))
-        .map(|(pid, _)| pid)
-        .collect()
+    logon::command_pids(system, "thoron.exe", "Import test")
 }
 
 fn uia_failed(failure: Failure) -> String {

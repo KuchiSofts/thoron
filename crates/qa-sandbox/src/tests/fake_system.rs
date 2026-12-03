@@ -78,6 +78,11 @@ pub struct FakeSystem {
     pub merged: Vec<(&'static str, Vec<u8>)>,
     /// The status each HTTPS address answers with (none: no answer came).
     pub statuses: Vec<(&'static str, u16)>,
+    /// What each address answers a GET with: its text, or the words of what threw (none: no answer came).
+    pub web_texts: Vec<(&'static str, Result<String, String>)>,
+    /// A start whose arguments hold this text makes a thoron.exe process with this id (its command line the
+    /// program and its arguments); closing its main window (the window with its id) ends it.
+    pub spawns: Vec<(&'static str, u32)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -108,6 +113,7 @@ impl FakeSystem {
                 ("TEMP", format!(r"{home}\AppData\Local\Temp")),
                 ("LOCALAPPDATA", format!(r"{home}\AppData\Local")),
                 ("APPDATA", format!(r"{home}\AppData\Roaming")),
+                ("USERPROFILE", home.to_string()),
             ],
             clock: "12:34:56",
             now: Cell::new(1_764_763_200_250),
@@ -143,6 +149,8 @@ impl FakeSystem {
             command_lines: RefCell::new(Vec::new()),
             merged: Vec::new(),
             statuses: Vec::new(),
+            web_texts: Vec::new(),
+            spawns: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -403,6 +411,13 @@ impl System for FakeSystem {
             let next = 100 + self.processes.borrow().len() as isize;
             self.windows.borrow_mut().push(next);
         }
+        let joined = args.join(" ");
+        for (part, pid) in &self.spawns {
+            if joined.contains(part) {
+                let line = format!("{program} {joined}");
+                self.command_lines.borrow_mut().push(("thoron.exe", *pid, line));
+            }
+        }
         let start = self.processes.borrow().len();
         let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
         if let Some(file) = &how.stdout {
@@ -578,6 +593,15 @@ impl System for FakeSystem {
             .unwrap_or_default())
     }
 
+    fn web_text(&self, url: &str, seconds: f64) -> Result<String, String> {
+        self.log(format!("web {url} -TimeoutSec {seconds}"));
+        self.web_texts
+            .iter()
+            .find(|(u, _)| *u == url)
+            .map(|(_, answer)| answer.clone())
+            .unwrap_or_else(|| Err("Unable to connect to the remote server".to_string()))
+    }
+
     fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {
         self.log(format!("status {url} -TimeoutSec {seconds}"));
         self.statuses
@@ -644,9 +668,21 @@ impl System for FakeSystem {
         Ok(())
     }
 
+    fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {
+        self.log(format!("main windows of {pids:?}"));
+        let lines = self.command_lines.borrow();
+        pids.iter()
+            .filter(|pid| lines.iter().any(|(_, p, _)| p == *pid))
+            .map(|pid| *pid as isize)
+            .collect()
+    }
+
     fn close_window(&self, window: isize) {
         self.log(format!("close {window}"));
         if self.closes {
+            self.command_lines
+                .borrow_mut()
+                .retain(|(_, pid, _)| *pid as isize != window);
             self.windows.borrow_mut().retain(|w| *w != window);
             if self.windows.borrow().is_empty() {
                 self.browsers.set(0);

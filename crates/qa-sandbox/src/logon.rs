@@ -138,6 +138,9 @@ pub trait System {
     /// The `MainWindowHandle` of each process of that name that has one (its first visible top-level window
     /// with no owner, as .NET finds it).
     fn main_windows(&self, name: &str) -> Vec<isize>;
+    /// `(Get-Process -Id <pid> -ErrorAction SilentlyContinue).MainWindowHandle` of each of these processes that
+    /// has one.
+    fn main_windows_of(&self, pids: &[u32]) -> Vec<isize>;
     /// `$process.CloseMainWindow()`: WM_CLOSE posted to the window, unless it is disabled.
     fn close_window(&self, window: isize);
     /// `Get-Process`: each process's id with the path of its program (`$_.Path`; "" when it cannot be read).
@@ -194,6 +197,9 @@ pub trait System {
     /// `(Invoke-WebRequest <url> -UseBasicParsing -TimeoutSec <seconds>).StatusCode` over HTTPS, redirects
     /// followed: the status, whatever it is. Err: the words of what threw when no answer came.
     fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String>;
+    /// `(Invoke-WebRequest -UseBasicParsing <url> -TimeoutSec <seconds>).Content` over HTTPS: the answer's text
+    /// (read as UTF-8). Err: the words of what threw ([`web_error`], [`web_failure`]).
+    fn web_text(&self, url: &str, seconds: f64) -> Result<String, String>;
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -406,6 +412,10 @@ impl System for Real {
         native::main_windows(&native::processes_named(name))
     }
 
+    fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {
+        native::main_windows(pids)
+    }
+
     fn close_window(&self, window: isize) {
         native::close_window(window);
     }
@@ -531,6 +541,21 @@ impl System for Real {
         native::send_input(&key_strokes(keys)?)
     }
 
+    fn web_text(&self, url: &str, seconds: f64) -> Result<String, String> {
+        match thoron_qa_adblock_lists::https::get(url, "Mozilla/5.0", &[], seconds, WEB_TEXT_LIMIT) {
+            Ok(answer) if answer.status < 400 => {
+                let body = answer.body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&answer.body);
+                Ok(String::from_utf8_lossy(body).into_owned())
+            }
+            Ok(answer) => Err(web_error(
+                answer.status,
+                thoron_qa::http::reason(answer.status),
+                &answer.body,
+            )),
+            Err(e) => Err(web_failure(&e.to_string())),
+        }
+    }
+
     fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {
         // WinHTTP, Windows' own client, as the workspace's HTTPS GET makes it (no body is read)
         thoron_qa_adblock_lists::https::get(url, "Mozilla/5.0", &[], seconds, 0)
@@ -654,23 +679,81 @@ pub fn screen() -> Screen {
     }
 }
 
+/// The most of a page's text [`System::web_text`] reads.
+pub const WEB_TEXT_LIMIT: usize = 16 << 20;
+
+/// `Get-ChildItem -Recurse <folder>` (without -Force) as Windows PowerShell 5.1 walks it (measured): the items of a
+/// folder (its folders first), then those of each of its folders in turn; hidden ones are left out and not gone
+/// into. Each item with its full path; none from a folder that cannot be read.
+pub fn walk(system: &dyn System, folder: &str) -> Vec<(String, Item)> {
+    let mut found = Vec::new();
+    walk_into(system, folder, &mut found);
+    found
+}
+
+fn walk_into(system: &dyn System, folder: &str, found: &mut Vec<(String, Item)>) {
+    let Ok(items) = system.list(folder) else {
+        return;
+    };
+    let shown: Vec<Item> = items.into_iter().filter(|item| !item.hidden).collect();
+    for item in &shown {
+        found.push((join(folder, &item.name), item.clone()));
+    }
+    for item in shown.iter().filter(|item| item.folder) {
+        walk_into(system, &join(folder, &item.name), found);
+    }
+}
+
 /// The scripts' `Tabs`: DevTools' targets of type page on that port (case ignored, as -eq compares), none when
 /// the list could not be read (`Invoke-RestMethod ... -TimeoutSec 10` threw).
 pub fn page_tabs(system: &dyn System, port: u16) -> Vec<serde_json::Value> {
-    use serde_json::Value;
-    let listed = match system.rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0) {
-        Ok(Value::Array(targets)) => targets,
-        Ok(Value::Null) | Err(_) => Vec::new(),
-        Ok(one) => vec![one],
-    };
-    listed
+    targets(system, port).map(pages_of).unwrap_or_default()
+}
+
+/// `@(Invoke-RestMethod http://127.0.0.1:<port>/json/list -TimeoutSec 10)`: every DevTools target on that port.
+/// Err: the words of what it threw.
+pub fn targets(system: &dyn System, port: u16) -> Result<Vec<serde_json::Value>, String> {
+    Ok(
+        match system.rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)? {
+            serde_json::Value::Array(targets) => targets,
+            serde_json::Value::Null => Vec::new(),
+            one => vec![one],
+        },
+    )
+}
+
+/// `Where-Object { $_.type -eq 'page' }` (case ignored).
+pub fn pages_of(targets: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    targets
         .into_iter()
         .filter(|t| {
             t.get("type")
-                .and_then(Value::as_str)
+                .and_then(serde_json::Value::as_str)
                 .is_some_and(|kind| kind.eq_ignore_ascii_case("page"))
         })
         .collect()
+}
+
+/// `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq <name> -and $_.CommandLine -like '*<part>*' }`:
+/// the ids of the processes of that program whose command line holds `part` (case ignored).
+pub fn command_pids(system: &dyn System, name: &str, part: &str) -> Vec<u32> {
+    let part = part.to_lowercase();
+    system
+        .command_lines(name)
+        .into_iter()
+        .filter(|(_, line)| line.to_lowercase().contains(&part))
+        .map(|(pid, _)| pid)
+        .collect()
+}
+
+/// The scripts' `Inside`: `(& thoron-qa-sandbox-inside.exe <args> 2>&1 | Out-String).Trim()`, what it wrote
+/// (output and errors) as one text, trimmed. On purpose unlike the scripts: a line it wrote to its errors is kept
+/// as written, where PowerShell wrapped it in its own error text. Err: it could not start.
+pub fn run_inside(system: &dyn System, args: &[&str]) -> Result<powershell::Ps, String> {
+    let program = inside_program();
+    let bytes = system.run_merged(&program, args).map_err(|e| not_run(&program, &e))?;
+    let lines = lines_of(&console_text(&bytes));
+    Ok(powershell::Ps::Str(lines.join("\r\n").trim().to_string()))
 }
 
 /// `"$($tab.url)"`.
@@ -711,6 +794,36 @@ pub fn cdp(
     };
     let message = serde_json::json!({"id": 1, "method": method, "params": params});
     system.devtools_message(&socket, &message.to_string(), buffer, seconds)
+}
+
+/// The scripts' `Evaluate`: Runtime.evaluate in a tab (a promise waited for), through [`cdp`] with that buffer and
+/// wait, and the value of the answer as ConvertFrom-Json gives it ([`answer_value`]). Err: what threw.
+pub fn evaluate(
+    system: &dyn System,
+    tab: &serde_json::Value,
+    expression: &str,
+    buffer: usize,
+    seconds: f64,
+) -> Result<powershell::Ps, String> {
+    let params = serde_json::json!({"expression": expression, "returnByValue": true, "awaitPromise": true});
+    let text = cdp(system, tab, "Runtime.evaluate", params, buffer, seconds)?;
+    Ok(answer_value(&text))
+}
+
+/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw. An empty
+/// text gives $null (ConvertFrom-Json refused it without throwing).
+pub fn answer_value(text: &str) -> powershell::Ps {
+    if text.trim().is_empty() {
+        return powershell::Ps::Null;
+    }
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(reply) => reply
+            .get("result")
+            .and_then(|r| r.get("result"))
+            .and_then(|r| r.get("value"))
+            .map_or(powershell::Ps::Null, ps_of_json),
+        Err(_) => powershell::Ps::Str(text.to_string()),
+    }
 }
 
 /// The keys SendKeys types for these: `%`, `^` and `+` hold Alt, Ctrl and Shift for the next key; `{ENTER}` (or

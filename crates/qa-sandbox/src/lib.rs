@@ -35,6 +35,7 @@ pub mod sandbox_smartscreen_check;
 pub mod sandbox_thoron_setup_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
+pub mod xml;
 
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
 pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;
@@ -74,6 +75,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_first_run_check::INSIDE,
         sandbox_import_chrome_firefox_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
+        sandbox_import_tabs_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
         sandbox_policy_netlog::INSIDE_COMMANDS,
         sandbox_portable_drive_check::INSIDE,
@@ -83,6 +85,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_thoron_setup_check::INSIDE,
         sandbox_settings_import_check::INSIDE,
         sandbox_smartscreen_check::INSIDE,
+        sandbox_vivaldi_opera_check::INSIDE,
     ]
     .concat()
 }

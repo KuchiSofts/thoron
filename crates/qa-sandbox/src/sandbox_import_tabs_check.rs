@@ -8,19 +8,28 @@
 //! The Python check copied Python and the repository's tools into the Sandbox for the page server; this one
 //! hands in thoron-qa-sandbox-inside.exe (`serve-pages 47615 47640`) from `--tools`. The golden session files are
 //! read from the repository (tools/migrate/tests/data/sessions), found from the current folder or this program's.
+//!
+//! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `import-tabs-logon` of the
+//! same program. On purpose unlike the script: it waits for Settings' import dialog to come before it uses it, and
+//! for chrome://extensions to be ready before it asks it; a DevTools answer that has not come after 30 s is an
+//! error (the script waited for ever).
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
 
+use crate::logon::{self, Start, System};
+use crate::sandbox_import_chrome_firefox_check::tool_in;
+use crate::sandbox_import_extensions_check::{choose_browser, dialog_there, press_import, DIALOG, DIALOG_LIMIT};
 use crate::sandbox_import_guide_check::{head, json_of, need, os_error, report, repr, Steps};
 use crate::sandbox_vivaldi_opera_check::wsb;
-use crate::shared::{self, SystemExit};
+use crate::shared::{self, Inside, SystemExit};
 
 /// (the name Settings lists, the golden folder, where the browser keeps its profiles, whether its only profile is
 /// the folder itself); Chrome last, so that the report on record is the one with the extensions.
@@ -452,9 +461,8 @@ pub fn run(installer: &Path, sessions: &Path, tools: &Path, work: &Path, timeout
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let listed = make_sources(&work.join("in/sources"))?;
     files::write_text(&work.join("in/sources.json"), &py::dumps(&Value::Array(listed))).map_err(os_error)?;
-    shared::write_script(&work.join("in/run.ps1"), RUN).map_err(os_error)?;
     let config = work.join("thoron-import-tabs.wsb");
-    files::write_text(&config, &wsb(work)).map_err(os_error)?;
+    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -523,132 +531,344 @@ Thoron's session is read at the end by thoron-sessions.exe (`--sessions`, as bui
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$ProgressPreference = 'SilentlyContinue'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Trace($text) { Add-Content -Encoding utf8 -Path (Join-Path $out 'trace.txt') -Value "$(Get-Date -Format HH:mm:ss) $text" }
-function Mark($step) { $r.reached = $step; Save; Trace "step: $step" }
-$port = 9334
-function Tabs { try { @((Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 10) | Where-Object { $_.type -eq 'page' }) } catch { @() } }
-function Cdp($tab, $method, $params) {
-  $ws = New-Object System.Net.WebSockets.ClientWebSocket
-  $none = [Threading.CancellationToken]::None
-  [void]$ws.ConnectAsync([Uri]$tab.webSocketDebuggerUrl, $none).Wait(10000)
-  $msg = @{ id = 1; method = $method; params = $params } | ConvertTo-Json -Compress -Depth 6
-  $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
-  [void]$ws.SendAsync((New-Object 'ArraySegment[byte]' (,$bytes)), 'Text', $true, $none).Wait(10000)
-  $buffer = New-Object byte[] 4194304
-  $got = $ws.ReceiveAsync((New-Object 'ArraySegment[byte]' (,$buffer)), $none)
-  [void]$got.Wait(30000)
-  $text = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Result.Count)
-  $ws.Dispose()
-  return $text
-}
-function Evaluate($tab, $expression) {
-  $text = Cdp $tab 'Runtime.evaluate' @{ expression = $expression; returnByValue = $true; awaitPromise = $true }
-  try { return (($text | ConvertFrom-Json).result.result.value) } catch { return $text }
-}
-function Tool($arguments) {
-  # thoron-sessions.exe with these arguments: its exit code and what it printed
-  $o = Join-Path $env:TEMP 'tool-out.txt'; $e = Join-Path $env:TEMP 'tool-err.txt'
-  $p = Start-Process 'C:\ThoronTest\in\thoron-sessions.exe' -ArgumentList $arguments -RedirectStandardOutput $o `
-         -RedirectStandardError $e -NoNewWindow -PassThru
-  $null = $p.Handle
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
-  # the tools write UTF-8; the Sandbox's own code page is the PC's, so it is named
-  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -Encoding utf8 -ErrorAction SilentlyContinue)");
-           errors = ("$(Get-Content $e -Raw -Encoding utf8 -ErrorAction SilentlyContinue)") }
-}
-# finds the import dialog through the shadow roots of Settings
-$dialog = "const deep = (root, s) => { const f = root.querySelector(s); if (f) return f; for (const e of root.querySelectorAll('*')) if (e.shadowRoot) { const g = deep(e.shadowRoot, s); if (g) return g; } return null; }; const d = deep(document, 'settings-import-data-dialog');"
-$app = Join-Path $env:LOCALAPPDATA 'Thoron\Application'
-$thoron = Join-Path $env:LOCALAPPDATA 'Thoron\Import tabs test'
-try {
-  Mark 'install'
-  $copy = Join-Path $env:TEMP 'installer.exe'
-  Copy-Item (Get-ChildItem 'C:\ThoronTest\in\install' -Filter '*.exe' | Select-Object -First 1).FullName $copy
-  $p = Start-Process $copy -ArgumentList '--silent', '--do-not-launch-chrome' -PassThru
-  $null = $p.WaitForExit(300000)
-  $r.installed = Test-Path (Join-Path $app 'thoron.exe')
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "import-tabs-logon";
+/// The program's commands inside the Sandbox.
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// Thoron's DevTools port for the imports.
+pub const PORT: u16 = 9334;
+/// The name looked up until the Sandbox's network answers (the store extension comes from it).
+pub const STORE_HOST: &str = "clients2.google.com";
+/// The buffer the script's ClientWebSocket read an answer into, and how long it waited for one.
+pub const CDP_BUFFER: usize = 4_194_304;
+pub const CDP_SECONDS: f64 = 30.0;
+/// What the script's `$r.made` threw when sources.json could not be read: `$null | ForEach-Object` runs once.
+pub const EXPAND_NULL: &str =
+    "Exception calling \"ExpandEnvironmentVariables\" with \"1\" argument(s): \"Value cannot be null.\r\nParameter \
+     name: name\"";
+/// What chrome://extensions knows of every extension: its id, state, where it came from and why it is off.
+pub const EXTENSIONS_INFO: &str = "chrome.developerPrivate.getExtensionsInfo({includeDisabled: true}).then(list => \
+                                   JSON.stringify(list.map(e => ({id: e.id, state: e.state, location: e.location, \
+                                   reasons: e.disableReasons}))))";
+/// chrome://extensions ready to be asked (not in the script).
+pub const EXTENSIONS_READY: &str =
+    "document.readyState === 'complete' && typeof chrome !== 'undefined' && !!chrome.developerPrivate";
+/// How long chrome://extensions may take to be ready, in milliseconds.
+pub const READY_LIMIT: i64 = 30_000;
 
-  Mark 'the pages'
-  $server = Start-Process 'C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe' -ArgumentList 'serve-pages', '47615', '47640' `
-             -PassThru -WindowStyle Hidden
-  Start-Sleep -Seconds 3
-
-  Mark 'the browsers'
-  $sources = Get-Content 'C:\ThoronTest\in\sources.json' -Raw | ConvertFrom-Json
-  foreach ($s in $sources) {
-    $root = [Environment]::ExpandEnvironmentVariables($s.user_data)
-    # into the folder itself, which may be there already (Windows comes with Edge, which makes its own)
-    New-Item -ItemType Directory -Force $root | Out-Null
-    Copy-Item -Recurse -Force (Join-Path (Join-Path 'C:\ThoronTest\in\sources' $s.folder) '*') $root
-    $r["made_$($s.folder)"] = @(Get-ChildItem -Recurse -File $root -Filter 'Session_*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($root.Length) })
-  }
-  $r.made = @($sources | ForEach-Object { Test-Path ([Environment]::ExpandEnvironmentVariables($_.user_data)) })
-  for ($i = 0; $i -lt 60; $i++) { try { [void][System.Net.Dns]::GetHostAddresses('clients2.google.com'); break } catch { Start-Sleep -Seconds 2 } }
-
-  Mark 'Settings import'
-  Start-Process (Join-Path $app 'thoron.exe') -ArgumentList "--user-data-dir=`"$thoron`"", '--no-first-run', "--remote-debugging-port=$port" | Out-Null
-  Start-Sleep -Seconds 25
-  $r.imports = [ordered]@{}
-  foreach ($s in $sources) {
-    $first = Tabs | Where-Object { $_.url -like 'chrome://settings*' } | Select-Object -First 1
-    if (-not $first) { $first = Tabs | Select-Object -First 1 }
-    [void](Cdp $first 'Page.navigate' @{ url = 'chrome://settings/importData' })
-    Start-Sleep -Seconds 6
-    $tab = Tabs | Where-Object { $_.url -like 'chrome://settings*' } | Select-Object -First 1
-    $one = [ordered]@{}
-    if ($tab) {
-      $one.chosen = Evaluate $tab "(() => { $dialog if (!d) return -2; const s = d.shadowRoot.getElementById('browserSelect'); const i = Array.from(s.options).findIndex(o => o.textContent.trim().startsWith('$($s.name)')); if (i < 0) return -1; s.selectedIndex = i; s.dispatchEvent(new Event('change')); return i; })()"
-      Start-Sleep -Seconds 2
-      $wanted = if ($s.name -eq 'Chrome') { "['importDialogOpenTabs', 'importDialogExtensions']" } else { "['importDialogOpenTabs']" }
-      $one.boxes = Evaluate $tab "(() => { $dialog const want = $wanted; const boxes = Array.from(d.shadowRoot.querySelectorAll('settings-checkbox')).filter(c => !c.hidden); boxes.forEach(c => c.checked = want.includes(c.id)); return JSON.stringify(boxes.filter(c => c.checked).map(c => c.id)); })()"
-      $one.pressed = Evaluate $tab "(() => { $dialog d.shadowRoot.getElementById('import').click(); return 'pressed'; })()"
-      $end = (Get-Date).AddSeconds(90)
-      do { Start-Sleep -Seconds 3; $status = Evaluate $tab "(() => { $dialog return d ? String(d.importStatus_) : 'no dialog'; })()" } while ($status -notmatch 'succeeded|failed' -and (Get-Date) -lt $end)
-      $one.status = $status
-      $one.pages_after = @(Tabs).Count
+/// The boxes ticked for a browser (`$s.name -eq 'Chrome'`, case ignored): open tabs, and Chrome's extensions.
+pub fn wanted(name: &str) -> &'static str {
+    if name.to_lowercase() == "chrome" {
+        "['importDialogOpenTabs', 'importDialogExtensions']"
+    } else {
+        "['importDialogOpenTabs']"
     }
-    $r.imports[$s.name] = $one
-    Save
-  }
-
-  Mark 'extensions'
-  Start-Sleep -Seconds 60
-  $tab = Tabs | Where-Object { $_.url -like 'chrome://settings*' } | Select-Object -First 1
-  if ($tab) {
-    [void](Cdp $tab 'Page.navigate' @{ url = 'chrome://extensions/' })
-    Start-Sleep -Seconds 6
-    $ext = Tabs | Where-Object { $_.url -like 'chrome://extensions*' } | Select-Object -First 1
-    if ($ext) {
-      $r.extensions = Evaluate $ext "chrome.developerPrivate.getExtensionsInfo({includeDisabled: true}).then(list => JSON.stringify(list.map(e => ({id: e.id, state: e.state, location: e.location, reasons: e.disableReasons}))))"
-    }
-  }
-
-  Mark 'exit'
-  # a normal exit of the whole browser through DevTools, as from its menu: every window stays in its session
-  try { $browser = Invoke-RestMethod "http://127.0.0.1:$port/json/version" -TimeoutSec 10; [void](Cdp $browser 'Browser.close' @{}) } catch {}
-  $end = (Get-Date).AddSeconds(60); while ((Get-Process thoron -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-  $r.thoron_left_running = [bool](Get-Process thoron -ErrorAction SilentlyContinue)
-  Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep -Seconds 3
-  Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-
-  Mark 'the tabs'
-  $t = Tool @('read', '--profile', ('"' + (Join-Path $thoron 'Default') + '"'))
-  $r.session_exit = $t.exit
-  $r.session = $t.text
-  $r.session_errors = $t.errors
-  $r.report = "$(Get-Content (Join-Path $thoron 'Default\Thoron import report.json') -Raw -ErrorAction SilentlyContinue)"
-} catch {
-  $r.error = "$_"
 }
-$r.done = $true
-Save
-Start-Sleep -Seconds 2
-shutdown.exe /s /t 0
-"#;
+
+/// The boxes of the dialog that show, ticked when wanted and else not; the ids of those ticked.
+pub fn tick_boxes(name: &str) -> String {
+    format!(
+        "(() => {{ {DIALOG} const want = {}; const boxes = \
+         Array.from(d.shadowRoot.querySelectorAll('settings-checkbox')).filter(c => !c.hidden); boxes.forEach(c => \
+         c.checked = want.includes(c.id)); return JSON.stringify(boxes.filter(c => c.checked).map(c => c.id)); \
+         }})()",
+        wanted(name)
+    )
+}
+
+/// The import's state as the dialog holds it, 'no dialog' without one.
+pub fn import_status() -> String {
+    format!("(() => {{ {DIALOG} return d ? String(d.importStatus_) : 'no dialog'; }})()")
+}
+
+/// `import-tabs-logon`, what the Sandbox runs at logon (run.ps1 was): Thoron installed; the page server started;
+/// each browser's folder made; Settings' import used through DevTools for each browser; the extensions read; Thoron
+/// ended through DevTools and its session read by thoron-sessions.exe. Each step is written to out\results.json as
+/// it is reached (its time to out\trace.txt); a step that threw ends the steps with its message as `error`; then
+/// the PC is shut down. Under any other account than the Sandbox's it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    save(system, &r);
+    system.sleep(2000);
+    if let Err(e) = system.run_quiet("shutdown.exe", &["/s", "/t", "0"]) {
+        eprintln!("{}", logon::not_run("shutdown.exe", &e));
+    }
+    0
+}
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
+
+/// The script's `Save`: the findings so far, ConvertTo-Json -Depth 6.
+fn save(system: &dyn System, r: &Ps) {
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 6);
+}
+
+/// The script's `Mark`: the step reached, saved and traced.
+fn mark(system: &dyn System, r: &mut Ps, step: &str) {
+    r.set("reached", Ps::from(step));
+    save(system, r);
+    logon::trace(system, &logon::inside_path(&["out"]), &format!("step: {step}"));
+}
+
+/// The script's `Evaluate`, with its socket's buffer and wait.
+fn evaluate(system: &dyn System, tab: &Value, expression: &str) -> std::result::Result<Ps, String> {
+    logon::evaluate(system, tab, expression, CDP_BUFFER, CDP_SECONDS)
+}
+
+/// `[void](Cdp $tab 'Page.navigate' @{ url = <url> })`.
+fn navigate(system: &dyn System, tab: &Value, url: &str) -> std::result::Result<(), String> {
+    logon::cdp(
+        system,
+        tab,
+        "Page.navigate",
+        json!({ "url": url }),
+        CDP_BUFFER,
+        CDP_SECONDS,
+    )
+    .map(|_| ())
+}
+
+/// `Get-Content C:\ThoronTest\in\sources.json -Raw | ConvertFrom-Json`: the browsers (one that is not in a list
+/// is still one). None: the file could not be read, so nothing came down the pipe. Err: it is not JSON (the PC
+/// side writes it, so this is not met).
+fn read_sources(system: &dyn System) -> std::result::Result<Option<Vec<Value>>, String> {
+    let path = logon::inside_path(&["in", "sources.json"]);
+    let Some(text) = logon::read_text_default(system, &path) else {
+        eprintln!("Get-Content : Cannot find path '{path}' because it does not exist.");
+        return Ok(None);
+    };
+    match serde_json::from_str::<Value>(&text) {
+        Ok(Value::Array(sources)) => Ok(Some(sources)),
+        Ok(Value::Null) => Ok(Some(Vec::new())),
+        Ok(one) => Ok(Some(vec![one])),
+        Err(e) => Err(format!("Invalid JSON primitive: {e}")),
+    }
+}
+
+/// `"$($s.<key>)"`.
+fn field(source: &Value, key: &str) -> String {
+    logon::ps_of_json(source.get(key).unwrap_or(&Value::Null)).text()
+}
+
+/// `[Environment]::ExpandEnvironmentVariables($s.user_data)`. Err: it was $null.
+fn user_data(system: &dyn System, source: &Value) -> std::result::Result<String, String> {
+    match source.get("user_data") {
+        None | Some(Value::Null) => Err(EXPAND_NULL.into()),
+        Some(value) => Ok(logon::expand_variables(&logon::ps_of_json(value).text(), &|name| {
+            let value = system.env(name);
+            (!value.is_empty()).then_some(value)
+        })),
+    }
+}
+
+/// `Copy-Item -Recurse -Force (Join-Path <from> '*') <to>`: each item of `from` copied into `to`, a folder that is
+/// there already taken into (its files replaced, the others kept, measured). What failed is written and passed by.
+fn copy_into(system: &dyn System, from: &str, to: &str) {
+    let items = match system.list(from) {
+        Ok(items) => items,
+        Err(e) => {
+            eprintln!("Copy-Item : {}", logon::system_message(&e));
+            return;
+        }
+    };
+    for item in items {
+        let source = logon::join(from, &item.name);
+        let copied = if item.folder {
+            system.copy_tree(&source, to)
+        } else {
+            system.copy(&source, &logon::join(to, &item.name))
+        };
+        if let Err(e) = copied {
+            eprintln!("Copy-Item : {}", logon::system_message(&e));
+        }
+    }
+}
+
+/// `@(Get-ChildItem -Recurse -File <root> -Filter 'Session_*' -ErrorAction SilentlyContinue | ForEach-Object {
+/// $_.FullName.Substring($root.Length) })`, in the order PowerShell walks them ([`logon::walk`]).
+fn session_files(system: &dyn System, root: &str) -> Ps {
+    Ps::List(
+        logon::walk(system, root)
+            .into_iter()
+            .filter(|(_, item)| !item.folder && item.name.to_lowercase().starts_with("session_"))
+            .map(|(path, _)| Ps::Str(path.get(root.len()..).unwrap_or_default().to_string()))
+            .collect(),
+    )
+}
+
+/// The script's steps, in its order. Err: what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
+    let local = system.env("LOCALAPPDATA");
+    let app = logon::join(&local, r"Thoron\Application");
+    let thoron = logon::join(&local, r"Thoron\Import tabs test");
+
+    mark(system, r, "install");
+    let copy = logon::join(&system.env("TEMP"), "installer.exe");
+    let installer =
+        logon::first_named(system, &logon::inside_path(&["in", "install"]), ".exe").ok_or(logon::NULL_PATH)?;
+    if let Err(e) = system.copy(&installer, &copy) {
+        eprintln!("Copy-Item : {}", logon::system_message(&e));
+    }
+    let args = ["--silent", "--do-not-launch-chrome"].map(String::from);
+    let p = system
+        .start(&copy, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(300_000));
+    r.set("installed", Ps::Bool(system.exists(&logon::join(&app, "thoron.exe"))));
+
+    mark(system, r, "the pages");
+    let how = Start {
+        hidden: true,
+        ..Start::default()
+    };
+    let mut args = vec!["serve-pages".to_string()];
+    args.extend(PORTS.iter().map(u16::to_string));
+    let server = system
+        .start(&logon::inside_program(), &args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(3000);
+
+    mark(system, r, "the browsers");
+    let sources = read_sources(system)?;
+    for s in sources.iter().flatten() {
+        let root = user_data(system, s)?;
+        // into the folder itself, which may be there already (Windows comes with Edge, which makes its own)
+        if let Err(e) = system.make_dirs(&root) {
+            eprintln!("New-Item : {}", logon::system_message(&e));
+        }
+        copy_into(
+            system,
+            &logon::inside_path(&["in", "sources", &field(s, "folder")]),
+            &root,
+        );
+        r.set(format!("made_{}", field(s, "folder")), session_files(system, &root));
+    }
+    let Some(listed) = &sources else {
+        return Err(EXPAND_NULL.into());
+    };
+    let mut made = Vec::new();
+    for s in listed {
+        made.push(Ps::Bool(system.exists(&user_data(system, s)?)));
+    }
+    r.set("made", Ps::List(made));
+    for _ in 0..60 {
+        if system.resolves(STORE_HOST) {
+            break;
+        }
+        system.sleep(2000);
+    }
+
+    mark(system, r, "Settings import");
+    let args = [
+        format!("--user-data-dir=\"{thoron}\""),
+        "--no-first-run".into(),
+        format!("--remote-debugging-port={PORT}"),
+    ];
+    system
+        .start(&logon::join(&app, "thoron.exe"), &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(25_000);
+    let mut imports = Ps::Ordered(Vec::new());
+    r.set("imports", imports.clone());
+    for s in listed {
+        let name = field(s, "name");
+        let tabs = logon::page_tabs(system, PORT);
+        let first = match logon::tab_like(&tabs, "chrome://settings") {
+            Some(tab) => tab.clone(),
+            None => logon::page_tabs(system, PORT).into_iter().next().unwrap_or(Value::Null),
+        };
+        navigate(system, &first, "chrome://settings/importData")?;
+        system.sleep(6000);
+        let tabs = logon::page_tabs(system, PORT);
+        let mut one = Ps::Ordered(Vec::new());
+        if let Some(tab) = logon::tab_like(&tabs, "chrome://settings") {
+            // unlike the script: the dialog may take its time to come (then the steps go on as before)
+            let end = system.now_ms() + DIALOG_LIMIT;
+            while evaluate(system, tab, &dialog_there())? != Ps::Bool(true) && system.now_ms() < end {
+                system.sleep(500);
+            }
+            one.set("chosen", evaluate(system, tab, &choose_browser(&name))?);
+            system.sleep(2000);
+            one.set("boxes", evaluate(system, tab, &tick_boxes(&name))?);
+            one.set("pressed", evaluate(system, tab, &press_import())?);
+            let end = system.now_ms() + 90_000;
+            let status = loop {
+                system.sleep(3000);
+                let status = evaluate(system, tab, &import_status())?;
+                let text = status.text().to_lowercase();
+                if text.contains("succeeded") || text.contains("failed") || system.now_ms() >= end {
+                    break status;
+                }
+            };
+            one.set("status", status);
+            one.set("pages_after", Ps::Int(logon::page_tabs(system, PORT).len() as i64));
+        }
+        imports.set(name, one);
+        r.set("imports", imports.clone());
+        save(system, r);
+    }
+
+    mark(system, r, "extensions");
+    system.sleep(60_000);
+    let tabs = logon::page_tabs(system, PORT);
+    if let Some(tab) = logon::tab_like(&tabs, "chrome://settings") {
+        navigate(system, tab, "chrome://extensions/")?;
+        system.sleep(6000);
+        let tabs = logon::page_tabs(system, PORT);
+        if let Some(page) = logon::tab_like(&tabs, "chrome://extensions") {
+            // unlike the script: the page may take its time to be ready (then it is asked as before)
+            let end = system.now_ms() + READY_LIMIT;
+            while evaluate(system, page, EXTENSIONS_READY)? != Ps::Bool(true) && system.now_ms() < end {
+                system.sleep(500);
+            }
+            r.set("extensions", evaluate(system, page, EXTENSIONS_INFO)?);
+        }
+    }
+
+    mark(system, r, "exit");
+    // a normal exit of the whole browser through DevTools, as from its menu: every window stays in its session
+    if let Ok(browser) = system.rest_json(&format!("http://127.0.0.1:{PORT}/json/version"), 10.0) {
+        let _ = logon::cdp(system, &browser, "Browser.close", json!({}), CDP_BUFFER, CDP_SECONDS);
+    }
+    let end = system.now_ms() + 60_000;
+    while system.running("thoron") && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    r.set("thoron_left_running", Ps::Bool(system.running("thoron")));
+    system.kill_named("thoron");
+    system.sleep(3000);
+    system.kill(server);
+
+    mark(system, r, "the tabs");
+    let program = logon::inside_path(&["in", "thoron-sessions.exe"]);
+    let args = [
+        "read".to_string(),
+        "--profile".to_string(),
+        format!("\"{}\"", logon::join(&thoron, "Default")),
+    ];
+    let t = tool_in(system, &program, &args, None)?;
+    // the script's answer for a run that timed out had no errors at all
+    let errors = if t.exit == Ps::from("timeout") {
+        Ps::Null
+    } else {
+        Ps::Str(t.errors)
+    };
+    r.set("session_exit", t.exit);
+    r.set("session", Ps::Str(t.text));
+    r.set("session_errors", errors);
+    let report = logon::join(&thoron, r"Default\Thoron import report.json");
+    r.set(
+        "report",
+        Ps::Str(logon::read_text_default(system, &report).unwrap_or_default()),
+    );
+    Ok(())
+}

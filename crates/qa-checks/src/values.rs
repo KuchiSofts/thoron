@@ -5,6 +5,7 @@
 //! an object the way the Python checks wrote their dict literals.
 
 use thoron_common::pyjson::Value;
+use thoron_common::python::{self, Number};
 
 use crate::py::float_repr;
 
@@ -50,17 +51,20 @@ impl Num {
         }
     }
 
+    /// Python's `<`: an int and a float compared exactly.
     pub fn lt(self, other: Num) -> bool {
-        match (self, other) {
-            (Num::Int(a), Num::Int(b)) => a < b,
-            _ => self.f64() < other.f64(),
-        }
+        python::num_lt(self.number(), other.number())
     }
 
+    /// Python's `==`: an int and a float compared exactly.
     pub fn same(self, other: Num) -> bool {
-        match (self, other) {
-            (Num::Int(a), Num::Int(b)) => a == b,
-            _ => self.f64() == other.f64(),
+        python::num_eq(self.number(), other.number())
+    }
+
+    fn number(self) -> Number {
+        match self {
+            Num::Int(n) => Number::Int(n),
+            Num::Float(x) => Number::Float(x),
         }
     }
 

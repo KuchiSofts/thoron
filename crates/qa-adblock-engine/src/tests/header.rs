@@ -122,10 +122,10 @@ fn test_the_names_to_send_to_the_local_server() {
 #[test]
 fn test_a_script_is_answered_with_the_headers_of_its_side() {
     let found = found();
-    let (status, headers, _body) = answer(&found, "with-name.cdn.example", "/lib.min.js");
+    let (status, headers, _body) = answer(&found, "with-name.cdn.example", "/lib.min.js").unwrap();
     assert_eq!((status, header(&headers, "popads-node")), (200, Some("1")));
     assert_eq!(header(&headers, "Content-Type"), Some("text/javascript"));
-    let (status, headers, _) = answer(&found, "without-name.cdn.example", "/lib.min.js");
+    let (status, headers, _) = answer(&found, "without-name.cdn.example", "/lib.min.js").unwrap();
     assert_eq!(status, 200);
     assert_eq!(header(&headers, "popads-node"), None);
 }
@@ -139,9 +139,9 @@ fn test_a_redirect_carries_its_location() {
         side["path"].as_str().unwrap(),
         side["redirect"].as_str().unwrap(),
     );
-    let (status, headers, _) = answer(&found, host, path);
+    let (status, headers, _) = answer(&found, host, path).unwrap();
     assert_eq!((status, header(&headers, "Location")), (302, Some(redirect)));
-    let (status, headers, _) = answer(&found, host, "/landed.js?from=https://stg.example");
+    let (status, headers, _) = answer(&found, host, "/landed.js?from=https://stg.example").unwrap();
     assert_eq!(
         (status, header(&headers, "Content-Type")),
         (200, Some("text/javascript"))
@@ -152,7 +152,8 @@ fn test_a_redirect_carries_its_location() {
 fn test_a_frame_tells_the_page_it_is_there() {
     let found = found();
     let side = &found["frame"]["with"];
-    let (status, headers, body) = answer(&found, side["host"].as_str().unwrap(), side["path"].as_str().unwrap());
+    let (status, headers, body) =
+        answer(&found, side["host"].as_str().unwrap(), side["path"].as_str().unwrap()).unwrap();
     assert_eq!((status, header(&headers, "x-amz-cf-pop")), (200, Some("FRA56-P1")));
     let body = String::from_utf8(body).unwrap();
     assert!(body.contains("postMessage"));
@@ -162,7 +163,7 @@ fn test_a_frame_tells_the_page_it_is_there() {
 #[test]
 fn test_the_page_asks_for_both_sides_of_every_case() {
     let found = found();
-    let (status, _, body) = answer(&found, "hdr-check.info", "/page.html");
+    let (status, _, body) = answer(&found, "hdr-check.info", "/page.html").unwrap();
     assert_eq!(status, 200);
     let html = String::from_utf8(body).unwrap();
     for (kind, case) in &found {
@@ -177,8 +178,8 @@ fn test_the_page_asks_for_both_sides_of_every_case() {
 #[test]
 fn test_anything_else_is_not_found() {
     let found = found();
-    assert_eq!(answer(&found, "other.example", "/lib.min.js").0, 404);
-    assert_eq!(answer(&found, "with-name.cdn.example", "/other.js").0, 404);
+    assert_eq!(answer(&found, "other.example", "/lib.min.js").unwrap().0, 404);
+    assert_eq!(answer(&found, "with-name.cdn.example", "/other.js").unwrap().0, 404);
 }
 
 fn all_loaded(found: &Map<String, Value>) -> Value {

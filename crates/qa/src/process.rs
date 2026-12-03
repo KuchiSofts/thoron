@@ -6,7 +6,7 @@
 //! number as it is (0xC0000005 is 3221225477), a signal on Linux as its negative number.
 
 use std::io::Read;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::error::{Error, Result};
@@ -28,31 +28,21 @@ fn args_repr(command: &Command) -> String {
     thoron_common::python::list(&items)
 }
 
+/// The OSError Python's subprocess raised when the program could not be started (on Linux it names the program).
+pub fn not_started(error: &std::io::Error, command: &Command) -> Error {
+    let program = command.get_program().to_string_lossy();
+    Error::Os(thoron_common::python::spawn_error(error, &program).message)
+}
+
 /// subprocess.TimeoutExpired's words: "Command '[...]' timed out after 10 seconds".
 fn expired(args: &str, seconds: f64) -> Error {
     Error::Expired(format!("Command '{args}' timed out after {} seconds", py::num(seconds)))
 }
 
-fn code_of(status: ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return -(signal as i64);
-        }
-    }
-    #[cfg(windows)]
-    {
-        return status.code().map(|c| c as u32 as i64).unwrap_or(1);
-    }
-    #[allow(unreachable_code)]
-    status.code().map(|c| c as i64).unwrap_or(1)
-}
-
 impl Process {
     /// Starts `command`.
     pub fn spawn(command: &mut Command) -> Result<Process> {
-        let child = command.spawn()?;
+        let child = command.spawn().map_err(|e| not_started(&e, command))?;
         Ok(Process {
             pid: child.id(),
             child: Some(child),
@@ -80,7 +70,7 @@ impl Process {
         if self.code.is_none() {
             if let Some(child) = self.child.as_mut() {
                 if let Ok(Some(status)) = child.try_wait() {
-                    self.code = Some(code_of(status));
+                    self.code = Some(thoron_common::python::returncode(status));
                 }
             }
         }
@@ -96,7 +86,7 @@ impl Process {
             Some(child) => child.wait()?,
             None => return Ok(0),
         };
-        let code = code_of(status);
+        let code = thoron_common::python::returncode(status);
         self.code = Some(code);
         Ok(code)
     }
@@ -147,7 +137,7 @@ impl Output {
 /// still running at the time limit is ended and [`Error::Expired`] given.
 pub fn run(command: &mut Command, timeout: Option<f64>) -> Result<Output> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn()?;
+    let mut child = command.spawn().map_err(|e| not_started(&e, command))?;
     let mut out = child.stdout.take();
     let mut err = child.stderr.take();
     let reader = std::thread::spawn(move || {

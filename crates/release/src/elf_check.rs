@@ -427,23 +427,10 @@ pub fn rglob(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Python's order of paths (`sorted()` of Path objects): by their parts, without case on Windows.
-pub fn path_key(path: &Path) -> Vec<String> {
-    let text = py::path_str(path);
-    if cfg!(windows) {
-        text.to_lowercase().split('\\').map(String::from).collect()
-    } else {
-        text.split('/').map(String::from).collect()
-    }
-}
+pub use thoron_common::paths::sort_key as path_key;
 
 /// `path.relative_to(root).as_posix()`.
-pub fn relative(path: &Path, root: &Path) -> String {
-    let rel = path.strip_prefix(root).unwrap_or(path);
-    rel.components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
-}
+pub use thoron_common::paths::relative_posix as relative;
 
 pub fn dir_files(folder: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
     let mut paths = rglob(folder);

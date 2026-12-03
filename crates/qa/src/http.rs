@@ -521,29 +521,7 @@ pub fn explanation(status: u16) -> &'static str {
 /// `email.utils.formatdate(usegmt=True)` of now: "Wed, 03 Dec 2026 10:00:00 GMT".
 pub fn http_date(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
-    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    // the civil date of a day number (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    format!(
-        "{}, {day:02} {} {year:04} {:02}:{:02}:{:02} GMT",
-        DAYS[days.rem_euclid(7) as usize],
-        MONTHS[(month - 1) as usize],
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
+    thoron_common::python::formatdate_gmt(secs)
 }
 
 fn given_up() -> io::Error {
@@ -983,7 +961,7 @@ pub fn log_line(address: &str, when: &str, text: &str) -> String {
 /// built: the program that logs runs in a Linux test machine).
 pub fn local_time(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
-    let (year, month, day, hour, minute, second) = civil(secs + local_offset(secs));
+    let (year, month, day, hour, minute, second) = thoron_common::python::gmtime(secs + local_offset(secs));
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
@@ -991,21 +969,6 @@ pub fn local_time(time: SystemTime) -> String {
         "{day:02}/{}/{year:04} {hour:02}:{minute:02}:{second:02}",
         MONTHS[(month - 1) as usize]
     )
-}
-
-/// The date and time of `secs` seconds after 1970 (UTC): year, month, day, hour, minute, second.
-fn civil(secs: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day, rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
 /// The local time's distance from UTC at `secs`, in seconds (`time.localtime`).

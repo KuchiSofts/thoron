@@ -613,6 +613,13 @@ fn test_int_reads_as_python_does() {
     for bad in ["", "x", "1__0", "_1", "1.0", "0x10"] {
         assert_eq!(int(bad), None, "{bad}");
     }
+    // Python reads 4300 digits (underscores not counted, leading zeros counted) and refuses 4301
+    assert!(int(&"1".repeat(4300)).is_some());
+    assert!(int(&format!("{}1", "1_".repeat(4299))).is_some());
+    assert_eq!(int(&"1".repeat(4301)), None);
+    assert_eq!(int(&format!("-{}", "1".repeat(4301))), None);
+    assert_eq!(int(&format!(" {}", "0".repeat(4301))), None);
+    assert_eq!(int(&format!("{}1", "1_".repeat(4300))), None);
 }
 
 #[test]
@@ -843,4 +850,244 @@ fn mkdtemp_and_private_folders_are_owner_only_as_pythons() {
     let plain = tmp.path().join("q");
     path_mkdir(&plain, false, false, false).unwrap();
     assert_ne!(dacl_of(&plain), "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)");
+}
+
+#[test]
+fn sort_reverse_and_sort_by_key_keep_pythons_order() {
+    // h(' '.join(str(i) for i, _ in sorted(enumerate(make(seed)), key=lambda p: p[1], reverse=True))), and the
+    // same without reverse, seeds 0 to 39
+    let reversed = [
+        "9048800a1524c89c",
+        "cd6561c2ad99bd56",
+        "f5831f41471a23a7",
+        "b48f4230e4e0a39d",
+        "ef85873b2940ab11",
+        "dac8def9b1ea0bd1",
+        "55bf40767065d1f5",
+        "a8b6649319dbcbf7",
+        "e4eff170ca9f4ed8",
+        "f99c2fb937f9715e",
+        "e9f057829a2ec862",
+        "02fbc82a8e9912e6",
+        "fcc04feb8161c821",
+        "3ced31d1c6a7d0dd",
+        "6e3c203ff08c4eb9",
+        "ff146eff1bd3e0ef",
+        "cdcbffa5fa6ee045",
+        "38ae39c6bb87a8fc",
+        "af304237cdeb4f14",
+        "4f47d309f90099dc",
+        "26b7e11ad16ed5aa",
+        "05739d4d160ff37c",
+        "99c046ee6d698d65",
+        "ddc53056a2371b07",
+        "f00202d8a01ad2a7",
+        "7b7f7116a8a8451a",
+        "881b7dc06a9e11a3",
+        "2aca5bd7c7cb732a",
+        "28850c84c158c66c",
+        "1e1e21974e40d83f",
+        "5b35a068acb51aab",
+        "1fba13b4a925f3bb",
+        "3df5bfc1b6c4538a",
+        "0ec2c3f1fb6a2503",
+        "7a9a188f3bc440ed",
+        "c889cc7f035edffb",
+        "db3ad65684125d8f",
+        "6cc4f7ec4d779bc5",
+        "d80a577ae1a36a98",
+        "330e7b4cc997b7e0",
+    ];
+    let keyed = [
+        "927878bc3f94585b",
+        "05060d2094c7e99a",
+        "79f2045a4814b6fc",
+        "b23e3469cb7062be",
+        "119f2bf8340801c0",
+        "646b9a7c0e191333",
+        "193d2a700affc366",
+        "fba73c0f478900bd",
+        "c5128aba26bd37aa",
+        "2c6209ca48cd352b",
+        "1d3c66d13ca2dffa",
+        "3255b54d9e7e29dc",
+        "d60fce82c9c6bd45",
+        "b344867ad2190b7a",
+        "357bfff2b3673d7a",
+        "c7c5f281e9c3a372",
+        "71f4f9765330954e",
+        "27dd36ebea9d3320",
+        "266a534616a00103",
+        "71c5b36abd9538c8",
+        "0b9c6c85353454f2",
+        "f714bef4436cf21c",
+        "892be6d4d0e3cdf8",
+        "1facef21077bad57",
+        "ea09c070f498aee2",
+        "b1c4c0cef355cd34",
+        "b2446754b9645547",
+        "e2b6a09a4ae8469d",
+        "5d00038f84c133ea",
+        "3706f80dcead1486",
+        "e2a781c16e1f31b4",
+        "07e338336e6b4f8d",
+        "2ea69d6661fa5140",
+        "4e6072d63d6de487",
+        "eca15d0436c318c0",
+        "023f633dcbcffa7e",
+        "056dec442db83007",
+        "8efa2c4ebc572efa",
+        "b4901ee399d3efc9",
+        "3c663600db557958",
+    ];
+    let order = |reverse: bool, seed: usize| {
+        let mut items: Vec<(usize, f64)> = make(seed as i64).into_iter().enumerate().collect();
+        crate::pysort::sort_by_key(&mut items, |p| p.1, |a, b| a < b, reverse);
+        let indexes: Vec<String> = items.iter().map(|(i, _)| i.to_string()).collect();
+        short_hash(&indexes.join(" "))
+    };
+    for seed in 0..40 {
+        assert_eq!(order(true, seed), reversed[seed], "reverse, seed {seed}");
+        assert_eq!(order(false, seed), keyed[seed], "seed {seed}");
+        // sort_reverse of the pairs, compared by their values only, is the same as the keyed one
+        let mut items: Vec<(usize, f64)> = make(seed as i64).into_iter().enumerate().collect();
+        crate::pysort::sort_reverse(&mut items, |a, b| a.1 < b.1);
+        let indexes: Vec<String> = items.iter().map(|(i, _)| i.to_string()).collect();
+        assert_eq!(
+            short_hash(&indexes.join(" ")),
+            reversed[seed],
+            "sort_reverse, seed {seed}"
+        );
+    }
+}
+
+#[test]
+fn ints_and_floats_compare_exactly_as_in_python() {
+    // (i < x, x < i, i == x) as Python 3.12 gave them
+    let top = i128::MAX;
+    let cases: [(i128, f64, &str); 16] = [
+        ((1 << 53) + 1, 9007199254740992.0, "010"),
+        ((1 << 53) + 1, 9007199254740994.0, "100"),
+        (-(1 << 53) - 1, -9007199254740992.0, "100"),
+        (5, 5.0, "001"),
+        (5, 5.5, "100"),
+        (-5, -5.5, "010"),
+        (-6, -5.5, "100"),
+        (top, 1.7e38, "010"),
+        (top, 1.7014118346046923e38, "100"),
+        (top, f64::INFINITY, "100"),
+        (i128::MIN, -1.7014118346046923e38, "001"),
+        (i128::MIN, -1.701412004745876e38, "010"),
+        (0, -0.0, "001"),
+        (1, f64::NAN, "000"),
+        (-1, f64::NEG_INFINITY, "010"),
+        (10i128.pow(30), 1e30, "100"),
+    ];
+    for (int, x, want) in cases {
+        let (i, f) = (Number::Int(int), Number::Float(x));
+        let got = format!(
+            "{}{}{}",
+            u8::from(num_lt(i, f)),
+            u8::from(num_lt(f, i)),
+            u8::from(num_eq(i, f))
+        );
+        assert_eq!(got, want, "({int}, {x:?})");
+        assert_eq!(num_eq(f, i), num_eq(i, f));
+    }
+    // statistics.median of ints and floats: the middle one as it is, else the halved sum as a float
+    let big = (1i128 << 60) + 1;
+    let median = |values: &[Number]| median_of(values).map(|m| (float_repr(m.as_f64()), matches!(m, Number::Int(_))));
+    let (i, f) = (Number::Int, Number::Float);
+    assert_eq!(median(&[i(1), f(2.5), i(big), i(3)]), Some(("2.75".into(), false)));
+    assert_eq!(
+        median(&[i(big), i(big + 1)]),
+        Some(("1.152921504606847e+18".into(), false))
+    );
+    assert_eq!(
+        median(&[i(1 << 60), i(big), f(0.5), f(-0.0)]),
+        Some(("5.764607523034235e+17".into(), false))
+    );
+    assert_eq!(median(&[i(3), f(1.0), i(2)]), Some(("2.0".into(), true)));
+    assert_eq!(median(&[]), None);
+}
+
+#[test]
+fn file_times_are_st_mtime_s() {
+    use std::time::{Duration, UNIX_EPOCH};
+    // Python: 1700000000 + 123456700 * 1e-9, and -2 + 999999900 * 1e-9 (1.0000001 s before 1970)
+    assert_eq!(
+        float_repr(st_time(UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_700))),
+        "1700000000.1234567"
+    );
+    assert_eq!(
+        float_repr(st_time(UNIX_EPOCH - Duration::new(1, 100))),
+        "-1.0000000999999998"
+    );
+    assert_eq!(float_repr(st_time(UNIX_EPOCH - Duration::new(3, 0))), "-3.0");
+    assert_eq!(float_repr(st_time(UNIX_EPOCH)), "0.0");
+}
+
+#[test]
+fn dates_are_times_and_calendars_as_python_gives_them() {
+    // time.gmtime(t)[:6] and email.utils.formatdate(t, usegmt=True), Python 3.12
+    type Parts = (i64, u32, u32, u32, u32, u32);
+    let cases: [(i64, Parts, &str); 4] = [
+        (0, (1970, 1, 1, 0, 0, 0), "Thu, 01 Jan 1970 00:00:00 GMT"),
+        (-1, (1969, 12, 31, 23, 59, 59), "Wed, 31 Dec 1969 23:59:59 GMT"),
+        (951_782_400, (2000, 2, 29, 0, 0, 0), "Tue, 29 Feb 2000 00:00:00 GMT"),
+        (1_796_299_200, (2026, 12, 3, 12, 0, 0), "Thu, 03 Dec 2026 12:00:00 GMT"),
+    ];
+    for (seconds, parts, header) in cases {
+        assert_eq!(gmtime(seconds), parts, "{seconds}");
+        assert_eq!(formatdate_gmt(seconds), header, "{seconds}");
+    }
+    assert_eq!(gmtime(253_402_300_799), (9999, 12, 31, 23, 59, 59));
+    // calendar.timegm((y, m, d, 0, 0, 0)) // 86400
+    assert_eq!(days_from_civil(1, 1, 1), -719_162);
+    assert_eq!(days_from_civil(9999, 12, 31), 2_932_896);
+    assert_eq!(days_from_civil(2000, 2, 29), 11_016);
+}
+
+#[test]
+fn mkdir_names_the_folder_os_mkdir_failed_on() {
+    // Path(file / "a" / "b").mkdir(parents=True, exist_ok=True): Windows says the path is not found up to the
+    // file, which is then refused as a folder (FileExistsError naming the file); Linux refuses at once
+    // (NotADirectoryError naming the whole path)
+    let tmp = TempDir::new("thoron-mkdir-").unwrap();
+    let file = tmp.path().join("file.txt");
+    fs::write(&file, b"x").unwrap();
+    let wanted = file.join("a").join("b");
+    let (error, at) = mkdir_at(&wanted, false, true, true).unwrap_err();
+    if cfg!(windows) {
+        assert_eq!(at, file);
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    } else {
+        assert_eq!(at, wanted);
+    }
+    // made with its parents, and again without an error
+    let deep = tmp.path().join("x").join("y");
+    mkdir_at(&deep, false, true, true).unwrap();
+    assert!(deep.is_dir());
+    mkdir_at(&deep, false, true, true).unwrap();
+    let (_, at) = mkdir_at(&deep, false, true, false).unwrap_err();
+    assert_eq!(at, deep);
+}
+
+#[test]
+fn max_and_min_keep_pythons_first_and_its_nan() {
+    // repr(max(v)), repr(min(v)) as Python 3.12 gave them
+    let n = f64::NAN;
+    let cases: [(&[f64], &str, &str); 5] = [
+        (&[n, 1.0, 2.0], "n", "n"),
+        (&[1.0, n, 2.0], "2.0", "1.0"),
+        (&[0.0, -0.0], "0.0", "0.0"),
+        (&[-0.0, 0.0], "-0", "-0"),
+        (&[3.0, 1.0, 2.0], "3.0", "1.0"),
+    ];
+    for (values, most, least) in cases {
+        assert_eq!(token(max(values).unwrap()), most, "{values:?}");
+        assert_eq!(token(min(values).unwrap()), least, "{values:?}");
+    }
+    assert_eq!(max(&[]), None);
+    assert_eq!(min(&[]), None);
 }

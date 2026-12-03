@@ -64,30 +64,17 @@ pub struct Site {
     cache: Mutex<HashMap<String, Vec<u8>>>,
 }
 
-/// `urllib.parse.urlsplit(target)`: its path and its query.
-fn split_target(target: &str) -> (&str, &str) {
-    let target = target.split('#').next().unwrap_or("");
-    let (head, query) = target.split_once('?').unwrap_or((target, ""));
-    // an absolute address (scheme://host/path): the path after the host
-    let path = match head.split_once("://") {
-        Some((scheme, rest)) if !scheme.is_empty() && !scheme.contains('/') => {
-            rest.find('/').map_or("", |at| &rest[at..])
-        }
-        _ => match head.strip_prefix("//") {
-            Some(rest) => rest.find('/').map_or("", |at| &rest[at..]),
-            None => head,
-        },
-    };
-    (path, query)
+/// `urllib.parse.urlsplit(target)`: its path and its query; None where it raises ValueError.
+fn split_target(target: &str) -> Option<(String, String)> {
+    thoron_common::urllib::urlsplit(target)
+        .ok()
+        .map(|split| (split.path, split.query))
 }
 
 /// `parse_qs(query).get(name, [default])[0]`: the first value given for `name` that is not empty.
 fn query_value(query: &str, name: &str, default: &str) -> String {
-    query
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .filter(|(key, value)| py::unquote_plus(key) == name && !value.is_empty())
-        .map(|(_, value)| py::unquote_plus(value))
+    thoron_common::urllib::query_values(query, name)
+        .into_iter()
         .next()
         .unwrap_or_else(|| default.to_string())
 }
@@ -97,10 +84,15 @@ impl Site {
         Site::default()
     }
 
-    /// `do_GET()`: the answer to a GET of `target` with the Host header `host`.
-    pub fn answer(&self, host: Option<&str>, target: &str) -> Answer {
+    /// `do_GET()`: the answer to a GET of `target` with the Host header `host`; None for a target urlsplit refuses
+    /// (Python's handler raised, and its server closed the connection without an answer).
+    pub fn answer(&self, host: Option<&str>, target: &str) -> Option<Answer> {
         let host = host.unwrap_or("").split(':').next().unwrap_or("");
-        let (path, query) = split_target(target);
+        let (path, query) = split_target(target)?;
+        Some(self.answer_path(host, &path, &query))
+    }
+
+    fn answer_path(&self, host: &str, path: &str, query: &str) -> Answer {
         if host == NEWS {
             if path == "/" || path == "/cities/bicycle-commute" {
                 return Answer::new(ARTICLE.to_vec(), "text/html; charset=utf-8");
@@ -229,7 +221,9 @@ pub fn serve<S: Read + Write>(stream: &mut S, site: &Site) {
             let _ = stream.flush();
             return;
         }
-        let answer = site.answer(host.as_deref(), target);
+        let Some(answer) = site.answer(host.as_deref(), target) else {
+            return;
+        };
         let mut out = head(answer.status, answer.kind, answer.body.len(), SystemTime::now()).into_bytes();
         out.extend_from_slice(&answer.body);
         if stream.write_all(&out).and_then(|()| stream.flush()).is_err() || close {

@@ -442,49 +442,60 @@ fn every_mail_address_of_the_demo_mailbox_is_reserved_for_examples() {
 #[test]
 fn the_site_answers_each_address() {
     let site = Site::new();
-    let page = site.answer(Some("news.example"), "/");
+    let page = site.answer(Some("news.example"), "/").unwrap();
     assert_eq!(
         (page.status, page.kind, page.body.as_slice()),
         (200, "text/html; charset=utf-8", ARTICLE)
     );
     assert_eq!(
         site.answer(Some("news.example:443"), "/cities/bicycle-commute?x=1#top")
+            .unwrap()
             .body,
         ARTICLE
     );
-    assert_eq!(site.answer(Some("news.example"), "/pixel.gif").status, 404); // only its pages
-    assert_eq!(site.answer(Some("news.example"), "/elsewhere").kind, "text/plain");
+    assert_eq!(site.answer(Some("news.example"), "/pixel.gif").unwrap().status, 404); // only its pages
+    assert_eq!(
+        site.answer(Some("news.example"), "/elsewhere").unwrap().kind,
+        "text/plain"
+    );
     // the ad hosts: any of them answers every ad address
-    let frame = site.answer(Some("ads.pubmatic.com"), "/ad?size=640x120");
+    let frame = site.answer(Some("ads.pubmatic.com"), "/ad?size=640x120").unwrap();
     assert_eq!(frame.kind, "text/html; charset=utf-8");
     assert_eq!(frame.body, ads::frame_page("640x120").into_bytes());
     for asked in ["/ad", "/ad?size=", "/ad?size=1x1", "/ad?other=1"] {
         assert_eq!(
-            site.answer(Some("track.adform.net"), asked).body,
+            site.answer(Some("track.adform.net"), asked).unwrap().body,
             ads::frame_page("300x250").into_bytes()
         );
     }
     assert_eq!(
-        site.answer(Some("ib.adnxs.com"), "/ad?size=sticky&size=728x90").body,
+        site.answer(Some("ib.adnxs.com"), "/ad?size=sticky&size=728x90")
+            .unwrap()
+            .body,
         ads::frame_page("sticky").into_bytes()
     );
-    let sticky = site.answer(Some("static.criteo.com"), "/js/sticky.js");
+    let sticky = site.answer(Some("static.criteo.com"), "/js/sticky.js").unwrap();
     assert_eq!(
         (sticky.kind, sticky.body.as_slice()),
         ("text/javascript", ads::STICKY_JS.as_bytes())
     );
-    let overlay = site.answer(None, "/js/overlay.js");
+    let overlay = site.answer(None, "/js/overlay.js").unwrap();
     assert_eq!(overlay.body, ads::OVERLAY_JS.as_bytes());
     for pixel in ["/pixel.gif", "/iu3"] {
-        let answer = site.answer(Some("px.moatads.com"), pixel);
+        let answer = site.answer(Some("px.moatads.com"), pixel).unwrap();
         assert_eq!((answer.kind, answer.body.as_slice()), ("image/gif", ads::PIXEL));
     }
-    assert_eq!(site.answer(Some("ib.adnxs.com"), "/creative/huge.png").status, 404);
-    assert_eq!(site.answer(Some("ib.adnxs.com"), "/").status, 404);
-    let picture = site.answer(Some("acdn.adnxs.com"), "https://acdn.adnxs.com/creative/overlay.png");
+    assert_eq!(
+        site.answer(Some("ib.adnxs.com"), "/creative/huge.png").unwrap().status,
+        404
+    );
+    assert_eq!(site.answer(Some("ib.adnxs.com"), "/").unwrap().status, 404);
+    let picture = site
+        .answer(Some("acdn.adnxs.com"), "https://acdn.adnxs.com/creative/overlay.png")
+        .unwrap();
     assert_eq!((picture.status, picture.kind), (200, "image/png"));
     // drawn once: the same bytes again
-    assert_eq!(site.answer(None, "/creative/overlay.png").body, picture.body);
+    assert_eq!(site.answer(None, "/creative/overlay.png").unwrap().body, picture.body);
 }
 
 /// A connection in memory: what the browser sends, and what the server wrote.

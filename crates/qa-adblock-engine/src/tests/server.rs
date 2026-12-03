@@ -68,15 +68,20 @@ fn a_websocket_handshake_is_answered_and_held_until_the_page_closes_it() {
 fn addresses_are_split_as_urllib_splits_them() {
     assert_eq!(
         urlsplit("/clean.html?a=1&b=2"),
-        ("/clean.html".into(), "a=1&b=2".into())
+        Ok(("/clean.html".into(), "a=1&b=2".into()))
     );
-    assert_eq!(urlsplit("/hop"), ("/hop".into(), String::new()));
-    assert_eq!(urlsplit("/p?q#frag"), ("/p".into(), "q".into()));
+    assert_eq!(urlsplit("/hop"), Ok(("/hop".into(), String::new())));
+    assert_eq!(urlsplit("/p?q#frag"), Ok(("/p".into(), "q".into())));
     assert_eq!(
         urlsplit("http://with-hop.com/landed.js?from=x"),
-        ("/landed.js".into(), "from=x".into())
+        Ok(("/landed.js".into(), "from=x".into()))
     );
-    assert_eq!(urlsplit("http://host.test"), (String::new(), String::new()));
+    assert_eq!(urlsplit("http://host.test"), Ok((String::new(), String::new())));
+    // what Python's urlsplit refuses (its handler then answered nothing)
+    assert_eq!(
+        urlsplit("http://[bad]/x"),
+        Err("'bad' does not appear to be an IPv4 or IPv6 address".into())
+    );
 }
 
 #[test]

@@ -21,7 +21,6 @@
 
 pub mod adblock_update_check;
 pub mod archive;
-pub mod args;
 pub mod cpu_trace;
 pub mod delta_apply_check;
 pub mod identity_check;
@@ -36,11 +35,21 @@ pub mod xn_file;
 
 use std::io::Write;
 
-/// Prints what argparse printed for help or a wrong command line; its exit status.
-pub fn stop(exit: args::Exit, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let _ = out.write_all(exit.stdout.as_bytes());
-    let _ = err.write_all(exit.stderr.as_bytes());
-    exit.code
+use thoron_common::pyargs::Stop;
+
+/// How argparse stopped a check: help asked for (status 0, on stdout) or a wrong command line (status 2, on
+/// stderr).
+pub struct Exit(pub Stop);
+
+impl From<Stop> for Exit {
+    fn from(stop: Stop) -> Exit {
+        Exit(stop)
+    }
+}
+
+/// Prints what argparse printed for help or a wrong command line, where argparse prints it; its exit status.
+pub fn stop(exit: Exit, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    exit.0.write(out, err) as u8
 }
 
 /// Prints the last line of what an uncaught Python exception printed; exit status 1.

@@ -16,29 +16,7 @@ pub const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
 /// `email.utils.formatdate(t, usegmt=True)`, the `Date` header send_response adds: `Wed, 03 Dec 2026 12:00:00 GMT`.
 pub fn http_date(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
-    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    // the civil date of a day number (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    format!(
-        "{}, {day:02} {} {year:04} {:02}:{:02}:{:02} GMT",
-        DAYS[days.rem_euclid(7) as usize],
-        MONTHS[(month - 1) as usize],
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
+    thoron_common::python::formatdate_gmt(secs)
 }
 
 /// send_response's status line and the two headers it adds (Server, Date).
@@ -356,127 +334,14 @@ pub fn header(text: &str, name: &str) -> Option<String> {
         .map(|(_, value)| value)
 }
 
-/// `urlsplit(url)`'s path and query; Err with the ValueError's text for a bracketed host that is no IPv6 address.
+/// `urlsplit(url)`'s path and query; Err with the ValueError's words.
 pub fn urlsplit(url: &str) -> Result<(String, String), String> {
-    let url: String = url
-        .trim_start_matches(|c: char| c <= ' ')
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
-        .collect();
-    let mut rest = url.as_str();
-    if let Some(colon) = rest.find(':') {
-        let scheme = &rest[..colon];
-        let first = rest.chars().next().unwrap_or(' ');
-        if colon > 0
-            && first.is_ascii_alphabetic()
-            && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-        {
-            rest = &rest[colon + 1..];
-        }
-    }
-    if let Some(after) = rest.strip_prefix("//") {
-        let end = after.find(['/', '?', '#']).unwrap_or(after.len());
-        let netloc = &after[..end];
-        rest = &after[end..];
-        let (open, close) = (netloc.contains('['), netloc.contains(']'));
-        if open != close {
-            return Err("Invalid IPv6 URL".into());
-        }
-        if open {
-            let host = netloc.split_once('[').map_or("", |(_, h)| h);
-            let host = host.split_once(']').map_or(host, |(h, _)| h);
-            check_bracketed_host(host)?;
-        }
-    }
-    let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
-    Ok(match rest.split_once('?') {
-        Some((path, query)) => (path.to_string(), query.to_string()),
-        None => (rest.to_string(), String::new()),
-    })
+    thoron_common::urllib::urlsplit(url).map(|split| (split.path, split.query))
 }
 
-fn check_bracketed_host(host: &str) -> Result<(), String> {
-    if let Some(future) = host.strip_prefix('v') {
-        let fine = future.split_once('.').is_some_and(|(hex, rest)| {
-            !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) && !rest.is_empty()
-        });
-        return if fine {
-            Ok(())
-        } else {
-            Err("IPvFuture address is invalid".into())
-        };
-    }
-    if host.parse::<std::net::Ipv4Addr>().is_ok() {
-        return Err("An IPv4 address cannot be in brackets".into());
-    }
-    let address = match host.split_once('%') {
-        Some((address, zone)) if !zone.is_empty() && !zone.contains('%') => address,
-        Some(_) => "",
-        None => host,
-    };
-    if address.parse::<std::net::Ipv6Addr>().is_ok() {
-        return Ok(());
-    }
-    Err(format!(
-        "{} does not appear to be an IPv4 or IPv6 address",
-        PyStr::from(host).repr()
-    ))
-}
-
-/// urllib's unquote_plus: "+" as a space, %XX in runs of ASCII read as UTF-8 (U+FFFD where it is not).
-pub fn unquote_plus(text: &str) -> String {
-    let text = text.replace('+', " ");
-    if !text.contains('%') {
-        return text;
-    }
-    let mut out = String::new();
-    let mut ascii: Vec<u8> = Vec::new();
-    let flush = |ascii: &mut Vec<u8>, out: &mut String| {
-        let parts: Vec<&[u8]> = ascii.split(|b| *b == b'%').collect();
-        let mut bytes = parts[0].to_vec();
-        for part in &parts[1..] {
-            match part
-                .get(..2)
-                .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok())
-            {
-                Some(byte) if part[..2].iter().all(u8::is_ascii_hexdigit) => {
-                    bytes.push(byte);
-                    bytes.extend_from_slice(&part[2..]);
-                }
-                _ => {
-                    bytes.push(b'%');
-                    bytes.extend_from_slice(part);
-                }
-            }
-        }
-        out.push_str(&String::from_utf8_lossy(&bytes));
-        ascii.clear();
-    };
-    for c in text.chars() {
-        if c.is_ascii() {
-            ascii.push(c as u8);
-        } else {
-            flush(&mut ascii, &mut out);
-            out.push(c);
-        }
-    }
-    flush(&mut ascii, &mut out);
-    out
-}
+pub use thoron_common::python::unquote_plus;
 
 /// `parse_qs(query).get(name, [default])[0]`: the first value given for `name` (blank values left out).
 pub fn query_value(query: &str, name: &str) -> Option<String> {
-    for field in query.split('&') {
-        if field.is_empty() {
-            continue;
-        }
-        let (key, value) = field.split_once('=').unwrap_or((field, ""));
-        if value.is_empty() {
-            continue;
-        }
-        if unquote_plus(key) == name {
-            return Some(unquote_plus(value));
-        }
-    }
-    None
+    thoron_common::urllib::query_values(query, name).into_iter().next()
 }

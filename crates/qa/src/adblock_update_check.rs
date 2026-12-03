@@ -104,28 +104,12 @@ impl ListState {
     }
 }
 
-/// `urllib.parse.urlsplit(path)`'s path and query of a request's path.
-fn split_path(target: &str) -> (&str, &str) {
-    let target = target.split('#').next().unwrap_or("");
-    let (mut path, query) = target.split_once('?').unwrap_or((target, ""));
-    if let Some(rest) = path.strip_prefix("//") {
-        // "//name/path": the name is the network location, not part of the path
-        path = rest.find('/').map(|i| &rest[i..]).unwrap_or("");
-    }
-    (path, query)
-}
-
 /// `urllib.parse.parse_qs(query).get(name, [default])[0]`: the first non-empty value of `name`.
 pub fn query_value(query: &str, name: &str, default: &str) -> String {
-    for field in query.split('&') {
-        let Some((key, value)) = field.split_once('=') else {
-            continue;
-        };
-        if !value.is_empty() && py::unquote_plus(key) == name {
-            return py::unquote_plus(value);
-        }
-    }
-    default.to_string()
+    thoron_common::urllib::query_values(query, name)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| default.to_string())
 }
 
 /// `int(n) if n.isdigit() else -1`.
@@ -167,7 +151,11 @@ impl ListServer {
             if http::unsupported(request, reply, &["GET"]) {
                 return;
             }
-            let (path, query) = split_path(&request.path);
+            // urlsplit's ValueError: Python's handler raised, its server closed the connection unanswered
+            let Ok(split) = thoron_common::urllib::urlsplit(&request.path) else {
+                return;
+            };
+            let (path, query) = (split.path.as_str(), split.query.as_str());
             let n = query_value(query, "n", "-1");
             if path == "/test.html" {
                 send(reply, 200, "text/html; charset=utf-8", page().as_bytes());

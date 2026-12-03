@@ -87,7 +87,10 @@ impl Server {
         let shared = Arc::new(Shared::default());
         let state = shared.clone();
         let server = common::start_server(http::Protocol::Http11, &["GET"], move |request, reply| {
-            let (path, _) = common::split_target(&request.path);
+            let Some((path, _)) = common::split_target(&request.path) else {
+                return;
+            };
+            let path = path.as_str();
             let mut send = |code: u16, kind: &str, body: &[u8]| {
                 reply.send_response(code);
                 reply.send_header("Content-Type", kind);

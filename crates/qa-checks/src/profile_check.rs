@@ -350,10 +350,7 @@ fn mtime(path: &Path) -> Result<f64, Crash> {
     let modified = fs::metadata(path)
         .and_then(|m| m.modified())
         .map_err(|e| py::ReadError::Os(py::os_error(&e, path)).crash())?;
-    Ok(match modified.duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => d.as_secs() as f64 + f64::from(d.subsec_nanos()) * 1e-9,
-        Err(e) => -(e.duration().as_secs_f64()),
-    })
+    Ok(thoron_common::python::st_time(modified))
 }
 
 /// Counts for one profile. A value that could not be read is None (or {"unreadable": True}), never 0.
@@ -755,15 +752,16 @@ fn by_name(groups: &Value) -> Result<GroupCounts, Crash> {
         }
     }
     for (_, counts) in &mut out {
+        // sorted(v, reverse=True): Python's sort, which stops at the first pair `<` refuses
         let mut failed = None;
-        counts.sort_by(|x, y| match (less(y, x), less(x, y)) {
-            (Ok(true), _) => std::cmp::Ordering::Less,
-            (_, Ok(true)) => std::cmp::Ordering::Greater,
-            (Err(e), _) | (_, Err(e)) => {
-                failed = Some(e);
-                std::cmp::Ordering::Equal
+        thoron_common::pysort::sort_reverse(counts, |x, y| {
+            if failed.is_some() {
+                return false;
             }
-            _ => std::cmp::Ordering::Equal,
+            less(x, y).unwrap_or_else(|e| {
+                failed = Some(e);
+                false
+            })
         });
         if let Some(e) = failed {
             return Err(e);

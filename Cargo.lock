@@ -532,6 +532,7 @@ dependencies = [
  "base64",
  "regex",
  "thoron-common",
+ "thoron-win32-process",
 ]
 
 [[package]]
@@ -597,6 +598,8 @@ version = "0.1.0"
 dependencies = [
  "thoron-adopt-portable",
  "thoron-common",
+ "thoron-win32-process",
+ "windows",
 ]
 
 [[package]]
@@ -653,6 +656,7 @@ dependencies = [
  "thoron-common",
  "thoron-release",
  "thoron-update-manifest",
+ "thoron-win32-process",
  "windows",
 ]
 
@@ -810,6 +814,13 @@ name = "thoron-update-manifest"
 version = "0.1.0"
 dependencies = [
  "thoron-common",
+]
+
+[[package]]
+name = "thoron-win32-process"
+version = "0.1.0"
+dependencies = [
+ "windows",
 ]
 
 [[package]]

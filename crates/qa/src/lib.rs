@@ -15,6 +15,8 @@
 //!   clicks, dialogs, UI Automation on a thread of its own with a time limit);
 //! - [`uia`]: UI Automation through its COM interfaces (the searches the checks and the demo ran as PowerShell
 //!   scripts, and the Chrome passwords guide's), written against small traits so the tests run over a made-up tree;
+//! - [`win32_process`]: the running processes as WMI's Win32_Process gives them (what the checks read with
+//!   `Get-CimInstance Win32_Process`), through WMI's COM interfaces (the crate thoron-win32-process);
 //! - [`http`], [`process`], [`files`], [`py`]: local HTTP (client and server), programs, files, and values
 //!   written the way Python writes them (command lines are read with thoron-common's argparse).
 //!
@@ -77,6 +79,7 @@ pub mod win;
 pub mod wsl_test_vm;
 
 pub use error::{Error, Result};
+pub use thoron_win32_process as win32_process;
 
 #[cfg(test)]
 mod tests;

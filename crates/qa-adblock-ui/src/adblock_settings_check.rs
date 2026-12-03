@@ -391,17 +391,6 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     found.into_iter().map(|p| format!("{name}: {p}")).collect()
 }
 
-/// `urllib.parse.urlsplit(path).path`.
-fn split_path(target: &str) -> &str {
-    let end = target.find(['?', '#']).unwrap_or(target.len());
-    let path = &target[..end];
-    match path.strip_prefix("//") {
-        // "//host/path": the part after the network location
-        Some(rest) => rest.find('/').map(|i| &rest[i..]).unwrap_or(""),
-        None => path,
-    }
-}
-
 /// The test page, the probe script, the built-in lists and the lists a person could add.
 pub struct Server {
     inner: http::Server,
@@ -413,7 +402,11 @@ impl Server {
         let port_cell = std::sync::Arc::new(std::sync::OnceLock::<u16>::new());
         let port_seen = port_cell.clone();
         let inner = http::Server::start_methods(Protocol::Http10, &["GET"], move |request, reply| {
-            let path = split_path(&request.path);
+            // urllib.parse.urlsplit(path).path; its ValueError: Python's handler raised, the connection closed
+            let Ok(split) = thoron_common::urllib::urlsplit(&request.path) else {
+                return;
+            };
+            let path = split.path.as_str();
             let mut send = |status: u16, kind: &str, body: &[u8]| shared::send(reply, status, kind, body, true, &[]);
             if path == "/page.html" {
                 let port = port_seen.get().copied().unwrap_or(0);

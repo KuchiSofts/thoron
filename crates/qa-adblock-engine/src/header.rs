@@ -197,13 +197,18 @@ fn of(pairs: &[(&str, &str)]) -> Headers {
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
-/// `answer()`: what the local server answers a request with: the status, the headers and the body.
-pub fn answer(found: &Map<String, Value>, host: &str, target: &str) -> (u16, Headers, Vec<u8>) {
-    let (path, _) = common::urlsplit(target);
+/// `answer()`: what the local server answers a request with: the status, the headers and the body; Err with the
+/// ValueError's words for a target (or a redirect it is compared with) urlsplit refuses.
+pub fn answer(
+    found: &Map<String, Value>,
+    host: &str,
+    target: &str,
+) -> std::result::Result<(u16, Headers, Vec<u8>), String> {
+    let (path, _) = common::urlsplit(target)?;
     let html = [("Content-Type", "text/html; charset=utf-8")];
     let script = [("Content-Type", "text/javascript")];
     if host == page_host(found) && path == "/page.html" {
-        return (200, of(&html), page_html(found).into_bytes());
+        return Ok((200, of(&html), page_html(found).into_bytes()));
     }
     for (kind, case) in found {
         for side in SIDES {
@@ -217,7 +222,7 @@ pub fn answer(found: &Map<String, Value>, host: &str, target: &str) -> (u16, Hea
                     let mut out = Headers::new();
                     merge(&mut out, &headers);
                     merge(&mut out, &json!({"Location": redirect}));
-                    return (302, out, Vec::new());
+                    return Ok((302, out, Vec::new()));
                 }
                 if get_text(case, "type") == "frame" {
                     let body = format!(
@@ -226,20 +231,20 @@ pub fn answer(found: &Map<String, Value>, host: &str, target: &str) -> (u16, Hea
                     );
                     let mut out = of(&html);
                     merge(&mut out, &headers);
-                    return (200, out, body.into_bytes());
+                    return Ok((200, out, body.into_bytes()));
                 }
                 let mut out = of(&script);
                 merge(&mut out, &headers);
-                return (200, out, b"// loaded\n".to_vec());
+                return Ok((200, out, b"// loaded\n".to_vec()));
             }
             if let Some(redirect) = get(asked, "redirect") {
-                if path == common::urlsplit(&py::str(redirect)).0 {
-                    return (200, of(&script), b"// landed\n".to_vec());
+                if path == common::urlsplit(&py::str(redirect))?.0 {
+                    return Ok((200, of(&script), b"// landed\n".to_vec()));
                 }
             }
         }
     }
-    (404, of(&[("Content-Type", "text/plain")]), b"not found".to_vec())
+    Ok((404, of(&[("Content-Type", "text/plain")]), b"not found".to_vec()))
 }
 
 /// `problems()`: the cases whose two sides did not end as the mode wants; a ValueError for a mode that is not
@@ -315,7 +320,9 @@ fn header_server(found: &Map<String, Value>) -> Result<(Server, Posted)> {
                 WARM_HTML.as_bytes(),
             );
         } else {
-            let (status, headers, body) = answer(&found, &host, &request.path);
+            let Ok((status, headers, body)) = answer(&found, &host, &request.path) else {
+                return;
+            };
             send(reply, status, &headers, &body);
         }
     })?;

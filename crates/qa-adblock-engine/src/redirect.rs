@@ -234,7 +234,9 @@ fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
             send(reply, 200, "text/plain", b"ok", None);
             return;
         }
-        let (path, query) = common::urlsplit(&request.path);
+        let Ok((path, query)) = common::urlsplit(&request.path) else {
+            return;
+        };
         let host = common::host_of(request);
         let html = "text/html; charset=utf-8";
         if host == AD_HOST {

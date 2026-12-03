@@ -21,7 +21,7 @@ use std::fmt;
 pub use crate::json::{MOST_DEPTH, MOST_NODES};
 
 /// The longest integer Python reads (`sys.get_int_max_str_digits()`).
-const MOST_INT_DIGITS: usize = 4300;
+use crate::python::MOST_INT_DIGITS;
 /// Objects with more keys than this get an index while they are read and compared.
 const INDEXED: usize = 16;
 

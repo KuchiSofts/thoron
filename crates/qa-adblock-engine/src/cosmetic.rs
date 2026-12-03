@@ -211,7 +211,9 @@ fn page_server(c: &Value) -> Result<(Server, Posted)> {
             send(reply, 200, "text/plain", b"ok");
             return;
         }
-        let (path, _) = common::urlsplit(&request.path);
+        let Ok((path, _)) = common::urlsplit(&request.path) else {
+            return;
+        };
         let host = common::host_of(request);
         let html = "text/html; charset=utf-8";
         if path == "/check.html" && host == get_text(&c, "host") {

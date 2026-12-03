@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use thoron_common::paths::resolve;
 use thoron_common::paths::{as_uri, display};
+use thoron_common::python::TempDir;
 use thoron_common::python::{list, open_error, os_error, spawn_error, write_text};
-use thoron_common::python::{OsError, TempDir};
 
 use crate::ico::png_size;
 
@@ -94,23 +94,7 @@ fn signal_name(number: i64) -> Option<&'static str> {
     }
 }
 
-/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal elsewhere.
-fn returncode(status: std::process::ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return -i64::from(signal);
-        }
-    }
-    status.code().map_or(-1, |code| {
-        if cfg!(windows) {
-            i64::from(code as u32)
-        } else {
-            i64::from(code)
-        }
-    })
-}
+use thoron_common::python::returncode;
 
 /// `subprocess.run([browser, *args], check=True, capture_output=True, timeout=120)`: an error when it cannot
 /// start, fails or takes longer than TIMEOUT (it is stopped then).
@@ -162,36 +146,7 @@ pub fn scratch(prefix: &str) -> Result<TempDir, String> {
 /// `Path(path).mkdir(parents=True, exist_ok=True)` with its errors: a folder that is missing is made after its
 /// parent, and one that is there already (as a folder) is fine.
 pub fn mkdir_parents(path: &Path) -> Result<(), String> {
-    /// One `os.mkdir`; an error only when the folder is not there afterwards (exist_ok).
-    fn make_one(path: &Path) -> Result<(), std::io::Error> {
-        match fs::create_dir(path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound && path.is_dir() => Ok(()),
-            done => done,
-        }
-    }
-    fn mkdir(path: &Path) -> Result<(), OsError> {
-        match make_one(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                let parent = python_parent(path);
-                if parent == path {
-                    return Err(os_error(&e, &display(path)));
-                }
-                mkdir(&parent)?;
-                make_one(path).map_err(|e| os_error(&e, &display(path)))
-            }
-            done => done.map_err(|e| os_error(&e, &display(path))),
-        }
-    }
-    mkdir(path).map_err(|e| e.to_string())
-}
-
-/// `Path.parent` as Python gives it: `.` for a single relative name, the path itself at a root.
-fn python_parent(path: &Path) -> PathBuf {
-    match path.parent() {
-        Some(parent) if parent.as_os_str().is_empty() => PathBuf::from("."),
-        Some(parent) => parent.to_path_buf(),
-        None => path.to_path_buf(),
-    }
+    thoron_common::python::mkdir_at(path, false, true, true).map_err(|(e, at)| os_error(&e, &display(&at)).to_string())
 }
 
 /// `image` (a file) shown at `width` x `height` on an otherwise empty, transparent page `page_name` in `tmp`, saved

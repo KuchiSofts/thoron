@@ -9,6 +9,7 @@ mod powershell;
 mod pyargs;
 mod pyargs_cases;
 mod python;
+mod urllib;
 use crate::json::{self, Json};
 use crate::python::list as python_list;
 use crate::sha256::{self, Sha256};

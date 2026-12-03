@@ -79,9 +79,7 @@ pub fn head(text: &str, n: usize) -> &str {
 }
 
 /// Python's `repr()` of a text.
-pub fn repr(text: &str) -> String {
-    thoron_common::python::repr(text)
-}
+pub use thoron_common::python::repr;
 
 /// Python's `repr()` of a list of texts.
 pub fn list_repr<S: AsRef<str>>(items: &[S]) -> String {

@@ -94,11 +94,20 @@ fn urlopen_sends_what_urllib_sends() {
 
 #[test]
 fn a_refused_connection_is_a_urlerror() {
-    let port = {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        listener.local_addr().unwrap().port()
+    // a port just freed; a test running beside this one may take it in between, and then answers: try another
+    let mut tries = 0;
+    let e = loop {
+        let port = {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let e = http::fetch("GET", &format!("http://127.0.0.1:{port}/json/version"), None, &[], 5.0);
+        tries += 1;
+        match e {
+            Err(e) if e.kind() == "urllib.error.URLError" || tries == 10 => break e,
+            _ => continue,
+        }
     };
-    let e = http::fetch("GET", &format!("http://127.0.0.1:{port}/json/version"), None, &[], 5.0).unwrap_err();
     assert!(e.is_os());
     assert_eq!(e.kind(), "urllib.error.URLError");
     assert!(e.to_string().starts_with("<urlopen error ["), "{e}");

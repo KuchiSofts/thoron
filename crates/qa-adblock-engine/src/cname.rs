@@ -72,16 +72,7 @@ pub fn timed_images(named: &str, plain: &str, rounds: u32) -> String {
 
 /// `middle()`: the median, 0 for no values.
 pub fn middle(values: &[f64]) -> f64 {
-    let mut ordered = values.to_vec();
-    ordered.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let n = ordered.len();
-    if n == 0 {
-        0.0
-    } else if n % 2 == 1 {
-        ordered[n / 2]
-    } else {
-        (ordered[n / 2 - 1] + ordered[n / 2]) / 2.0
-    }
+    thoron_common::python::median(values).unwrap_or(0.0)
 }
 
 fn numbers(value: Option<&Value>) -> Vec<f64> {
@@ -89,7 +80,7 @@ fn numbers(value: Option<&Value>) -> Vec<f64> {
         .map(common::items)
         .unwrap_or_default()
         .iter()
-        .filter_map(Value::as_f64)
+        .filter_map(|v| py::number(v).map(py::Number::as_f64))
         .collect()
 }
 

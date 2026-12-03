@@ -2,21 +2,22 @@
 // LICENSE file.
 
 //! The real backend: the per-user registry through Windows' own functions, read and written as Python's `winreg`
-//! does it, and `.lnk` files and the running programs through PowerShell (WScript.Shell, Win32_Process), as the
-//! Python tool did.
+//! does it; `.lnk` files through the shell's own COM objects (IShellLinkW, IPersistFile: what WScript.Shell used
+//! under the PowerShell of the Python tool); the running programs through WMI's Win32_Process (what PowerShell's
+//! Get-CimInstance read); the desktop's folder through SHGetKnownFolderPath (what
+//! `[Environment]::GetFolderPath('Desktop')` asked).
 
 use std::ffi::c_void;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
-use std::process::Command;
+use std::os::windows::fs::MetadataExt;
+use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use crate::narrow;
-use thoron_adopt_portable::text::encode_text;
-use thoron_common::pyjson::{self, Style, Text, Value};
+use thoron_win32_process as win32_process;
 
-use crate::{paths, Backend, Failure, Link, RegValue, Row, Values};
+use crate::{links, paths, shell_link, Backend, Failure, Link, RegValue, Row, Values};
 
 type Hkey = *mut c_void;
 
@@ -320,46 +321,48 @@ fn py2reg(value: &RegValue, kind: u32) -> Result<Vec<u8>, Failure> {
     })
 }
 
-/// PowerShell from Windows' own folder (never one found in the current folder), as `powershell` names it.
-fn powershell_program() -> PathBuf {
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        let program = PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-        if program.is_file() {
-            return program;
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+/// `<folder>\<name>`, as .NET's FullName joined them (no second `\` after a folder that ends with one).
+fn joined(folder: &str, name: &str) -> String {
+    if folder.ends_with(['\\', '/']) {
+        format!("{folder}{name}")
+    } else {
+        format!("{folder}\\{name}")
+    }
+}
+
+/// The shortcut files in `folder` and the folders below it, as Windows PowerShell's
+/// `Get-ChildItem -LiteralPath <folder> -Recurse -Filter *.lnk -File` (without -Force) listed them: a folder's
+/// own shortcuts in the order Windows lists its entries, then each of its folders the same way, in that order. A
+/// hidden file is not listed and a hidden folder not entered, nor a folder that is a link to another (a junction
+/// or a symbolic link); a folder that cannot be read is passed over without a word.
+pub fn link_files(folder: &str, found: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(folder) else { return };
+    let mut folders = Vec::new();
+    for entry in entries.flatten() {
+        // the attributes Windows listed the entry with (a link's own)
+        let Ok(attributes) = entry.metadata().map(|meta| meta.file_attributes()) else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+            if attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_REPARSE_POINT) == 0 {
+                folders.push(joined(folder, &name));
+            }
+        } else if attributes & FILE_ATTRIBUTE_HIDDEN == 0 && links::is_link_name(&name) {
+            found.push(joined(folder, &name));
         }
     }
-    PathBuf::from("powershell")
-}
-
-/// A new folder in the system's temporary folder, as `tempfile.TemporaryDirectory(prefix=...)` makes it (thoron-common's
-/// mkdtemp: only its owner may use it).
-fn temporary_folder(prefix: &str) -> io::Result<PathBuf> {
-    thoron_common::python::mkdtemp(prefix, None)
-}
-
-/// Python's `str.strip()`.
-fn strip(text: &str) -> &str {
-    text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-}
-
-/// Text a program printed, as Python reads it (`encoding="utf-8", errors="replace"`, line ends made "\n").
-fn printed(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n").replace('\r', "\n")
-}
-
-fn as_list(value: Value) -> Vec<Value> {
-    if value.is_list() {
-        value.into_list().unwrap_or_default()
-    } else {
-        vec![value]
+    for inner in folders {
+        link_files(&inner, found);
     }
 }
 
-fn map(pairs: Vec<(&str, Value)>) -> Value {
-    Value::map(pairs)
-}
-
-/// Per-user registry (Windows' functions) and .lnk files (WScript.Shell through PowerShell).
+/// Per-user registry (Windows' functions), .lnk files (the shell's IShellLinkW) and the running programs (WMI's
+/// Win32_Process).
 #[derive(Default)]
 pub struct WindowsBackend;
 
@@ -368,35 +371,8 @@ impl WindowsBackend {
         WindowsBackend
     }
 
-    /// `script` run by PowerShell with `data` in `$in`, and what it printed, read as JSON.
-    fn powershell(&self, script: &str, data: &Value) -> Result<Value, Failure> {
-        let folder = temporary_folder("thoron-lnk-")?;
-        let input = folder.join("in.json");
-        let full = format!(
-            "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; \
-             $in = Get-Content -LiteralPath $env:THORON_LNK_IN -Raw -Encoding UTF8 | ConvertFrom-Json; {script}"
-        );
-        let ran = fs::write(&input, encode_text(&pyjson::dumps(data, Style::default()))).and_then(|()| {
-            Command::new(powershell_program())
-                .args(["-NoProfile", "-NonInteractive", "-Command", &full])
-                .env("THORON_LNK_IN", &input)
-                .output()
-        });
-        let _ = fs::remove_dir_all(&folder);
-        let out = ran?;
-        if !out.status.success() {
-            let error: String = strip(&printed(&out.stderr)).chars().take(500).collect();
-            return Err(Failure::Failed(format!("PowerShell failed: {error}")));
-        }
-        let text = printed(&out.stdout);
-        let text = strip(&text);
-        if text.is_empty() {
-            return Ok(Value::List(Vec::new()));
-        }
-        pyjson::loads(text).map_err(|error| Failure::Failed(error.to_string()))
-    }
-
-    /// Makes a shortcut, for the test that reads and retargets a real one.
+    /// Makes a shortcut, for the test that reads and retargets a real one: as WScript.Shell made it with its
+    /// TargetPath, Arguments and WorkingDirectory set.
     pub fn create_shortcut_for_test(
         &mut self,
         path: &str,
@@ -404,28 +380,26 @@ impl WindowsBackend {
         arguments: &str,
         working_dir: &str,
     ) -> Result<(), Failure> {
-        let script = "$sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($in.path); \
-                      $l.TargetPath = $in.target; $l.Arguments = $in.arguments; $l.WorkingDirectory = $in.working_dir; $l.Save()";
-        let data = map(vec![
-            ("path", Value::str(path)),
-            ("target", Value::str(target)),
-            ("arguments", Value::str(arguments)),
-            ("working_dir", Value::str(working_dir)),
-        ]);
-        self.powershell(script, &data).map(|_| ())
+        let changes = shell_link::Changes {
+            target: Some(target.into()),
+            arguments: Some(arguments.into()),
+            working_dir: Some(working_dir.into()),
+            ..shell_link::Changes::default()
+        };
+        shell_link::write(Path::new(path), &changes).map_err(Failure::Failed)?;
+        Ok(())
     }
 
-    /// The folders whose shortcuts are looked at: the desktop, the Start menu and the taskbar pins.
+    /// The folders whose shortcuts are looked at: the desktop, the Start menu and the taskbar pins. The pins are
+    /// in Quick Launch's hidden `User Pinned` folder, which the walk (as PowerShell's Get-ChildItem without -Force)
+    /// does not enter, so it is named here itself: the Python meant to retarget the pins and never reached them.
     pub fn default_shortcut_dirs(&mut self) -> Result<Vec<String>, Failure> {
         let appdata = std::env::var("APPDATA").map_err(|_| Failure::Failed("KeyError: 'APPDATA'".into()))?;
-        let desktop = self.powershell(
-            "ConvertTo-Json -Compress -InputObject ([Environment]::GetFolderPath('Desktop'))",
-            &Value::Map(Vec::new()),
-        )?;
         Ok(vec![
-            desktop.as_text().map(Text::to_string_lossy).unwrap_or_default(),
+            shell_link::desktop(),
             paths::join(&appdata, r"Microsoft\Windows\Start Menu\Programs"),
             paths::join(&appdata, r"Microsoft\Internet Explorer\Quick Launch"),
+            paths::join(&appdata, r"Microsoft\Internet Explorer\Quick Launch\User Pinned"),
         ])
     }
 
@@ -454,14 +428,13 @@ impl WindowsBackend {
 }
 
 impl Backend for WindowsBackend {
+    /// The programs of every running process (ExecutablePath), in WMI's order; a process this user cannot read
+    /// has none.
     fn processes(&mut self) -> Result<Vec<String>, Failure> {
-        let out = self.powershell(
-            "Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath } | ConvertTo-Json -Compress",
-            &Value::Map(Vec::new()),
-        )?;
-        Ok(as_list(out)
-            .iter()
-            .filter_map(|path| path.as_text().map(Text::to_string_lossy))
+        let found = win32_process::list(None).map_err(|e| Failure::Failed(e.to_string()))?;
+        Ok(found
+            .into_iter()
+            .filter_map(|process| process.executable_path)
             .filter(|path| !path.is_empty())
             .collect())
     }
@@ -518,46 +491,40 @@ impl Backend for WindowsBackend {
         Ok(())
     }
 
+    /// The shortcuts in `dirs` and the folders below them, in that order (a folder that is not there is passed
+    /// over), with their target, arguments, working folder and icon.
     fn shortcuts(&mut self, dirs: &[String]) -> Result<Vec<Link>, Failure> {
-        let script = "$sh = New-Object -ComObject WScript.Shell; \
-                      $r = @(foreach ($d in $in.dirs) { if (Test-Path -LiteralPath $d) { \
-                      Get-ChildItem -LiteralPath $d -Recurse -Filter *.lnk -File -ErrorAction SilentlyContinue | ForEach-Object { \
-                      $l = $sh.CreateShortcut($_.FullName); [pscustomobject]@{path=$_.FullName; target=$l.TargetPath; \
-                      arguments=$l.Arguments; working_dir=$l.WorkingDirectory; icon=$l.IconLocation} } } }); \
-                      ConvertTo-Json -Compress -InputObject $r";
-        let data = map(vec![(
-            "dirs",
-            Value::List(dirs.iter().map(|dir| Value::str(dir)).collect()),
-        )]);
-        let field = |link: &Value, key: &str| {
-            link.get(key)
-                .and_then(Value::as_text)
-                .map(Text::to_string_lossy)
-                .unwrap_or_default()
-        };
-        Ok(as_list(self.powershell(script, &data)?)
-            .iter()
-            .map(|link| Link {
-                path: field(link, "path"),
-                target: field(link, "target"),
-                arguments: field(link, "arguments"),
-                working_dir: field(link, "working_dir"),
-                icon: field(link, "icon"),
-            })
-            .collect())
+        let mut links = Vec::new();
+        for dir in dirs {
+            if !Path::new(dir).is_dir() {
+                continue;
+            }
+            let mut found = Vec::new();
+            link_files(dir, &mut found);
+            for path in found {
+                let shortcut = shell_link::read(Path::new(&path)).map_err(Failure::Failed)?;
+                links.push(Link {
+                    path,
+                    target: shortcut.target,
+                    arguments: shortcut.arguments,
+                    working_dir: shortcut.working_dir,
+                    icon: shortcut.icon,
+                });
+            }
+        }
+        Ok(links)
     }
 
+    /// A shortcut retargeted (or put back): its target and working folder set, and its icon when one is given.
     fn set_shortcut(&mut self, path: &str, target: &str, working_dir: &str, icon: &str) -> Result<(), Failure> {
-        let script = "$sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($in.path); \
-                      $l.TargetPath = $in.target; $l.WorkingDirectory = $in.working_dir; \
-                      if ($in.icon) { $l.IconLocation = $in.icon }; $l.Save()";
-        let data = map(vec![
-            ("path", Value::str(path)),
-            ("target", Value::str(target)),
-            ("working_dir", Value::str(working_dir)),
-            ("icon", Value::str(icon)),
-        ]);
-        self.powershell(script, &data).map(|_| ())
+        let changes = shell_link::Changes {
+            target: Some(target.into()),
+            working_dir: Some(working_dir.into()),
+            icon: (!icon.is_empty()).then(|| icon.into()),
+            ..shell_link::Changes::default()
+        };
+        shell_link::write(Path::new(path), &changes).map_err(Failure::Failed)?;
+        Ok(())
     }
 }
 

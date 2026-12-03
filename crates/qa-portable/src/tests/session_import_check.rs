@@ -318,12 +318,15 @@ fn test_the_recently_closed_list_keeps_the_source_s_entries_after_the_exit_s_win
 #[test]
 fn test_the_port_of_the_local_pages() {
     let s = chrome();
-    assert_eq!(check::port_of(&s.source), Some(golden::PORT));
+    assert_eq!(check::port_of(&s.source).unwrap(), Some(golden::PORT));
     let mut other = s.source.clone();
     other["windows"][0]["tabs"][0]["navigations"][0]["url"] = json!("https://example.com/");
-    assert_eq!(check::port_of(&other), None);
+    assert_eq!(check::port_of(&other).unwrap(), None);
     other["windows"][0]["tabs"][0]["navigations"][0]["url"] = json!("http://127.0.0.1:99999999/p/x");
-    assert_eq!(check::port_of(&other), None);
+    assert_eq!(check::port_of(&other).unwrap(), None);
+    // urlsplit's own ValueError is not caught (Python's check stopped with it)
+    other["windows"][0]["tabs"][0]["navigations"][0]["url"] = json!("http://[::1/p/x");
+    assert_eq!(check::port_of(&other).unwrap_err().to_string(), "Invalid IPv6 URL");
 }
 
 #[test]

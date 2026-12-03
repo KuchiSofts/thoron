@@ -10,7 +10,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use thoron_common::python;
 pub use thoron_common::python::repr;
+use thoron_qa::error::os_kind;
 
 /// What ended a check the way an uncaught Python exception or `SystemExit` ended it: the text it printed to
 /// stderr, and exit status 1.
@@ -65,41 +67,34 @@ impl ReadError {
         }
     }
 
-    /// The last line of Python's traceback for it.
+    /// The last line of Python's traceback for it (the OSError's class from its number, as thoron-qa names it).
     pub fn crash(&self) -> Crash {
         match self {
-            ReadError::Os(text) => Crash(format!("{}: {text}", os_error_name(text))),
+            ReadError::Os(text) => Crash(format!("{}: {text}", os_kind(text).unwrap_or("OSError"))),
             ReadError::Decode(text) => Crash(format!("UnicodeDecodeError: {text}")),
         }
-    }
-}
-
-fn os_error_name(text: &str) -> &'static str {
-    if text.starts_with("[Errno 2]") {
-        "FileNotFoundError"
-    } else if text.starts_with("[Errno 13]") {
-        "PermissionError"
-    } else if text.starts_with("[Errno 21]") {
-        "IsADirectoryError"
-    } else {
-        "OSError"
     }
 }
 
 /// `Path.read_text(encoding=...)`: the file as text, its line ends read as "\n". `sig`: a UTF-8 byte order mark at
 /// the start is dropped ("utf-8-sig"); `replace`: bytes that are no UTF-8 read as U+FFFD (errors="replace").
 pub fn read_text_as(path: &Path, sig: bool, replace: bool) -> Result<String, ReadError> {
-    let bytes = fs::read(path).map_err(|err| ReadError::Os(os_error(&err, path)))?;
-    let mut bytes = bytes.as_slice();
-    if sig {
-        bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    }
-    let text = if replace {
-        String::from_utf8_lossy(bytes).into_owned()
-    } else {
-        utf8(bytes).map_err(ReadError::Decode)?.to_string()
+    let read = match (sig, replace) {
+        (false, false) => python::read_text(path),
+        (true, false) => python::read_text_sig(path),
+        (false, true) => python::read_text_lossy(path),
+        (true, true) => fs::read(path).map(|data| {
+            let data = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data);
+            universal_newlines(&String::from_utf8_lossy(data))
+        }),
     };
-    Ok(universal_newlines(&text))
+    read.map_err(|err| {
+        if python::is_decode_error(&err) {
+            ReadError::Decode(err.to_string())
+        } else {
+            ReadError::Os(os_error(&err, path))
+        }
+    })
 }
 
 /// `Path.read_text(encoding="utf-8")`.
@@ -152,18 +147,7 @@ pub fn glob(folder: &Path, matches: impl Fn(&str) -> bool) -> Vec<PathBuf> {
 }
 
 /// The key pathlib sorts paths by: their parts, without regard to case on Windows.
-pub fn sort_key(path: &Path) -> Vec<String> {
-    path.components()
-        .map(|part| {
-            let text = part.as_os_str().to_string_lossy().into_owned();
-            if cfg!(windows) {
-                text.to_lowercase()
-            } else {
-                text
-            }
-        })
-        .collect()
-}
+pub use thoron_common::paths::sort_key;
 
 /// `Path.suffix`: the last dot and what follows it in the name, or nothing.
 pub fn suffix(path: &Path) -> String {
@@ -175,56 +159,18 @@ pub fn suffix(path: &Path) -> String {
 }
 
 /// `Path.relative_to(base).as_posix()`.
-pub fn relative_posix(path: &Path, base: &Path) -> String {
-    let rel = path.strip_prefix(base).unwrap_or(path);
-    rel.components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
-}
+pub use thoron_common::paths::relative_posix;
 
 /// Every file under `folder`, as `sorted(p for p in folder.rglob("*") if p.is_file())` lists them.
-pub fn files_under(folder: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut stack = vec![folder.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() {
-                stack.push(path);
-            } else if path.is_file() {
-                found.push(path);
-            }
-        }
-    }
-    found.sort_by_cached_key(|path| sort_key(path));
-    found
-}
+pub use thoron_common::paths::files_below as files_under;
 
-/// `shutil.copy2`: the file and its modification time.
-pub fn copy2(from: &Path, to: &Path) -> io::Result<()> {
-    fs::copy(from, to)?;
-    if let Ok(modified) = fs::metadata(from).and_then(|meta| meta.modified()) {
-        if let Ok(file) = fs::File::options().write(true).open(to) {
-            let _ = file.set_modified(modified);
-        }
-    }
-    Ok(())
-}
+/// `shutil.copy2`: the file and its times.
+pub use thoron_qa::files::copy2;
 
 pub use thoron_common::python::mkdtemp;
 
 /// `shutil.rmtree(path, ignore_errors=True)`.
-pub fn rmtree_quiet(path: &Path) {
-    let _ = fs::remove_dir_all(path);
-}
+pub use thoron_qa::files::rmtree as rmtree_quiet;
 
 /// `time.time()`.
-pub fn now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
-}
+pub use thoron_qa::py::time as now;

@@ -314,7 +314,8 @@ fn run(path: &str, expect: Option<&str>, out: &mut dyn Write) -> Result<i32, PyE
 /// The tool: its arguments (`argv` without the program), output on `out`, errors on `err`; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if argv.len() == 1 && (argv[0] == "-h" || argv[0] == "--help") {
-        let _ = out.write_all(HELP.as_bytes());
+        // not in the Python (it took --help for a file name): the usage line, then its docstring
+        let _ = write!(out, "{USAGE}\n\n{HELP}");
         return 0;
     }
     let mut argv = argv.to_vec();

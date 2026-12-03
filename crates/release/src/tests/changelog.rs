@@ -770,3 +770,19 @@ fn test_cli_refuses_a_security_list_that_is_none() {
     assert!(said.contains("changelog: security.json: fix 1: title must be one line of text"));
     assert!(!out.exists());
 }
+
+#[test]
+fn test_a_sums_line_without_a_file_name_is_refused_as_python_did() {
+    // `l.split(None, 1)` of a hash followed only by white space gives one part: Python could not unpack it
+    let r = Repos::new();
+    for line in [format!("{}   ", "a".repeat(64)), "justoneword".to_string()] {
+        let mut release = r.release();
+        release.artifacts = Some(vec![line.clone()]);
+        let refused = cl::render(&release).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "not enough values to unpack (expected 2, got 1)",
+            "{line:?}"
+        );
+    }
+}

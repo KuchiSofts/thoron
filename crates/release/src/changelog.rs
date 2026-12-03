@@ -868,13 +868,17 @@ pub fn render_with(r: &Release, log: Log) -> Result<String, RenderError> {
         if py::strip(l).is_empty() {
             continue;
         }
+        // `l.split(None, 1)`: a hash followed only by white space is one part too, which Python could not unpack
         let trimmed = l.trim_start_matches(py::is_space);
-        let Some(at) = trimmed.find(py::is_space) else {
+        let split = trimmed
+            .find(py::is_space)
+            .map(|at| (&trimmed[..at], trimmed[at..].trim_start_matches(py::is_space)))
+            .filter(|(_, rest)| !rest.is_empty());
+        let Some((h, rest)) = split else {
             return Err(RenderError::Other(
                 "not enough values to unpack (expected 2, got 1)".into(),
             ));
         };
-        let (h, rest) = (&trimmed[..at], trimmed[at..].trim_start_matches(py::is_space));
         rows.push((h.to_string(), py::strip(rest).trim_start_matches('*').to_string()));
     }
     if rows.is_empty() {

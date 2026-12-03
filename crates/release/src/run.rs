@@ -76,11 +76,17 @@ pub fn spawn_error(error: &io::Error, program: &str) -> String {
     }
 }
 
-/// `command` run with `input` on its standard input (or nothing), both outputs kept.
+/// `command` run with `input` on its standard input (without it, the program's standard input is this one's, as
+/// Python's `subprocess.run` left it: a signing command may ask for its passphrase there), both outputs kept.
 pub fn output(command: &[String], input: Option<&[u8]>) -> Result<Done, String> {
     let mut child = Command::new(&command[0])
         .args(&command[1..])
-        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        // without `input`, standard input is this program's own, as subprocess.run left it
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::inherit()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -171,7 +177,7 @@ pub fn text(data: &[u8]) -> String {
 pub fn output_timeout(command: &[String], timeout: std::time::Duration) -> Result<Done, String> {
     let mut child = Command::new(&command[0])
         .args(&command[1..])
-        .stdin(Stdio::null())
+        .stdin(Stdio::inherit())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

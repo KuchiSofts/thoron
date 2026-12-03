@@ -11,17 +11,27 @@
 //! - [`adblock_settings_check`]: chrome://adblock worked as a person works it, in 14 steps (P5.30);
 //! - [`adblock_settings_link_check`]: Thoron adblock in the side menu of chrome://settings (P5.30);
 //! - [`adblock_popup_check`]: pop-ups, the lists' `$popup` rules and the menu's "no pop-ups" (P5.36);
+//! - [`adblock_theme_check`]: uBlock Origin's theme choice for the pages (P5.59);
+//! - [`adblock_viewer_check`]: the list viewer (P5.55);
+//! - [`adblock_logger_check`]: the logger, its filters, "Why?", party and words (P5.42);
+//! - [`adblock_grid_check`]: the menu's grid of rules (P5.45);
+//! - [`adblock_tools_check`]: the tools of chrome://adblock that uBlock Origin has too (P5.54);
 //!
 //! They stand on thoron-qa (the DevTools client, the launcher and the ad blocking checks' shared parts);
 //! [`server`] is their local page server (HTTP/1.1 connections that stay open, as most of their handlers have
 //! them), [`shared`] what they share among themselves.
 
 pub mod adblock_advanced_check;
+pub mod adblock_grid_check;
+pub mod adblock_logger_check;
 pub mod adblock_menu_check;
 pub mod adblock_options_check;
 pub mod adblock_popup_check;
 pub mod adblock_settings_check;
 pub mod adblock_settings_link_check;
+pub mod adblock_theme_check;
+pub mod adblock_tools_check;
+pub mod adblock_viewer_check;
 pub mod server;
 pub mod shared;
 

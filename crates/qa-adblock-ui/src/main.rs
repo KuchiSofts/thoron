@@ -12,8 +12,9 @@ use std::process::ExitCode;
 use thoron_qa::args::{self, Kind, Opt, Outcome};
 use thoron_qa_adblock_ui::shared::{Options, PythonLines};
 use thoron_qa_adblock_ui::{
-    adblock_advanced_check, adblock_menu_check, adblock_options_check, adblock_popup_check, adblock_settings_check,
-    adblock_settings_link_check,
+    adblock_advanced_check, adblock_grid_check, adblock_logger_check, adblock_menu_check, adblock_options_check,
+    adblock_popup_check, adblock_settings_check, adblock_settings_link_check, adblock_theme_check, adblock_tools_check,
+    adblock_viewer_check,
 };
 
 const PROG: &str = "thoron-qa-adblock-ui";
@@ -83,6 +84,46 @@ const CHECKS: &[Check] = &[
         work_help: PROFILES,
         lists: true,
         main: adblock_popup_check::main,
+    },
+    Check {
+        command: "adblock-theme-check",
+        summary: "the theme choice for the pages",
+        doc: adblock_theme_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_theme_check::main,
+    },
+    Check {
+        command: "adblock-viewer-check",
+        summary: "the list viewer",
+        doc: adblock_viewer_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_viewer_check::main,
+    },
+    Check {
+        command: "adblock-logger-check",
+        summary: "the logger, its filters and \"Why?\"",
+        doc: adblock_logger_check::DOC,
+        work_help: PROFILE,
+        lists: true,
+        main: adblock_logger_check::main,
+    },
+    Check {
+        command: "adblock-grid-check",
+        summary: "the menu's grid of rules",
+        doc: adblock_grid_check::DOC,
+        work_help: PROFILE,
+        lists: true,
+        main: adblock_grid_check::main,
+    },
+    Check {
+        command: "adblock-tools-check",
+        summary: "the tools of chrome://adblock",
+        doc: adblock_tools_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_tools_check::main,
     },
 ];
 

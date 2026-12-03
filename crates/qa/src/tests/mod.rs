@@ -25,6 +25,7 @@ mod sandbox_install_check;
 mod shared_adblock;
 mod shared_checks;
 mod static_files;
+mod uia;
 #[cfg(windows)]
 mod win;
 mod wsl_test_vm;

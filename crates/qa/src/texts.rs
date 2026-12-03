@@ -505,57 +505,6 @@ step done
 /// The warm-up page of the ad blocking checks: it reports nothing and frames nothing.
 pub const WARM_HTML: &str = r#"<!doctype html><html><head><meta charset="utf-8"><title>Thoron cosmetic check, warm-up</title></head><body><p>warm-up</p></body></html>"#;
 
-/// UI Automation: the small buttons of the process $env:THORON_PID, as JSON (adblock_icon_check.py's UIA_ALL).
-pub const UIA_BUTTONS: &str = r#"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$mine = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$env:THORON_PID)
-ConvertTo-Json -Compress -InputObject @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $mine) |
-  Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and
-                 $_.Current.BoundingRectangle.Height -lt 50 -and $_.Current.BoundingRectangle.Width -gt 0 } |
-  ForEach-Object { $r = $_.Current.BoundingRectangle
-    @{ name = $_.Current.Name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height } })
-"#;
-
-/// UI Automation: the names of the menu items of the process $env:THORON_PID, waited for (adblock_context_check.py's LIST).
-pub const UIA_MENU_ITEMS: &str = r#"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$mine = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$env:THORON_PID)
-$items = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::MenuItem)
-$cond = New-Object System.Windows.Automation.AndCondition($mine, $items)
-$names = @()
-for ($i = 0; $i -lt 24 -and $names.Count -eq 0; $i++) {
-  $names = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond) | ForEach-Object { $_.Current.Name })
-  if ($names.Count -eq 0) { Start-Sleep -Milliseconds 250 }
-}
-$names -join "`n"
-"#;
-
-/// UI Automation: presses the button $env:THORON_BUTTON of the process $env:THORON_PID (password_check.py's UIA_PRESS).
-pub const UIA_PRESS: &str = r#"
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$A = [System.Windows.Automation.AutomationElement]
-$mine = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]$env:THORON_PID)
-$done = 'absent'
-for ($i = 0; $i -lt [int]$env:THORON_TRIES -and $done -eq 'absent'; $i++) {
-  $button = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $mine) |
-      Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and
-                     $_.Current.Name -eq $env:THORON_BUTTON } | Select-Object -First 1
-  if ($button) {
-    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $done = 'pressed'
-  } else { Start-Sleep -Milliseconds 500 }
-}
-$done
-"#;
-
 /// about_updater_check.py: reads the About page's update line.
 pub const READ_STATUS: &str = r#"
 (() => {

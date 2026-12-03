@@ -229,28 +229,10 @@ pub fn grab(pid: u32, anchor: Option<(i64, i64)>, masks: &mut Masks) -> Option<I
     put_together(parts, anchor, masks)
 }
 
-/// The UI Automation script that lists the browser's named elements (`UIA`), word for word.
-pub const UIA: &str = r#"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$mine = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$env:DEMO_PID)
-ConvertTo-Json -Compress -InputObject @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $mine) |
-  Where-Object { $_.Current.BoundingRectangle.Width -gt 0 -and $_.Current.Name } |
-  ForEach-Object { $r = $_.Current.BoundingRectangle
-    @{ name = $_.Current.Name; kind = $_.Current.ControlType.ProgrammaticName; x = [int]$r.X; y = [int]$r.Y;
-       w = [int]$r.Width; h = [int]$r.Height } })
-"#;
-
 /// `elements(pid)`: the named elements of the browser's windows (buttons, fields, the window), as UI
-/// Automation sees them.
+/// Automation sees them: what the PowerShell script `UIA` printed ([`thoron_qa::uia::named_elements`]).
 pub fn elements(pid: u32) -> Result<Vec<Value>> {
-    let out = win::uia(pid, UIA, &[("DEMO_PID", &pid.to_string())], 120.0)?;
-    Ok(match py::loads(if out.is_empty() { "[]" } else { &out })? {
-        Value::Array(items) => items,
-        other => vec![other],
-    })
+    win::named_elements(pid)
 }
 
 /// `post_click(hwnd, x, y)`: what a click sends to the window, at a point of its client area in real pixels;

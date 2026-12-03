@@ -13,7 +13,7 @@
 use std::io::Write;
 
 use crate::shared::Inside;
-use crate::uia::{bind, Condition, Desktop, Element, Scope};
+use thoron_qa::uia::{bind, Condition, Desktop, Element, Scope};
 
 /// What runs inside the Sandbox for the check.
 pub const INSIDE: &[Inside] = &[("guide-setpw", main)];
@@ -49,7 +49,7 @@ pub fn main(args: &[String]) -> u8 {
 
 #[cfg(windows)]
 fn run(password: &str) -> u8 {
-    match crate::uia::com::ComDesktop::new() {
+    match thoron_qa::uia::com::ComDesktop::new() {
         Ok(desktop) => setpw(&desktop, password, &mut std::io::stdout(), &mut std::io::stderr()),
         Err(failure) => {
             eprintln!("{failure}");

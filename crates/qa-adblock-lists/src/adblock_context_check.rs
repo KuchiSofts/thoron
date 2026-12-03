@@ -30,14 +30,7 @@ pub const LIST_URL: &str = "https://lists.example/check.txt";
 /// The string ends in "...", which Chromium's menus show as one character.
 pub const ITEM: &str = "Block element";
 pub const SETTLE_S: f64 = 2.5;
-pub use crate::texts::{CONTEXT_INVOKE as INVOKE, CONTEXT_MEDIA_LOG as MEDIA_LOG};
-/// The names of the menu items of the test browser once a menu is open (waits a few seconds for one).
-pub use thoron_qa::texts::UIA_MENU_ITEMS as LIST;
-
-/// The script that chooses the menu item whose name starts with `prefix`.
-pub fn invoke_script(prefix: &str) -> String {
-    INVOKE.replace(&format!("StartsWith('{ITEM}')"), &format!("StartsWith('{prefix}')"))
-}
+pub use crate::texts::CONTEXT_MEDIA_LOG as MEDIA_LOG;
 
 /// On a subscribe link: the item is in the menu and opens the page that asks about the list.
 pub fn subscribe_problems(names: &[String], asked: &Value) -> Vec<String> {
@@ -286,13 +279,9 @@ mod windows {
         Ok(())
     }
 
+    /// The names of the menu items of the test browser once a menu is open (waits a few seconds for one).
     fn names(pid: u32) -> Result<Vec<String>> {
-        let out = win::uia(pid, LIST, &[], 60.0)?;
-        Ok(py::splitlines(&out)
-            .into_iter()
-            .filter(|n| !py::strip(n).is_empty())
-            .map(String::from)
-            .collect())
+        win::menu_items(pid)
     }
 
     fn my_filters(profile: &Path) -> Result<String> {
@@ -313,11 +302,12 @@ mod windows {
         let page_target = open(port, &format!("http://{PAGE_HOST}/page.html"))?;
         let page_id = common::target_id(&page_target);
         let mut page = WebSocket::new(&common::ws_url(&page_target)?)?;
-        let uia = |script: &str| win::uia(pid, script, &[], 60.0);
+        // INVOKE: the menu item whose name starts with the prefix chosen: "chosen", or "no item"
+        let choose = |prefix: &str| win::choose_menu_item(pid, prefix);
         let result = (|| -> Result<()> {
             py::sleep(SETTLE_S);
             right_click(&mut page, "promo-box")?;
-            let chosen = uia(INVOKE)?;
+            let chosen = choose(ITEM)?;
             if chosen != "chosen" {
                 report.problems.push(format!(
                     "the menu item {} was not found ({})",
@@ -353,7 +343,7 @@ mod windows {
                 .iter()
                 .map(|t| get(t, "id").cloned().ok_or_else(|| Error::key("id")))
                 .collect::<Result<_>>()?;
-            uia(&invoke_script(SUBSCRIBE))?;
+            choose(SUBSCRIBE)?;
             py::sleep(3.0);
             let mut asked = json!({});
             for target in common::targets(port)? {
@@ -384,7 +374,7 @@ mod windows {
             )?)?;
             let (fx, fy) = (plus(&frame, "x", 150)?, plus(&frame, "y", 40)?);
             mouse(&mut page, &fx, &fy, "right")?;
-            let chosen = uia(&invoke_script(IN_FRAME))?;
+            let chosen = choose(IN_FRAME)?;
             py::sleep(1.5);
             mouse(&mut page, &fx, &fy, "left")?;
             py::sleep(1.0);
@@ -433,7 +423,7 @@ mod windows {
                 let log_before = media_log(&mut settings)?;
                 right_click(&mut page, "keep")?;
                 let menu = names(pid)?;
-                uia(&invoke_script(LARGE_MEDIA))?;
+                choose(LARGE_MEDIA)?;
                 py::sleep(SETTLE_S + 1.0);
                 let bars_after = eval(&mut page, bars)?;
                 let log_after = media_log(&mut settings)?;

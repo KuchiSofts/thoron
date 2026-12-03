@@ -4,8 +4,8 @@
 //! The tests of `guide-setpw` (tools/qa/sandbox_chrome_passwords/setpw.ps1): its command line and what it does
 //! on a made-up desktop.
 
-use super::fake_uia::{Node, World};
 use crate::guide_setpw::*;
+use thoron_qa::uia::fake::{Node, World};
 
 /// setpw() on the world: its exit status, its stdout and its stderr.
 fn answer(world: &World, password: &str) -> (u8, String, String) {

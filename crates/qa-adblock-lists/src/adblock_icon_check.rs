@@ -42,9 +42,6 @@ pub const POSITIONS: [(&str, &str); 6] = [
     ("address-position", "start"),
     ("address-position", "icons"),
 ];
-pub use crate::texts::ICON_UIA as UIA;
-/// Every button of the test browser's windows: name, left, top, width, height on the screen.
-pub use thoron_qa::texts::UIA_BUTTONS as UIA_ALL;
 
 /// `SET_PLACE % place`: chrome://adblock's choice of where the shield is, as a person changes it.
 pub fn set_place(place: &str) -> String {
@@ -450,15 +447,6 @@ pub fn size_summary(buttons: &[Value], capture: &Picture) -> String {
     }
 }
 
-/// UI Automation's answer read as a list (`json.loads(out or "[]")`, a single object as a list of one).
-pub fn uia_list(out: &str) -> Result<Vec<Value>> {
-    let found = py::loads(if out.is_empty() { "[]" } else { out })?;
-    Ok(match found {
-        Value::Array(items) => items,
-        other => vec![other],
-    })
-}
-
 /// The buttons sorted top to bottom, then left to right.
 pub fn sort_buttons(buttons: &mut [Value]) {
     buttons.sort_by(|a, b| {
@@ -491,7 +479,7 @@ mod windows {
     pub fn toolbar_buttons(pid: u32) -> Result<Vec<Value>> {
         let mut found = Vec::new();
         for _ in 0..3 {
-            found = uia_list(&win::uia(pid, UIA_ALL, &[], 60.0)?)?;
+            found = win::small_buttons(pid)?;
             let mut shield = false;
             for b in &found {
                 let name = get(b, "name").ok_or_else(|| Error::key("name"))?;
@@ -539,7 +527,7 @@ mod windows {
 
     impl Browser {
         fn shields(&self, tries: u32) -> Result<Vec<Value>> {
-            uia_list(&win::uia(self.pid, UIA, &[("THORON_TRIES", &tries.to_string())], 60.0)?)
+            win::shields(self.pid, tries)
         }
 
         /// The address bar's shield: the left one ({} when there is none).

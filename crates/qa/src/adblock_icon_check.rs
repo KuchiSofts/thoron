@@ -11,10 +11,7 @@ use crate::py;
 use crate::win::{self, Button, Hwnd};
 
 /// How the shield's name starts ("Thoron adblock: 0 blocked on this page").
-pub const ICON: &str = "Thoron adblock:";
-
-/// `UIA_ALL`: every small button of the browser's windows, by UI Automation.
-pub use crate::texts::UIA_BUTTONS as UIA_ALL;
+pub const ICON: &str = crate::uia::SHIELD;
 
 /// `_windows()`: the visible top-level windows of the browser: its window, and the menu while it shows.
 pub fn windows(pid: u32) -> Vec<Hwnd> {

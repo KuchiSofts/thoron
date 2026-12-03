@@ -1,0 +1,96 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/tests/test_mail_signin_check.py: Thoron M-Notifier asks Gmail only with a Google sign-in (ROADMAP
+//! S.15).
+
+use serde_json::json;
+use thoron_update_manifest::base64;
+
+use crate::mail_signin_check::*;
+
+fn raw(text: &str) -> Vec<u8> {
+    base64::decode_text(text, true).unwrap()
+}
+
+#[test]
+fn test_one_account() {
+    // field 1 (an account) of 23 bytes: field 3 the address (13 bytes), field 10 the id (6 bytes)
+    let mut want = b"\x0a\x17\x1a\x0d".to_vec();
+    want.extend_from_slice(b"a@example.com");
+    want.extend_from_slice(b"\x52\x06100000");
+    assert_eq!(raw(&listed_accounts(&["a@example.com"])), want);
+}
+
+#[test]
+fn test_several_and_none() {
+    let both = raw(&listed_accounts(&["a@example.com", "b@example.org"]));
+    assert_eq!(both.windows(9).filter(|w| w == b"@example.").count(), 2);
+    assert!(both.windows(6).any(|w| w == b"100001"));
+    assert_eq!(listed_accounts(&[]), "");
+}
+
+#[test]
+fn test_a_long_field() {
+    let long = format!("{}@example.com", "x".repeat(200));
+    let bytes = raw(&listed_accounts(&[&long]));
+    // lengths above 127 take two bytes
+    let n = long.len() + 11;
+    assert_eq!(bytes[..3], [0x0a, (n & 0x7f) as u8 | 0x80, (n >> 7) as u8]);
+}
+
+#[test]
+fn test_into_the_preferences() {
+    let before = json!({"gaia_cookie": {"other": 1}, "profile": {"name": "x"}});
+    let after = with_list(&before, &["a@example.com"]).unwrap();
+    assert_eq!(after["gaia_cookie"]["other"], json!(1));
+    assert_eq!(
+        after["gaia_cookie"]["last_list_accounts_binary_data"],
+        json!(listed_accounts(&["a@example.com"]))
+    );
+    assert_eq!(after["profile"], json!({"name": "x"}));
+    assert!(before["gaia_cookie"].get("last_list_accounts_binary_data").is_none());
+    assert!(with_list(&json!({}), &["a@example.com"])
+        .unwrap()
+        .get("gaia_cookie")
+        .is_some());
+    // the keys keep their places, as a Python dict keeps them
+    let keys: Vec<&String> = after.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["gaia_cookie", "profile"]);
+}
+
+#[test]
+fn test_quiet() {
+    assert!(quiet_problems(&json!({"problem": "signed-out", "accounts": []}))
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        quiet_problems(&json!({"problem": "offline", "accounts": []})).unwrap(),
+        ["quiet: without a Google sign-in the look ended as 'offline' with 0 account(s): Gmail was asked"]
+    );
+    assert_eq!(
+        quiet_problems(&json!({"problem": "", "accounts": [{"email": "a@example.com"}]}))
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn test_asked() {
+    assert!(asked_problems(&json!({"problem": "offline"})).is_empty());
+    assert_eq!(asked_problems(&json!({"problem": "signed-out"})).len(), 1);
+    assert_eq!(
+        asked_problems(&json!({})),
+        [
+            "asked: with a Google account in the browser's list the look ended as None, not 'offline': Gmail was not \
+          asked"
+        ]
+    );
+}
+
+#[test]
+fn test_the_stand_ins_are_made_up() {
+    assert!(ACCOUNT.ends_with("@example.com"));
+    assert_eq!(set_cookie()["value"], json!("stand-in"));
+}

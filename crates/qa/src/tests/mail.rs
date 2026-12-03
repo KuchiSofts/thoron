@@ -2,9 +2,10 @@
 // LICENSE file.
 
 //! The tests of the mail checks' shared parts: tools/qa/tests/test_mail_check.py (the feed made up, a label's
-//! feed), test_mail_imap_check.py (the date, the server) and test_mail_bridge_check.py (the server behind TLS,
-//! here with a stand-in TLS side: the crate has no TLS of its own yet), under the same names; and the scripts the
-//! pages send, as the Python pages send them.
+//! feed), test_mail_imap_check.py (the date, the server) and the server behind TLS (here with a stand-in TLS side,
+//! so that the server's own part is checked on every system), under the same names; and the scripts the pages
+//! send, as the Python pages send them. test_mail_bridge_check.py's tests with Windows' TLS and the certificate's
+//! fingerprint (TLS by `mail_imap_check::Tls`) are thoron-qa-mail's (tests::mail_bridge).
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -187,7 +188,7 @@ fn test_base64_is_read_as_python_reads_it() {
     assert_eq!(b64decode("YWJj\u{e9}"), None);
 }
 
-/// A stand-in for a TLS side: the connection as it is (the crate has no TLS of its own yet), or a refusal.
+/// A stand-in for a TLS side: the connection as it is, or a refusal.
 struct StandIn {
     refuse: bool,
 }

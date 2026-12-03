@@ -543,6 +543,7 @@ dependencies = [
  "regex",
  "serde_json",
  "thoron-common",
+ "thoron-update-manifest",
 ]
 
 [[package]]
@@ -620,6 +621,20 @@ dependencies = [
  "thoron-common",
  "thoron-key-ceremony",
  "thoron-qa",
+ "thoron-release",
+ "thoron-update-manifest",
+]
+
+[[package]]
+name = "thoron-qa-mail"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
+ "serde_json",
+ "thoron-common",
+ "thoron-qa",
+ "thoron-qa-checks",
  "thoron-release",
  "thoron-update-manifest",
 ]

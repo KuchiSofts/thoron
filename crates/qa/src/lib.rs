@@ -24,9 +24,9 @@
 //!   (their servers), [`adblock_update_check`] (the lists split, the list server), `adblock_icon_check` (the
 //!   toolbar's buttons, Windows only);
 //! - the updater: [`about_updater_check`] (the About page's update line), [`about_updater_states_check`] (the test
-//!   key, the lines to look for, a package's entry);
-//! - mail: [`mail_check`] (Gmail's feeds made up, and served), [`mail_imap_check`] (the IMAP server, the
-//!   notifier's page), [`mail_manage_check`] (its #manage page);
+//!   key, the lines to look for, a package's entry, a manifest signed, a certificate for github.com);
+//! - mail: [`mail_check`] (Gmail's feeds made up, and served), [`mail_imap_check`] (the IMAP server, plain or
+//!   behind TLS, the notifier's page), [`mail_manage_check`] (its #manage page);
 //! - Linux: [`linux_keyring_check`] (the KDE scripts, a browser on its password page), [`linux_settings_import_check`]
 //!   (a "v10" password written in, DevTools calls), [`netlog_hosts`] (a network log read, preferences seeded);
 //! - Windows Sandbox: [`sandbox_portable_drive_check`] (why the Sandbox cannot start),

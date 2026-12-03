@@ -396,8 +396,8 @@ Measured on the build, one run each:
   had no extension request at all, so Thoron itself asks for none.
 
 Two offline checks hold what a log of a fresh profile cannot show:
-[`mail_signin_check.py`](../../tools/qa/mail_signin_check.py) (Gmail is asked with a Google account in the
-browser's list and not without) and [`thoron-qa-browser
+[`thoron-qa-mail mail-signin-check`](../../crates/qa-mail/src/mail_signin_check.rs) (Gmail is asked with a
+Google account in the browser's list and not without) and [`thoron-qa-browser
 language-detect-check`](../../crates/qa-browser/src/language_detect_check.rs)
 (a page's language is found with no model). Not checked by a run: the bar, the doodle and "AI Mode" of a
 profile that is signed in to Google.

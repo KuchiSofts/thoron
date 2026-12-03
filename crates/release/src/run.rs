@@ -7,7 +7,8 @@
 use std::io::{self, Read, Write};
 use std::process::{Command, Stdio};
 
-/// What a program did: its exit status (None when a signal ended it) and what it wrote.
+/// What a program did: its exit status (on Unix minus the signal that ended it, see `status_code`) and what it
+/// wrote.
 pub struct Done {
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
@@ -19,9 +20,28 @@ impl Done {
         self.code == Some(0)
     }
 
-    /// Python's `returncode`: the exit status, or minus the signal.
+    /// Python's `returncode`: the exit status (on Windows the unsigned 32-bit number, 3221225477 for a crash),
+    /// or minus the signal that ended the program.
     pub fn returncode(&self) -> i64 {
-        self.code.map(i64::from).unwrap_or(-1)
+        match self.code {
+            Some(code) if cfg!(windows) => i64::from(code as u32),
+            Some(code) => i64::from(code),
+            None => -1,
+        }
+    }
+}
+
+/// The status a program ended with, as `Done` keeps it: its exit status, or on Unix minus the signal that ended it
+/// (an exit status there is 0 to 255, so a negative number is a signal).
+pub fn status_code(status: std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status.code().or_else(|| status.signal().map(|signal| -signal))
+    }
+    #[cfg(not(unix))]
+    {
+        status.code()
     }
 }
 
@@ -92,7 +112,7 @@ pub fn output(command: &[String], input: Option<&[u8]>) -> Result<Done, String> 
     }
     let stderr = errors.join().unwrap_or_default();
     Ok(Done {
-        code: status.code(),
+        code: status_code(status),
         stdout,
         stderr,
     })
@@ -192,7 +212,7 @@ pub fn output_timeout(command: &[String], timeout: std::time::Duration) -> Resul
     let stdout = reader.join().unwrap_or_default();
     let stderr = error_reader.join().unwrap_or_default();
     Ok(Done {
-        code: status.code(),
+        code: status_code(status),
         stdout,
         stderr,
     })

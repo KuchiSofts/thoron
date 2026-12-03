@@ -254,8 +254,16 @@ pub fn write(
     z.close().map(drop).map_err(fail)
 }
 
-fn text_of(value: Option<&Value>) -> String {
-    value.and_then(Value::as_str).unwrap_or("").to_string()
+/// A text field of a file's entry in delta.json; Python's KeyError when it is missing, an error too when it is
+/// not text (a delta.json `make` did not write).
+fn text_of(entry: &Value, key: &str) -> Result<String, DeltaError> {
+    match entry.get(key) {
+        Some(value) => match value.as_str() {
+            Some(text) => Ok(text.to_string()),
+            None => err(format!("delta.json: the {key} of a file is not text")),
+        },
+        None => err(format!("KeyError: {}", py::repr(key))),
+    }
 }
 
 /// How the Zucchini tool is run: its command line, and whether it ended well (an error: it could not start).
@@ -285,20 +293,23 @@ pub fn apply_with_tool(
     let data = py::decode(&listing)
         .and_then(|t| pyjson::loads(&t).map_err(|e| e.to_string()))
         .map_err(DeltaError)?;
-    let files = data
-        .get("files")
-        .and_then(Value::as_list)
-        .map(<[Value]>::to_vec)
-        .unwrap_or_default();
+    // Python's data["files"]: a delta.json without its list of files is an error, never nothing to check
+    let files = match data.get("files") {
+        Some(files) => match files.as_list() {
+            Some(files) => files.to_vec(),
+            None => return err("delta.json: files is not a list"),
+        },
+        None => return err("KeyError: 'files'"),
+    };
     for (n, entry) in files.iter().enumerate() {
-        let path = text_of(entry.get("path"));
+        let path = text_of(entry, "path")?;
         let target = into.join(&path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|e| DeltaError(py::os_error(&e, parent)))?;
         }
-        let how = text_of(entry.get("how"));
+        let how = text_of(entry, "how")?;
         if how == "same" {
-            let from = old.join(text_of(entry.get("from_path")));
+            let from = old.join(text_of(entry, "from_path")?);
             fs::copy(&from, &target).map_err(|e| DeltaError(py::open_error(&e, &from)))?;
         } else if how == "whole" {
             let data = read(&mut z, &format!("whole/{n}"))?;
@@ -310,7 +321,7 @@ pub fn apply_with_tool(
             let line = vec![
                 py::path_str(zucchini),
                 "-apply".into(),
-                py::path_str(&old.join(text_of(entry.get("from_path")))),
+                py::path_str(&old.join(text_of(entry, "from_path")?)),
                 py::path_str(&patch),
                 py::path_str(&target),
             ];
@@ -322,7 +333,7 @@ pub fn apply_with_tool(
                 continue;
             }
         }
-        let want = text_of(entry.get("sha256"));
+        let want = text_of(entry, "sha256")?;
         if !target.is_file() || sha256_of(&target)? != want {
             problems.push(format!("{path}: not the newer file byte for byte"));
         }

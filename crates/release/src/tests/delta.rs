@@ -190,3 +190,58 @@ fn test_a_version_folder_may_use_digits_of_any_script() {
         "\u{661}.0.0.1"
     );
 }
+
+#[test]
+fn test_a_delta_json_without_its_files_is_an_error() {
+    // Python's data["files"] raised: a delta.json without the list is never "nothing to check"
+    let tmp = Temp::new("dl-nofiles");
+    for (name, listing, says) in [
+        ("a.delta", "{}", "KeyError: 'files'"),
+        ("b.delta", "{\"files\": 3}", "files is not a list"),
+        ("c.delta", "{\"files\": [{\"how\": \"whole\"}]}", "KeyError: 'path'"),
+        (
+            "d.delta",
+            "{\"files\": [{\"path\": 1}]}",
+            "the path of a file is not text",
+        ),
+    ] {
+        let path = tmp.join(name);
+        let mut z = zip::Writer::create(&path, false).unwrap();
+        z.writestr(
+            zip::ZipInfo::new("delta.json", [1980, 1, 1, 0, 0, 0]).unwrap(),
+            listing.as_bytes(),
+        )
+        .unwrap();
+        z.close().unwrap();
+        let mut tool = |_: &[String]| Ok(0);
+        let error =
+            dl::apply_with_tool(&path, &tmp.join("old"), &tmp.join("into"), Path::new("z"), &mut tool).unwrap_err();
+        assert!(error.0.contains(says), "{name}: {}", error.0);
+    }
+}
+
+#[test]
+fn test_the_status_of_a_crashed_program_as_python_gives_it() {
+    let crashed = crate::run::Done {
+        code: Some(0xC000_0005_u32 as i32),
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    };
+    if cfg!(windows) {
+        assert_eq!(crashed.returncode(), 3221225477);
+    }
+    #[cfg(unix)]
+    {
+        let status = std::process::Command::new("sh")
+            .args(["-c", "kill -9 $$"])
+            .status()
+            .unwrap();
+        assert_eq!(crate::run::status_code(status), Some(-9));
+        let done = crate::run::Done {
+            code: crate::run::status_code(status),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        };
+        assert_eq!(done.returncode(), -9);
+    }
+}

@@ -214,7 +214,8 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
             .ok_or(NULL_CALL)?;
         let port = first.trim();
         let page = escape_data_string(&format!("http://127.0.0.1:{page_port}/get"));
-        system.http_put(&format!("http://127.0.0.1:{port}/json/new?{page}"))?;
+        // Invoke-WebRequest's own time limit: 100 s
+        system.http_put(&format!("http://127.0.0.1:{port}/json/new?{page}"), 100.0)?;
         let end = system.now_ms() + 30_000;
         while !system.exists(&cookie_file) && system.now_ms() < end {
             system.sleep(500);

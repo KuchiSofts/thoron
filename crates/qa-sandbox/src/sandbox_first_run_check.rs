@@ -3,19 +3,26 @@
 
 //! tools/qa/sandbox_first_run_check.py: Thoron's first start on a clean Windows, in Windows Sandbox. Its whole
 //! description is [`DOC`], the help of `thoron-qa-sandbox sandbox-first-run-check`.
+//!
+//! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `first-run-logon` of
+//! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`. On purpose unlike the script: it waits
+//! for the welcome page to load before it reads the page's buttons ([`LOADED`]), and a DevTools answer that has
+//! not come after 10 s is an error (the script waited for it for ever).
 
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{json, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
 
-use crate::shared;
+use crate::logon::{self, Start, System};
+use crate::shared::{self, Inside, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"Thoron's first start on a clean Windows (ROADMAP P3.21): the offer shows once, each choice does what it
@@ -36,6 +43,7 @@ nothing depends on the words on the screen:
                      web links (http, https) and .html is still the one Windows had before Thoron
 
     py -3 -I tools/qa/sandbox_first_run_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+        [--tools <target>\release]
 "#;
 
 /// Thoron's welcome page.
@@ -43,112 +51,235 @@ pub const WELCOME: &str = r#"chrome://thoron-welcome/"#;
 /// Settings' import dialog.
 pub const IMPORT: &str = r#"chrome://settings/importData"#;
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Trace($text) { Add-Content -Encoding utf8 -Path (Join-Path $out 'trace.txt') -Value "$(Get-Date -Format HH:mm:ss) $text" }
-function Mark($step) { $r.reached = $step; Save; Trace "step: $step" }
-$port = 9333
-function Tabs {
-  try { @((Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 10) | Where-Object { $_.type -eq 'page' }) } catch { @() }
-}
-function Evaluate($tab, $expression) {
-  # Runtime.evaluate in a tab, through its DevTools socket
-  $ws = New-Object System.Net.WebSockets.ClientWebSocket
-  $none = [Threading.CancellationToken]::None
-  [void]$ws.ConnectAsync([Uri]$tab.webSocketDebuggerUrl, $none).Wait(10000)
-  $msg = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $expression; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 5
-  $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
-  [void]$ws.SendAsync((New-Object 'ArraySegment[byte]' (,$bytes)), 'Text', $true, $none).Wait(10000)
-  $buffer = New-Object byte[] 65536
-  $got = $ws.ReceiveAsync((New-Object 'ArraySegment[byte]' (,$buffer)), $none)
-  [void]$got.Wait(10000)
-  $text = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Result.Count)
-  $ws.Dispose()
-  return $text
-}
-function Choice($what) {
-  # the program Windows opens for links or a file type, as the person chose it (empty: none chosen)
-  $key = if ($what -like '.*') { "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$what\UserChoice" } else { "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$what\UserChoice" }
-  "$((Get-ItemProperty $key -ErrorAction SilentlyContinue).ProgId)"
-}
-function Choices { [ordered]@{ http = (Choice 'http'); https = (Choice 'https'); html = (Choice '.html') } }
-function Close {
-  Get-Process thoron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }
-  $end = (Get-Date).AddSeconds(30)
-  while ((Get-Process thoron -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-  Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep -Seconds 3
-}
-$app = Join-Path $env:LOCALAPPDATA 'Thoron\Application'
-$testData = Join-Path $env:LOCALAPPDATA 'Thoron\First run test'
-try {
-  Mark 'install'
-  $copy = Join-Path $env:TEMP 'installer.exe'
-  Copy-Item (Get-ChildItem 'C:\ThoronTest\in\install' -Filter '*.exe' | Select-Object -First 1).FullName $copy
-  $p = Start-Process $copy -ArgumentList '--silent', '--do-not-launch-chrome' -PassThru
-  $null = $p.WaitForExit(300000)
-  $r.installed = Test-Path (Join-Path $app 'thoron.exe')
-  $r.choices_before = Choices
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "first-run-logon";
+/// What runs inside the Sandbox for this check.
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// The program copied into the Sandbox from `--tools`, with its cargo package.
+pub const PROGRAMS: [(&str, &str); 1] = [(INSIDE_PROGRAM, "thoron-qa-sandbox")];
+/// The DevTools port the browser is started with.
+pub const PORT: u16 = 9333;
+/// How long the installer may take, in milliseconds.
+pub const INSTALL_LIMIT: u64 = 300_000;
+/// How long the welcome page may take to load before its buttons are read, in milliseconds.
+pub const LOAD_LIMIT: i64 = 30_000;
+/// The script's `$deep`: an element found through every shadow root of the page.
+pub const DEEP: &str = "const deep = (root, s) => { const f = root.querySelector(s); if (f) return f; for (const e of \
+                        root.querySelectorAll('*')) if (e.shadowRoot) { const g = deep(e.shadowRoot, s); if (g) \
+                        return g; } return null; };";
+/// What the welcome page says of its default-browser offer.
+pub const DEFAULT_STATE: &str = "JSON.stringify({button: !document.getElementById('make-default').hidden, already: \
+                                 !document.getElementById('already').hidden})";
+/// The welcome page's default-browser button pressed.
+pub const DEFAULT_CLICK: &str = "document.getElementById('make-default').click(); 'clicked'";
+/// The welcome page's Import button pressed.
+pub const IMPORT_CLICK: &str = "document.getElementById('import').click(); 'clicked'";
+/// Whether a page has loaded (not in the script).
+pub const LOADED: &str = "document.readyState === 'complete'";
 
-  Mark 'first start'
-  Start-Process (Join-Path $app 'thoron.exe') -ArgumentList "--user-data-dir=`"$testData`"", "--remote-debugging-port=$port" | Out-Null
-  Start-Sleep -Seconds 20
-  # Chromium's own first-run screens come first (chrome://intro): the sign-in offer, where the person says
-  # no (Google sign-in does not work in Thoron), and, when Windows allows it, a default-browser step,
-  # skipped here so that the welcome page's own offer is tried
-  $deep = "const deep = (root, s) => { const f = root.querySelector(s); if (f) return f; for (const e of root.querySelectorAll('*')) if (e.shadowRoot) { const g = deep(e.shadowRoot, s); if (g) return g; } return null; };"
-  $r.intro = @()
-  $end = (Get-Date).AddSeconds(90)
-  do {
-    $tabs = @(Tabs)
-    $intro = $tabs | Where-Object { $_.url -like 'chrome://intro*' } | Select-Object -First 1
-    if ($intro) {
-      $r.intro += "$($intro.url)"
-      [void](Evaluate $intro "(() => { $deep const b = deep(document, '#declineSignInButton') || deep(document, '#skip-button'); if (b) { b.click(); return 'pressed'; } return 'none'; })()")
-      Start-Sleep -Seconds 5
+/// The sign-in offer of Chromium's first-run screens declined, or its default-browser step skipped.
+pub fn intro_press() -> String {
+    format!(
+        "(() => {{ {DEEP} const b = deep(document, '#declineSignInButton') || deep(document, '#skip-button'); if \
+         (b) {{ b.click(); return 'pressed'; }} return 'none'; }})()"
+    )
+}
+
+/// `first-run-logon`, what the Sandbox runs at logon (run.ps1 was): Thoron installed for the user and started
+/// on a profile of its own with DevTools on [`PORT`]; Chromium's first-run screens passed, the welcome page's two
+/// buttons pressed, the browser closed and started again, and the browser Windows opens for links read before
+/// and after. Each step is written to out\results.json as it is reached (its time to out\trace.txt); a step
+/// that threw ends the steps with its message as `error`; then the PC is shut down. Under any other account
+/// than the Sandbox's it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
     }
-  } while ($intro -and (Get-Date) -lt $end)
-  Start-Sleep -Seconds 5
-  $tabs = @(Tabs)
-  $r.first_tabs = @($tabs | ForEach-Object { $_.url })
-  $welcome = $tabs | Where-Object { $_.url -like 'chrome://thoron-welcome*' } | Select-Object -First 1
-
-  if ($welcome) {
-    Mark 'default'
-    $r.default_state = Evaluate $welcome "JSON.stringify({button: !document.getElementById('make-default').hidden, already: !document.getElementById('already').hidden})"
-    $before = @(Get-Process SystemSettings -ErrorAction SilentlyContinue).Count
-    $r.default_click = Evaluate $welcome "document.getElementById('make-default').click(); 'clicked'"
-    $end = (Get-Date).AddSeconds(30)
-    while (@(Get-Process SystemSettings -ErrorAction SilentlyContinue).Count -le $before -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-    $r.default_settings_opened = @(Get-Process SystemSettings -ErrorAction SilentlyContinue).Count -gt $before
-    Start-Sleep -Seconds 5
-    Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force
-    $r.choices_after_default = Choices
-
-    Mark 'import'
-    $r.import_click = Evaluate $welcome "document.getElementById('import').click(); 'clicked'"
-    Start-Sleep -Seconds 5
-    $r.import_tabs = @(Tabs | ForEach-Object { $_.url })
-  }
-
-  Mark 'declined: closed and started again'
-  Close
-  Start-Process (Join-Path $app 'thoron.exe') -ArgumentList "--user-data-dir=`"$testData`"", "--remote-debugging-port=$port" | Out-Null
-  Start-Sleep -Seconds 20
-  $r.second_tabs = @(Tabs | ForEach-Object { $_.url })
-  Close
-  $r.choices_after = Choices
-} catch {
-  $r.error = "$_"
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    save(system, &r);
+    logon::trace(system, &logon::inside_path(&["out"]), "done");
+    system.stop_computer();
+    0
 }
-$r.done = $true
-Save
-Trace 'done'
-Stop-Computer -Force
-"#;
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
+}
+
+/// The script's `Save`: the findings so far, ConvertTo-Json -Depth 5.
+fn save(system: &dyn System, r: &Ps) {
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 5);
+}
+
+/// The script's `Mark`: the step reached, saved and traced.
+fn mark(system: &dyn System, r: &mut Ps, step: &str) {
+    r.set("reached", Ps::from(step));
+    save(system, r);
+    logon::trace(system, &logon::inside_path(&["out"]), &format!("step: {step}"));
+}
+
+/// The script's `Tabs`, on [`PORT`].
+pub fn tabs(system: &dyn System) -> Vec<Value> {
+    logon::page_tabs(system, PORT)
+}
+
+/// `@($tabs | ForEach-Object { $_.url })`.
+pub fn urls(tabs: &[Value]) -> Ps {
+    logon::tab_urls(tabs)
+}
+
+use logon::{tab_like, url_text};
+
+/// The script's `Evaluate`: Runtime.evaluate in a tab through its DevTools socket; the answer as DevTools sent
+/// it (its JSON text), at most 64 KiB of it, waited for up to 10 s. Err: what threw.
+pub fn evaluate(system: &dyn System, tab: &Value, expression: &str) -> std::result::Result<String, String> {
+    let params = json!({"expression": expression, "returnByValue": true});
+    logon::cdp(system, tab, "Runtime.evaluate", params, logon::SOCKET_BUFFER, 10.0)
+}
+
+/// The value an answer of [`evaluate`] carries.
+fn value_of(answer: &str) -> Option<Value> {
+    let reply: Value = serde_json::from_str(answer).ok()?;
+    reply.get("result")?.get("result")?.get("value").cloned()
+}
+
+/// Unlike the script: the page is asked whether it has loaded before it is read, for up to [`LOAD_LIMIT`]
+/// (DevTools lists a page before its scripts have run; then the page goes on as before).
+fn wait_loaded(system: &dyn System, tab: &Value) -> std::result::Result<(), String> {
+    let end = system.now_ms() + LOAD_LIMIT;
+    while value_of(&evaluate(system, tab, LOADED)?) != Some(json!(true)) && system.now_ms() < end {
+        system.sleep(500);
+    }
+    Ok(())
+}
+
+/// The script's `Choice`: the program Windows opens for links (`http`, `https`) or a file type (`.html`), as
+/// the person chose it; "" when none was chosen.
+fn choice(system: &dyn System, what: &str) -> String {
+    let key = if what.starts_with('.') {
+        format!(r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{what}\UserChoice")
+    } else {
+        format!(r"HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{what}\UserChoice")
+    };
+    system.registry_text(&key, "ProgId")
+}
+
+/// The script's `Choices`.
+pub fn choices(system: &dyn System) -> Ps {
+    Ps::ordered([
+        ("http", Ps::Str(choice(system, "http"))),
+        ("https", Ps::Str(choice(system, "https"))),
+        ("html", Ps::Str(choice(system, ".html"))),
+    ])
+}
+
+/// The script's `Close`: each browser window closed as a person closes it, up to 30 s for the browser to end,
+/// whatever still runs ended, then 3 s.
+fn close(system: &dyn System) {
+    for window in system.main_windows("thoron") {
+        system.close_window(window);
+    }
+    let end = system.now_ms() + 30_000;
+    while system.running("thoron") && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    system.kill_named("thoron");
+    system.sleep(3000);
+}
+
+/// The script's steps, in its order. Err: what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
+    let local = system.env("LOCALAPPDATA");
+    let app = logon::join(&local, r"Thoron\Application");
+    let test_data = logon::join(&local, r"Thoron\First run test");
+    let browser = logon::join(&app, "thoron.exe");
+    let browser_args = [
+        format!("--user-data-dir=\"{test_data}\""),
+        format!("--remote-debugging-port={PORT}"),
+    ];
+
+    mark(system, r, "install");
+    let copy = logon::join(&system.env("TEMP"), "installer.exe");
+    let installer =
+        logon::first_named(system, &logon::inside_path(&["in", "install"]), ".exe").ok_or(logon::NULL_PATH)?;
+    if let Err(e) = system.copy(&installer, &copy) {
+        eprintln!("Copy-Item : {}", logon::system_message(&e));
+    }
+    let args = ["--silent", "--do-not-launch-chrome"].map(String::from);
+    let p = system
+        .start(&copy, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(INSTALL_LIMIT));
+    r.set("installed", Ps::Bool(system.exists(&browser)));
+    r.set("choices_before", choices(system));
+
+    mark(system, r, "first start");
+    system
+        .start(&browser, &browser_args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(20_000);
+    // Chromium's own first-run screens come first (chrome://intro): the sign-in offer, where the person says
+    // no (Google sign-in does not work in Thoron), and, when Windows allows it, a default-browser step,
+    // skipped here so that the welcome page's own offer is tried
+    let mut intro_seen = Vec::new();
+    r.set("intro", Ps::List(Vec::new()));
+    let end = system.now_ms() + 90_000;
+    loop {
+        let tabs = tabs(system);
+        let intro = tab_like(&tabs, "chrome://intro");
+        if let Some(intro) = intro {
+            intro_seen.push(Ps::Str(url_text(intro)));
+            r.set("intro", Ps::List(intro_seen.clone()));
+            evaluate(system, intro, &intro_press())?;
+            system.sleep(5000);
+        }
+        if intro.is_none() || system.now_ms() >= end {
+            break;
+        }
+    }
+    system.sleep(5000);
+    let tabs = tabs(system);
+    r.set("first_tabs", urls(&tabs));
+
+    if let Some(welcome) = tab_like(&tabs, "chrome://thoron-welcome") {
+        mark(system, r, "default");
+        wait_loaded(system, welcome)?;
+        r.set("default_state", Ps::Str(evaluate(system, welcome, DEFAULT_STATE)?));
+        let before = system.pids("SystemSettings").len();
+        r.set("default_click", Ps::Str(evaluate(system, welcome, DEFAULT_CLICK)?));
+        let end = system.now_ms() + 30_000;
+        while system.pids("SystemSettings").len() <= before && system.now_ms() < end {
+            system.sleep(1000);
+        }
+        r.set(
+            "default_settings_opened",
+            Ps::Bool(system.pids("SystemSettings").len() > before),
+        );
+        system.sleep(5000);
+        system.kill_named("SystemSettings");
+        r.set("choices_after_default", choices(system));
+
+        mark(system, r, "import");
+        r.set("import_click", Ps::Str(evaluate(system, welcome, IMPORT_CLICK)?));
+        system.sleep(5000);
+        r.set("import_tabs", urls(&self::tabs(system)));
+    }
+
+    mark(system, r, "declined: closed and started again");
+    close(system);
+    system
+        .start(&browser, &browser_args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(20_000);
+    r.set("second_tabs", urls(&self::tabs(system)));
+    close(system);
+    r.set("choices_after", choices(system));
+    Ok(())
+}
 
 /// What each step found wrong, by step, in the order the steps were checked.
 pub type Problems = Vec<(String, Vec<String>)>;
@@ -258,7 +389,7 @@ pub fn problems(r: &Results) -> Problems {
 
 /// The Sandbox run: the installer put in, the Sandbox started, its findings read until it is done or `timeout`
 /// seconds have passed, then the Sandbox closed.
-pub fn run(installer: &Path, work: &Path, timeout: f64) -> Result<Results> {
+pub fn run(installer: &Path, work: &Path, tools: &Path, timeout: f64) -> Result<Results> {
     if work.exists() {
         files::rmtree(work);
     }
@@ -269,9 +400,13 @@ pub fn run(installer: &Path, work: &Path, timeout: f64) -> Result<Results> {
         installer,
         &work.join("in/install").join(installer.file_name().unwrap_or_default()),
     )?;
-    shared::write_script(&work.join("in/run.ps1"), RUN)?;
+    fs::create_dir_all(work.join("in").join("tools"))?;
+    for (name, _) in PROGRAMS {
+        let file = format!("{name}.exe");
+        files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
+    }
     let config = work.join("thoron-first-run.wsb");
-    fs::write(&config, wsb(work))?;
+    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
     shared::start(&config)?;
     let results = work.join("out/results.json");
     let end = py::monotonic() + timeout;
@@ -322,6 +457,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--installer", Kind::Text).required(),
         Opt::new("--work", Kind::Text).required(),
         Opt::new("--timeout", Kind::Float),
+        shared::tools_option(),
     ];
     let command = "sandbox-first-run-check";
     let help = shared::doc(DOC, "sandbox_first_run_check.py", command);
@@ -330,9 +466,14 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
+    let tools = shared::tools_folder(&a);
+    if let Err(stop) = shared::check_tools(&tools, &PROGRAMS) {
+        return stop.exit(err);
+    }
     match run(
         &path("--installer"),
         &path("--work"),
+        &tools,
         a.float("--timeout").unwrap_or(1200.0),
     ) {
         Ok(found) => report(&found, out),

@@ -556,6 +556,7 @@ pub fn tool(system: &dyn System, location: &str, program: &str, args: &[String])
         stdout: Some(out.clone()),
         stderr: Some(err.clone()),
         cwd: Some(location.to_string()),
+        hidden: false,
     };
     let p = system
         .start(&logon::join(location, program), args, &how)

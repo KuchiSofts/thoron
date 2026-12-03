@@ -7,19 +7,25 @@
 //!
 //! The Python check copied Python and the repository's tools into the Sandbox for the page server; this one
 //! hands in thoron-qa-sandbox-inside.exe (`serve-pages`) from `--tools` with the guide's two programs.
+//!
+//! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command
+//! `import-chrome-firefox-logon` of the same program, copied into `in\tools` too. On purpose unlike the
+//! script: a download that fails throws Windows' words for its error, not Invoke-WebRequest's.
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
 
+use crate::logon::{self, Start, System};
 use crate::sandbox_import_guide_check::{os_error, report, tail, Steps};
 use crate::sandbox_vivaldi_opera_check::{tab_urls, wsb};
-use crate::shared::{self, SystemExit};
+use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The names of the two local pages each browser is opened with.
 pub const MARKS: [&str; 2] = ["thoron-guide-one", "thoron-guide-two"];
@@ -156,9 +162,12 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     for name in PROGRAMS {
         files::copy2(&tools.join(name), &work.join("in/programs").join(name)).map_err(os_error)?;
     }
-    shared::write_script(&work.join("in/run.ps1"), RUN).map_err(os_error)?;
+    // the steps' own program, where the Sandbox starts it at logon
+    let inside = format!("{INSIDE_PROGRAM}.exe");
+    std::fs::create_dir_all(work.join("in/tools")).map_err(os_error)?;
+    files::copy2(&tools.join(&inside), &work.join("in/tools").join(&inside)).map_err(os_error)?;
     let config = work.join("thoron-import-chrome-firefox.wsb");
-    files::write_text(&config, &wsb(work)).map_err(os_error)?;
+    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -216,119 +225,309 @@ holds them; they need nothing else) and thoron-qa-sandbox-inside.exe for the pag
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$ProgressPreference = 'SilentlyContinue'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Mark($step) { $r.reached = $step; Save }
-$port = 9336
-$programs = 'C:\ThoronTest\in\programs'
-function Tool($program, $arguments) {
-  # one of the guide's commands, in the folder that holds the programs: its exit code and what it printed (UTF-8)
-  $o = Join-Path $env:TEMP 'tool-out.txt'; $e = Join-Path $env:TEMP 'tool-err.txt'
-  $p = Start-Process (Join-Path $programs $program) -ArgumentList $arguments -RedirectStandardOutput $o `
-         -RedirectStandardError $e -NoNewWindow -PassThru -WorkingDirectory $programs
-  $null = $p.Handle
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return @{ exit = 'timeout'; text = '' } }
-  return @{ exit = $p.ExitCode; text = ("$(Get-Content $o -Raw -Encoding utf8 -ErrorAction SilentlyContinue)");
-           errors = ("$(Get-Content $e -Raw -Encoding utf8 -ErrorAction SilentlyContinue)") }
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "import-chrome-firefox-logon";
+/// What runs inside the Sandbox for this check.
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// The port of the local pages each browser is opened with (`serve-pages`).
+pub const PAGES_PORT: u16 = 47640;
+/// Thoron's DevTools port for the starts that read its open pages.
+pub const DEVTOOLS_PORT: u16 = 9336;
+/// Chrome's installer, from Google.
+pub const CHROME_MSI_URL: &str = "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi";
+/// Firefox's installer, from Mozilla.
+pub const FIREFOX_URL: &str = "https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US";
+/// The host whose name is waited for before the downloads (the Sandbox's network comes up after logon).
+pub const NETWORK_HOST: &str = "dl.google.com";
+/// How long each of the guide's commands may take, in milliseconds.
+pub const TOOL_LIMIT: u64 = 300_000;
+/// How long Thoron's installer may take, in milliseconds.
+pub const INSTALL_LIMIT: u64 = 300_000;
+/// How long Chrome's and Firefox's installers may take, in milliseconds.
+pub const SETUP_LIMIT: u64 = 900_000;
+
+/// `import-chrome-firefox-logon`, what the Sandbox runs at logon (run.ps1 was): the page server started, Thoron,
+/// Chrome and Firefox installed, each browser opened with the two pages and closed, then the guide's section 3
+/// followed with its two programs; each step written to out\results.json as it is reached. A step that threw
+/// ends the steps with its message as `error`; then the PC is shut down. Under any other account than the
+/// Sandbox's it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    save(system, &r);
+    system.sleep(2000);
+    if let Err(e) = system.run_quiet("shutdown.exe", &["/s", "/t", "0"]) {
+        eprintln!("{}", logon::not_run("shutdown.exe", &e));
+    }
+    0
 }
-function CloseAll($name) {
-  Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }
-  $end = (Get-Date).AddSeconds(45)
-  while ((Get-Process $name -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-  $r["$($name)_left_running"] = [bool](Get-Process $name -ErrorAction SilentlyContinue)
-  Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep -Seconds 2
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
 }
-$app = Join-Path $env:LOCALAPPDATA 'Thoron\Application\thoron.exe'
-$thoronProfile = Join-Path $env:LOCALAPPDATA 'Thoron\User Data\Default'
-function ThoronOpens($label) {
-  # Thoron's next start, with DevTools on 127.0.0.1: the addresses of its open pages
-  Start-Process $app -ArgumentList '--no-first-run', '--no-default-browser-check', "--remote-debugging-port=$port" | Out-Null
-  Start-Sleep -Seconds 25
-  $pages = @()
-  try { $pages = @((Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 10) | Where-Object { $_.type -eq 'page' } | ForEach-Object { $_.url }) } catch {}
-  $r["$($label)_opened"] = $pages
-  CloseAll 'thoron'
+
+/// The script's `Save`: the findings so far, ConvertTo-Json -Depth 6.
+fn save(system: &dyn System, r: &Ps) {
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 6);
 }
-try {
-  $server = Start-Process (Join-Path $programs 'thoron-qa-sandbox-inside.exe') -ArgumentList 'serve-pages', '47640' -PassThru -WindowStyle Hidden
-  Start-Sleep -Seconds 3
-  $urls = @('http://127.0.0.1:47640/p/thoron-guide-one', 'http://127.0.0.1:47640/p/thoron-guide-two')
-  $downloads = Join-Path $env:USERPROFILE 'Downloads'
-  New-Item -ItemType Directory -Force $downloads | Out-Null
 
-  Mark 'install Thoron'
-  $copy = Join-Path $env:TEMP 'installer.exe'
-  Copy-Item (Get-ChildItem 'C:\ThoronTest\in\install' -Filter '*.exe' | Select-Object -First 1).FullName $copy
-  $p = Start-Process $copy -ArgumentList '--silent', '--do-not-launch-chrome' -PassThru
-  $null = $p.WaitForExit(300000)
-  $r.thoron_installed = Test-Path $app
-
-  Mark 'network'
-  for ($i = 0; $i -lt 90; $i++) { try { [void][System.Net.Dns]::GetHostAddresses('dl.google.com'); break } catch { Start-Sleep -Seconds 2 } }
-
-  Mark 'chrome'
-  $chromeMsi = Join-Path $downloads 'googlechromestandaloneenterprise64.msi'
-  Invoke-WebRequest -UseBasicParsing 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi' -OutFile $chromeMsi
-  $p = Start-Process msiexec.exe -ArgumentList '/i', ('"' + $chromeMsi + '"'), '/qn', '/norestart' -PassThru
-  $null = $p.WaitForExit(900000)
-  $chrome = @('C:\Program Files\Google\Chrome\Application\chrome.exe', (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
-  $r.chrome_installed = [bool]$chrome
-  if ($chrome) {
-    Start-Process $chrome -ArgumentList (@('--no-first-run', '--no-default-browser-check') + $urls)
-    Start-Sleep -Seconds 30
-    CloseAll 'chrome'
-  }
-
-  Mark 'firefox'
-  $firefoxSetup = Join-Path $downloads 'FirefoxSetup.exe'
-  Invoke-WebRequest -UseBasicParsing 'https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US' -OutFile $firefoxSetup
-  $p = Start-Process $firefoxSetup -ArgumentList '/S' -PassThru
-  $null = $p.WaitForExit(900000)
-  $firefox = 'C:\Program Files\Mozilla Firefox\firefox.exe'
-  $r.firefox_installed = Test-Path $firefox
-  if ($r.firefox_installed) {
-    Start-Process $firefox -ArgumentList $urls
-    Start-Sleep -Seconds 40
-    CloseAll 'firefox'
-  }
-  Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-  $server = Start-Process (Join-Path $programs 'thoron-qa-sandbox-inside.exe') -ArgumentList 'serve-pages', '47640' -PassThru -WindowStyle Hidden
-
-  Mark 'first start'
-  Start-Process $app -ArgumentList '--no-first-run', '--no-default-browser-check' | Out-Null
-  Start-Sleep -Seconds 20
-  CloseAll 'thoron'
-  $r.thoron_profile = Test-Path (Join-Path $thoronProfile 'Preferences')
-
-  Mark 'chrome tabs'
-  $chromeProfile = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data\Default'
-  $t = Tool 'thoron-sessions.exe' @('read', '--profile', ('"' + $chromeProfile + '"'))
-  $r.chrome_read_exit = $t.exit; $r.chrome_read = $t.text
-  $t = Tool 'thoron-sessions.exe' @('import', '--from', ('"' + $chromeProfile + '"'), '--to', ('"' + $thoronProfile + '"'), '--set-aside', '--restore-on-next-start')
-  $r.chrome_import_exit = $t.exit; $r.chrome_import = ($t.text + $t.errors)
-  ThoronOpens 'chrome'
-
-  Mark 'firefox tabs'
-  $ffProfile = Get-ChildItem (Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'sessionstore.jsonlz4') } | Select-Object -First 1
-  $r.firefox_session_found = [bool]$ffProfile
-  if ($ffProfile) {
-    $t = Tool 'thoron-firefox-sessions.exe' @('read', '--file', ('"' + (Join-Path $ffProfile.FullName 'sessionstore.jsonlz4') + '"'))
-    $r.firefox_read_exit = $t.exit; $r.firefox_read = $t.text
-    $t = Tool 'thoron-firefox-sessions.exe' @('import', '--from', ('"' + $ffProfile.FullName + '"'), '--to', ('"' + $thoronProfile + '"'), '--set-aside', '--restore-on-next-start')
-    $r.firefox_import_exit = $t.exit; $r.firefox_import = ($t.text + $t.errors)
-    ThoronOpens 'firefox'
-  }
-  Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-} catch {
-  $r.error = "$_"
+/// The script's `Mark`: the step reached, saved.
+fn mark(system: &dyn System, r: &mut Ps, step: &str) {
+    r.set("reached", Ps::from(step));
+    save(system, r);
 }
-$r.done = $true
-Save
-Start-Sleep -Seconds 2
-shutdown.exe /s /t 0
-"#;
+
+/// What one of the guide's commands gave: its exit code (or "timeout"), what it printed and its errors.
+pub struct Tool {
+    pub exit: Ps,
+    pub text: String,
+    pub errors: String,
+}
+
+/// The script's `Tool`: one of the guide's commands started in the folder that holds the programs, its output
+/// and errors to files in %TEMP%, read back as UTF-8; "timeout" when it had not ended after five minutes (then
+/// ended). Err: Start-Process threw.
+pub fn tool(system: &dyn System, programs: &str, program: &str, args: &[String]) -> Result<Tool, String> {
+    let temp = system.env("TEMP");
+    let out = logon::join(&temp, "tool-out.txt");
+    let err = logon::join(&temp, "tool-err.txt");
+    let how = Start {
+        no_new_window: true,
+        stdout: Some(out.clone()),
+        stderr: Some(err.clone()),
+        cwd: Some(programs.to_string()),
+        hidden: false,
+    };
+    let p = system
+        .start(&logon::join(programs, program), args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    if !system.wait(p, Some(TOOL_LIMIT)) {
+        system.kill(p);
+        return Ok(Tool {
+            exit: Ps::from("timeout"),
+            text: String::new(),
+            errors: String::new(),
+        });
+    }
+    // Get-Content -Raw -Encoding utf8 of a file that is not there is $null, and "$()" of it ""
+    let read = |file: &str| logon::read_text(system, file).unwrap_or_default();
+    Ok(Tool {
+        exit: system.exit_code(p).map_or(Ps::Null, Ps::Int),
+        text: read(&out),
+        errors: read(&err),
+    })
+}
+
+/// The script's `CloseAll`: each window of the browser closed as a person closes it, up to 45 s for it to end,
+/// whether it was still running written down as `<name>_left_running`, whatever still runs ended, then 2 s.
+fn close_all(system: &dyn System, r: &mut Ps, name: &str) {
+    for window in system.main_windows(name) {
+        system.close_window(window);
+    }
+    let end = system.now_ms() + 45_000;
+    while system.running(name) && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    r.set(format!("{name}_left_running"), Ps::Bool(system.running(name)));
+    system.kill_named(name);
+    system.sleep(2000);
+}
+
+/// The script's `ThoronOpens`: Thoron's next start with DevTools on [`DEVTOOLS_PORT`]; the addresses of its open
+/// pages as `<label>_opened`; then Thoron closed.
+fn thoron_opens(system: &dyn System, r: &mut Ps, app: &str, label: &str) -> Result<(), String> {
+    let args = [
+        "--no-first-run".to_string(),
+        "--no-default-browser-check".to_string(),
+        format!("--remote-debugging-port={DEVTOOLS_PORT}"),
+    ];
+    system
+        .start(app, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(25_000);
+    let pages = logon::page_tabs(system, DEVTOOLS_PORT);
+    r.set(format!("{label}_opened"), logon::tab_urls(&pages));
+    close_all(system, r, "thoron");
+    Ok(())
+}
+
+/// `('"' + <path> + '"')`.
+fn quoted(path: &str) -> String {
+    format!("\"{path}\"")
+}
+
+/// The page server started as the script started it: hidden, from the folder of the guide's programs.
+fn serve_pages(system: &dyn System, programs: &str) -> Result<usize, String> {
+    let how = Start {
+        hidden: true,
+        ..Start::default()
+    };
+    let args = ["serve-pages".to_string(), PAGES_PORT.to_string()];
+    system
+        .start(&logon::join(programs, &format!("{INSIDE_PROGRAM}.exe")), &args, &how)
+        .map_err(|e| logon::start_failed(&e))
+}
+
+/// The script's steps, in its order. Err: what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> Result<(), String> {
+    let programs = logon::inside_path(&["in", "programs"]);
+    let local = system.env("LOCALAPPDATA");
+    let app = logon::join(&local, r"Thoron\Application\thoron.exe");
+    let thoron_profile = logon::join(&local, r"Thoron\User Data\Default");
+
+    let server = serve_pages(system, &programs)?;
+    system.sleep(3000);
+    let urls: Vec<String> = MARKS
+        .iter()
+        .map(|mark| format!("http://127.0.0.1:{PAGES_PORT}/p/{mark}"))
+        .collect();
+    let home = system.env("USERPROFILE");
+    if home.is_empty() {
+        return Err(logon::EMPTY_PATH.into());
+    }
+    let downloads = logon::join(&home, "Downloads");
+    if let Err(e) = system.make_dirs(&downloads) {
+        eprintln!("New-Item : {}", logon::system_message(&e));
+    }
+
+    mark(system, r, "install Thoron");
+    let copy = logon::join(&system.env("TEMP"), "installer.exe");
+    let installer =
+        logon::first_named(system, &logon::inside_path(&["in", "install"]), ".exe").ok_or(logon::NULL_PATH)?;
+    if let Err(e) = system.copy(&installer, &copy) {
+        eprintln!("Copy-Item : {}", logon::system_message(&e));
+    }
+    let args = ["--silent", "--do-not-launch-chrome"].map(String::from);
+    let p = system
+        .start(&copy, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(INSTALL_LIMIT));
+    r.set("thoron_installed", Ps::Bool(system.exists(&app)));
+
+    mark(system, r, "network");
+    for _ in 0..90 {
+        if system.resolves(NETWORK_HOST) {
+            break;
+        }
+        system.sleep(2000);
+    }
+
+    mark(system, r, "chrome");
+    let chrome_msi = logon::join(&downloads, "googlechromestandaloneenterprise64.msi");
+    system.download(CHROME_MSI_URL, &chrome_msi)?;
+    let args = ["/i".to_string(), quoted(&chrome_msi), "/qn".into(), "/norestart".into()];
+    let p = system
+        .start("msiexec.exe", &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(SETUP_LIMIT));
+    let chrome = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        logon::join(&local, r"Google\Chrome\Application\chrome.exe"),
+    ]
+    .into_iter()
+    .find(|path| system.exists(path));
+    r.set("chrome_installed", Ps::Bool(chrome.is_some()));
+    if let Some(chrome) = chrome {
+        let mut args = vec!["--no-first-run".to_string(), "--no-default-browser-check".to_string()];
+        args.extend(urls.iter().cloned());
+        system
+            .start(&chrome, &args, &Start::default())
+            .map_err(|e| logon::start_failed(&e))?;
+        system.sleep(30_000);
+        close_all(system, r, "chrome");
+    }
+
+    mark(system, r, "firefox");
+    let firefox_setup = logon::join(&downloads, "FirefoxSetup.exe");
+    system.download(FIREFOX_URL, &firefox_setup)?;
+    let p = system
+        .start(&firefox_setup, &["/S".to_string()], &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(SETUP_LIMIT));
+    let firefox = r"C:\Program Files\Mozilla Firefox\firefox.exe";
+    let firefox_installed = system.exists(firefox);
+    r.set("firefox_installed", Ps::Bool(firefox_installed));
+    if firefox_installed {
+        system
+            .start(firefox, &urls, &Start::default())
+            .map_err(|e| logon::start_failed(&e))?;
+        system.sleep(40_000);
+        close_all(system, r, "firefox");
+    }
+    system.kill(server);
+    let server = serve_pages(system, &programs)?;
+
+    mark(system, r, "first start");
+    let args = ["--no-first-run", "--no-default-browser-check"].map(String::from);
+    system
+        .start(&app, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(20_000);
+    close_all(system, r, "thoron");
+    r.set(
+        "thoron_profile",
+        Ps::Bool(system.exists(&logon::join(&thoron_profile, "Preferences"))),
+    );
+
+    mark(system, r, "chrome tabs");
+    let chrome_profile = logon::join(&local, r"Google\Chrome\User Data\Default");
+    let read = ["read".to_string(), "--profile".into(), quoted(&chrome_profile)];
+    let t = tool(system, &programs, "thoron-sessions.exe", &read)?;
+    r.set("chrome_read_exit", t.exit);
+    r.set("chrome_read", Ps::Str(t.text));
+    let import = [
+        "import".to_string(),
+        "--from".into(),
+        quoted(&chrome_profile),
+        "--to".into(),
+        quoted(&thoron_profile),
+        "--set-aside".into(),
+        "--restore-on-next-start".into(),
+    ];
+    let t = tool(system, &programs, "thoron-sessions.exe", &import)?;
+    r.set("chrome_import_exit", t.exit);
+    r.set("chrome_import", Ps::Str(t.text + &t.errors));
+    thoron_opens(system, r, &app, "chrome")?;
+
+    mark(system, r, "firefox tabs");
+    let profiles = logon::join(&system.env("APPDATA"), r"Mozilla\Firefox\Profiles");
+    let ff_profile = system
+        .list(&profiles)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|item| item.folder && !item.hidden)
+        .map(|item| logon::join(&profiles, &item.name))
+        .find(|folder| system.exists(&logon::join(folder, "sessionstore.jsonlz4")));
+    r.set("firefox_session_found", Ps::Bool(ff_profile.is_some()));
+    if let Some(ff_profile) = ff_profile {
+        let read = [
+            "read".to_string(),
+            "--file".into(),
+            quoted(&logon::join(&ff_profile, "sessionstore.jsonlz4")),
+        ];
+        let t = tool(system, &programs, "thoron-firefox-sessions.exe", &read)?;
+        r.set("firefox_read_exit", t.exit);
+        r.set("firefox_read", Ps::Str(t.text));
+        let import = [
+            "import".to_string(),
+            "--from".into(),
+            quoted(&ff_profile),
+            "--to".into(),
+            quoted(&thoron_profile),
+            "--set-aside".into(),
+            "--restore-on-next-start".into(),
+        ];
+        let t = tool(system, &programs, "thoron-firefox-sessions.exe", &import)?;
+        r.set("firefox_import_exit", t.exit);
+        r.set("firefox_import", Ps::Str(t.text + &t.errors));
+        thoron_opens(system, r, &app, "firefox")?;
+    }
+    system.kill(server);
+    Ok(())
+}

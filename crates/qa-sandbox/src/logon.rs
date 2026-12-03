@@ -76,6 +76,8 @@ pub struct Start {
     /// The folder it starts in: Start-Process starts a program in PowerShell's location (`Set-Location`); None:
     /// where this program started, the location a script had before it set one.
     pub cwd: Option<String>,
+    /// `-WindowStyle Hidden`: a console program gets no window that shows.
+    pub hidden: bool,
 }
 
 /// What a logon command does to the system, each as the script's cmdlet did it; the tests give their own.
@@ -167,7 +169,31 @@ pub trait System {
     /// The pages of [`System::record_cookies`] stopped.
     fn stop_pages(&self);
     /// `Invoke-WebRequest -UseBasicParsing -Method Put <url> | Out-Null`. Err: the message of what it threw.
-    fn http_put(&self, url: &str) -> Result<(), String>;
+    fn http_put(&self, url: &str, seconds: f64) -> Result<(), String>;
+    /// `Invoke-WebRequest -UseBasicParsing <url> -OutFile <file>`. Err: the words of what threw (Windows' own
+    /// words for the download's error, not those of Invoke-WebRequest).
+    fn download(&self, url: &str, file: &str) -> Result<(), String>;
+    /// `"$((Get-ItemProperty <key> -ErrorAction SilentlyContinue).<name>)"`: a registry value as PowerShell writes
+    /// it in a text ([`registry_value_text`]); "" when the key or the value is not there.
+    fn registry_text(&self, key: &str, name: &str) -> String;
+    /// `Invoke-RestMethod <url> -TimeoutSec <seconds>`: the JSON it got. Err: the words of what it threw.
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String>;
+    /// The scripts' DevTools exchange: a ClientWebSocket connected to a DevTools socket and one text message sent
+    /// (10 s each), and the first message it answers read into a buffer of `buffer` bytes, waited for up to
+    /// `seconds`. Err: the words of what threw ([`SOCKET_FAILED`]).
+    fn devtools_message(&self, socket: &str, message: &str, buffer: usize, seconds: f64) -> Result<String, String>;
+    /// `Get-CimInstance Win32_Process`: the id and command line of each process of that program (`Name`, such as
+    /// thoron.exe, case ignored); "" for a command line that cannot be read.
+    fn command_lines(&self, name: &str) -> Vec<(u32, String)>;
+    /// `& program args 2>&1`: the program run and waited for; what it wrote to its output and its errors, in the
+    /// order written. Err: it could not start.
+    fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>>;
+    /// `[System.Windows.Forms.SendKeys]::SendWait(<keys>)`: the keys typed into the window in front
+    /// ([`key_strokes`]). Err: keys it cannot type.
+    fn send_keys(&self, keys: &str) -> Result<(), String>;
+    /// `(Invoke-WebRequest <url> -UseBasicParsing -TimeoutSec <seconds>).StatusCode` over HTTPS, redirects
+    /// followed: the status, whatever it is. Err: the words of what threw when no answer came.
+    fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String>;
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -311,7 +337,10 @@ impl System for Real {
             if !args.is_empty() {
                 command.raw_arg(args.join(" "));
             }
-            if !how.no_new_window {
+            if how.hidden {
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                command.creation_flags(CREATE_NO_WINDOW);
+            } else if !how.no_new_window {
                 const CREATE_NEW_CONSOLE: u32 = 0x10;
                 command.creation_flags(CREATE_NEW_CONSOLE);
             }
@@ -438,13 +467,75 @@ impl System for Real {
         self.pages_stop.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
-    fn http_put(&self, url: &str) -> Result<(), String> {
-        // Invoke-WebRequest's own time limit: 100 s
-        match thoron_qa::http::fetch("PUT", url, None, &[], 100.0) {
+    fn http_put(&self, url: &str, seconds: f64) -> Result<(), String> {
+        match thoron_qa::http::fetch("PUT", url, None, &[], seconds) {
             Ok(reply) if reply.status < 400 => Ok(()),
             Ok(reply) => Err(web_error(reply.status, &reply.reason, &reply.body)),
             Err(e) => Err(web_failure(&e.to_string())),
         }
+    }
+
+    fn download(&self, url: &str, file: &str) -> Result<(), String> {
+        native::download(url, file)
+    }
+
+    fn registry_text(&self, key: &str, name: &str) -> String {
+        registry::text(key, name).unwrap_or_default()
+    }
+
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String> {
+        thoron_qa::http::get_json(url, seconds).map_err(|e| web_failure(&e.to_string()))
+    }
+
+    fn devtools_message(&self, socket: &str, message: &str, buffer: usize, seconds: f64) -> Result<String, String> {
+        let failed = |_| SOCKET_FAILED.to_string();
+        let mut ws = thoron_qa::cdp::WebSocket::with_timeout(socket, 10.0).map_err(failed)?;
+        ws.send(message).map_err(failed)?;
+        ws.set_timeout(Some(seconds)).map_err(failed)?;
+        let text = ws.recv().map_err(failed)?;
+        ws.close();
+        Ok(first_bytes(&text, buffer))
+    }
+
+    fn command_lines(&self, name: &str) -> Vec<(u32, String)> {
+        native::command_lines(name)
+    }
+
+    fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
+        // both streams into one file, through two handles of it: what is written lands in the order written
+        let file = std::env::temp_dir().join(format!("thoron-inside-{}-{}.txt", std::process::id(), self.now_ms()));
+        let out = fs::OpenOptions::new().write(true).create_new(true).open(&file)?;
+        let mut command = Command::new(program);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // PowerShell passes each argument as it is when it holds no space or is quoted already
+            if !args.is_empty() {
+                command.raw_arg(args.join(" "));
+            }
+        }
+        #[cfg(not(windows))]
+        command.args(args);
+        let ran = command
+            .stdin(Stdio::null())
+            .stderr(out.try_clone()?)
+            .stdout(out)
+            .status();
+        let bytes = fs::read(&file);
+        let _ = fs::remove_file(&file);
+        ran?;
+        bytes
+    }
+
+    fn send_keys(&self, keys: &str) -> Result<(), String> {
+        native::send_input(&key_strokes(keys)?)
+    }
+
+    fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {
+        // WinHTTP, Windows' own client, as the workspace's HTTPS GET makes it (no body is read)
+        thoron_qa_adblock_lists::https::get(url, "Mozilla/5.0", &[], seconds, 0)
+            .map(|answer| answer.status)
+            .map_err(|e| web_failure(&e.to_string()))
     }
 
     fn sleep(&self, ms: u64) {
@@ -500,6 +591,268 @@ impl System for Real {
 
     fn stop_computer(&self) {
         let _ = Command::new("shutdown.exe").args(["/s", "/f", "/t", "0"]).status();
+    }
+}
+
+/// What PowerShell gave when a task of the scripts' ClientWebSocket failed: `.Wait()` threw .NET's
+/// AggregateException (its known words, not measured).
+pub const SOCKET_FAILED: &str = "Exception calling \"Wait\" with \"1\" argument(s): \"One or more errors occurred.\"";
+/// What it gave for a page with no DevTools socket: `[Uri]$null` handed to ConnectAsync (.NET's known words).
+pub const NO_SOCKET: &str =
+    "Exception calling \"ConnectAsync\" with \"2\" argument(s): \"Value cannot be null.\r\nParameter name: uri\"";
+/// The bytes of a message the scripts' ClientWebSocket read at most: its buffer.
+pub const SOCKET_BUFFER: usize = 65536;
+
+/// The logon's desktop: UI Automation's, or, when it could not be had, one whose root is that failure (the
+/// script's `[AutomationElement]::RootElement` threw where it was first used).
+#[cfg(windows)]
+pub enum Screen {
+    Com(thoron_qa::uia::com::ComDesktop),
+    Broken(thoron_qa::uia::Failure),
+}
+
+#[cfg(windows)]
+impl thoron_qa::uia::Desktop for Screen {
+    type Element = thoron_qa::uia::com::ComElement;
+
+    fn root(&self) -> Result<Self::Element, thoron_qa::uia::Failure> {
+        match self {
+            Screen::Com(desktop) => desktop.root(),
+            Screen::Broken(failure) => Err(failure.clone()),
+        }
+    }
+
+    fn pids(&self, name: &str) -> std::collections::HashSet<u32> {
+        match self {
+            Screen::Com(desktop) => desktop.pids(name),
+            Screen::Broken(_) => Real::default().pids(name).into_iter().collect(),
+        }
+    }
+
+    fn enter(&self) -> Result<(), thoron_qa::uia::Failure> {
+        match self {
+            Screen::Com(desktop) => desktop.enter(),
+            Screen::Broken(failure) => Err(failure.clone()),
+        }
+    }
+
+    fn sleep(&self, seconds: f64) {
+        thoron_qa::py::sleep(seconds);
+    }
+
+    fn now(&self) -> f64 {
+        thoron_qa::py::monotonic()
+    }
+}
+
+/// The logon's desktop: UI Automation's, or a broken one when UI Automation could not be had.
+#[cfg(windows)]
+pub fn screen() -> Screen {
+    match thoron_qa::uia::com::ComDesktop::new() {
+        Ok(desktop) => Screen::Com(desktop),
+        Err(failure) => Screen::Broken(failure),
+    }
+}
+
+/// The scripts' `Tabs`: DevTools' targets of type page on that port (case ignored, as -eq compares), none when
+/// the list could not be read (`Invoke-RestMethod ... -TimeoutSec 10` threw).
+pub fn page_tabs(system: &dyn System, port: u16) -> Vec<serde_json::Value> {
+    use serde_json::Value;
+    let listed = match system.rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0) {
+        Ok(Value::Array(targets)) => targets,
+        Ok(Value::Null) | Err(_) => Vec::new(),
+        Ok(one) => vec![one],
+    };
+    listed
+        .into_iter()
+        .filter(|t| {
+            t.get("type")
+                .and_then(Value::as_str)
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("page"))
+        })
+        .collect()
+}
+
+/// `"$($tab.url)"`.
+pub fn url_text(tab: &serde_json::Value) -> String {
+    ps_of_json(tab.get("url").unwrap_or(&serde_json::Value::Null)).text()
+}
+
+/// `$tabs | Where-Object { $_.url -like '<start>*' } | Select-Object -First 1` (case ignored).
+pub fn tab_like<'a>(tabs: &'a [serde_json::Value], start: &str) -> Option<&'a serde_json::Value> {
+    let start = start.to_lowercase();
+    tabs.iter().find(|t| url_text(t).to_lowercase().starts_with(&start))
+}
+
+/// `@($tabs | ForEach-Object { $_.url })`: each tab's address as ConvertFrom-Json gave it (measured: a missing
+/// one is kept as $null).
+pub fn tab_urls(tabs: &[serde_json::Value]) -> powershell::Ps {
+    powershell::Ps::List(
+        tabs.iter()
+            .map(|t| ps_of_json(t.get("url").unwrap_or(&serde_json::Value::Null)))
+            .collect(),
+    )
+}
+
+/// The scripts' `Cdp`: one DevTools call in a tab through its socket, its message written as `ConvertTo-Json
+/// -Compress` writes it; the answer as DevTools sent it (its JSON text), at most `buffer` bytes of it, waited
+/// for up to `seconds`. Err: what threw ([`NO_SOCKET`] for a tab without a socket).
+pub fn cdp(
+    system: &dyn System,
+    tab: &serde_json::Value,
+    method: &str,
+    params: serde_json::Value,
+    buffer: usize,
+    seconds: f64,
+) -> Result<String, String> {
+    let socket = match tab.get("webSocketDebuggerUrl") {
+        None | Some(serde_json::Value::Null) => return Err(NO_SOCKET.into()),
+        Some(url) => ps_of_json(url).text(),
+    };
+    let message = serde_json::json!({"id": 1, "method": method, "params": params});
+    system.devtools_message(&socket, &message.to_string(), buffer, seconds)
+}
+
+/// The keys SendKeys types for these: `%`, `^` and `+` hold Alt, Ctrl and Shift for the next key; `{ENTER}` (or
+/// `~`), `{ESC}` and `{TAB}`; a letter (a capital one with Shift) or a digit. Each is a virtual key pressed
+/// (false) or let go (true). Err: keys SendKeys would read otherwise, which no script sends.
+pub fn key_strokes(keys: &str) -> Result<Vec<(u16, bool)>, String> {
+    const SHIFT: u16 = 0x10;
+    let mut out = Vec::new();
+    let mut held: Vec<u16> = Vec::new();
+    let mut chars = keys.chars().peekable();
+    while let Some(c) = chars.next() {
+        let mut shift = false;
+        let key = match c {
+            '%' => {
+                held.push(0x12);
+                continue;
+            }
+            '^' => {
+                held.push(0x11);
+                continue;
+            }
+            '+' => {
+                held.push(SHIFT);
+                continue;
+            }
+            '~' => 0x0D,
+            '{' => {
+                let mut name = String::new();
+                for c in chars.by_ref() {
+                    if c == '}' {
+                        break;
+                    }
+                    name.push(c);
+                }
+                match name.to_uppercase().as_str() {
+                    "ENTER" => 0x0D,
+                    "ESC" | "ESCAPE" => 0x1B,
+                    "TAB" => 0x09,
+                    _ => return Err(format!("Keyword \"{name}\" is not valid.")),
+                }
+            }
+            'a'..='z' | '0'..='9' => c.to_ascii_uppercase() as u16,
+            'A'..='Z' => {
+                shift = true;
+                c as u16
+            }
+            _ => return Err(format!("keys this program does not type: {keys}")),
+        };
+        if shift && !held.contains(&SHIFT) {
+            held.push(SHIFT);
+        }
+        out.extend(held.iter().map(|vk| (*vk, false)));
+        out.push((key, false));
+        out.push((key, true));
+        out.extend(held.iter().rev().map(|vk| (*vk, true)));
+        held.clear();
+    }
+    Ok(out)
+}
+
+/// `[Text.Encoding]::UTF8.GetString($buffer, 0, $count)` of a text cut to its first `most` bytes.
+pub fn first_bytes(text: &str, most: usize) -> String {
+    let bytes = text.as_bytes();
+    String::from_utf8_lossy(&bytes[..bytes.len().min(most)]).into_owned()
+}
+
+/// A registry value of this type (REG_SZ is 1) as `"$(...)"` writes what .NET's RegistryKey gave for it: a text as
+/// it is, REG_EXPAND_SZ with its `%variables%` filled in, REG_DWORD and REG_QWORD as signed numbers, the texts of
+/// REG_MULTI_SZ and the bytes of any other type joined by spaces.
+pub fn registry_value_text(kind: u32, data: &[u8]) -> String {
+    let units = || -> Vec<u16> { data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect() };
+    let up_to_nul = |units: &[u16]| {
+        let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
+        String::from_utf16_lossy(&units[..end])
+    };
+    match kind {
+        1 => up_to_nul(&units()),
+        2 => expand_variables(&up_to_nul(&units()), &|name| std::env::var(name).ok()),
+        4 if data.len() >= 4 => i32::from_le_bytes([data[0], data[1], data[2], data[3]]).to_string(),
+        11 if data.len() >= 8 => {
+            let mut b = [0u8; 8];
+            b.copy_from_slice(&data[..8]);
+            i64::from_le_bytes(b).to_string()
+        }
+        7 => {
+            let units = units();
+            let mut texts: Vec<String> = units.split(|u| *u == 0).map(String::from_utf16_lossy).collect();
+            // the list ends with two NULs: the empty texts after the last one are not items
+            while texts.last().is_some_and(String::is_empty) {
+                texts.pop();
+            }
+            texts.join(" ")
+        }
+        _ => data.iter().map(u8::to_string).collect::<Vec<_>>().join(" "),
+    }
+}
+
+/// ExpandEnvironmentStrings: each `%name%` of a variable that is set replaced by its value; one that is not set
+/// kept as it is, its closing `%` able to open the next name.
+pub fn expand_variables(text: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) => match value(&after[..end]).filter(|_| end > 0) {
+                Some(found) => {
+                    out.push_str(&found);
+                    rest = &after[end + 1..];
+                }
+                None => {
+                    out.push('%');
+                    out.push_str(&after[..end]);
+                    rest = &after[end..];
+                }
+            },
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A value of ConvertFrom-Json as PowerShell holds it: an object a `[pscustomobject]`, a whole number an
+/// integer.
+pub fn ps_of_json(value: &serde_json::Value) -> powershell::Ps {
+    use powershell::Ps;
+    use serde_json::Value;
+    match value {
+        Value::Null => Ps::Null,
+        Value::Bool(b) => Ps::Bool(*b),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => Ps::Int(i),
+            None => Ps::Double(n.as_f64().unwrap_or_default()),
+        },
+        Value::String(s) => Ps::Str(s.clone()),
+        Value::Array(items) => Ps::List(items.iter().map(ps_of_json).collect()),
+        Value::Object(map) => Ps::Object(map.iter().map(|(k, v)| (k.clone(), ps_of_json(v))).collect()),
     }
 }
 
@@ -1248,6 +1601,112 @@ mod native {
         }
     }
 
+    /// URLDownloadToFileW: the file downloaded (COM started for this thread first). Err: Windows' words.
+    pub fn download(url: &str, file: &str) -> Result<(), String> {
+        use windows::core::HSTRING;
+        use windows::Win32::System::Com::Urlmon::URLDownloadToFileW;
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        // SAFETY: COM started for this thread (again is harmless); two strings alive for the download, no caller
+        // object and no progress callback.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(file), 0, None)
+        }
+        .map_err(|e| e.to_string())
+    }
+
+    /// Each process of that program (its file name, case ignored) with its command line, read as Win32_Process
+    /// reads it (NtQueryInformationProcess); "" when it cannot be read.
+    pub fn command_lines(name: &str) -> Vec<(u32, String)> {
+        snapshot()
+            .into_iter()
+            .filter(|(_, exe)| exe.eq_ignore_ascii_case(name))
+            .map(|(pid, _)| (pid, command_line(pid).unwrap_or_default()))
+            .collect()
+    }
+
+    fn command_line(pid: u32) -> Option<String> {
+        use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+        // SAFETY: plain numbers in; the handle is closed below.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+        let mut need = 0u32;
+        // SAFETY: with no buffer and a length of 0 the call only writes the size it needs.
+        let _ = unsafe {
+            NtQueryInformationProcess(
+                process,
+                ProcessCommandLineInformation,
+                std::ptr::null_mut(),
+                0,
+                &mut need,
+            )
+        };
+        let mut text = None;
+        // the UNICODE_STRING at the start: its length and room (two u16) and the address of its text
+        let head = 2 * std::mem::size_of::<usize>();
+        if need as usize >= head {
+            // u64s: the address in the UNICODE_STRING needs their alignment
+            let mut room = vec![0u64; (need as usize).div_ceil(8)];
+            // SAFETY: `room` holds at least `need` bytes and lives through the call.
+            let status = unsafe {
+                NtQueryInformationProcess(
+                    process,
+                    ProcessCommandLineInformation,
+                    room.as_mut_ptr().cast(),
+                    need,
+                    &mut need,
+                )
+            };
+            if status.is_ok() {
+                // SAFETY: the call wrote a UNICODE_STRING at the start of `room` whose text lies inside `room`,
+                // which is checked against its end before the text is read.
+                unsafe {
+                    let base = room.as_ptr().cast::<u8>();
+                    let length = base.cast::<u16>().read() as usize;
+                    let at = base.add(std::mem::size_of::<usize>()).cast::<*const u16>().read();
+                    let end = base as usize + room.len() * 8;
+                    if !at.is_null() && at as usize >= base as usize && at as usize + length <= end {
+                        text = Some(String::from_utf16_lossy(std::slice::from_raw_parts(at, length / 2)));
+                    }
+                }
+            }
+        }
+        // SAFETY: the handle opened above, closed once.
+        let _ = unsafe { CloseHandle(process) };
+        text
+    }
+
+    /// The keys pressed and let go, through SendInput. Err: Windows took fewer than all of them.
+    pub fn send_input(keys: &[(u16, bool)]) -> Result<(), String> {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+        };
+        let inputs: Vec<INPUT> = keys
+            .iter()
+            .map(|(vk, up)| INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VIRTUAL_KEY(*vk),
+                        wScan: 0,
+                        dwFlags: if *up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            })
+            .collect();
+        if inputs.is_empty() {
+            return Ok(());
+        }
+        // SAFETY: keyboard INPUTs of the size given, alive for the call.
+        let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+        if sent as usize == inputs.len() {
+            Ok(())
+        } else {
+            Err("Access is denied".into())
+        }
+    }
+
     /// Each process's id and its name as .NET's Process.ProcessName gives it (measured: Idle for process 0).
     pub fn process_names() -> Vec<(u32, String)> {
         snapshot()
@@ -1420,6 +1879,18 @@ mod native {
         None
     }
 
+    pub fn download(_url: &str, _file: &str) -> Result<(), String> {
+        Err("only on Windows".into())
+    }
+
+    pub fn command_lines(_name: &str) -> Vec<(u32, String)> {
+        Vec::new()
+    }
+
+    pub fn send_input(_keys: &[(u16, bool)]) -> Result<(), String> {
+        Err("only on Windows".into())
+    }
+
     pub fn process_names() -> Vec<(u32, String)> {
         Vec::new()
     }
@@ -1501,8 +1972,8 @@ mod registry {
     use windows::core::{HSTRING, PWSTR};
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR};
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumValueW, RegOpenKeyExW, RegSetValueExW, HKEY,
-        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD,
+        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD, REG_VALUE_TYPE,
     };
 
     fn split(key: &str) -> io::Result<(HKEY, &str)> {
@@ -1597,6 +2068,30 @@ mod registry {
         }
         Ok(names)
     }
+
+    /// A value read and written in a text as PowerShell writes it ([`super::registry_value_text`]).
+    pub fn text(key: &str, name: &str) -> io::Result<String> {
+        let open = open(key, KEY_READ)?;
+        let name = HSTRING::from(name);
+        let mut kind = REG_VALUE_TYPE::default();
+        let mut size = 0u32;
+        // SAFETY: a query of the type and size only: no buffer is given, both are written by the call.
+        check(unsafe { RegQueryValueExW(open.0, &name, None, Some(&mut kind), None, Some(&mut size)) })?;
+        let mut data = vec![0u8; size as usize];
+        // SAFETY: the buffer holds `size` bytes and the call writes at most that many, then the size it wrote.
+        check(unsafe {
+            RegQueryValueExW(
+                open.0,
+                &name,
+                None,
+                Some(&mut kind),
+                Some(data.as_mut_ptr()),
+                Some(&mut size),
+            )
+        })?;
+        data.truncate(size as usize);
+        Ok(super::registry_value_text(kind.0, &data))
+    }
 }
 
 #[cfg(not(windows))]
@@ -1616,6 +2111,10 @@ mod registry {
     }
 
     pub fn value_names(_key: &str) -> io::Result<Vec<String>> {
+        Err(none())
+    }
+
+    pub fn text(_key: &str, _name: &str) -> io::Result<String> {
         Err(none())
     }
 }

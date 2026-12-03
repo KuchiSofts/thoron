@@ -101,11 +101,7 @@ pub fn logon<D: Desktop>(system: &dyn System, desktop: &D, out: &mut dyn Write) 
 
 #[cfg(windows)]
 fn logon_main(_args: &[String]) -> u8 {
-    let desktop = match uia::com::ComDesktop::new() {
-        Ok(desktop) => Screen::Com(desktop),
-        Err(failure) => Screen::Broken(failure),
-    };
-    logon(&logon::Real::default(), &desktop, &mut io::stdout())
+    logon(&logon::Real::default(), &logon::screen(), &mut io::stdout())
 }
 
 /// UI Automation is Windows' own, and so is the Sandbox.
@@ -113,48 +109,6 @@ fn logon_main(_args: &[String]) -> u8 {
 fn logon_main(_args: &[String]) -> u8 {
     let _ = writeln!(io::stdout(), "only inside Windows Sandbox");
     2
-}
-
-/// The logon's desktop: UI Automation's, or, when it could not be had, one whose root is that failure (the
-/// script's `[AutomationElement]::RootElement` threw where it was first used).
-#[cfg(windows)]
-enum Screen {
-    Com(uia::com::ComDesktop),
-    Broken(Failure),
-}
-
-#[cfg(windows)]
-impl Desktop for Screen {
-    type Element = uia::com::ComElement;
-
-    fn root(&self) -> std::result::Result<Self::Element, Failure> {
-        match self {
-            Screen::Com(desktop) => desktop.root(),
-            Screen::Broken(failure) => Err(failure.clone()),
-        }
-    }
-
-    fn pids(&self, name: &str) -> HashSet<u32> {
-        match self {
-            Screen::Com(desktop) => desktop.pids(name),
-            Screen::Broken(_) => logon::Real::default().pids(name).into_iter().collect(),
-        }
-    }
-
-    fn enter(&self) -> std::result::Result<(), Failure> {
-        match self {
-            Screen::Com(desktop) => desktop.enter(),
-            Screen::Broken(failure) => Err(failure.clone()),
-        }
-    }
-
-    fn sleep(&self, seconds: f64) {
-        py::sleep(seconds);
-    }
-
-    fn now(&self) -> f64 {
-        py::monotonic()
-    }
 }
 
 /// The script's `Save`: the findings so far, ConvertTo-Json -Depth 5.

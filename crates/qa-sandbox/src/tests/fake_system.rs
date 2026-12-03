@@ -60,6 +60,24 @@ pub struct FakeSystem {
     pub names: Vec<(u32, &'static str)>,
     /// How many times a name is looked up before it resolves.
     pub unresolved: Cell<usize>,
+    /// Registry values as PowerShell writes them in a text: key, name and text.
+    pub texts: RefCell<Vec<(String, String, String)>>,
+    /// What `Invoke-RestMethod` gets from an address (None: it throws that it could not connect).
+    #[allow(clippy::type_complexity)]
+    pub rest: Option<Box<dyn Fn(&FakeSystem, &str) -> Result<serde_json::Value, String>>>,
+    /// What a DevTools socket answers to a message (None: the connection fails).
+    #[allow(clippy::type_complexity)]
+    pub devtools: Option<Box<dyn Fn(&FakeSystem, &str, &str) -> Result<String, String>>>,
+    /// Other programs that run, by name (each is one process).
+    pub others: RefCell<Vec<&'static str>>,
+    /// Downloads that fail: a part of the address and the words of the error.
+    pub download_errors: Vec<(&'static str, String)>,
+    /// The command lines of programs that run: the program's file name, its id and its command line.
+    pub command_lines: RefCell<Vec<(&'static str, u32, String)>>,
+    /// What a program run by a script's line writes (output and errors as one), by a part of its arguments.
+    pub merged: Vec<(&'static str, Vec<u8>)>,
+    /// The status each HTTPS address answers with (none: no answer came).
+    pub statuses: Vec<(&'static str, u16)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -117,6 +135,14 @@ impl FakeSystem {
             listening: RefCell::new(Vec::new()),
             names: Vec::new(),
             unresolved: Cell::new(0),
+            texts: RefCell::new(Vec::new()),
+            rest: None,
+            devtools: None,
+            others: RefCell::new(Vec::new()),
+            download_errors: Vec::new(),
+            command_lines: RefCell::new(Vec::new()),
+            merged: Vec::new(),
+            statuses: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -360,6 +386,9 @@ impl System for FakeSystem {
         if let Some(dir) = &how.cwd {
             line.push_str(&format!(" (in {dir})"));
         }
+        if how.hidden {
+            line.push_str(" -WindowStyle Hidden");
+        }
         self.log(line);
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
@@ -433,6 +462,9 @@ impl System for FakeSystem {
 
     fn kill_named(&self, name: &str) {
         self.log(format!("kill {name}"));
+        self.others
+            .borrow_mut()
+            .retain(|other| !other.eq_ignore_ascii_case(name));
         if name == "thoron" {
             self.browsers.set(0);
             self.windows.borrow_mut().clear();
@@ -467,7 +499,9 @@ impl System for FakeSystem {
         if name == "thoron" {
             (0..self.browsers.get() as u32).map(|i| 4000 + i).collect()
         } else {
-            Vec::new()
+            let others = self.others.borrow();
+            let count = others.iter().filter(|other| other.eq_ignore_ascii_case(name)).count();
+            (0..count as u32).map(|i| 5000 + i).collect()
         }
     }
 
@@ -521,8 +555,83 @@ impl System for FakeSystem {
         self.listening.borrow_mut().clear();
     }
 
-    fn http_put(&self, url: &str) -> Result<(), String> {
-        self.log(format!("PUT {url}"));
+    fn command_lines(&self, name: &str) -> Vec<(u32, String)> {
+        self.command_lines
+            .borrow()
+            .iter()
+            .filter(|(program, _, _)| program.eq_ignore_ascii_case(name))
+            .map(|(_, pid, line)| (*pid, line.clone()))
+            .collect()
+    }
+
+    fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
+        let line = args.join(" ");
+        self.log(format!("{program} {line} 2>&1"));
+        if self.not_starting.iter().any(|p| p == program) {
+            return Err(io::Error::from_raw_os_error(2));
+        }
+        Ok(self
+            .merged
+            .iter()
+            .find(|(part, _)| line.contains(part))
+            .map(|(_, bytes)| bytes.clone())
+            .unwrap_or_default())
+    }
+
+    fn https_status(&self, url: &str, seconds: f64) -> Result<u16, String> {
+        self.log(format!("status {url} -TimeoutSec {seconds}"));
+        self.statuses
+            .iter()
+            .find(|(u, _)| *u == url)
+            .map(|(_, status)| *status)
+            .ok_or_else(|| "Unable to connect to the remote server".to_string())
+    }
+
+    fn send_keys(&self, keys: &str) -> Result<(), String> {
+        self.log(format!("SendWait {keys}"));
+        crate::logon::key_strokes(keys).map(|_| ())
+    }
+
+    fn download(&self, url: &str, file: &str) -> Result<(), String> {
+        self.log(format!("download {url} {file}"));
+        if let Some((_, error)) = self.download_errors.iter().find(|(part, _)| url.contains(part)) {
+            return Err(error.clone());
+        }
+        self.put(file, b"setup");
+        Ok(())
+    }
+
+    fn registry_text(&self, key: &str, name: &str) -> String {
+        self.texts
+            .borrow()
+            .iter()
+            .find(|(k, n, _)| k.eq_ignore_ascii_case(key) && n.eq_ignore_ascii_case(name))
+            .map(|(_, _, text)| text.clone())
+            .unwrap_or_default()
+    }
+
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String> {
+        self.log(format!("GET {url} -TimeoutSec {seconds}"));
+        match &self.rest {
+            Some(rest) => rest(self, url),
+            None => Err("Unable to connect to the remote server".into()),
+        }
+    }
+
+    fn devtools_message(&self, socket: &str, message: &str, _buffer: usize, _seconds: f64) -> Result<String, String> {
+        self.log(format!("send {socket} {message}"));
+        match &self.devtools {
+            Some(answer) => answer(self, socket, message),
+            None => Err(crate::logon::SOCKET_FAILED.into()),
+        }
+    }
+
+    fn http_put(&self, url: &str, seconds: f64) -> Result<(), String> {
+        self.log(if seconds == 100.0 {
+            format!("PUT {url}")
+        } else {
+            format!("PUT {url} -TimeoutSec {seconds}")
+        });
         if let Some(error) = &self.put_error {
             return Err(error.clone());
         }

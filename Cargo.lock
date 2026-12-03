@@ -775,6 +775,7 @@ dependencies = [
  "serde_json",
  "thoron-common",
  "thoron-qa",
+ "thoron-qa-adblock-lists",
  "thoron-release",
  "thoron-update-manifest",
  "windows",

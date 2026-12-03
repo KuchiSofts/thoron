@@ -119,3 +119,37 @@ fn test_the_help_is_argparse_s() {
         "{err}"
     );
 }
+
+#[test]
+fn test_no_gpg_ends_as_python_s_uncaught_error() {
+    // subprocess raised FileNotFoundError for a missing gpg, which key_ceremony.py did not catch: the traceback's
+    // last line, exit status 1; what make had written is wiped
+    let folder = std::env::temp_dir().join(format!("thoron-kc-nogpg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let path = folder.join("k").to_string_lossy().into_owned();
+    let out = Command::new(CEREMONY)
+        .args(["make", "--out", &path, "--allow-network"])
+        .env(
+            "PATH",
+            if cfg!(windows) {
+                r"C:\Windows\system32"
+            } else {
+                "/nonexistent"
+            },
+        )
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let want = if cfg!(windows) {
+        "FileNotFoundError: [WinError 2] The system cannot find the file specified
+"
+        .to_string()
+    } else {
+        "FileNotFoundError: [Errno 2] No such file or directory: 'gpg'
+"
+        .to_string()
+    };
+    assert_eq!((out.status.code(), err.as_ref()), (Some(1), want.as_str()));
+    assert!(!folder.join("k").exists());
+    let _ = std::fs::remove_dir_all(&folder);
+}

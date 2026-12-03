@@ -570,9 +570,10 @@ pub fn gpg(home: &Path, args: &[&str], data: Option<&[u8]>) -> Result<Output> {
         .stdin(if data.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // no gpg: subprocess's FileNotFoundError, which the Python tool did not catch
     let mut child = command
         .spawn()
-        .map_err(|error| CeremonyError(format!("gpg: {error}")))?;
+        .map_err(|error| CeremonyError::crash(thoron_common::python::spawn_error(&error, "gpg").to_string()))?;
     if let Some(data) = data {
         if let Some(mut input) = child.stdin.take() {
             let _ = input.write_all(data);

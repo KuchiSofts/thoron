@@ -26,7 +26,6 @@ pub mod help;
 pub mod patch_delta;
 pub mod py;
 pub mod pychars;
-pub mod pyjson;
 pub mod pyre;
 pub mod url;
 pub mod zip;

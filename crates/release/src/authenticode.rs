@@ -14,8 +14,9 @@ use regex::Regex;
 use crate::args::{subcommand, Opt, Parser};
 use crate::elf_check::{path_key, rglob};
 use crate::pe_check::suffix;
+use crate::py;
 use crate::run::{self, Done};
-use crate::{py, pyjson};
+use thoron_common::pyjson;
 
 pub const DOC: &str = include_str!("doc/authenticode.txt");
 
@@ -215,11 +216,11 @@ fn scratch() -> std::io::Result<PathBuf> {
 /// Python's `str()` of a JSON value read from the check.
 fn shown(value: Option<&pyjson::Value>) -> String {
     match value {
-        Some(pyjson::Value::Str(s)) => s.clone(),
+        Some(pyjson::Value::Str(s)) => s.to_string_lossy(),
         Some(pyjson::Value::Bool(true)) => "True".into(),
         Some(pyjson::Value::Bool(false)) => "False".into(),
         Some(pyjson::Value::Null) | None => "None".into(),
-        Some(other) => pyjson::dumps(other, None, false),
+        Some(other) => pyjson::dumps(other, pyjson::Style::default()),
     }
 }
 

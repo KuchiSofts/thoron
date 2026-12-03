@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
+use thoron_common::pyjson;
 
 use crate::error::{Error, Result};
 
@@ -211,144 +212,94 @@ pub fn int(text: &str) -> Option<i64> {
     Some(if negative { -value } else { value })
 }
 
-/// `json.loads(text)`.
-pub fn loads(text: &str) -> Result<Value> {
-    serde_json::from_str(text).map_err(|e| Error::Value(e.to_string()))
+// --- JSON: thoron-common's pyjson, on the checks' serde_json values ---------------------------------------------
+
+/// The deepest nesting the checks read: serde_json's own limit, kept because its values drop and convert by
+/// recursion (Python reads up to `pyjson::MOST_DEPTH`).
+const MOST_SERDE_DEPTH: usize = 128;
+
+/// A serde_json value as `json.loads` would have given it, for Python's writing, showing and comparing.
+fn to_py(value: &Value) -> pyjson::Value {
+    match value {
+        Value::Null => pyjson::Value::Null,
+        Value::Bool(b) => pyjson::Value::Bool(*b),
+        Value::Number(n) if n.is_f64() => pyjson::Value::Float(n.as_f64().unwrap_or(0.0)),
+        Value::Number(n) => pyjson::Value::Int(n.to_string()),
+        Value::String(s) => pyjson::Value::str(s),
+        Value::Array(items) => pyjson::Value::List(items.iter().map(to_py).collect()),
+        Value::Object(map) => pyjson::Value::Map(map.iter().map(|(k, v)| (k.into(), to_py(v))).collect()),
+    }
 }
 
-/// `json.loads(bytes)`: UTF-8, as json reads bytes.
+/// What `json.loads` gave, as a serde_json value: an integer past 64 bits becomes a float (serde_json's own way),
+/// a lone surrogate U+FFFD; NaN and Infinity, which serde_json cannot hold, are refused.
+fn to_serde(value: &pyjson::Value) -> Result<Value> {
+    Ok(match value {
+        pyjson::Value::Null => Value::Null,
+        pyjson::Value::Bool(b) => Value::Bool(*b),
+        pyjson::Value::Int(digits) => match (digits.parse::<i64>(), digits.parse::<u64>()) {
+            (Ok(n), _) => Value::from(n),
+            (_, Ok(n)) => Value::from(n),
+            _ => float_value(digits.parse::<f64>().unwrap_or(f64::NAN))?,
+        },
+        pyjson::Value::Float(x) => float_value(*x)?,
+        pyjson::Value::Str(text) => Value::String(text.to_string_lossy()),
+        pyjson::Value::List(items) => Value::Array(items.iter().map(to_serde).collect::<Result<_>>()?),
+        pyjson::Value::Map(pairs) => Value::Object(
+            pairs
+                .iter()
+                .map(|(k, v)| Ok((k.to_string_lossy(), to_serde(v)?)))
+                .collect::<Result<Map<String, Value>>>()?,
+        ),
+    })
+}
+
+fn float_value(x: f64) -> Result<Value> {
+    serde_json::Number::from_f64(x)
+        .map(Value::Number)
+        .ok_or_else(|| Error::Value(format!("{} cannot be held in a JSON value here", float_repr(x))))
+}
+
+fn json_error(error: pyjson::Error) -> Error {
+    Error::Value(error.to_string())
+}
+
+const SERDE_READ: pyjson::Read = pyjson::Read {
+    most_depth: MOST_SERDE_DEPTH,
+    whole_numbers: false,
+    single_keys: false,
+};
+
+/// `json.loads(text)`.
+pub fn loads(text: &str) -> Result<Value> {
+    to_serde(&pyjson::loads_with(text, SERDE_READ).map_err(json_error)?)
+}
+
+/// `json.loads(bytes)`: their encoding as json finds it (UTF-8 unless a BOM or zero bytes say otherwise).
 pub fn loads_bytes(bytes: &[u8]) -> Result<Value> {
-    serde_json::from_slice(bytes).map_err(|e| Error::Value(e.to_string()))
+    to_serde(&pyjson::loads_bytes_with(bytes, SERDE_READ).map_err(json_error)?)
 }
 
 /// `json.dumps(value)`: on one line, ", " between items and ": " after keys, ASCII only.
 pub fn dumps(value: &Value) -> String {
-    let mut out = String::new();
-    write_json(&mut out, value, None, 0);
-    out
+    pyjson::dumps(&to_py(value), pyjson::Style::default())
 }
 
 /// `json.dumps(value, indent=indent)`: an item a line, "," at the end of a line, ASCII only.
 pub fn dumps_indent(value: &Value, indent: usize) -> String {
-    let mut out = String::new();
-    write_json(&mut out, value, Some(indent), 0);
-    out
-}
-
-fn write_json(out: &mut String, value: &Value, indent: Option<usize>, level: usize) {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&number(n)),
-        Value::String(s) => quote_json(out, s),
-        Value::Array(items) if items.is_empty() => out.push_str("[]"),
-        Value::Object(map) if map.is_empty() => out.push_str("{}"),
-        Value::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                separate(out, i, indent, level + 1);
-                write_json(out, item, indent, level + 1);
-            }
-            close(out, indent, level);
-            out.push(']');
-        }
-        Value::Object(map) => {
-            out.push('{');
-            for (i, (key, item)) in map.iter().enumerate() {
-                separate(out, i, indent, level + 1);
-                quote_json(out, key);
-                out.push_str(": ");
-                write_json(out, item, indent, level + 1);
-            }
-            close(out, indent, level);
-            out.push('}');
-        }
-    }
-}
-
-fn separate(out: &mut String, i: usize, indent: Option<usize>, level: usize) {
-    match indent {
-        None if i > 0 => out.push_str(", "),
-        None => {}
-        Some(width) => {
-            if i > 0 {
-                out.push(',');
-            }
-            out.push('\n');
-            out.push_str(&" ".repeat(width * level));
-        }
-    }
-}
-
-fn close(out: &mut String, indent: Option<usize>, level: usize) {
-    if let Some(width) = indent {
-        out.push('\n');
-        out.push_str(&" ".repeat(width * level));
-    }
-}
-
-fn number(n: &serde_json::Number) -> String {
-    if n.is_f64() {
-        let x = n.as_f64().unwrap_or(0.0);
-        if x.is_nan() {
-            "NaN".into()
-        } else if x.is_infinite() {
-            if x > 0.0 { "Infinity" } else { "-Infinity" }.into()
-        } else {
-            float_repr(x)
-        }
-    } else {
-        n.to_string()
-    }
-}
-
-fn quote_json(out: &mut String, text: &str) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(c),
-            _ => {
-                let mut units = [0u16; 2];
-                for unit in c.encode_utf16(&mut units) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-        }
-    }
-    out.push('"');
+    pyjson::dumps(&to_py(value), pyjson::Style::default().indent(indent))
 }
 
 /// `repr()` of what `json.loads` gives: None, True, 'text', [1, 2], {'key': 'value'}.
 pub fn repr(value: &Value) -> String {
-    match value {
-        Value::Null => "None".into(),
-        Value::Bool(b) => if *b { "True" } else { "False" }.into(),
-        Value::Number(n) if n.is_f64() => float_repr(n.as_f64().unwrap_or(0.0)),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => thoron_common::python::repr(s),
-        Value::Array(items) => format!("[{}]", items.iter().map(repr).collect::<Vec<_>>().join(", ")),
-        Value::Object(map) => format!(
-            "{{{}}}",
-            map.iter()
-                .map(|(k, v)| format!("{}: {}", thoron_common::python::repr(k), repr(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
+    to_py(value).repr()
 }
 
 /// `str()` of what `json.loads` gives: a text as it is, anything else as `repr()`.
 pub fn str(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
-        other => repr(other),
+        other => to_py(other).py_str(),
     }
 }
 
@@ -364,13 +315,11 @@ pub fn repr_of(value: Option<&Value>) -> String {
 
 /// Whether Python counts the value as true.
 pub fn truthy(value: &Value) -> bool {
+    // a container's truth is its length alone: it is not copied whole for that
     match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        Value::String(s) => !s.is_empty(),
         Value::Array(items) => !items.is_empty(),
         Value::Object(map) => !map.is_empty(),
+        scalar => to_py(scalar).truthy(),
     }
 }
 
@@ -379,48 +328,10 @@ pub fn truthy_of(value: Option<&Value>) -> bool {
     value.is_some_and(truthy)
 }
 
-enum Num {
-    Int(i128),
-    Float(f64),
-}
-
-fn as_num(value: &Value) -> Option<Num> {
-    match value {
-        Value::Bool(b) => Some(Num::Int(*b as i128)),
-        Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                Some(Num::Int(i as i128))
-            } else if let Some(u) = n.as_u64() {
-                Some(Num::Int(u as i128))
-            } else {
-                n.as_f64().map(Num::Float)
-            }
-        }
-        _ => None,
-    }
-}
-
 /// `a == b` as Python compares what `json.loads` gives: numbers and booleans by value (True == 1 == 1.0),
 /// lists item by item, objects key by key whatever their order.
 pub fn eq(a: &Value, b: &Value) -> bool {
-    if let (Some(x), Some(y)) = (as_num(a), as_num(b)) {
-        return match (x, y) {
-            (Num::Int(x), Num::Int(y)) => x == y,
-            (Num::Float(x), Num::Float(y)) => x == y,
-            (Num::Int(i), Num::Float(f)) | (Num::Float(f), Num::Int(i)) => {
-                f.is_finite() && f.fract() == 0.0 && f.abs() < 1.7e38 && f as i128 == i
-            }
-        };
-    }
-    match (a, b) {
-        (Value::Null, Value::Null) => true,
-        (Value::String(x), Value::String(y)) => x == y,
-        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| eq(x, y)),
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| eq(v, w)))
-        }
-        _ => false,
-    }
+    to_py(a) == to_py(b)
 }
 
 /// `d.get(key) == other`, where a missing key is None.

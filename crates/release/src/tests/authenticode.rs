@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use super::support::{put, Temp};
 use crate::authenticode as ac;
-use crate::pyjson::{self, Value};
 use crate::run::Done;
+use thoron_common::pyjson::{self, Value};
 
 const THUMB: &str = "0123456789abcdef0123456789abcdef01234567";
 const TS: &str = "http://timestamp.example.com/rfc3161";
@@ -34,7 +34,7 @@ fn entry(path: &str, status: &str, timestamped: bool, signer: &str) -> Value {
 fn check_lines(entries: &[Value]) -> String {
     entries
         .iter()
-        .map(|e| pyjson::dumps(e, None, false))
+        .map(|e| pyjson::dumps(e, pyjson::Style::default()))
         .collect::<Vec<_>>()
         .join("\n")
 }

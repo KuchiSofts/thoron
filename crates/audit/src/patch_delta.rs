@@ -33,8 +33,8 @@ use crate::argparse::{Arg, Kind, Namespace, Parser};
 use crate::audit_diff::{changes, git, read_blobs, REGULAR_OR_LINK};
 use crate::help::{PATCH_DELTA_HELP, PATCH_DELTA_USAGE};
 use crate::py::{decode_replace, int, strip, PyError};
-use crate::pyjson::{self, Out};
 use crate::pyre::{Re, Text};
+use thoron_common::pyjson::{self, Style, Value};
 
 static PATCH_NAME_RE: LazyLock<Re> = LazyLock::new(|| Re::new(r"\.(patch|diff)$"));
 static HUNK_RE: LazyLock<Re> = LazyLock::new(|| Re::anchored(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@"));
@@ -170,27 +170,27 @@ pub fn compare(repo: &str, base: &str, target: &str, paths: &[String]) -> Result
 
 fn to_json(entries: &[Entry]) -> String {
     let pairs = |lines: &[(String, String)]| {
-        Out::List(
+        Value::List(
             lines
                 .iter()
-                .map(|(inner, line)| pyjson::texts(&[inner, line]))
+                .map(|(inner, line)| Value::List(vec![Value::str(inner), Value::str(line)]))
                 .collect(),
         )
     };
-    let value = Out::List(
+    let value = Value::List(
         entries
             .iter()
             .map(|e| {
-                Out::Map(vec![
-                    ("path".into(), pyjson::text(&e.path)),
-                    ("state".into(), pyjson::text(&e.state)),
+                Value::Map(vec![
+                    ("path".into(), Value::str(&e.path)),
+                    ("state".into(), Value::str(&e.state)),
                     ("gained".into(), pairs(&e.gained)),
                     ("lost".into(), pairs(&e.lost)),
                 ])
             })
             .collect(),
     );
-    pyjson::dumps(&value)
+    pyjson::dumps(&value, Style::default().indent(1))
 }
 
 pub(crate) fn parser() -> Parser {

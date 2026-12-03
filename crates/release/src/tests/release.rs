@@ -21,9 +21,9 @@ use super::portable::program;
 use super::portable_linux::{deb_with, the_deb};
 use super::support::{put, Temp};
 use crate::changelog;
-use crate::pyjson::{self, Value};
 use crate::release::{self as rel, Assembly, Error, Hooks};
 use crate::version as ver;
+use thoron_common::pyjson::{self, Value};
 
 pub const UPSTREAM_ARGS: &str = "target_os = \"win\"\nbundle_widevine_cdm = true\nenable_rlz = true\n";
 pub const GOOD_LIST: [&str; 2] = ["Chrome-bin/thoron.exe", "Chrome-bin/158.0.8127.3000/chrome.dll"];
@@ -286,25 +286,21 @@ pub fn zip_read(path: &Path, name: &str) -> Vec<u8> {
 }
 
 pub fn json_text(value: &Value) -> String {
-    pyjson::dumps(value, None, false)
+    pyjson::dumps(value, pyjson::Style::default())
 }
 
 /// A JSON map with these keys changed or added (`dict.update`).
 pub fn updated(text: &str, changes: Vec<(&str, Value)>) -> String {
-    let Value::Map(mut pairs) = pyjson::loads(text).unwrap() else {
-        panic!("not a map")
-    };
+    let mut map = pyjson::loads(text).unwrap();
+    assert!(map.is_map(), "not a map");
     for (key, value) in changes {
-        match pairs.iter_mut().find(|(k, _)| k == key) {
-            Some(pair) => pair.1 = value,
-            None => pairs.push((key.to_string(), value)),
-        }
+        map.set(key, value);
     }
-    json_text(&Value::Map(pairs))
+    json_text(&map)
 }
 
 pub fn str_value(text: &str) -> Value {
-    Value::Str(text.into())
+    Value::str(text)
 }
 
 /// A fake build: the tree, its out dir and the release folder it goes to.

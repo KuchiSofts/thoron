@@ -4,9 +4,9 @@
 //! Tests of the parts of the updater hand-off check that do not need the updater program
 //! (tools/qa/tests/test_updater_handoff_check.py).
 
-use crate::pyjson::dumps;
 use crate::updater_handoff_check as hc;
 use std::collections::BTreeMap;
+use thoron_common::pyjson::{dumps, Style};
 use thoron_common::sha256;
 
 #[test]
@@ -31,7 +31,7 @@ fn test_the_files_as_the_updater_takes_them() {
     assert_eq!(listed[0], want);
     // the --files file, as json.dumps writes the list
     assert_eq!(
-        dumps(&listed[0], None, true),
+        dumps(&listed[0], Style::default()),
         format!(
             "{{\"path\": \"thoron.exe\", \"size\": 2, \"sha256\": \"{}\"}}",
             sha256::hex(&sha256::digest(b"aa"))

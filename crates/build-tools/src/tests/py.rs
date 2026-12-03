@@ -5,7 +5,6 @@
 
 use crate::args::{Arg, Parser, Stop};
 use crate::py;
-use crate::pyjson::{self, Value};
 
 #[test]
 fn test_splitlines_as_python() {
@@ -111,70 +110,6 @@ fn test_decode_errors_as_python() {
         "'utf-8' codec can't decode bytes in position 0-1: unexpected end of data"
     );
     assert!(py::decode_error("ok".as_bytes()).is_none());
-}
-
-#[test]
-fn test_json_reads_as_python() {
-    let v = pyjson::loads(r#"{"a": 1, "b": [true, null, 2.5, "\u00e9\ud83d\ude00"], "a": 3, "c": -0}"#).unwrap();
-    assert_eq!(
-        v,
-        Value::Map(vec![
-            ("a".into(), Value::int(3)),
-            (
-                "b".into(),
-                Value::List(vec![
-                    Value::Bool(true),
-                    Value::Null,
-                    Value::Float(2.5),
-                    Value::str("\u{e9}\u{1f600}")
-                ])
-            ),
-            ("c".into(), Value::int(0)),
-        ])
-    );
-    let error = |text: &str| pyjson::loads(text).unwrap_err().message;
-    assert_eq!(error(""), "Expecting value: line 1 column 1 (char 0)");
-    assert_eq!(error("{\"a\" 1}"), "Expecting ':' delimiter: line 1 column 6 (char 5)");
-    assert_eq!(error("[1,]"), "Expecting value: line 1 column 4 (char 3)");
-    assert_eq!(
-        error("{\"a\": 1,}"),
-        "Expecting property name enclosed in double quotes: line 1 column 9 (char 8)"
-    );
-    assert_eq!(error("[1 2]"), "Expecting ',' delimiter: line 1 column 4 (char 3)");
-    assert_eq!(error("{} x"), "Extra data: line 1 column 4 (char 3)");
-    assert_eq!(
-        error("\"ab"),
-        "Unterminated string starting at: line 1 column 1 (char 0)"
-    );
-    assert_eq!(
-        error("\"a\nb\""),
-        "Invalid control character at: line 1 column 3 (char 2)"
-    );
-    assert_eq!(error("\"\\x\""), "Invalid \\escape: line 1 column 2 (char 1)");
-    assert_eq!(error("\n\n  ]"), "Expecting value: line 3 column 3 (char 4)");
-    assert_eq!(pyjson::loads("NaN").unwrap().py_repr(), "nan");
-    assert_eq!(
-        pyjson::loads("123456789012345678901234567890").unwrap(),
-        Value::int(123456789012345678901234567890)
-    );
-}
-
-#[test]
-fn test_json_writes_as_python() {
-    let v = Value::Map(vec![
-        (
-            "b".into(),
-            Value::List(vec![Value::int(1), Value::Float(1e16), Value::str("\u{e9}\"\u{1f600}")]),
-        ),
-        ("a".into(), Value::Map(vec![])),
-        ("c".into(), Value::List(vec![])),
-    ]);
-    assert_eq!(
-        pyjson::dumps(&v, 2, false),
-        "{\n  \"b\": [\n    1,\n    1e+16,\n    \"\\u00e9\\\"\\ud83d\\ude00\"\n  ],\n  \"a\": {},\n  \"c\": []\n}"
-    );
-    assert!(pyjson::dumps(&v, 2, true).starts_with("{\n  \"a\": {},"));
-    assert_eq!(v.py_repr(), "{'b': [1, 1e+16, '\u{e9}\"\u{1f600}'], 'a': {}, 'c': []}");
 }
 
 #[test]

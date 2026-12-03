@@ -18,13 +18,19 @@ pub mod buildinfo;
 pub mod patch_edit;
 pub mod pipeline;
 pub mod py;
-pub mod pyjson;
 pub mod rebase_merge;
 pub mod rebase_report;
 pub mod release_args;
 pub mod rust_crates;
 pub mod source_tree;
 pub mod wslconfig;
+
+/// What `json.loads` raised, as the programs carry an exception.
+impl From<thoron_common::pyjson::Error> for py::Failure {
+    fn from(error: thoron_common::pyjson::Error) -> py::Failure {
+        py::Failure::new(error.qualified_name(), error.to_string())
+    }
+}
 
 #[cfg(test)]
 mod tests;

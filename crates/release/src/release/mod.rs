@@ -25,8 +25,8 @@ use regex::Regex;
 use thoron_update_manifest as mf;
 
 use crate::args::{self, Opt, Parser};
-use crate::pyjson::Value;
 use crate::{changelog, package_audit, portable, py, run, version};
+use thoron_common::pyjson::Value;
 
 mod gates;
 mod package;
@@ -495,33 +495,9 @@ pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     false
 }
 
-/// `str(value)` of a JSON value, as an f-string writes it.
+/// `str(value)` of a JSON value that may be missing, as an f-string writes it.
 pub fn py_str(value: Option<&Value>) -> String {
-    match value {
-        None | Some(Value::Null) => "None".into(),
-        Some(Value::Str(text)) => text.clone(),
-        Some(other) => py_repr(other),
-    }
-}
-
-/// `repr(value)` of a JSON value.
-pub fn py_repr(value: &Value) -> String {
-    match value {
-        Value::Null => "None".into(),
-        Value::Bool(b) => (if *b { "True" } else { "False" }).into(),
-        Value::Int(n) => n.to_string(),
-        Value::Float(_) => crate::pyjson::dumps(value, None, false),
-        Value::Str(text) => py::repr(text),
-        Value::List(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
-        Value::Map(pairs) => format!(
-            "{{{}}}",
-            pairs
-                .iter()
-                .map(|(k, v)| format!("{}: {}", py::repr(k), py_repr(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
+    value.map_or_else(|| "None".into(), Value::py_str)
 }
 
 /// The class of the exception Python raised for an I/O error.
@@ -587,8 +563,7 @@ pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String
 pub type ArgsCheck<'a> = Box<dyn Fn(&str, &str) -> Result<Vec<String>, String> + 'a>;
 pub type Gh<'a> = Box<dyn Fn(&[String]) -> Result<(), Error> + 'a>;
 pub type ManifestSign<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts, i64) -> Result<Vec<u8>, mf::Error> + 'a>;
-pub type ManifestVerify<'a> =
-    Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<thoron_common::pyjson::Value, mf::Error> + 'a>;
+pub type ManifestVerify<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<Value, mf::Error> + 'a>;
 pub type AdblockVerify<'a> = Box<dyn Fn(&str, &[u8]) -> Option<String> + 'a>;
 pub type PortableBuild<'a> =
     Box<dyn Fn(&Path, &Path, &str, &Path, &Path) -> Result<portable::Made, portable::PortableError> + 'a>;

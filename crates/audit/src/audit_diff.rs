@@ -27,9 +27,9 @@ use crate::py::{list, repr};
 use crate::argparse::{Arg, Kind, Namespace, Parser};
 use crate::help::{AUDIT_DIFF_HELP, AUDIT_DIFF_USAGE};
 use crate::py::{decode_replace, head, lower, split, strip, thousands, PyError};
-use crate::pyjson::{self, Out};
 use crate::pyre::{Re, Text};
 use crate::url::parse_http;
+use thoron_common::pyjson::{self, Style, Value};
 
 /// Huge, non-executable translation data; skipped to keep reports readable.
 static SKIP_TEXT_RE: LazyLock<Re> = LazyLock::new(|| Re::new(r"\.xtb$|/translations/"));
@@ -850,74 +850,90 @@ fn print_report(section: &str, r: &Report, out: &mut dyn Write) -> std::io::Resu
 }
 
 fn to_json(r: &Report) -> String {
-    let pair = |k: &str, v: &str| (k.to_string(), pyjson::text(v));
-    let value = Out::Map(vec![
+    let pair = |k: &str, v: &str| (pyjson::Text::from(k), Value::str(v));
+    let value = Value::Map(vec![
         (
             "binaries".into(),
-            Out::List(
+            Value::List(
                 r.binaries
                     .iter()
-                    .map(|(p, s, n)| Out::Map(vec![pair("path", p), pair("status", s), ("size".into(), Out::Int(*n))]))
+                    .map(|(p, s, n)| {
+                        Value::Map(vec![
+                            pair("path", p),
+                            pair("status", s),
+                            ("size".into(), Value::from(*n)),
+                        ])
+                    })
                     .collect(),
             ),
         ),
         (
             "submodules".into(),
-            Out::List(
+            Value::List(
                 r.submodules
                     .iter()
-                    .map(|(p, o, n)| Out::Map(vec![pair("path", p), pair("old", o), pair("new", n)]))
+                    .map(|(p, o, n)| Value::Map(vec![pair("path", p), pair("old", o), pair("new", n)]))
                     .collect(),
             ),
         ),
-        ("gitmodules_changed".into(), Out::Bool(r.gitmodules_changed)),
+        ("gitmodules_changed".into(), Value::Bool(r.gitmodules_changed)),
         (
             "ci_workflows".into(),
-            Out::List(
+            Value::List(
                 r.ci_changes
                     .iter()
-                    .map(|(p, s)| Out::Map(vec![pair("path", p), pair("status", s)]))
+                    .map(|(p, s)| Value::Map(vec![pair("path", p), pair("status", s)]))
                     .collect(),
             ),
         ),
         (
             "endpoints".into(),
-            Out::Map(
+            Value::Map(
                 r.endpoints
                     .items
                     .iter()
-                    .map(|(h, f)| (h.clone(), pyjson::texts(&f.iter().collect::<Vec<_>>())))
+                    .map(|(h, f)| {
+                        (
+                            pyjson::Text::from(h),
+                            Value::List(f.iter().map(|x| Value::str(x)).collect()),
+                        )
+                    })
                     .collect(),
             ),
         ),
         (
             "patterns".into(),
-            Out::Map(
+            Value::Map(
                 r.patterns
                     .items
                     .iter()
                     .map(|(k, v)| {
                         let hits = v
                             .iter()
-                            .map(|(p, t)| Out::Map(vec![pair("path", p), pair("line", t)]))
+                            .map(|(p, t)| Value::Map(vec![pair("path", p), pair("line", t)]))
                             .collect();
-                        (k.clone(), Out::List(hits))
+                        (pyjson::Text::from(k), Value::List(hits))
                     })
                     .collect(),
             ),
         ),
         (
             "security".into(),
-            Out::Map(
+            Value::Map(
                 r.security
                     .items
                     .iter()
-                    .map(|(p, lines)| (p.clone(), pyjson::texts(lines)))
+                    .map(|(p, lines)| {
+                        (
+                            pyjson::Text::from(p),
+                            Value::List(lines.iter().map(|x| Value::str(x)).collect()),
+                        )
+                    })
                     .collect(),
             ),
         ),
     ]);
-    pyjson::dumps(&value)
+    pyjson::dumps(&value, Style::default().indent(1))
 }
 
 pub(crate) fn parser() -> Parser {

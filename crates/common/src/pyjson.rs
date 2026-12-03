@@ -792,7 +792,12 @@ pub fn loads_with(text: &str, read: Read) -> Result<Value, Error> {
 /// `json.loads(data)` of bytes: their encoding found as `json.detect_encoding` finds it (UTF-8 unless a BOM or
 /// zero bytes say UTF-16 or UTF-32), decoded with "surrogatepass".
 pub fn loads_bytes(data: &[u8]) -> Result<Value, Error> {
-    parse(&decode(data)?, Read::default())
+    loads_bytes_with(data, Read::default())
+}
+
+/// [`loads_bytes`] with the hooks of `read`.
+pub fn loads_bytes_with(data: &[u8], read: Read) -> Result<Value, Error> {
+    parse(&decode(data)?, read)
 }
 
 /// The text of `data` in WTF-8, as `data.decode(json.detect_encoding(data), "surrogatepass")` gives it.

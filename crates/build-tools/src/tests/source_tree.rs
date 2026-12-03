@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use super::{read, strings, write, GitRepo, Temp};
 use crate::py;
-use crate::pyjson::{self, Value};
 use crate::source_tree as st;
+use thoron_common::pyjson::{self, Style, Value};
 
 const CRLF: &[u8] = b"line one\r\nline two\r\n";
 
@@ -186,7 +186,7 @@ fn test_a_withheld_file_is_recorded_by_hash_and_never_written() {
     let blob = f.repo.git(&["rev-parse", "HEAD:other/change.patch"]);
     assert_eq!(
         info.get("withheld"),
-        Some(&Value::Map(vec![("other/change.patch".into(), Value::Str(blob))]))
+        Some(&Value::Map(vec![("other/change.patch".into(), Value::from(blob))]))
     );
     let everything: Vec<u8> = py::rglob(&f.source)
         .into_iter()
@@ -205,7 +205,10 @@ fn test_the_tree_still_verifies_with_a_withheld_file() {
     let mut withheld = info.get("withheld").cloned().unwrap();
     withheld.set("other/change.patch", Value::str(&"0".repeat(40)));
     info.set("withheld", withheld);
-    write(&f.source.join("UPSTREAM.json"), pyjson::dumps(&info, 2, false));
+    write(
+        &f.source.join("UPSTREAM.json"),
+        pyjson::dumps(&info, Style::default().indent(2)),
+    );
     assert!(f.verify().is_err_and(|e| e.is("SourceError")));
 }
 

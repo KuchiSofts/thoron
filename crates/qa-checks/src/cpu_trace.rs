@@ -22,13 +22,14 @@
 
 use crate::args::{optional, required, Parser};
 use crate::py::{self, float_repr, format_g, Crash};
-use crate::pyjson::{self, Dict, Value};
+use crate::values::num;
 use crate::{crashed, stop};
 use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use thoron_common::pyjson::{self, Style, Value};
 
 pub const PROG: &str = "thoron-cpu-trace";
 pub const DOC: &str = r"Processor use of a running browser, process by process (ROADMAP P5.3: upstream #1313, background processes
@@ -197,7 +198,7 @@ pub fn runaways(points: &[Point], limit: f64, sustain: f64) -> Vec<Runaway> {
 
 /// How long, how many processes, and each kind's share of a core (median, 95th percentile, most).
 pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
-    let mut by_kind = Dict::new();
+    let mut by_kind = Value::Map(Vec::new());
     let kinds: BTreeSet<&str> = points.iter().map(|p| p.kind).collect();
     for kind in kinds {
         // the kind's share in each interval: its processes together
@@ -212,7 +213,7 @@ pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
         values.sort_by(f64::total_cmp);
         let n = values.len();
         let p95 = values[(n - 1).min((n as f64 * 0.95) as usize)];
-        by_kind.insert(
+        by_kind.set(
             kind,
             crate::dict! {
                 "median_pct" => py::round_to(py::median(&values).unwrap_or(0.0), 1),
@@ -226,11 +227,11 @@ pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
         (Some(first), Some(last)) if samples.len() > 1 => {
             Value::Float(py::round_to((last.t - first.t) as f64 / 6e8, 1))
         }
-        _ => Value::Int(0),
+        _ => Value::int(0),
     };
     let processes = match (counts.iter().min(), counts.iter().max()) {
         (Some(fewest), Some(most)) => crate::dict! {"fewest" => *fewest, "most" => *most},
-        _ => Value::Dict(Dict::new()),
+        _ => Value::Map(Vec::new()),
     };
     crate::dict! {
         "minutes" => minutes,
@@ -244,9 +245,9 @@ fn type_error(what: &str, value: &Value) -> Crash {
     Crash(format!("TypeError: {what}: not {}", value.type_name()))
 }
 
-fn int_of(row: &Dict, key: &str) -> Result<i64, Crash> {
+fn int_of(row: &Value, key: &str) -> Result<i64, Crash> {
     match row.get(key) {
-        Some(Value::Int(n)) => Ok(*n),
+        Some(n @ Value::Int(_)) => n.as_int().ok_or_else(|| type_error(key, n)),
         Some(other) => Err(type_error(key, other)),
         None => Err(Crash(format!("KeyError: {}", py::repr(key)))),
     }
@@ -254,12 +255,13 @@ fn int_of(row: &Dict, key: &str) -> Result<i64, Crash> {
 
 /// A sample as the PowerShell script prints it: `rows` one object when there is one process, none when none.
 pub fn sample_of(value: &Value) -> Result<Sample, Crash> {
-    let Value::Dict(d) = value else {
+    let d = value;
+    if !d.is_map() {
         return Err(Crash(format!(
             "AttributeError: '{}' object has no attribute 'get'",
             value.type_name()
         )));
-    };
+    }
     let t = int_of(d, "t")?;
     let rows = match d.get("rows") {
         Some(v) if !v.truthy() => Vec::new(),
@@ -270,11 +272,11 @@ pub fn sample_of(value: &Value) -> Result<Sample, Crash> {
     let rows = rows
         .iter()
         .map(|row| {
-            let Value::Dict(row) = row else {
+            if !row.is_map() {
                 return Err(type_error("row", row));
-            };
+            }
             let kind = match row.get("kind") {
-                Some(Value::Str(kind)) => kind.clone(),
+                Some(Value::Str(kind)) => kind.to_string_lossy(),
                 Some(other) => return Err(type_error("kind", other)),
                 None => return Err(Crash("KeyError: 'kind'".into())),
             };
@@ -282,7 +284,7 @@ pub fn sample_of(value: &Value) -> Result<Sample, Crash> {
                 pid: int_of(row, "pid")?,
                 kind,
                 cpu: int_of(row, "cpu")?,
-                ws: row.get("ws").and_then(|v| v.num()).map_or(0, |n| n.f64() as i64),
+                ws: row.get("ws").and_then(num).map_or(0, |n| n.f64() as i64),
             })
         })
         .collect::<Result<Vec<_>, Crash>>()?;
@@ -328,7 +330,7 @@ pub fn trace(browser_dir: &Path, minutes: f64, interval: i64) -> Result<Vec<Samp
             if !line.starts_with('{') {
                 continue;
             }
-            let value = pyjson::loads(line).map_err(|e| Crash(format!("{}: {}", e.kind, e.text)))?;
+            let value = pyjson::loads(line).map_err(|e| Crash(format!("{}: {e}", e.qualified_name())))?;
             samples.push(sample_of(&value)?);
             if end.is_some_and(|end| Instant::now() >= end) {
                 return Ok(());
@@ -421,10 +423,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
     let mut result = summary(&samples, &points);
     let found = runaways(&points, limit, sustain);
-    if let Some(d) = result.as_dict_mut() {
-        d.insert("runaways", runaways_value(&found));
-    }
-    let _ = writeln!(out, "{}", pyjson::dumps(&result, Some(1), true));
+    result.set("runaways", runaways_value(&found));
+    let _ = writeln!(out, "{}", pyjson::dumps(&result, Style::default().indent(1)));
     let _ = writeln!(
         out,
         "CPU TRACE: {} ({} runaway(s) above {} % of a core for over {} s)",

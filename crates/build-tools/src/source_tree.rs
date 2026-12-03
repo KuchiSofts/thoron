@@ -12,7 +12,7 @@ use std::process::Command;
 
 use crate::args::{self, Arg, Parser};
 use crate::py::{self, Failure, Result};
-use crate::pyjson::{self, Value};
+use thoron_common::pyjson::{self, Style, Text, Value};
 
 pub const DESCRIPTION: &str = "\
 The browser's source as an overlay on one pinned upstream commit (ROADMAP P2.25).
@@ -163,7 +163,7 @@ pub fn export(
             .map(|(_, m)| m.clone())
             .ok_or_else(|| Failure::new("KeyError", py::repr(path)))
     };
-    let mut withheld: Vec<(String, Value)> = Vec::new();
+    let mut withheld: Vec<(Text, Value)> = Vec::new();
     let mut sorted_withhold = withhold.to_vec();
     sorted_withhold.sort();
     for path in &sorted_withhold {
@@ -173,12 +173,12 @@ pub fn export(
             )));
         }
         let blob = text(tree, &["rev-parse", &format!("HEAD:{path}")], &[])?;
-        match withheld.iter_mut().find(|(p, _)| p == path) {
-            Some(pair) => pair.1 = Value::Str(blob),
-            None => withheld.push((path.clone(), Value::Str(blob))),
+        match withheld.iter_mut().find(|(p, _)| *p == path.as_str()) {
+            Some(pair) => pair.1 = Value::from(blob),
+            None => withheld.push((Text::from(path), Value::from(blob))),
         }
     }
-    let is_withheld = |p: &str| withheld.iter().any(|(w, _)| w == p);
+    let is_withheld = |p: &str| withheld.iter().any(|(w, _)| *w == p);
     let overlay = out.join(OVERLAY);
     if overlay.exists() {
         // drop what is no longer ours, file by file
@@ -232,26 +232,29 @@ pub fn export(
         ("chromium".into(), Value::str(chromium)),
         (
             "tree".into(),
-            Value::Str(text(tree, &["rev-parse", "HEAD^{tree}"], &[])?),
+            Value::from(text(tree, &["rev-parse", "HEAD^{tree}"], &[])?),
         ),
         (
             "executable".into(),
-            Value::List(executable.into_iter().map(Value::Str).collect()),
+            Value::List(executable.into_iter().map(Value::from).collect()),
         ),
         ("withheld".into(), Value::Map(withheld)),
-        ("changed".into(), Value::int(ours.len() as i128)),
-        ("removed".into(), Value::int(removed.len() as i128)),
+        ("changed".into(), Value::from(ours.len())),
+        ("removed".into(), Value::from(removed.len())),
     ]);
-    py::write_bytes(&out.join(UPSTREAM), (pyjson::dumps(&info, 2, false) + "\n").as_bytes())?;
+    py::write_bytes(
+        &out.join(UPSTREAM),
+        (pyjson::dumps(&info, Style::default().indent(2)) + "\n").as_bytes(),
+    )?;
     Ok(info)
 }
 
 /// `key in value`, as Python answers it for whatever json.loads gave.
 fn contains(value: &Value, key: &str) -> Result<bool> {
     match value {
-        Value::Map(pairs) => Ok(pairs.iter().any(|(k, _)| k == key)),
+        Value::Map(pairs) => Ok(pairs.iter().any(|(k, _)| *k == key)),
         Value::List(items) => Ok(items.iter().any(|i| i.as_str() == Some(key))),
-        Value::Str(s) => Ok(s.contains(key)),
+        Value::Str(s) => Ok(key.is_empty() || s.as_bytes().windows(key.len()).any(|w| w == key.as_bytes())),
         other => Err(Failure::new(
             "TypeError",
             format!("argument of type '{}' is not iterable", other.type_name()),
@@ -280,7 +283,7 @@ fn strings(value: &Value) -> Result<Vec<String>> {
         Value::List(items) => items
             .iter()
             .map(|i| match i {
-                Value::Str(s) => Ok(s.clone()),
+                Value::Str(s) => Ok(s.to_string_lossy()),
                 other => Err(Failure::new(
                     "TypeError",
                     format!(
@@ -290,8 +293,8 @@ fn strings(value: &Value) -> Result<Vec<String>> {
                 )),
             })
             .collect(),
-        Value::Str(s) => Ok(s.chars().map(String::from).collect()),
-        Value::Map(pairs) => Ok(pairs.iter().map(|(k, _)| k.clone()).collect()),
+        Value::Str(s) => Ok(s.to_string_lossy().chars().map(String::from).collect()),
+        Value::Map(pairs) => Ok(pairs.iter().map(|(k, _)| k.to_string_lossy()).collect()),
         other => Err(Failure::new(
             "TypeError",
             format!("'{}' object is not iterable", other.type_name()),
@@ -309,7 +312,7 @@ pub fn read(source: &Path) -> Result<(Info, Vec<String>, Vec<String>)> {
         }
     };
     let mut info = py::read_text(&source.join(UPSTREAM))
-        .and_then(|t| pyjson::loads(&t))
+        .and_then(|t| Ok(pyjson::loads(&t)?))
         .map_err(not_source)?;
     let removed_text = py::read_text(&source.join(REMOVED)).map_err(not_source)?;
     let mut removed = Vec::new();
@@ -349,6 +352,7 @@ pub fn read(source: &Path) -> Result<(Info, Vec<String>, Vec<String>)> {
         ));
     };
     for (path, blob) in pairs {
+        let path = &path.to_string_lossy();
         let hex_ok = blob_hash_ok(blob)?;
         if !hex_ok {
             return Err(source_error(format!(
@@ -369,7 +373,7 @@ pub fn read(source: &Path) -> Result<(Info, Vec<String>, Vec<String>)> {
 fn blob_hash_ok(blob: &Value) -> Result<bool> {
     const HEX: &str = "0123456789abcdef";
     let in_hex = |item: &Value| match item {
-        Value::Str(s) => Ok(HEX.contains(s.as_str())),
+        Value::Str(s) => Ok(HEX.contains(&*s.to_string_lossy())),
         other => Err(Failure::new(
             "TypeError",
             format!(
@@ -379,7 +383,9 @@ fn blob_hash_ok(blob: &Value) -> Result<bool> {
         )),
     };
     match blob {
-        Value::Str(s) => Ok(s.chars().count() == 40 && s.chars().all(|c| HEX.contains(c))),
+        Value::Str(s) => Ok(s.len() == 40
+            && s.code_points()
+                .all(|c| char::from_u32(c).is_some_and(|c| HEX.contains(c)))),
         Value::List(items) => {
             if items.len() != 40 {
                 return Ok(false);
@@ -391,7 +397,7 @@ fn blob_hash_ok(blob: &Value) -> Result<bool> {
             }
             Ok(true)
         }
-        Value::Map(pairs) => Ok(pairs.len() == 40 && pairs.iter().all(|(k, _)| HEX.contains(k.as_str()))),
+        Value::Map(pairs) => Ok(pairs.len() == 40 && pairs.iter().all(|(k, _)| HEX.contains(&*k.to_string_lossy()))),
         other => Err(Failure::new(
             "TypeError",
             format!("object of type '{}' has no len()", other.type_name()),
@@ -402,7 +408,7 @@ fn blob_hash_ok(blob: &Value) -> Result<bool> {
 fn withheld_pairs(info: &Info) -> Vec<(String, String)> {
     info.get("withheld")
         .and_then(Value::as_map)
-        .map(|pairs| pairs.iter().map(|(k, v)| (k.clone(), v.py_str())).collect())
+        .map(|pairs| pairs.iter().map(|(k, v)| (k.to_string_lossy(), v.py_str())).collect())
         .unwrap_or_default()
 }
 
@@ -421,7 +427,7 @@ pub fn build_index(upstream: &Path, source: &Path, index_file: &Path) -> Result<
             return Err(failure);
         }
         let shown = match index(&info, "commit")? {
-            Value::Str(s) => py::head(s, 12).to_string(),
+            Value::Str(s) => py::head(&s.to_string_lossy(), 12).to_string(),
             Value::List(items) => Value::List(items.iter().take(12).cloned().collect()).py_str(),
             other => {
                 return Err(Failure::new(
@@ -492,7 +498,7 @@ pub fn verify(upstream: &Path, source: &Path) -> Result<String> {
         build_index(upstream, source, &scratch.path().join("index"))?
     };
     let on_record = recorded_tree(&info)?;
-    if on_record != Value::Str(tree.clone()) {
+    if on_record != Value::str(&tree) {
         return Err(source_error(format!(
             "the source does not match its record: it makes tree {tree}, {UPSTREAM} says {}",
             on_record.py_str()
@@ -516,7 +522,7 @@ pub fn materialize(upstream: &Path, source: &Path, out: &Path) -> Result<String>
     let index_file = scratch.path().join("index");
     let (info, tree) = build_index(upstream, source, &index_file)?;
     let on_record = recorded_tree(&info)?;
-    if on_record != Value::Str(tree.clone()) {
+    if on_record != Value::str(&tree) {
         return Err(source_error(format!(
             "the source does not match its record: it makes tree {tree}, {UPSTREAM} says {}; nothing was written",
             on_record.py_str()
@@ -555,7 +561,7 @@ pub fn materialize(upstream: &Path, source: &Path, out: &Path) -> Result<String>
 
 fn short(value: Option<&Value>) -> String {
     match value {
-        Some(Value::Str(s)) => py::head(s, 12).to_string(),
+        Some(Value::Str(s)) => py::head(&s.to_string_lossy(), 12).to_string(),
         Some(other) => other.py_str(),
         None => String::new(),
     }
@@ -607,7 +613,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         )
         .map(|info| {
             let count = |key: &str| info.get(key).map(Value::py_str).unwrap_or_default();
-            let withheld = info.get("withheld").and_then(Value::as_map).map_or(0, Vec::len);
+            let withheld = info.get("withheld").and_then(Value::as_map).map_or(0, <[_]>::len);
             format!(
                 "source tree: {} files of ours ({withheld} withheld), {} removed, on upstream {}; tree {}",
                 count("changed"),

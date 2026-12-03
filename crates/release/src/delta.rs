@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use thoron_common::sha256;
 
 use crate::args::{subcommand, Opt, Parser};
-use crate::pyjson::{self, Value};
 use crate::zip::{self, ZipInfo};
 use crate::{py, run};
+use thoron_common::pyjson::{self, Value};
 
 pub const DOC: &str = include_str!("doc/delta.txt");
 
@@ -125,7 +125,7 @@ impl Entry {
     fn json(&self) -> Value {
         let mut pairs = vec![
             ("path", Value::str(&self.path)),
-            ("size", Value::Int(self.size as i128)),
+            ("size", Value::from(self.size)),
             ("sha256", Value::str(&self.sha256)),
             ("how", Value::str(&self.how)),
         ];
@@ -210,12 +210,12 @@ pub fn plan(
 /// delta.json: the list of files, its keys sorted, one space per level.
 pub fn manifest(entries: &[Entry], old_version: &str, new_version: &str) -> Vec<u8> {
     let value = Value::map(vec![
-        ("format", Value::Int(FORMAT)),
+        ("format", Value::from(FORMAT)),
         ("from", Value::str(old_version)),
         ("to", Value::str(new_version)),
         ("files", Value::List(entries.iter().map(Entry::json).collect())),
     ]);
-    (pyjson::dumps(&value, Some(1), true) + "\n").into_bytes()
+    (pyjson::dumps(&value, pyjson::Style::default().indent(1).sort_keys(true)) + "\n").into_bytes()
 }
 
 fn entry_info(name: &str, epoch: i64) -> Result<ZipInfo, String> {
@@ -282,7 +282,7 @@ pub fn apply_with_tool(
     };
     let listing = read(&mut z, "delta.json")?;
     let data = py::decode(&listing)
-        .and_then(|t| pyjson::loads(&t))
+        .and_then(|t| pyjson::loads(&t).map_err(|e| e.to_string()))
         .map_err(DeltaError)?;
     let files = data
         .get("files")

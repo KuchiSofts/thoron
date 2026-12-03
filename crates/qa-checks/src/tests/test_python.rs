@@ -5,70 +5,6 @@
 
 use crate::args::{optional, positional, required, Parser};
 use crate::py;
-use crate::pyjson::{self, dumps, loads, Value};
-
-#[test]
-fn json_errors_read_as_python_words_them() {
-    let cases = [
-        ("{\"startup_ms\": }", "Expecting value: line 1 column 16 (char 15)"),
-        ("", "Expecting value: line 1 column 1 (char 0)"),
-        ("[1,", "Expecting value: line 1 column 4 (char 3)"),
-        ("{\"a\" 1}", "Expecting ':' delimiter: line 1 column 6 (char 5)"),
-        ("\"\\u12\"", "Invalid \\uXXXX escape: line 1 column 3 (char 2)"),
-        ("[1] x", "Extra data: line 1 column 5 (char 4)"),
-        (
-            "{\"a\":1,}",
-            "Expecting property name enclosed in double quotes: line 1 column 8 (char 7)",
-        ),
-        (
-            "\u{feff}{}",
-            "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)",
-        ),
-        ("\"abc", "Unterminated string starting at: line 1 column 1 (char 0)"),
-        ("[\"a\u{1}\"]", "Invalid control character at: line 1 column 4 (char 3)"),
-        ("\"\\q\"", "Invalid \\escape: line 1 column 2 (char 1)"),
-        ("-", "Expecting value: line 1 column 1 (char 0)"),
-        ("1e", "Extra data: line 1 column 2 (char 1)"),
-        ("[-]", "Expecting value: line 1 column 2 (char 1)"),
-        ("{\"a\": [1, 2,\n 3, }", "Expecting value: line 2 column 5 (char 17)"),
-        ("\"\\u1234", "Invalid \\uXXXX escape: line 1 column 3 (char 2)"),
-        ("\"\\ud800\\u12\"", "Invalid \\uXXXX escape: line 1 column 9 (char 8)"),
-        ("nul", "Expecting value: line 1 column 1 (char 0)"),
-        ("{\"é\": tru}", "Expecting value: line 1 column 7 (char 6)"),
-        ("  \n\n  [1 2]", "Expecting ',' delimiter: line 3 column 6 (char 9)"),
-    ];
-    for (text, want) in cases {
-        assert_eq!(loads(text).unwrap_err().text, want, "{text:?}");
-    }
-}
-
-#[test]
-fn json_reads_and_writes_as_python_does() {
-    let value = loads(r#"{"b": 1, "a": [1.5, -0.0, 1e16, "é😀", null, true], "b": 2, "c": {}, "d": NaN}"#).unwrap();
-    // a repeated key keeps its first place and its last value
-    assert_eq!(
-        dumps(&value, None, true),
-        r#"{"b": 2, "a": [1.5, -0.0, 1e+16, "\u00e9\ud83d\ude00", null, true], "c": {}, "d": NaN}"#
-    );
-    assert_eq!(
-        dumps(&value, Some(1), false),
-        "{\n \"b\": 2,\n \"a\": [\n  1.5,\n  -0.0,\n  1e+16,\n  \"é😀\",\n  null,\n  true\n ],\n \"c\": {},\n \"d\": NaN\n}"
-    );
-    assert_eq!(loads("\"\\ud83d\\ude00\"").unwrap(), Value::str("😀"));
-    assert_eq!(
-        loads("12345678901234567890123").unwrap().repr(),
-        "12345678901234567890123"
-    );
-    // Python's == between numbers and between objects
-    assert_eq!(
-        loads("{\"x\": 1, \"y\": [true]}").unwrap(),
-        loads("{\"y\": [1.0], \"x\": 1.0}").unwrap()
-    );
-    assert_eq!(
-        loads("{\"a\": [1, \"x\", null, false]}").unwrap().repr(),
-        "{'a': [1, 'x', None, False]}"
-    );
-}
 
 #[test]
 fn floats_print_as_python_prints_them() {
@@ -236,15 +172,6 @@ fn subcommands_are_read_as_argparse_reads_them() {
         p.parse(&args(&["compare", "a", "b", "c"])).unwrap_err().stderr,
         format!("{usage}thoron-test: error: unrecognized arguments: c\n")
     );
-}
-
-#[test]
-fn values_print_as_python_prints_them() {
-    let value = crate::dict! {"n" => Value::Null, "t" => "it's", "f" => 2.0};
-    assert_eq!(value.repr(), "{'n': None, 't': \"it's\", 'f': 2.0}");
-    assert_eq!(Value::str("x").text(), "x");
-    assert!(pyjson::eq(&Value::Bool(true), &Value::Int(1)));
-    assert!(!Value::List(Vec::new()).truthy());
 }
 
 #[test]

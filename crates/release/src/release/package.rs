@@ -267,8 +267,8 @@ pub fn release_commit(dist: &Path) -> Result<String, Error> {
         }
     }
     let commit = if commits.len() == 1 { commits.pop() } else { None };
-    match commit {
-        Some(Value::Str(commit)) if is_commit(&commit) => Ok(commit),
+    match &commit {
+        Some(Value::Str(commit)) if commit.as_str().is_some_and(is_commit) => Ok(commit.to_string_lossy()),
         _ => refuse(format!(
             "the build record in {} names no one commit for the tag to stand on; nothing is published without it",
             shown(dist)
@@ -605,7 +605,8 @@ pub fn real_signing_run(command: &[String]) -> Result<run::Done, String> {
 pub fn authenticode_signer<'a>(command_file: &Path, mut run: SigningRun<'a>) -> Result<Signer<'a>, Error> {
     let text =
         py::read_text(command_file, false).map_err(|e| Error::Release(format!("--authenticode-command: {e}")))?;
-    let command = crate::pyjson::loads(&text).map_err(|e| Error::Release(format!("--authenticode-command: {e}")))?;
+    let command =
+        thoron_common::pyjson::loads(&text).map_err(|e| Error::Release(format!("--authenticode-command: {e}")))?;
     let parts: Vec<String> = match &command {
         Value::List(items) if !items.is_empty() && items.iter().all(|p| p.as_str().is_some()) => {
             items.iter().filter_map(|p| p.as_str().map(String::from)).collect()

@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value as Json};
+use thoron_common::pyjson::{self, Style, Value};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, http, py};
 use thoron_qa_checks::profile_check::{self, Failure};
-use thoron_qa_checks::pyjson::{self, Value};
 
 use crate::util;
 
@@ -64,7 +64,7 @@ impl Default for Rehearsal {
         Rehearsal {
             problems: Vec::new(),
             notes: Vec::new(),
-            before: Value::Dict(Default::default()),
+            before: Value::Map(Vec::new()),
             after: None,
         }
     }
@@ -684,7 +684,7 @@ fn snapshot_when_closed(h: &Hooks, copy: &Path) -> std::result::Result<Value, Fa
 
 fn profiles(snapshot: &Value) -> Vec<(String, Value)> {
     match snapshot.get("profiles") {
-        Some(Value::Dict(d)) => d.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(Value::Map(d)) => d.iter().map(|(k, v)| (k.to_string_lossy(), v.clone())).collect(),
         _ => Vec::new(),
     }
 }
@@ -708,7 +708,7 @@ fn on_copy(
         Err(Failure::Refused(text)) => {
             return Ok(Rehearsal {
                 problems: vec![text],
-                before: Value::Dict(Default::default()),
+                before: Value::Map(Vec::new()),
                 ..Rehearsal::default()
             })
         }
@@ -782,7 +782,7 @@ pub fn rehearse(
     let result = match (h.copytree)(user_data, &copy) {
         Err(e) => Ok(Rehearsal {
             problems: vec![not_copied(&e)],
-            before: Value::Dict(Default::default()),
+            before: Value::Map(Vec::new()),
             ..Rehearsal::default()
         }),
         Ok(()) => on_copy(h, browser, &copy, seconds, headless, close_timeout, runner, say),
@@ -895,8 +895,11 @@ pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &
         }
     };
     if let Some(before_out) = a.text("--before-out") {
-        if matches!(&result.before, Value::Dict(d) if !d.is_empty()) {
-            if let Err(e) = files::write_text(Path::new(before_out), &pyjson::dumps(&result.before, Some(2), false)) {
+        if matches!(&result.before, Value::Map(d) if !d.is_empty()) {
+            if let Err(e) = files::write_text(
+                Path::new(before_out),
+                &pyjson::dumps(&result.before, Style::default().indent(2).ensure_ascii(false)),
+            ) {
                 let e = Error::from(e);
                 let _ = writeln!(err, "{}: {e}", e.kind());
                 return 1;

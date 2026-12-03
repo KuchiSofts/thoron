@@ -24,13 +24,13 @@
 use crate::archive;
 use crate::args::{required, Parser};
 use crate::py::{self, Crash};
-use crate::pyjson::{self, Value};
 use crate::{crashed, stop};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
+use thoron_common::pyjson::{self, Value};
 use thoron_common::sha256;
 
 pub const PROG: &str = "thoron-delta-apply-check";
@@ -97,7 +97,7 @@ pub fn damaged(delta: &Path, out: &Path, change: impl Fn(&str, &[u8]) -> Vec<u8>
 
 fn version_text(listing: &Value, key: &str) -> Result<String, Crash> {
     match listing.get(key) {
-        Some(Value::Str(text)) => Ok(text.clone()),
+        Some(Value::Str(text)) => Ok(text.to_string_lossy()),
         Some(other) => Err(Crash(format!(
             "TypeError: unsupported operand type(s) for /: 'WindowsPath' and '{}'",
             other.type_name()
@@ -123,7 +123,7 @@ pub fn run(
     let bytes = archive::read(&data, "delta.json")?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     let text = py::utf8(bytes).map_err(|e| Crash(format!("UnicodeDecodeError: {e}")))?;
-    let listing = pyjson::loads(text).map_err(|e| Crash(format!("{}: {}", e.kind, e.text)))?;
+    let listing = pyjson::loads(text).map_err(|e| Crash(format!("{}: {e}", e.qualified_name())))?;
     let older = version_text(&listing, "from")?;
     let newer = version_text(&listing, "to")?;
     let app = work.join("Application");

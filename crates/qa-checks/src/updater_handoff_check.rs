@@ -26,13 +26,13 @@
 
 use crate::args::{required, Parser};
 use crate::py::{self, Crash};
-use crate::pyjson::{dumps, Value};
 use crate::{crashed, stop};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
+use thoron_common::pyjson::{dumps, Style, Value};
 use thoron_common::sha256;
 
 pub const PROG: &str = "thoron-updater-handoff-check";
@@ -108,7 +108,7 @@ fn stage(
         fs::write(&file, data).map_err(|e| io_crash(e, &file))?;
     }
     let list = work.join(format!("{version}.files.json"));
-    py::write_text(&list, &dumps(&Value::List(listing(listed)), None, true)).map_err(|e| io_crash(e, &list))?;
+    py::write_text(&list, &dumps(&Value::List(listing(listed)), Style::default())).map_err(|e| io_crash(e, &list))?;
     Ok(vec![
         format!("--root={}", app.display()),
         format!("--apply={}", folder.display()),

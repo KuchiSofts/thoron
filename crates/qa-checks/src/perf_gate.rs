@@ -33,13 +33,14 @@
 
 use crate::args::{optional, required, Parser};
 use crate::py::{self, float_repr, Crash};
-use crate::pyjson::{self, Value};
+use crate::values::num;
 use crate::{crashed, stop};
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 use std::sync::LazyLock;
+use thoron_common::pyjson::{self, Value};
 
 pub const PROG: &str = "thoron-perf-gate";
 pub const DOC: &str = r"The performance gate of a release (ROADMAP Q.3): a regression blocks the release until it is explained.
@@ -92,13 +93,13 @@ pub struct Regression {
 /// `float(value)`.
 pub fn float(value: &Value) -> Result<f64, Crash> {
     match value {
-        Value::Str(text) => crate::args::parse_float(text).ok_or_else(|| {
+        Value::Str(text) => crate::args::parse_float(&text.to_string_lossy()).ok_or_else(|| {
             Crash(format!(
                 "ValueError: could not convert string to float: {}",
-                py::repr(text)
+                text.repr()
             ))
         }),
-        other => other.num().map(|n| n.f64()).ok_or_else(|| {
+        other => num(other).map(|n| n.f64()).ok_or_else(|| {
             Crash(format!(
                 "TypeError: float() argument must be a string or a real number, not '{}'",
                 other.type_name()
@@ -110,7 +111,7 @@ pub fn float(value: &Value) -> Result<f64, Crash> {
 /// `d.get(key)` of the top of a result, which must be an object.
 fn get<'a>(result: &'a Value, key: &str) -> Result<Option<&'a Value>, Crash> {
     match result {
-        Value::Dict(d) => Ok(d.get(key)),
+        d if d.is_map() => Ok(d.get(key)),
         other => Err(Crash(format!(
             "AttributeError: '{}' object has no attribute 'get'",
             other.type_name()
@@ -122,7 +123,7 @@ fn get<'a>(result: &'a Value, key: &str) -> Result<Option<&'a Value>, Crash> {
 /// (`bench.py --series`), else the spread of its runs. The spread of single runs grows with every outlier: 90
 /// starts with two of 900 ms spread by 210 %, while the medians of their three series spread by 18 %.
 fn spread(result: &Value) -> Result<f64, Crash> {
-    let zero = Value::Int(0);
+    let zero = Value::int(0);
     let value = result
         .get("series_spread_pct")
         .or_else(|| result.get("spread_pct"))
@@ -176,8 +177,8 @@ pub fn regressions(baseline: &Value, results: &Value) -> Result<Vec<Regression>,
 fn len_of(value: &Value) -> Result<usize, Crash> {
     match value {
         Value::List(items) => Ok(items.len()),
-        Value::Str(text) => Ok(text.chars().count()),
-        Value::Dict(d) => Ok(d.len()),
+        Value::Str(text) => Ok(text.len()),
+        Value::Map(pairs) => Ok(pairs.len()),
         other => Err(Crash(format!(
             "TypeError: object of type '{}' has no len()",
             other.type_name()
@@ -192,10 +193,10 @@ pub fn unlike(baseline: &Value, results: &Value) -> Result<Vec<String>, Crash> {
     let mut out = Vec::new();
     for (name, _, _) in LIMITS {
         let (base, now) = (get(baseline, name)?, get(results, name)?);
-        let (Some(Value::Dict(base)), Some(Value::Dict(now))) = (base, now) else {
+        let (Some(base), Some(now)) = (base.filter(|v| v.is_map()), now.filter(|v| v.is_map())) else {
             continue;
         };
-        if base.contains("series_spread_pct") && !now.contains("series_spread_pct") {
+        if base.get("series_spread_pct").is_some() && now.get("series_spread_pct").is_none() {
             let series = match base.get("series_medians") {
                 Some(value) => len_of(value)?,
                 None => 0,
@@ -248,7 +249,7 @@ pub fn problems(baseline: &Value, results: &Value, version: &str, explained_md: 
 
 fn load(path: &Path) -> Result<Value, String> {
     let text = py::read_text(path).map_err(|e| e.text().to_string())?;
-    pyjson::loads(&text).map_err(|e| e.text)
+    pyjson::loads(&text).map_err(|e| e.to_string())
 }
 
 /// The program: its command line, the comparison, the verdict.

@@ -5,8 +5,8 @@
 
 use super::{run_cli, Temp};
 use crate::perf_gate as pg;
-use crate::pyjson::Value;
 use std::fs;
+use thoron_common::pyjson::{self, Style, Value};
 
 fn run(median: f64, spread: f64) -> Value {
     crate::dict! {"median" => median, "spread_pct" => spread, "runs" => 5i64, "repeatable" => spread <= 3.0}
@@ -25,7 +25,7 @@ fn base() -> Value {
 /// `dict(of, key=value)`.
 fn with(of: &Value, key: &str, value: Value) -> Value {
     let mut out = of.clone();
-    out.as_dict_mut().unwrap().insert(key, value);
+    out.set(key, value);
     out
 }
 
@@ -148,7 +148,7 @@ fn test_a_baseline_of_zero_still_has_a_limit() {
 #[test]
 fn test_a_measure_not_measured_is_a_problem() {
     let mut without = base();
-    without.as_dict_mut().unwrap().remove("idle_cpu_pct");
+    without.remove("idle_cpu_pct");
     let found = pg::problems(&base(), &without, "0.1.2", "").unwrap();
     assert_eq!(found, ["idle_cpu_pct was not measured for this release"]);
     // a measure the baseline lacks is not asked for
@@ -196,8 +196,8 @@ fn test_an_explanation_of_another_version_or_measure_or_without_a_reason_does_no
 fn the_program_reads_its_files_and_says_what_it_found() {
     let tmp = Temp::new("perf-gate");
     let (baseline, results) = (tmp.path().join("baseline.json"), tmp.path().join("results.json"));
-    fs::write(&baseline, crate::pyjson::dumps(&base(), Some(2), true)).unwrap();
-    fs::write(&results, crate::pyjson::dumps(&slower(), None, true)).unwrap();
+    fs::write(&baseline, pyjson::dumps(&base(), Style::default().indent(2))).unwrap();
+    fs::write(&results, pyjson::dumps(&slower(), Style::default())).unwrap();
     let explained = tmp.path().join("EXPLAINED.md");
     let args = |explained: &str| {
         vec![

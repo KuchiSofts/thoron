@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use super::support::{put, Temp};
 use crate::delta as dl;
-use crate::pyjson::{self, Value};
 use crate::zip;
+use thoron_common::pyjson::{self, Value};
 
 const OLD: &str = "158.0.8127.3000";
 const NEW: &str = "158.0.8127.3010";
@@ -123,7 +123,7 @@ fn test_the_delta_is_reproducible_and_holds_what_its_list_says() {
     let data = pyjson::loads(&String::from_utf8(z.read(&info, None).unwrap()).unwrap()).unwrap();
     assert_eq!(
         (data.get("format"), data.get("from"), data.get("to")),
-        (Some(&Value::Int(1)), Some(&Value::str(OLD)), Some(&Value::str(NEW)))
+        (Some(&Value::int(1)), Some(&Value::str(OLD)), Some(&Value::str(NEW)))
     );
     let mut names: Vec<String> = z.infos.iter().map(|i| i.filename.clone()).collect();
     names.sort();

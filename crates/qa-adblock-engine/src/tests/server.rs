@@ -88,7 +88,7 @@ fn a_query_value_is_read_as_parse_qs_reads_it() {
     );
     assert_eq!(query_value("to=&to=second", "to").as_deref(), Some("second"));
     assert_eq!(query_value("n=3", "to"), None);
-    assert_eq!(unquote_plus("%e2%82%ac%zz%"), "\u{20ac}%zz%");
+    assert_eq!(thoron_qa::py::unquote_plus("%e2%82%ac%zz%"), "\u{20ac}%zz%");
 }
 
 #[test]

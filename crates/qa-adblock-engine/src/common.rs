@@ -232,31 +232,6 @@ pub fn urlsplit(target: &str) -> (String, String) {
     }
 }
 
-/// `urllib.parse.unquote_plus(text)`.
-pub fn unquote_plus(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' => {
-                out.push(b' ');
-                i += 1;
-            }
-            b'%' if i + 2 < bytes.len() && bytes[i + 1].is_ascii_hexdigit() && bytes[i + 2].is_ascii_hexdigit() => {
-                let hex = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
-                out.push(hex(bytes[i + 1]) * 16 + hex(bytes[i + 2]));
-                i += 3;
-            }
-            b => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// `urllib.parse.parse_qs(query).get(key, [default])[0]`: the first value of `key`, blank values left out.
 pub fn query_value(query: &str, key: &str) -> Option<String> {
     for part in query.split('&') {
@@ -270,8 +245,8 @@ pub fn query_value(query: &str, key: &str) -> Option<String> {
         if value.is_empty() {
             continue;
         }
-        if unquote_plus(name) == key {
-            return Some(unquote_plus(value));
+        if py::unquote_plus(name) == key {
+            return Some(py::unquote_plus(value));
         }
     }
     None

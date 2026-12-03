@@ -331,25 +331,10 @@ fn powershell_program() -> PathBuf {
     PathBuf::from("powershell")
 }
 
-/// A new folder in the system's temporary folder, as `tempfile.TemporaryDirectory(prefix=...)` makes it.
+/// A new folder in the system's temporary folder, as `tempfile.TemporaryDirectory(prefix=...)` makes it (thoron-common's
+/// mkdtemp: only its owner may use it).
 fn temporary_folder(prefix: &str) -> io::Result<PathBuf> {
-    const NAME: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    for _ in 0..1000 {
-        let name: String = thoron_adopt_portable::os::random(8)
-            .iter()
-            .map(|byte| NAME[usize::from(*byte) % NAME.len()] as char)
-            .collect();
-        let folder = std::env::temp_dir().join(format!("{prefix}{name}"));
-        match fs::create_dir(&folder) {
-            Ok(()) => return Ok(folder),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "No usable temporary directory name found",
-    ))
+    thoron_common::python::mkdtemp(prefix, None)
 }
 
 /// Python's `str.strip()`.

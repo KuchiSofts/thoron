@@ -612,16 +612,16 @@ pub fn licence_record_problems(repo: &Path) -> Vec<String> {
 /// Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against the
 /// baseline and docs/perf/EXPLAINED.md does not explain it for this version.
 pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&str>) -> Result<Vec<String>, Error> {
-    use thoron_qa_checks::{perf_gate, py as qa_py};
+    use crate::perf_gate;
     let Some(bench) = bench else {
         return Ok(vec![
             "no benchmark of this build: run thoron-qa bench --series 3 on it and give --bench".into(),
         ]);
     };
     let load = |path: &Path| -> Result<Value, &'static str> {
-        let text = qa_py::read_text(path).map_err(|e| match e {
-            qa_py::ReadError::Os(text) => class_of(&text),
-            qa_py::ReadError::Decode(_) => "UnicodeDecodeError",
+        let text = crate::py::read_text(path, false).map_err(|e| match e {
+            crate::py::ReadError::Os(text) => class_of(&text),
+            crate::py::ReadError::Decode(_) => "UnicodeDecodeError",
         })?;
         pyjson::loads(&text).map_err(|_| "JSONDecodeError")
     };
@@ -635,7 +635,7 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
         }
     };
     let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
-    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained).map_err(|c| Error::Crash(c.0))
+    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained).map_err(Error::Crash)
     // a traceback in Python
 }
 

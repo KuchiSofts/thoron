@@ -675,10 +675,9 @@ pub fn signed_copy(
 /// What checks the signatures of files: each file that is not signed, trusted and timestamped, and why.
 pub type SignatureCheck<'a> = &'a mut dyn FnMut(&[PathBuf]) -> Result<Vec<(PathBuf, String)>, String>;
 
-/// The check run for real (PowerShell's Get-AuthenticodeSignature).
+/// The check run for real (Windows' WinTrust, with what Get-AuthenticodeSignature reported).
 pub fn real_signature_check(files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, String> {
-    let mut run = authenticode::real_run;
-    authenticode::check(files, &mut run)
+    authenticode::signatures_check(files)
 }
 
 /// Each of `files` (programs and libraries, or folders of them) that is not signed, trusted and timestamped.

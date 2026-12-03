@@ -8,7 +8,6 @@ use super::{run_cli, Temp};
 use crate::identity_check as ic;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 fn utf16(text: &str) -> Vec<u8> {
@@ -212,10 +211,9 @@ fn make_pak(entries: &[(u16, Vec<u8>)]) -> Vec<u8> {
     [out, index, body].concat()
 }
 
+/// `gzip.compress(data, mtime=0)`.
 fn gzip(data: &[u8]) -> Vec<u8> {
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(data).unwrap();
-    encoder.finish().unwrap()
+    thoron_common::deflate::gzip(data)
 }
 
 const CASES: [(&str, &[&str]); 6] = [
@@ -408,6 +406,33 @@ fn test_pack_entries() {
     assert_eq!(
         ic::pak_entries(&unknown).unwrap_err().0,
         "ValueError: resource pack format 3 is not known"
+    );
+}
+
+#[test]
+fn a_packed_entry_with_damaged_deflate_data_stops_with_zlibs_words() {
+    // Python: gzip.decompress raises zlib.error (not caught: it is no OSError) in zlib's own words
+    let mut entry = gzip(b"<h1>Thorium URLs</h1>");
+    entry[10] = 0xff;
+    let pak = make_pak(&[(102, entry)]);
+    assert_eq!(
+        ic::scan_pak("resources.pak", &pak, None, None).unwrap_err().0,
+        "zlib.error: Error -3 while decompressing data: invalid block type"
+    );
+    let mut entry = gzip(b"<h1>Thorium URLs</h1>");
+    entry[10] ^= 0x02;
+    let pak = make_pak(&[(102, entry)]);
+    assert_eq!(
+        ic::scan_pak("resources.pak", &pak, None, None).unwrap_err().0,
+        "zlib.error: Error -3 while decompressing data: invalid stored block lengths"
+    );
+    // a packed pack whose data ends early: EOFError, not caught
+    let packed = gzip(&make_pak(&[(102, b"x".to_vec())]));
+    assert_eq!(
+        ic::scan_pak("resources.pak", &packed[..packed.len() - 9], None, None)
+            .unwrap_err()
+            .0,
+        "EOFError: Compressed file ended before the end-of-stream marker was reached"
     );
 }
 

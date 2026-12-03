@@ -5,8 +5,8 @@
 //! `repr()` of strings and bytes, what `str.isspace()`, `str.strip()`, `str.split()` and `str.splitlines()` take,
 //! the `\s`, `\w` and `\b` of `re`, `int()` and `float()` of a string, `repr()` and `format(x, "g")` of a float,
 //! `round()`, `statistics.median`, text files read with universal newlines and written with this system's line
-//! ends, the words of an OSError and of a UnicodeDecodeError, `urllib.parse.quote` and `unquote`, and
-//! `tempfile.mkdtemp`.
+//! ends, the words of an OSError and of a UnicodeDecodeError, `urllib.parse.quote` and `unquote`, `str.casefold()`,
+//! and `tempfile.mkdtemp` and `os.mkdir(path, 0o700)` (owner-only folders, on Windows too).
 
 use std::fs;
 use std::io;
@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 
 use regex::{Captures, Regex};
 
-use crate::pychars::{DIGIT, LOWERED, UNPRINTABLE, WORD as WORD_RANGES};
+use crate::pychars::{CASEFOLD, DIGIT, LOWERED, UNPRINTABLE, WORD as WORD_RANGES};
 
 // -----------------------------------------------------------------------------------------------------------------
 // repr
@@ -377,6 +377,20 @@ pub fn lower(text: &str) -> String {
     out
 }
 
+/// `str.casefold()`: each character folded as Python 3.12 folds it, full case folding with no regard to the
+/// characters around it (`ß` is `ss`, `Σ` is `σ` at the end of a word too, a small Cherokee letter is its capital).
+pub fn casefold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match CASEFOLD.binary_search_by_key(&c, |(k, _)| *k) {
+            Ok(at) => out.push_str(CASEFOLD[at].1),
+            Err(_) if python_lowers(c) => out.extend(c.to_lowercase()),
+            Err(_) => out.push(c),
+        }
+    }
+    out
+}
+
 /// `f"{number:,}"`.
 pub fn thousands(number: u64) -> String {
     let digits = number.to_string();
@@ -499,6 +513,38 @@ fn exponent(exp: i32) -> String {
     format!("e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
 }
 
+/// The digits Python's `repr()` writes for `x` (finite, above 0) and the exponent of the first: the fewest that read
+/// back as `x`, of those the nearest, and of two as near the one whose last digit is even (David Gay's dtoa, mode
+/// 0). Rust's shortest digits take the upper one of such a tie: 70368744177664.125 lies halfway between ...64.12
+/// and ...64.13, both read back as it, and Python writes ...64.12.
+fn shortest_digits(x: f64) -> (String, i32) {
+    let sci = format!("{x:e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let mut digits: Vec<u8> = mantissa.bytes().filter(|c| *c != b'.').collect();
+    let last = digits.len() - 1;
+    if digits.len() > 1 && (digits[last] - b'0') % 2 == 1 {
+        let mut lower = digits.clone();
+        lower[last] -= 1;
+        let lower_text = String::from_utf8_lossy(&lower);
+        let reads_back = format!("{}.{}e{exp}", &lower_text[..1], &lower_text[1..]).parse::<f64>() == Ok(x);
+        // a tie only when x is exactly the lower digits and a 5 after them: its exact digits (no f64 has more than
+        // 767) end there
+        if reads_back {
+            let exact = format!("{x:.800e}");
+            let (exact_mantissa, exact_exp) = exact.split_once('e').unwrap_or((&exact, "0"));
+            let exact_digits: String = exact_mantissa.chars().filter(|c| *c != '.').collect();
+            if exact_exp.parse() == Ok(exp) && exact_digits.trim_end_matches('0') == format!("{lower_text}5") {
+                while lower.len() > 1 && lower.last() == Some(&b'0') {
+                    lower.pop();
+                }
+                digits = lower;
+            }
+        }
+    }
+    (String::from_utf8_lossy(&digits).into_owned(), exp)
+}
+
 /// `repr(x)` of a float: the shortest text that reads back as `x`, fixed from 1e-4 to below 1e16, else with an
 /// exponent of at least two digits.
 pub fn float_repr(x: f64) -> String {
@@ -511,10 +557,7 @@ pub fn float_repr(x: f64) -> String {
     if x == 0.0 {
         return if x.is_sign_negative() { "-0.0" } else { "0.0" }.into();
     }
-    let sci = format!("{:e}", x.abs());
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let (digits, exp) = shortest_digits(x.abs());
     let sign = if x < 0.0 { "-" } else { "" };
     let decpt = exp + 1;
     if decpt <= -4 || decpt > 16 {
@@ -577,11 +620,18 @@ pub fn round_whole(x: f64) -> i64 {
     x.round_ties_even() as i64
 }
 
+/// `sorted(values)` of floats: Python's own sort (compared with `<`), so equal values (-0.0 and 0.0) keep their
+/// order and a NaN ends where Python puts it.
+pub fn sorted(values: &[f64]) -> Vec<f64> {
+    let mut sorted = values.to_vec();
+    crate::pysort::sort(&mut sorted, |a, b| a < b);
+    sorted
+}
+
 /// `statistics.median`: the middle value, or the mean of the two middle values. None for no values (Python raises
 /// StatisticsError).
 pub fn median(values: &[f64]) -> Option<f64> {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| a.total_cmp(b));
+    let sorted = sorted(values);
     let n = sorted.len();
     if n == 0 {
         return None;
@@ -952,8 +1002,9 @@ fn unquote_to_bytes(ascii: &str) -> Vec<u8> {
 // -----------------------------------------------------------------------------------------------------------------
 // tempfile
 
-/// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder named `prefix` and eight random characters, in `dir`
-/// or the system's folder for temporary files, only its owner may use it on Unix; its absolute path.
+/// `tempfile.mkdtemp(prefix=prefix, dir=dir)` as Python 3.12.4 and later make it: a new folder named `prefix` and
+/// eight random characters, in `dir` or the system's folder for temporary files, that only its owner may use
+/// ([`mkdir_private`]); its absolute path.
 pub fn mkdtemp(prefix: &str, dir: Option<&Path>) -> io::Result<PathBuf> {
     try_mkdtemp(prefix, dir).map_err(|(error, _)| error)
 }
@@ -971,14 +1022,7 @@ pub fn try_mkdtemp(prefix: &str, dir: Option<&Path>) -> Result<PathBuf, (io::Err
             .map(|b| LETTERS[*b as usize % LETTERS.len()] as char)
             .collect();
         let path = dir.join(format!("{prefix}{name}"));
-        #[allow(unused_mut)]
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        match builder.create(&path) {
+        match mkdir_private(&path) {
             Ok(()) => return Ok(crate::paths::abspath(&path)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             // Windows refuses a name of a folder being removed: Python tries another while `dir` can be written
@@ -996,6 +1040,112 @@ pub fn try_mkdtemp(prefix: &str, dir: Option<&Path>) -> Result<PathBuf, (io::Err
         io::Error::new(io::ErrorKind::AlreadyExists, "No usable temporary directory name found"),
         dir,
     ))
+}
+
+/// `os.mkdir(path, 0o700)` as Python 3.12.4 and later make it: elsewhere with mode 0o700, on Windows with a protected
+/// ACL that gives full control to SYSTEM, the Administrators and the owner and to no one else, inherited by what is
+/// made inside (CVE-2024-4030; Python's tempfile and `Path.mkdir(mode=0o700)` make their folders so).
+pub fn mkdir_private(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        owner_only::create_dir(path)
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(path)
+    }
+}
+
+/// `Path(path).mkdir(mode, parents, exist_ok)`, `private` for `mode=0o700` ([`mkdir_private`]; the folders made
+/// above it for `parents` get the default mode, as in Python).
+pub fn path_mkdir(path: &Path, private: bool, parents: bool, exist_ok: bool) -> io::Result<()> {
+    let made = if private {
+        mkdir_private(path)
+    } else {
+        fs::create_dir(path)
+    };
+    match made {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let parent = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty() && *parent != path);
+            let Some(parent) = parent.filter(|_| parents) else {
+                return Err(error);
+            };
+            path_mkdir(parent, false, true, true)?;
+            path_mkdir(path, private, false, exist_ok)
+        }
+        Err(_) if exist_ok && path.is_dir() => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(windows)]
+mod owner_only {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    #[repr(C)]
+    struct SecurityAttributes {
+        length: u32,
+        descriptor: *mut c_void,
+        inherit: i32,
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl: *const u16,
+            revision: u32,
+            descriptor: *mut *mut c_void,
+            size: *mut u32,
+        ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateDirectoryW(path: *const u16, attributes: *const SecurityAttributes) -> i32;
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+
+    /// The DACL CPython gives `os.mkdir(path, 0o700)` on Windows: protected, inherited by what is made inside,
+    /// full control for SYSTEM, the Administrators and the owner.
+    pub const OWNER_ONLY: &str = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)";
+
+    /// `CreateDirectoryW` with the owner-only DACL, as CPython's `os.mkdir(path, 0o700)`.
+    pub fn create_dir(path: &Path) -> std::io::Result<()> {
+        let sddl: Vec<u16> = OWNER_ONLY.encode_utf16().chain(Some(0)).collect();
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut descriptor: *mut c_void = std::ptr::null_mut();
+        let mut size = 0u32;
+        // SAFETY: `sddl` is a NUL-terminated UTF-16 string; `descriptor` and `size` are valid out pointers. The
+        // descriptor the call allocates is freed with LocalFree below.
+        let converted = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut descriptor, &mut size)
+        };
+        if converted == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let attributes = SecurityAttributes {
+            length: std::mem::size_of::<SecurityAttributes>() as u32,
+            descriptor,
+            inherit: 0,
+        };
+        // SAFETY: `wide` is a NUL-terminated UTF-16 path and `attributes` points at a valid security descriptor
+        // for the length of the call.
+        let made = unsafe { CreateDirectoryW(wide.as_ptr(), &attributes) };
+        let error = (made == 0).then(std::io::Error::last_os_error);
+        // SAFETY: `descriptor` was allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW and is not used
+        // after this.
+        unsafe { LocalFree(descriptor) };
+        match error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
 }
 
 /// `tempfile.TemporaryDirectory(prefix=...)`: a new folder, removed with everything in it when this is dropped.

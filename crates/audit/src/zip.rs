@@ -11,9 +11,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::py::repr;
-use miniz_oxide::inflate::stream::{inflate, InflateState};
-use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
 use thoron_common::deflate::crc32;
+use thoron_common::inflate::Decompress;
 
 use crate::bzip2::Bz2Decompressor;
 use crate::lzma::ZipLzma;
@@ -481,71 +480,19 @@ fn decode_extra(member: &mut Member, extra: &[u8], name_crc: u32) -> Result<(), 
     Ok(())
 }
 
-/// zlib's raw-deflate `decompressobj(-15)`.
-struct Inflater {
-    state: Box<InflateState>,
-    eof: bool,
-    tail: Vec<u8>,
-}
+/// zlib's raw-deflate `decompressobj(-15)` (thoron-common's: zlib's checks, its words for damaged data).
+struct Inflater(Decompress);
 
 impl Inflater {
     fn new() -> Inflater {
-        Inflater {
-            state: InflateState::new_boxed(DataFormat::Raw),
-            eof: false,
-            tail: Vec::new(),
-        }
+        Inflater(Decompress::new())
     }
 
-    /// `decompress(data, max_length)`; what it leaves of `data` stays in `tail`.
+    /// `decompress(data, max_length)`.
     fn decompress(&mut self, data: &[u8], max_length: usize) -> Result<Vec<u8>, PyError> {
-        let mut out = vec![0u8; max_length];
-        let (mut used, mut written) = (0, 0);
-        loop {
-            let result = inflate(&mut self.state, &data[used..], &mut out[written..], MZFlush::None);
-            used += result.bytes_consumed;
-            written += result.bytes_written;
-            match result.status {
-                Ok(MZStatus::StreamEnd) => {
-                    self.eof = true;
-                    break;
-                }
-                Ok(_) if written == max_length || result.bytes_consumed + result.bytes_written == 0 => break,
-                Ok(_) => {}
-                Err(MZError::Buf) => break,
-                Err(_) => {
-                    return Err(PyError::new(
-                        "zlib.error",
-                        "Error -3 while decompressing data: invalid deflate data",
-                    ))
-                }
-            }
-        }
-        out.truncate(written);
-        self.tail = if self.eof { Vec::new() } else { data[used..].to_vec() };
-        Ok(out)
-    }
-
-    /// `flush()`: what is still held back; never an error.
-    fn flush(&mut self) -> Vec<u8> {
-        let data = std::mem::take(&mut self.tail);
-        let mut out = Vec::new();
-        let mut buffer = vec![0u8; 64 * 1024];
-        let mut used = 0;
-        loop {
-            let result = inflate(&mut self.state, &data[used..], &mut buffer, MZFlush::None);
-            used += result.bytes_consumed;
-            out.extend_from_slice(&buffer[..result.bytes_written]);
-            match result.status {
-                Ok(MZStatus::StreamEnd) => {
-                    self.eof = true;
-                    break;
-                }
-                Ok(_) if result.bytes_consumed + result.bytes_written > 0 => {}
-                _ => break,
-            }
-        }
-        out
+        self.0
+            .decompress(data, max_length)
+            .map_err(|e| PyError::new("zlib.error", e.0))
     }
 }
 
@@ -611,16 +558,16 @@ impl MemberReader<'_> {
         }
         let mut data = match &mut self.inflater {
             Some(inflater) => {
-                let mut data = std::mem::take(&mut inflater.tail);
+                let mut data = inflater.0.unconsumed_tail.clone();
                 if n > data.len() {
                     let more = self.read2(n - data.len())?;
                     data.extend_from_slice(&more);
                 }
                 let inflater = self.inflater.as_mut().expect("an inflater");
                 let mut out = inflater.decompress(&data, n.max(MIN_READ_SIZE))?;
-                self.eof = inflater.eof || (self.compress_left == 0 && inflater.tail.is_empty());
+                self.eof = inflater.0.eof || (self.compress_left == 0 && inflater.0.unconsumed_tail.is_empty());
                 if self.eof {
-                    out.extend(inflater.flush());
+                    out.extend(inflater.0.flush());
                 }
                 out
             }

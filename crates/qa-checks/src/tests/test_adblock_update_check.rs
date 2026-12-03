@@ -363,3 +363,78 @@ fn the_list_server_answers_another_method_as_python_does() {
     );
     assert_eq!(server.list_requests(), 0);
 }
+
+/// What the list server sends back for `request` (the Date header's value left out).
+fn raw(port: u16, request: &[u8]) -> String {
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.write_all(request).unwrap();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let mut response = Vec::new();
+    let mut buffer = [0u8; 4096];
+    // a reset after the answer (Windows, on data the server did not read) ends it too
+    while let Ok(n) = stream.read(&mut buffer) {
+        if n == 0 {
+            break;
+        }
+        response.extend_from_slice(&buffer[..n]);
+    }
+    let response = String::from_utf8_lossy(&response).into_owned();
+    match response.find("Date: ") {
+        Some(at) => {
+            let end = at + response[at..].find("\r\n").unwrap_or(0);
+            format!("{}Date: X{}", &response[..at], &response[end..])
+        }
+        None => response,
+    }
+}
+
+/// Python's error page (`BaseHTTPRequestHandler.error_message_format`).
+fn error_page(code: u16, message: &str, explain: &str) -> String {
+    format!(
+        "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
+         <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
+         <p>Error code: {code}</p>\n        <p>Message: {message}.</p>\n        <p>Error code explanation: {code} - \
+         {explain}.</p>\n    </body>\n</html>\n"
+    )
+}
+
+#[test]
+fn the_list_server_answers_requests_it_cannot_read_as_python_does() {
+    // Python 3.12.8's http.server with this handler, the same bytes sent (its Server header names Python)
+    let server = uc::ListServer::start(lists(&[("easylist", "||a^\n")])).unwrap();
+    let bad = "Bad request syntax or unsupported method";
+    // an error before the request's version is known is an HTTP/0.9 answer: the page alone
+    assert_eq!(
+        raw(server.port, b"GARBAGE\r\n"),
+        error_page(400, "Bad request syntax ('GARBAGE')", bad)
+    );
+    assert_eq!(
+        raw(server.port, b"GET /tick HTTP/2.0\r\n"),
+        error_page(505, "Invalid HTTP version (2.0)", "Cannot fulfill request")
+    );
+    assert_eq!(
+        raw(server.port, b"PUT /tick?n=7\r\n"),
+        error_page(400, "Bad HTTP/0.9 request type ('PUT')", bad)
+    );
+    // an HTTP/0.9 GET is answered with the body alone
+    assert_eq!(raw(server.port, b"GET /tick?n=7\r\n"), "ok");
+    assert_eq!(raw(server.port, b"\r\n"), "");
+    let page = error_page(
+        501,
+        "Unsupported method ('get')",
+        "Server does not support this operation",
+    );
+    assert_eq!(
+        raw(server.port, b"get /tick HTTP/1.0\r\n\r\n"),
+        format!(
+            "HTTP/1.0 501 Unsupported method ('get')\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: X\r\nConnection: \
+             close\r\nContent-Type: text/html;charset=utf-8\r\nContent-Length: {}\r\n\r\n{page}",
+            page.len()
+        )
+    );
+    let ok = "HTTP/1.0 200 OK\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: X\r\nContent-Type: text/plain\r\n\
+              Content-Length: 2\r\nCache-Control: no-store\r\n\r\nok";
+    assert_eq!(raw(server.port, b"GET /tick HTTP/1.0\r\nHost\r\n\r\n"), ok);
+    assert_eq!(raw(server.port, b"GET /tick?n=9 HTTP/01.1\r\n\r\n"), ok);
+    assert_eq!(server.made(), 10);
+}

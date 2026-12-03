@@ -158,7 +158,14 @@ pub fn runaways(points: &[Point], limit: f64, sustain: f64) -> Vec<Runaway> {
         pcts: Vec::new(),
     };
     let mut sorted: Vec<&Point> = points.iter().collect();
-    sorted.sort_by(|a, b| a.pid.cmp(&b.pid).then(a.at.total_cmp(&b.at)));
+    // sorted(points, key=lambda p: (p["pid"], p["at"])): Python's sort and its tuple comparison
+    thoron_common::pysort::sort(&mut sorted, |a, b| {
+        if a.pid != b.pid {
+            a.pid < b.pid
+        } else {
+            a.at != b.at && a.at < b.at
+        }
+    });
     let mut longest: Vec<(i64, Streak)> = Vec::new();
     let mut streak: HashMap<i64, Streak> = HashMap::new();
     for p in sorted {
@@ -209,8 +216,8 @@ pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
                 None => per_interval.push((p.at.to_bits(), 0.0 + p.pct)),
             }
         }
-        let mut values: Vec<f64> = per_interval.into_iter().map(|(_, v)| v).collect();
-        values.sort_by(f64::total_cmp);
+        let values: Vec<f64> = per_interval.into_iter().map(|(_, v)| v).collect();
+        let values = thoron_common::python::sorted(&values);
         let n = values.len();
         let p95 = values[(n - 1).min((n as f64 * 0.95) as usize)];
         by_kind.set(

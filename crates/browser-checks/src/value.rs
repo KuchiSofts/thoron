@@ -402,51 +402,9 @@ pub fn py_int(text: &PyStr) -> Result<Int, String> {
 }
 
 /// repr() of a float, which str() and json.dumps also write: the shortest digits that read back as the same
-/// number, with an exponent below 1e-4 and from 1e16 on.
+/// number (an exact tie to the even digit), with an exponent below 1e-4 and from 1e16 on.
 pub fn float_repr(value: f64) -> String {
-    if value.is_nan() {
-        return "nan".into();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    let scientific = format!("{value:e}");
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let negative = mantissa.starts_with('-');
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let mut out = String::new();
-    if negative {
-        out.push('-');
-    }
-    if !(-4..16).contains(&exponent) {
-        out.push_str(&digits[..1]);
-        if digits.len() > 1 {
-            out.push('.');
-            out.push_str(&digits[1..]);
-        }
-        out.push_str(&format!(
-            "e{}{:02}",
-            if exponent < 0 { '-' } else { '+' },
-            exponent.abs()
-        ));
-    } else if exponent < 0 {
-        out.push_str("0.");
-        out.push_str(&"0".repeat((-exponent - 1) as usize));
-        out.push_str(&digits);
-    } else {
-        let whole = exponent as usize + 1;
-        if digits.len() > whole {
-            out.push_str(&digits[..whole]);
-            out.push('.');
-            out.push_str(&digits[whole..]);
-        } else {
-            out.push_str(&digits);
-            out.push_str(&"0".repeat(whole - digits.len()));
-            out.push_str(".0");
-        }
-    }
-    out
+    thoron_common::python::float_repr(value)
 }
 
 /// A Python dict with str keys: in the order the keys came first, a key set again keeping its place.

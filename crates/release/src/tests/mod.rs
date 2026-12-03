@@ -5,8 +5,10 @@
 
 mod authenticode;
 mod changelog;
+mod delta;
 mod elf_check;
 mod package_audit;
 mod pe_check;
+mod portable;
 mod support;
 mod version;

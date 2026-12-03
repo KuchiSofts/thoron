@@ -672,7 +672,10 @@ impl<R: Read + Seek> Reader<R> {
         }
         let data_start = self.file.stream_position().map_err(os)?;
         // a size from the file can be near 2^64: past the end either way (Python's integers do not wrap)
-        if info.end_offset.is_some_and(|end| data_start.checked_add(info.compress_size).is_none_or(|e| e > end)) {
+        if info
+            .end_offset
+            .is_some_and(|end| data_start.checked_add(info.compress_size).is_none_or(|e| e > end))
+        {
             return Err(ZipError::Bad(format!(
                 "Overlapped entries: {} (possible zip bomb)",
                 repr(&info.orig_filename)

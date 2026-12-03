@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::json;
-use thoron_qa::args::{self, Kind, Opt, Outcome, Parsed};
+use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, Results, SANDBOX};
 
@@ -56,14 +56,14 @@ pub fn parse(
     argv: &[String],
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<Parsed, u8> {
+) -> Result<Namespace, u8> {
     match args::parse(&format!("{PROGRAM} {command}"), description, opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             let _ = out.write_all(text.as_bytes());
             Err(0)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = err.write_all(text.as_bytes());
             Err(2)
         }
@@ -77,8 +77,8 @@ pub const fn tools_option() -> Opt {
 
 /// The folder `--tools` names, made absolute; without it, the folder this program is in (cargo puts every program
 /// of the workspace there).
-pub fn tools_folder(parsed: &Parsed) -> PathBuf {
-    match parsed.text("--tools") {
+pub fn tools_folder(parsed: &Namespace) -> PathBuf {
+    match parsed.get("--tools") {
         Some(folder) => thoron_common::paths::resolve(Path::new(folder)),
         None => std::env::current_exe()
             .ok()

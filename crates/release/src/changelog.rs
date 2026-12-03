@@ -11,9 +11,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::args::{Opt, Parser};
-use crate::pyjson::Value;
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyjson::{self, Value};
 
 pub const DOC: &str = include_str!("doc/changelog.txt");
 
@@ -353,16 +353,16 @@ pub fn series_changes(old: &[(String, String)], new: &[(String, String)]) -> [(S
 fn shown(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => "None".into(),
-        Some(Value::Str(s)) => s.clone(),
+        Some(Value::Str(s)) => s.to_string_lossy(),
         Some(Value::Bool(b)) => (if *b { "True" } else { "False" }).into(),
-        Some(other) => crate::pyjson::dumps(other, None, false),
+        Some(other) => pyjson::dumps(other, pyjson::Style::default()),
     }
 }
 
 /// Python's `repr()` of a JSON value.
 fn represented(value: Option<&Value>) -> String {
     match value {
-        Some(Value::Str(s)) => py::repr(s),
+        Some(Value::Str(s)) => s.repr(),
         other => shown(other),
     }
 }
@@ -432,7 +432,7 @@ pub fn read_security(path: &Path) -> Result<Result<Vec<Value>, NotesError>, Stri
         Err(py::ReadError::Os(e)) => return Err(e),
         Err(py::ReadError::Decode(e)) => return Ok(Err(NotesError(format!("{name} is not JSON: {e}")))),
     };
-    let fixes = match crate::pyjson::loads(&text) {
+    let fixes = match pyjson::loads(&text) {
         Ok(fixes) => fixes,
         Err(e) => return Ok(Err(NotesError(format!("{name} is not JSON: {e}")))),
     };
@@ -937,9 +937,9 @@ fn text_of(path: &Path, sig: bool) -> Result<String, String> {
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let parser = Parser::new("thoron-release changelog", DOC, opts());
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let path = |name: &str| a.get(name).map(PathBuf::from);
     let made = (|| -> Result<String, String> {

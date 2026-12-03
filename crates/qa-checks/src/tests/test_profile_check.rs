@@ -5,9 +5,10 @@
 
 use super::{json, run_cli, Temp};
 use crate::profile_check as pc;
-use crate::pyjson::{dumps, loads, Value};
+use crate::values::num;
 use std::fs;
 use std::path::{Path, PathBuf};
+use thoron_common::pyjson::{dumps, loads, Style, Value};
 use thoron_common::sqlite::Connection;
 
 const G1: (u64, u64) = (0x1111, 0x2222);
@@ -92,7 +93,7 @@ fn session() -> Vec<u8> {
 
 fn counts(s: &Value) -> (i64, i64, i64) {
     let n = |k: &str| match s.get(k) {
-        Some(Value::Int(n)) => *n,
+        Some(n @ Value::Int(_)) => n.as_int().unwrap_or(-1),
         _ => -1,
     };
     (n("windows"), n("tabs"), n("pinned"))
@@ -201,12 +202,11 @@ impl Profile {
     fn set_startup(&self, value: Option<i64>, place: &str) {
         let path = self.ud.join("Default").join(place);
         let mut prefs = loads(&fs::read_to_string(&path).unwrap()).unwrap();
-        let d = prefs.as_dict_mut().unwrap();
-        d.remove("session");
+        prefs.remove("session");
         if let Some(value) = value {
-            d.insert("session", crate::dict! {"restore_on_startup" => value});
+            prefs.set("session", crate::dict! {"restore_on_startup" => value});
         }
-        fs::write(&path, dumps(&prefs, None, true)).unwrap();
+        fs::write(&path, dumps(&prefs, Style::default())).unwrap();
     }
 
     fn restores(&self) -> Value {
@@ -223,7 +223,7 @@ impl Profile {
 
 /// The value at `keys` in `v`, to change it.
 fn at<'a>(v: &'a mut Value, keys: &[&str]) -> &'a mut Value {
-    keys.iter().fold(v, |v, k| v.as_dict_mut().unwrap().get_mut(k).unwrap())
+    keys.iter().fold(v, |v, k| v.get_mut(k).unwrap())
 }
 
 fn default(v: &mut Value) -> &mut Value {
@@ -231,7 +231,7 @@ fn default(v: &mut Value) -> &mut Value {
 }
 
 fn set(v: &mut Value, key: &str, value: Value) {
-    v.as_dict_mut().unwrap().insert(key, value);
+    v.set(key, value);
 }
 
 fn compare(before: &Value, after: &Value) -> Vec<String> {
@@ -247,30 +247,30 @@ fn test_snapshot_counts_without_secrets() {
     let p = Profile::new("counts");
     let snap = p.snapshot();
     let d = snap.get("profiles").unwrap().get("Default").unwrap();
-    assert_eq!(d.get("bookmarks").unwrap(), &Value::Int(3));
-    assert_eq!(d.get("passwords").unwrap(), &Value::Int(3));
+    assert_eq!(d.get("bookmarks").unwrap(), &Value::int(3));
+    assert_eq!(d.get("passwords").unwrap(), &Value::int(3));
     assert_eq!(
         d.get("cookies").unwrap(),
         &json(r#"{"total": 4, "expired": 0, "v10": 2, "empty": 1, "other": 1}"#)
     );
     assert_eq!(d.get("extensions_enabled").unwrap(), &json(r#"["aaaa", "cccc"]"#));
-    assert_eq!(d.get("session").unwrap().get("tabs").unwrap(), &Value::Int(3)); // the newest Session_ file
+    assert_eq!(d.get("session").unwrap().get("tabs").unwrap(), &Value::int(3)); // the newest Session_ file
     assert_eq!(
         snap.get("os_crypt").unwrap(),
         &json(r#"{"dpapi_key": true, "app_bound_key": false}"#)
     );
-    let text = dumps(&snap, None, true);
+    let text = dumps(&snap, Style::default());
     assert!(!text.contains(SECRET_KEY));
     assert!(!text.contains("a.example"));
     // the cookies' kinds in the order they came, as Python's dict kept them
-    assert!(dumps(d.get("cookies").unwrap(), None, true).starts_with(r#"{"total": 4, "expired": 0, "v10": 2,"#));
+    assert!(dumps(d.get("cookies").unwrap(), Style::default()).starts_with(r#"{"total": 4, "expired": 0, "v10": 2,"#));
 }
 
 #[test]
 fn test_compare_identical_is_clean() {
     let p = Profile::new("identical");
     let snap = p.snapshot();
-    assert_eq!(compare(&snap, &loads(&dumps(&snap, None, true)).unwrap()), none());
+    assert_eq!(compare(&snap, &loads(&dumps(&snap, Style::default())).unwrap()), none());
 }
 
 #[test]
@@ -279,8 +279,8 @@ fn test_compare_flags_every_kind_of_loss() {
     let before = p.snapshot();
     let mut after = before.clone();
     let d = default(&mut after);
-    set(d, "passwords", Value::Int(2));
-    set(d, "bookmarks", Value::Int(2));
+    set(d, "passwords", Value::int(2));
+    set(d, "bookmarks", Value::int(2));
     set(d, "extensions_enabled", json(r#"["aaaa"]"#));
     let groups = at(d, &["session", "groups"]);
     if let Value::List(items) = groups {
@@ -323,7 +323,7 @@ fn test_cookies_that_had_expired_may_go() {
         .unwrap();
     assert_eq!(
         (cookies.get("total").unwrap(), cookies.get("expired").unwrap()),
-        (&Value::Int(101), &Value::Int(10))
+        (&Value::int(101), &Value::int(10))
     );
     let mut after = before.clone();
     set(
@@ -385,7 +385,7 @@ fn test_tabs_are_not_compared_when_a_start_opens_a_new_tab_page() {
     assert_eq!(notes.len(), 1);
     assert!(notes[0].contains("Default"));
     assert!(notes[0].contains("not compared"));
-    set(default(&mut after), "bookmarks", Value::Int(0)); // every other loss still counts
+    set(default(&mut after), "bookmarks", Value::int(0)); // every other loss still counts
     assert_eq!(compare(&before, &after), ["Default: bookmarks 3 -> 0"]);
 }
 
@@ -418,7 +418,7 @@ fn test_tabs_are_compared_when_the_profile_continues_where_it_left_off() {
 fn test_a_snapshot_from_an_older_tool_compares_tabs_as_before() {
     let p = Profile::new("older-tool");
     let mut before = p.snapshot();
-    default(&mut before).as_dict_mut().unwrap().remove("restores_session");
+    default(&mut before).remove("restores_session");
     let mut after = before.clone();
     set(default(&mut after), "session", one_tab());
     assert!(compare(&before, &after)
@@ -502,7 +502,7 @@ fn test_duplicate_groups_are_counted() {
     let Value::List(items) = groups else { panic!() };
     let first = items[0].clone();
     items.push(first.clone()); // two identical groups
-    let title = first.get("title").unwrap().text();
+    let title = first.get("title").unwrap().py_str();
     assert!(compare(&before, &after).iter().any(|p| p.contains(&title)));
 }
 
@@ -516,9 +516,9 @@ fn test_a_group_that_gained_a_tab_lost_nothing() {
     let Value::List(groups) = at(session, &["groups"]) else {
         panic!()
     };
-    let tabs = groups[0].get("tabs").unwrap().num().unwrap().f64() as i64;
-    set(&mut groups[0], "tabs", Value::Int(tabs + 1));
-    set(session, "tabs", Value::Int(4));
+    let tabs = num(groups[0].get("tabs").unwrap()).unwrap().f64() as i64;
+    set(&mut groups[0], "tabs", Value::int(tabs + 1));
+    set(session, "tabs", Value::int(4));
     assert_eq!(compare(&before, &after), none());
 }
 
@@ -534,15 +534,15 @@ fn test_a_group_with_fewer_tabs_or_another_colour_is_a_problem() {
     };
     let g = group(&mut before.clone());
     let (title, tabs, color) = (
-        g.get("title").unwrap().text(),
-        g.get("tabs").unwrap().num().unwrap().f64() as i64,
-        g.get("color").unwrap().num().unwrap().f64() as i64,
+        g.get("title").unwrap().py_str(),
+        num(g.get("tabs").unwrap()).unwrap().f64() as i64,
+        num(g.get("color").unwrap()).unwrap().f64() as i64,
     );
     let mut fewer = before.clone();
     let Value::List(groups) = at(&mut fewer, &["profiles", "Default", "session", "groups"]) else {
         panic!()
     };
-    set(&mut groups[0], "tabs", Value::Int(tabs - 1));
+    set(&mut groups[0], "tabs", Value::int(tabs - 1));
     assert!(compare(&before, &fewer)
         .iter()
         .any(|p| p.contains("fewer tabs") && p.contains(&title)));
@@ -550,7 +550,7 @@ fn test_a_group_with_fewer_tabs_or_another_colour_is_a_problem() {
     let Value::List(groups) = at(&mut recoloured, &["profiles", "Default", "session", "groups"]) else {
         panic!()
     };
-    set(&mut groups[0], "color", Value::Int(color + 1));
+    set(&mut groups[0], "color", Value::int(color + 1));
     let found = compare(&before, &recoloured);
     assert!(found.iter().any(|p| p.contains("missing") && p.contains(&title)));
     assert!(found.contains(&"Default: tab group 'Shopping' (colour 3, 2 tabs) missing".to_string()));
@@ -604,8 +604,8 @@ fn test_cli_snapshot_and_compare() {
         "{\n  \"os_crypt\": {\n"
     }));
     let mut data = loads(&crate::py::universal_newlines(&written)).unwrap();
-    set(default(&mut data), "passwords", Value::Int(0));
-    fs::write(&out2, dumps(&data, None, true)).unwrap();
+    set(default(&mut data), "passwords", Value::int(0));
+    fs::write(&out2, dumps(&data, Style::default())).unwrap();
     let compared = run_cli(
         pc::cli,
         &["compare", &out1.display().to_string(), &out2.display().to_string()],

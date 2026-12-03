@@ -39,6 +39,12 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+/// The usage at the top of a help, as one line: argparse wraps it at the terminal's width.
+fn one_line_usage(help: &str) -> String {
+    let usage = help.split("\n\n").next().unwrap_or("");
+    usage.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A folder for one test, removed afterwards.
 struct Temp(PathBuf);
 
@@ -76,8 +82,10 @@ fn each_command_has_the_python_checks_help() {
         let out = run(&[&command, "-h"]);
         assert_eq!(out.status.code(), Some(0), "{command}");
         let help = text(&out.stdout);
+        // the usage as one line: argparse wraps it at the terminal's width
+        let usage = one_line_usage(&help);
         assert!(
-            help.starts_with(&format!(
+            usage.starts_with(&format!(
                 "usage: thoron-qa-adblock-engine {command} [-h] --browser BROWSER --work WORK"
             )),
             "{help}"
@@ -97,8 +105,8 @@ fn each_command_has_the_python_checks_help() {
     // the Python names work too
     assert_eq!(run(&["adblock_syntax_check", "-h"]).status.code(), Some(0));
     let help = text(&run(&["adblock-syntax-check", "-h"]).stdout);
-    assert!(help.contains("[--lists LISTS] [--runner RUNNER]"));
-    assert!(help.contains("  --work WORK           scratch folder for the throwaway profiles"));
+    assert!(one_line_usage(&help).contains("[--lists LISTS] [--runner RUNNER]"));
+    assert!(help.contains("  --work WORK        scratch folder for the throwaway profiles"));
 }
 
 #[test]

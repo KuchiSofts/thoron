@@ -81,7 +81,7 @@ fn test_the_browser_logs_the_count_only_when_asked() {
     assert!(args.contains(&"--vmodule=blocked_count=1".to_string()));
     assert!(args.contains(&format!(
         "--host-resolver-rules=MAP {} 127.0.0.1:8080, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-        crate::mv2::AD_HOST
+        thoron_browser_checks::mv2_check::AD_HOST
     )));
     assert_eq!(args.last().unwrap(), "about:blank");
     let quiet = launch_command(
@@ -91,29 +91,4 @@ fn test_the_browser_logs_the_count_only_when_asked() {
         false,
     );
     assert!(!quiet.iter().any(|a| a.starts_with("--enable-logging")));
-}
-
-#[test]
-fn test_the_ad_test_page_asks_the_ad_host_ten_times() {
-    let page = crate::mv2::page();
-    assert!(page.contains("const ATTEMPTS = 10;"));
-    assert!(page.contains("s.src = 'http://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?n=' + n++;"));
-    assert!(page.contains("}, 2000);\nsetTimeout(addFrame, 14000);"));
-    assert!(page.contains("<img src=\"/hold?ms=26000\" alt=\"\">"));
-    assert!(!page.contains("%("));
-}
-
-#[test]
-fn the_ad_test_server_records_what_arrives() {
-    let server = crate::mv2::TestServer::start().unwrap();
-    let base = format!("http://127.0.0.1:{}", server.port());
-    let post = |body: &[u8]| thoron_qa::http::fetch("POST", &format!("{base}/result"), Some(body), &[], 10.0).unwrap();
-    let script = thoron_qa::http::get(&format!("{base}/pagead/js/adsbygoogle.js?n=3"), 10.0).unwrap();
-    assert_eq!(script, b"window.__thoronAd = 1;");
-    assert_eq!(server.ad_requests(), 1);
-    assert_eq!(post(b"{\"attempts\": 10}").status, 200);
-    assert_eq!(server.posted(), Some(json!({"attempts": 10})));
-    // a page's text that is not JSON is refused, and what came before stays
-    assert_eq!(post(b"not json").status, 400);
-    assert_eq!(server.posted(), Some(json!({"attempts": 10})));
 }

@@ -350,3 +350,36 @@ pub fn make_parent(path: &Path) -> Result<()> {
         _ => Ok(()),
     }
 }
+
+/// The checks' local server: 127.0.0.1 and a free port, answering in `protocol`; `handler` answers each request
+/// whose method is one of `methods` (any other gets Python's 501). The body is left to the handler, as a Python
+/// handler reads `rfile` itself ([`http::Responder::read_body`]).
+pub fn start_server(
+    protocol: http::Protocol,
+    methods: &'static [&'static str],
+    handler: impl Fn(&http::Request, &mut http::Responder) + Send + Sync + 'static,
+) -> std::io::Result<http::Server> {
+    let handling = http::Handling {
+        protocol,
+        methods: Some(methods),
+        read_body: false,
+    };
+    http::Server::start_handling(0, handling, handler)
+}
+
+/// `urllib.parse.urlsplit(path)`: the path and the query of a request's target.
+pub fn split_target(target: &str) -> (&str, &str) {
+    let target = target.split('#').next().unwrap_or("");
+    target.split_once('?').unwrap_or((target, ""))
+}
+
+/// `urllib.parse.parse_qs(query).get(name)`: every value of `name`, in order (empty values left out).
+pub fn query_values(query: &str, name: &str) -> Vec<String> {
+    query
+        .split('&')
+        .filter_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            (!value.is_empty() && py::unquote_plus(key) == name).then(|| py::unquote_plus(value))
+        })
+        .collect()
+}

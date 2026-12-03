@@ -78,112 +78,12 @@ impl fmt::Display for Failure {
 pub type Result<T> = std::result::Result<T, Failure>;
 
 // ---------------------------------------------------------------------------------------------------------------
-// Text
+// Text (thoron-common's)
 
-/// Python's `str.isspace()`: Unicode White_Space and the four separators U+001C..U+001F.
-pub fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// `str.strip()`.
-pub fn strip(text: &str) -> &str {
-    text.trim_matches(is_space)
-}
-
-/// `str.rstrip()`.
-pub fn rstrip(text: &str) -> &str {
-    text.trim_end_matches(is_space)
-}
-
-/// `str.lstrip()`.
-pub fn lstrip(text: &str) -> &str {
-    text.trim_start_matches(is_space)
-}
-
-/// `str.split()`: the words between runs of whitespace.
-pub fn split(text: &str) -> Vec<&str> {
-    text.split(is_space).filter(|w| !w.is_empty()).collect()
-}
-
-fn is_line_break(c: char) -> bool {
-    matches!(
-        c,
-        '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
-    )
-}
-
-/// `str.splitlines()`.
-pub fn splitlines(text: &str) -> Vec<&str> {
-    splitlines_keepends(text)
-        .into_iter()
-        .map(|line| {
-            if let Some(body) = line.strip_suffix("\r\n") {
-                body
-            } else if line.ends_with(is_line_break) {
-                &line[..line.len() - line.chars().next_back().map_or(0, char::len_utf8)]
-            } else {
-                line
-            }
-        })
-        .collect()
-}
-
-/// `str.splitlines(keepends=True)`.
-pub fn splitlines_keepends(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if is_line_break(c) {
-            let mut end = i + c.len_utf8();
-            if c == '\r' {
-                if let Some((_, '\n')) = chars.peek() {
-                    chars.next();
-                    end += 1;
-                }
-            }
-            out.push(&text[start..end]);
-            start = end;
-        }
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
-}
-
-/// `bytes.splitlines()`: on "\n", "\r" and "\r\n" only.
-pub fn bytes_splitlines(data: &[u8], keepends: bool) -> Vec<&[u8]> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut i = 0;
-    while i < data.len() {
-        let c = data[i];
-        if c == b'\n' || c == b'\r' {
-            let mut end = i + 1;
-            if c == b'\r' && data.get(i + 1) == Some(&b'\n') {
-                end += 1;
-            }
-            out.push(if keepends { &data[start..end] } else { &data[start..i] });
-            start = end;
-            i = end;
-        } else {
-            i += 1;
-        }
-    }
-    if start < data.len() {
-        out.push(&data[start..]);
-    }
-    out
-}
-
-/// The first `n` characters (Python's `text[:n]`).
-pub fn head(text: &str, n: usize) -> &str {
-    match text.char_indices().nth(n) {
-        Some((i, _)) => &text[..i],
-        None => text,
-    }
-}
+pub use thoron_common::python::{
+    bytes_splitlines, fixed, float, float_repr, head, int, is_space, lstrip, native_newlines as platform_newlines,
+    round, rstrip, split, splitlines, splitlines_keepends, strip, universal_newlines,
+};
 
 /// `text[n:]` in characters.
 pub fn tail_from(text: &str, n: usize) -> &str {
@@ -193,261 +93,29 @@ pub fn tail_from(text: &str, n: usize) -> &str {
     }
 }
 
-/// Universal newlines, as `open(..., "r")` reads text: "\r\n" and "\r" become "\n".
-pub fn universal_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// Text written as `write_text` without `newline=` writes it: "\r\n" line ends on Windows.
-pub fn platform_newlines(text: &str) -> String {
-    if cfg!(windows) {
-        text.replace('\n', "\r\n")
-    } else {
-        text.to_string()
-    }
-}
-
-/// The zero of every run of ten Unicode decimal digits (category Nd), from Python 3.12's unicodedata.
-const DIGIT_ZEROS: [u32; 68] = [
-    0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0,
-    0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620,
-    0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0,
-    0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x11f50,
-    0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950,
-    0x1fbf0,
-];
-
-/// The value of a Unicode decimal digit, as Python's `int()` reads it.
-pub fn digit_value(c: char) -> Option<u32> {
-    let code = c as u32;
-    DIGIT_ZEROS
-        .iter()
-        .find(|zero| (**zero..**zero + 10).contains(&code))
-        .map(|zero| code - zero)
-}
-
-/// Python's `int(text)` for decimal text: whitespace around it, a sign, digits of any script, single "_" between
-/// digits. None when Python raises ValueError. Saturates far beyond any value these tools see.
-pub fn int(text: &str) -> Option<i128> {
-    let body = strip(text);
-    let (negative, digits) = match body.chars().next() {
-        Some('-') => (true, &body[1..]),
-        Some('+') => (false, &body[1..]),
-        _ => (false, body),
-    };
-    let mut value: i128 = 0;
-    let mut last_digit = false;
-    let mut any = false;
-    for c in digits.chars() {
-        if c == '_' {
-            if !last_digit {
-                return None;
-            }
-            last_digit = false;
-            continue;
-        }
-        let d = digit_value(c)?;
-        value = value.saturating_mul(10).saturating_add(d as i128);
-        last_digit = true;
-        any = true;
-    }
-    if !any || !last_digit {
-        return None;
-    }
-    Some(if negative { -value } else { value })
-}
-
-/// Python's repr of a float (shortest digits that read back the same; exponent form below 1e-4 and from 1e16).
-pub fn float_repr(x: f64) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf".into() } else { "-inf".into() };
-    }
-    if x == 0.0 {
-        return if x.is_sign_negative() {
-            "-0.0".into()
-        } else {
-            "0.0".into()
-        };
-    }
-    let sci = format!("{:e}", x); // shortest round-trip digits: "-1.2345e-7"
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let negative = mantissa.starts_with('-');
-    let digits: String = mantissa.chars().filter(|c| c.is_ascii_digit()).collect();
-    let sign = if negative { "-" } else { "" };
-    if !(-4..16).contains(&exp) {
-        let rest = &digits[1..];
-        let mantissa = if rest.is_empty() {
-            digits[..1].to_string()
-        } else {
-            format!("{}.{}", &digits[..1], rest)
-        };
-        let e_sign = if exp < 0 { "-" } else { "+" };
-        return format!("{sign}{mantissa}e{e_sign}{:02}", exp.abs());
-    }
-    let point = exp + 1; // digits before the decimal point
-    if point <= 0 {
-        format!("{sign}0.{}{}", "0".repeat((-point) as usize), digits)
-    } else if point as usize >= digits.len() {
-        format!("{sign}{}{}.0", digits, "0".repeat(point as usize - digits.len()))
-    } else {
-        format!("{sign}{}.{}", &digits[..point as usize], &digits[point as usize..])
-    }
-}
-
-/// Python's `float(text)` as argparse's `type=float` reads an argument; None when Python raises ValueError.
-pub fn float(text: &str) -> Option<f64> {
-    let body = strip(text);
-    let lower = body.to_ascii_lowercase();
-    let unsigned = lower.trim_start_matches(['+', '-']);
-    if lower.len() - unsigned.len() > 1 {
-        return None;
-    }
-    let negative = lower.starts_with('-');
-    let special = match unsigned {
-        "inf" | "infinity" => Some(f64::INFINITY),
-        "nan" => Some(f64::NAN),
-        _ => None,
-    };
-    if let Some(value) = special {
-        return Some(if negative { -value } else { value });
-    }
-    // digits (any script), one ".", an exponent; "_" only between digits
-    let mut plain = String::new();
-    let mut previous_digit = false;
-    let chars: Vec<char> = body.chars().collect();
-    for (i, c) in chars.iter().enumerate() {
-        if *c == '_' {
-            let next_digit = chars.get(i + 1).is_some_and(|n| digit_value(*n).is_some());
-            if !previous_digit || !next_digit {
-                return None;
-            }
-            continue;
-        }
-        if let Some(d) = digit_value(*c) {
-            plain.push(char::from(b'0' + d as u8));
-            previous_digit = true;
-        } else if matches!(c, '+' | '-' | '.' | 'e' | 'E') {
-            plain.push(*c);
-            previous_digit = false;
-        } else {
-            return None;
-        }
-    }
-    let valid = regex::Regex::new(r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$").expect("float");
-    if !valid.is_match(&plain) {
-        return None;
-    }
-    plain.parse().ok()
-}
-
-/// `f"{x:.{places}f}"`: correctly rounded, half to even on the exact binary value, as Python formats.
-pub fn fixed(x: f64, places: usize) -> String {
-    format!("{x:.places$}")
-}
-
-/// `round(x, places)` of a float, as Python rounds it.
-pub fn round(x: f64, places: usize) -> f64 {
-    fixed(x, places).parse().unwrap_or(x)
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Paths
 
-/// A path as Python's `str(Path(text))` prints it: separators collapsed, "." parts dropped, no trailing separator,
-/// and on Windows backslashes.
-pub fn path_str(text: &str) -> String {
-    if cfg!(windows) {
-        windows_path_str(text)
-    } else {
-        posix_path_str(text)
-    }
-}
+pub use thoron_common::paths::{path_str, resolve};
 
 /// `str(PurePosixPath(text))`.
 pub fn posix_path_str(text: &str) -> String {
-    let root = if text.starts_with("//") && !text.starts_with("///") {
-        "//"
-    } else if text.starts_with('/') {
-        "/"
-    } else {
-        ""
-    };
-    let parts: Vec<&str> = text.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
-    let joined = format!("{root}{}", parts.join("/"));
-    if joined.is_empty() {
-        ".".into()
-    } else {
-        joined
-    }
+    thoron_common::paths::str_as(text, false)
 }
 
 /// `str(PureWindowsPath(text))`.
 pub fn windows_path_str(text: &str) -> String {
-    let text = text.replace('/', "\\");
-    let (drive, rest) = windows_drive(&text);
-    let (root, rest) = match rest.strip_prefix('\\') {
-        Some(rest) => ("\\", rest),
-        None => ("", rest),
-    };
-    let parts: Vec<&str> = rest.split('\\').filter(|p| !p.is_empty() && *p != ".").collect();
-    let joined = format!("{drive}{root}{}", parts.join("\\"));
-    if joined.is_empty() {
-        ".".into()
-    } else {
-        joined
-    }
-}
-
-/// A Windows path's drive: `C:` or `\\server\share`.
-fn windows_drive(text: &str) -> (&str, &str) {
-    let b = text.as_bytes();
-    if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
-        return text.split_at(2);
-    }
-    if let Some(unc) = text.strip_prefix("\\\\") {
-        if let Some(server_end) = unc.find('\\') {
-            if server_end > 0 {
-                let share = &unc[server_end + 1..];
-                let share_end = share.find('\\').unwrap_or(share.len());
-                if share_end > 0 {
-                    return text.split_at(2 + server_end + 1 + share_end);
-                }
-            }
-        }
-    }
-    ("", text)
+    thoron_common::paths::str_as(text, true)
 }
 
 /// `str(Path(a) / b)`.
 pub fn join(base: &str, name: &str) -> String {
-    let base = path_str(base);
-    let name = path_str(name);
-    let sep = if cfg!(windows) { "\\" } else { "/" };
-    if Path::new(&name).is_absolute()
-        || (cfg!(windows) && (name.starts_with('\\') || !windows_drive(&name).0.is_empty()))
-    {
-        return name;
-    }
-    if base == "." {
-        return name;
-    }
-    if name == "." {
-        return base;
-    }
-    if base.ends_with(sep) {
-        format!("{base}{name}")
-    } else {
-        format!("{base}{sep}{name}")
-    }
+    path_str(&thoron_common::paths::os_join(base, name))
 }
 
 /// A path's text as Python prints it.
 pub fn show(path: &Path) -> String {
-    path_str(&path.to_string_lossy())
+    thoron_common::paths::display(path)
 }
 
 /// The name of the last part (`Path.name`).
@@ -476,18 +144,7 @@ pub fn as_posix(path: &Path) -> String {
 
 /// How pathlib orders paths: part by part, and on Windows without regard to case.
 pub fn path_order(a: &Path, b: &Path) -> Ordering {
-    let key = |p: &Path| -> Vec<String> {
-        let text = show(p);
-        let text = if cfg!(windows) { text.to_lowercase() } else { text };
-        let sep = if cfg!(windows) { '\\' } else { '/' };
-        text.split(sep).map(str::to_string).collect()
-    };
-    key(a).cmp(&key(b))
-}
-
-/// `Path.resolve()`, as Python 3.12 gives it.
-pub fn resolve(path: &Path) -> PathBuf {
-    thoron_common::paths::resolve(path)
+    thoron_common::paths::sort_key(a).cmp(&thoron_common::paths::sort_key(b))
 }
 
 /// Whether two paths are equal as pathlib compares them (on Windows without regard to case).
@@ -568,53 +225,14 @@ pub fn name_matches(name: &str, prefix: &str, suffix: &str) -> bool {
 
 /// `str(OSError)` for an error on `path`: `[Errno 2] No such file or directory: 'path'`.
 pub fn os_error(error: &io::Error, path: &Path) -> Failure {
-    let shown = repr(&show(path));
-    let (name, errno, text) = match error.kind() {
-        io::ErrorKind::NotFound => ("FileNotFoundError", 2, "No such file or directory"),
-        io::ErrorKind::PermissionDenied => ("PermissionError", 13, "Permission denied"),
-        io::ErrorKind::AlreadyExists => ("FileExistsError", 17, "File exists"),
-        io::ErrorKind::IsADirectory => ("IsADirectoryError", 21, "Is a directory"),
-        io::ErrorKind::NotADirectory => ("NotADirectoryError", 20, "Not a directory"),
-        _ => {
-            let errno = error.raw_os_error().unwrap_or(0);
-            return Failure::new("OSError", format!("[Errno {errno}] {error}: {shown}"));
-        }
-    };
-    #[cfg(windows)]
-    {
-        // a folder opened as a file: Windows answers "access denied", Python says the same
-        if matches!(error.kind(), io::ErrorKind::IsADirectory) {
-            return Failure::new("PermissionError", format!("[Errno 13] Permission denied: {shown}"));
-        }
-    }
-    Failure::new(name, format!("[Errno {errno}] {text}: {shown}"))
+    let error = thoron_common::python::open_error(error, &show(path));
+    Failure::new(error.class, error.message)
 }
 
 /// The message of Python's UnicodeDecodeError for bytes that are not UTF-8.
 pub fn decode_error(data: &[u8]) -> Option<Failure> {
-    let error = std::str::from_utf8(data).err()?;
-    let start = error.valid_up_to();
-    let (length, reason) = match error.error_len() {
-        None => (data.len() - start, "unexpected end of data"),
-        Some(n) => {
-            let first = data[start];
-            let reason = if (0xc2..=0xf4).contains(&first) {
-                "invalid continuation byte"
-            } else {
-                "invalid start byte"
-            };
-            (n, reason)
-        }
-    };
-    let what = if length == 1 {
-        format!("byte 0x{:02x} in position {start}", data[start])
-    } else {
-        format!("bytes in position {start}-{}", start + length - 1)
-    };
-    Some(Failure::new(
-        "UnicodeDecodeError",
-        format!("'utf-8' codec can't decode {what}: {reason}"),
-    ))
+    let message = thoron_common::python::decode_utf8(data).err()?;
+    Some(Failure::new("UnicodeDecodeError", message))
 }
 
 /// `Path.read_bytes()`.
@@ -624,17 +242,18 @@ pub fn read_bytes(path: &Path) -> Result<Vec<u8>> {
 
 /// `Path.read_text(encoding="utf-8")`: UTF-8 or UnicodeDecodeError, universal newlines.
 pub fn read_text(path: &Path) -> Result<String> {
-    let data = read_bytes(path)?;
-    if let Some(failure) = decode_error(&data) {
-        return Err(failure);
-    }
-    Ok(universal_newlines(&String::from_utf8(data).unwrap_or_default()))
+    thoron_common::python::read_text(path).map_err(|e| {
+        if thoron_common::python::is_decode_error(&e) {
+            Failure::new("UnicodeDecodeError", e.to_string())
+        } else {
+            os_error(&e, path)
+        }
+    })
 }
 
 /// `Path.read_text(encoding="utf-8", errors="replace")`.
 pub fn read_text_lossy(path: &Path) -> Result<String> {
-    let data = read_bytes(path)?;
-    Ok(universal_newlines(&String::from_utf8_lossy(&data)))
+    thoron_common::python::read_text_lossy(path).map_err(|e| os_error(&e, path))
 }
 
 /// `Path.write_bytes()`.
@@ -648,88 +267,18 @@ pub fn mkdirs(path: &Path) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Temporary folders
+// Temporary folders (thoron-common's)
 
-fn random_name(length: usize) -> String {
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    let mut hasher = RandomState::new().build_hasher();
-    hasher.write_u64(COUNTER.fetch_add(1, AtomicOrdering::Relaxed));
-    hasher.write_u32(std::process::id());
-    hasher.write_u128(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-    );
-    let mut bits = hasher.finish();
-    (0..length)
-        .map(|_| {
-            let c = LETTERS[(bits % LETTERS.len() as u64) as usize] as char;
-            bits = (bits / LETTERS.len() as u64) ^ bits.rotate_left(29);
-            c
-        })
-        .collect()
-}
+pub use thoron_common::python::{remove_tree, TempDir};
 
 /// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder named prefix and eight random characters.
 pub fn mkdtemp(prefix: &str, dir: &Path) -> Result<PathBuf> {
-    loop {
-        let path = dir.join(format!("{prefix}{}", random_name(8)));
-        match fs::create_dir(&path) {
-            Ok(()) => return Ok(resolve_temp(path)),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(os_error(&e, &path)),
-        }
-    }
-}
-
-fn resolve_temp(path: PathBuf) -> PathBuf {
-    if path.is_absolute() {
-        path
-    } else {
-        std::env::current_dir().map(|d| d.join(&path)).unwrap_or(path)
-    }
+    thoron_common::python::try_mkdtemp(prefix, Some(dir)).map_err(|(e, path)| os_error(&e, &path))
 }
 
 /// `tempfile.TemporaryDirectory(prefix=...)`: removed when dropped.
-pub struct TempDir(PathBuf);
-
-impl TempDir {
-    pub fn new(prefix: &str) -> Result<TempDir> {
-        Ok(TempDir(mkdtemp(prefix, &std::env::temp_dir())?))
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        remove_tree(&self.0);
-    }
-}
-
-/// Removes a folder and everything in it; read-only files (git's objects) too. Errors are left alone.
-pub fn remove_tree(path: &Path) {
-    if fs::remove_dir_all(path).is_ok() || !path.exists() {
-        return;
-    }
-    for (entry, _) in rglob(path) {
-        if let Ok(meta) = fs::symlink_metadata(&entry) {
-            let mut permissions = meta.permissions();
-            if permissions.readonly() {
-                #[allow(clippy::permissions_set_readonly_false)]
-                permissions.set_readonly(false);
-                let _ = fs::set_permissions(&entry, permissions);
-            }
-        }
-    }
-    let _ = fs::remove_dir_all(path);
+pub fn temp_dir(prefix: &str) -> Result<TempDir> {
+    Ok(TempDir::adopt(mkdtemp(prefix, &std::env::temp_dir())?))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -822,19 +371,8 @@ pub fn run(mut cmd: Command, input: Option<&[u8]>) -> Result<Output> {
 
 /// Python's error for a program that cannot be started.
 pub fn spawn_error(error: &io::Error, program: &str) -> Failure {
-    if error.kind() == io::ErrorKind::NotFound {
-        if cfg!(windows) {
-            return Failure::new(
-                "FileNotFoundError",
-                "[WinError 2] The system cannot find the file specified",
-            );
-        }
-        return Failure::new(
-            "FileNotFoundError",
-            format!("[Errno 2] No such file or directory: {}", repr(program)),
-        );
-    }
-    Failure::new("OSError", error.to_string())
+    let error = thoron_common::python::spawn_error(error, program);
+    Failure::new(error.class, error.message)
 }
 
 /// The Python interpreter for the steps that stay Python (upstream's setup.py, Chromium's own scripts): the

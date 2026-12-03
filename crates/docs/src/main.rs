@@ -7,9 +7,9 @@ use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use thoron_common::paths::repository;
+use thoron_common::pyargs::{read, Halt, Opt};
 use thoron_docs::{check, roadmap, wiki};
-use thoron_pytext::args::{parse, ArgError, Spec};
-use thoron_pytext::path::repository;
 
 const USAGE: &str = "\
 Thoron's docs tools.
@@ -80,12 +80,12 @@ fn main() -> ExitCode {
     let Some((command, rest)) = args.split_first() else {
         return refuse("a command is needed", USAGE);
     };
-    let (usage, specs): (&str, &[Spec]) = match command.as_str() {
-        "check" => (CHECK, &[Spec::value("--root"), Spec::flag("--private")]),
-        "roadmap" => (ROADMAP, &[Spec::value("--root"), Spec::flag("--check")]),
+    let (usage, specs): (&str, &[Opt]) = match command.as_str() {
+        "check" => (CHECK, &[Opt::value("--root"), Opt::flag("--private")]),
+        "roadmap" => (ROADMAP, &[Opt::value("--root"), Opt::flag("--check")]),
         "publish-wiki" => (
             PUBLISH_WIKI,
-            &[Spec::value("--repo"), Spec::value("--source"), Spec::flag("--dry-run")],
+            &[Opt::value("--repo"), Opt::value("--source"), Opt::flag("--dry-run")],
         ),
         "-h" | "--help" => {
             println!("{USAGE}");
@@ -93,15 +93,16 @@ fn main() -> ExitCode {
         }
         other => return refuse(&format!("unknown command {other}"), USAGE),
     };
-    let options = match parse(rest, specs) {
+    let options = match read(specs, rest) {
         Ok(options) => options,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             println!("{usage}");
             return ExitCode::SUCCESS;
         }
-        Err(ArgError::Usage(text)) => return refuse(&text, usage),
+        Err(Halt::Error(text)) => return refuse(&text, usage),
+        Err(Halt::Done(stop)) => return ExitCode::from(stop.print() as u8),
     };
-    let root = options.value("--root").map_or_else(repository, PathBuf::from);
+    let root = options.get("--root").map_or_else(repository, PathBuf::from);
     match command.as_str() {
         "check" => {
             let mut out = BufWriter::new(io::stdout().lock());
@@ -127,11 +128,10 @@ fn main() -> ExitCode {
         _ => {
             let repo = match options.required("--repo") {
                 Ok(repo) => repo,
-                Err(ArgError::Usage(text)) => return refuse(&text, usage),
-                Err(ArgError::Help) => return ExitCode::SUCCESS,
+                Err(text) => return refuse(&text, usage),
             };
             let source = options
-                .value("--source")
+                .get("--source")
                 .map_or_else(|| repository().join("docs").join("wiki"), PathBuf::from);
             let dry_run = options.flag("--dry-run");
             match wiki::publish(repo, &source, dry_run, None, None) {

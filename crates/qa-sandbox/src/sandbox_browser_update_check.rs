@@ -23,18 +23,17 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
+use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::Value as ManifestValue;
+use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, process, py};
-use thoron_update_manifest::json::Value as ManifestValue;
 
-use crate::about_updater_states_check::signed;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
-use crate::tls;
 
 /// The stand-in for github.com, on the Sandbox's own 127.0.0.1.
 pub const PORT: u16 = 4443;
@@ -434,7 +433,7 @@ pub fn prepare(
         .join("in/www")
         .join(format!("thoron-{newer}-{VARIANT}-installer.exe"));
     files::copy2(newer_installer, &package)?;
-    let (raw, sig) = signed(newer, packages(&package)?, Some(older), key, NEWER_THORON)?;
+    let (raw, sig) = st::signed_packages(newer, packages(&package)?, Some(older), key, NEWER_THORON)?;
     fs::write(work.join("in/www/update.json"), raw)?;
     fs::write(work.join("in/www/update.json.sig"), sig)?;
     files::write_text(&work.join("in/read_status.js"), READ_STATUS)?;
@@ -536,7 +535,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         return 0;
     }
     let mut key = st::test_key();
-    if let Some(file) = a.text("--manifest-key") {
+    if let Some(file) = a.get("--manifest-key") {
         match thoron_update_manifest::read_private_key(Path::new(file)) {
             Ok(read) => key = read,
             Err(e) => {
@@ -559,9 +558,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .exit(err);
         }
     }
-    let installer = PathBuf::from(a.text("--installer").unwrap_or_default());
-    let newer = PathBuf::from(a.text("--newer").unwrap_or_default());
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let installer = PathBuf::from(a.get("--installer").unwrap_or_default());
+    let newer = PathBuf::from(a.get("--newer").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     let ntlm_proxy = a.flag("--through-ntlm-proxy");
     let resolve = |p: &Path| thoron_common::paths::resolve(p);
     let (r, older, newer) = match run(
@@ -569,7 +568,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         &resolve(&newer),
         &resolve(&work),
         &key,
-        a.float("--timeout", 1800.0),
+        a.float("--timeout").unwrap_or(1800.0),
         ntlm_proxy,
         &tools,
     ) {
@@ -600,7 +599,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         format!("FAILED ({} problem(s))", found.len())
     };
     let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK ({older} to {newer}): {verdict}");
-    if let Some(report) = a.text("--report") {
+    if let Some(report) = a.get("--report") {
         let name = installer
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())

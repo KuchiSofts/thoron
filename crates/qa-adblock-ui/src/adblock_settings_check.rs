@@ -11,12 +11,13 @@ use std::process::Command;
 use serde_json::{json, Map, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
+use thoron_qa::adblock_update_check::{split_lists, Lists};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::Protocol;
 use thoron_qa::process::Process;
 use thoron_qa::{files, http, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, verdict, Options};
 
 pub const DOC: &str = r#"The settings page of native ad blocking, chrome://adblock, checked end to end and offline (ROADMAP P5.30).
@@ -206,17 +207,14 @@ pub fn steps() -> Vec<Step> {
 }
 
 /// The browser's own lists, with one more rule in easylist: the update brings it.
-pub fn served_lists(bundled: &[(String, String)]) -> Vec<(String, String)> {
-    let mut served = bundled.to_vec();
+pub fn served_lists(bundled: &Lists) -> Lists {
+    let mut served = bundled.clone();
     let easylist = format!(
         "{}||{}^\n",
-        shared::list_of(bundled, "easylist").unwrap_or(""),
+        bundled.get("easylist").map(String::as_str).unwrap_or(""),
         host("easy")
     );
-    match served.iter_mut().find(|(k, _)| k == "easylist") {
-        Some(entry) => entry.1 = easylist,
-        None => served.push(("easylist".into(), easylist)),
-    }
+    served.insert("easylist".into(), easylist);
     served
 }
 
@@ -406,20 +404,17 @@ fn split_path(target: &str) -> &str {
 
 /// The test page, the probe script, the built-in lists and the lists a person could add.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
 }
 
 impl Server {
-    pub fn new(lists: Vec<(String, String)>) -> Result<Server> {
+    pub fn new(lists: Lists) -> Result<Server> {
         let port_cell = std::sync::Arc::new(std::sync::OnceLock::<u16>::new());
         let port_seen = port_cell.clone();
-        let inner = server::Server::start(Protocol::Http10, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
+        let inner = http::Server::start_methods(Protocol::Http10, &["GET"], move |request, reply| {
             let path = split_path(&request.path);
-            let mut send = |status: u16, kind: &str, body: &[u8]| server::send(reply, status, kind, body, true, &[]);
+            let mut send = |status: u16, kind: &str, body: &[u8]| shared::send(reply, status, kind, body, true, &[]);
             if path == "/page.html" {
                 let port = port_seen.get().copied().unwrap_or(0);
                 send(200, "text/html; charset=utf-8", page_html(port).as_bytes());
@@ -431,7 +426,7 @@ impl Server {
                 send(200, "text/html; charset=utf-8", BAD_LIST.as_bytes());
             } else if path.starts_with("/lists/") && path.ends_with(".txt") {
                 let name = &path["/lists/".len()..path.len() - ".txt".len()];
-                match shared::list_of(&lists, name) {
+                match lists.get(name) {
                     None => send(404, "text/plain", b"not found"),
                     Some(text) => send(200, "text/plain; charset=utf-8", text.as_bytes()),
                 }
@@ -688,8 +683,8 @@ fn updated(b: &Browser) -> bool {
 
 /// The steps; the problems found.
 pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
-    let bundled = shared::split_lists(&shared::read_text(lists_file)?);
-    if shared::list_of(&bundled, "easylist").is_none() {
+    let bundled = split_lists(&shared::read_text(lists_file)?);
+    if !bundled.contains_key("easylist") {
         return Ok(vec![format!("{} holds no easylist", shared::py_path(lists_file))]);
     }
     std::fs::create_dir_all(work).map_err(|e| shared::file_error(&e, work))?;

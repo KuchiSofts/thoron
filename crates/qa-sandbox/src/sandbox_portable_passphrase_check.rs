@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::portable_passphrase_check::{CookieServer, Session, KEY_FILE, PAGE_URL, PASSPHRASE};
@@ -447,13 +447,13 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.text(name).unwrap_or_default()));
+    let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
     let problems = match run(
         &path("--chrome-bin"),
         &path("--launcher"),
         &path("--updater"),
         &path("--work"),
-        a.float("--timeout", 900.0),
+        a.float("--timeout").unwrap_or(900.0),
         out,
     ) {
         Ok(problems) => problems,

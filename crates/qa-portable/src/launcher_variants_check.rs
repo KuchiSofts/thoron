@@ -157,7 +157,7 @@ pub fn run(
 pub const PROG: &str = "thoron-qa-portable launcher-variants-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--launcher", Kind::Text).required(),
         Opt::new("--stand-in", Kind::Text)
@@ -176,8 +176,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(err, "launcher variants: Windows only");
         return 2;
     }
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
-    let dumpbin = a.text("--dumpbin").map(PathBuf::from);
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
+    let dumpbin = a.get("--dumpbin").map(PathBuf::from);
     let problems = match run(
         &path("--launcher"),
         &path("--stand-in"),

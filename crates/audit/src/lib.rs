@@ -17,7 +17,6 @@
 //! Text is read as Python 3.12 reads it (its regular expressions, whitespace, digits, `lower()`, `urlparse`, ZIP
 //! files), so a hostile change cannot look different to these tools than it did to the Python ones.
 
-pub mod argparse;
 pub mod audit_diff;
 pub mod binary_policy;
 pub mod compare_release;
@@ -26,7 +25,6 @@ pub mod help;
 pub mod patch_delta;
 pub mod py;
 pub mod pychars;
-pub mod pyjson;
 pub mod pyre;
 pub mod url;
 pub mod zip;

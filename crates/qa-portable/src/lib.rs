@@ -20,7 +20,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use thoron_qa::args::{self, Opt, Outcome, Parsed};
+use thoron_common::pyargs::{self as args, Namespace, Opt, Stop};
 use thoron_qa::error::Error;
 
 pub mod firefox_session_golden;
@@ -33,7 +33,6 @@ pub mod portable_launcher_check;
 pub mod portable_passphrase_check;
 pub mod portable_update_check;
 pub mod profile_rehearsal;
-pub mod release;
 pub mod scripts;
 pub mod session_golden;
 pub mod session_import_check;
@@ -139,16 +138,16 @@ pub fn parse(
     argv: &[String],
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<Parsed, u8> {
+) -> Result<Namespace, u8> {
     // a checkout may give the texts Windows line ends
     let description = description.replace("\r\n", "\n");
     match args::parse(prog, &description, opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             let _ = out.write_all(text.as_bytes());
             Err(0)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = err.write_all(text.as_bytes());
             Err(2)
         }

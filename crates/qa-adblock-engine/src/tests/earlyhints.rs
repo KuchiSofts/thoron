@@ -7,24 +7,8 @@ use serde_json::{json, Value};
 
 use crate::earlyhints::*;
 
-const LISTS: &str = "! thoron-list: easylist
-||xxxads.example^
-||ads.example/path^
-||track.example^$image
-||ads.example^
-||second.example^
-! thoron-list: ublock-filters
-||other.example^
-";
-
 fn asked(ad: bool, plain: bool, page: bool) -> Value {
     json!({"ads.example": ad, PLAIN_HOST: plain, "page": page})
-}
-
-#[test]
-fn test_the_first_plain_host_rule_of_easylist_is_the_ad_host() {
-    assert_eq!(ad_host(LISTS).as_deref(), Some("ads.example"));
-    assert_eq!(ad_host("! thoron-list: easylist\n||x.example^$script\n"), None);
 }
 
 #[test]

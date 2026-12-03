@@ -24,12 +24,12 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::py::{list, repr};
 
-use crate::argparse::{Arg, Kind, Namespace, Parser};
-use crate::help::{AUDIT_DIFF_HELP, AUDIT_DIFF_USAGE};
+use crate::help::AUDIT_DIFF_DESCRIPTION;
 use crate::py::{decode_replace, head, lower, split, strip, thousands, PyError};
-use crate::pyjson::{self, Out};
 use crate::pyre::{Re, Text};
 use crate::url::parse_http;
+use thoron_common::pyargs::{Namespace, Opt, Parser};
+use thoron_common::pyjson::{self, Style, Value};
 
 /// Huge, non-executable translation data; skipped to keep reports readable.
 static SKIP_TEXT_RE: LazyLock<Re> = LazyLock::new(|| Re::new(r"\.xtb$|/translations/"));
@@ -745,7 +745,11 @@ pub fn find_endpoints(added: &Added) -> Dict<BTreeSet<String>> {
             }
             for found in IP_RE.find_iter(&text) {
                 let ip = found.group(0).unwrap_or("");
-                if ip.split('.').all(|part| crate::py::int(part) < 256) && !NON_PUBLIC_IP_RE.search_str(ip) {
+                if ip
+                    .split('.')
+                    .all(|part| crate::py::int(part).is_some_and(|value| value < 256))
+                    && !NON_PUBLIC_IP_RE.search_str(ip)
+                {
                     hosts.entry(&format!("IP {ip}"), BTreeSet::new).insert(path.clone());
                 }
             }
@@ -850,101 +854,113 @@ fn print_report(section: &str, r: &Report, out: &mut dyn Write) -> std::io::Resu
 }
 
 fn to_json(r: &Report) -> String {
-    let pair = |k: &str, v: &str| (k.to_string(), pyjson::text(v));
-    let value = Out::Map(vec![
+    let pair = |k: &str, v: &str| (pyjson::Text::from(k), Value::str(v));
+    let value = Value::Map(vec![
         (
             "binaries".into(),
-            Out::List(
+            Value::List(
                 r.binaries
                     .iter()
-                    .map(|(p, s, n)| Out::Map(vec![pair("path", p), pair("status", s), ("size".into(), Out::Int(*n))]))
+                    .map(|(p, s, n)| {
+                        Value::Map(vec![
+                            pair("path", p),
+                            pair("status", s),
+                            ("size".into(), Value::from(*n)),
+                        ])
+                    })
                     .collect(),
             ),
         ),
         (
             "submodules".into(),
-            Out::List(
+            Value::List(
                 r.submodules
                     .iter()
-                    .map(|(p, o, n)| Out::Map(vec![pair("path", p), pair("old", o), pair("new", n)]))
+                    .map(|(p, o, n)| Value::Map(vec![pair("path", p), pair("old", o), pair("new", n)]))
                     .collect(),
             ),
         ),
-        ("gitmodules_changed".into(), Out::Bool(r.gitmodules_changed)),
+        ("gitmodules_changed".into(), Value::Bool(r.gitmodules_changed)),
         (
             "ci_workflows".into(),
-            Out::List(
+            Value::List(
                 r.ci_changes
                     .iter()
-                    .map(|(p, s)| Out::Map(vec![pair("path", p), pair("status", s)]))
+                    .map(|(p, s)| Value::Map(vec![pair("path", p), pair("status", s)]))
                     .collect(),
             ),
         ),
         (
             "endpoints".into(),
-            Out::Map(
+            Value::Map(
                 r.endpoints
                     .items
                     .iter()
-                    .map(|(h, f)| (h.clone(), pyjson::texts(&f.iter().collect::<Vec<_>>())))
+                    .map(|(h, f)| {
+                        (
+                            pyjson::Text::from(h),
+                            Value::List(f.iter().map(|x| Value::str(x)).collect()),
+                        )
+                    })
                     .collect(),
             ),
         ),
         (
             "patterns".into(),
-            Out::Map(
+            Value::Map(
                 r.patterns
                     .items
                     .iter()
                     .map(|(k, v)| {
                         let hits = v
                             .iter()
-                            .map(|(p, t)| Out::Map(vec![pair("path", p), pair("line", t)]))
+                            .map(|(p, t)| Value::Map(vec![pair("path", p), pair("line", t)]))
                             .collect();
-                        (k.clone(), Out::List(hits))
+                        (pyjson::Text::from(k), Value::List(hits))
                     })
                     .collect(),
             ),
         ),
         (
             "security".into(),
-            Out::Map(
+            Value::Map(
                 r.security
                     .items
                     .iter()
-                    .map(|(p, lines)| (p.clone(), pyjson::texts(lines)))
+                    .map(|(p, lines)| {
+                        (
+                            pyjson::Text::from(p),
+                            Value::List(lines.iter().map(|x| Value::str(x)).collect()),
+                        )
+                    })
                     .collect(),
             ),
         ),
     ]);
-    pyjson::dumps(&value)
+    pyjson::dumps(&value, Style::default().indent(1))
 }
 
 pub(crate) fn parser() -> Parser {
-    Parser {
-        prog: "thoron-audit audit-diff",
-        usage: AUDIT_DIFF_USAGE,
-        help: AUDIT_DIFF_HELP,
-        args: vec![
-            Arg::help(),
-            Arg::positional("repo"),
-            Arg::positional("base"),
-            Arg::positional("target"),
-            Arg {
-                names: &["--section"],
-                dest: "section",
-                kind: Kind::Value(Some(&["files", "hosts", "patterns", "security", "all"])),
-                default: Some("all"),
-            },
-            Arg::flag(&["--json"], "json"),
-            Arg::flag(&["--strict"], "strict"),
+    Parser::new(
+        "thoron-audit audit-diff",
+        AUDIT_DIFF_DESCRIPTION,
+        vec![
+            Opt::positional("repo"),
+            Opt::positional("base"),
+            Opt::positional("target"),
+            Opt::value("--section")
+                .choices(&["files", "hosts", "patterns", "security", "all"])
+                .default("all"),
+            Opt::flag("--json").help("machine-readable output"),
+            Opt::flag("--strict")
+                .help("exit 1 on binaries, submodule/.gitmodules changes, CI workflow changes or high-risk patterns"),
         ],
-    }
+    )
 }
 
 fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
-    let repo = args.text("repo").unwrap_or("");
-    let (base, target) = (args.text("base").unwrap_or(""), args.text("target").unwrap_or(""));
+    let repo = args.get("repo").unwrap_or("");
+    let (base, target) = (args.get("base").unwrap_or(""), args.get("target").unwrap_or(""));
     let analysis = analyze(repo, base, target)?;
     let endpoints = find_endpoints(&analysis.added);
     let mut patterns = find_patterns(&analysis.added);
@@ -966,7 +982,7 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
     let _ = if args.flag("json") {
         writeln!(out, "{}", to_json(&report))
     } else {
-        print_report(args.text("section").unwrap_or("all"), &report, out)
+        print_report(args.get("section").unwrap_or("all"), &report, out)
     };
     let strict_hit = STRICT_CATEGORIES
         .iter()
@@ -985,9 +1001,9 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
 
 /// The tool: its arguments (`argv` without the program), output on `out`, errors on `err`; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let args = match parser().read(argv, out, err) {
+    let args = match parser().parse(argv) {
         Ok(args) => args,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     match run(&args, out) {
         Ok(code) => code,

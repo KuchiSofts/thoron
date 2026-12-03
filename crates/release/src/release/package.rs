@@ -193,7 +193,7 @@ pub fn licence_bundle_problems(dist: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let inside = format!("{LICENCE_FOLDER}/{GPL_NAME}");
     for path in bundles {
-        let read = zip::Reader::open(&path).ok().and_then(|mut z| {
+        let read = zip::open(&path).ok().and_then(|mut z| {
             let info = z.getinfo(&inside)?.clone();
             z.read(&info, None).ok()
         });
@@ -267,8 +267,8 @@ pub fn release_commit(dist: &Path) -> Result<String, Error> {
         }
     }
     let commit = if commits.len() == 1 { commits.pop() } else { None };
-    match commit {
-        Some(Value::Str(commit)) if is_commit(&commit) => Ok(commit),
+    match &commit {
+        Some(Value::Str(commit)) if commit.as_str().is_some_and(is_commit) => Ok(commit.to_string_lossy()),
         _ => refuse(format!(
             "the build record in {} names no one commit for the tag to stand on; nothing is published without it",
             shown(dist)
@@ -428,7 +428,7 @@ pub fn older_installed(
     }
     let chrome = thoron_common::paths::resolve(&into.join(CHROME_BIN));
     let prefix = format!("ThoronPortable/Application/{old_version}/");
-    let mut z = zip::Reader::open(&zips[0]).map_err(|e| Error::Release(e.to_string()))?;
+    let mut z = zip::open(&zips[0]).map_err(|e| Error::Release(e.to_string()))?;
     let infos = z.infos.clone();
     for info in infos {
         if info.is_dir() || !info.filename.starts_with(&prefix) {
@@ -605,7 +605,8 @@ pub fn real_signing_run(command: &[String]) -> Result<run::Done, String> {
 pub fn authenticode_signer<'a>(command_file: &Path, mut run: SigningRun<'a>) -> Result<Signer<'a>, Error> {
     let text =
         py::read_text(command_file, false).map_err(|e| Error::Release(format!("--authenticode-command: {e}")))?;
-    let command = crate::pyjson::loads(&text).map_err(|e| Error::Release(format!("--authenticode-command: {e}")))?;
+    let command =
+        thoron_common::pyjson::loads(&text).map_err(|e| Error::Release(format!("--authenticode-command: {e}")))?;
     let parts: Vec<String> = match &command {
         Value::List(items) if !items.is_empty() && items.iter().all(|p| p.as_str().is_some()) => {
             items.iter().filter_map(|p| p.as_str().map(String::from)).collect()

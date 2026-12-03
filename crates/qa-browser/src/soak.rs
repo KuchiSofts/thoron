@@ -579,7 +579,7 @@ pub fn report(result: &SoakResult) -> String {
 pub fn png(width: u32, height: u32, seed: i64) -> Vec<u8> {
     use flate2::write::ZlibEncoder;
     use flate2::Compression;
-    let mut rnd = thoron_sessions::pyrandom::Random::new(seed);
+    let mut rnd = thoron_common::pyrandom::Random::new(seed);
     let mut raw = Vec::with_capacity(height as usize * (1 + width as usize * 3));
     for _ in 0..height {
         raw.push(0);

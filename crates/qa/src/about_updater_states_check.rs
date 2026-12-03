@@ -89,8 +89,8 @@ pub fn entry(path: &Path, tag: &str) -> Result<Value> {
 }
 
 /// A JSON value of serde_json as the manifest library holds it.
-pub fn manifest_value(value: &Value) -> mf::json::Value {
-    use mf::json::Value as M;
+pub fn manifest_value(value: &Value) -> thoron_common::pyjson::Value {
+    use thoron_common::pyjson::Value as M;
     match value {
         Value::Null => M::Null,
         Value::Bool(b) => M::Bool(*b),
@@ -121,6 +121,17 @@ pub fn signed(
     key: &[u8; 32],
     thoron_version: &str,
 ) -> Result<(Vec<u8>, Vec<u8>)> {
+    signed_packages(version, manifest_value(packages), min_updater, key, thoron_version)
+}
+
+/// As [`signed`], with the packages already in the manifest library's JSON (as its `file_entry` gives them).
+pub fn signed_packages(
+    version: &str,
+    packages: thoron_common::pyjson::Value,
+    min_updater: Option<&str>,
+    key: &[u8; 32],
+    thoron_version: &str,
+) -> Result<(Vec<u8>, Vec<u8>)> {
     let now = py::time().floor() as i64;
     let hosts = mf::Hosts::new(mf::DEFAULT_HOSTS).map_err(manifest_error)?;
     let min_updater = min_updater.filter(|m| !m.is_empty()).unwrap_or(version);
@@ -130,7 +141,7 @@ pub fn signed(
         thoron_version: thoron_version.into(),
         critical: false.into(),
         min_updater_version: min_updater.into(),
-        packages: manifest_value(packages),
+        packages,
         published: now - 60,
         valid_days: mf::DEFAULT_VALID_DAYS,
         previous: None,

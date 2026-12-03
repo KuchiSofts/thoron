@@ -30,7 +30,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use paths::{inside, norm};
-use thoron_adopt_portable::pyjson::{self, narrow, wide, Style, Value};
+use thoron_adopt_portable::text::{decode_text, encode_text};
+use thoron_common::pyjson::{self, Style, Text, Value};
 
 pub const OLD_EXE: &str = "thorium.exe";
 pub const NEW_EXE: &str = "thoron.exe";
@@ -99,6 +100,16 @@ pub enum RegValue {
     Multi(Vec<Vec<u16>>),
     /// anything else
     Bytes(Vec<u8>),
+}
+
+/// Text in UTF-16, as the registry holds it.
+pub fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().collect()
+}
+
+/// UTF-16 as text, a lone surrogate as U+FFFD.
+pub fn narrow(units: &[u16]) -> String {
+    String::from_utf16_lossy(units)
 }
 
 impl RegValue {
@@ -519,8 +530,8 @@ fn reg_json(value: &RegValue) -> Result<Value, Failure> {
     Ok(match value {
         RegValue::None => Value::Null,
         RegValue::Int(n) => Value::Int(n.to_string()),
-        RegValue::Str(units) => Value::Str(units.clone()),
-        RegValue::Multi(items) => Value::List(items.iter().cloned().map(Value::Str).collect()),
+        RegValue::Str(units) => Value::Str(Text::from_utf16(units)),
+        RegValue::Multi(items) => Value::List(items.iter().map(|units| Value::Str(Text::from_utf16(units))).collect()),
         RegValue::Bytes(_) => return Err(failed("Object of type bytes is not JSON serializable")),
     })
 }
@@ -530,7 +541,7 @@ fn values_json(values: &Option<Values>) -> Result<Value, Failure> {
     let mut pairs = Vec::new();
     for (name, value, kind) in values {
         pairs.push((
-            wide(name),
+            Text::from(name),
             Value::List(vec![reg_json(value)?, Value::Int(kind.to_string())]),
         ));
     }
@@ -538,18 +549,18 @@ fn values_json(values: &Option<Values>) -> Result<Value, Failure> {
 }
 
 fn map(pairs: Vec<(&str, Value)>) -> Value {
-    Value::Map(pairs.into_iter().map(|(key, value)| (wide(key), value)).collect())
+    Value::map(pairs)
 }
 
 fn texts(items: &[String]) -> Value {
-    Value::List(items.iter().map(|item| Value::text(item)).collect())
+    Value::List(items.iter().map(|item| Value::str(item)).collect())
 }
 
 fn link_json(state: &LinkState) -> Value {
     map(vec![
-        ("target", Value::text(&state.target)),
-        ("working_dir", Value::text(&state.working_dir)),
-        ("icon", Value::text(&state.icon)),
+        ("target", Value::str(&state.target)),
+        ("working_dir", Value::str(&state.working_dir)),
+        ("icon", Value::str(&state.icon)),
     ])
 }
 
@@ -560,7 +571,7 @@ pub fn plan_json(plan: &Plan, moved: &[Moved]) -> Result<String, Failure> {
         .iter()
         .map(|s| {
             map(vec![
-                ("path", Value::text(&s.path)),
+                ("path", Value::str(&s.path)),
                 ("old", link_json(&s.old)),
                 ("new", link_json(&s.new)),
             ])
@@ -571,32 +582,32 @@ pub fn plan_json(plan: &Plan, moved: &[Moved]) -> Result<String, Failure> {
         .iter()
         .map(|v| {
             map(vec![
-                ("key", Value::text(&v.key)),
-                ("name", Value::text(&v.name)),
+                ("key", Value::str(&v.key)),
+                ("name", Value::str(&v.name)),
                 ("kind", Value::Int(v.kind.to_string())),
-                ("old", Value::Str(v.old.clone())),
-                ("new", Value::Str(v.new.clone())),
+                ("old", Value::Str(Text::from_utf16(&v.old))),
+                ("new", Value::Str(Text::from_utf16(&v.new))),
             ])
         })
         .collect();
     let app_paths = map(vec![
-        ("action", Value::text(plan.app_paths.action.as_str())),
+        ("action", Value::str(plan.app_paths.action.as_str())),
         ("old", values_json(&plan.app_paths.old)?),
         ("new", values_json(&plan.app_paths.new)?),
     ]);
     let moved = moved
         .iter()
-        .map(|m| map(vec![("from", Value::text(&m.from)), ("to", Value::text(&m.to))]))
+        .map(|m| map(vec![("from", Value::str(&m.from)), ("to", Value::str(&m.to))]))
         .collect();
     let record = map(vec![
-        ("app_dir", Value::text(&plan.app_dir)),
+        ("app_dir", Value::str(&plan.app_dir)),
         ("shortcuts", Value::List(shortcuts)),
         ("values", Value::List(values)),
         ("app_paths", app_paths),
         ("files", texts(&plan.files)),
         ("moved", Value::List(moved)),
     ]);
-    Ok(pyjson::dumps(&record, Style::Indent(1)))
+    Ok(pyjson::dumps(&record, Style::default().indent(1)))
 }
 
 /// Save everything the plan changes into a new backup folder, then make the changes.
@@ -620,7 +631,7 @@ pub fn apply(plan: &Plan, backend: &mut dyn Backend, backup_dir: &Path) -> Resul
         })
         .collect();
     let record = plan_json(plan, &moved)?;
-    fs::write(backup_dir.join(PLAN_FILE), pyjson::encode_text(&record))?;
+    fs::write(backup_dir.join(PLAN_FILE), encode_text(&record))?;
     if !moved.is_empty() {
         fs::create_dir(backup_dir.join("files"))?;
     }
@@ -651,6 +662,7 @@ fn field<'a>(record: &'a Value, key: &str) -> Result<&'a Value, Failure> {
 fn field_text(record: &Value, key: &str) -> Result<String, Failure> {
     field(record, key)?
         .as_text()
+        .map(Text::to_string_lossy)
         .ok_or_else(|| failed(format!("the undo record's {key} is not text")))
 }
 
@@ -676,12 +688,12 @@ fn int_of(value: &Value) -> Option<u64> {
 fn reg_of(value: &Value) -> Result<RegValue, Failure> {
     Ok(match value {
         Value::Null => RegValue::None,
-        Value::Str(units) => RegValue::Str(units.clone()),
+        Value::Str(text) => RegValue::Str(text.to_utf16()),
         Value::List(items) => RegValue::Multi(
             items
                 .iter()
                 .map(|item| match item {
-                    Value::Str(units) => Ok(units.clone()),
+                    Value::Str(text) => Ok(text.to_utf16()),
                     _ => Err(failed("Could not convert the data to the specified type.")),
                 })
                 .collect::<Result<_, _>>()?,
@@ -701,7 +713,7 @@ fn kind_of(value: &Value) -> Result<u32, Failure> {
 /// Undo an apply from its backup folder.
 pub fn restore(backup_dir: &Path, backend: &mut dyn Backend) -> Result<(), Failure> {
     let bytes = fs::read(backup_dir.join(PLAN_FILE))?;
-    let text = pyjson::decode_text(&bytes).map_err(|error| failed(error.to_string()))?;
+    let text = decode_text(&bytes).map_err(failed)?;
     let record = pyjson::loads(&text).map_err(|error| failed(error.to_string()))?;
     for s in items(field(&record, "shortcuts")?)? {
         let old = field(s, "old")?;
@@ -723,7 +735,7 @@ pub fn restore(backup_dir: &Path, backend: &mut dyn Backend) -> Result<(), Failu
             let [value, kind] = items(pair)? else {
                 return Err(failed("too many values to unpack (expected 2)"));
             };
-            values.push((narrow(name), reg_of(value)?, kind_of(kind)?));
+            values.push((name.to_string_lossy(), reg_of(value)?, kind_of(kind)?));
         }
         backend.write_key(LEGACY_APP_PATHS_KEY, &values)?;
     }

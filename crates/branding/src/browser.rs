@@ -10,9 +10,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use thoron_common::paths::resolve;
-use thoron_pytext::path::{as_uri, display};
-use thoron_pytext::temp::TempDir;
-use thoron_pytext::text::write_text;
+use thoron_common::paths::{as_uri, display};
+use thoron_common::python::write_text;
+use thoron_common::python::TempDir;
 
 use crate::ico::png_size;
 

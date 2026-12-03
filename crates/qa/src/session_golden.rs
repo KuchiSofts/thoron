@@ -15,10 +15,10 @@ use crate::http::{self, Protocol};
 /// How the title of every page starts; the page's name follows.
 pub const TITLE: &str = "Thoron session test ";
 
-/// `NAME_RE`: a page's address, /p/<name>.
+/// `NAME_RE`: a page's address, /p/<name> (`$` lets a final line end through, as Python's does).
 pub fn name_re() -> &'static Regex {
     static NAME: OnceLock<Regex> = OnceLock::new();
-    NAME.get_or_init(|| Regex::new(r"^/p/([a-z0-9-]{1,40})$").expect("a valid pattern"))
+    NAME.get_or_init(|| Regex::new(r"^/p/([a-z0-9-]{1,40})\n?\z").expect("a valid pattern"))
 }
 
 /// `page()`: the page named `name`.

@@ -12,10 +12,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::args::{self, Arg, Parser};
 use crate::py::{self, Failure, Result};
 use crate::rebase_merge::{self as rm, decode, Scratch};
 use crate::rebase_report as rr;
+use thoron_common::pyargs::{self, Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Carry an edit made in a built Chromium tree into the patch of the series it belongs to (ROADMAP P2.28).
@@ -118,7 +118,7 @@ pub fn record(src: &Path, name: &str, tree: &str) -> Result<String> {
 
 pub fn snapshot(src: &Path, name: &str) -> Result<String> {
     let tree = {
-        let tmp = py::TempDir::new("thoron-patch-edit-")?;
+        let tmp = py::temp_dir("thoron-patch-edit-")?;
         tree_state(src, tmp.path())?
     };
     record(src, name, &tree)
@@ -242,7 +242,7 @@ pub fn push(
             entries[position].root
         )));
     }
-    let tmp_dir = py::TempDir::new("thoron-patch-edit-")?;
+    let tmp_dir = py::temp_dir("thoron-patch-edit-")?;
     let tmp = tmp_dir.path();
     let now = tree_state(&src, tmp)?;
     let mut paths = changed_paths(&src, &before, &now)?;
@@ -371,44 +371,38 @@ fn count_bytes(data: &[u8], needle: &[u8]) -> usize {
 }
 
 pub fn parser(prog: &str) -> Parser {
-    Parser {
-        commands: &["snapshot", "push"],
-        ..Parser::new(prog, DESCRIPTION, Vec::new())
-    }
+    let command = |name: &'static str, opts: Vec<Opt>| pyargs::Command {
+        name,
+        help: None,
+        parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, opts),
+    };
+    let push = vec![
+        Opt::value("--src").required(),
+        Opt::value("--tree").required(),
+        Opt::value("--patch")
+            .required()
+            .help("the patch's path in the series, e.g. other/ks-native-adblock-hook.patch"),
+        Opt::append("--file").help("only this changed file (repeatable)"),
+        Opt::value("--name"),
+        Opt::append("--condition"),
+        Opt::flag("--dry-run"),
+    ];
+    Parser::new(prog, DESCRIPTION, Vec::new()).commands(
+        Some("command"),
+        true,
+        vec![
+            command("snapshot", vec![Opt::value("--src").required(), Opt::value("--name")]),
+            command("push", push),
+        ],
+    )
 }
 
 pub fn main(prog: &str, argv: &[String]) -> u8 {
-    let top = parser(prog);
-    let (command, rest) = match args::subcommand(&top, "command", argv) {
-        Ok(found) => found,
-        Err(stop) => return stop.finish(),
-    };
-    let sub = if command == "snapshot" {
-        Parser::new(
-            &format!("{prog} snapshot"),
-            DESCRIPTION,
-            vec![Arg::required("--src"), Arg::opt("--name")],
-        )
-    } else {
-        Parser::new(
-            &format!("{prog} push"),
-            DESCRIPTION,
-            vec![
-                Arg::required("--src"),
-                Arg::required("--tree"),
-                Arg::required("--patch")
-                    .help("the patch's path in the series, e.g. other/ks-native-adblock-hook.patch"),
-                Arg::append("--file").help("only this changed file (repeatable)"),
-                Arg::opt("--name"),
-                Arg::append("--condition"),
-                Arg::flag("--dry-run"),
-            ],
-        )
-    };
-    let a = match sub.parse(rest) {
+    let a = match parser(prog).parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
+    let command = a.get("command").unwrap_or_default();
     let name = a.get("--name").unwrap_or("built").to_string();
     let src = PathBuf::from(a.get("--src").unwrap_or(""));
     let caught = |failure: Failure| -> u8 {
@@ -428,14 +422,14 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
             Err(failure) => caught(failure),
         };
     }
-    let conditions: BTreeSet<String> = a.all("--condition").into_iter().collect();
+    let conditions: BTreeSet<String> = a.list("--condition").into_iter().collect();
     let tree = PathBuf::from(a.get("--tree").unwrap_or(""));
     match push(
         &src,
         &tree,
         a.get("--patch").unwrap_or(""),
         &name,
-        &a.all("--file"),
+        &a.list("--file"),
         &conditions,
         a.flag("--dry-run"),
     ) {

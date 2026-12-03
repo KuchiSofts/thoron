@@ -33,7 +33,7 @@ fn sha1_gives_the_websocket_accept_key_of_rfc_6455() {
     // section 1.3: the key "dGhlIHNhbXBsZSBub25jZQ==" is answered with "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
     let key = b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     assert_eq!(hex(&digest(key)), "b37a4f2cc0624f1690f64606cf385945b2bec4ea");
-    assert_eq!(crate::der::base64(&digest(key)), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    assert_eq!(crate::base64::encode(&digest(key)), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
 }
 
 #[test]
@@ -70,4 +70,17 @@ fn sha1_of_a_file_is_the_sha1_of_its_bytes() {
     let got = file(&path);
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(got.unwrap(), digest(&data));
+}
+
+#[test]
+fn sha1_gives_the_standard_digests() {
+    // from qa-adblock-engine's copy: FIPS 180 examples, one block, two blocks, and a million letters
+    let hex = |data: &[u8]| -> String { hex(&digest(data)) };
+    assert_eq!(hex(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    assert_eq!(hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    assert_eq!(
+        hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+    );
+    assert_eq!(hex(&vec![b'a'; 1_000_000]), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
 }

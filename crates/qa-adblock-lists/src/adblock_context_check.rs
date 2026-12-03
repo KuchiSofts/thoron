@@ -14,10 +14,10 @@ use std::path::Path;
 use serde_json::{json, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::error::Result;
+use thoron_qa::http;
 use thoron_qa::py;
 
 use crate::common::{self, get};
-use crate::server;
 use crate::texts::{CONTEXT_FRAME as FRAME, CONTEXT_PAGE as PAGE};
 
 pub const PAGE_HOST: &str = "context-check.test";
@@ -143,39 +143,43 @@ pub fn rule_problems(my_filters: &str, hidden: &Value) -> Vec<String> {
 }
 
 /// The local server (HTTP/1.1): the warm-up page, the test page, the frame's page and a large video.
-pub fn start_server() -> Result<server::Server> {
-    Ok(server::Server::start("HTTP/1.1", &["GET"], |request, reply| {
-        let name = request
-            .header("Host")
-            .unwrap_or("")
-            .split(':')
-            .next()
-            .unwrap_or("")
-            .to_string();
-        if request.path.starts_with("/big.mp4") {
-            reply.send_response(200);
-            reply.send_header("Content-Type", "video/mp4");
-            reply.send_header("Content-Length", &VIDEO_BYTES.to_string());
-            if reply.end_headers().is_ok() {
-                // the browser may stop it
-                let _ = reply.write(&vec![0u8; VIDEO_BYTES]);
+pub fn start_server() -> Result<http::Server> {
+    Ok(common::start_server(
+        http::Protocol::Http11,
+        &["GET"],
+        |request, reply| {
+            let name = request
+                .header("Host")
+                .unwrap_or("")
+                .split(':')
+                .next()
+                .unwrap_or("")
+                .to_string();
+            if request.path.starts_with("/big.mp4") {
+                reply.send_response(200);
+                reply.send_header("Content-Type", "video/mp4");
+                reply.send_header("Content-Length", &VIDEO_BYTES.to_string());
+                if reply.end_headers().is_ok() {
+                    // the browser may stop it
+                    let _ = reply.write(&vec![0u8; VIDEO_BYTES]);
+                }
+                return;
             }
-            return;
-        }
-        let body = if request.path == "/warm.html" {
-            thoron_qa::texts::WARM_HTML
-        } else if name == FRAME_HOST {
-            FRAME
-        } else {
-            PAGE
-        };
-        reply.send_response(200);
-        reply.send_header("Content-Type", "text/html; charset=utf-8");
-        reply.send_header("Content-Length", &body.len().to_string());
-        if reply.end_headers().is_ok() {
-            let _ = reply.write(body.as_bytes());
-        }
-    })?)
+            let body = if request.path == "/warm.html" {
+                thoron_qa::texts::WARM_HTML
+            } else if name == FRAME_HOST {
+                FRAME
+            } else {
+                PAGE
+            };
+            reply.send_response(200);
+            reply.send_header("Content-Type", "text/html; charset=utf-8");
+            reply.send_header("Content-Length", &body.len().to_string());
+            if reply.end_headers().is_ok() {
+                let _ = reply.write(body.as_bytes());
+            }
+        },
+    )?)
 }
 
 /// The command line of the browser with a window, off the screen.

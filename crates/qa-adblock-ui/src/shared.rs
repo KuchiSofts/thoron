@@ -1,112 +1,55 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks of this group share: the helpers they import from checks of other groups (`ad_host` of
-//! tools/qa/adblock_earlyhints_check.py, `split_lists` of tools/qa/adblock_update_check.py, ported here under
-//! the same names until they are in thoron-qa), their `_eval` and DevTools steps, their command line, and
-//! Python's ways of printing what they saw.
+//! What the checks of this group share: their `_eval` and DevTools steps, their command line, their page
+//! server's answers, and Python's ways of printing what they saw.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use thoron_qa::adblock_cosmetic_check::NOT_FOR_REPORTS;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
-
-/// The line that starts each list in the bundled lists file.
-pub const MARKER: &str = "! thoron-list: ";
-
-fn host_rule() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^$").expect("the host rule pattern"))
-}
-
-/// adblock_earlyhints_check.ad_host: the first rule of EasyList that blocks a whole host and nothing more.
-pub fn ad_host(lists_text: &str) -> Option<String> {
-    let mut current = String::new();
-    for line in py::splitlines(lists_text).into_iter().map(py::strip) {
-        if let Some(rest) = line.strip_prefix(MARKER) {
-            current = py::strip(rest).to_string();
-        } else if current == "easylist" {
-            if let Some(m) = host_rule().captures(line) {
-                let host = &m[1];
-                if !NOT_FOR_REPORTS.iter().any(|word| host.contains(word)) {
-                    return Some(host.to_string());
-                }
-            }
-        }
-    }
-    None
-}
-
-/// `text.splitlines(keepends=True)`.
-pub fn splitlines_keepends(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        let end = match c {
-            '\r' => {
-                if let Some((_, '\n')) = chars.peek() {
-                    chars.next();
-                    i + 2
-                } else {
-                    i + 1
-                }
-            }
-            '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
-                i + c.len_utf8()
-            }
-            _ => continue,
-        };
-        out.push(&text[start..end]);
-        start = end;
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
-}
-
-/// adblock_update_check.split_lists: the bundled lists file, by list id (its "! thoron-list: <id>" lines), in
-/// the order they come.
-pub fn split_lists(text: &str) -> Vec<(String, String)> {
-    let mut lists: Vec<(String, String)> = Vec::new();
-    let mut current: Option<usize> = None;
-    for line in splitlines_keepends(text) {
-        if let Some(rest) = line.strip_prefix(MARKER) {
-            let id = py::strip(rest).to_string();
-            current = Some(match lists.iter().position(|(k, _)| *k == id) {
-                Some(i) => {
-                    lists[i].1.clear();
-                    i
-                }
-                None => {
-                    lists.push((id, String::new()));
-                    lists.len() - 1
-                }
-            });
-        } else if let Some(i) = current {
-            lists[i].1.push_str(line);
-        }
-    }
-    lists
-}
-
-/// `d.get(key)` of the lists as [`split_lists`] gives them.
-pub fn list_of<'a>(lists: &'a [(String, String)], id: &str) -> Option<&'a str> {
-    lists.iter().find(|(k, _)| k == id).map(|(_, v)| v.as_str())
-}
 
 /// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it (a TypeError is a
 /// [`Error::Value`] here).
 pub fn caught(e: &Error) -> bool {
     e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+}
+
+/// `(self.headers.get("Host") or "").split(":")[0]`: the name the request was sent to.
+pub fn host_name(request: &http::Request) -> String {
+    request
+        .header("Host")
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_string()
+}
+
+/// `self.path.split("?")[0]`.
+pub fn path_only(request: &http::Request) -> &str {
+    request.path.split('?').next().unwrap_or("")
+}
+
+/// The usual answer of the checks' handlers: 200, its type, its length, then the body; `no_store` adds
+/// "Cache-Control: no-store", `extra` more headers after it.
+pub fn send(reply: &mut http::Responder, status: u16, kind: &str, body: &[u8], no_store: bool, extra: &[(&str, &str)]) {
+    reply.send_response(status);
+    reply.send_header("Content-Type", kind);
+    reply.send_header("Content-Length", &body.len().to_string());
+    if no_store {
+        reply.send_header("Cache-Control", "no-store");
+    }
+    for (name, value) in extra {
+        reply.send_header(name, value);
+    }
+    if reply.end_headers().is_ok() {
+        let _ = reply.write(body);
+    }
 }
 
 /// "PASS" when nothing was found, else "FAIL".
@@ -163,31 +106,6 @@ pub fn finish(out: &mut dyn Write, name: &str, problems: &[String]) -> u8 {
 pub fn crashed(err: &mut dyn Write, e: &Error) -> u8 {
     let _ = writeln!(err, "{}: {e}", e.kind());
     1
-}
-
-/// Text written as Python's `print` writes it: on Windows every line ends in CRLF, also in a pipe or a file.
-pub struct PythonLines<W: Write>(pub W);
-
-impl<W: Write> Write for PythonLines<W> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if !cfg!(windows) {
-            return self.0.write(buf);
-        }
-        let mut start = 0;
-        for (i, byte) in buf.iter().enumerate() {
-            if *byte == b'\n' {
-                self.0.write_all(&buf[start..i])?;
-                self.0.write_all(b"\r\n")?;
-                start = i + 1;
-            }
-        }
-        self.0.write_all(&buf[start..])?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()
-    }
 }
 
 /// The command line every check takes: `--browser`, `--work` and, for some, `--lists`.

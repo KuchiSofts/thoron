@@ -3,16 +3,17 @@
 
 //! tools/qa/tests/test_sandbox_native_messaging_check.py: the check's own logic (the run itself needs Windows
 //! Sandbox and a build); and what runs inside the Sandbox in place of Python: the stand-in host's framing, the
-//! .bat and manifest of a host, the refusal outside the Sandbox. The RSA key's encodings are tested here too, with a
-//! fixed key made by Python's `cryptography`.
+//! .bat and manifest of a host, the refusal outside the Sandbox. The RSA key's encodings (thoron-common's) are
+//! tested here too, with a fixed key made by Python's `cryptography`; reading CNG's public key blob is tested in
+//! thoron-common.
 
 use std::fs;
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
+use thoron_common::rsa::KeyPair;
 
 use super::Temp;
-use crate::rsa::{self, KeyPair};
 use crate::sandbox_native_messaging_check::*;
 
 /// What the test extension heard: host name -> the host that answered, or None for an error.
@@ -130,10 +131,7 @@ fn unhex(text: &str) -> Vec<u8> {
 }
 
 fn fixed_key() -> KeyPair {
-    KeyPair {
-        modulus: unhex(MODULUS),
-        public_exponent: vec![1, 0, 1],
-    }
+    KeyPair::public(unhex(MODULUS), vec![1, 0, 1])
 }
 
 #[test]
@@ -142,22 +140,6 @@ fn test_the_key_is_encoded_as_cryptography_encodes_it() {
     assert_eq!(key.bits(), 1024);
     assert_eq!(key.public_pkcs1_der(), unhex(PKCS1));
     assert_eq!(key.public_spki_der(), unhex(SPKI));
-}
-
-#[test]
-fn test_a_public_key_blob_of_cng_is_read() {
-    // BCRYPT_RSAKEY_BLOB: RSA1, bits, the sizes of the exponent and the modulus, no primes; then the numbers
-    let modulus = unhex(MODULUS);
-    let mut blob = Vec::new();
-    for field in [0x3141_5352u32, 1024, 3, modulus.len() as u32, 0, 0] {
-        blob.extend_from_slice(&field.to_le_bytes());
-    }
-    blob.extend_from_slice(&[1, 0, 1]);
-    blob.extend_from_slice(&modulus);
-    assert_eq!(rsa::from_public_blob(&blob).unwrap(), fixed_key());
-    assert!(rsa::from_public_blob(&blob[..30]).is_err());
-    blob[0] = 0;
-    assert!(rsa::from_public_blob(&blob).is_err());
 }
 
 #[test]

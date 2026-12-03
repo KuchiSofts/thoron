@@ -12,8 +12,8 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
+use thoron_common::pyjson::Value as Json;
 use thoron_update_manifest as mf;
-use thoron_update_manifest::json::Value as Json;
 
 use super::elf_check::elf64;
 use super::pe_check::make_pe;
@@ -21,9 +21,9 @@ use super::portable::program;
 use super::portable_linux::{deb_with, the_deb};
 use super::support::{put, Temp};
 use crate::changelog;
-use crate::pyjson::{self, Value};
 use crate::release::{self as rel, Assembly, Error, Hooks};
 use crate::version as ver;
+use thoron_common::pyjson::{self, Value};
 
 pub const UPSTREAM_ARGS: &str = "target_os = \"win\"\nbundle_widevine_cdm = true\nenable_rlz = true\n";
 pub const GOOD_LIST: [&str; 2] = ["Chrome-bin/thoron.exe", "Chrome-bin/158.0.8127.3000/chrome.dll"];
@@ -105,7 +105,7 @@ pub fn resource() -> String {
     format!(
         "{{\"name\": \"noop.js\", \"aliases\": [], \"kind\": {{\"mime\": \"application/javascript\"}}, \"content\": \
          \"{}\"}}",
-        mf::base64::encode(b"(function() {})();")
+        thoron_common::base64::encode(b"(function() {})();")
     )
 }
 
@@ -212,7 +212,7 @@ pub fn branded_pak() -> Vec<u8> {
 }
 
 pub fn b64(key: &[u8]) -> String {
-    mf::base64::encode(key)
+    thoron_common::base64::encode(key)
 }
 
 pub fn sha(data: &[u8]) -> String {
@@ -271,7 +271,7 @@ pub fn read(path: &Path) -> String {
 }
 
 pub fn zip_names(path: &Path) -> Vec<String> {
-    crate::zip::Reader::open(path)
+    crate::zip::open(path)
         .unwrap()
         .infos
         .iter()
@@ -280,31 +280,27 @@ pub fn zip_names(path: &Path) -> Vec<String> {
 }
 
 pub fn zip_read(path: &Path, name: &str) -> Vec<u8> {
-    let mut z = crate::zip::Reader::open(path).unwrap();
+    let mut z = crate::zip::open(path).unwrap();
     let info = z.getinfo(name).unwrap().clone();
     z.read(&info, None).unwrap()
 }
 
 pub fn json_text(value: &Value) -> String {
-    pyjson::dumps(value, None, false)
+    pyjson::dumps(value, pyjson::Style::default())
 }
 
 /// A JSON map with these keys changed or added (`dict.update`).
 pub fn updated(text: &str, changes: Vec<(&str, Value)>) -> String {
-    let Value::Map(mut pairs) = pyjson::loads(text).unwrap() else {
-        panic!("not a map")
-    };
+    let mut map = pyjson::loads(text).unwrap();
+    assert!(map.is_map(), "not a map");
     for (key, value) in changes {
-        match pairs.iter_mut().find(|(k, _)| k == key) {
-            Some(pair) => pair.1 = value,
-            None => pairs.push((key.to_string(), value)),
-        }
+        map.set(key, value);
     }
-    json_text(&Value::Map(pairs))
+    json_text(&map)
 }
 
 pub fn str_value(text: &str) -> Value {
-    Value::Str(text.into())
+    Value::str(text)
 }
 
 /// A fake build: the tree, its out dir and the release folder it goes to.

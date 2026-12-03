@@ -59,7 +59,7 @@ fn numbers_re() -> &'static Regex {
 pub fn kind_of(colour: &str) -> Result<&'static str> {
     let mut numbers = Vec::new();
     for m in numbers_re().find_iter(colour).take(3) {
-        let n = thoron_qa::args::float(m.as_str())
+        let n = thoron_common::python::float(m.as_str())
             .ok_or_else(|| Error::Value(format!("could not convert string to float: '{}'", m.as_str())))?;
         numbers.push(n);
     }

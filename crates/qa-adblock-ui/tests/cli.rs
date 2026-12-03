@@ -33,9 +33,15 @@ fn run(args: &[&str]) -> Output {
     Command::new(PROGRAM).args(args).output().unwrap()
 }
 
-/// What the program printed, with Python's line ends (CRLF on Windows) read as \n.
+/// What the program printed (its lines end with LF on every system).
 fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// The usage at the top of a help, as one line: argparse wraps it at the terminal's width.
+fn one_line_usage(help: &str) -> String {
+    let usage = help.split("\n\n").next().unwrap_or("");
+    usage.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A folder for one test, removed afterwards.
@@ -80,7 +86,9 @@ fn each_command_has_the_python_checks_help() {
         let out = run(&[command, "-h"]);
         assert_eq!(out.status.code(), Some(0), "{command}");
         let help = text(&out.stdout);
-        assert!(help.starts_with(&format!(
+        // the usage as one line: argparse wraps it at the terminal's width
+        let usage = one_line_usage(&help);
+        assert!(usage.starts_with(&format!(
             "usage: thoron-qa-adblock-ui {command} [-h] --browser BROWSER --work WORK"
         )));
         assert!(help.contains("Exit status 0 only when every"), "{command}");
@@ -144,12 +152,10 @@ fn a_lists_file_without_what_the_check_needs_ends_it_before_a_browser_starts() {
         let out = run(&[command, "--browser", &browser, "--work", &work, "--lists", &lists]);
         assert_eq!(out.status.code(), Some(1), "{command}");
         assert_eq!(text(&out.stdout), format!("{line}\n"), "{command}");
-        if cfg!(windows) {
-            assert!(
-                out.stdout.ends_with(b"\r\n"),
-                "{command}: lines end as Python's print ends them"
-            );
-        }
+        assert!(
+            !out.stdout.contains(&b'\r'),
+            "{command}: printed lines end with LF on every system"
+        );
     }
     let out = run(&[
         "adblock-settings-check",

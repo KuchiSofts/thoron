@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::deflate::crc32;
 use crate::sha256::Sha256;
 
 /// Why xz data could not be read.
@@ -83,22 +84,6 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>, Error> {
 
 // --- checks --------------------------------------------------------------------------------------------------
 
-const fn crc_table32() -> [u32; 256] {
-    let mut table = [0u32; 256];
-    let mut i = 0;
-    while i < 256 {
-        let mut c = i as u32;
-        let mut k = 0;
-        while k < 8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
-            k += 1;
-        }
-        table[i] = c;
-        i += 1;
-    }
-    table
-}
-
 const fn crc_table64() -> [u64; 256] {
     let mut table = [0u64; 256];
     let mut i = 0;
@@ -119,17 +104,7 @@ const fn crc_table64() -> [u64; 256] {
     table
 }
 
-static CRC32: [u32; 256] = crc_table32();
 static CRC64: [u64; 256] = crc_table64();
-
-/// CRC-32 (IEEE 802.3, as zlib and xz compute it) of `data`, continuing from `crc` (0 to start).
-pub fn crc32(crc: u32, data: &[u8]) -> u32 {
-    let mut c = !crc;
-    for &byte in data {
-        c = CRC32[((c ^ u32::from(byte)) & 0xff) as usize] ^ (c >> 8);
-    }
-    !c
-}
 
 /// CRC-64 (ECMA-182, as xz computes it) of `data`, continuing from `crc` (0 to start).
 pub fn crc64(crc: u64, data: &[u8]) -> u64 {
@@ -163,7 +138,7 @@ impl Check {
 
     fn update(&mut self, data: &[u8]) {
         match self {
-            Check::Crc32(crc) => *crc = crc32(*crc, data),
+            Check::Crc32(crc) => *crc = crc32(data, *crc),
             Check::Crc64(crc) => *crc = crc64(*crc, data),
             Check::Sha256(hasher) => hasher.update(data),
             Check::None | Check::Unknown(_) => {}
@@ -756,7 +731,7 @@ impl<R: Read> Decoder<R> {
         if !first {
             let good = got == 12
                 && magic
-                && crc32(0, &header[6..8]).to_le_bytes() == header[8..12]
+                && crc32(&header[6..8], 0).to_le_bytes() == header[8..12]
                 && header[6] == 0
                 && header[7] & 0xf0 == 0;
             if good {
@@ -770,7 +745,7 @@ impl<R: Read> Decoder<R> {
         if got < 12 {
             return Err(Error::Truncated);
         }
-        if crc32(0, &header[6..8]).to_le_bytes() != header[8..12] {
+        if crc32(&header[6..8], 0).to_le_bytes() != header[8..12] {
             return Err(Error::Data);
         }
         if header[6] != 0 || header[7] & 0xf0 != 0 {
@@ -790,7 +765,7 @@ impl<R: Read> Decoder<R> {
         let mut header = vec![0u8; size];
         header[0] = size_byte;
         self.exact(&mut header[1..])?;
-        if crc32(0, &header[..size - 4]).to_le_bytes() != header[size - 4..] {
+        if crc32(&header[..size - 4], 0).to_le_bytes() != header[size - 4..] {
             return Err(Error::Data);
         }
         let flags = header[1];
@@ -970,13 +945,13 @@ impl<R: Read> Decoder<R> {
         }
         let mut stored = [0u8; 4];
         self.exact(&mut stored)?;
-        if crc32(0, &bytes).to_le_bytes() != stored {
+        if crc32(&bytes, 0).to_le_bytes() != stored {
             return Err(Error::Data);
         }
         let mut footer = [0u8; 12];
         self.exact(&mut footer)?;
         let backward = u64::from(u32::from_le_bytes([footer[4], footer[5], footer[6], footer[7]]));
-        if crc32(0, &footer[4..10]).to_le_bytes() != footer[..4]
+        if crc32(&footer[4..10], 0).to_le_bytes() != footer[..4]
             || footer[10..] != FOOTER_MAGIC
             || footer[8..10] != self.flags
             || (backward + 1) * 4 != bytes.len() as u64 + 4

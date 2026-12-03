@@ -110,7 +110,7 @@ fn a_mistake_in_the_arguments_is_argparse_s() {
         "x",
     ]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(text(&out.stderr).contains("invalid choice: 'x' (choose from 'spaces', 'scripts', 'signs')"));
+    assert!(text(&out.stderr).contains("invalid choice: 'x' (choose from spaces, scripts, signs)"));
 }
 
 #[test]

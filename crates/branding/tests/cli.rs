@@ -5,7 +5,7 @@
 
 use std::process::{Command, Output};
 
-use thoron_pytext::temp::TempDir;
+use thoron_common::python::TempDir;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-branding");
 

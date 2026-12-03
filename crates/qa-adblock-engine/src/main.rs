@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome};
+use thoron_common::pyargs::{self as args, Kind, Opt, Stop};
 use thoron_qa_adblock_engine::{
     cname, cosmetic, earlyhints, fakes, handover, header, hosts, htmlfilter, largemedia, proceed, redirect, rules,
     site_switch, strict, syntax, texts, uritransform, urlrules, urlskip, worker, Options,
@@ -231,21 +231,21 @@ fn run_check(check: &Check, argv: &[String]) -> ExitCode {
     }
     let prog = format!("{PROGRAM} {}", check.name);
     let parsed = match args::parse(&prog, &doc(check), &opts, argv, None) {
-        Outcome::Parsed(parsed) => parsed,
-        Outcome::Help(text) => {
+        Ok(parsed) => parsed,
+        Err(Stop::Help(text)) => {
             let _ = io::stdout().write_all(text.as_bytes());
             return ExitCode::SUCCESS;
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = io::stderr().write_all(text.as_bytes());
             return ExitCode::from(2);
         }
     };
     let options = Options {
-        browser: PathBuf::from(parsed.text("--browser").unwrap_or_default()),
-        work: PathBuf::from(parsed.text("--work").unwrap_or_default()),
-        lists: parsed.text("--lists").map(PathBuf::from),
-        runner: parsed.text("--runner").map(PathBuf::from),
+        browser: PathBuf::from(parsed.get("--browser").unwrap_or_default()),
+        work: PathBuf::from(parsed.get("--work").unwrap_or_default()),
+        lists: parsed.get("--lists").map(PathBuf::from),
+        runner: parsed.get("--runner").map(PathBuf::from),
     };
     let code = (check.run)(&options, &mut io::stdout(), &mut io::stderr());
     let _ = io::stdout().flush();

@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::{bench, py};
 
 use crate::common::{self, get, get_text, open_tab};
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const PLAIN: &str = "plain-line.test";
@@ -100,7 +100,7 @@ pub fn others_problems(seen: &Value) -> Vec<String> {
 fn hosts_server() -> Result<(Server, Arc<Mutex<Vec<String>>>)> {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let shared = asked.clone();
-    let server = Server::start(Protocol::Http10, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http10, &["GET"], move |request, reply| {
         shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())

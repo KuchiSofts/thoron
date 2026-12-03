@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::paths::display;
 use thoron_common::paths::resolve;
-use thoron_pytext::args::Spec;
-use thoron_pytext::path::display;
-use thoron_pytext::text::strip;
+use thoron_common::pyargs::{Nargs, Opt};
+use thoron_common::python::strip;
 
 use crate::browser::{png_file_size, scratch, screenshot};
 use crate::ico::{pack_ico, ICO_SIZES};
@@ -24,12 +24,12 @@ pub const PNG_SIZES: [i64; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 /// Drawn from the small drawing when there is one.
 pub const SMALL_SIZES: [i64; 3] = [16, 24, 32];
 /// The options of `thoron-branding export-icons`.
-pub const SPECS: [Spec; 5] = [
-    Spec::value("--svg"),
-    Spec::value("--out"),
-    Spec::value("--browser"),
-    Spec::value("--small-svg"),
-    Spec::values("--sizes"),
+pub const SPECS: [Opt; 5] = [
+    Opt::value("--svg"),
+    Opt::value("--out"),
+    Opt::value("--browser"),
+    Opt::value("--small-svg"),
+    Opt::value("--sizes").nargs(Nargs::OneOrMore),
 ];
 
 /// Python's `int(text)`: white space around, a sign, digits with single `_` between them.

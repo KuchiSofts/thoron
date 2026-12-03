@@ -7,7 +7,7 @@
 use std::fs;
 use std::process::{Command, Output};
 
-use thoron_pytext::temp::TempDir;
+use thoron_common::python::TempDir;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-docs");
 
@@ -25,7 +25,7 @@ fn check_refuses_a_folder_without_a_readme() {
     let root = tmp.path().to_string_lossy().into_owned();
     let output = run(&["check", "--root", &root]);
     assert_eq!(output.status.code(), Some(2));
-    let shown = thoron_pytext::path::py_str(&root);
+    let shown = thoron_common::paths::path_str(&root);
     assert_eq!(
         stdout(&output),
         format!("check_docs: {shown} has no README.md; pass --root <repository root>\n")

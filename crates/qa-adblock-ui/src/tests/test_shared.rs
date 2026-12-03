@@ -1,9 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks share: the helpers of other groups' checks (`ad_host`, `split_lists`, with the tests of
-//! test_adblock_earlyhints_check.py and test_adblock_update_check.py that name them), and Python's ways of
-//! printing and reading what the page gave.
+//! What the checks share: Python's ways of printing and reading what the page gave.
 
 use std::path::Path;
 
@@ -11,41 +9,6 @@ use serde_json::json;
 
 use crate::shared::*;
 use thoron_qa::error::Error;
-
-#[test]
-fn test_the_ad_host_is_the_first_plain_host_rule_of_easylist() {
-    let text = "! thoron-list: ublock-filters\n||early.example^\n! thoron-list: easylist\n||ads.example^$script\n\
-                ||porn-ads.example^\n||plain.example^\n||later.example^\n";
-    assert_eq!(ad_host(text).as_deref(), Some("plain.example"));
-    assert_eq!(ad_host("! thoron-list: easyprivacy\n||t.example^\n"), None);
-}
-
-#[test]
-fn test_split_lists_keeps_each_lists_text_by_its_id() {
-    let text = "! thoron-list: easylist\n||a.example^\n! comment\n! thoron-list: easyprivacy\r\n||b.example^\n";
-    let lists = split_lists(text);
-    assert_eq!(
-        lists,
-        [
-            ("easylist".to_string(), "||a.example^\n! comment\n".to_string()),
-            ("easyprivacy".to_string(), "||b.example^\n".to_string())
-        ]
-    );
-    assert_eq!(list_of(&lists, "easyprivacy"), Some("||b.example^\n"));
-    assert_eq!(list_of(&lists, "nothing"), None);
-    // lines before the first list belong to none; a list named twice keeps only its last text, in its place
-    let lists = split_lists("x\n! thoron-list: a\n1\n! thoron-list: b\n2\n! thoron-list: a\n3");
-    assert_eq!(
-        lists,
-        [("a".to_string(), "3".to_string()), ("b".to_string(), "2\n".to_string())]
-    );
-}
-
-#[test]
-fn lines_keep_their_ends_as_splitlines_keepends() {
-    assert_eq!(splitlines_keepends("a\r\nb\rc\nd"), ["a\r\n", "b\r", "c\n", "d"]);
-    assert_eq!(splitlines_keepends(""), Vec::<&str>::new());
-}
 
 #[test]
 fn values_print_as_python_prints_them() {

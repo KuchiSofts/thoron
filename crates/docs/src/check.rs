@@ -20,11 +20,11 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use regex::{Captures, Regex};
-use thoron_common::paths::{plain, resolve};
-use thoron_pytext::path::{
+use thoron_common::paths::{
     as_posix, display, glob, home, os_join, os_normpath, os_relpath, same_name, sort_key, sort_paths, stem,
 };
-use thoron_pytext::text::{
+use thoron_common::paths::{plain, resolve};
+use thoron_common::python::{
     captures_where, char_before, is_word, lstrip, read_text, read_text_lossy, search_where, splitlines, strip, unquote,
     SPACE,
 };

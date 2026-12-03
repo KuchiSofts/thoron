@@ -8,17 +8,15 @@ use super::Temp;
 use crate::archive::{self, Entry};
 use crate::delta_apply_check as dc;
 use std::fs;
+use thoron_common::zip::ZipInfo;
 
+/// An entry dated 2025-09-01 12:00 (DOS time 0x6000, date 0x5B21), made on Unix, mode 0644.
 fn entry(name: &str, method: u16, data: &[u8]) -> Entry {
-    Entry {
-        name: name.to_string(),
-        method,
-        time: 0x6000,
-        date: 0x5B21,
-        made_by: 0x0300,
-        external: 0o100644 << 16,
-        data: data.to_vec(),
-    }
+    let mut info = ZipInfo::new(name, [2025, 9, 1, 12, 0, 0]).unwrap();
+    info.compress_type = method;
+    info.create_system = 3;
+    info.external_attr = 0o100644 << 16;
+    (info, data.to_vec())
 }
 
 #[test]
@@ -63,10 +61,10 @@ fn deflated_entries_are_read_back_and_keep_their_method() {
     let zip = archive::write(&[entry("patch/2", 8, &text), entry("delta.json", 0, b"{\"from\": \"1\"}")]).unwrap();
     assert!(zip.len() < text.len());
     let entries = archive::entries(&zip).unwrap();
-    assert_eq!(entries[0].method, 8);
-    assert_eq!(entries[0].data, text);
-    assert_eq!((entries[0].time, entries[0].date), (0x6000, 0x5B21));
-    assert_eq!(entries[1].data, b"{\"from\": \"1\"}");
+    assert_eq!(entries[0].0.compress_type, 8);
+    assert_eq!(entries[0].1, text);
+    assert_eq!(entries[0].0.date_time, [2025, 9, 1, 12, 0, 0]);
+    assert_eq!(entries[1].1, b"{\"from\": \"1\"}");
     let missing = archive::read(&zip, "nothing").unwrap_err();
     assert_eq!(
         missing.0,

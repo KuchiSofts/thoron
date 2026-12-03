@@ -21,9 +21,9 @@
 
 use std::sync::OnceLock;
 
+use thoron_common::pyjson::{self, Style, Text, Value};
+use thoron_common::pyrandom::Random;
 use thoron_sessions::fuzz::{self as runner, Fuzzer};
-use thoron_sessions::pyjson::{self, Style, Value};
-use thoron_sessions::pyrandom::Random;
 
 use crate::*;
 
@@ -57,7 +57,7 @@ pub fn edge_values() -> &'static [Value] {
             Value::str("javascript:alert(1)"),
             Value::str("data:text/html,x"),
             Value::str(&format!("https://example.com/{}", "a".repeat(20000))),
-            Value::Str(vec![0xED, 0xA0, 0x80]),
+            Value::Str(Text::from_wtf8(vec![0xED, 0xA0, 0x80])),
             list(vec![]),
             Value::Map(Vec::new()),
             list(vec![list(vec![list(vec![list(vec![list(vec![])])])])]),
@@ -141,7 +141,10 @@ pub fn made_up() -> Vec<Value> {
                             list(vec![Value::map(vec![
                                 ("url", Value::str("file:///C:/x.html")),
                                 // "\ud83d\ude00" in Python's source: two surrogates, not the character they make
-                                ("title", Value::Str(vec![0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80])),
+                                (
+                                    "title",
+                                    Value::Str(Text::from_wtf8(vec![0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80])),
+                                ),
                             ])]),
                         ),
                         ("index", Value::int(0)),
@@ -156,7 +159,7 @@ pub fn made_up() -> Vec<Value> {
 pub fn corpus() -> Vec<Value> {
     let golden = decode_mozlz4(GOLDEN).ok().and_then(|text| {
         let text = String::from_utf8(text).ok()?;
-        pyjson::parse(&text).ok()
+        pyjson::loads(&text).ok()
     });
     let mut states: Vec<Value> = golden.into_iter().collect();
     states.extend(made_up());
@@ -165,7 +168,7 @@ pub fn corpus() -> Vec<Value> {
 
 #[derive(Clone)]
 enum Step {
-    Key(Vec<u8>),
+    Key(Text),
     Index(usize),
 }
 
@@ -288,9 +291,9 @@ pub fn mutate(rng: &mut Random, states: &[Value]) -> Vec<u8> {
     if depth == 2 {
         let mutated = mutate_values(rng, state);
         let ascii = rng.random() < 0.5;
-        return encode_mozlz4(&pyjson::dumps(&mutated, &Style::python(ascii)));
+        return encode_mozlz4(&pyjson::dumps_bytes(&mutated, Style::default().ensure_ascii(ascii)));
     }
-    let mut text = pyjson::dumps(state, &Style::python(false));
+    let mut text = pyjson::dumps_bytes(state, Style::default().ensure_ascii(false));
     if depth == 1 {
         if rng.random() < 0.1 {
             let n = *rng.choice(&[100, 1000, 100_000]);
@@ -298,7 +301,7 @@ pub fn mutate(rng: &mut Random, states: &[Value]) -> Vec<u8> {
             deep.extend(text);
             text = deep;
         }
-        let other = pyjson::dumps(rng.choice(states), &Style::python(true));
+        let other = pyjson::dumps_bytes(rng.choice(states), Style::default());
         return encode_mozlz4(&mutate_bytes(rng, text, &other));
     }
     let mut packed = if rng.random() < 0.7 {
@@ -321,7 +324,7 @@ pub fn check(data: &[u8]) -> Result<(), String> {
     let Ok(reading) = read_firefox_session(data) else {
         return Ok(());
     };
-    pyjson::dumps(&reading.to_value(), &Style::python(false));
+    pyjson::dumps_bytes(&reading.to_value(), Style::default().ensure_ascii(false));
     if reading.windows.is_empty() {
         return Ok(());
     }

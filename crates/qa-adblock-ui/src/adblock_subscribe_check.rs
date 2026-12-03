@@ -14,10 +14,10 @@ use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval, verdict, Options};
 
 pub const DOC: &str = r#"Native ad blocking, "subscribe" links of filter list sites, checked end to end and offline (ROADMAP P5.53).
@@ -83,7 +83,7 @@ pub fn ask_problems(step: &str, asked: &Value, title: &str, url: &str) -> Vec<St
 
 /// The list and the test page with its links.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
 }
 
@@ -91,11 +91,8 @@ impl Server {
     pub fn new() -> Result<Server> {
         let port_cell = Arc::new(OnceLock::<u16>::new());
         let port_seen = port_cell.clone();
-        let inner = server::Server::start(Protocol::Http11, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            let (body, kind) = if server::path_only(request).starts_with("/lists/") {
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
+            let (body, kind) = if shared::path_only(request).starts_with("/lists/") {
                 (LIST_TEXT.to_string(), "text/plain; charset=utf-8")
             } else {
                 (
@@ -103,7 +100,7 @@ impl Server {
                     "text/html; charset=utf-8",
                 )
             };
-            server::send(reply, 200, kind, body.as_bytes(), false, &[]);
+            shared::send(reply, 200, kind, body.as_bytes(), false, &[]);
         })?;
         let port = inner.port();
         let _ = port_cell.set(port);

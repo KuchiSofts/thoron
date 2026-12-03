@@ -10,7 +10,7 @@ use regex::Regex;
 
 use super::support::{arg, git_as, run, Temp};
 use crate::changelog as cl;
-use crate::pyjson::{self, Value};
+use thoron_common::pyjson::{self, Value};
 
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
@@ -127,7 +127,7 @@ fn test_every_problem_of_a_security_list_is_named() {
     }
     let mut two_lines = fix("CVE-2026-1", "High", "two\nlines");
     if let Value::Map(pairs) = &mut two_lines {
-        pairs[1].1 = Value::Int(3);
+        pairs[1].1 = Value::int(3);
     }
     let list = Value::List(vec![
         good,
@@ -156,14 +156,13 @@ fn test_a_security_list_is_read_from_its_file_or_refused_as_a_whole() {
     for bom in [false, true] {
         // with or without a byte order mark
         let mut data = if bom { b"\xef\xbb\xbf".to_vec() } else { Vec::new() };
-        data.extend(pyjson::dumps(&fixes, None, false).into_bytes());
+        data.extend(pyjson::dumps(&fixes, pyjson::Style::default()).into_bytes());
         fs::write(&path, data).unwrap();
         assert_eq!(cl::read_security(&path), Ok(Ok(fixes.as_list().unwrap().to_vec())));
     }
     let one = pyjson::dumps(
         &Value::List(vec![Value::map(vec![("cve", Value::str("CVE-2026-1"))])]),
-        None,
-        false,
+        pyjson::Style::default(),
     );
     for (content, says) in [
         ("[".to_string(), "security.json is not JSON"),
@@ -728,7 +727,10 @@ fn test_cli_writes_the_notes() {
     let sec = r.tmp.join("security.json");
     fs::write(
         &sec,
-        pyjson::dumps(&Value::List(vec![fix("CVE-2026-9", "High", "x")]), None, false),
+        pyjson::dumps(
+            &Value::List(vec![fix("CVE-2026-9", "High", "x")]),
+            pyjson::Style::default(),
+        ),
     )
     .unwrap();
     let out = r.tmp.join("NOTES.md");
@@ -746,7 +748,7 @@ fn test_cli_refuses_a_security_list_that_is_none() {
         ("cve", Value::str("CVE-2026-9")),
         ("severity", Value::str("High")),
     ])]);
-    fs::write(&sec, pyjson::dumps(&fixes, None, false)).unwrap();
+    fs::write(&sec, pyjson::dumps(&fixes, pyjson::Style::default())).unwrap();
     let out = r.tmp.join("NOTES.md");
     let mut args = cli_args(&r, &out);
     args.extend(strings(&["--security", &arg(&sec)]));

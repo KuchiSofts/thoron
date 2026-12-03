@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use regex::bytes::Regex;
 
-use crate::args::{Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Temporarily raise WSL memory/swap for a Linux build, then restore the owner's exact .wslconfig.
@@ -323,14 +323,14 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         prog,
         DESCRIPTION,
         vec![
-            Arg::positional("command").choices(&["raise", "restore", "show"]),
-            Arg::positional("backup").maybe(),
-            Arg::opt("--path"),
+            Opt::positional("command").choices(&["raise", "restore", "show"]),
+            Opt::positional("backup").nargs(thoron_common::pyargs::Nargs::Optional),
+            Opt::value("--path"),
         ],
     );
     let a = match p.parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
     let path = match a.get("--path") {
         Some(given) => PathBuf::from(py::path_str(given)),

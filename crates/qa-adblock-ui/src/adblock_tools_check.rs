@@ -16,9 +16,9 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http::Protocol;
 use thoron_qa::{bench, files, http, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval_checked, text_of, Options, Steps};
 
 pub const DOC: &str = r#"Native ad blocking, the tools of chrome://adblock that uBlock Origin has too, checked end to end and offline
@@ -418,18 +418,15 @@ pub fn info_problems(text: &str) -> Vec<String> {
 
 /// The test page, the plain script and the images.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
 }
 
 impl Server {
     pub fn new() -> Result<Server> {
-        let inner = server::Server::start(Protocol::Http11, |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], |request, reply| {
             let page;
-            let (body, kind): (&[u8], &str) = if server::host_name(request) == PAGE_HOST {
+            let (body, kind): (&[u8], &str) = if shared::host_name(request) == PAGE_HOST {
                 page = page_html();
                 (page.as_bytes(), "text/html; charset=utf-8")
             } else if request.path.ends_with(".js") {
@@ -437,7 +434,7 @@ impl Server {
             } else {
                 (b"\x89PNG\r\n", "image/png")
             };
-            server::send(reply, 200, kind, body, true, &[]);
+            shared::send(reply, 200, kind, body, true, &[]);
         })?;
         let port = inner.port();
         Ok(Server { inner, port })

@@ -24,9 +24,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use regex::Regex;
 use thoron_update_manifest as mf;
 
-use crate::args::{self, Opt, Parser};
-use crate::pyjson::Value;
 use crate::{changelog, package_audit, portable, py, run, version};
+use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
+use thoron_common::pyjson::Value;
 
 mod gates;
 mod package;
@@ -495,33 +495,9 @@ pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     false
 }
 
-/// `str(value)` of a JSON value, as an f-string writes it.
+/// `str(value)` of a JSON value that may be missing, as an f-string writes it.
 pub fn py_str(value: Option<&Value>) -> String {
-    match value {
-        None | Some(Value::Null) => "None".into(),
-        Some(Value::Str(text)) => text.clone(),
-        Some(other) => py_repr(other),
-    }
-}
-
-/// `repr(value)` of a JSON value.
-pub fn py_repr(value: &Value) -> String {
-    match value {
-        Value::Null => "None".into(),
-        Value::Bool(b) => (if *b { "True" } else { "False" }).into(),
-        Value::Int(n) => n.to_string(),
-        Value::Float(_) => crate::pyjson::dumps(value, None, false),
-        Value::Str(text) => py::repr(text),
-        Value::List(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
-        Value::Map(pairs) => format!(
-            "{{{}}}",
-            pairs
-                .iter()
-                .map(|(k, v)| format!("{}: {}", py::repr(k), py_repr(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
+    value.map_or_else(|| "None".into(), Value::py_str)
 }
 
 /// The class of the exception Python raised for an I/O error.
@@ -587,7 +563,7 @@ pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String
 pub type ArgsCheck<'a> = Box<dyn Fn(&str, &str) -> Result<Vec<String>, String> + 'a>;
 pub type Gh<'a> = Box<dyn Fn(&[String]) -> Result<(), Error> + 'a>;
 pub type ManifestSign<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts, i64) -> Result<Vec<u8>, mf::Error> + 'a>;
-pub type ManifestVerify<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<mf::json::Value, mf::Error> + 'a>;
+pub type ManifestVerify<'a> = Box<dyn Fn(&[u8], &[u8], &[u8], &mf::Hosts) -> Result<Value, mf::Error> + 'a>;
 pub type AdblockVerify<'a> = Box<dyn Fn(&str, &[u8]) -> Option<String> + 'a>;
 pub type PortableBuild<'a> =
     Box<dyn Fn(&Path, &Path, &str, &Path, &Path) -> Result<portable::Made, portable::PortableError> + 'a>;
@@ -852,10 +828,10 @@ pub struct PrepareArgs {
 }
 
 impl PrepareArgs {
-    fn from(a: &args::Parsed) -> PrepareArgs {
+    fn from(a: &Namespace) -> PrepareArgs {
         let text = |name: &str| a.get(name).map(String::from);
         let path = |name: &str| a.get(name).map(path_arg);
-        let paths = |name: &str| a.all(name).iter().map(|p| path_arg(p)).collect();
+        let paths = |name: &str| a.list(name).iter().map(|p| path_arg(p)).collect();
         PrepareArgs {
             src: path("--src").unwrap_or_default(),
             out: path("--out").unwrap_or_default(),
@@ -929,41 +905,45 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// `main` with the outside world of `hooks` (the tests' seam).
 pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let (command, rest) = match args::subcommand(PROG, DOC, "cmd", &COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
+    let commands = COMMANDS
+        .iter()
+        .map(|(name, help)| Command {
+            name,
+            help: (!help.is_empty()).then_some(*help),
+            parser: match *name {
+                "prepare" => prepare_parser(),
+                "combine" => combine_parser(),
+                _ => publish_parser(),
+            },
+        })
+        .collect();
+    let parser = Parser::new(PROG, DOC, Vec::new()).commands(Some("cmd"), true, commands);
+    let a = match parser.parse(argv) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(out, err),
     };
-    let done = match command.as_str() {
-        "prepare" => match prepare_parser().parse(rest, out, err) {
-            Ok(a) => prepare(&PrepareArgs::from(&a), hooks, out, err),
-            Err(code) => return code,
-        },
-        "combine" => match combine_parser().parse(rest, out, err) {
-            Ok(a) => {
-                let a = CombineArgs {
-                    sources: a.all("--from").iter().map(|p| path_arg(p)).collect(),
-                    dist: path_arg(a.get("--dist").unwrap_or_default()),
-                    repo: path_arg(a.get("--repo").unwrap_or(".")),
-                    manifest_key: path_arg(a.get("--manifest-key").unwrap_or_default()),
-                    manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
-                    minisign_key: a.get("--minisign-key").map(path_arg),
-                };
-                combine_command(&a, hooks, out, err)
-            }
-            Err(code) => return code,
-        },
-        _ => match publish_parser().parse(rest, out, err) {
-            Ok(a) => {
-                let a = PublishArgs {
-                    dist: path_arg(a.get("--dist").unwrap_or_default()),
-                    version: a.get("--version").unwrap_or_default().to_string(),
-                    gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
-                    manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
-                };
-                publish_command(&a, hooks, out, err)
-            }
-            Err(code) => return code,
-        },
+    let done = match a.get("cmd").unwrap_or_default() {
+        "prepare" => prepare(&PrepareArgs::from(&a), hooks, out, err),
+        "combine" => {
+            let a = CombineArgs {
+                sources: a.list("--from").iter().map(|p| path_arg(p)).collect(),
+                dist: path_arg(a.get("--dist").unwrap_or_default()),
+                repo: path_arg(a.get("--repo").unwrap_or(".")),
+                manifest_key: path_arg(a.get("--manifest-key").unwrap_or_default()),
+                manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+                minisign_key: a.get("--minisign-key").map(path_arg),
+            };
+            combine_command(&a, hooks, out, err)
+        }
+        _ => {
+            let a = PublishArgs {
+                dist: path_arg(a.get("--dist").unwrap_or_default()),
+                version: a.get("--version").unwrap_or_default().to_string(),
+                gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
+                manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+            };
+            publish_command(&a, hooks, out, err)
+        }
     };
     match done {
         Ok(code) => code,

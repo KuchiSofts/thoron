@@ -55,6 +55,24 @@ fn test_the_first_plain_host_rule_of_easylist_is_the_ad_host() {
     assert_eq!(ad_host("! thoron-list: easylist\n||x.example^$script\n"), None);
 }
 
+// from qa-adblock-lists, which had a copy of ad_host
+#[test]
+fn test_the_ad_host_is_easylists_first_plain_host_rule() {
+    let lists = "! thoron-list: other\n||first.example^\n! thoron-list: easylist\n||ads.example/x^\n\
+                 ||porn-ads.example^\n  ||ads2.example^  \n||ads3.example^\n";
+    assert_eq!(ad_host(lists).as_deref(), Some("ads2.example"));
+    assert_eq!(ad_host("! thoron-list: easylist\n##.ad\n"), None);
+}
+
+// from qa-adblock-ui, which had a copy of ad_host
+#[test]
+fn test_the_ad_host_is_the_first_plain_host_rule_of_easylist() {
+    let text = "! thoron-list: ublock-filters\n||early.example^\n! thoron-list: easylist\n||ads.example^$script\n\
+                ||porn-ads.example^\n||plain.example^\n||later.example^\n";
+    assert_eq!(ad_host(text).as_deref(), Some("plain.example"));
+    assert_eq!(ad_host("! thoron-list: easyprivacy\n||t.example^\n"), None);
+}
+
 #[test]
 fn test_the_ad_host_and_a_generic_rule_come_from_easylist() {
     assert_eq!(ad_host(MENU_LISTS).as_deref(), Some("ads.example"));
@@ -119,6 +137,36 @@ fn test_text_before_the_first_marker_is_ignored() {
     let again = split_lists("! thoron-list: a\r\nx\r\n! thoron-list: b\ny\n! thoron-list: a\nz");
     assert_eq!(again.keys().collect::<Vec<_>>(), ["a", "b"]);
     assert_eq!((again["a"].as_str(), again["b"].as_str()), ("z", "y\n"));
+}
+
+// from qa-adblock-ui, which had a copy of split_lists
+#[test]
+fn test_split_lists_keeps_each_lists_text_by_its_id() {
+    let text = "! thoron-list: easylist\n||a.example^\n! comment\n! thoron-list: easyprivacy\r\n||b.example^\n";
+    let lists = split_lists(text);
+    assert_eq!(
+        lists.clone().into_iter().collect::<Vec<_>>(),
+        [
+            ("easylist".to_string(), "||a.example^\n! comment\n".to_string()),
+            ("easyprivacy".to_string(), "||b.example^\n".to_string())
+        ]
+    );
+    assert_eq!(lists.get("easyprivacy").map(String::as_str), Some("||b.example^\n"));
+    assert_eq!(lists.get("nothing").map(String::as_str), None);
+    // lines before the first list belong to none; a list named twice keeps only its last text, in its place
+    let lists = split_lists("x\n! thoron-list: a\n1\n! thoron-list: b\n2\n! thoron-list: a\n3");
+    assert_eq!(
+        lists.into_iter().collect::<Vec<_>>(),
+        [("a".to_string(), "3".to_string()), ("b".to_string(), "2\n".to_string())]
+    );
+}
+
+// from qa-adblock-ui, which had a copy of splitlines_keepends
+#[test]
+fn lines_keep_their_ends_as_splitlines_keepends() {
+    use crate::adblock_update_check::splitlines_keepends;
+    assert_eq!(splitlines_keepends("a\r\nb\rc\nd"), ["a\r\n", "b\r", "c\n", "d"]);
+    assert_eq!(splitlines_keepends(""), Vec::<&str>::new());
 }
 
 /// One request with the Host header `host`: the answer's status line, headers and body.
@@ -191,6 +239,36 @@ fn test_the_trust_server_answers_every_page_with_its_one_page() {
     assert_eq!(status, "HTTP/1.1 200 OK");
     assert_eq!(body, PAGE.as_bytes());
     assert!(headers.contains(&"Content-Type: text/html; charset=utf-8".to_string()));
+}
+
+// from qa-adblock-lists, which had a copy of the trust check's server
+#[test]
+fn test_the_server_answers_every_page_and_keeps_the_connection() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let server = TrustServer::start().unwrap();
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    // two requests on one connection, as a browser sends them to an HTTP/1.1 server
+    for path in ["/page.html", "/other"] {
+        write!(stream, "GET {path} HTTP/1.1\r\nHost: trust-check.test\r\n\r\n").unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line, "HTTP/1.1 200 OK\r\n");
+        let mut length = 0;
+        loop {
+            line.clear();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(n) = line.strip_prefix("Content-Length: ") {
+                length = n.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        assert_eq!(body, PAGE.as_bytes());
+    }
 }
 
 #[test]

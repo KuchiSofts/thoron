@@ -9,13 +9,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome, Parsed};
+use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_adblock_lists::{
     adblock_backup_check, adblock_breakage, adblock_context_check, adblock_i18n_check, adblock_icon_check,
     adblock_live_update_check, adblock_menulists_check, adblock_proof, adblock_resources_check, adblock_trust_check,
     texts, ui_look_check, windows_security_check,
 };
-use thoron_qa_checks::PythonLines;
 
 const PROGRAM: &str = "thoron-qa-adblock-lists";
 const PROFILE: &str = "scratch folder for the throwaway profile";
@@ -155,28 +154,28 @@ fn usage() -> String {
     text
 }
 
-fn read(prog: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<Parsed, ExitCode> {
+fn read(prog: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<Namespace, ExitCode> {
     match args::parse(prog, description, opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             // argparse's help of a command without a description has no empty lines for one
             let text = if description.is_empty() {
                 text.replacen("\n\n\n\noptions:", "\n\noptions:", 1)
             } else {
                 text
             };
-            let _ = PythonLines(io::stdout()).write_all(text.as_bytes());
+            let _ = io::stdout().write_all(text.as_bytes());
             Err(ExitCode::SUCCESS)
         }
-        Outcome::Error(text) => {
-            let _ = PythonLines(io::stderr()).write_all(text.as_bytes());
+        Err(Stop::Error(text)) => {
+            let _ = io::stderr().write_all(text.as_bytes());
             Err(ExitCode::from(2))
         }
     }
 }
 
-fn path(parsed: &Parsed, name: &str) -> PathBuf {
-    PathBuf::from(parsed.text(name).unwrap_or_default())
+fn path(parsed: &Namespace, name: &str) -> PathBuf {
+    PathBuf::from(parsed.get(name).unwrap_or_default())
 }
 
 fn run_check(check: &Check, argv: &[String]) -> ExitCode {
@@ -192,13 +191,13 @@ fn run_check(check: &Check, argv: &[String]) -> ExitCode {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let lists = a.text("--lists").map(PathBuf::from);
+    let lists = a.get("--lists").map(PathBuf::from);
     let code = (check.run)(
         &path(&a, "--browser"),
         &path(&a, "--work"),
         lists.as_deref(),
-        &mut PythonLines(io::stdout()),
-        &mut PythonLines(io::stderr()),
+        &mut io::stdout(),
+        &mut io::stderr(),
     );
     ExitCode::from(code)
 }
@@ -231,23 +230,19 @@ fn proof_main(argv: &[String]) -> ExitCode {
         browser: path(&a, "--browser"),
         extension: path(&a, "--extension"),
         work: path(&a, "--work"),
-        runs: a.int("--runs", 15),
-        warm: a.int("--warm", 3),
-        memory_runs: a.int("--memory-runs", 3),
-        turns: a.int("--turns", 1),
-        remote_delay: a.int("--remote-delay", 40),
+        runs: a.int("--runs").unwrap_or(15),
+        warm: a.int("--warm").unwrap_or(3),
+        memory_runs: a.int("--memory-runs").unwrap_or(3),
+        turns: a.int("--turns").unwrap_or(1),
+        remote_delay: a.int("--remote-delay").unwrap_or(40),
         modes: a
-            .text("--modes")
+            .get("--modes")
             .map(String::from)
             .unwrap_or_else(|| adblock_proof::MODES.join(",")),
         out: path(&a, "--out"),
-        md: a.text("--md").map(PathBuf::from),
+        md: a.get("--md").map(PathBuf::from),
     };
-    ExitCode::from(adblock_proof::main(
-        &options,
-        &mut PythonLines(io::stdout()),
-        &mut PythonLines(io::stderr()),
-    ))
+    ExitCode::from(adblock_proof::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
 fn breakage_main(argv: &[String]) -> ExitCode {
@@ -255,8 +250,8 @@ fn breakage_main(argv: &[String]) -> ExitCode {
     let description = doc("adblock-breakage", texts::BREAKAGE_DOC);
     let choices = "{list,run,inner,time}";
     let command = argv.first().map(String::as_str).unwrap_or("");
-    let mut stdout = PythonLines(io::stdout());
-    let mut stderr = PythonLines(io::stderr());
+    let mut stdout = io::stdout();
+    let mut stderr = io::stderr();
     if command == "-h" || command == "--help" {
         let _ = write!(
             stdout,
@@ -326,13 +321,13 @@ fn breakage_main(argv: &[String]) -> ExitCode {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let text = |name: &str| a.text(name).unwrap_or_default().to_string();
+    let text = |name: &str| a.get(name).unwrap_or_default().to_string();
     let todo = match command {
         "list" => adblock_breakage::Command::List {
             tranco: text("--tranco"),
             list_id: text("--list-id"),
             date: text("--date"),
-            n: a.int("--n", 100),
+            n: a.int("--n").unwrap_or(100),
             exclude: text("--exclude"),
             out: text("--out"),
         },
@@ -342,18 +337,18 @@ fn breakage_main(argv: &[String]) -> ExitCode {
             sites: text("--sites"),
             work: path(&a, "--work"),
             modes: a
-                .text("--modes")
+                .get("--modes")
                 .map(String::from)
                 .unwrap_or_else(|| adblock_breakage::MODES.join(",")),
-            limit: a.int("--limit", 0),
+            limit: a.int("--limit").unwrap_or(0),
             out: path(&a, "--out"),
-            md: a.text("--md").map(PathBuf::from),
+            md: a.get("--md").map(PathBuf::from),
         },
         "inner" => adblock_breakage::Command::Inner {
             browser: path(&a, "--browser"),
             sites: text("--sites"),
             work: path(&a, "--work"),
-            limit: a.int("--limit", 0),
+            limit: a.int("--limit").unwrap_or(0),
             out: text("--out"),
         },
         _ => adblock_breakage::Command::Time {
@@ -361,10 +356,10 @@ fn breakage_main(argv: &[String]) -> ExitCode {
             extension: path(&a, "--extension"),
             sites: text("--sites"),
             work: path(&a, "--work"),
-            rounds: a.int("--rounds", 2),
-            limit: a.int("--limit", 0),
+            rounds: a.int("--rounds").unwrap_or(2),
+            limit: a.int("--limit").unwrap_or(0),
             out: path(&a, "--out"),
-            md: a.text("--md").map(PathBuf::from),
+            md: a.get("--md").map(PathBuf::from),
         },
     };
     ExitCode::from(adblock_breakage::main(&todo, &mut stdout, &mut stderr))
@@ -385,7 +380,7 @@ fn ui_look_main(argv: &[String]) -> ExitCode {
     let (browsers, labels) = (a.list("--browser"), a.list("--label"));
     if browsers.len() != labels.len() {
         let _ = write!(
-            PythonLines(io::stderr()),
+            io::stderr(),
             "{}\n{prog}: error: one --label for each --browser\n",
             args::usage(&prog, &opts, None)
         );
@@ -394,10 +389,10 @@ fn ui_look_main(argv: &[String]) -> ExitCode {
     let pairs: Vec<(PathBuf, String)> = browsers.into_iter().map(PathBuf::from).zip(labels).collect();
     ExitCode::from(ui_look_check::main(
         &pairs,
-        a.text("--out").unwrap_or_default(),
+        a.get("--out").unwrap_or_default(),
         &path(&a, "--work"),
-        &mut PythonLines(io::stdout()),
-        &mut PythonLines(io::stderr()),
+        &mut io::stdout(),
+        &mut io::stderr(),
     ))
 }
 

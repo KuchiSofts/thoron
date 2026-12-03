@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value as Json};
+use thoron_common::pyjson::{self, Style, Value};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, http, py};
 use thoron_qa_checks::profile_check::{self, Failure};
-use thoron_qa_checks::pyjson::{self, Value};
 
 use crate::util;
 
@@ -64,7 +64,7 @@ impl Default for Rehearsal {
         Rehearsal {
             problems: Vec::new(),
             notes: Vec::new(),
-            before: Value::Dict(Default::default()),
+            before: Value::Map(Vec::new()),
             after: None,
         }
     }
@@ -684,7 +684,7 @@ fn snapshot_when_closed(h: &Hooks, copy: &Path) -> std::result::Result<Value, Fa
 
 fn profiles(snapshot: &Value) -> Vec<(String, Value)> {
     match snapshot.get("profiles") {
-        Some(Value::Dict(d)) => d.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Some(Value::Map(d)) => d.iter().map(|(k, v)| (k.to_string_lossy(), v.clone())).collect(),
         _ => Vec::new(),
     }
 }
@@ -708,7 +708,7 @@ fn on_copy(
         Err(Failure::Refused(text)) => {
             return Ok(Rehearsal {
                 problems: vec![text],
-                before: Value::Dict(Default::default()),
+                before: Value::Map(Vec::new()),
                 ..Rehearsal::default()
             })
         }
@@ -782,7 +782,7 @@ pub fn rehearse(
     let result = match (h.copytree)(user_data, &copy) {
         Err(e) => Ok(Rehearsal {
             problems: vec![not_copied(&e)],
-            before: Value::Dict(Default::default()),
+            before: Value::Map(Vec::new()),
             ..Rehearsal::default()
         }),
         Ok(()) => on_copy(h, browser, &copy, seconds, headless, close_timeout, runner, say),
@@ -826,7 +826,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text)
             .required()
@@ -849,11 +849,14 @@ pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let (browser, user_data, work) = (path("--browser"), path("--user-data"), path("--work"));
-    let (seconds, close_timeout) = (a.int("--seconds", 60), a.int("--close-timeout", CLOSE_TIMEOUT));
+    let (seconds, close_timeout) = (
+        a.int("--seconds").unwrap_or(60),
+        a.int("--close-timeout").unwrap_or(CLOSE_TIMEOUT),
+    );
     let (headless, minimized) = (a.flag("--headless"), a.flag("--minimized"));
-    let log = a.text("--browser-log").map(crate::resolve);
+    let log = a.get("--browser-log").map(crate::resolve);
     let say = |out: &mut dyn Write, text: &str| {
         let _ = writeln!(out, "profile rehearsal: {text}");
         let _ = out.flush();
@@ -894,9 +897,12 @@ pub fn main_with(hooks: &MainHooks, argv: &[String], out: &mut dyn Write, err: &
             return 1;
         }
     };
-    if let Some(before_out) = a.text("--before-out") {
-        if matches!(&result.before, Value::Dict(d) if !d.is_empty()) {
-            if let Err(e) = files::write_text(Path::new(before_out), &pyjson::dumps(&result.before, Some(2), false)) {
+    if let Some(before_out) = a.get("--before-out") {
+        if matches!(&result.before, Value::Map(d) if !d.is_empty()) {
+            if let Err(e) = files::write_text(
+                Path::new(before_out),
+                &pyjson::dumps(&result.before, Style::default().indent(2).ensure_ascii(false)),
+            ) {
                 let e = Error::from(e);
                 let _ = writeln!(err, "{}: {e}", e.kind());
                 return 1;

@@ -30,7 +30,7 @@ pub fn serve_pages_to(argv: &[String], err: &mut dyn Write) -> u8 {
     let mut words = argv.iter();
     while let Some(word) = words.next() {
         if word == "--seconds" {
-            match words.next().and_then(|s| thoron_qa::args::float(s)) {
+            match words.next().and_then(|s| thoron_common::python::float(s)) {
                 Some(value) if value >= 0.0 => seconds = value,
                 _ => return usage(err),
             }

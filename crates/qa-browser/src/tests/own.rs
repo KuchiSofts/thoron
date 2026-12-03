@@ -11,7 +11,7 @@ use thoron_qa::http::{self, Server};
 use thoron_qa::py;
 
 use super::Temp;
-use crate::{codec_check, language_detect_check, netlog_hosts, password_check, soak, static_files, util, video_check};
+use crate::{codec_check, language_detect_check, password_check, soak, static_files, util, video_check};
 
 #[test]
 fn files_are_found_as_python_finds_them() {
@@ -111,26 +111,6 @@ fn the_sign_in_page_takes_a_form() {
     );
     let posted = http::fetch("POST", &format!("{}/done", server.base()), Some(b"user=a"), &[], 5.0).unwrap();
     assert_eq!(posted.body, password_check::DONE_PAGE);
-}
-
-#[test]
-fn preferences_are_seeded_as_a_tree() {
-    let tmp = Temp::new("prefs");
-    netlog_hosts::seed_prefs(
-        &tmp.0,
-        &[
-            ("download.default_directory", json!("x")),
-            ("download.prompt_for_download", json!(false)),
-            ("safebrowsing.enabled", json!(false)),
-        ],
-    )
-    .unwrap();
-    let text = std::fs::read_to_string(tmp.0.join("Default").join("Preferences")).unwrap();
-    assert_eq!(
-        text,
-        "{\"download\": {\"default_directory\": \"x\", \"prompt_for_download\": false}, \
-         \"safebrowsing\": {\"enabled\": false}}"
-    );
 }
 
 #[test]

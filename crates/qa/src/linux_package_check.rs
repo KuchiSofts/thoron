@@ -22,7 +22,6 @@ use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 use crate::files;
-use crate::package_audit;
 use crate::process;
 use crate::py;
 use crate::wsl_test_vm as vm;
@@ -157,7 +156,7 @@ pub fn problems(found: &Path, online: bool) -> Problems {
         .into_iter()
         .filter(|p| p.starts_with('/'))
         .collect();
-    names.extend(package_audit::audit(&paths, "linux").unwrap_or_default());
+    names.extend(thoron_release::package_audit::audit(&paths, "linux"));
     if r("upstream_exit") != "0" {
         coexists.push(format!(
             "upstream's thorium-browser did not install beside it: {}",

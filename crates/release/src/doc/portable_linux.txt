@@ -34,5 +34,5 @@ dated 1980-01-01, the Unix modes kept, and no links (the updater refuses them). 
 entry of a Linux variant names that file (ROADMAP P3.23); `update-zip` checks it holds the .tar.xz's files byte
 for byte.
 
-The .tar.xz is packed and read through the xz program (XZ Utils; on Windows also the copy beside Git for Windows),
-single-threaded at preset 9: the encoder Python's lzma module used, so the bytes are the same.
+The .tar.xz is packed by the system's liblzma (Windows' own tar.exe, xz on Linux), single-threaded at preset 9:
+the encoder Python's lzma module used, so the bytes are the same; it is read by thoron-common's own decoder.

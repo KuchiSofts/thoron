@@ -156,7 +156,7 @@ fn steps(
     files::write_text(&thoron.join("Application").join("current"), "v\n").map_err(|e| caught(e.into()))?;
     let taken = adopt_portable::adopt(upstream, thoron).map_err(|e| adopt_error(e).map_err(Uncaught))?;
     let state_text = files::read_text(&thoron.join("User Data").join("Local State")).map_err(|e| caught(e.into()))?;
-    let state = adopt_portable::pyjson::loads(&state_text).map_err(|e| caught(Error::Value(format!("{e:?}"))))?;
+    let state = thoron_common::pyjson::loads(&state_text).map_err(|e| caught(Error::Value(e.to_string())))?;
     let mut found = if hashes(upstream).map_err(caught)? == before {
         Vec::new()
     } else {
@@ -307,7 +307,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
 pub const PROG: &str = "thoron-qa-portable portable-adopt-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
         Opt::new("--work", Kind::Text)
@@ -318,11 +318,11 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
-    let browser = crate::resolve(a.text("--browser").unwrap_or_default());
+    let browser = crate::resolve(a.get("--browser").unwrap_or_default());
     let problems = match run(&browser, &crate::resolve(&work.to_string_lossy()), out) {
         Ok(problems) => problems,
         Err(e) => return crate::crashed(&e, err),

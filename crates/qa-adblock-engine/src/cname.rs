@@ -16,11 +16,11 @@ use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, py};
 
 use crate::common::{self, eval_value, get, open_tab};
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const SITE: &str = "example.com";
@@ -214,7 +214,7 @@ fn launch(browser: &Path, profile: &Path, port: u16) -> Result<Process> {
 fn cname_server() -> Result<(Server, Arc<Mutex<Vec<String>>>)> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let shared = seen.clone();
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let host = common::host_of(request);
         shared
             .lock()

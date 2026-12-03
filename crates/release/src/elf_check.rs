@@ -7,8 +7,10 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use crate::args::{Opt, Parser};
-use crate::{py, tar, xz};
+use thoron_common::{tar, xz};
+
+use crate::py;
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/elf_check.txt");
 
@@ -218,7 +220,7 @@ pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
         let size = if trimmed.is_empty() {
             0
         } else {
-            match crate::args::parse_int(trimmed) {
+            match thoron_common::python::int64(trimmed) {
                 Some(n) => n,
                 None => {
                     return Err(ElfError::Uncaught(format!(
@@ -245,8 +247,9 @@ pub fn ar_members(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
     Ok(out)
 }
 
-/// The data of a member named `*.tar`, `*.tar.xz` or `*.tar.gz` as a plain tar, read as Python reads it.
-pub fn untar(name: &str, member: &[u8]) -> Result<(Vec<u8>, Vec<tar::Member>), ElfError> {
+/// The data of a member named `*.tar`, `*.tar.xz` or `*.tar.gz` as a plain tar (its members are read by
+/// `tar_members`).
+pub fn untar(name: &str, member: &[u8]) -> Result<Vec<u8>, ElfError> {
     let raw = if name.ends_with(".xz") {
         xz::decompress(member).map_err(|e| ElfError::Elf(e.to_string()))?
     } else if name.ends_with(".gz") {
@@ -258,8 +261,12 @@ pub fn untar(name: &str, member: &[u8]) -> Result<(Vec<u8>, Vec<tar::Member>), E
     } else {
         member.to_vec()
     };
-    let members = tar::read(&raw).map_err(ElfError::Elf)?;
-    Ok((raw, members))
+    Ok(raw)
+}
+
+/// The members of a plain tar, each with its data, read as Python reads them.
+pub fn tar_members(raw: &[u8]) -> Result<Vec<(tar::Header, &[u8])>, ElfError> {
+    tar::members(raw).map_err(|e| ElfError::Elf(e.to_string()))
 }
 
 /// `name.lstrip("./")`.
@@ -277,10 +284,9 @@ pub fn deb_files(deb: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
                     "data.tar.zst: unpack the package with dpkg-deb and use --dir".into(),
                 ));
             }
-            let (raw, members) = untar(&name, &member)?;
+            let raw = untar(&name, &member)?;
             let mut out = Vec::new();
-            for item in members.iter().filter(|m| m.isfile()) {
-                let bytes = tar::data(&raw, item).map_err(ElfError::Elf)?;
+            for (item, bytes) in tar_members(&raw)?.iter().filter(|(m, _)| m.is_file()) {
                 out.push((lstrip_dot_slash(&item.name).to_string(), bytes.to_vec()));
             }
             return Ok(out);
@@ -386,9 +392,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         ],
     );
     parser.exclusive.push((vec!["--deb", "--dir"], true));
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let variant = a.get("--variant").unwrap_or_default();
     let files = match (a.get("--deb"), a.get("--dir")) {

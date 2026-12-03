@@ -16,12 +16,12 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::server::{self, Protocol};
-pub use crate::shared::ad_host;
 use crate::shared::{self, caught, eval, verdict, Options};
+pub use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const DOC: &str = r#"Native ad blocking, the menu's grid of rules (uBlock Origin's dynamic filtering pane), checked end to end and
 offline (ROADMAP P5.45).
@@ -255,7 +255,7 @@ pub fn step_problems(step: &str, seen: &Value, host: &str) -> Result<Vec<String>
 
 /// The warm-up page, the test page and what the other hosts were asked for.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
     pub asked: Arc<Mutex<HashSet<(String, String)>>>,
 }
@@ -265,12 +265,9 @@ impl Server {
         let asked: Arc<Mutex<HashSet<(String, String)>>> = Arc::default();
         let record = asked.clone();
         let host = host.to_string();
-        let inner = server::Server::start(Protocol::Http11, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            let name = server::host_name(request);
-            let path = server::path_only(request).to_string();
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
+            let name = shared::host_name(request);
+            let path = shared::path_only(request).to_string();
             let page;
             let (body, kind): (&[u8], &str) = if name == "127.0.0.1" && path == "/warm.html" {
                 (WARM_HTML.as_bytes(), "text/html; charset=utf-8")
@@ -286,7 +283,7 @@ impl Server {
                     (b"\x89PNG\r\n", "image/png")
                 }
             };
-            server::send(reply, 200, kind, body, true, &[]);
+            shared::send(reply, 200, kind, body, true, &[]);
         })?;
         let port = inner.port();
         Ok(Server { inner, port, asked })

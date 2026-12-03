@@ -11,8 +11,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http;
 
-use crate::server;
 use crate::texts::UI_LOOK_PAGE as PAGE;
 
 /// Each configuration: its name and the switches it adds.
@@ -49,15 +49,19 @@ pub fn tab_number(path: &str) -> i64 {
 }
 
 /// The local pages, as `_Pages` serves them (HTTP/1.0, no length: the connection's end ends the page).
-pub fn start_pages() -> Result<server::Server> {
-    Ok(server::Server::start("HTTP/1.0", &["GET"], |request, reply| {
-        let body = page(tab_number(&request.path));
-        reply.send_response(200);
-        reply.send_header("Content-Type", "text/html; charset=utf-8");
-        if reply.end_headers().is_ok() {
-            let _ = reply.write(body.as_bytes());
-        }
-    })?)
+pub fn start_pages() -> Result<http::Server> {
+    Ok(crate::common::start_server(
+        http::Protocol::Http10,
+        &["GET"],
+        |request, reply| {
+            let body = page(tab_number(&request.path));
+            reply.send_response(200);
+            reply.send_header("Content-Type", "text/html; charset=utf-8");
+            if reply.end_headers().is_ok() {
+                let _ = reply.write(body.as_bytes());
+            }
+        },
+    )?)
 }
 
 /// The command line of one configuration, with the three tabs of `url`.

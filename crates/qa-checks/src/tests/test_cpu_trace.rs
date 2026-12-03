@@ -5,7 +5,7 @@
 
 use crate::cpu_trace as ct;
 use crate::cpu_trace::{Point, Row, Sample};
-use crate::pyjson::{dumps, Value};
+use thoron_common::pyjson::{dumps, Style, Value};
 
 /// Processor time and timestamps come in 100 ns.
 const SECOND: f64 = 10_000_000.0;
@@ -93,7 +93,7 @@ fn test_summary() {
     assert_eq!(browser.get("median_pct").unwrap(), &Value::Float(5.0));
     // the report, as json.dumps(result, indent=1) printed it
     assert_eq!(
-        dumps(&result, Some(1), true),
+        dumps(&result, Style::default().indent(1)),
         "{\n \"minutes\": 0.2,\n \"samples\": 3,\n \"processes\": {\n  \"fewest\": 1,\n  \"most\": 2\n },\n \"kinds\": \
          {\n  \"browser\": {\n   \"median_pct\": 5.0,\n   \"p95_pct\": 10.0,\n   \"most_pct\": 10.0\n  }\n }\n}"
     );
@@ -108,10 +108,10 @@ fn test_kinds() {
 
 #[test]
 fn a_sample_as_the_script_prints_it() {
-    let one = crate::pyjson::loads(r#"{"rows":{"kind":"renderer","cpu":50,"pid":4,"ws":9},"t":7}"#).unwrap();
+    let one = thoron_common::pyjson::loads(r#"{"rows":{"kind":"renderer","cpu":50,"pid":4,"ws":9},"t":7}"#).unwrap();
     let sample = ct::sample_of(&one).unwrap();
     assert_eq!((sample.t, sample.rows.len(), sample.rows[0].pid), (7, 1, 4));
-    let none = crate::pyjson::loads(r#"{"rows":null,"t":8}"#).unwrap();
+    let none = thoron_common::pyjson::loads(r#"{"rows":null,"t":8}"#).unwrap();
     assert!(ct::sample_of(&none).unwrap().rows.is_empty());
 }
 

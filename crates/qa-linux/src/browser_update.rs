@@ -12,9 +12,10 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
-use thoron_qa::about_updater_states_check::{bump, relaunch, test_key, updating, GH_REPO};
-use thoron_qa::args::{Kind, Opt};
+use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
@@ -22,7 +23,7 @@ use thoron_qa::http;
 use thoron_qa::linux_package_check::{read, wsl_path};
 use thoron_qa::py;
 use thoron_qa::wsl_test_vm as vm;
-use thoron_release::{portable_linux as pl, tar, xz};
+use thoron_release::portable_linux as pl;
 use thoron_update_manifest as mf;
 
 use crate::cert;
@@ -48,29 +49,31 @@ fn value_error(text: impl Into<String>) -> Error {
 /// The portable package with its version folder named `newer` (about_updater_states_check.py does the same for
 /// the Windows .zip).
 pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path) -> Result<PathBuf> {
-    let (raw, members) = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
+    let raw = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
     let (old, new) = (
         format!("ThoronPortable/Application/{version}"),
         format!("ThoronPortable/Application/{newer}"),
     );
     let under = |name: &str| name == old || name.starts_with(&format!("{old}/"));
-    let mut packed = xz::XzFile::create(target, 1)?;
+    let mut packed = xz::Writer::create(target, 1)?;
     {
         let mut out = tar::Writer::new(&mut packed, tar::Format::Pax);
-        for member in members {
-            let data = if member.isfile() {
-                Some(tar::data(&raw, &member).map_err(value_error)?.to_vec())
-            } else {
-                None
-            };
-            let mut member = member;
+        for (mut member, data) in members {
             if under(&member.name) {
                 member.name = format!("{new}{}", &member.name[old.len()..]);
             }
             if member.kind == tar::HARD_LINK && under(&member.linkname) {
                 member.linkname = format!("{new}{}", &member.linkname[old.len()..]);
             }
-            out.add(&member, data.as_deref())?;
+            // the names written are the new ones (the pax records read would keep the old: Python's tarfile
+            // wrote those, the Rust check never did)
+            member.pax.clear();
+            if member.is_file() {
+                out.add_data(&member, data)?;
+            } else {
+                out.add(&member)?;
+            }
         }
         out.finish()?;
     }
@@ -80,52 +83,19 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path)
 
 /// The version folder the package holds (the one `current` names).
 pub fn archive_version(archive: &Path) -> Result<String> {
-    let (raw, members) = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
     let name = "ThoronPortable/Application/current";
-    let member = members
+    let (member, data) = members
         .iter()
         .rev()
-        .find(|m| m.name == name)
+        .find(|m| m.0.name == name)
         .ok_or_else(|| Error::Key(format!("\"filename '{name}' not found\"")))?;
-    if !member.isfile() {
+    if !member.is_file() {
         return Err(value_error("the package has no Application/current"));
     }
-    let data = tar::data(&raw, member).map_err(value_error)?;
     let text = String::from_utf8(data.to_vec()).map_err(|e| value_error(e.to_string()))?;
     Ok(py::strip(&text).to_string())
-}
-
-fn manifest_error(e: mf::Error) -> Error {
-    value_error(e.to_string())
-}
-
-/// `st.signed(version, packages, min_updater=..., thoron_version=..., key=...)`: a manifest and its signature.
-pub fn signed(
-    version: &str,
-    packages: mf::json::Value,
-    min_updater: &str,
-    thoron_version: &str,
-    key: &[u8; 32],
-) -> Result<(Vec<u8>, Vec<u8>)> {
-    let now = py::time() as i64;
-    let hosts = mf::Hosts::new(mf::DEFAULT_HOSTS).map_err(manifest_error)?;
-    let raw = mf::build(
-        &mf::NewManifest {
-            channel: "stable".into(),
-            version: version.into(),
-            thoron_version: thoron_version.into(),
-            critical: false.into(),
-            min_updater_version: min_updater.into(),
-            packages,
-            published: now - 60,
-            valid_days: mf::DEFAULT_VALID_DAYS,
-            previous: None,
-        },
-        &hosts,
-    )
-    .map_err(manifest_error)?;
-    let sig = mf::sign(&raw, key, &mf::public_key_of(key), &hosts, now).map_err(manifest_error)?;
-    Ok((raw, sig))
 }
 
 /// The machine's folder: the older package, the stand-in's files (the next version's package, the signed
@@ -156,11 +126,11 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
         .unwrap_or_default();
     let url = format!("https://github.com/{GH_REPO}/releases/download/v{NEWER_THORON}/{name}");
     let full = mf::file_entry(&package, &url)?;
-    let entry = mf::json::Value::map([(
+    let entry = thoron_common::pyjson::Value::map([(
         VARIANT,
-        mf::json::Value::map([("portable", mf::json::Value::map([("full", full)]))]),
+        thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
     )]);
-    let (raw, sig) = signed(&newer, entry, &older, NEWER_THORON, key)?;
+    let (raw, sig) = signed_packages(&newer, entry, Some(&older), key, NEWER_THORON)?;
     fs::write(folder.join("www/update.json"), raw)?;
     fs::write(folder.join("www/update.json.sig"), sig)?;
     let (_, _, spki) = cert::certificate(&folder.join("tls"))?;
@@ -677,7 +647,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     if a.flag("--scheduled") && !a.flag("--per-user") {
-        let usage = thoron_qa::args::usage(&prog, &opts, None);
+        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
         return cli::error(
             &usage,
             &prog,
@@ -685,14 +655,14 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             err,
         );
     }
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let options = Options {
         archive: path("--archive"),
         deb: path("--deb"),
         root: path("--root"),
         work: path("--work"),
-        machine: a.text("--machine").unwrap_or(MACHINE).to_string(),
-        manifest_key: a.text("--manifest-key").map(PathBuf::from),
+        machine: a.get("--machine").unwrap_or(MACHINE).to_string(),
+        manifest_key: a.get("--manifest-key").map(PathBuf::from),
         per_user: a.flag("--per-user"),
         scheduled: a.flag("--scheduled"),
         linux_tools: path("--linux-tools"),

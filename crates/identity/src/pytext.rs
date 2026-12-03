@@ -2,30 +2,16 @@
 // LICENSE file.
 
 //! Text, paths and errors as Python 3.12 has them, where the result of the Python tool this program replaced
-//! depends on it: its regular expressions' `\w`, `\s` and `\b`, `str.splitlines`, `str.strip`, text files read
-//! with universal newlines, `pathlib` paths, and the last line of a traceback.
+//! depends on it: thoron-common's `\w`, `\s`, `str.splitlines`, `str.strip`, universal newlines, pathlib paths and
+//! error texts, and this program's own ways with Python's regular expressions (`\s` and `\b` for Rust's regex,
+//! `re.IGNORECASE`).
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 use regex::Regex;
-use thoron_common::python::repr;
 
-/// Python's `\w` in a text pattern: a letter, a number or `_` (`str.isalnum()` or `_`).
-pub fn is_word(c: char) -> bool {
-    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}_]$").unwrap());
-    if c.is_ascii() {
-        return c.is_ascii_alphanumeric() || c == '_';
-    }
-    let mut buf = [0u8; 4];
-    WORD.is_match(c.encode_utf8(&mut buf))
-}
-
-/// Python's `\s` and `str.isspace()`: Unicode's White_Space and the separators \x1c to \x1f.
-pub fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
-}
+pub use thoron_common::python::{is_space, is_word, strip, universal_newlines};
 
 /// Python's `\b` between two characters (None: the start or the end of the text).
 pub fn boundary(before: Option<char>, after: Option<char>) -> bool {
@@ -72,110 +58,27 @@ pub fn ignore_case(literal: &str) -> String {
 /// Python's `str.splitlines(keepends)`: lines end at \n, \r, \r\n, \v, \f, \x1c, \x1d, \x1e, \x85, \u2028 and
 /// \u2029.
 pub fn splitlines(text: &str, keepends: bool) -> Vec<&str> {
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        let end = match c {
-            '\r' => {
-                if chars.peek().is_some_and(|&(_, next)| next == '\n') {
-                    chars.next();
-                    i + 2
-                } else {
-                    i + 1
-                }
-            }
-            '\n' | '\x0b' | '\x0c' | '\x1c' | '\x1d' | '\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}' => i + c.len_utf8(),
-            _ => continue,
-        };
-        lines.push(&text[start..if keepends { end } else { i }]);
-        start = end;
+    if keepends {
+        thoron_common::python::splitlines_keepends(text)
+    } else {
+        thoron_common::python::splitlines(text)
     }
-    if start < text.len() {
-        lines.push(&text[start..]);
-    }
-    lines
-}
-
-/// Python's `str.strip()`.
-pub fn strip(text: &str) -> &str {
-    text.trim_matches(is_space)
-}
-
-/// Text read in Python's text mode: \r\n and a lone \r become \n.
-pub fn universal_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// `bytes.decode("utf-8")`, or the last line of the traceback Python prints when it fails.
 pub fn decode(bytes: Vec<u8>) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| {
-        let bytes = e.as_bytes();
-        let err = e.utf8_error();
-        let at = err.valid_up_to();
-        let (len, reason) = match err.error_len() {
-            None => (bytes.len() - at, "unexpected end of data"),
-            Some(1) if !matches!(bytes[at], 0xc2..=0xf4) => (1, "invalid start byte"),
-            Some(n) => (n, "invalid continuation byte"),
-        };
-        let which = if len == 1 {
-            format!("byte 0x{:02x} in position {at}", bytes[at])
-        } else {
-            format!("bytes in position {at}-{}", at + len - 1)
-        };
-        format!("UnicodeDecodeError: 'utf-8' codec can't decode {which}: {reason}")
+        let message = thoron_common::python::decode_utf8(e.as_bytes())
+            .err()
+            .unwrap_or_default();
+        format!("UnicodeDecodeError: {message}")
     })
 }
 
 /// `str(Path(text))`: the path as Python's pathlib writes it (separators made one, `.` parts and a trailing
 /// separator dropped, the empty path as `.`; on Windows with backslashes).
 pub fn py_path(text: &str) -> PathBuf {
-    PathBuf::from(py_path_text(text))
-}
-
-fn py_path_text(text: &str) -> String {
-    let (sep, text) = if cfg!(windows) {
-        ('\\', text.replace('/', "\\"))
-    } else {
-        ('/', text.to_string())
-    };
-    let mut head = String::new();
-    let mut rest = text.as_str();
-    if cfg!(windows) {
-        let b = rest.as_bytes();
-        if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
-            head.push_str(&rest[..2]);
-            rest = &rest[2..];
-        } else if rest.starts_with("\\\\") && !rest.starts_with("\\\\\\") {
-            // \\server\share is the drive of a network path
-            let parts: Vec<&str> = rest[2..].splitn(3, '\\').collect();
-            if parts.len() >= 2 && !parts[0].is_empty() && !parts[1].is_empty() {
-                head = format!("\\\\{}\\{}", parts[0], parts[1]);
-                rest = parts.get(2).copied().unwrap_or("");
-                head.push('\\');
-                let parts = clean_parts(rest, sep);
-                return head + &parts.join("\\");
-            }
-        }
-        if rest.starts_with('\\') {
-            head.push('\\');
-        }
-    } else if rest.starts_with("//") && !rest.starts_with("///") {
-        head.push_str("//");
-    } else if rest.starts_with('/') {
-        head.push('/');
-    }
-    let parts = clean_parts(rest, sep);
-    let out = head + &parts.join(&sep.to_string());
-    if out.is_empty() {
-        ".".to_string()
-    } else {
-        out
-    }
-}
-
-fn clean_parts(text: &str, sep: char) -> Vec<&str> {
-    text.split(sep).filter(|p| !p.is_empty() && *p != ".").collect()
+    PathBuf::from(thoron_common::paths::path_str(text))
 }
 
 /// `base / rel` with pathlib.
@@ -202,26 +105,10 @@ pub fn path_key(path: &Path) -> String {
 
 /// The last line of the traceback Python prints when reading or writing `path` fails.
 pub fn os_error(err: &io::Error, path: &Path) -> String {
-    let (name, errno, text) = match err.kind() {
-        io::ErrorKind::NotFound => ("FileNotFoundError", 2, "No such file or directory"),
-        io::ErrorKind::PermissionDenied => ("PermissionError", 13, "Permission denied"),
-        io::ErrorKind::IsADirectory => ("IsADirectoryError", 21, "Is a directory"),
-        _ => return format!("OSError: {err}: {}", repr(&path.to_string_lossy())),
-    };
-    format!("{name}: [Errno {errno}] {text}: {}", repr(&path.to_string_lossy()))
+    thoron_common::python::open_error(err, &path.to_string_lossy()).to_string()
 }
 
 /// The last line of the traceback Python prints when `program` cannot be started.
 pub fn spawn_error(err: &io::Error, program: &str) -> String {
-    if err.kind() != io::ErrorKind::NotFound {
-        return format!("OSError: {err}");
-    }
-    if cfg!(windows) {
-        "FileNotFoundError: [WinError 2] The system cannot find the file specified".to_string()
-    } else {
-        format!(
-            "FileNotFoundError: [Errno 2] No such file or directory: {}",
-            repr(program)
-        )
-    }
+    thoron_common::python::spawn_error(err, program).to_string()
 }

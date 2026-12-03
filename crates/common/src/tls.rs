@@ -106,7 +106,7 @@ impl Certificate {
 
     /// base64 of the SHA-256 of the public key: what Chromium's `--ignore-certificate-errors-spki-list` takes.
     pub fn spki_pin(&self) -> String {
-        der::base64(&sha256::digest(&self.public_key))
+        crate::base64::encode(&sha256::digest(&self.public_key))
     }
 
     /// The SHA-256 of the certificate (`cert.fingerprint(hashes.SHA256())`).

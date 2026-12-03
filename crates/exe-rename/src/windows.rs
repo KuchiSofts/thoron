@@ -12,7 +12,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::ptr::{null, null_mut};
 
-use thoron_adopt_portable::pyjson::{self, narrow, Style, Value};
+use crate::narrow;
+use thoron_adopt_portable::text::encode_text;
+use thoron_common::pyjson::{self, Style, Text, Value};
 
 use crate::{paths, Backend, Failure, Link, RegValue, Row, Values};
 
@@ -361,19 +363,15 @@ fn printed(bytes: &[u8]) -> String {
 }
 
 fn as_list(value: Value) -> Vec<Value> {
-    match value {
-        Value::List(items) => items,
-        other => vec![other],
+    if value.is_list() {
+        value.into_list().unwrap_or_default()
+    } else {
+        vec![value]
     }
 }
 
 fn map(pairs: Vec<(&str, Value)>) -> Value {
-    Value::Map(
-        pairs
-            .into_iter()
-            .map(|(key, value)| (pyjson::wide(key), value))
-            .collect(),
-    )
+    Value::map(pairs)
 }
 
 /// Per-user registry (Windows' functions) and .lnk files (WScript.Shell through PowerShell).
@@ -393,7 +391,7 @@ impl WindowsBackend {
             "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; \
              $in = Get-Content -Raw -Encoding UTF8 $env:THORON_LNK_IN | ConvertFrom-Json; {script}"
         );
-        let ran = fs::write(&input, pyjson::encode_text(&pyjson::dumps(data, Style::Spaced))).and_then(|()| {
+        let ran = fs::write(&input, encode_text(&pyjson::dumps(data, Style::default()))).and_then(|()| {
             Command::new(powershell_program())
                 .args(["-NoProfile", "-NonInteractive", "-Command", &full])
                 .env("THORON_LNK_IN", &input)
@@ -424,10 +422,10 @@ impl WindowsBackend {
         let script = "$sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($in.path); \
                       $l.TargetPath = $in.target; $l.Arguments = $in.arguments; $l.WorkingDirectory = $in.working_dir; $l.Save()";
         let data = map(vec![
-            ("path", Value::text(path)),
-            ("target", Value::text(target)),
-            ("arguments", Value::text(arguments)),
-            ("working_dir", Value::text(working_dir)),
+            ("path", Value::str(path)),
+            ("target", Value::str(target)),
+            ("arguments", Value::str(arguments)),
+            ("working_dir", Value::str(working_dir)),
         ]);
         self.powershell(script, &data).map(|_| ())
     }
@@ -440,7 +438,7 @@ impl WindowsBackend {
             &Value::Map(Vec::new()),
         )?;
         Ok(vec![
-            desktop.as_text().unwrap_or_default(),
+            desktop.as_text().map(Text::to_string_lossy).unwrap_or_default(),
             paths::join(&appdata, r"Microsoft\Windows\Start Menu\Programs"),
             paths::join(&appdata, r"Microsoft\Internet Explorer\Quick Launch"),
         ])
@@ -478,7 +476,7 @@ impl Backend for WindowsBackend {
         )?;
         Ok(as_list(out)
             .iter()
-            .filter_map(Value::as_text)
+            .filter_map(|path| path.as_text().map(Text::to_string_lossy))
             .filter(|path| !path.is_empty())
             .collect())
     }
@@ -544,9 +542,14 @@ impl Backend for WindowsBackend {
                       ConvertTo-Json -Compress -InputObject $r";
         let data = map(vec![(
             "dirs",
-            Value::List(dirs.iter().map(|dir| Value::text(dir)).collect()),
+            Value::List(dirs.iter().map(|dir| Value::str(dir)).collect()),
         )]);
-        let field = |link: &Value, key: &str| link.get(key).and_then(Value::as_text).unwrap_or_default();
+        let field = |link: &Value, key: &str| {
+            link.get(key)
+                .and_then(Value::as_text)
+                .map(Text::to_string_lossy)
+                .unwrap_or_default()
+        };
         Ok(as_list(self.powershell(script, &data)?)
             .iter()
             .map(|link| Link {
@@ -564,10 +567,10 @@ impl Backend for WindowsBackend {
                       $l.TargetPath = $in.target; $l.WorkingDirectory = $in.working_dir; \
                       if ($in.icon) { $l.IconLocation = $in.icon }; $l.Save()";
         let data = map(vec![
-            ("path", Value::text(path)),
-            ("target", Value::text(target)),
-            ("working_dir", Value::text(working_dir)),
-            ("icon", Value::text(icon)),
+            ("path", Value::str(path)),
+            ("target", Value::str(target)),
+            ("working_dir", Value::str(working_dir)),
+            ("icon", Value::str(icon)),
         ]);
         self.powershell(script, &data).map(|_| ())
     }
@@ -592,7 +595,7 @@ mod tests {
             reg2py(&[1, 0, 0, 0, 0, 0, 0, 1], REG_QWORD),
             RegValue::Int(0x0100_0000_0000_0001)
         );
-        let multi = |items: &[&str]| RegValue::Multi(items.iter().map(|item| pyjson::wide(item)).collect());
+        let multi = |items: &[&str]| RegValue::Multi(items.iter().map(|item| crate::wide(item)).collect());
         assert_eq!(reg2py(&utf16("a\0b\0\0"), REG_MULTI_SZ), multi(&["a", "b"]));
         assert_eq!(reg2py(&utf16("a\0\0b\0\0"), REG_MULTI_SZ), multi(&["a", "", "b"]));
         assert_eq!(reg2py(&utf16("a"), REG_MULTI_SZ), multi(&["a"]));

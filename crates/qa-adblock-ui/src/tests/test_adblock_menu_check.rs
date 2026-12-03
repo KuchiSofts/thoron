@@ -8,13 +8,6 @@ use serde_json::{json, Value};
 
 use crate::adblock_menu_check as mc;
 
-const LISTS: &str = "! thoron-list: easylist
-||xxxads.example^
-||ads.example^
-##.adsbygoogle
-##.promo-card
-";
-
 /// `dict(base, **changes)`.
 fn with(base: &Value, changes: Value) -> Value {
     let mut out = base.clone();
@@ -22,13 +15,6 @@ fn with(base: &Value, changes: Value) -> Value {
         out[k] = v.clone();
     }
     out
-}
-
-#[test]
-fn test_the_ad_host_and_a_generic_rule_come_from_easylist() {
-    assert_eq!(mc::ad_host(LISTS).as_deref(), Some("ads.example"));
-    assert_eq!(mc::generic_class(LISTS).as_deref(), Some("adsbygoogle"));
-    assert_eq!(mc::generic_class("! thoron-list: easylist\n##.x:has(y)\n"), None);
 }
 
 #[test]
@@ -45,18 +31,6 @@ fn test_the_page_has_everything_the_steps_need() {
     ] {
         assert!(html.contains(part), "{part}");
     }
-}
-
-#[test]
-fn test_the_sound_is_a_real_wav_larger_than_the_media_limit() {
-    let data = mc::wav_bytes();
-    assert_eq!(&data[..4], b"RIFF");
-    assert_eq!(&data[8..16], b"WAVEfmt ");
-    assert_eq!(
-        u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize,
-        data.len() - 8
-    );
-    assert!(data.len() > mc::MEDIA_LIMIT);
 }
 
 fn good_menu() -> Value {

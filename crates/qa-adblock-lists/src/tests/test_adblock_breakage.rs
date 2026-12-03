@@ -217,7 +217,9 @@ fn test_the_browser_is_not_started_with_a_user_agent_switch() {
     // a checkout with Windows line ends (CI) reads the same
     let source = include_str!("../adblock_breakage.rs").replace("\r\n", "\n");
     let launch = &source[source.find("pub fn launch_command").unwrap()..];
-    let launch = &launch[..launch.find("\n}\n").unwrap()];
+    // the end of the function, with the line ends of the checkout (LF, or CRLF where git writes them)
+    let end = launch.find("\n}\n").or_else(|| launch.find("\r\n}\r\n")).unwrap();
+    let launch = &launch[..end];
     assert!(!launch.contains("--user-agent"));
 }
 

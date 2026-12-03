@@ -16,11 +16,11 @@ use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
 use crate::adblock_menu_check::wav_bytes;
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval, verdict, Options};
 
 pub const DOC: &str = r#"Native ad blocking, the settings uBlock Origin has that came last: "Auto-update filter lists", "I am an
@@ -49,7 +49,7 @@ pub const LIST_TEXT: &str = "! Title: Thoron advanced check\n||never-used.test^\
 
 /// SOUND_KB: the size of the test sound in kB.
 pub fn sound_kb() -> usize {
-    wav_bytes().len() / 1024
+    wav_bytes(2.0, 22050).len() / 1024
 }
 
 pub fn page_html() -> String {
@@ -129,7 +129,7 @@ pub fn saved_problems(options: &Value) -> Vec<String> {
 
 /// The filter lists, counted as they are asked for, the sound and the test page.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
     pub lists_asked: Arc<AtomicI64>,
 }
@@ -138,20 +138,17 @@ impl Server {
     pub fn new() -> Result<Server> {
         let lists_asked = Arc::new(AtomicI64::new(0));
         let count = lists_asked.clone();
-        let inner = server::Server::start(Protocol::Http11, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            let path = server::path_only(request);
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
+            let path = shared::path_only(request);
             let (body, kind) = if path.starts_with("/lists/") {
                 count.fetch_add(1, Ordering::SeqCst);
                 (LIST_TEXT.as_bytes().to_vec(), "text/plain; charset=utf-8")
             } else if path == "/sound.wav" {
-                (wav_bytes(), "audio/wav")
+                (wav_bytes(2.0, 22050), "audio/wav")
             } else {
                 (page_html().into_bytes(), "text/html; charset=utf-8")
             };
-            server::send(reply, 200, kind, &body, true, &[]);
+            shared::send(reply, 200, kind, &body, true, &[]);
         })?;
         let port = inner.port();
         Ok(Server {

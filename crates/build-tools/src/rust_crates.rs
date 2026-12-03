@@ -7,8 +7,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::args::{Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Vendor Thoron's Rust crates into a Chromium tree with Chromium's own gnrt tool (ROADMAP P5.14).
@@ -325,9 +325,9 @@ pub fn format_build_files(src: &Path, gn: &str) -> Result<()> {
 }
 
 pub fn main(prog: &str, argv: &[String]) -> u8 {
-    let a = match Parser::new(prog, DESCRIPTION, vec![Arg::required("--src")]).parse(argv) {
+    let a = match Parser::new(prog, DESCRIPTION, vec![Opt::value("--src").required()]).parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
     match run(&PathBuf::from(py::path_str(a.get("--src").unwrap_or("")))) {
         Ok(()) => {

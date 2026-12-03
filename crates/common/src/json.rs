@@ -366,72 +366,19 @@ pub enum Out {
 }
 
 /// `value` as `json.dumps(value, indent=2)` writes it: two spaces per level, ", " never at a line's end, every
-/// character outside printable ASCII as a \u escape.
+/// character outside printable ASCII as a \u escape. The writing is [`crate::pyjson`]'s.
 pub fn dumps(value: &Out) -> String {
-    let mut out = String::new();
-    write(&mut out, value, 0);
-    out
+    crate::pyjson::dumps(&to_value(value), crate::pyjson::Style::default().indent(2))
 }
 
-fn write(out: &mut String, value: &Out, level: usize) {
+/// The report as a [`crate::pyjson::Value`] (a report is made by the program, a few levels deep).
+fn to_value(value: &Out) -> crate::pyjson::Value {
+    use crate::pyjson::Value;
     match value {
-        Out::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
-        Out::Int(value) => out.push_str(&value.to_string()),
-        Out::Text(text) => quote(out, text),
-        Out::List(items) if items.is_empty() => out.push_str("[]"),
-        Out::Map(pairs) if pairs.is_empty() => out.push_str("{}"),
-        Out::List(items) => {
-            out.push('[');
-            for (n, item) in items.iter().enumerate() {
-                out.push_str(if n == 0 { "\n" } else { ",\n" });
-                indent(out, level + 1);
-                write(out, item, level + 1);
-            }
-            out.push('\n');
-            indent(out, level);
-            out.push(']');
-        }
-        Out::Map(pairs) => {
-            out.push('{');
-            for (n, (key, item)) in pairs.iter().enumerate() {
-                out.push_str(if n == 0 { "\n" } else { ",\n" });
-                indent(out, level + 1);
-                quote(out, key);
-                out.push_str(": ");
-                write(out, item, level + 1);
-            }
-            out.push('\n');
-            indent(out, level);
-            out.push('}');
-        }
+        Out::Bool(value) => Value::Bool(*value),
+        Out::Int(value) => Value::from(*value),
+        Out::Text(text) => Value::str(text),
+        Out::List(items) => Value::List(items.iter().map(to_value).collect()),
+        Out::Map(pairs) => Value::Map(pairs.iter().map(|(key, item)| (key.into(), to_value(item))).collect()),
     }
-}
-
-fn indent(out: &mut String, level: usize) {
-    for _ in 0..level {
-        out.push_str("  ");
-    }
-}
-
-fn quote(out: &mut String, text: &str) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(c),
-            _ => {
-                let mut units = [0u16; 2];
-                for unit in c.encode_utf16(&mut units) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-        }
-    }
-    out.push('"');
 }

@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{json, Map, Value};
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::rsa::KeyPair;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
@@ -24,7 +25,6 @@ use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_portable_drive_check::sandbox_refusal;
 use thoron_qa::{files, http, py};
 
-use crate::rsa::KeyPair;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
@@ -256,9 +256,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let work = thoron_common::paths::resolve(Path::new(a.text("--work").unwrap_or_default()));
-    let browser_dir = PathBuf::from(a.text("--browser-dir").unwrap_or_default());
-    let timeout = a.float("--timeout", 900.0);
+    let work = thoron_common::paths::resolve(Path::new(a.get("--work").unwrap_or_default()));
+    let browser_dir = PathBuf::from(a.get("--browser-dir").unwrap_or_default());
+    let timeout = a.float("--timeout").unwrap_or(900.0);
     if work.exists() {
         let entries = match fs::read_dir(&work) {
             Ok(entries) => entries,
@@ -292,7 +292,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(
             out,
             "refused: no thoron.exe in {}",
-            path_text(a.text("--browser-dir").unwrap_or_default())
+            path_text(a.get("--browser-dir").unwrap_or_default())
         );
         return 2;
     }

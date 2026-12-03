@@ -5,10 +5,10 @@
 //! chip-check reports (the real run is in Windows Sandbox). tools/qa/tests/test_sandbox_sse4_sde_check.py.
 
 use super::{json, Temp};
-use crate::pyjson::Value;
 use crate::sandbox_sse4_sde_check as sc;
 use std::fs;
 use std::path::{Path, PathBuf};
+use thoron_common::pyjson::Value;
 
 const ERROR: &str =
     "TID 0 SDE-ERROR: Executed instruction not valid for specified chip (WESTMERE): 0x1: vxorps xmm0, xmm0, xmm0\n";
@@ -72,7 +72,7 @@ fn test_no_page_on_the_real_processor_fails() {
     reports(out.path(), "sse4", &["# $eof\n"; 5]);
     reports(out.path(), "avx2", &[ERROR]);
     let mut found = good();
-    found.as_dict_mut().unwrap().insert("sse4-native-png", Value::Int(0));
+    found.set("sse4-native-png", Value::int(0));
     assert!(!step(&sc::problems(&found, out.path()).unwrap(), "sse4, native").is_empty());
 }
 

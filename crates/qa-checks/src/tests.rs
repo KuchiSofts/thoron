@@ -10,7 +10,6 @@ mod test_delta_apply_check;
 mod test_identity_check;
 mod test_perf_gate;
 mod test_profile_check;
-mod test_python;
 mod test_sandbox_sse4_sde_check;
 mod test_updater_handoff_check;
 mod test_xn_file;
@@ -47,8 +46,8 @@ impl Drop for Temp {
 }
 
 /// A JSON value written as JSON.
-pub fn json(text: &str) -> crate::pyjson::Value {
-    crate::pyjson::loads(text).unwrap()
+pub fn json(text: &str) -> thoron_common::pyjson::Value {
+    thoron_common::pyjson::loads(text).unwrap()
 }
 
 pub fn hex(bytes: &[u8]) -> String {

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use thoron_pytext::temp::TempDir;
+use thoron_common::python::TempDir;
 
 use crate::icons::{export_all_with, parse_sizes, Hooks, PNG_SIZES, SMALL_SIZES, SPECS};
 use crate::{ico, social, wordmark};
@@ -20,22 +20,11 @@ fn repo() -> PathBuf {
 
 /// The repository's file, with the line ends of the repository (a Windows checkout may hold CRLF).
 fn repo_text(rel: &str) -> String {
-    thoron_pytext::text::read_text(&repo().join(rel)).unwrap()
+    thoron_common::python::read_text(&repo().join(rel)).unwrap()
 }
 
 fn crc32(data: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for &byte in data {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
+    thoron_common::deflate::crc32(data, 0)
 }
 
 /// zlib's format with stored (uncompressed) blocks.
@@ -219,7 +208,7 @@ fn test_cli_parses_sizes() {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    let options = thoron_pytext::args::parse(&args, &SPECS).unwrap();
+    let options = thoron_common::pyargs::read(&SPECS, &args).unwrap();
     assert_eq!(parse_sizes(options.values("--sizes").unwrap()).unwrap(), [70, 150]);
     assert!(parse_sizes(&["x".to_string()]).is_err());
     assert_eq!(

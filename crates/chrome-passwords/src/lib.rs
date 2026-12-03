@@ -31,7 +31,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub mod random;
+use thoron_common::random;
 
 /// Set once a file has been accepted: from then on it must be wiped however the guide ends. A console that is
 /// closed (or a session that ends) gives the program a few seconds; its handler waits for [`WIPED`] meanwhile.

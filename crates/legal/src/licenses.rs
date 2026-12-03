@@ -18,11 +18,10 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
+use thoron_common::paths::{display, name as path_name};
 use thoron_common::python::repr;
-use thoron_pytext::path::{display, name as path_name};
-use thoron_pytext::text::{
-    char_before, char_count, first_chars, is_word, lstrip, read_text, read_text_lossy, search_where, splitlines, strip,
-    SPACE,
+use thoron_common::python::{
+    char_before, char_count, head, is_word, lstrip, read_text, read_text_lossy, search_where, splitlines, strip, SPACE,
 };
 
 use crate::series::parse_series;
@@ -184,7 +183,7 @@ fn clean(text: &str, limit: usize) -> String {
     if char_count(text) <= limit {
         text.to_string()
     } else {
-        format!("{}...", first_chars(text, limit - 3))
+        format!("{}...", head(text, limit - 3))
     }
 }
 

@@ -513,7 +513,6 @@ name = "thoron-branding"
 version = "0.1.0"
 dependencies = [
  "thoron-common",
- "thoron-pytext",
 ]
 
 [[package]]
@@ -536,10 +535,18 @@ dependencies = [
 [[package]]
 name = "thoron-chrome-passwords"
 version = "0.1.0"
+dependencies = [
+ "thoron-common",
+]
 
 [[package]]
 name = "thoron-common"
 version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "regex",
+]
 
 [[package]]
 name = "thoron-credits"
@@ -547,7 +554,7 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde_json",
- "thoron-pytext",
+ "thoron-common",
 ]
 
 [[package]]
@@ -566,6 +573,7 @@ name = "thoron-detect"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "thoron-common",
 ]
 
 [[package]]
@@ -574,7 +582,6 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "thoron-common",
- "thoron-pytext",
 ]
 
 [[package]]
@@ -625,14 +632,6 @@ dependencies = [
  "regex",
  "serde_json",
  "thoron-common",
- "thoron-pytext",
-]
-
-[[package]]
-name = "thoron-pytext"
-version = "0.1.0"
-dependencies = [
- "regex",
 ]
 
 [[package]]
@@ -645,6 +644,7 @@ dependencies = [
  "regex",
  "serde_json",
  "thoron-common",
+ "thoron-release",
  "thoron-update-manifest",
 ]
 
@@ -656,6 +656,7 @@ dependencies = [
  "libc",
  "regex",
  "serde_json",
+ "thoron-browser-checks",
  "thoron-common",
  "thoron-qa",
 ]
@@ -669,9 +670,9 @@ dependencies = [
  "flate2",
  "regex",
  "serde_json",
+ "thoron-adblock-resources",
  "thoron-common",
  "thoron-qa",
- "thoron-qa-checks",
 ]
 
 [[package]]
@@ -696,15 +697,12 @@ dependencies = [
  "thoron-browser-checks",
  "thoron-common",
  "thoron-qa",
- "thoron-qa-checks",
- "thoron-sessions",
 ]
 
 [[package]]
 name = "thoron-qa-checks"
 version = "0.1.0"
 dependencies = [
- "crc32fast",
  "flate2",
  "regex",
  "thoron-common",
@@ -723,6 +721,7 @@ dependencies = [
  "thoron-common",
  "thoron-key-ceremony",
  "thoron-qa",
+ "thoron-qa-mail",
  "thoron-release",
  "thoron-update-manifest",
 ]
@@ -756,6 +755,7 @@ dependencies = [
  "thoron-firefox-sessions",
  "thoron-qa",
  "thoron-qa-checks",
+ "thoron-release",
  "thoron-sessions",
 ]
 
@@ -776,7 +776,6 @@ dependencies = [
 name = "thoron-release"
 version = "0.1.0"
 dependencies = [
- "crc32fast",
  "flate2",
  "regex",
  "serde_json",

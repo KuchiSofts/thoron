@@ -116,25 +116,6 @@ fn test_the_copy_has_the_screen_and_the_desktop_taken_out_and_nothing_else() {
     assert!(entry.entries.is_empty()); // a window without tabs is not listed
 }
 
-#[test]
-fn test_the_page_server_names_each_page() {
-    let page = golden::page("work-a1");
-    let title = b"<title>Thoron session test work-a1</title>";
-    assert!(page.windows(title.len()).any(|w| w == title));
-    assert!(golden::page_name("/p/work-a1").is_some() && golden::page_name("/p/../x").is_none());
-}
-
-#[test]
-fn test_the_page_server_serves_the_pages() {
-    let server = golden::PageServer::new(0).unwrap();
-    let reply = thoron_qa::http::fetch("GET", &format!("{}work-a1", server.base), None, &[], 10.0).unwrap();
-    assert_eq!((reply.status, reply.body.clone()), (200, golden::page("work-a1")));
-    assert_eq!(reply.header("Cache-Control"), Some("no-store"));
-    let missing = thoron_qa::http::fetch("GET", &format!("{}../x", server.base), None, &[], 10.0).unwrap();
-    assert_eq!((missing.status, missing.body), (404, b"not found".to_vec()));
-    server.close();
-}
-
 // --- CompareTests -----------------------------------------------------------------------------------------------
 
 struct Source {

@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use thoron_pytext::text::{is_word, read_text, rstrip, splitlines, strip, SPACE};
+use thoron_common::python::{is_word, read_text, rstrip, splitlines, strip, SPACE};
 
 pub const START: &str = "<!-- roadmap:start -->";
 pub const END: &str = "<!-- roadmap:end -->";

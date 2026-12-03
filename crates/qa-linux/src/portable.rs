@@ -9,7 +9,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::linux_package_check::{read, sandbox_on, wsl_path};
 use thoron_qa::py;
@@ -155,13 +155,13 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let options = Options {
         archive: path("--archive"),
         deb: path("--deb"),
         root: path("--root"),
         work: path("--work"),
-        machine: a.text("--machine").unwrap_or(MACHINE).to_string(),
+        machine: a.get("--machine").unwrap_or(MACHINE).to_string(),
         linux_tools: path("--linux-tools"),
     };
     main(&options, out, err)

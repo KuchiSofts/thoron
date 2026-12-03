@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::{write, GitRepo, Temp};
 use crate::buildinfo as bi;
 use crate::py;
-use crate::pyjson::{self, Value};
+use thoron_common::pyjson::{self, Style, Value};
 
 const KEYS: [&str; 17] = [
     "schema",
@@ -69,7 +69,8 @@ fn source_problems(info: &Value, thoron: &str, chromium: &str) -> Vec<String> {
     let mut out = Vec::new();
     match info.get("source_tag") {
         Some(Value::Str(tag)) if !tag.is_empty() => {
-            if *tag != format!("v{thoron}") {
+            let tag = tag.to_string_lossy();
+            if tag != format!("v{thoron}") {
                 out.push(format!(
                     "the source tag is {tag}, and the build is Thoron {thoron} (v{thoron})"
                 ));
@@ -79,6 +80,7 @@ fn source_problems(info: &Value, thoron: &str, chromium: &str) -> Vec<String> {
     }
     match info.get("chromium_tag") {
         Some(Value::Str(tag)) if !tag.is_empty() => {
+            let tag = tag.to_string_lossy();
             if tag != chromium {
                 out.push(format!(
                     "the Chromium tag is {tag}, and the build is made of Chromium {chromium}"
@@ -87,7 +89,7 @@ fn source_problems(info: &Value, thoron: &str, chromium: &str) -> Vec<String> {
         }
         _ => out.push("no Chromium tag (chromium_tag)".into()),
     }
-    let commit_ok = matches!(info.get("thoron_commit"), Some(Value::Str(c)) if c.len() == 40 && c.chars().all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase()));
+    let commit_ok = matches!(info.get("thoron_commit"), Some(Value::Str(c)) if c.as_str().is_some_and(|c| c.len() == 40 && c.chars().all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase())));
     if !commit_ok {
         out.push("no commit (thoron_commit) for the source tag to stand on".into());
     }
@@ -153,7 +155,7 @@ fn test_the_source_of_a_release_build_is_named_by_its_two_tags() {
         (
             Value::str("158.0.8127.30"),
             Value::str("v0.1.2"),
-            Value::Str(commit),
+            Value::from(commit),
             Value::Bool(false)
         )
     );
@@ -206,7 +208,12 @@ fn test_collect_has_schema_and_no_personal_paths() {
         &toolchain,
         (1_700_000_000.0, 1_700_003_600.5),
     );
-    let keys: Vec<&str> = info.as_map().unwrap().iter().map(|(k, _)| k.as_str()).collect();
+    let keys: Vec<&str> = info
+        .as_map()
+        .unwrap()
+        .iter()
+        .map(|(k, _)| k.as_str().unwrap())
+        .collect();
     let mut sorted_keys = keys.clone();
     sorted_keys.sort();
     let mut expected = KEYS.to_vec();
@@ -218,7 +225,7 @@ fn test_collect_has_schema_and_no_personal_paths() {
     assert_eq!(text_of(&info, "duration_s"), Value::int(3600));
     assert!(text_of(&info, "started_utc").as_str().unwrap().ends_with('Z'));
     assert_eq!(text_of(&info, "started_utc"), Value::str("2023-11-14T22:13:20Z"));
-    let dumped = pyjson::dumps(&info, 0, false);
+    let dumped = pyjson::dumps(&info, Style::default().indent(0));
     assert!(!dumped.contains("Someone"));
     assert!(!dumped.contains(&py::show(tmp.path()).replace('\\', "\\\\")));
 }
@@ -238,11 +245,11 @@ fn test_paths_anywhere_in_any_string_are_scrubbed() {
     ]);
     let src = make_src(tmp.path());
     let info = collect(tmp.path(), &src, tmp.path(), "x", "v", &args, &toolchain, (1.0, 2.0));
-    let dumped = pyjson::dumps(&info, 0, false);
+    let dumped = pyjson::dumps(&info, Style::default().indent(0));
     assert!(!dumped.contains("omeone"));
     assert!(!dumped.contains(&posix));
     assert!(dumped.contains("<build_root>/chromium/extra"));
-    assert_eq!(text_of(&info, "gn_args_sha256"), Value::Str(bi::gn_args_digest(&args)));
+    assert_eq!(text_of(&info, "gn_args_sha256"), Value::from(bi::gn_args_digest(&args)));
     // digest of the real args
 }
 

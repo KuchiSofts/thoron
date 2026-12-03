@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use thoron_pytext::temp::TempDir;
+use thoron_common::python::TempDir;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-legal");
 
@@ -41,7 +41,7 @@ fn test_runs_as_a_script() {
     ]);
     assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"));
     assert!(matches!(output.status.code(), Some(0 | 1)));
-    let shown = thoron_pytext::path::display(&out);
+    let shown = thoron_common::paths::display(&out);
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         format!("1 patches; 1 UNKNOWN; 0 NOT STATED -> {shown}\n")

@@ -13,8 +13,8 @@ use thoron_qa::{files, py};
 
 use crate::portable_check as pc;
 use crate::portable_launcher_check as pl;
-use crate::release::portable;
 use crate::util;
+use thoron_release::portable;
 
 pub const PLACE: &str = "\u{dc}n\u{ef}c\u{f8}d\u{e9} update \u{41f}\u{440}\u{438}\u{43c}\u{435}\u{440} \u{4f8b} & more";
 pub const OLDER: &str = "158.0.8127.3000";
@@ -354,7 +354,7 @@ pub fn run(
 pub const PROG: &str = "thoron-qa-portable portable-update-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--chrome-bin", Kind::Text).required(),
         Opt::new("--launcher", Kind::Text).required(),
@@ -370,8 +370,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let path = |name: &str| PathBuf::from(a.text(name).unwrap_or_default());
-    let previous = a.text("--previous").map(PathBuf::from);
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
+    let previous = a.get("--previous").map(PathBuf::from);
     let ran = run(
         &path("--chrome-bin"),
         &path("--launcher"),
@@ -384,7 +384,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(found) => found,
         Err(e) => return crate::crashed(&e, err),
     };
-    if let Some(report) = a.text("--report") {
+    if let Some(report) = a.get("--report") {
         let text = report_text(&problems, &newer, &older, previous.as_deref());
         if let Err(e) = fs::write(report, text) {
             return crate::crashed(&e.into(), err);

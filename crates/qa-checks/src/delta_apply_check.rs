@@ -22,15 +22,15 @@
 //! This is the Rust program that replaced `tools/qa/delta_apply_check.py`.
 
 use crate::archive;
-use crate::args::{required, Parser};
 use crate::py::{self, Crash};
-use crate::pyjson::{self, Value};
 use crate::{crashed, stop};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyjson::{self, Value};
 use thoron_common::sha256;
 
 pub const PROG: &str = "thoron-delta-apply-check";
@@ -89,15 +89,15 @@ pub fn link_tree(source: &Path, target: &Path) -> Result<(), Crash> {
 pub fn damaged(delta: &Path, out: &Path, change: impl Fn(&str, &[u8]) -> Vec<u8>) -> Result<(), Crash> {
     let data = fs::read(delta).map_err(|e| io_crash(e, delta))?;
     let mut entries = archive::entries(&data)?;
-    for entry in &mut entries {
-        entry.data = change(&entry.name, &entry.data);
+    for (info, data) in &mut entries {
+        *data = change(&info.filename, data);
     }
     fs::write(out, archive::write(&entries)?).map_err(|e| io_crash(e, out))
 }
 
 fn version_text(listing: &Value, key: &str) -> Result<String, Crash> {
     match listing.get(key) {
-        Some(Value::Str(text)) => Ok(text.clone()),
+        Some(Value::Str(text)) => Ok(text.to_string_lossy()),
         Some(other) => Err(Crash(format!(
             "TypeError: unsupported operand type(s) for /: 'WindowsPath' and '{}'",
             other.type_name()
@@ -123,7 +123,7 @@ pub fn run(
     let bytes = archive::read(&data, "delta.json")?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     let text = py::utf8(bytes).map_err(|e| Crash(format!("UnicodeDecodeError: {e}")))?;
-    let listing = pyjson::loads(text).map_err(|e| Crash(format!("{}: {}", e.kind, e.text)))?;
+    let listing = pyjson::loads(text).map_err(|e| Crash(format!("{}: {e}", e.qualified_name())))?;
     let older = version_text(&listing, "from")?;
     let newer = version_text(&listing, "to")?;
     let app = work.join("Application");
@@ -249,16 +249,18 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--old", ""),
-            required("--new", ""),
-            required("--delta", ""),
-            required("--updater", ""),
-            required("--work", "a scratch folder; `delta-apply` is made in it"),
+            Opt::value("--old").required(),
+            Opt::value("--new").required(),
+            Opt::value("--delta").required(),
+            Opt::value("--updater").required(),
+            Opt::value("--work")
+                .required()
+                .help("a scratch folder; `delta-apply` is made in it"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let arg = |name: &str| py::path(a.get(name).unwrap_or_default());
     let found = run(

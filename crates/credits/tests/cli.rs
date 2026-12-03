@@ -6,7 +6,7 @@
 use std::fs;
 use std::process::Command;
 
-use thoron_pytext::temp::TempDir;
+use thoron_common::python::TempDir;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-credits");
 

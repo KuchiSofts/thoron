@@ -14,15 +14,14 @@
 //! - [`cookie_persistence_check`], [`site_crash_check`], [`password_check`]: sign-ins survive restarts and updates,
 //!   a site does not crash the page, passwords are saved and filled in again (P5.9, P5.6, P5.8).
 //!
-//! What they share beyond thoron-qa: [`static_files`] (Python's `SimpleHTTPRequestHandler`), [`netlog_hosts`]
-//! (the profile's first preferences, from tools/qa/netlog_hosts.py) and [`util`].
+//! What they share beyond thoron-qa: [`static_files`] (Python's `SimpleHTTPRequestHandler`) and [`util`]; the
+//! profile's first preferences are thoron-qa's (`netlog_hosts::seed_prefs`).
 
 pub mod codec_check;
 pub mod cookie_persistence_check;
 pub mod credits_check;
 pub mod glic_check;
 pub mod language_detect_check;
-pub mod netlog_hosts;
 pub mod online_bench;
 pub mod password_check;
 pub mod safe_browsing_check;

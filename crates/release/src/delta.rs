@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::sha256;
 
-use crate::args::{subcommand, Opt, Parser};
-use crate::pyjson::{self, Value};
 use crate::zip::{self, ZipInfo};
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyjson::{self, Value};
 
 pub const DOC: &str = include_str!("doc/delta.txt");
 
@@ -125,7 +125,7 @@ impl Entry {
     fn json(&self) -> Value {
         let mut pairs = vec![
             ("path", Value::str(&self.path)),
-            ("size", Value::Int(self.size as i128)),
+            ("size", Value::from(self.size)),
             ("sha256", Value::str(&self.sha256)),
             ("how", Value::str(&self.how)),
         ];
@@ -210,12 +210,12 @@ pub fn plan(
 /// delta.json: the list of files, its keys sorted, one space per level.
 pub fn manifest(entries: &[Entry], old_version: &str, new_version: &str) -> Vec<u8> {
     let value = Value::map(vec![
-        ("format", Value::Int(FORMAT)),
+        ("format", Value::from(FORMAT)),
         ("from", Value::str(old_version)),
         ("to", Value::str(new_version)),
         ("files", Value::List(entries.iter().map(Entry::json).collect())),
     ]);
-    (pyjson::dumps(&value, Some(1), true) + "\n").into_bytes()
+    (pyjson::dumps(&value, pyjson::Style::default().indent(1).sort_keys(true)) + "\n").into_bytes()
 }
 
 fn entry_info(name: &str, epoch: i64) -> Result<ZipInfo, String> {
@@ -250,7 +250,7 @@ pub fn write(
             z.write_from(info, &mut source).map_err(fail)?;
         }
     }
-    z.close().map_err(fail)
+    z.close().map(drop).map_err(fail)
 }
 
 fn text_of(value: Option<&Value>) -> String {
@@ -270,7 +270,7 @@ pub fn apply_with_tool(
     tool: Tool,
 ) -> Result<Vec<String>, DeltaError> {
     let mut problems = Vec::new();
-    let mut z = zip::Reader::open(delta).map_err(|e| DeltaError(e.to_string()))?;
+    let mut z = zip::open(delta).map_err(|e| DeltaError(e.to_string()))?;
     let read = |z: &mut zip::Reader, name: &str| -> Result<Vec<u8>, DeltaError> {
         let info = z.getinfo(name).cloned().ok_or_else(|| {
             DeltaError(format!(
@@ -282,7 +282,7 @@ pub fn apply_with_tool(
     };
     let listing = read(&mut z, "delta.json")?;
     let data = py::decode(&listing)
-        .and_then(|t| pyjson::loads(&t))
+        .and_then(|t| pyjson::loads(&t).map_err(|e| e.to_string()))
         .map_err(DeltaError)?;
     let files = data
         .get("files")
@@ -331,29 +331,11 @@ pub fn apply_with_tool(
 
 /// A scratch folder (Python's `tempfile.mkdtemp(prefix=..., dir=...)`).
 pub fn mkdtemp(prefix: &str, dir: Option<&Path>) -> Result<PathBuf, DeltaError> {
-    let base = dir.map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
-    let mut seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0) as u64
-        ^ std::process::id() as u64;
-    let letters = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    for _ in 0..100 {
-        let mut name = prefix.to_string();
-        for _ in 0..8 {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            name.push(letters[(seed % letters.len() as u64) as usize] as char);
-        }
-        let path = base.join(name);
-        match fs::create_dir(&path) {
-            Ok(()) => return Ok(path),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return err(py::os_error(&e, &path)),
-        }
+    match thoron_common::python::try_mkdtemp(prefix, dir) {
+        Ok(path) => Ok(path),
+        Err((e, _)) if e.kind() == std::io::ErrorKind::AlreadyExists => err(e.to_string()),
+        Err((e, path)) => err(py::os_error(&e, &path)),
     }
-    err("No usable temporary directory name found")
 }
 
 /// What `make` reports: the versions, how many files of each kind, the delta's size and the newer files' size.
@@ -438,13 +420,7 @@ const COMMANDS: &[(&str, &str)] = &[("make", "")];
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release delta";
-    let (_, rest) = match subcommand(prog, DOC, "cmd", COMMANDS, argv, out, err) {
-        Ok(found) => found,
-        Err(code) => return code,
-    };
-    let parser = Parser::new(
-        format!("{prog} make"),
-        "",
+    let parser = Parser::with_commands(prog, DOC, "cmd", COMMANDS, |_: &str| {
         vec![
             Opt::value("--old")
                 .required()
@@ -455,11 +431,11 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Opt::value("--zucchini").required().help("Chromium's zucchini.exe"),
             Opt::value("--out").required(),
             Opt::value("--work").help("where the check applies the delta (default: the system's temp)"),
-        ],
-    );
-    let a = match parser.parse(rest, out, err) {
+        ]
+    });
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let work = a.get("--work").map(PathBuf::from);

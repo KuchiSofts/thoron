@@ -7,10 +7,18 @@
 
 use std::fs;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
-/// The line end Python's text files get on this system.
-pub const LINESEP: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+pub use thoron_common::paths::abspath;
+pub use thoron_common::python::{
+    read_text, read_text_lossy, universal_newlines, write_text, write_text_newline, LINESEP,
+};
+
+/// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder of its own (only its owner may use it on Linux), its
+/// absolute path.
+pub fn mkdtemp(prefix: &str, dir: &Path) -> io::Result<PathBuf> {
+    thoron_common::python::mkdtemp(prefix, Some(dir))
+}
 
 /// Random bytes from the operating system's own generator.
 #[cfg(windows)]
@@ -45,59 +53,6 @@ pub fn urandom(buffer: &mut [u8]) -> io::Result<()> {
 pub fn urandom(buffer: &mut [u8]) -> io::Result<()> {
     use std::io::Read;
     fs::File::open("/dev/urandom")?.read_exact(buffer)
-}
-
-/// `os.path.abspath`: absolute and without `.` and `..`, links not followed.
-pub fn abspath(path: &Path) -> PathBuf {
-    let joined = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir()
-            .map(|cwd| cwd.join(path))
-            .unwrap_or_else(|_| path.to_path_buf())
-    };
-    let mut out = PathBuf::new();
-    for part in joined.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
-/// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder of its own (only its owner may use it on Linux), its
-/// absolute path.
-pub fn mkdtemp(prefix: &str, dir: &Path) -> io::Result<PathBuf> {
-    const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    for _ in 0..10000 {
-        let mut random = [0u8; 8];
-        urandom(&mut random)?;
-        let name: String = random
-            .iter()
-            .map(|b| LETTERS[*b as usize % LETTERS.len()] as char)
-            .collect();
-        let path = dir.join(format!("{prefix}{name}"));
-        #[allow(unused_mut)]
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        match builder.create(&path) {
-            Ok(()) => return Ok(abspath(&path)),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "No usable temporary directory name found",
-    ))
 }
 
 /// `shutil.rmtree(path, ignore_errors=True)`: everything that can be removed is, links are removed and never
@@ -197,36 +152,4 @@ fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(target, to)
     }
-}
-
-/// `path.write_text(text, encoding="utf-8")`: each \n written as this system's line end.
-pub fn write_text(path: &Path, text: &str) -> io::Result<()> {
-    write_text_newline(path, text, LINESEP)
-}
-
-/// `path.write_text(text, encoding="utf-8", newline=newline)`: each \n written as `newline`.
-pub fn write_text_newline(path: &Path, text: &str, newline: &str) -> io::Result<()> {
-    if newline == "\n" {
-        fs::write(path, text)
-    } else {
-        fs::write(path, text.replace('\n', newline))
-    }
-}
-
-/// Text as Python's text mode reads it: \r\n and \r become \n.
-pub fn universal_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// `path.read_text(encoding="utf-8")`: an error for bytes that are not UTF-8, as Python gives one.
-pub fn read_text(path: &Path) -> io::Result<String> {
-    let bytes = fs::read(path)?;
-    let text = String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    Ok(universal_newlines(&text))
-}
-
-/// `path.read_text(encoding="utf-8", errors="replace")`.
-pub fn read_text_lossy(path: &Path) -> io::Result<String> {
-    let bytes = fs::read(path)?;
-    Ok(universal_newlines(&String::from_utf8_lossy(&bytes)))
 }

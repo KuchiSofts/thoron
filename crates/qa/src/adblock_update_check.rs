@@ -60,10 +60,14 @@ pub fn splitlines_keepends(text: &str) -> Vec<&str> {
     out
 }
 
+/// Lists by id, in the order the ids first came (a Python dict).
+pub type Lists = IndexMap<String, String>;
+
 /// `split_lists()`: the bundled lists file, by list id (its "! thoron-list: <id>" lines), in the order the ids
-/// first come; text before the first marker is ignored.
-pub fn split_lists(text: &str) -> IndexMap<String, String> {
-    let mut lists: IndexMap<String, String> = IndexMap::new();
+/// first come; text before the first marker is ignored, and a list named again keeps its place and only its last
+/// text.
+pub fn split_lists(text: &str) -> Lists {
+    let mut lists = Lists::new();
     let mut current: Option<String> = None;
     for line in splitlines_keepends(text) {
         if let Some(id) = line.strip_prefix(MARKER) {
@@ -82,7 +86,7 @@ pub fn split_lists(text: &str) -> IndexMap<String, String> {
 /// What [`ListServer`] keeps: the lists it serves (a step may change them) and what it was asked.
 #[derive(Debug, Default)]
 pub struct ListState {
-    pub lists: IndexMap<String, String>,
+    pub lists: Lists,
     /// How many lists were asked for.
     pub list_requests: usize,
     /// The ids of the lists asked for, in order.
@@ -153,7 +157,7 @@ pub struct ListServer {
 
 impl ListServer {
     /// Serving `lists` from now on.
-    pub fn start(lists: IndexMap<String, String>) -> Result<ListServer> {
+    pub fn start(lists: Lists) -> Result<ListServer> {
         let state = Arc::new(Mutex::new(ListState {
             lists,
             ..ListState::default()

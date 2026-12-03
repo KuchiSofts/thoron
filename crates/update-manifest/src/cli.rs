@@ -4,12 +4,13 @@
 //! The command line of `thoron-update-manifest`, with what it prints and its exit codes as the Python tool had
 //! them: 0 done, 1 refused, 2 a mistake in what it was given.
 
-use crate::args::{self, flag, value, ArgError, Opt, Parsed};
-use crate::json::Value;
 use crate::python::{os_error, path_name, path_text};
-use crate::{base64, Error, Hosts, BAD_SIGNATURE, DEFAULT_HOSTS, KEY_BYTES, UPDATE, UP_TO_DATE};
+use crate::{Error, Hosts, BAD_SIGNATURE, DEFAULT_HOSTS, KEY_BYTES, UPDATE, UP_TO_DATE};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use thoron_common::base64;
+use thoron_common::pyargs::{Halt, Namespace, Opt, Parser};
+use thoron_common::pyjson::Value;
 
 pub const USAGE: &str = "\
 The update manifest, schema 1: build, check, sign and verify (ROADMAP P3.1, P3.2).
@@ -69,14 +70,14 @@ pub struct Env<'a> {
 }
 
 /// The program's first argument as a command and the rest as its arguments: argparse's subcommands.
-pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a [String]), ArgError> {
+pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a [String]), Halt> {
     match argv.first() {
-        None => Err(ArgError::Usage("the following arguments are required: command".into())),
-        Some(first) if first == "-h" || first == "--help" => Err(ArgError::Help),
+        None => Err(Halt::Error("the following arguments are required: command".into())),
+        Some(first) if first == "-h" || first == "--help" => Err(Halt::Help),
         Some(first) if commands.contains(&first.as_str()) => Ok((first.clone(), &argv[1..])),
         Some(first) => {
             let listed: Vec<String> = commands.iter().map(|c| format!("'{c}'")).collect();
-            Err(ArgError::Usage(format!(
+            Err(Halt::Error(format!(
                 "argument command: invalid choice: '{first}' (choose from {})",
                 listed.join(", ")
             )))
@@ -84,69 +85,50 @@ pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a
     }
 }
 
-fn options(command: &str) -> (Vec<Opt>, Vec<&'static str>) {
-    let host = args::every("--host");
-    match command {
-        "example" => (vec![value("--out")], vec![]),
-        "validate" => (vec![host], vec!["manifest"]),
-        "sign" => (
-            vec![
-                value("--key"),
-                value("--public-key"),
-                value("--previous"),
-                flag("--first"),
-                value("--out"),
-                host,
-            ],
-            vec!["manifest"],
-        ),
-        "renew" => (vec![value("--out"), value("--valid-days"), host], vec!["manifest"]),
-        "key-statement" => (
-            vec![value("--old-key"), value("--new-public-key"), value("--out")],
-            vec![],
-        ),
-        "check-key-statement" => (vec![value("--public-key")], vec!["statement"]),
-        _ => (
-            vec![
-                value("--public-key"),
-                value("--signature"),
-                value("--now"),
-                value("--channel"),
-                value("--last-serial"),
-                value("--installed"),
-                value("--updater"),
-                value("--variant"),
-                value("--kind"),
-                host,
-            ],
-            vec!["manifest"],
-        ),
+/// The arguments of a command, in the order the Python tool added them.
+fn parser(command: &str) -> Parser {
+    let host = Opt::append("--host");
+    let manifest = Opt::positional("manifest");
+    let required = |name: &'static str| Opt::value(name).required();
+    let opts = match command {
+        "example" => vec![Opt::value("--out")],
+        "validate" => vec![manifest, host],
+        "sign" => vec![
+            required("--key"),
+            required("--public-key"),
+            Opt::value("--previous"),
+            Opt::flag("--first"),
+            Opt::value("--out"),
+            manifest,
+            host,
+        ],
+        "renew" => vec![required("--out"), Opt::value("--valid-days").int(), manifest, host],
+        "key-statement" => vec![required("--old-key"), required("--new-public-key"), required("--out")],
+        "check-key-statement" => vec![Opt::positional("statement"), required("--public-key")],
+        _ => vec![
+            required("--public-key"),
+            Opt::value("--signature"),
+            Opt::value("--now"),
+            Opt::value("--channel"),
+            Opt::value("--last-serial").int(),
+            Opt::value("--installed"),
+            Opt::value("--updater"),
+            Opt::value("--variant").choices(&crate::VARIANTS),
+            Opt::value("--kind").choices(&crate::KINDS),
+            manifest,
+            host,
+        ],
+    };
+    let parser = Parser::new(format!("thoron-update-manifest {command}"), "", opts);
+    if command == "sign" {
+        parser.exclusive(&["--previous", "--first"], true)
+    } else {
+        parser
     }
 }
 
-fn read_arguments(command: &str, rest: &[String]) -> Result<Parsed, ArgError> {
-    let (opts, positionals) = options(command);
-    let parsed = args::parse(rest, &opts, &positionals)?;
-    match command {
-        "sign" => {
-            args::require(&parsed, &["--key", "--public-key"])?;
-            args::one_of(&parsed, &["--previous", "--first"])?;
-        }
-        "renew" => {
-            args::require(&parsed, &["--out"])?;
-            args::int(&parsed, "--valid-days", 0)?;
-        }
-        "key-statement" => args::require(&parsed, &["--old-key", "--new-public-key", "--out"])?,
-        "check-key-statement" => args::require(&parsed, &["--public-key"])?,
-        "verify" => {
-            args::require(&parsed, &["--public-key"])?;
-            args::int(&parsed, "--last-serial", 0)?;
-            args::choice(&parsed, "--variant", &crate::VARIANTS)?;
-            args::choice(&parsed, "--kind", &crate::KINDS)?;
-        }
-        _ => {}
-    }
-    Ok(parsed)
+fn read_arguments(command: &str, rest: &[String]) -> Result<Namespace, Halt> {
+    parser(command).read(rest)
 }
 
 /// Runs the program; the exit code.
@@ -154,11 +136,11 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
     let parsed = command(argv, &COMMANDS).and_then(|(name, rest)| Ok((read_arguments(&name, rest)?, name)));
     let (parsed, name) = match parsed {
         Ok(found) => found,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             let _ = writeln!(env.out, "{USAGE}");
             return 0;
         }
-        Err(ArgError::Usage(message)) => {
+        Err(Halt::Error(message)) => {
             let _ = writeln!(
                 env.err,
                 "usage: thoron-update-manifest {{{}}} ...\nthoron-update-manifest: error: {message}",
@@ -166,6 +148,7 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
             );
             return 2;
         }
+        Err(Halt::Done(stop)) => return stop.write(env.out, env.err),
     };
     match run(&name, &parsed, env) {
         Ok(code) => code,
@@ -244,7 +227,7 @@ fn beside(manifest: &Path) -> PathBuf {
     manifest.with_file_name(format!("{}.sig", path_name(manifest)))
 }
 
-fn run(name: &str, a: &Parsed, env: &mut Env) -> Result<i32, Error> {
+fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
     let path = |option: &str| a.get(option).map(PathBuf::from);
     if name == "key-statement" {
         let old = private_key(&path("--old-key").unwrap_or_default(), env)?;
@@ -263,7 +246,7 @@ fn run(name: &str, a: &Parsed, env: &mut Env) -> Result<i32, Error> {
         return Ok(0);
     }
     if name == "check-key-statement" {
-        let statement = read(Path::new(&a.positionals[0]))?;
+        let statement = read(Path::new(&a.get("statement").unwrap_or("")))?;
         let trusted = vec![public_key(a.get("--public-key").unwrap_or(""))?];
         return Ok(match crate::key_from_statement(&statement, &trusted) {
             None => {
@@ -286,14 +269,14 @@ fn run(name: &str, a: &Parsed, env: &mut Env) -> Result<i32, Error> {
         let _ = env.out.write_all(&raw);
         return Ok(0);
     }
-    let given = a.every("--host");
+    let given = a.list("--host");
     let hosts: Vec<&str> = if given.is_empty() {
         DEFAULT_HOSTS.to_vec()
     } else {
         given.iter().map(String::as_str).collect()
     };
     let truthy = |option: &str| a.get(option).filter(|v| !v.is_empty());
-    let last_serial = args::int(a, "--last-serial", 0).unwrap_or(0);
+    let last_serial = a.int("--last-serial").unwrap_or(0);
     if name == "verify" {
         if last_serial < 0 {
             return Err(Error::Value("--last-serial is not below zero".into()));
@@ -309,10 +292,10 @@ fn run(name: &str, a: &Parsed, env: &mut Env) -> Result<i32, Error> {
             return Err(Error::Value("--installed goes with --variant and --kind".into()));
         }
     }
-    let manifest = PathBuf::from(&a.positionals[0]);
+    let manifest = PathBuf::from(a.get("manifest").unwrap_or(""));
     let raw = read(&manifest)?;
     if name == "renew" {
-        let valid_days = args::int(a, "--valid-days", crate::DEFAULT_VALID_DAYS).unwrap_or(0);
+        let valid_days = a.int("--valid-days").unwrap_or(crate::DEFAULT_VALID_DAYS);
         let hosts = Hosts::new(&hosts)?;
         let made = crate::renew(&raw, env.now, &hosts, valid_days)?;
         if !write_new(&path("--out").unwrap_or_default(), &made, env.out)? {

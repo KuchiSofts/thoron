@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use regex::Regex;
 
-use crate::args::{self, Arg, Parser};
 use crate::py::{self, Failure, Result};
+use thoron_common::pyargs::{Command, Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
 Thoron's release build configuration (ROADMAP P2.17).
@@ -224,28 +224,37 @@ pub fn check(text: &str, platform: &str) -> Result<Vec<String>> {
 }
 
 pub fn main(prog: &str, argv: &[String]) -> u8 {
-    let top = Parser {
-        commands: &["compose", "check"],
-        ..Parser::new(prog, DESCRIPTION, Vec::new())
+    let options = |command: &str| {
+        if command == "compose" {
+            vec![
+                Opt::value("--upstream").required(),
+                Opt::value("--platform").required().choices(&PLATFORMS),
+                Opt::value("--source")
+                    .required()
+                    .help("upstream ref and path, written into the header"),
+                Opt::value("--out").required(),
+            ]
+        } else {
+            vec![
+                Opt::value("--args").required(),
+                Opt::value("--platform").required().choices(&PLATFORMS),
+            ]
+        }
     };
-    let (command, rest) = match args::subcommand(&top, "cmd", argv) {
-        Ok(found) => found,
-        Err(stop) => return stop.finish(),
-    };
-    let options = if command == "compose" {
-        vec![
-            Arg::required("--upstream"),
-            Arg::required("--platform").choices(&PLATFORMS),
-            Arg::required("--source").help("upstream ref and path, written into the header"),
-            Arg::required("--out"),
-        ]
-    } else {
-        vec![Arg::required("--args"), Arg::required("--platform").choices(&PLATFORMS)]
-    };
-    let a = match Parser::new(&format!("{prog} {command}"), DESCRIPTION, options).parse(rest) {
+    let commands = ["compose", "check"]
+        .iter()
+        .map(|name| Command {
+            name,
+            help: None,
+            parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, options(name)),
+        })
+        .collect();
+    let parser = Parser::new(prog, DESCRIPTION, Vec::new()).commands(Some("cmd"), true, commands);
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
+    let command = a.get("cmd").unwrap_or_default();
     let path = |name: &str| PathBuf::from(py::path_str(a.get(name).unwrap_or("")));
     let platform = a.get("--platform").unwrap_or("");
     let fail = |failure: Failure| -> u8 {

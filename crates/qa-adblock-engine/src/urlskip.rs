@@ -15,10 +15,10 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::{bench, files, http, py};
 
 use crate::common::{self, full, get, get_text};
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const DEST: &str = "dest.test";
@@ -150,7 +150,7 @@ pub fn problems(name: &str, skipped: bool, host: &str, seen: &[Seen], method: &s
 fn skip_server() -> Result<(Server, Arc<Mutex<Vec<Seen>>>)> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let shared = seen.clone();
-    let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let host = common::host_of(request);
         shared.lock().unwrap_or_else(|e| e.into_inner()).push((
             host.clone(),

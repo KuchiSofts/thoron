@@ -31,15 +31,16 @@
 //! the Windows Sandbox and Linux test machine checks run it inside their machines. The update rehearsal
 //! (`thoron-qa-portable profile-rehearsal`) uses this module.
 
-use crate::args::{positional, required, Parser};
 use crate::py::{self, Crash};
-use crate::pyjson::{self, eq, Dict, Num, Value};
-use crate::sqlite::{self, Cell};
+use crate::values::Num;
 use crate::{crashed, stop};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use thoron_common::pyargs::{Command, Opt, Parser};
+use thoron_common::pyjson::{self, Style, Text, Value};
+use thoron_common::sqlite::{self, Value as Cell};
 
 pub const PROG: &str = "thoron-profile-check";
 pub const DOC: &str = r#"Profile compatibility check: did a new browser version keep a profile 1:1? (ROADMAP Q.7)
@@ -247,7 +248,7 @@ fn sqlite_rows(path: &Path, query: &str) -> Option<Vec<Vec<Cell>>> {
     if !path.is_file() {
         return Some(Vec::new());
     }
-    sqlite::rows(path, query)
+    sqlite::immutable_rows(path, query)
 }
 
 fn not_iterable(value: &Value) -> Crash {
@@ -266,12 +267,14 @@ fn count_bookmarks(node: &Value) -> Result<i64, Crash> {
     let mut count = 0;
     let mut stack = vec![node];
     while let Some(node) = stack.pop() {
-        let Value::Dict(d) = node else { continue };
-        if d.get("type").is_some_and(|t| eq(t, &Value::str("url"))) {
+        if !node.is_map() {
+            continue;
+        }
+        if node.get("type").is_some_and(|t| *t == Value::str("url")) {
             count += 1;
         }
-        match d.get("children") {
-            None | Some(Value::Str(_)) | Some(Value::Dict(_)) => {}
+        match node.get("children") {
+            None | Some(Value::Str(_)) | Some(Value::Map(_)) => {}
             Some(Value::List(children)) => stack.extend(children.iter().rev()),
             Some(other) => return Err(not_iterable(other)),
         }
@@ -282,23 +285,23 @@ fn count_bookmarks(node: &Value) -> Result<i64, Crash> {
 /// Parsed JSON: an empty object when the file does not exist, None when it exists but cannot be read.
 fn json_file(path: &Path) -> Option<Value> {
     if !path.is_file() {
-        return Some(Value::Dict(Dict::new()));
+        return Some(Value::Map(Vec::new()));
     }
     let value = py::read_text(path).ok().and_then(|text| pyjson::loads(&text).ok())?;
-    matches!(value, Value::Dict(_)).then_some(value)
+    value.is_map().then_some(value)
 }
 
 /// `d.get(key, default)` of a value that must be an object.
 fn get_or<'a>(value: &'a Value, key: &str, default: &'a Value) -> Result<&'a Value, Crash> {
     match value {
-        Value::Dict(d) => Ok(d.get(key).unwrap_or(default)),
+        d @ Value::Map(_) => Ok(d.get(key).unwrap_or(default)),
         other => Err(no_attribute(other, "get")),
     }
 }
 
 fn get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>, Crash> {
     match value {
-        Value::Dict(d) => Ok(d.get(key)),
+        d @ Value::Map(_) => Ok(d.get(key)),
         other => Err(no_attribute(other, "get")),
     }
 }
@@ -306,7 +309,7 @@ fn get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>, Crash> {
 /// `value[key]`.
 fn item<'a>(value: &'a Value, key: &str) -> Result<&'a Value, Crash> {
     match value {
-        Value::Dict(d) => d.get(key).ok_or_else(|| Crash(format!("KeyError: {}", py::repr(key)))),
+        d @ Value::Map(_) => d.get(key).ok_or_else(|| Crash(format!("KeyError: {}", py::repr(key)))),
         Value::List(_) => Err(Crash(
             "TypeError: list indices must be integers or slices, not str".into(),
         )),
@@ -320,9 +323,9 @@ fn item<'a>(value: &'a Value, key: &str) -> Result<&'a Value, Crash> {
 /// `key in value`.
 fn contains(value: &Value, key: &str) -> Result<bool, Crash> {
     match value {
-        Value::Dict(d) => Ok(d.contains(key)),
-        Value::List(items) => Ok(items.iter().any(|v| eq(v, &Value::str(key)))),
-        Value::Str(text) => Ok(text.contains(key)),
+        d @ Value::Map(_) => Ok(d.get(key).is_some()),
+        Value::List(items) => Ok(items.iter().any(|v| *v == Value::str(key))),
+        Value::Str(text) => Ok(key.is_empty() || text.as_bytes().windows(key.len()).any(|w| w == key.as_bytes())),
         other => Err(Crash(format!(
             "TypeError: argument of type '{}' is not iterable",
             other.type_name()
@@ -355,22 +358,22 @@ fn mtime(path: &Path) -> Result<f64, Crash> {
 
 /// Counts for one profile. A value that could not be read is None (or {"unreadable": True}), never 0.
 pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
-    let mut out = Dict::new();
-    let empty = Value::Dict(Dict::new());
+    let mut out = Value::Map(Vec::new());
+    let empty = Value::Map(Vec::new());
     let bookmarks = match json_file(&profile.join("Bookmarks")) {
         None => Value::Null,
         Some(file) => match get_or(&file, "roots", &empty)? {
-            Value::Dict(roots) => {
+            Value::Map(roots) => {
                 let mut total = 0;
-                for (_, root) in roots.iter() {
+                for (_, root) in roots {
                     total += count_bookmarks(root)?;
                 }
-                Value::Int(total)
+                Value::int(total)
             }
             other => return Err(no_attribute(other, "values")),
         },
     };
-    out.insert("bookmarks", bookmarks);
+    out.set("bookmarks", bookmarks);
 
     let mut passwords = Some(0i64);
     for name in ["Login Data", "Login Data For Account"] {
@@ -380,13 +383,13 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
                 break;
             }
             Some(rows) => {
-                if let Some(Cell::Int(n)) = rows.first().and_then(|row| row.first()) {
+                if let Some(Cell::Integer(n)) = rows.first().and_then(|row| row.first()) {
                     passwords = passwords.map(|p| p + n);
                 }
             }
         }
     }
-    out.insert("passwords", Value::from(passwords));
+    out.set("passwords", Value::from(passwords));
 
     let cookies_db = [profile.join("Network").join("Cookies"), profile.join("Cookies")]
         .into_iter()
@@ -414,13 +417,13 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
                 let prefix: Option<Vec<u8>> = match row.first() {
                     Some(Cell::Blob(bytes)) => Some(bytes.clone()),
                     Some(Cell::Text(text)) => Some(text.as_bytes().to_vec()),
-                    Some(Cell::Int(n)) => Some(n.to_string().into_bytes()),
-                    Some(Cell::Float(x)) => Some(py::float_repr(*x).into_bytes()),
+                    Some(Cell::Integer(n)) => Some(n.to_string().into_bytes()),
+                    Some(Cell::Real(x)) => Some(py::float_repr(*x).into_bytes()),
                     Some(Cell::Null) | None => None,
                 };
                 let expired = match row.get(1) {
-                    Some(Cell::Int(n)) => *n != 0,
-                    Some(Cell::Float(x)) => *x != 0.0,
+                    Some(Cell::Integer(n)) => *n != 0,
+                    Some(Cell::Real(x)) => *x != 0.0,
                     Some(Cell::Text(t)) => !t.is_empty(),
                     Some(Cell::Blob(b)) => !b.is_empty(),
                     _ => false,
@@ -439,12 +442,12 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
                 counts[0].1 += 1;
                 counts[1].1 += i64::from(expired);
             }
-            Value::Dict(counts.into_iter().map(|(k, n)| (k, Value::Int(n))).collect())
+            Value::map(counts.into_iter().map(|(k, n)| (k, Value::int(n))))
         }
     };
-    out.insert("cookies", cookies);
+    out.set("cookies", cookies);
 
-    let mut settings = Dict::new();
+    let mut settings = Value::Map(Vec::new());
     let mut readable = true;
     let mut startup: Option<Value> = None;
     // the second is the protected one, and wins
@@ -455,9 +458,9 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
         };
         let extensions = get_or(&prefs, "extensions", &empty)?;
         match get_or(extensions, "settings", &empty)? {
-            Value::Dict(found) => {
-                for (k, v) in found.iter() {
-                    settings.insert(k.clone(), v.clone());
+            Value::Map(found) => {
+                for (k, v) in found {
+                    settings.set(k.clone(), v.clone());
                 }
             }
             Value::List(items) if items.is_empty() => {}
@@ -468,7 +471,7 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
                 )))
             }
         }
-        if let Some(Value::Dict(session)) = get(&prefs, "session")? {
+        if let Some(session) = get(&prefs, "session")?.filter(|session| session.is_map()) {
             if let Some(value) = session.get("restore_on_startup") {
                 startup = Some(value.clone());
             }
@@ -476,29 +479,29 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
     }
     let enabled = if readable {
         let mut ids: Vec<String> = settings
+            .as_map()
+            .unwrap_or_default()
             .iter()
-            .filter(|(_, v)| match v {
-                Value::Dict(d) => {
-                    !d.get("disable_reasons").is_some_and(Value::truthy)
-                        && !d.get("state").is_some_and(|s| eq(s, &Value::Int(0)))
-                }
-                _ => false,
+            .filter(|(_, d)| {
+                d.is_map()
+                    && !d.get("disable_reasons").is_some_and(Value::truthy)
+                    && !d.get("state").is_some_and(|s| *s == Value::int(0))
             })
-            .map(|(k, _)| k.clone())
+            .map(|(k, _)| k.to_string_lossy())
             .collect();
         ids.sort();
-        Value::List(ids.into_iter().map(Value::Str).collect())
+        Value::List(ids.into_iter().map(Value::from).collect())
     } else {
         Value::Null
     };
-    out.insert("extensions_enabled", enabled);
+    out.set("extensions_enabled", enabled);
     // Does a start bring the last tabs back? Without the setting a browser opens a new tab page.
     let restores = if readable {
-        Value::Bool(startup.is_some_and(|s| RESTORES_LAST_SESSION.iter().any(|n| eq(&s, &Value::Int(*n)))))
+        Value::Bool(startup.is_some_and(|s| RESTORES_LAST_SESSION.iter().any(|n| s == Value::int(*n))))
     } else {
         Value::Null
     };
-    out.insert("restores_session", restores);
+    out.set("restores_session", restores);
 
     // glob("Session_*"): on Windows without regard to case (the names are given in lower case there)
     let start = if cfg!(windows) { "session_" } else { "Session_" };
@@ -507,26 +510,29 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
     match sessions.last() {
         Some(last) => {
             let data = fs::read(last).map_err(|e| py::ReadError::Os(py::os_error(&e, last)).crash())?;
-            out.insert("session", session_summary(&data));
-            out.insert(
+            out.set("session", session_summary(&data));
+            out.set(
                 "session_file",
                 crate::dict! {"name" => py::name_of(last), "mtime" => mtime(last)?},
             );
         }
         None => {
-            out.insert("session", crate::dict! {"missing" => true});
-            out.insert("session_file", Value::Null);
+            out.set("session", crate::dict! {"missing" => true});
+            out.set("session_file", Value::Null);
         }
     }
-    Ok(Value::Dict(out))
+    Ok(out)
 }
 
 /// `list(value)`.
 fn as_list(value: &Value) -> Result<Vec<Value>, Crash> {
     match value {
         Value::List(items) => Ok(items.clone()),
-        Value::Dict(d) => Ok(d.keys().map(|k| Value::str(k.as_str())).collect()),
-        Value::Str(text) => Ok(text.chars().map(|c| Value::Str(c.to_string())).collect()),
+        Value::Map(pairs) => Ok(pairs.iter().map(|(k, _)| Value::Str(k.clone())).collect()),
+        Value::Str(text) => Ok(text
+            .code_points()
+            .map(|cp| Value::Str(Text::from_code_points([cp])))
+            .collect()),
         other => Err(not_iterable(other)),
     }
 }
@@ -548,15 +554,15 @@ pub fn snapshot(user_data: &Path) -> Result<Value, Failure> {
             )))
         }
     };
-    let empty = Value::Dict(Dict::new());
+    let empty = Value::Map(Vec::new());
     let os_crypt = get_or(&state, "os_crypt", &empty)?;
     let profile = get_or(&state, "profile", &empty)?;
     let listed: Vec<String> = match get_or(profile, "info_cache", &empty)? {
-        Value::Dict(d) => d.keys().cloned().collect(),
+        Value::Map(pairs) => pairs.iter().map(|(k, _)| k.to_string_lossy()).collect(),
         other => as_list(other)?
-            .into_iter()
+            .iter()
             .map(|v| match v {
-                Value::Str(name) => Ok(name),
+                Value::Str(name) => Ok(name.to_string_lossy()),
                 other => Err(Crash(format!(
                     "TypeError: unsupported operand type(s) for /: 'WindowsPath' and '{}'",
                     other.type_name()
@@ -576,9 +582,9 @@ pub fn snapshot(user_data: &Path) -> Result<Value, Failure> {
         "app_bound_key" => key("app_bound_encrypted_key")?,
     };
     let last_active = as_list(get_or(profile, "last_active_profiles", &Value::List(Vec::new()))?)?;
-    let mut profiles = Dict::new();
+    let mut profiles = Value::Map(Vec::new());
     for name in &names {
-        profiles.insert(name.clone(), profile_summary(&user_data.join(name))?);
+        profiles.set(name, profile_summary(&user_data.join(name))?);
     }
     Ok(crate::dict! {
         "os_crypt" => os_crypt,
@@ -588,7 +594,7 @@ pub fn snapshot(user_data: &Path) -> Result<Value, Failure> {
 }
 
 fn num(value: &Value) -> Result<Num, Crash> {
-    value.num().ok_or_else(|| {
+    crate::values::num(value).ok_or_else(|| {
         Crash(format!(
             "TypeError: unsupported operand type(s): '{}'",
             value.type_name()
@@ -600,7 +606,7 @@ fn num(value: &Value) -> Result<Num, Crash> {
 fn less(a: &Value, b: &Value) -> Result<bool, Crash> {
     match (a, b) {
         (Value::Str(x), Value::Str(y)) => Ok(x < y),
-        _ => match (a.num(), b.num()) {
+        _ => match (crate::values::num(a), crate::values::num(b)) {
             (Some(x), Some(y)) => Ok(x.lt(y)),
             _ => Err(Crash(format!(
                 "TypeError: '<' not supported between instances of '{}' and '{}'",
@@ -627,12 +633,14 @@ pub fn compare(before: &Value, after: &Value) -> Result<Vec<String>, Crash> {
     if flag(before, "dpapi_key")? && !flag(after, "dpapi_key")? {
         problems.push("Local State lost its DPAPI key".to_string());
     }
-    let Value::Dict(profiles) = item(before, "profiles")? else {
+    let Value::Map(profiles) = item(before, "profiles")? else {
         return Err(no_attribute(item(before, "profiles")?, "items"));
     };
     let after_profiles = item(after, "profiles")?;
-    let last_active = get_or(before, "last_active_profiles", &Value::Null)?;
-    for (name, b) in profiles.iter() {
+    let null = Value::Null;
+    let last_active = get_or(before, "last_active_profiles", &null)?;
+    for (name, b) in profiles {
+        let name = &name.to_string_lossy();
         let Some(a) = get(after_profiles, name)?.filter(|a| !a.is_null()) else {
             problems.push(format!("{name}: profile missing"));
             continue;
@@ -648,7 +656,7 @@ pub fn compare(before: &Value, after: &Value) -> Result<Vec<String>, Crash> {
             let (bv, av) = (get(b, key)?, get(a, key)?);
             if let (Some(bv), Some(av)) = (bv.filter(|v| !v.is_null()), av.filter(|v| !v.is_null())) {
                 if less(av, bv)? {
-                    problems.push(format!("{name}: {key} {} -> {}", bv.text(), av.text()));
+                    problems.push(format!("{name}: {key} {} -> {}", bv.py_str(), av.py_str()));
                 }
             }
         }
@@ -657,15 +665,16 @@ pub fn compare(before: &Value, after: &Value) -> Result<Vec<String>, Crash> {
             let (be, ae) = (as_list(be)?, as_list(ae)?);
             let mut lost: Vec<String> = Vec::new();
             for ext in &be {
-                if !ae.iter().any(|x| eq(x, ext)) {
+                if !ae.iter().any(|x| x == ext) {
                     let Value::Str(id) = ext else {
                         return Err(Crash(format!(
                             "TypeError: sequence item 0: expected str instance, {} found",
                             ext.type_name()
                         )));
                     };
-                    if !lost.contains(id) {
-                        lost.push(id.clone());
+                    let id = id.to_string_lossy();
+                    if !lost.contains(&id) {
+                        lost.push(id);
                     }
                 }
             }
@@ -680,16 +689,16 @@ pub fn compare(before: &Value, after: &Value) -> Result<Vec<String>, Crash> {
             problems.push(format!("{name}: cookies unreadable {side}"));
         } else {
             // those already expired when they were counted go at the start; of the rest, 2 % may expire meanwhile
-            let zero = Value::Int(0);
+            let zero = Value::int(0);
             let expired = get_or(bc, "expired", &zero)?;
             let kept = num(item(bc, "total")?)?.minus(num(expired)?);
             let limit = kept.f64() * (1.0 - COOKIE_LOSS_TOLERANCE);
             if num(item(ac, "total")?)?.f64() < limit {
                 problems.push(format!(
                     "{name}: cookies {} -> {} (more than normal expiry; {} had expired)",
-                    item(bc, "total")?.text(),
-                    item(ac, "total")?.text(),
-                    expired.text()
+                    item(bc, "total")?.py_str(),
+                    item(ac, "total")?.py_str(),
+                    expired.py_str()
                 ));
             }
             if less(get_or(bc, "v20", &zero)?, get_or(ac, "v20", &zero)?)? {
@@ -707,16 +716,17 @@ pub fn compare(before: &Value, after: &Value) -> Result<Vec<String>, Crash> {
 
 /// What `compare` leaves out for a good reason, said aloud so that nobody takes it for checked.
 pub fn notes(before: &Value) -> Result<Vec<String>, Crash> {
-    let Value::Dict(profiles) = item(before, "profiles")? else {
+    let Value::Map(profiles) = item(before, "profiles")? else {
         return Err(no_attribute(item(before, "profiles")?, "items"));
     };
     let mut out = Vec::new();
-    for (name, p) in profiles.iter() {
+    for (name, p) in profiles {
+        let name = &name.to_string_lossy();
         let no_restore = matches!(get(p, "restores_session")?, Some(Value::Bool(false)));
         if !no_restore {
             continue;
         }
-        let empty = Value::Dict(Dict::new());
+        let empty = Value::Map(Vec::new());
         if get(get_or(p, "session", &empty)?, "tabs")?.is_some_and(Value::truthy) {
             out.push(format!(
                 "{name}: tabs and tab groups not compared: this profile does not continue where it left off, so a \
@@ -739,7 +749,7 @@ fn by_name(groups: &Value) -> Result<GroupCounts, Crash> {
     for g in &items {
         let key = (item(g, "title")?.clone(), item(g, "color")?.clone());
         let tabs = item(g, "tabs")?.clone();
-        match out.iter_mut().find(|(k, _)| eq(&k.0, &key.0) && eq(&k.1, &key.1)) {
+        match out.iter_mut().find(|(k, _)| k.0 == key.0 && k.1 == key.1) {
             Some(slot) => slot.1.push(tabs),
             None => out.push((key, vec![tabs])),
         }
@@ -783,18 +793,17 @@ fn compare_sessions(name: &str, b: &Value, a: &Value, was_open: bool) -> Result<
     let mut problems = Vec::new();
     let (bf, af) = (get(b, "session_file")?, get(a, "session_file")?);
     if let (true, Some(bf), Some(af)) = (was_open, bf.filter(|v| v.truthy()), af.filter(|v| v.truthy())) {
-        if eq(item(af, "name")?, item(bf, "name")?) && num(item(af, "mtime")?)?.f64() <= num(item(bf, "mtime")?)?.f64()
-        {
+        if item(af, "name")? == item(bf, "name")? && num(item(af, "mtime")?)?.f64() <= num(item(bf, "mtime")?)?.f64() {
             problems.push(format!(
                 "{name}: {NO_NEW_SESSION} (same file {}), so this compares the old session with itself",
-                item(af, "name")?.text()
+                item(af, "name")?.py_str()
             ));
         }
     }
     for key in ["windows", "tabs", "pinned"] {
         let (now, then) = (item(as_, key)?, item(bs, key)?);
         if less(now, then)? {
-            problems.push(format!("{name}: open {key} {} -> {}", then.text(), now.text()));
+            problems.push(format!("{name}: open {key} {} -> {}", then.py_str(), now.py_str()));
         }
     }
     // A group is kept when a group of the same name and colour is there with at least as many tabs: one the
@@ -804,7 +813,7 @@ fn compare_sessions(name: &str, b: &Value, a: &Value, was_open: bool) -> Result<
     for ((title, color), counts) in by_name(item(bs, "groups")?)? {
         let kept = after_groups
             .iter()
-            .find(|(k, _)| eq(&k.0, &title) && eq(&k.1, &color))
+            .find(|(k, _)| k.0 == title && k.1 == color)
             .map(|(_, v)| v.as_slice())
             .unwrap_or(&[]);
         for (i, tabs) in counts.iter().enumerate() {
@@ -816,13 +825,13 @@ fn compare_sessions(name: &str, b: &Value, a: &Value, was_open: bool) -> Result<
             if lost {
                 let what = match now {
                     None => "missing".to_string(),
-                    Some(now) => format!("has fewer tabs ({})", now.text()),
+                    Some(now) => format!("has fewer tabs ({})", now.py_str()),
                 };
                 problems.push(format!(
                     "{name}: tab group '{}' (colour {}, {} tabs) {what}",
-                    title.text(),
-                    color.text(),
-                    tabs.text()
+                    title.py_str(),
+                    color.py_str(),
+                    tabs.py_str()
                 ));
             }
         }
@@ -834,7 +843,7 @@ fn compare_sessions(name: &str, b: &Value, a: &Value, was_open: bool) -> Result<
 pub fn summary_line(name: &str, p: &Value) -> Result<String, Crash> {
     let sess = item(p, "session")?;
     let tabs = if contains(sess, "tabs")? {
-        let shown = |key: &str| -> Result<String, Crash> { Ok(get(sess, key)?.map_or("None".into(), Value::text)) };
+        let shown = |key: &str| -> Result<String, Crash> { Ok(get(sess, key)?.map_or("None".into(), Value::py_str)) };
         let groups = match get(sess, "groups")? {
             None => 0,
             Some(groups) => as_list(groups)?.len(),
@@ -845,7 +854,7 @@ pub fn summary_line(name: &str, p: &Value) -> Result<String, Crash> {
             shown("tabs")?
         )
     } else {
-        as_list(sess)?.iter().map(Value::text).collect::<Vec<_>>().join(", ")
+        as_list(sess)?.iter().map(Value::py_str).collect::<Vec<_>>().join(", ")
     };
     let ext = item(p, "extensions_enabled")?;
     let ext = if ext.is_null() {
@@ -853,30 +862,45 @@ pub fn summary_line(name: &str, p: &Value) -> Result<String, Crash> {
     } else {
         as_list(ext)?.len().to_string()
     };
-    let cookies = get(item(p, "cookies")?, "total")?.map_or("unreadable".to_string(), Value::text);
+    let cookies = get(item(p, "cookies")?, "total")?.map_or("unreadable".to_string(), Value::py_str);
     Ok(format!(
         "{name}: {tabs}; {} bookmarks, {} passwords, {cookies} cookies, {ext} extensions enabled",
-        item(p, "bookmarks")?.text(),
-        item(p, "passwords")?.text()
+        item(p, "bookmarks")?.py_str(),
+        item(p, "passwords")?.py_str()
     ))
 }
 
 fn load(path: &Path) -> Result<Value, Crash> {
     let text = py::read_text(path).map_err(|e| e.crash())?;
-    pyjson::loads(&text).map_err(|e| Crash(format!("{}: {}", e.kind, e.text)))
+    pyjson::loads(&text).map_err(|e| Crash(format!("{}: {e}", e.qualified_name())))
 }
 
 /// The program: `snapshot` or `compare`.
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let parser = Parser::with_subcommands(PROG, DOC, "cmd")
-        .subcommand("snapshot", vec![positional("user_data"), required("--out", "")])
-        .subcommand("compare", vec![positional("before"), positional("after")]);
+    let parser = Parser::new(PROG, DOC, Vec::new()).commands(
+        Some("cmd"),
+        true,
+        vec![
+            Command::new(
+                PROG,
+                "snapshot",
+                "",
+                vec![Opt::positional("user_data"), Opt::value("--out").required()],
+            ),
+            Command::new(
+                PROG,
+                "compare",
+                "",
+                vec![Opt::positional("before"), Opt::positional("after")],
+            ),
+        ],
+    );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let arg = |name: &str| -> PathBuf { py::path(a.get(name).unwrap_or_default()) };
-    if a.command.as_deref() == Some("snapshot") {
+    if a.get("cmd") == Some("snapshot") {
         let snap = match snapshot(&arg("user_data")) {
             Ok(snap) => snap,
             Err(Failure::Refused(text)) => {
@@ -886,12 +910,15 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Err(Failure::Crash(crash)) => return crashed(crash, err),
         };
         let file = arg("out");
-        if let Err(e) = py::write_text(&file, &pyjson::dumps(&snap, Some(2), false)) {
+        if let Err(e) = py::write_text(
+            &file,
+            &pyjson::dumps(&snap, Style::default().indent(2).ensure_ascii(false)),
+        ) {
             return crashed(py::ReadError::Os(py::os_error(&e, &file)).crash(), err);
         }
-        if let Some(Value::Dict(profiles)) = snap.get("profiles") {
-            for (name, p) in profiles.iter() {
-                match summary_line(name, p) {
+        if let Some(Value::Map(profiles)) = snap.get("profiles") {
+            for (name, p) in profiles {
+                match summary_line(&name.to_string_lossy(), p) {
                     Ok(line) => {
                         let _ = writeln!(out, "{line}");
                     }

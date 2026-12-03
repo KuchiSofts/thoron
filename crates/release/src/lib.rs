@@ -14,14 +14,12 @@
 //! - `apt-repo`: the signed flat APT repository (with gpg)
 //! - `release`: the release itself: its checks, its folder, its signatures and its draft on GitHub
 //!
-//! The archives are written and read by this crate itself: zip and tar as Python's zipfile and tarfile write and
-//! read them, deflate as zlib does, so the same files give the same bytes; xz goes through the `xz` program.
+//! The archives are written and read as Python's zipfile and tarfile write and read them, deflate as zlib does, so
+//! the same files give the same bytes: zip and deflate by this crate, tar and xz by thoron-common.
 
 pub mod apt_repo;
-pub mod args;
 pub mod authenticode;
 pub mod changelog;
-pub mod deflate;
 pub mod delta;
 pub mod elf_check;
 pub mod package_audit;
@@ -29,13 +27,9 @@ pub mod pe_check;
 pub mod portable;
 pub mod portable_linux;
 pub mod py;
-pub mod pyjson;
 pub mod release;
 pub mod run;
-pub mod sha512;
-pub mod tar;
 pub mod version;
-pub mod xz;
 pub mod zip;
 
 #[cfg(test)]

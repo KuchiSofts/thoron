@@ -13,9 +13,9 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
 
-use crate::release::portable as po;
 use crate::util;
 use crate::winsys::{self, Started};
+use thoron_release::portable as po;
 
 /// A plain setting of the profile, 16 until someone changes it.
 pub const SETTING: &str = "webkit.webprefs.default_font_size";
@@ -1126,7 +1126,7 @@ fn run_in(a: &Options, root: &Path, steps: &mut Steps) -> Result<()> {
         .collect();
     let mut audits = po::audit(&made.package, Some(&a.variant)).map_err(portable)?;
     audits.extend(po::audit(&made.zip, None).map_err(portable)?);
-    audits.extend(crate::release::package_audit::audit(&listed, "win"));
+    audits.extend(thoron_release::package_audit::audit(&listed, "win"));
     let size = std::fs::metadata(&made.zip)?.len() as f64 / 1e6;
     steps.step(
         "package",
@@ -1196,8 +1196,8 @@ impl Default for Hooks<'_> {
 
 pub const PROG: &str = "thoron-qa-portable portable-check";
 
-pub fn opts() -> Vec<thoron_qa::args::Opt> {
-    use thoron_qa::args::{Kind, Opt};
+pub fn opts() -> Vec<thoron_common::pyargs::Opt> {
+    use thoron_common::pyargs::{Kind, Opt};
     vec![
         Opt::new("--chrome-bin", Kind::Text)
             .required()
@@ -1232,18 +1232,18 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         let _ = writeln!(out, "PORTABLE CHECK: does not apply here (the package is for Windows)");
         return 0;
     }
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = std::fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
     let options = Options {
-        chrome_bin: crate::resolve(a.text("--chrome-bin").unwrap_or_default()),
-        launcher: crate::resolve(a.text("--launcher").unwrap_or_default()),
-        updater: crate::resolve(a.text("--updater").unwrap_or_default()),
+        chrome_bin: crate::resolve(a.get("--chrome-bin").unwrap_or_default()),
+        launcher: crate::resolve(a.get("--launcher").unwrap_or_default()),
+        updater: crate::resolve(a.get("--updater").unwrap_or_default()),
         work: crate::resolve(&work.to_string_lossy()),
-        variant: a.text("--variant").unwrap_or("win-x64-avx2").to_string(),
+        variant: a.get("--variant").unwrap_or("win-x64-avx2").to_string(),
         drive_root: a.flag("--drive-root"),
-        case: a.text("--case").map(String::from),
+        case: a.get("--case").map(String::from),
     };
     let problems = match (hooks.run)(&options, out) {
         Ok(problems) => problems,

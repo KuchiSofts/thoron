@@ -50,10 +50,28 @@ impl KeyPair {
         imp::generate(bits)
     }
 
-    /// The size of the modulus in bits.
+    /// A public key alone (the private numbers empty), for its encodings.
+    pub fn public(modulus: Vec<u8>, public_exponent: Vec<u8>) -> KeyPair {
+        KeyPair {
+            modulus,
+            public_exponent,
+            private_exponent: Vec::new(),
+            prime1: Vec::new(),
+            prime2: Vec::new(),
+            exponent1: Vec::new(),
+            exponent2: Vec::new(),
+            coefficient: Vec::new(),
+        }
+    }
+
+    /// The size of the modulus in bits (leading zero bytes skipped, 0 for no modulus).
     pub fn bits(&self) -> usize {
-        let top = self.modulus.first().copied().unwrap_or(0);
-        self.modulus.len() * 8 - top.leading_zeros() as usize
+        let skip = self.modulus.iter().take_while(|&&b| b == 0).count();
+        let digits = &self.modulus[skip..];
+        match digits.first() {
+            Some(top) => digits.len() * 8 - top.leading_zeros() as usize,
+            None => 0,
+        }
     }
 
     /// PKCS#1 `RSAPublicKey`: SEQUENCE { modulus, publicExponent }.
@@ -97,6 +115,34 @@ impl KeyPair {
     pub fn sign_sha256(&self, message: &[u8]) -> io::Result<Vec<u8>> {
         imp::sign_sha256(self, &crate::sha256::digest(message))
     }
+}
+
+/// The public key of a `BCRYPT_RSAPUBLIC_BLOB` (a BCRYPT_RSAKEY_BLOB header, then the exponent and the modulus,
+/// big-endian).
+pub fn from_public_blob(blob: &[u8]) -> io::Result<KeyPair> {
+    const RSA1: u32 = 0x3141_5352; // BCRYPT_RSAPUBLIC_MAGIC
+    let field = |i: usize| -> io::Result<usize> {
+        blob.get(i * 4..i * 4 + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "an RSA key blob too short for its header"))
+    };
+    if field(0)? != RSA1 as usize {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not an RSA public key blob"));
+    }
+    let (exponent, modulus) = (field(2)?, field(3)?);
+    let start = 24;
+    let end = start + exponent + modulus;
+    if blob.len() < end {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "an RSA key blob shorter than its numbers",
+        ));
+    }
+    let strip = |n: &[u8]| n[n.iter().take_while(|&&b| b == 0).count()..].to_vec();
+    Ok(KeyPair::public(
+        strip(&blob[start + exponent..end]),
+        strip(&blob[start..start + exponent]),
+    ))
 }
 
 #[cfg(windows)]

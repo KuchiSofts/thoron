@@ -9,8 +9,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use thoron_qa::args::{self, Kind, Opt, Outcome};
-use thoron_qa_adblock_ui::shared::{Options, PythonLines};
+use thoron_common::pyargs::{self as args, Kind, Opt, Stop};
+use thoron_qa_adblock_ui::shared::Options;
 use thoron_qa_adblock_ui::{
     adblock_advanced_check, adblock_catalog_check, adblock_grid_check, adblock_logger_check, adblock_menu_check,
     adblock_options_check, adblock_popup_check, adblock_power_check, adblock_settings_check,
@@ -208,24 +208,24 @@ fn run(check: &Check, argv: &[String]) -> ExitCode {
     }
     let prog = format!("{PROG} {}", check.command);
     let a = match args::parse(&prog, &doc(check), &opts, argv, None) {
-        Outcome::Parsed(parsed) => parsed,
-        Outcome::Help(text) => {
-            let _ = PythonLines(io::stdout().lock()).write_all(text.as_bytes());
+        Ok(parsed) => parsed,
+        Err(Stop::Help(text)) => {
+            let _ = io::stdout().lock().write_all(text.as_bytes());
             return ExitCode::SUCCESS;
         }
-        Outcome::Error(text) => {
-            let _ = PythonLines(io::stderr().lock()).write_all(text.as_bytes());
+        Err(Stop::Error(text)) => {
+            let _ = io::stderr().lock().write_all(text.as_bytes());
             return ExitCode::from(2);
         }
     };
     let options = Options {
-        browser: PathBuf::from(a.text("--browser").unwrap_or_default()),
-        work: PathBuf::from(a.text("--work").unwrap_or_default()),
-        lists: a.text("--lists").map(PathBuf::from),
+        browser: PathBuf::from(a.get("--browser").unwrap_or_default()),
+        work: PathBuf::from(a.get("--work").unwrap_or_default()),
+        lists: a.get("--lists").map(PathBuf::from),
     };
-    // what the check prints ends its lines as Python's print does (CRLF on Windows)
-    let mut stdout = PythonLines(io::stdout().lock());
-    let mut stderr = PythonLines(io::stderr().lock());
+    // what the check prints ends its lines with LF on every system
+    let mut stdout = io::stdout().lock();
+    let mut stderr = io::stderr().lock();
     let code = (check.main)(&options, &mut stdout, &mut stderr);
     let _ = stdout.flush();
     ExitCode::from(code)
@@ -237,23 +237,19 @@ fn main() -> ExitCode {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let Some(command) = argv.first() else {
-        let _ = writeln!(PythonLines(io::stderr().lock()), "{}", usage());
+        let _ = writeln!(io::stderr().lock(), "{}", usage());
         return ExitCode::from(2);
     };
     let name = command.replace('_', "-");
     let name = name.strip_suffix(".py").unwrap_or(&name);
     if name == "-h" || name == "--help" {
-        let _ = writeln!(PythonLines(io::stdout().lock()), "{}", usage());
+        let _ = writeln!(io::stdout().lock(), "{}", usage());
         return ExitCode::SUCCESS;
     }
     match CHECKS.iter().find(|check| check.command == name) {
         Some(check) => run(check, &argv[1..]),
         None => {
-            let _ = writeln!(
-                PythonLines(io::stderr().lock()),
-                "{PROG}: unknown command {command}\n\n{}",
-                usage()
-            );
+            let _ = writeln!(io::stderr().lock(), "{PROG}: unknown command {command}\n\n{}", usage());
             ExitCode::from(2)
         }
     }

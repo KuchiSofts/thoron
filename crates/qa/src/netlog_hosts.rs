@@ -464,7 +464,7 @@ fn int_of(value: &Value) -> Option<i64> {
 /// `float(x)` of a log's value; None where Python raises.
 fn float_of(value: &Value) -> Option<f64> {
     match value {
-        Value::String(s) => crate::args::float(s),
+        Value::String(s) => thoron_common::python::float(s),
         Value::Bool(b) => Some(f64::from(u8::from(*b))),
         Value::Number(n) => n.as_f64(),
         _ => None,

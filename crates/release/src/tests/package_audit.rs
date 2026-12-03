@@ -115,3 +115,21 @@ fn test_cli_on_a_folder() {
     put(&root.join("Chrome-bin/thor_ver"), b"x");
     assert_eq!(run(pa::main, &["--dir", &arg(root.path()), "--platform", "win"]).0, 1);
 }
+
+#[test]
+fn test_paths_are_normalised_and_platforms_checked() {
+    // from thoron-qa's copy (the Linux package check's)
+    assert_eq!(
+        pa::audit(&[r".\Chrome-bin\thoron.exe", "  "], "win"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        pa::audit(&["/opt/kuchisofts/thoron/thoron", "./usr/lib/thorium.so"], "linux"),
+        vec!["named after Thorium: usr/lib/thorium.so"]
+    );
+    assert_eq!(
+        pa::audit_checked::<&str>(&[], "mac").unwrap_err(),
+        "unknown platform 'mac'"
+    );
+    assert_eq!(pa::audit_checked(&["Chrome-bin/thoron.exe"], "win"), Ok(Vec::new()));
+}

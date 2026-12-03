@@ -16,4 +16,3 @@ path = "src/main.rs"
 regex = "1"
 serde_json = "1"
 thoron-common = { path = "../common" }
-thoron-pytext = { path = "../pytext" }

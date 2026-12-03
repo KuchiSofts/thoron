@@ -10,17 +10,6 @@ use super::Temp;
 use crate::files::*;
 
 #[test]
-fn test_mkdtemp_makes_a_new_folder_each_time() {
-    let tmp = Temp::new("mkdtemp");
-    let a = mkdtemp("bench-", tmp.path()).unwrap();
-    let b = mkdtemp("bench-", tmp.path()).unwrap();
-    assert_ne!(a, b);
-    assert!(a.is_dir() && b.is_dir() && a.is_absolute());
-    let name = a.file_name().unwrap().to_string_lossy().into_owned();
-    assert!(name.starts_with("bench-") && name.len() == "bench-".len() + 8, "{name}");
-}
-
-#[test]
 fn test_rmtree_removes_everything_and_reports_nothing() {
     let tmp = Temp::new("rmtree");
     let root = tmp.path().join("profile");
@@ -31,27 +20,6 @@ fn test_rmtree_removes_everything_and_reports_nothing() {
     assert!(!root.exists());
     rmtree(&root); // gone already: nothing happens
     rmtree(&tmp.path().join("never there"));
-}
-
-#[test]
-fn test_text_is_written_with_the_systems_line_ends_and_read_back_with_newlines() {
-    let tmp = Temp::new("text");
-    let path = tmp.path().join("a.txt");
-    write_text(&path, "one\ntwo\n").unwrap();
-    let want: &[u8] = if cfg!(windows) {
-        b"one\r\ntwo\r\n"
-    } else {
-        b"one\ntwo\n"
-    };
-    assert_eq!(fs::read(&path).unwrap(), want);
-    assert_eq!(read_text(&path).unwrap(), "one\ntwo\n");
-    write_text_newline(&path, "a\nb", "\n").unwrap();
-    assert_eq!(fs::read(&path).unwrap(), b"a\nb");
-    fs::write(&path, b"a\rb\r\nc").unwrap();
-    assert_eq!(read_text(&path).unwrap(), "a\nb\nc");
-    fs::write(&path, b"\xff").unwrap();
-    assert!(read_text(&path).is_err());
-    assert_eq!(read_text_lossy(&path).unwrap(), "\u{fffd}");
 }
 
 #[test]

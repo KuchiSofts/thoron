@@ -13,9 +13,9 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::{bench, files, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval, verdict, Options};
 
 pub const DOC: &str = r#"Native ad blocking, uBlock Origin's keyboard shortcuts, checked end to end and offline (ROADMAP P5.50).
@@ -139,17 +139,14 @@ fn set(settings: &mut WebSocket, command: &str, letter: &str) -> Result<()> {
 
 /// The test page, for every request.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
 }
 
 impl Server {
     pub fn new() -> Result<Server> {
-        let inner = server::Server::start(Protocol::Http11, |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            server::send(reply, 200, "text/html; charset=utf-8", PAGE.as_bytes(), true, &[]);
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], |_, reply| {
+            shared::send(reply, 200, "text/html; charset=utf-8", PAGE.as_bytes(), true, &[]);
         })?;
         let port = inner.port();
         Ok(Server { inner, port })

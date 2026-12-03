@@ -11,8 +11,7 @@ use std::path::Path;
 use base64::Engine;
 use num_bigint::BigUint;
 use serde_json::{json, Map, Value};
-use thoron_common::sha256;
-use thoron_release::tar;
+use thoron_common::{sha256, tar};
 
 use super::{failed_names, Temp, SANDBOX};
 use crate::machine::{head, issues, tail};
@@ -153,13 +152,12 @@ mod apparmor {
         let mut raw = Vec::new();
         {
             let mut t = tar::Writer::new(&mut raw, tar::Format::Gnu);
-            let mut folder = tar::Member::new(".");
+            let mut folder = tar::Header::new(".");
             folder.kind = tar::DIRECTORY;
-            t.add(&folder, None).unwrap();
+            t.add(&folder).unwrap();
             for (name, text) in files {
-                let mut item = tar::Member::new(&format!("./{name}"));
-                item.size = text.len() as i64;
-                t.add(&item, Some(text.as_bytes())).unwrap();
+                t.add_data(&tar::Header::new(&format!("./{name}")), text.as_bytes())
+                    .unwrap();
             }
             t.finish().unwrap();
         }

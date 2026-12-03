@@ -92,7 +92,7 @@ fn upstream(root: &std::path::Path, key: &[u8; 32]) -> PathBuf {
     let user_data = root.join("USER_DATA");
     fs::create_dir_all(root.join("BIN")).unwrap();
     fs::create_dir_all(user_data.join("Default").join("Network")).unwrap();
-    let stored = thoron_adopt_portable::base64::encode(&[b"DPAPI".as_slice(), key].concat());
+    let stored = thoron_common::base64::encode(&[b"DPAPI".as_slice(), key].concat());
     fs::write(
         user_data.join("Local State"),
         format!(r#"{{"os_crypt": {{"encrypted_key": "{stored}"}}}}"#),

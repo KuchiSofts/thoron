@@ -40,6 +40,8 @@ type BindDoubleFn = unsafe extern "C" fn(Stmt, c_int, f64) -> c_int;
 type BindTextFn = unsafe extern "C" fn(Stmt, c_int, *const c_char, c_int, isize) -> c_int;
 type BindBlobFn = unsafe extern "C" fn(Stmt, c_int, *const c_void, c_int, isize) -> c_int;
 type ChangesFn = unsafe extern "C" fn(Db) -> c_int;
+type ErrmsgFn = unsafe extern "C" fn(Db) -> *const c_char;
+type ErrstrFn = unsafe extern "C" fn(c_int) -> *const c_char;
 
 struct Api {
     open: OpenFn,
@@ -64,6 +66,8 @@ struct Api {
     bind_text: BindTextFn,
     bind_blob: BindBlobFn,
     changes: ChangesFn,
+    errmsg: ErrmsgFn,
+    errstr: ErrstrFn,
 }
 
 // SAFETY: the table only holds addresses of functions of a library that stays loaded.
@@ -73,6 +77,7 @@ unsafe impl Sync for Api {}
 const SQLITE_OPEN_READONLY: c_int = 0x01;
 const SQLITE_OPEN_READWRITE: c_int = 0x02;
 const SQLITE_OPEN_CREATE: c_int = 0x04;
+const SQLITE_OPEN_URI: c_int = 0x40;
 const SQLITE_ROW: c_int = 100;
 const SQLITE_DONE: c_int = 101;
 const SQLITE_CANTOPEN: c_int = 14;
@@ -268,6 +273,8 @@ fn load() -> Option<Api> {
         bind_text: symbol!(c"sqlite3_bind_text", BindTextFn),
         bind_blob: symbol!(c"sqlite3_bind_blob", BindBlobFn),
         changes: symbol!(c"sqlite3_changes", ChangesFn),
+        errmsg: symbol!(c"sqlite3_errmsg", ErrmsgFn),
+        errstr: symbol!(c"sqlite3_errstr", ErrstrFn),
     })
 }
 
@@ -305,6 +312,18 @@ impl Connection {
         } else {
             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
         };
+        Connection::open_name(api, &name, flags)
+    }
+
+    /// The database a `file:` URI names, as Python's `sqlite3.connect(uri, uri=True)` opens it: read and write,
+    /// created when missing, unless the URI's own parameters say otherwise (`mode=ro`, `immutable=1`).
+    pub fn open_uri(uri: &str) -> Result<Connection, Error> {
+        let api = api().ok_or(Error::Missing)?;
+        let name = CString::new(uri).map_err(|_| Error::Code(SQLITE_CANTOPEN))?;
+        Connection::open_name(api, &name, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_URI)
+    }
+
+    fn open_name(api: &'static Api, name: &CStr, flags: c_int) -> Result<Connection, Error> {
         let mut db: Db = std::ptr::null_mut();
         // SAFETY: a NUL-terminated name and a place for the handle; SQLite sets it even when it fails.
         let result = unsafe { (api.open)(name.as_ptr(), &mut db, flags, std::ptr::null()) };
@@ -319,6 +338,27 @@ impl Connection {
     fn errcode(&self) -> c_int {
         // SAFETY: an open handle.
         unsafe { (self.api.errcode)(self.db) }
+    }
+
+    /// SQLite's own words for this connection's last error (`sqlite3_errmsg`, such as "no such table: logins"):
+    /// what `str()` of Python's `sqlite3.Error` gave.
+    pub fn message(&self) -> String {
+        // SAFETY: an open handle; the message is NUL-terminated and copied before the next call on it.
+        let text = unsafe { (self.api.errmsg)(self.db) };
+        if text.is_null() {
+            return "out of memory".into();
+        }
+        // SAFETY: as above.
+        unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
+    }
+
+    /// The words for `error`, an error of a query on this connection: SQLite's own ([`Connection::message`]) for
+    /// an error of SQLite, else [`error_text`]'s.
+    pub fn error_text(&self, error: Error) -> String {
+        match error {
+            Error::Code(_) => self.message(),
+            other => error_text(other),
+        }
     }
 
     fn first(&self, sql: &str, column: Column) -> Result<Option<Cell>, Error> {
@@ -543,4 +583,32 @@ impl Drop for Connection {
 /// Whether the system's SQLite could be loaded.
 pub fn available() -> bool {
     api().is_some()
+}
+
+/// The words for `error` without its connection (a database that could not be opened): SQLite's own for its
+/// result code (`sqlite3_errstr`, such as "unable to open database file").
+pub fn error_text(error: Error) -> String {
+    match (error, api()) {
+        (Error::Code(code), Some(api)) => {
+            // SAFETY: errstr takes any code and gives a static NUL-terminated text.
+            let text = unsafe { (api.errstr)(code) };
+            if text.is_null() {
+                return "unknown error".into();
+            }
+            // SAFETY: as above.
+            unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
+        }
+        (Error::Code(_) | Error::Missing, _) => "the system's SQLite could not be loaded".into(),
+        (Error::Bindings, _) => "the number of parameters is not the number of ? places".into(),
+        (Error::Decode, _) => "a text value is not UTF-8".into(),
+    }
+}
+
+/// Every row of `sql` on the database at `path`, opened as Thoron's checks opened a browser's databases with
+/// Python's sqlite3 (`sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)`): read only and
+/// as it is on disk, so no lock is taken and no journal or WAL file is read or made. None when it cannot be
+/// opened or read, or a text value is not UTF-8 (each a `sqlite3.Error` to Python).
+pub fn immutable_rows(path: &Path, sql: &str) -> Option<Vec<Vec<Value>>> {
+    let uri = format!("{}?mode=ro&immutable=1", crate::paths::file_uri(path));
+    Connection::open_uri(&uri).ok()?.rows(sql, &[]).ok()
 }

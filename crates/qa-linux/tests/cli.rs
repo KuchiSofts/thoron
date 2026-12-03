@@ -109,7 +109,7 @@ fn required_arguments_are_asked_for_as_argparse_asks() {
     assert!(text(&out.stderr).ends_with("error: the following arguments are required: --linux-tools\n"));
     let out = run(&["linux-portable-check", "--machine", "Ubuntu"]);
     assert!(text(&out.stderr)
-        .contains("argument --machine: invalid choice: 'Ubuntu' (choose from 'thoron-test-2404', 'thoron-test-2604')"));
+        .contains("argument --machine: invalid choice: 'Ubuntu' (choose from thoron-test-2404, thoron-test-2604)"));
 }
 
 #[test]

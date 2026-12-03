@@ -290,15 +290,15 @@ fn test_the_repository_agrees_with_itself() {
     let (bare, found) = check(&repo(), None, false).unwrap();
     assert_eq!(found, Vec::<String>::new());
     let json: serde_json::Value =
-        serde_json::from_str(&thoron_pytext::text::read_text(&repo().join(UPSTREAM)).unwrap()).unwrap();
+        serde_json::from_str(&thoron_common::python::read_text(&repo().join(UPSTREAM)).unwrap()).unwrap();
     let withheld: BTreeSet<String> = json["withheld"]
         .as_object()
         .unwrap()
         .keys()
-        .map(|p| thoron_pytext::path::name(p))
+        .map(|p| thoron_common::paths::name(p))
         .collect();
     let mut wanted: BTreeSet<String> = bare.into_iter().collect();
-    wanted.extend(OTHER_WITHHELD.iter().map(|p| thoron_pytext::path::name(p)));
+    wanted.extend(OTHER_WITHHELD.iter().map(|p| thoron_common::paths::name(p)));
     assert_eq!(withheld, wanted);
 }
 

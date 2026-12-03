@@ -177,16 +177,3 @@ fn test_an_unknown_mode_is_an_error() {
     let found = problems("other", PATH, Some(&json!({})), &seen(&[], json!({})));
     assert_eq!(found.unwrap_err(), thoron_qa::Error::Value("other".into()));
 }
-
-#[test]
-fn sha1_gives_the_standard_digests() {
-    let hex = |data: &[u8]| -> String { crate::sha1::digest(data).iter().map(|b| format!("{b:02x}")).collect() };
-    // FIPS 180 examples: one block, two blocks, and a million letters
-    assert_eq!(hex(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
-    assert_eq!(hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
-    assert_eq!(
-        hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
-        "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
-    );
-    assert_eq!(hex(&vec![b'a'; 1_000_000]), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
-}

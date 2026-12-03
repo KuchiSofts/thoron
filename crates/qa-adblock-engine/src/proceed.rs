@@ -60,10 +60,10 @@ pub fn run(browser: &Path, work: &Path, hosts: &[(String, String)], out: &mut dy
     let mut problems: Vec<String> = Vec::new();
     let mut server_hosts = vec![("host".to_string(), host(hosts, "doc").to_string())];
     server_hosts.extend(hosts.iter().cloned());
-    let (server, _asked) = strict_server(&server_hosts)?;
+    let server = strict_server(&server_hosts)?;
     let mut names: Vec<&str> = hosts.iter().map(|(_, h)| h.as_str()).collect();
     names.push(PLAIN_HOST);
-    let mut proc = launch(browser, &profile, server.port(), &names, true, &[])?;
+    let mut proc = launch(browser, &profile, server.port, &names, true, &[])?;
     let mut port = None;
     let mut tabs: Vec<WebSocket> = Vec::new();
     let ran = (|| -> Result<()> {

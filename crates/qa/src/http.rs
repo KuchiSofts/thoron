@@ -4,8 +4,11 @@
 //! HTTP on this machine only, as the Python checks use it: a client in the manner of `urllib.request.urlopen`
 //! (GET or PUT to the browser's DevTools endpoint or a test page, the body read whole, an error for a status of
 //! 400 and up), and a server in the manner of `http.server.ThreadingHTTPServer` with a `BaseHTTPRequestHandler`
-//! (127.0.0.1 and a free port, a thread a connection, HTTP/1.0 answers that close the connection, or HTTP/1.1
-//! ones that keep it open as a handler with `protocol_version = "HTTP/1.1"` does).
+//! of Python 3.12 (127.0.0.1 and a free port, a thread a connection, HTTP/1.0 answers that close the connection,
+//! or HTTP/1.1 ones that keep it open as a handler with `protocol_version = "HTTP/1.1"` does). Requests are read
+//! as `parse_request()` reads them (the 65536-byte line limits, the version checks, HTTP/0.9, the headers as
+//! `http.client.parse_headers` reads them, "Expect: 100-continue"), and answers written as `send_response()`,
+//! `send_header()`, `end_headers()`, `send_error()` and `wfile.write()` write them.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
@@ -242,10 +245,13 @@ pub fn put_json(url: &str, timeout: f64) -> Result<Value> {
 #[derive(Debug)]
 pub struct Request {
     pub method: String,
-    /// The path with its query, as the request line has it.
+    /// The path with its query, as the request line has it (a "//" at its start made one "/", as Python does).
     pub path: String,
+    /// `request_version`: as the request line says, or "HTTP/0.9" for a request line of two words.
     pub version: String,
+    /// The headers in their order, read as `http.client.parse_headers` reads them.
     pub headers: Vec<(String, String)>,
+    /// The body by its Content-Length, when the server reads it for the handler ([`Handling::read_body`]).
     pub body: Vec<u8>,
     pub client: SocketAddr,
 }
@@ -253,21 +259,15 @@ pub struct Request {
 impl Request {
     /// The first header of that name (any case), as `self.headers.get(name)`.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        header_of(&self.headers, name)
     }
 }
 
-/// The answer a handler writes, the way `BaseHTTPRequestHandler` writes one: `send_response`, `send_header`,
-/// `end_headers`, then the body with `write`.
-pub struct Responder {
-    stream: TcpStream,
-    head: Vec<u8>,
-    protocol: Protocol,
-    /// `close_connection`: no other request is read on this connection after this one.
-    close: bool,
+fn header_of<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
 }
 
 /// The protocol a server answers in, as a handler's `protocol_version` sets it.
@@ -288,42 +288,130 @@ impl Protocol {
     }
 }
 
-/// The reason Python gives each status.
+/// How a server's handler is set up, as a `BaseHTTPRequestHandler` subclass sets itself up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Handling {
+    /// `protocol_version`.
+    pub protocol: Protocol,
+    /// The methods the handler has a `do_<METHOD>` for: any other is answered 501 before the handler is called.
+    /// None: every method reaches the handler.
+    pub methods: Option<&'static [&'static str]>,
+    /// The body (by its Content-Length, up to 1 MiB) read before the handler is called, into [`Request::body`].
+    /// False leaves it to the handler, as a Python handler reads `rfile` itself ([`Responder::read_body`]).
+    pub read_body: bool,
+}
+
+impl Default for Handling {
+    fn default() -> Handling {
+        Handling {
+            protocol: Protocol::Http10,
+            methods: None,
+            read_body: true,
+        }
+    }
+}
+
+/// The longest body read for a handler; a longer one is left unread and the connection closed after the answer
+/// (every handler of the checks refuses one over 64 KiB anyway).
+const BODY_LIMIT: usize = 1 << 20;
+
+/// `http.client._MAXLINE`: the longest request line or header line.
+const MAX_LINE: usize = 65536;
+
+/// `http.client._MAXHEADERS`: the most header lines, the empty one after them counted.
+const MAX_HEADERS: usize = 100;
+
+/// `version_string()`.
+const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
+
+/// The answer a handler writes, the way `BaseHTTPRequestHandler` writes one: `send_response`, `send_header`,
+/// `end_headers`, then the body with `write`.
+pub struct Responder {
+    stream: TcpStream,
+    input: BufReader<TcpStream>,
+    head: Vec<u8>,
+    protocol: Protocol,
+    /// `request_version`: an answer to an HTTP/0.9 request has no status line and no headers.
+    version: String,
+    /// `command`: the request's method, empty while it is not known (a HEAD gets no error page).
+    method: String,
+    /// `close_connection`: no other request is read on this connection after this one.
+    close: bool,
+    /// The handler raised, in Python: nothing more is sent, and the connection ends.
+    failed: bool,
+}
+
+/// The reason Python 3.12 gives each status (`BaseHTTPRequestHandler.responses`); "" for one it does not know.
 pub fn reason(status: u16) -> &'static str {
     match status {
         100 => "Continue",
         101 => "Switching Protocols",
+        102 => "Processing",
         103 => "Early Hints",
         200 => "OK",
         201 => "Created",
         202 => "Accepted",
+        203 => "Non-Authoritative Information",
         204 => "No Content",
+        205 => "Reset Content",
         206 => "Partial Content",
+        207 => "Multi-Status",
+        208 => "Already Reported",
+        226 => "IM Used",
+        300 => "Multiple Choices",
         301 => "Moved Permanently",
         302 => "Found",
         303 => "See Other",
         304 => "Not Modified",
+        305 => "Use Proxy",
         307 => "Temporary Redirect",
         308 => "Permanent Redirect",
         400 => "Bad Request",
         401 => "Unauthorized",
+        402 => "Payment Required",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        406 => "Not Acceptable",
+        407 => "Proxy Authentication Required",
         408 => "Request Timeout",
+        409 => "Conflict",
         410 => "Gone",
+        411 => "Length Required",
+        412 => "Precondition Failed",
+        413 => "Request Entity Too Large",
+        414 => "Request-URI Too Long",
+        415 => "Unsupported Media Type",
         416 => "Requested Range Not Satisfiable",
+        417 => "Expectation Failed",
+        418 => "I'm a Teapot",
+        421 => "Misdirected Request",
+        422 => "Unprocessable Entity",
+        423 => "Locked",
+        424 => "Failed Dependency",
+        425 => "Too Early",
+        426 => "Upgrade Required",
+        428 => "Precondition Required",
         429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
+        451 => "Unavailable For Legal Reasons",
         500 => "Internal Server Error",
         501 => "Not Implemented",
         502 => "Bad Gateway",
         503 => "Service Unavailable",
         504 => "Gateway Timeout",
+        505 => "HTTP Version Not Supported",
+        506 => "Variant Also Negotiates",
+        507 => "Insufficient Storage",
+        508 => "Loop Detected",
+        510 => "Not Extended",
+        511 => "Network Authentication Required",
         _ => "",
     }
 }
 
-/// The longer explanation Python gives each status (`BaseHTTPRequestHandler.responses`), on its error pages.
+/// The longer explanation Python 3.12 gives each status (`BaseHTTPRequestHandler.responses`), on its error pages;
+/// "" for a status without one or one it does not know.
 pub fn explanation(status: u16) -> &'static str {
     match status {
         100 => "Request received, please continue",
@@ -331,26 +419,47 @@ pub fn explanation(status: u16) -> &'static str {
         200 => "Request fulfilled, document follows",
         201 => "Document created, URL follows",
         202 => "Request accepted, processing continues off-line",
+        203 => "Request fulfilled from cache",
         204 => "Request fulfilled, nothing follows",
+        205 => "Clear input form for further input",
         206 => "Partial content follows",
+        300 => "Object has several resources -- see URI list",
         301 | 308 => "Object moved permanently -- see URI list",
         302 | 307 => "Object moved temporarily -- see URI list",
         303 => "Object moved -- see Method and URL list",
         304 => "Document has not changed since given time",
+        305 => "You must use proxy specified in Location to access this resource",
         400 => "Bad request syntax or unsupported method",
         401 => "No permission -- see authorization schemes",
+        402 => "No payment -- see charging schemes",
         403 => "Request forbidden -- authorization will not help",
         404 => "Nothing matches the given URI",
         405 => "Specified method is invalid for this resource",
+        406 => "URI not available in preferred format",
+        407 => "You must authenticate with this proxy before proceeding",
         408 => "Request timed out; try again later",
+        409 => "Request conflict",
         410 => "URI no longer exists and has been permanently removed",
+        411 => "Client must specify Content-Length",
+        412 => "Precondition in headers is false",
+        413 => "Entity is too large",
+        414 => "URI is too long",
+        415 => "Entity body in unsupported format",
         416 => "Cannot satisfy request range",
+        417 => "Expect condition could not be satisfied",
+        418 => "Server refuses to brew coffee because it is a teapot.",
+        421 => "Server is not able to produce a response",
+        428 => "The origin server requires the request to be conditional",
         429 => "The user has sent too many requests in a given amount of time (\"rate limiting\")",
+        431 => "The server is unwilling to process the request because its header fields are too large",
+        451 => "The server is denying access to the resource as a consequence of a legal demand",
         500 => "Server got itself in trouble",
         501 => "Server does not support this operation",
         502 => "Invalid responses from another server/proxy",
         503 => "The server cannot process the request due to a high load",
         504 => "The gateway server did not receive a timely response",
+        505 => "Cannot fulfill request",
+        511 => "The client needs to authenticate to gain network access",
         _ => "",
     }
 }
@@ -383,23 +492,40 @@ pub fn http_date(time: SystemTime) -> String {
     )
 }
 
+fn given_up() -> io::Error {
+    io::Error::other("the answer was given up")
+}
+
 impl Responder {
     /// `send_response(status)`: the status line, then the server's name and the date.
     pub fn send_response(&mut self, status: u16) {
-        self.send_response_only(status);
-        self.send_header("Server", "BaseHTTP/0.6 thoron-qa");
+        self.send_response_message(status, None);
+    }
+
+    /// `send_response(status, message)`: `message` (the status's own reason when None) in the status line.
+    pub fn send_response_message(&mut self, status: u16, message: Option<&str>) {
+        self.send_response_only(status, message);
+        self.send_header("Server", SERVER);
         self.send_header("Date", &http_date(SystemTime::now()));
     }
 
-    /// `send_response_only(status)`: the status line alone.
-    pub fn send_response_only(&mut self, status: u16) {
-        self.head
-            .extend_from_slice(format!("{} {status} {}\r\n", self.protocol.text(), reason(status)).as_bytes());
+    /// `send_response_only(status, message)`: the status line alone (an early "103 Early Hints", the "100
+    /// Continue" before a body).
+    pub fn send_response_only(&mut self, status: u16, message: Option<&str>) {
+        if self.version != "HTTP/0.9" {
+            let message = message.unwrap_or(reason(status));
+            self.buffer(&format!("{} {status} {message}\r\n", self.protocol.text()));
+        }
     }
 
     /// `send_header(name, value)`; a "Connection" header decides whether the connection stays open.
     pub fn send_header(&mut self, name: &str, value: &str) {
-        self.head.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+        if self.failed {
+            return;
+        }
+        if self.version != "HTTP/0.9" {
+            self.buffer(&format!("{name}: {value}\r\n"));
+        }
         if name.eq_ignore_ascii_case("connection") {
             if value.eq_ignore_ascii_case("close") {
                 self.close = true;
@@ -409,20 +535,57 @@ impl Responder {
         }
     }
 
+    /// A line of the head, encoded as Python encodes it (latin-1, strictly).
+    fn buffer(&mut self, text: &str) {
+        if self.failed {
+            return;
+        }
+        match text
+            .chars()
+            .map(|c| u8::try_from(u32::from(c)).ok())
+            .collect::<Option<Vec<u8>>>()
+        {
+            Some(bytes) => self.head.extend_from_slice(&bytes),
+            // Python's UnicodeEncodeError: the handler ends there, and the connection with it
+            None => self.abort(),
+        }
+    }
+
     /// `end_headers()`: the headers so far, and the empty line after them, sent.
     pub fn end_headers(&mut self) -> io::Result<()> {
-        self.head.extend_from_slice(b"\r\n");
-        let head = std::mem::take(&mut self.head);
-        self.stream.write_all(&head)?;
+        if self.failed {
+            return Err(given_up());
+        }
+        if self.version != "HTTP/0.9" {
+            self.head.extend_from_slice(b"\r\n");
+            let head = std::mem::take(&mut self.head);
+            if let Err(e) = self.stream.write_all(&head) {
+                self.abort();
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// `wfile.write(bytes)`: written as it is, at once.
+    pub fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.failed {
+            return Err(given_up());
+        }
+        let written = self.stream.write_all(bytes);
+        if written.is_err() {
+            self.abort();
+        }
+        written
+    }
+
+    /// `wfile.flush()`.
+    pub fn flush(&mut self) -> io::Result<()> {
         self.stream.flush()
     }
 
-    /// `wfile.write(bytes)`.
-    pub fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.stream.write_all(bytes)
-    }
-
-    /// A whole answer: the status, the headers, Content-Length and the body.
+    /// A whole answer: the status, the headers as given (in their order), Content-Length when they have none,
+    /// then the body.
     pub fn send(&mut self, status: u16, headers: &[(&str, &str)], body: &[u8]) -> io::Result<()> {
         self.send_response(status);
         for (k, v) in headers {
@@ -436,38 +599,79 @@ impl Responder {
     }
 
     /// `send_error(status, message)`: the message (the status's own reason when None) in the status line, and
-    /// Python's own small HTML page for the error.
+    /// Python's own small HTML page for the error (none for a HEAD); the connection is closed after it.
     pub fn send_error(&mut self, status: u16, message: Option<&str>) -> io::Result<()> {
-        let known = !reason(status).is_empty();
-        let short = message.unwrap_or(if known { reason(status) } else { "???" });
-        let body = format!(
-            "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
-             <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
-             <p>Error code: {status}</p>\n        <p>Message: {}.</p>\n        <p>Error code explanation: {status} - \
-             {}.</p>\n    </body>\n</html>\n",
-            html_escape(short),
-            html_escape(if known { explanation(status) } else { "???" })
-        );
-        self.head
-            .extend_from_slice(format!("{} {status} {short}\r\n", self.protocol.text()).as_bytes());
-        self.send_header("Server", "BaseHTTP/0.6 thoron-qa");
-        self.send_header("Date", &http_date(SystemTime::now()));
+        self.send_error_explained(status, message, None)
+    }
+
+    /// `send_error(status, message, explain)`: as [`Responder::send_error`], with `explain` (the status's own
+    /// explanation when None) on the page.
+    pub fn send_error_explained(
+        &mut self,
+        status: u16,
+        message: Option<&str>,
+        explain: Option<&str>,
+    ) -> io::Result<()> {
+        let (short, long) = if reason(status).is_empty() {
+            ("???", "???")
+        } else {
+            (reason(status), explanation(status))
+        };
+        let message = message.unwrap_or(short);
+        let explain = explain.unwrap_or(long);
+        self.send_response_message(status, Some(message));
         self.send_header("Connection", "close");
-        let with_body = status >= 200 && !matches!(status, 204 | 205 | 304);
-        if with_body {
+        // no body for 1xx, 204, 205 and 304
+        let body = (status >= 200 && !matches!(status, 204 | 205 | 304)).then(|| {
+            format!(
+                "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        \
+                 <title>Error response</title>\n    </head>\n    <body>\n        <h1>Error response</h1>\n        \
+                 <p>Error code: {status}</p>\n        <p>Message: {}.</p>\n        <p>Error code explanation: \
+                 {status} - {}.</p>\n    </body>\n</html>\n",
+                html_escape(message),
+                html_escape(explain)
+            )
+        });
+        if let Some(body) = &body {
             self.send_header("Content-Type", "text/html;charset=utf-8");
             self.send_header("Content-Length", &body.len().to_string());
         }
         self.end_headers()?;
-        if with_body {
-            self.write(body.as_bytes())?;
+        match body {
+            Some(body) if self.method != "HEAD" => self.write(body.as_bytes()),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
-    /// `close_connection = True`: no other request is read on this connection (as when a Python handler fails).
+    /// `close_connection = True`: no other request is read on this connection.
     pub fn close_connection(&mut self) {
         self.close = true;
+    }
+
+    /// The handler gave up (it raised, in Python): what it buffered is dropped, nothing more is sent, and the
+    /// connection is closed after it.
+    pub fn abort(&mut self) {
+        self.failed = true;
+        self.close = true;
+        self.head.clear();
+    }
+
+    /// `rfile.read(n)`: up to `n` bytes of the request's body, fewer when the other end stops sending (all it
+    /// sends for `usize::MAX`). For a server that leaves the body to its handler ([`Handling::read_body`]).
+    pub fn read_body(&mut self, n: usize) -> io::Result<Vec<u8>> {
+        let mut body = Vec::with_capacity(n.min(BODY_LIMIT));
+        (&mut self.input).take(n as u64).read_to_end(&mut body)?;
+        Ok(body)
+    }
+
+    /// Reads what the other end still sends until it closes the connection, for at most `timeout` seconds
+    /// between two bytes (`connection.settimeout(timeout)`, then `rfile.read(1)` until it gives nothing).
+    pub fn drain(&mut self, timeout: f64) {
+        let _ = self
+            .stream
+            .set_read_timeout(Some(Duration::from_secs_f64(timeout.max(0.001))));
+        let mut byte = [0u8; 1];
+        while matches!(self.input.read(&mut byte), Ok(1)) {}
     }
 
     /// The connection itself, for a handler that writes in its own way.
@@ -476,13 +680,15 @@ impl Responder {
     }
 }
 
+/// `html.escape(text, quote=False)`.
 fn html_escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 type Handler = dyn Fn(&Request, &mut Responder) + Send + Sync;
 
-/// A local HTTP server: 127.0.0.1, a free port, a thread a connection; stopped when dropped.
+/// A local HTTP server: 127.0.0.1, a free port, a thread a connection; stopped when dropped (connections still
+/// open are left to end by themselves, as with Python's `daemon_threads`).
 pub struct Server {
     port: u16,
     stop: Arc<AtomicBool>,
@@ -509,8 +715,36 @@ impl Server {
         protocol: Protocol,
         handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
     ) -> io::Result<Server> {
+        let handling = Handling {
+            protocol,
+            ..Handling::default()
+        };
+        Server::start_handling(port, handling, handler)
+    }
+
+    /// Starts serving on 127.0.0.1 and a free port, answering in `protocol`: `handler` answers each request
+    /// whose method is one of `methods` (a handler's `do_GET`, `do_POST`); any other method gets Python's 501.
+    pub fn start_methods(
+        protocol: Protocol,
+        methods: &'static [&'static str],
+        handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let handling = Handling {
+            protocol,
+            methods: Some(methods),
+            read_body: true,
+        };
+        Server::start_handling(0, handling, handler)
+    }
+
+    /// Starts serving on 127.0.0.1 and `port` (0: a free one), set up as `handling` says.
+    pub fn start_handling(
+        port: u16,
+        handling: Handling,
+        handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
         let handler: Arc<Handler> = Arc::new(handler);
-        Server::start_tcp(port, move |stream| serve(stream, protocol, &*handler))
+        Server::start_tcp(port, move |stream| serve(stream, handling, &*handler))
     }
 
     /// `socketserver.ThreadingTCPServer` on 127.0.0.1 and `port` (0: a free one): each connection is handed to
@@ -538,6 +772,7 @@ impl Server {
         })
     }
 
+    /// `server_address[1]`.
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -547,7 +782,7 @@ impl Server {
         format!("http://127.0.0.1:{}", self.port)
     }
 
-    /// `shutdown()` and `server_close()`: no new connection is taken; ones being answered finish.
+    /// `shutdown()` and `server_close()`: no new connection is taken; ones being answered go on.
     pub fn shutdown(&mut self) {
         if let Some(thread) = self.thread.take() {
             self.stop.store(true, Ordering::SeqCst);
@@ -564,101 +799,311 @@ impl Drop for Server {
     }
 }
 
-fn serve(stream: TcpStream, protocol: Protocol, handler: &Handler) {
+/// `handle()`, `finish()` and `shutdown_request()`: one request, then more while the connection is kept; then
+/// the connection is closed.
+fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
     let Ok(client) = stream.peer_addr() else { return };
     let Ok(read_side) = stream.try_clone() else { return };
-    let mut reader = BufReader::new(read_side);
-    let mut responder = Responder {
+    let mut reply = Responder {
         stream,
+        input: BufReader::new(read_side),
         head: Vec::new(),
-        protocol,
+        protocol: handling.protocol,
+        version: String::new(),
+        method: String::new(),
         close: true,
+        failed: false,
     };
-    // handle(): one request, then more while neither side has closed the connection
-    while handle_one(&mut reader, &mut responder, client, handler) && !responder.close {}
-    let _ = responder.stream.flush();
-    let _ = responder.stream.shutdown(Shutdown::Write);
+    loop {
+        handle_one(&mut reply, client, handling, handler);
+        if reply.close {
+            break;
+        }
+    }
+    let _ = reply.stream.flush();
+    let _ = reply.stream.shutdown(Shutdown::Write);
+    discard_unread(&mut reply.input);
 }
 
-/// `handle_one_request()`: one request read and answered; false when there was none.
-fn handle_one(
-    reader: &mut BufReader<TcpStream>,
-    responder: &mut Responder,
-    client: SocketAddr,
-    handler: &Handler,
-) -> bool {
-    responder.close = true;
-    let mut line = String::new();
-    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-        return false;
+/// What the other end has sent and nothing read (a body nobody asked for) is taken off before the connection is
+/// closed: a socket closed with bytes unread resets the connection, and the other end can lose the answer it has
+/// not read yet.
+fn discard_unread(input: &mut BufReader<TcpStream>) {
+    if input.get_ref().set_nonblocking(true).is_err() {
+        return;
     }
-    let request_line = line.trim_end_matches(['\r', '\n']).to_string();
-    let words: Vec<&str> = request_line.split_whitespace().collect();
-    if words.is_empty() {
-        return false;
-    }
-    let (method, path, version) = match words.as_slice() {
-        [method, path, version] if version.starts_with("HTTP/") => {
-            (method.to_string(), path.to_string(), version.to_string())
+    let mut buffer = [0u8; 4096];
+    let mut left = BODY_LIMIT;
+    while left > 0 {
+        match input.read(&mut buffer) {
+            Ok(n) if n > 0 => left = left.saturating_sub(n),
+            _ => break,
         }
-        [method, path] if *method == "GET" => (method.to_string(), path.to_string(), "HTTP/0.9".to_string()),
-        _ => {
-            let _ = responder.send_error(400, Some(&format!("Bad request syntax ({request_line:?})")));
-            return false;
+    }
+}
+
+/// `rfile.readline(65537)`: a line with its end, of at most 65537 bytes; empty at the end of the stream.
+fn read_line(input: &mut BufReader<TcpStream>) -> io::Result<Vec<u8>> {
+    let mut line = Vec::new();
+    input.take(MAX_LINE as u64 + 1).read_until(b'\n', &mut line)?;
+    Ok(line)
+}
+
+/// `str(bytes, "iso-8859-1")`.
+fn latin1(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| char::from(*b)).collect()
+}
+
+/// `handle_one_request()`: one request read and answered (or refused). A failed read ends the connection without
+/// an answer, as Python's exception does.
+fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, handler: &Handler) {
+    reply.head.clear();
+    reply.failed = false;
+    reply.close = true;
+    reply.method.clear();
+    reply.version = "HTTP/0.9".into();
+    let Ok(raw) = read_line(&mut reply.input) else { return };
+    if raw.len() > MAX_LINE {
+        reply.version.clear();
+        let _ = reply.send_error(414, None);
+        return;
+    }
+    if raw.is_empty() {
+        return;
+    }
+    let Some(mut request) = parse_request(reply, &raw, client) else {
+        return;
+    };
+    if let Some(methods) = handling.methods {
+        if !methods.contains(&request.method.as_str()) {
+            let method = thoron_common::python::repr(&request.method);
+            let _ = reply.send_error(501, Some(&format!("Unsupported method ({method})")));
+            return;
+        }
+    }
+    if handling.read_body {
+        // int(self.headers.get("Content-Length") or 0), then rfile.read() of it
+        let length = request.header("Content-Length").and_then(py::int).unwrap_or(0).max(0) as u64;
+        if length as usize <= BODY_LIMIT {
+            let mut body = vec![0u8; length as usize];
+            match reply.input.read_exact(&mut body) {
+                Ok(()) => request.body = body,
+                Err(_) => reply.close = true,
+            }
+        } else {
+            // left unread: nothing more can be read from this connection
+            reply.close = true;
+        }
+    }
+    handler(&request, reply);
+    let _ = reply.stream.flush();
+}
+
+/// A request version's number and the text after "HTTP/", or None for one Python refuses (a part that is not
+/// digits, more than 10 of them, or not two parts).
+fn version_number(version: &str) -> Option<(&str, (u64, u64))> {
+    let base = version.strip_prefix("HTTP/")?;
+    let (major, minor) = base.split_once('.')?;
+    let part = |p: &str| -> Option<u64> {
+        if p.is_empty() || p.len() > 10 || !p.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        p.parse().ok()
+    };
+    if minor.contains('.') {
+        return None;
+    }
+    Some((base, (part(major)?, part(minor)?)))
+}
+
+/// `parse_request()`: the request, or None when an error was answered or the line had no words.
+fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Option<Request> {
+    let line = latin1(raw);
+    let request_line = line.trim_end_matches(['\r', '\n']);
+    let words: Vec<&str> = request_line.split(py::is_space).filter(|w| !w.is_empty()).collect();
+    if words.is_empty() {
+        return None;
+    }
+    if words.len() >= 3 {
+        let version = words[words.len() - 1];
+        let Some((base, number)) = version_number(version) else {
+            let text = format!("Bad request version ({})", thoron_common::python::repr(version));
+            let _ = reply.send_error(400, Some(&text));
+            return None;
+        };
+        if number >= (1, 1) && reply.protocol == Protocol::Http11 {
+            reply.close = false;
+        }
+        if number >= (2, 0) {
+            let _ = reply.send_error(505, Some(&format!("Invalid HTTP version ({base})")));
+            return None;
+        }
+        reply.version = version.to_string();
+    }
+    if !(2..=3).contains(&words.len()) {
+        let text = format!("Bad request syntax ({})", thoron_common::python::repr(request_line));
+        let _ = reply.send_error(400, Some(&text));
+        return None;
+    }
+    let (method, mut path) = (words[0].to_string(), words[1].to_string());
+    if words.len() == 2 {
+        reply.close = true;
+        if method != "GET" {
+            let text = format!("Bad HTTP/0.9 request type ({})", thoron_common::python::repr(&method));
+            let _ = reply.send_error(400, Some(&text));
+            return None;
+        }
+    }
+    reply.method = method.clone();
+    if path.starts_with("//") {
+        path = format!("/{}", path.trim_start_matches('/'));
+    }
+    let headers = match read_headers(&mut reply.input) {
+        Ok(Ok(headers)) => headers,
+        Ok(Err(HeaderError::LineTooLong)) => {
+            let explain = format!("got more than {MAX_LINE} bytes when reading header line");
+            let _ = reply.send_error_explained(431, Some("Line too long"), Some(&explain));
+            return None;
+        }
+        Ok(Err(HeaderError::TooMany)) => {
+            let explain = format!("got more than {MAX_HEADERS} headers");
+            let _ = reply.send_error_explained(431, Some("Too many headers"), Some(&explain));
+            return None;
+        }
+        Err(_) => {
+            reply.close = true;
+            return None;
         }
     };
-    let at_least_1_1 = version
-        .strip_prefix("HTTP/")
-        .and_then(|v| v.split_once('.'))
-        .and_then(|(major, minor)| Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?)))
-        .is_some_and(|v| v >= (1, 1));
-    if at_least_1_1 && responder.protocol == Protocol::Http11 {
-        responder.close = false;
+    let connection = header_of(&headers, "Connection").unwrap_or("").to_ascii_lowercase();
+    if connection == "close" {
+        reply.close = true;
+    } else if connection == "keep-alive" && reply.protocol == Protocol::Http11 {
+        reply.close = false;
     }
-    let mut headers = Vec::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-            break;
-        }
-        let text = line.trim_end_matches(['\r', '\n']);
-        if text.is_empty() {
-            break;
-        }
-        if let Some((k, v)) = text.split_once(':') {
-            headers.push((k.trim().to_string(), v.trim().to_string()));
+    let expect = header_of(&headers, "Expect").unwrap_or("").to_ascii_lowercase();
+    if expect == "100-continue" && reply.protocol == Protocol::Http11 && reply.version.as_str() >= "HTTP/1.1" {
+        // handle_expect_100()
+        reply.send_response_only(100, None);
+        if reply.end_headers().is_err() {
+            return None;
         }
     }
-    let connection = headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("connection"))
-        .map(|(_, v)| v.to_ascii_lowercase());
-    match connection.as_deref() {
-        Some("close") => responder.close = true,
-        Some("keep-alive") if responder.protocol == Protocol::Http11 => responder.close = false,
-        _ => {}
-    }
-    let length = headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, v)| v.parse::<usize>().ok())
-        .unwrap_or(0);
-    let mut body = vec![0u8; length];
-    if reader.read_exact(&mut body).is_err() {
-        body.clear();
-        responder.close = true;
-    }
-    let request = Request {
+    Some(Request {
         method,
         path,
-        version,
+        version: reply.version.clone(),
         headers,
-        body,
+        body: Vec::new(),
         client,
-    };
-    handler(&request, responder);
-    let _ = responder.stream.flush();
-    true
+    })
+}
+
+enum HeaderError {
+    LineTooLong,
+    TooMany,
+}
+
+/// `http.client.parse_headers(rfile)`: the header lines up to the empty one, then read as `email.parser` reads
+/// them.
+fn read_headers(
+    input: &mut BufReader<TcpStream>,
+) -> io::Result<std::result::Result<Vec<(String, String)>, HeaderError>> {
+    let mut lines = Vec::new();
+    loop {
+        let line = read_line(input)?;
+        if line.len() > MAX_LINE {
+            return Ok(Err(HeaderError::LineTooLong));
+        }
+        let end = matches!(line.as_slice(), b"" | b"\r\n" | b"\n");
+        lines.push(line);
+        if lines.len() > MAX_HEADERS {
+            return Ok(Err(HeaderError::TooMany));
+        }
+        if end {
+            break;
+        }
+    }
+    Ok(Ok(parse_header_lines(&latin1(&lines.concat()))))
+}
+
+/// The lines of `text` with their ends, split at "\r\n", "\r" or "\n" as `email.feedparser` splits them.
+fn lines_with_ends(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let (mut out, mut start, mut i) = (Vec::new(), 0, 0);
+    while i < bytes.len() {
+        let end = match bytes[i] {
+            b'\r' if bytes.get(i + 1) == Some(&b'\n') => i + 2,
+            b'\r' | b'\n' => i + 1,
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        out.push(&text[start..end]);
+        (start, i) = (end, end);
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
+}
+
+/// email's `headerRE`: "From ", a name of printable characters other than ':' followed by ':', or white space
+/// first.
+fn header_like(line: &str) -> bool {
+    if line.starts_with("From ") || line.starts_with([' ', '\t']) {
+        return true;
+    }
+    let name = line.find(|c: char| !matches!(c, '\x21'..='\x39' | '\x3b'..='\x7e'));
+    line[name.unwrap_or(line.len())..].starts_with(':')
+}
+
+/// The headers of a request's head, as `email.parser.Parser` (policy compat32) reads them: up to the first line
+/// that is no header; a line that starts with white space goes on the header before it (with its line end, as
+/// Python keeps it), a "From " line and a line that starts with ':' are no header.
+fn parse_header_lines(text: &str) -> Vec<(String, String)> {
+    let lines: Vec<&str> = lines_with_ends(text)
+        .into_iter()
+        .take_while(|l| header_like(l))
+        .collect();
+    let mut headers = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    for (number, line) in lines.iter().enumerate() {
+        if line.starts_with([' ', '\t']) {
+            if !current.is_empty() {
+                current.push(line);
+            }
+            continue;
+        }
+        store_header(&mut current, &mut headers);
+        if line.starts_with("From ") {
+            // the last line is the body's first, pushed back
+            if number != 0 && number + 1 == lines.len() {
+                break;
+            }
+            continue;
+        }
+        if line.find(':').is_some_and(|i| i > 0) {
+            current.push(line);
+        }
+    }
+    store_header(&mut current, &mut headers);
+    headers
+}
+
+/// compat32's `header_source_parse()`: the name up to the ':' as it is; the value is the rest of the first line
+/// and the lines after it, white space and line ends stripped at its start and line ends at its end.
+fn store_header(current: &mut Vec<&str>, headers: &mut Vec<(String, String)>) {
+    if let Some((first, rest)) = current.split_first() {
+        let (name, value) = first.split_once(':').unwrap_or((first, ""));
+        let value = [value].iter().chain(rest).copied().collect::<String>();
+        let value = value
+            .trim_start_matches([' ', '\t', '\r', '\n'])
+            .trim_end_matches(['\r', '\n']);
+        headers.push((name.to_string(), value.to_string()));
+    }
+    current.clear();
 }
 
 /// What `BaseHTTPRequestHandler` answers a request whose method its handler has no `do_<METHOD>` for (501, and

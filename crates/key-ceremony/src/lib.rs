@@ -23,7 +23,6 @@
 pub mod cli;
 pub mod crypto;
 pub mod getpass;
-pub mod random;
 pub mod sandbox;
 pub mod zip;
 
@@ -33,9 +32,9 @@ use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use thoron_common::{ed25519, sha256};
-use thoron_update_manifest::json::{self, Value};
-use thoron_update_manifest::{base64, python};
+use thoron_common::pyjson::{self, Value};
+use thoron_common::{base64, ed25519, random, sha256};
+use thoron_update_manifest::python;
 
 pub const UPDATE_KEY: &str = "update-manifest.key";
 pub const ADBLOCK_KEY: &str = "adblock-resources.key";
@@ -812,11 +811,7 @@ impl Ceremony<'_> {
                 Value::from(sha256::hex(&sha256::digest(&keyring_bytes))),
             ),
         ]);
-        let style = json::Style {
-            indent: Some(2),
-            sort_keys: false,
-        };
-        let text = json::dumps(&info, style).unwrap_or_default();
+        let text = pyjson::dumps(&info, pyjson::Style::default().indent(2));
         write_lf(&public.join(PUBLIC_JSON), &format!("{text}\n"))?;
         self.check_keys(out, public, true)?;
         Ok(info)
@@ -908,11 +903,8 @@ impl Ceremony<'_> {
             ("salt", Value::from(b64(&salt))),
             ("nonce", Value::from(b64(&nonce))),
         ]);
-        let style = json::Style {
-            indent: None,
-            sort_keys: true,
-        };
-        let head = [MAGIC, json::dumps(&header, style).unwrap_or_default().as_bytes(), b"\n"].concat();
+        let style = pyjson::Style::default().sort_keys(true);
+        let head = [MAGIC, pyjson::dumps(&header, style).as_bytes(), b"\n"].concat();
         let mut key = backup_key(passphrase, &salt, s)?;
         let sealed = [head.clone(), crypto::aes_gcm_encrypt(&key, &nonce, packed, &head)].concat();
         key.fill(0);
@@ -1058,13 +1050,7 @@ pub fn read_public(public: &Path) -> Result<Value> {
             error.as_bytes()[at]
         ))
     })?;
-    let info = json::loads(&text, json::Strict::default()).map_err(|error| {
-        let message = match error {
-            json::ReadError::NotJson(message) => message,
-            other => format!("{other:?}"),
-        };
-        CeremonyError(format!("{}: {message}", shown(&path)))
-    })?;
+    let info = pyjson::loads(&text).map_err(|error| CeremonyError(format!("{}: {error}", shown(&path))))?;
     for name in [
         "update_manifest",
         "adblock_resources",
@@ -1200,7 +1186,7 @@ pub fn opened(sealed: &[u8], passphrase: &str) -> Result<Vec<(String, Vec<u8>)>>
     let end = MAGIC.len() + near.iter().position(|b| *b == b'\n').unwrap_or(0) + 1;
     let damaged = || CeremonyError("the backup's header is damaged".into());
     let header_text = std::str::from_utf8(&sealed[MAGIC.len()..end]).map_err(|_| damaged())?;
-    let header = json::loads(header_text, json::Strict::default()).map_err(|_| damaged())?;
+    let header = pyjson::loads(header_text).map_err(|_| damaged())?;
     if !header.is_map() {
         return Err(damaged());
     }

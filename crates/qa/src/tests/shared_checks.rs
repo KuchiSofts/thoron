@@ -196,6 +196,18 @@ fn test_the_page_server_names_each_page() {
     assert_eq!(TITLE, "Thoron session test ");
 }
 
+// from qa-portable, which had a copy of the page server
+#[test]
+fn test_the_page_server_serves_the_pages() {
+    let server = PageServer::start(0).unwrap();
+    let reply = http::fetch("GET", &format!("{}work-a1", server.base), None, &[], 10.0).unwrap();
+    assert_eq!((reply.status, reply.body.clone()), (200, page("work-a1")));
+    assert_eq!(reply.header("Cache-Control"), Some("no-store"));
+    let missing = http::fetch("GET", &format!("{}../x", server.base), None, &[], 10.0).unwrap();
+    assert_eq!((missing.status, missing.body), (404, b"not found".to_vec()));
+    drop(server);
+}
+
 #[test]
 fn test_the_page_server_keeps_its_connection_for_the_next_page() {
     let server = PageServer::start(0).unwrap();
@@ -290,4 +302,43 @@ fn test_the_buttons_on_one_line_are_told_apart_by_where_they_are() {
     ];
     let names: Vec<String> = row(&buttons, &toolbar).into_iter().map(|b| b.name).collect();
     assert_eq!(names, ["back", "star", toolbar.name.as_str(), "menu"]);
+}
+
+// from qa-sandbox, which had a copy of signed() (it now uses signed_packages)
+
+#[test]
+fn test_signed_makes_a_manifest_its_key_signs() {
+    use thoron_common::pyjson::Value as Manifest;
+    let packages = Manifest::map([(
+        VARIANT,
+        Manifest::map([(
+            "installed",
+            Manifest::map([(
+                "full",
+                Manifest::map([
+                    (
+                        "url",
+                        Manifest::from("https://github.com/KuchiSofts/thoron/releases/download/v0.1.1/a.exe"),
+                    ),
+                    ("size", Manifest::from(3)),
+                    (
+                        "sha256",
+                        Manifest::from(thoron_common::sha256::hex(&thoron_common::sha256::digest(b"abc"))),
+                    ),
+                ]),
+            )]),
+        )]),
+    )]);
+    let (raw, sig) = signed_packages("159.0.8154.3400", packages, None, &test_key(), THORON_VERSION).unwrap();
+    assert!(thoron_update_manifest::signature_holds(
+        &raw,
+        &sig,
+        &thoron_update_manifest::public_key_of(&test_key())
+    ));
+    let data = crate::py::loads_bytes(&raw).unwrap();
+    assert_eq!(data["channel"], json!("stable"));
+    assert_eq!(data["version"], json!("159.0.8154.3400"));
+    assert_eq!(data["min_updater_version"], json!("159.0.8154.3400")); // the version itself when not given
+    assert_eq!(data["thoron_version"], json!("0.1.1"));
+    assert_eq!(data["critical"], json!(false));
 }

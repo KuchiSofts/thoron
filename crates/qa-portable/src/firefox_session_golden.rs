@@ -11,10 +11,10 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use thoron_common::pyjson::Style;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
-use thoron_sessions::pyjson::Style;
 
 use crate::scripts;
 use crate::session_golden as golden;
@@ -184,7 +184,7 @@ pub fn build(firefox: &Path, work: &Path, out: &Path) -> Result<Built> {
     let made = (|| -> Result<Built> {
         let port = free_port()?;
         files::write_text(&profile.join("user.js"), &user_js(port))?;
-        let server = golden::PageServer::new(0)?;
+        let server = golden::PageServer::start(0)?;
         let ran = (|| -> Result<Value> {
             // Firefox's chrome code (where tabs, groups and windows are made) needs system access
             let mut command = Command::new(firefox);
@@ -215,7 +215,7 @@ pub fn build(firefox: &Path, work: &Path, out: &Path) -> Result<Built> {
             }
             Ok(built)
         })();
-        server.close();
+        drop(server);
         let built = ran?;
         let written = profile.join("sessionstore.jsonlz4");
         if !written.is_file() {
@@ -234,7 +234,7 @@ pub fn build(firefox: &Path, work: &Path, out: &Path) -> Result<Built> {
         fs::write(out.join("sessionstore.jsonlz4"), &data)?;
         let reading = thoron_firefox_sessions::read_firefox_session(&data).map_err(|e| Error::Value(e.0))?;
         let value = reading.to_value();
-        let text = thoron_sessions::pyjson::dumps_text(&value, &Style::indented(1, false));
+        let text = thoron_common::pyjson::dumps(&value, Style::default().indent(1).ensure_ascii(false));
         files::write_text_newline(&out.join("expected.json"), &format!("{text}\n"), "\n")?;
         Ok(Built {
             built,
@@ -287,7 +287,7 @@ pub fn plan_problems(reading: &Value) -> Result<Vec<String>> {
 pub const PROG: &str = "thoron-qa-portable firefox-session-golden";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--firefox", Kind::Text),
         Opt::new("--work", Kind::Text).required(),
@@ -297,12 +297,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
-    let firefox = PathBuf::from(a.text("--firefox").unwrap_or(DEFAULT_FIREFOX));
-    let out_dir = PathBuf::from(a.text("--out").unwrap_or_default());
+    let firefox = PathBuf::from(a.get("--firefox").unwrap_or(DEFAULT_FIREFOX));
+    let out_dir = PathBuf::from(a.get("--out").unwrap_or_default());
     let result = match build(&firefox, &crate::resolve(&work.to_string_lossy()), &out_dir) {
         Ok(result) => result,
         Err(e) => return crate::crashed(&e, err),

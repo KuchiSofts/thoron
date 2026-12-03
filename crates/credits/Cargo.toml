@@ -15,4 +15,4 @@ path = "src/main.rs"
 [dependencies]
 regex = "1"
 serde_json = "1"
-thoron-pytext = { path = "../pytext" }
+thoron-common = { path = "../common" }

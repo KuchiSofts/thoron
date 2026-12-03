@@ -10,7 +10,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 
-use thoron_qa::args::{Kind, Opt};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::http::{http_date, reason};
 use thoron_qa::py;
 
@@ -135,15 +135,15 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let Some(port) = py::int(&port).and_then(|p| u16::try_from(p).ok()) else {
-        let usage = thoron_qa::args::usage(&prog, &opts, None);
+        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
         let text = format!("argument port: invalid int value: {}", crate::machine::repr(&port));
         return cli::error(&usage, &prog, &text, err);
     };
-    let root = match a.text("--directory") {
+    let root = match a.get("--directory") {
         Some(folder) => PathBuf::from(folder),
         None => std::env::current_dir().unwrap_or_default(),
     };
-    match serve(&root, a.text("--bind").unwrap_or("0.0.0.0"), port, out) {
+    match serve(&root, a.get("--bind").unwrap_or("0.0.0.0"), port, out) {
         Ok(()) => 0,
         Err(e) => {
             let _ = writeln!(err, "OSError: {}", thoron_qa::error::os_text(&e));

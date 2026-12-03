@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use thoron_qa::args::{self, Opt, Outcome, Parsed};
+use thoron_common::pyargs::{self as args, Namespace, Opt, Stop};
 
 /// The program.
 pub const PROGRAM: &str = "thoron-qa-linux";
@@ -35,14 +35,14 @@ pub fn parse(
     argv: &[String],
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<Parsed, u8> {
+) -> Result<Namespace, u8> {
     match args::parse(prog, description, opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok(parsed),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok(parsed),
+        Err(Stop::Help(text)) => {
             let _ = out.write_all(text.as_bytes());
             Err(0)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let _ = err.write_all(text.as_bytes());
             Err(2)
         }
@@ -64,14 +64,14 @@ pub fn parse_with_probe(
     argv: &[String],
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<(Parsed, bool), u8> {
+) -> Result<(Namespace, bool), u8> {
     if argv.first().map(String::as_str) == Some("probe") {
         let sub = format!("{prog} probe");
         return parse(&sub, "", probe_opts, &argv[1..], out, err).map(|p| (p, true));
     }
     match args::parse(prog, description, opts, argv, None) {
-        Outcome::Parsed(parsed) => Ok((parsed, false)),
-        Outcome::Help(text) => {
+        Ok(parsed) => Ok((parsed, false)),
+        Err(Stop::Help(text)) => {
             // argparse names the command too
             let usage = usage_with_probe(prog, opts);
             let text = text.replacen(&args::usage(prog, opts, None), &usage, 1).replacen(
@@ -83,7 +83,7 @@ pub fn parse_with_probe(
             let _ = out.write_all(text.as_bytes());
             Err(0)
         }
-        Outcome::Error(text) => {
+        Err(Stop::Error(text)) => {
             let text = text.replacen(&args::usage(prog, opts, None), &usage_with_probe(prog, opts), 1);
             let _ = err.write_all(text.as_bytes());
             Err(2)

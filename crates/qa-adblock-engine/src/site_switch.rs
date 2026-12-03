@@ -22,8 +22,8 @@ use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 
 use crate::common::{self, get};
-use crate::mv2::{self, TestServer};
 use crate::Options;
+use thoron_browser_checks::mv2_check::{self as mv2, TestServer};
 
 pub const MODES: [&str; 3] = ["none", "site", "everywhere"];
 pub const PAGE_TIMEOUT_S: f64 = 90.0;
@@ -179,6 +179,21 @@ fn launch(browser: &Path, profile: &Path, port: u16, log: Option<&Path>) -> Resu
     Process::spawn(&mut command)
 }
 
+/// The ad test server's latest page result (Python's dict), read as JSON.
+fn posted(server: &TestServer) -> Option<Value> {
+    let dict = server.posted()?;
+    let text = thoron_browser_checks::value::dumps(&dict.into()).ok()?;
+    py::loads(&text).ok()
+}
+
+/// An error of thoron-browser-checks ("<class>: <text>", as a traceback ends) as this crate's.
+fn uncaught(e: thoron_browser_checks::Uncaught) -> Error {
+    match e.0.strip_prefix("OSError: ") {
+        Some(text) => Error::Os(text.to_string()),
+        None => Error::Runtime(e.0),
+    }
+}
+
 fn settings_tab(port: u16) -> Result<thoron_qa::cdp::WebSocket> {
     let target = open(port, "chrome://settings/content/ads")?;
     py::sleep(3.0);
@@ -188,7 +203,7 @@ fn settings_tab(port: u16) -> Result<thoron_qa::cdp::WebSocket> {
 /// `run_mode()`: one mode on `profile`: the choice made, the ad test page loaded; the run as a dict (its log's
 /// path under "log").
 pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
-    let server = TestServer::start()?;
+    let server = TestServer::start(Path::new("")).map_err(uncaught)?;
     let log: Option<PathBuf> = if mode == "none" {
         let name = profile
             .file_name()
@@ -198,7 +213,7 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
     } else {
         None
     };
-    let mut proc = launch(browser, profile, server.port(), log.as_deref())?;
+    let mut proc = launch(browser, profile, server.port, log.as_deref())?;
     let mut port = None;
     let ran = (|| -> Result<Value> {
         let devtools = devtools_port(profile)?;
@@ -223,10 +238,10 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
             called?;
             py::sleep(1.0);
         }
-        open(devtools, &format!("http://127.0.0.1:{}/test.html", server.port()))?;
+        open(devtools, &format!("http://127.0.0.1:{}/test.html", server.port))?;
         let deadline = py::monotonic() + PAGE_TIMEOUT_S;
         while py::monotonic() < deadline {
-            let r = server.posted();
+            let r = posted(&server);
             if let Some(r) = r.filter(py::truthy) {
                 if py::eq_of(get(&r, "attempts"), &json!(mv2::ATTEMPTS)) && py::truthy_of(get(&r, "frame")) {
                     py::sleep(2.0);
@@ -235,7 +250,7 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
             }
             py::sleep(0.5);
         }
-        let page = server.posted();
+        let page = posted(&server);
         let ok = page
             .as_ref()
             .is_some_and(|p| py::truthy(p) && py::eq_of(get(p, "attempts"), &json!(mv2::ATTEMPTS)));

@@ -7,8 +7,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::pyjson::{self, Value as Json};
 use thoron_update_manifest as mf;
-use thoron_update_manifest::json::Value as Json;
 
 use super::*;
 
@@ -686,16 +686,13 @@ pub fn combine_problems(sources: &[PathBuf], public_key: &[u8; 32], now: i64) ->
         out.push("the notes differ beyond their lists of files".into());
     }
     if let Some(first) = manifests.first() {
-        let style = mf::json::Style {
-            indent: None,
-            sort_keys: true,
-        };
+        let style = pyjson::Style::default().sort_keys(true);
         let mut rest: Vec<String> = manifests
             .iter()
             .map(|m| {
                 let mut m = m.clone();
                 m.remove("packages");
-                mf::json::dumps(&m, style).unwrap_or_default()
+                pyjson::dumps(&m, style)
             })
             .collect();
         rest.sort();
@@ -749,7 +746,7 @@ pub fn combine(
             for (variant, kinds) in manifest
                 .get("packages")
                 .and_then(Json::as_map)
-                .cloned()
+                .map(<[_]>::to_vec)
                 .unwrap_or_default()
             {
                 packages.set(variant, kinds);

@@ -13,6 +13,7 @@ use std::path::Path;
 use crate::py::repr;
 use miniz_oxide::inflate::stream::{inflate, InflateState};
 use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
+use thoron_common::deflate::crc32;
 
 use crate::py::{bytes_repr, decode_utf8, open, PyError};
 use crate::pychars::CP437_HIGH;
@@ -166,27 +167,6 @@ fn name_of(data: &[u8], flags: u16) -> Result<String, PyError> {
     } else {
         Ok(cp437(data))
     }
-}
-
-/// CRC-32 as zlib and binascii compute it.
-pub fn crc32(data: &[u8], crc: u32) -> u32 {
-    static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        let mut table = [0u32; 256];
-        for (n, entry) in table.iter_mut().enumerate() {
-            let mut c = n as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
-            }
-            *entry = c;
-        }
-        table
-    });
-    let mut c = !crc;
-    for &b in data {
-        c = table[((c ^ u32::from(b)) & 0xFF) as usize] ^ (c >> 8);
-    }
-    !c
 }
 
 fn u16_at(data: &[u8], at: usize) -> u16 {

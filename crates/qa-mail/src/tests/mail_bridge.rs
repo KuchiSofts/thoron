@@ -129,7 +129,7 @@ mod stand_in {
     fn pem_sha256(path: &std::path::Path) -> String {
         let text = std::fs::read_to_string(path).unwrap();
         let body: String = text.lines().filter(|l| !l.starts_with("-----")).collect();
-        let der = thoron_update_manifest::base64::decode_text(&body, true).unwrap();
+        let der = thoron_common::base64::decode_text(&body, true).unwrap();
         sha256::hex(&sha256::digest(&der)).to_uppercase()
     }
 

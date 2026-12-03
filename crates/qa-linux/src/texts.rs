@@ -4,26 +4,6 @@
 //! The texts of the checks, word for word as the Python checks have them: their docstrings (the help of each
 //! command), the shell scripts they run in the test machines, and the scripts they give the browser.
 
-/// tools/qa/about_updater_check.py: docstring.
-pub const ABOUT_UPDATER_DOC: &str = r#"What the About page says about updates, and what the updater asks for, in a real build (ROADMAP P3.9, P3.20).
-
-The build starts headless with a fresh profile of its own and every outside name unresolvable, without
---disable-background-networking (so the updater may do what it does on its own), and with a network log.
-The About page (chrome://settings/help) is opened, as a person opening it asks for a look.
-
-    without a key (every build until the key ceremony, P2.11): the page shows no update line, and the
-    updater asks no host at all, neither on its own nor when the page opens (no name that belongs to
-    GitHub in the network log)
-    with --expect-key: the page shows a line, and the updater asked github.com (offline here, so the
-    line is the error that the manifest could not be fetched)
-
-    based on   when the page shows the line under the version ("Based on Chromium <version>", in builds with a
-               Thoron rebuild number), it names Chromium: on 2026-11-25 every 159 build read "Based on Thoron"
-
-    py -3 -I tools/qa/about_updater_check.py --browser <Chrome-bin>\thoron.exe --work <scratch dir> [--expect-key]
-Exit status 0 only when every step passes.
-"#;
-
 /// tools/qa/linux_about_updater_check.py: docstring.
 pub const LINUX_ABOUT_UPDATER_DOC: &str = r"The About page and the updater of a Linux copy (ROADMAP P3.23), as thoron-qa-linux about-updater-check checks them
 on Windows. Run on Windows.

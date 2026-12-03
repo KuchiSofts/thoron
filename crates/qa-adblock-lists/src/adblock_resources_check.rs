@@ -16,16 +16,16 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Value};
+use thoron_adblock_resources as ar;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
+use thoron_qa::adblock_update_check::{split_lists, Lists};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http;
 use thoron_qa::process::Process;
 use thoron_qa::{bench, py};
-use thoron_qa_checks::adblock_update_check::{split_lists, Lists};
 
-use crate::adblock_resources as ar;
 use crate::common::{self, eval, Steps};
-use crate::server;
 
 pub const PAGE_HOST: &str = "resources-check.test";
 pub const RESOURCES_PATH: &str = "/lists/thoron_adblock_resources.signed";
@@ -77,7 +77,7 @@ pub struct Shared {
 
 /// The local server: the lists, the signed update (when there is one) and the test page.
 pub struct Server {
-    _server: server::Server,
+    _server: http::Server,
     pub port: u16,
     pub shared: Arc<Shared>,
 }
@@ -86,8 +86,8 @@ impl Server {
     pub fn start(lists: Lists) -> Result<Server> {
         let shared = Arc::new(Shared::default());
         let state = shared.clone();
-        let server = server::Server::start("HTTP/1.1", &["GET"], move |request, reply| {
-            let (path, _) = server::split_target(&request.path);
+        let server = common::start_server(http::Protocol::Http11, &["GET"], move |request, reply| {
+            let (path, _) = common::split_target(&request.path);
             let mut send = |code: u16, kind: &str, body: &[u8]| {
                 reply.send_response(code);
                 reply.send_header("Content-Type", kind);
@@ -107,8 +107,8 @@ impl Server {
             } else if let Some(text) = path
                 .strip_prefix("/lists/")
                 .and_then(|rest| rest.strip_suffix(".txt"))
-                .and_then(|id| lists.iter().find(|(k, _)| k == id))
-                .map(|(_, text)| text.clone())
+                .and_then(|id| lists.get(id))
+                .cloned()
             {
                 send(200, "text/plain; charset=utf-8", text.as_bytes());
             } else if path == "/page.html" {
@@ -403,8 +403,10 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let shipped = common::read_text(&bundled_dir.join("thoron_adblock_resources.json"))?;
     let (private, public) = ar::keygen()?;
     let (_, other_public) = ar::keygen()?;
-    let signed_new = ar::sign(&with_mark(&shipped, "A")?, NEW, &private)?;
-    let signed_old = ar::sign(&with_mark(&shipped, "B")?, OLD, &private)?;
+    // a refusal is a ValueError (or one of its kinds) in Python
+    let refused = |e: ar::Error| Error::Value(e.text);
+    let signed_new = ar::sign(&with_mark(&shipped, "A")?, NEW, &private).map_err(refused)?;
+    let signed_old = ar::sign(&with_mark(&shipped, "B")?, OLD, &private).map_err(refused)?;
     let profile = common::mkdtemp("resources-", work)?;
     let mut report = Steps::new(out);
     let server = Server::start(lists)?;

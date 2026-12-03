@@ -8,10 +8,10 @@
 
 use super::*;
 use crate::fuzz::Fixed;
-use crate::pyjson::{JsonError, Style};
-use crate::pyrandom::Random;
 use std::collections::BTreeMap;
 use std::time::Duration;
+use thoron_common::pyjson::{self, Style};
+use thoron_common::pyrandom::Random;
 
 const BROWSERS: [&str; 3] = ["chrome", "thorium", "thoron"];
 
@@ -31,7 +31,7 @@ fn find(folder: &Path, prefix: &str) -> PathBuf {
 }
 
 fn parse_file(path: &Path) -> Value {
-    pyjson::parse(&fs::read_to_string(path).unwrap()).unwrap()
+    pyjson::loads(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
 /// (its Session_ file, its Tabs_ file, its expected.json)
@@ -337,10 +337,10 @@ fn chrome_files() -> (Vec<u8>, Vec<u8>) {
 
 fn read_any(data: &[u8]) {
     if let Ok(reading) = read_session(data) {
-        pyjson::dumps(&reading.to_value(), &Style::python(true));
+        pyjson::dumps_bytes(&reading.to_value(), Style::default());
     }
     if let Ok(reading) = read_closed(data) {
-        pyjson::dumps(&reading.to_value(), &Style::python(true));
+        pyjson::dumps_bytes(&reading.to_value(), Style::default());
     }
 }
 
@@ -539,7 +539,7 @@ fn test_text_that_is_not_valid_unicode_is_replaced() {
         (nav.url.as_str(), nav.title.as_str()),
         ("http://127.0.0.1/\u{fffd}", "\u{fffd}")
     );
-    pyjson::dumps(&reading.to_value(), &Style::python(true));
+    pyjson::dumps_bytes(&reading.to_value(), Style::default());
 }
 
 // --- ReplayTests: the browser's rules (session_service_commands.cc), on small made-up files --------------------
@@ -894,8 +894,9 @@ fn test_nothing_to_read() {
     .unwrap();
     let reading = read_profile(&p.profile);
     let note = reading.get("notes").unwrap().as_list().unwrap()[0]
-        .text()
+        .as_text()
         .unwrap()
+        .as_bytes()
         .to_vec();
     assert!(String::from_utf8(note).unwrap().contains("encrypted"));
 }
@@ -918,12 +919,12 @@ fn test_the_command_line_only_reads() {
     );
     let (code, out, _) = run_main(&["read", "--profile", &profile], &Hooks::standard());
     assert_eq!(code, 0);
-    assert_eq!(pyjson::parse(&out).unwrap().get("format"), Some(&Value::str(FORMAT)));
+    assert_eq!(pyjson::loads(&out).unwrap().get("format"), Some(&Value::str(FORMAT)));
     let (code, out, _) = run_main(&["read", "--file", &file_arg], &Hooks::standard());
     assert_eq!(code, 0);
     let commands = read_session(&before).unwrap().commands as i64;
     assert_eq!(
-        pyjson::parse(&out).unwrap().get("commands"),
+        pyjson::loads(&out).unwrap().get("commands"),
         Some(&Value::int(commands))
     );
     assert_eq!(fs::read(&path).unwrap(), before);
@@ -1000,7 +1001,7 @@ fn without_file(value: &Value) -> Value {
     Value::Map(
         pairs
             .iter()
-            .filter(|(k, _)| k != b"file")
+            .filter(|(k, _)| *k != "file")
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
     )
@@ -1244,7 +1245,7 @@ fn test_restore_on_next_start() {
     let state = t.user_data().join("Local State");
     restore_on_next_start(&t.user_data()).unwrap();
     let written = parse_file(&state);
-    let want = pyjson::parse(r#"{"os_crypt": {"encrypted_key": "k"}, "was": {"x": 1, "restarted": true}}"#).unwrap();
+    let want = pyjson::loads(r#"{"os_crypt": {"encrypted_key": "k"}, "was": {"x": 1, "restarted": true}}"#).unwrap();
     assert_eq!(written, want);
     // in Python's own form: one line, no spaces, the new key last
     assert_eq!(
@@ -1487,7 +1488,10 @@ fn readings_are_the_python_reader_s_on_fuzzed_inputs() {
                     continue;
                 }
             };
-            all.update(&pyjson::dumps(&reading, &Style::indented(2, false)));
+            all.update(&pyjson::dumps_bytes(
+                &reading,
+                Style::default().indent(2).ensure_ascii(false),
+            ));
             all.update(&unlink_saved_groups(&data, prefix).unwrap().0);
             let (copy, done) = prepare_copy(&data, prefix).unwrap();
             all.update(&copy);
@@ -1525,170 +1529,8 @@ fn the_built_in_golden_files_are_all_of_them() {
 }
 
 #[test]
-fn python_s_random_numbers() {
-    // random.Random(12345): [randrange(10) x5], random(), randbytes(7), randint(1, 64), choice('abcdef')
-    let mut r = Random::new(12345);
-    let five: Vec<usize> = (0..5).map(|_| r.randrange(10)).collect();
-    assert_eq!(five, [6, 0, 4, 5, 3]);
-    assert_eq!(r.random(), 0.27024484102434043);
-    assert_eq!(r.randbytes(7), [0x50, 0xaa, 0xac, 0x6f, 0x5f, 0x64, 0x29]);
-    assert_eq!(r.randint(1, 64), 48);
-    assert_eq!(*r.choice(&['a', 'b', 'c', 'd', 'e', 'f']), 'a');
-    assert_eq!(Random::new(-7).randrange(1000), 331);
-    assert_eq!(Random::new(0).randrange(1000), 864);
-    assert_eq!(Random::new((1 << 40) + 3).randrange(1000), 225);
-}
-
-#[test]
-fn python_s_json_errors() {
-    let cases = [
-        ("[1,]", "Expecting value: line 1 column 4 (char 3)"),
-        (
-            "{\"a\":1,}",
-            "Expecting property name enclosed in double quotes: line 1 column 8 (char 7)",
-        ),
-        ("", "Expecting value: line 1 column 1 (char 0)"),
-        (" ", "Expecting value: line 1 column 2 (char 1)"),
-        ("[1 2]", "Expecting ',' delimiter: line 1 column 4 (char 3)"),
-        ("{\"a\" 1}", "Expecting ':' delimiter: line 1 column 6 (char 5)"),
-        (
-            "{1:2}",
-            "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
-        ),
-        ("\"abc", "Unterminated string starting at: line 1 column 1 (char 0)"),
-        ("\"a\\x\"", "Invalid \\escape: line 1 column 3 (char 2)"),
-        ("\"\\u12\"", "Invalid \\uXXXX escape: line 1 column 3 (char 2)"),
-        ("\"\\u0041", "Invalid \\uXXXX escape: line 1 column 3 (char 2)"),
-        ("[", "Expecting value: line 1 column 2 (char 1)"),
-        ("nul", "Expecting value: line 1 column 1 (char 0)"),
-        ("-", "Expecting value: line 1 column 1 (char 0)"),
-        ("1e", "Extra data: line 1 column 2 (char 1)"),
-        ("01", "Extra data: line 1 column 2 (char 1)"),
-        ("\"a\nb\"", "Invalid control character at: line 1 column 3 (char 2)"),
-        ("{\"a\":}", "Expecting value: line 1 column 6 (char 5)"),
-        ("[1,", "Expecting value: line 1 column 4 (char 3)"),
-        ("tru", "Expecting value: line 1 column 1 (char 0)"),
-        ("[1,\n 2,]", "Expecting value: line 2 column 4 (char 7)"),
-        (
-            "\u{feff}{}",
-            "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)",
-        ),
-        ("{\"a\":1}x", "Extra data: line 1 column 8 (char 7)"),
-        ("-Inf", "Expecting value: line 1 column 1 (char 0)"),
-        ("[1.]", "Expecting ',' delimiter: line 1 column 3 (char 2)"),
-        ("\"\\ud800\\u12\"", "Invalid \\uXXXX escape: line 1 column 9 (char 8)"),
-        ("{\"a\":1,\"b\"}", "Expecting ':' delimiter: line 1 column 11 (char 10)"),
-        ("[1]  \n x", "Extra data: line 2 column 2 (char 7)"),
-    ];
-    for (text, want) in cases {
-        let got = pyjson::parse(text).map(|_| ()).unwrap_err();
-        assert_eq!(got.to_string(), want, "{text:?}");
-        assert_eq!(got.python_name(), "JSONDecodeError");
-    }
-    let deep = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
-    assert!(pyjson::parse(&deep(2997)).is_ok());
-    let error = pyjson::parse(&deep(2998)).map(|_| ()).unwrap_err();
-    assert_eq!(error, JsonError::Recursion { object: false });
-    assert_eq!(
-        error.to_string(),
-        "maximum recursion depth exceeded while decoding a JSON array from a unicode string"
-    );
-    let objects = format!("{}1{}", "{\"a\":".repeat(2998), "}".repeat(2998));
-    assert_eq!(
-        pyjson::parse(&objects).map(|_| ()).unwrap_err(),
-        JsonError::Recursion { object: true }
-    );
-    let long = pyjson::parse(&"9".repeat(4301)).map(|_| ()).unwrap_err();
-    assert_eq!(
-        long.to_string(),
-        "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use \
-         sys.set_int_max_str_digits() to increase the limit"
-    );
-    assert_eq!(long.python_name(), "ValueError");
-    assert!(pyjson::parse(&"9".repeat(4300)).is_ok());
-    // a repeated key keeps its place and takes the last value; NaN and Infinity are read
-    let v = pyjson::parse(r#"{"a": 1, "b": 2, "a": 3, "c": [NaN, -Infinity, -0, 1e999]}"#).unwrap();
-    assert_eq!(
-        pyjson::dumps_text(&v, &Style::python(true)),
-        r#"{"a": 3, "b": 2, "c": [NaN, -Infinity, 0, Infinity]}"#
-    );
-}
-
-#[test]
 fn python_s_json_text() {
-    let floats = [
-        (1e16, "1e+16"),
-        (1e-5, "1e-05"),
-        (0.0001, "0.0001"),
-        (123.456, "123.456"),
-        (1e22, "1e+22"),
-        (1.5e300, "1.5e+300"),
-        (-0.0, "-0.0"),
-        (0.0, "0.0"),
-        (1e308, "1e+308"),
-        (-0.5, "-0.5"),
-        (1234567890123456.0, "1234567890123456.0"),
-        (12345678901234567.0, "1.2345678901234568e+16"),
-        (5e-324, "5e-324"),
-        (2.5, "2.5"),
-        (100.0, "100.0"),
-        (1e15, "1000000000000000.0"),
-        (0.1 + 0.2, "0.30000000000000004"),
-    ];
-    for (value, want) in floats {
-        assert_eq!(pyjson::float_repr(value), want);
-    }
-    let v = pyjson::parse(r#"{"a": [1, 2, {"b": null}], "c": "\u00e9\u007f\u0001\n\u2028\ud83d\ude00"}"#).unwrap();
-    assert_eq!(
-        pyjson::dumps_text(&v, &Style::python(true)),
-        r#"{"a": [1, 2, {"b": null}], "c": "\u00e9\u007f\u0001\n\u2028\ud83d\ude00"}"#
-    );
-    assert_eq!(
-        pyjson::dumps_text(&v, &Style::python(false)),
-        "{\"a\": [1, 2, {\"b\": null}], \"c\": \"\u{e9}\u{7f}\\u0001\\n\u{2028}\u{1f600}\"}"
-    );
-    let v = pyjson::parse(r#"{"a": [], "b": {}, "c": [1]}"#).unwrap();
-    assert_eq!(
-        pyjson::dumps_text(&v, &Style::indented(1, false)),
-        "{\n \"a\": [],\n \"b\": {},\n \"c\": [\n  1\n ]\n}"
-    );
-    // a lone surrogate is kept, written as UTF-8 would write its code point, and cleaned as Python cleans it
-    let lone = pyjson::parse(r#""a\ud800b""#).unwrap();
-    assert_eq!(lone.text().unwrap(), b"a\xed\xa0\x80b");
-    assert_eq!(pyjson::clean_text(lone.text().unwrap()), "a\u{fffd}b");
-    assert_eq!(pyjson::utf8_replace(lone.text().unwrap()), b"a?b");
-    assert_eq!(pyjson::clean_text(b"\xed\xa0\xbd\xed\xb8\x80"), "\u{1f600}"); // a pair held as two
-                                                                              // Python's words for bytes that are not UTF-8
-    let cases: [(&[u8], &str); 6] = [
-        (
-            b"\xff",
-            "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
-        ),
-        (
-            b"ab\xe2\x82",
-            "'utf-8' codec can't decode bytes in position 2-3: unexpected end of data",
-        ),
-        (
-            b"ab\xe2",
-            "'utf-8' codec can't decode byte 0xe2 in position 2: unexpected end of data",
-        ),
-        (
-            b"\xe2\x28\xa1",
-            "'utf-8' codec can't decode byte 0xe2 in position 0: invalid continuation byte",
-        ),
-        (
-            b"\xed\xa0\x80",
-            "'utf-8' codec can't decode byte 0xed in position 0: invalid continuation byte",
-        ),
-        (
-            b"abc\xf0\x9f\x98",
-            "'utf-8' codec can't decode bytes in position 3-5: unexpected end of data",
-        ),
-    ];
-    for (bytes, want) in cases {
-        let error = std::str::from_utf8(bytes).unwrap_err();
-        assert_eq!(pyjson::utf8_error_text(bytes, &error), want);
-    }
+    // the JSON half of this test moved to thoron-common (pyjson) with the reader
     for (value, want) in [
         (1.0, "1"),
         (20.0, "20"),
@@ -1702,25 +1544,6 @@ fn python_s_json_text() {
     ] {
         assert_eq!(fuzz::python_g(value), want);
     }
-}
-
-#[test]
-fn values_are_compared_copied_and_dropped_without_recursion() {
-    let deep = format!("{}{}", "[".repeat(2997), "]".repeat(2997));
-    let a = pyjson::parse(&deep).unwrap();
-    let b = a.clone();
-    assert_eq!(a, b);
-    assert_eq!(pyjson::dumps(&a, &Style::python(true)), deep.as_bytes());
-    // Python's == between numbers
-    assert_eq!(
-        pyjson::parse("[1, true, 2.0]").unwrap(),
-        pyjson::parse("[1.0, 1, 2]").unwrap()
-    );
-    assert_ne!(pyjson::parse("NaN").unwrap(), pyjson::parse("NaN").unwrap());
-    assert_eq!(
-        pyjson::parse(r#"{"a": 1, "b": 2}"#).unwrap(),
-        pyjson::parse(r#"{"b": 2, "a": 1}"#).unwrap()
-    );
 }
 
 #[test]

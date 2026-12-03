@@ -18,10 +18,10 @@ use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::{evaluate, launch, navigate, GIF};
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{Protocol, Request, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get, Stop};
-use crate::server::{Protocol, Reply, Request, Server};
 use crate::Options;
 
 pub const MODES: [&str; 4] = ["control", "native", "frame", "site-off"];
@@ -923,7 +923,7 @@ struct Seen {
     seen: Map<String, Value>,
 }
 
-fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8], more: &[(String, String)]) {
+fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8], more: &[(String, String)]) {
     reply.send_response(code);
     reply.send_header("Content-Type", ctype);
     for (name, value) in more {
@@ -943,7 +943,7 @@ fn is_method_target(found: &Map<String, Value>, request: &Request) -> bool {
     common::host_of(request) == text_of(case, "host") && request.path == text_of(case, "path")
 }
 
-fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, reply: &mut Reply) {
+fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, reply: &mut Responder) {
     let html = "text/html; charset=utf-8";
     if request.method == "POST" {
         let length = common::content_length(request);
@@ -1021,7 +1021,7 @@ impl PageServer {
     fn start(found: &Map<String, Value>) -> Result<PageServer> {
         let state = Arc::new(Mutex::new(Seen::default()));
         let (found, shared) = (found.clone(), state.clone());
-        let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+        let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
             handle(&found, &shared, request, reply)
         })?;
         Ok(PageServer { server, state })

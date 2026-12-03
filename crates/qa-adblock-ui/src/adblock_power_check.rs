@@ -16,10 +16,10 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval_checked, text_of, Options, Steps};
 
 pub const DOC: &str = r#"Native ad blocking, its own switch for every site, checked end to end and offline (ROADMAP P5.70).
@@ -147,7 +147,7 @@ pub fn while_problems(back_at: Option<&Value>, now_ms: f64) -> Vec<String> {
 
 /// The page, and the blocked image, counted as it is asked for.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
     pub asked: Arc<AtomicI64>,
 }
@@ -156,17 +156,14 @@ impl Server {
     pub fn new() -> Result<Server> {
         let asked = Arc::new(AtomicI64::new(0));
         let count = asked.clone();
-        let inner = server::Server::start(Protocol::Http11, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
             let (body, kind): (&[u8], &str) = if request.path.starts_with("/ad.png") {
                 count.fetch_add(1, Ordering::SeqCst);
                 (PNG, "image/png")
             } else {
                 (PAGE.as_bytes(), "text/html; charset=utf-8")
             };
-            server::send(reply, 200, kind, body, true, &[]);
+            shared::send(reply, 200, kind, body, true, &[]);
         })?;
         let port = inner.port();
         Ok(Server { inner, port, asked })

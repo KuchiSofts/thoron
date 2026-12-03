@@ -5,7 +5,7 @@
 //! S.15).
 
 use serde_json::json;
-use thoron_update_manifest::base64;
+use thoron_common::base64;
 
 use crate::mail_signin_check::*;
 

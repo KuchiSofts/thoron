@@ -47,7 +47,7 @@ impl Sync {
 }
 
 fn read_text(path: &Path) -> String {
-    thoron_pytext::text::read_text(path).unwrap()
+    thoron_common::python::read_text(path).unwrap()
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn test_a_page_that_is_gone_from_the_source_is_removed() {
 fn test_an_unchanged_page_is_not_reported() {
     let s = Sync::new();
     sync(&s.source, &s.clone).unwrap();
-    thoron_pytext::text::write_text(&s.source.join("Install.md"), "# Install, again\n").unwrap();
+    thoron_common::python::write_text(&s.source.join("Install.md"), "# Install, again\n").unwrap();
     assert_eq!(sync(&s.source, &s.clone).unwrap(), ["Install.md"]);
 }
 

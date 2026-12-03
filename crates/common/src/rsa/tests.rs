@@ -82,6 +82,41 @@ fn private_keys_have_pkcs1_s_nine_integers() {
 }
 
 #[test]
+fn test_a_public_key_blob_of_cng_is_read() {
+    // from qa-sandbox's copy (the native messaging check's key)
+    // BCRYPT_RSAKEY_BLOB: RSA1, bits, the sizes of the exponent and the modulus, no primes; then the numbers
+    let modulus = unhex(
+        "bf7f78463cfb2ab1c39336606acdc9fcadc29a9a9a7f368256bada617760dc65f2f255190b8098425dcdd9c1d4740d3d88edfcb339a4\
+         3873d516538b722d9a780446420d25d3a377be0aa586c6d79e70b5bb86593e003dc22120e51a510b75b735f2f9a9403c6dbea4446d4fa\
+         df7e268e48cfbbf8b32b8e9c0c7b77b07f30c75",
+    );
+    let mut blob = Vec::new();
+    for field in [0x3141_5352u32, 1024, 3, modulus.len() as u32, 0, 0] {
+        blob.extend_from_slice(&field.to_le_bytes());
+    }
+    blob.extend_from_slice(&[1, 0, 1]);
+    blob.extend_from_slice(&modulus);
+    let key = from_public_blob(&blob).unwrap();
+    assert_eq!(
+        (key.modulus.clone(), key.public_exponent.clone()),
+        (modulus, vec![1, 0, 1])
+    );
+    assert!(key.private_exponent.is_empty() && key.prime1.is_empty() && key.coefficient.is_empty());
+    assert_eq!(key.bits(), 1024);
+    assert!(from_public_blob(&blob[..30]).is_err());
+    blob[0] = 0;
+    assert!(from_public_blob(&blob).is_err());
+}
+
+#[test]
+fn bits_skips_leading_zero_bytes_and_an_empty_modulus_has_none() {
+    // the two copies' bits() differed here (qa-sandbox's skipped zero bytes); a key's numbers have none
+    assert_eq!(KeyPair::public(vec![0, 0, 0x80, 0], vec![3]).bits(), 16);
+    assert_eq!(KeyPair::public(vec![0x01], vec![3]).bits(), 1);
+    assert_eq!(KeyPair::public(Vec::new(), vec![3]).bits(), 0);
+}
+
+#[test]
 fn only_sizes_rsa_has_are_asked_for() {
     for bits in [0, 256, 1000, 16448] {
         assert_eq!(

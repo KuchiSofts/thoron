@@ -9,9 +9,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::args::{Opt, Parser};
 use crate::elf_check::rglob;
 use crate::{py, run};
+use thoron_common::pyargs::{Opt, Parser};
 
 pub const DOC: &str = include_str!("doc/package_audit.txt");
 
@@ -91,6 +91,15 @@ pub fn audit<S: AsRef<str>>(names: &[S], platform: &str) -> Vec<String> {
     problems
 }
 
+/// [`audit`], with Python's refusal of a platform that is not in [`PLATFORMS`] (a ValueError there; `audit`
+/// takes any other platform as Linux).
+pub fn audit_checked<S: AsRef<str>>(names: &[S], platform: &str) -> Result<Vec<String>, String> {
+    if !PLATFORMS.contains(&platform) {
+        return Err(format!("unknown platform {}", thoron_common::python::repr(platform)));
+    }
+    Ok(audit(names, platform))
+}
+
 /// Paths from `7z l -slt` output (the archive's own header block comes before the ---------- line).
 pub fn parse_7z_listing(text: &str) -> Result<Vec<String>, String> {
     let text = text.replace("\r\n", "\n");
@@ -128,9 +137,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         ],
     );
     parser.exclusive.push((vec!["--dir", "--list", "--archive"], true));
-    let a = match parser.parse(argv, out, err) {
+    let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     let names: Vec<String> = if let Some(dir) = a.get("--dir") {
         let root = PathBuf::from(dir);

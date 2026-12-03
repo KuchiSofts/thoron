@@ -7,7 +7,7 @@
 use crate::{shown, Ceremony, ADBLOCK_KEY, APT_HOME, MINISIGN_KEY, MIN_PASSPHRASE, PUBLIC, UPDATE_KEY};
 use std::io::{self, Write};
 use std::path::PathBuf;
-use thoron_update_manifest::args::{self, flag, value, ArgError};
+use thoron_common::pyargs::{Halt, Namespace, Opt, Parser};
 
 pub const USAGE: &str = "\
 Thoron's release keys (ROADMAP P2.11, docs/release/KEYS.md): made once on a computer with no network, kept
@@ -88,25 +88,25 @@ const COMMANDS: [&str; 6] = ["make", "backup", "restore-test", "unlock", "lock",
 /// Runs the program; the exit code.
 pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
     let read = thoron_update_manifest::cli::command(argv, &COMMANDS).and_then(|(name, rest)| {
-        let (options, required): (Vec<args::Opt>, Vec<&str>) = match name.as_str() {
-            "make" => (vec![value("--out"), flag("--allow-network")], vec!["--out"]),
-            "backup" => (vec![value("--keys"), value("--out")], vec!["--keys", "--out"]),
-            "restore-test" => (vec![value("--backup"), value("--public")], vec!["--backup", "--public"]),
-            "unlock" => (vec![value("--backup"), value("--out")], vec!["--backup", "--out"]),
-            "lock" => (vec![value("--keys")], vec!["--keys"]),
-            _ => (vec![value("--public")], vec!["--public"]),
+        let required = |name: &'static str| Opt::value(name).required();
+        let options = match name.as_str() {
+            "make" => vec![required("--out"), Opt::flag("--allow-network")],
+            "backup" => vec![required("--keys"), required("--out")],
+            "restore-test" => vec![required("--backup"), required("--public")],
+            "unlock" => vec![required("--backup"), required("--out")],
+            "lock" => vec![required("--keys")],
+            _ => vec![required("--public")],
         };
-        let parsed = args::parse(rest, &options, &[])?;
-        args::require(&parsed, &required)?;
+        let parsed = Parser::new(format!("thoron-key-ceremony {name}"), "", options).read(rest)?;
         Ok((name, parsed))
     });
     let (name, a) = match read {
         Ok(found) => found,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             let _ = writeln!(env.out, "{USAGE}");
             return 0;
         }
-        Err(ArgError::Usage(message)) => {
+        Err(Halt::Error(message)) => {
             let _ = writeln!(
                 env.err,
                 "usage: thoron-key-ceremony {{{}}} ...\nthoron-key-ceremony: error: {message}",
@@ -114,6 +114,7 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
             );
             return 2;
         }
+        Err(Halt::Done(stop)) => return stop.write(env.out, env.err),
     };
     match run(&name, &a, env) {
         Ok(()) => 0,
@@ -124,12 +125,12 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
     }
 }
 
-fn run(name: &str, a: &args::Parsed, env: &mut Env) -> crate::Result<()> {
+fn run(name: &str, a: &Namespace, env: &mut Env) -> crate::Result<()> {
     let path = |option: &str| PathBuf::from(a.get(option).unwrap_or(""));
     match name {
         "make" => {
             let online = (env.network_route)();
-            if online && !a.has("--allow-network") {
+            if online && !a.flag("--allow-network") {
                 return Err(crate::CeremonyError(
                     "this computer has a network route: the keys are made with no network (unplug the cable, turn \
                      Wi-Fi off, or use the offline Windows Sandbox of KEYS.md)"

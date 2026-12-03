@@ -1,16 +1,16 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The local web server (HTTP/1.0 and HTTP/1.1 as Python's answers) and what the checks share in common.rs.
+//! The early hints and the WebSocket handshake on thoron-qa's server, and what the checks share in common.rs.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 use serde_json::json;
+use thoron_qa::http::{Protocol, Server};
 
 use crate::common::*;
-use crate::server::{Protocol, Server};
 
 fn exchange(port: u16, requests: &str) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -22,57 +22,9 @@ fn exchange(port: u16, requests: &str) -> String {
     out
 }
 
-fn answering(protocol: Protocol) -> Server {
-    Server::start(protocol, &["GET", "POST"], |request, reply| {
-        let body = format!("{} {} {}", request.method, request.path, request.body.len());
-        reply.send_response(200);
-        reply.send_header("Content-Type", "text/plain");
-        reply.send_header("Content-Length", &body.len().to_string());
-        reply.end_headers().unwrap();
-        reply.write(body.as_bytes()).unwrap();
-    })
-    .unwrap()
-}
-
-#[test]
-fn an_http_10_server_answers_one_request_a_connection() {
-    let server = answering(Protocol::Http10);
-    let out = exchange(
-        server.port(),
-        "GET /a?b=1 HTTP/1.1\r\nHost: x\r\n\r\nGET /second HTTP/1.1\r\nHost: x\r\n\r\n",
-    );
-    assert!(out.starts_with("HTTP/1.0 200 OK\r\n"), "{out}");
-    assert!(out.ends_with("GET /a?b=1 0"), "{out}");
-    assert!(!out.contains("/second"));
-}
-
-#[test]
-fn an_http_11_server_keeps_the_connection_for_the_next_request() {
-    let server = answering(Protocol::Http11);
-    let out = exchange(
-        server.port(),
-        "POST /r HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\nabcGET /second HTTP/1.1\r\nHost: x\r\n\r\n",
-    );
-    assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out}");
-    assert!(out.contains("POST /r 3"), "{out}");
-    assert!(out.ends_with("GET /second 0"), "{out}");
-    // a request of HTTP/1.0 ends its connection
-    let out = exchange(server.port(), "GET /a HTTP/1.0\r\n\r\nGET /b HTTP/1.0\r\n\r\n");
-    assert_eq!(out.matches("HTTP/1.1 200 OK").count(), 1, "{out}");
-}
-
-#[test]
-fn a_method_the_handler_has_not_is_refused_as_python_does() {
-    let server = answering(Protocol::Http10);
-    let out = exchange(server.port(), "PUT /x HTTP/1.1\r\n\r\n");
-    assert!(out.starts_with("HTTP/1.0 501 Unsupported method ('PUT')\r\n"), "{out}");
-    assert!(out.contains("Connection: close\r\n"));
-    assert!(out.contains("<p>Error code explanation: 501 - Server does not support this operation.</p>"));
-}
-
 #[test]
 fn early_hints_go_out_before_the_answer() {
-    let server = Server::start(Protocol::Http11, &["GET"], |_, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], |_, reply| {
         let hints = crate::earlyhints::early_hints("http://a.test/x.js", "http://b.test/y.css");
         reply.write(&hints).unwrap();
         reply.flush().unwrap();
@@ -94,7 +46,7 @@ fn early_hints_go_out_before_the_answer() {
 #[test]
 fn a_websocket_handshake_is_answered_and_held_until_the_page_closes_it() {
     let out = {
-        let server = Server::start(Protocol::Http10, &["GET"], |request, reply| {
+        let server = Server::start_methods(Protocol::Http10, &["GET"], |request, reply| {
             reply.send_response_message(101, Some("Switching Protocols"));
             reply.send_header("Upgrade", "websocket");
             let key = request.header("Sec-WebSocket-Key").unwrap_or("");
@@ -136,7 +88,7 @@ fn a_query_value_is_read_as_parse_qs_reads_it() {
     );
     assert_eq!(query_value("to=&to=second", "to").as_deref(), Some("second"));
     assert_eq!(query_value("n=3", "to"), None);
-    assert_eq!(unquote_plus("%e2%82%ac%zz%"), "\u{20ac}%zz%");
+    assert_eq!(thoron_qa::py::unquote_plus("%e2%82%ac%zz%"), "\u{20ac}%zz%");
 }
 
 #[test]

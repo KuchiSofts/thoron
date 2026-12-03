@@ -19,10 +19,13 @@ pub struct Server {
 impl Server {
     /// Serving from now on.
     pub fn start() -> Result<Server> {
-        let server = http::Server::start_with(0, Protocol::Http11, |request, reply| {
-            if http::unsupported(request, reply, &["GET"]) {
-                return;
-            }
+        // do_GET alone, and the body (a GET has none) left unread, as the Python handler leaves it
+        let handling = http::Handling {
+            protocol: Protocol::Http11,
+            methods: Some(&["GET"]),
+            read_body: false,
+        };
+        let server = http::Server::start_handling(0, handling, |_, reply| {
             let body = PAGE.as_bytes();
             reply.send_response(200);
             reply.send_header("Content-Type", "text/html; charset=utf-8");

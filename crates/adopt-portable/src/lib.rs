@@ -24,10 +24,8 @@
 //! operating system reports are Rust's, and the databases are opened by their path, so a `#` in it is a name
 //! (the Python tool could not read them then).
 
-pub mod base64;
 pub mod os;
-pub mod pyjson;
-pub mod rows;
+pub mod text;
 
 use std::fmt;
 use std::fs::{self, File};
@@ -35,10 +33,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use pyjson::{Style, Value};
+use thoron_common::base64;
 use thoron_common::json::{self as report, Out};
 use thoron_common::paths::resolve;
+use thoron_common::pyjson::{self, Style, Text, Value};
 use thoron_common::python::repr;
+use thoron_common::sqlite::{self, Value as Cell};
 pub use thoron_import_profile::{import_profile, ImportError, STOPPED};
 
 pub const DPAPI_PREFIX: &[u8] = b"DPAPI";
@@ -133,18 +133,6 @@ fn key_of(bytes: &[u8]) -> Option<Key> {
 }
 
 /// Whether Python counts a JSON value as true.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Int(digits) => digits != "0",
-        Value::Float(value) => *value != 0.0,
-        Value::Str(units) => !units.is_empty(),
-        Value::List(items) => !items.is_empty(),
-        Value::Map(pairs) => !pairs.is_empty(),
-    }
-}
-
 /// The profile key of an upstream portable `Local State`, and how it was kept: "unprotected" (Thorium's
 /// --disable-encryption: "DPAPI" and the 32 bytes themselves) or "this account" (a real DPAPI blob this Windows
 /// account opens). Refused otherwise: another account's key, or Chrome's app-bound key.
@@ -155,18 +143,19 @@ pub fn read_key(local_state: &Value) -> Result<(Key, &'static str), AdoptError> 
     let Some(text) = crypt
         .and_then(|crypt| crypt.get("encrypted_key"))
         .and_then(Value::as_text)
+        .map(Text::to_string_lossy)
     else {
         return Err(refused("its Local State holds no key for passwords and cookies"));
     };
     if crypt
         .and_then(|crypt| crypt.get("app_bound_encrypted_key"))
-        .is_some_and(truthy)
+        .is_some_and(Value::truthy)
     {
         return Err(refused(
             "its passwords and cookies are locked to the browser that made them (app-bound)",
         ));
     }
-    let Some(stored) = base64::decode(&text).map(os::Secret) else {
+    let Some(stored) = base64::decode_text(&text, true).ok().map(os::Secret) else {
         return Err(refused("its Local State's key is not readable"));
     };
     let Some(body) = stored.0.strip_prefix(DPAPI_PREFIX) else {
@@ -274,19 +263,35 @@ enum Found {
     Zeros,
 }
 
-fn found(cell: rows::Cell) -> Result<Found, AdoptError> {
-    use rows::Cell;
+fn found(cell: Cell) -> Result<Found, AdoptError> {
     Ok(match cell {
         Cell::Null | Cell::Integer(0) => Found::Nothing,
         // -0.0 is zero too
-        Cell::Float(0.0) => Found::Nothing,
-        Cell::Blob(bytes) | Cell::Text(bytes) if bytes.is_empty() => Found::Nothing,
+        Cell::Real(0.0) => Found::Nothing,
+        Cell::Blob(bytes) if bytes.is_empty() => Found::Nothing,
+        Cell::Text(text) if text.is_empty() => Found::Nothing,
         Cell::Blob(bytes) => Found::Bytes(bytes),
         Cell::Integer(n) if n > 0 => Found::Zeros,
         Cell::Integer(_) => return Err(AdoptError::Failed("negative count".into())),
-        Cell::Float(_) => return Err(AdoptError::Failed("cannot convert 'float' object to bytes".into())),
+        Cell::Real(_) => return Err(AdoptError::Failed("cannot convert 'float' object to bytes".into())),
         Cell::Text(_) => return Err(AdoptError::Failed("string argument without an encoding".into())),
     })
+}
+
+/// The first column of every row `sql` gives from the database at `path`, opened read only by its path (never as
+/// a `file:` address, so a `#` or `?` in it is a name). An error is in SQLite's own words, as Python's sqlite3
+/// gave them.
+fn first_column(path: &Path, sql: &str) -> Result<Vec<Cell>, AdoptError> {
+    let db = sqlite::Connection::open(path, true).map_err(|e| AdoptError::Failed(sqlite::error_text(e)))?;
+    let rows = db.rows(sql, &[]).map_err(|e| match e {
+        // text that is not UTF-8 is never empty: a text value Python could not make bytes of
+        sqlite::Error::Decode => AdoptError::Failed("string argument without an encoding".into()),
+        other => AdoptError::Failed(db.error_text(other)),
+    })?;
+    Ok(rows
+        .into_iter()
+        .map(|row| row.into_iter().next().unwrap_or(Cell::Null))
+        .collect())
 }
 
 /// For every profile of `user_data`, how many saved passwords and cookies there are and how many decrypt with
@@ -307,8 +312,7 @@ pub fn check_secrets(user_data: &Path, key: &Key) -> Result<Secrets, AdoptError>
                 let file_name = database.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 let copy = scratch.join(format!("{profile_name}-{file_name}"));
                 copy_file(&database, &copy)?;
-                let cells =
-                    rows::column(&copy, &format!("SELECT {column} FROM {table}")).map_err(AdoptError::Failed)?;
+                let cells = first_column(&copy, &format!("SELECT {column} FROM {table}"))?;
                 for cell in cells {
                     let readable = match found(cell)? {
                         Found::Nothing => continue,
@@ -341,7 +345,7 @@ pub fn source_user_data(given: &Path) -> Result<PathBuf, AdoptError> {
 
 /// A JSON file as the Python tool read it (`json.loads(path.read_text(encoding="utf-8"))`).
 fn read_json(path: &Path) -> Result<Value, AdoptError> {
-    let text = pyjson::decode_text(&fs::read(path)?).map_err(|error| AdoptError::Failed(error.to_string()))?;
+    let text = text::decode_text(&fs::read(path)?).map_err(AdoptError::Failed)?;
     pyjson::loads(&text).map_err(|error| AdoptError::Failed(error.to_string()))
 }
 
@@ -434,9 +438,12 @@ fn take_over(
     let state_path = work.join("Local State");
     let mut state = read_json(&state_path)?;
     let protected = protected_key(key)?;
-    set_in(&mut state, "os_crypt", "encrypted_key", Value::text(&protected))?;
+    set_in(&mut state, "os_crypt", "encrypted_key", Value::str(&protected))?;
     set_in(&mut state, "thoron_portable", "locked", Value::Bool(false))?;
-    fs::write(&state_path, pyjson::encode_text(&pyjson::dumps(&state, Style::Compact)))?;
+    fs::write(
+        &state_path,
+        text::encode_text(&pyjson::dumps(&state, Style::default().separators(",", ":"))),
+    )?;
     // the copy opens with what it now holds, on this PC and account
     let (again, how) = read_key(&read_json(&state_path)?)?;
     if again != *key || how != THIS_ACCOUNT {

@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use serde_json::{json, Value};
+use thoron_common::sqlite::{self, Value as Cell};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http::Server;
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
-use thoron_qa_checks::sqlite::{self, Cell};
 
 use crate::util;
 
@@ -242,13 +242,13 @@ fn rows(profile: &Path) -> Result<Vec<LoginRow>> {
         .unwrap_or_default();
     let copy = profile.with_file_name(format!("{name}-login-data"));
     files::copy2(&profile.join("Default").join("Login Data"), &copy)?;
-    let found = sqlite::rows(&copy, "SELECT origin_url, username_value, password_value FROM logins");
+    let found = sqlite::immutable_rows(&copy, "SELECT origin_url, username_value, password_value FROM logins");
     let _ = std::fs::remove_file(&copy);
     let found = found.ok_or_else(|| Error::Os("Login Data could not be read".into()))?;
     let text = |cell: Option<&Cell>| match cell {
         Some(Cell::Text(t)) => Some(t.clone()),
-        Some(Cell::Int(i)) => Some(i.to_string()),
-        Some(Cell::Float(f)) => Some(py::float_repr(*f)),
+        Some(Cell::Integer(i)) => Some(i.to_string()),
+        Some(Cell::Real(f)) => Some(py::float_repr(*f)),
         Some(Cell::Blob(b)) => Some(String::from_utf8_lossy(b).into_owned()),
         Some(Cell::Null) | None => None,
     };

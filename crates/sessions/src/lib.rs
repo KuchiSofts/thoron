@@ -29,8 +29,6 @@
 //! same readings, refusals, words and exit codes.
 
 pub mod fuzz;
-pub mod pyjson;
-pub mod pyrandom;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -44,7 +42,7 @@ use thoron_common::sha256;
 pub use thoron_import_profile::ImportError;
 use thoron_import_profile::QUIET_SECONDS;
 
-use pyjson::Value;
+use thoron_common::pyjson::{self, Text, Value};
 
 // --- limits: no input makes the reader use more memory or time than these allow ------------------------------
 
@@ -737,7 +735,7 @@ impl SessionReading {
         Value::Map(self.pairs())
     }
 
-    fn pairs(&self) -> Vec<(Vec<u8>, Value)> {
+    fn pairs(&self) -> Vec<(Text, Value)> {
         pyjson::pairs(vec![
             (
                 "windows",
@@ -1399,7 +1397,7 @@ impl ClosedReading {
         Value::Map(self.pairs())
     }
 
-    fn pairs(&self) -> Vec<(Vec<u8>, Value)> {
+    fn pairs(&self) -> Vec<(Text, Value)> {
         pyjson::pairs(vec![
             (
                 "entries",
@@ -1979,9 +1977,9 @@ pub fn read_profile(profile: &Path) -> Value {
     if session.path.is_none() && !session_files(&profile.join("Sessions_Encrypted"), "Session").is_empty() {
         notes.push("only encrypted session files were found; this reader does not decrypt them".into());
     }
-    let with_file = |path: Option<PathBuf>, pairs: Option<Vec<(Vec<u8>, Value)>>| match (path, pairs) {
+    let with_file = |path: Option<PathBuf>, pairs: Option<Vec<(Text, Value)>>| match (path, pairs) {
         (Some(path), Some(pairs)) => {
-            let mut all = vec![(b"file".to_vec(), Value::str(&name_of(&path)))];
+            let mut all = vec![(Text::from("file"), Value::str(&name_of(&path)))];
             all.extend(pairs);
             Value::Map(all)
         }
@@ -2358,8 +2356,8 @@ pub fn restore_on_next_start_with(
         return Err(refused("Local State is larger than it can be; it was not changed"));
     }
     let raw = fs::read(&state_file).map_err(|e| cannot(e.to_string()))?;
-    let text = std::str::from_utf8(&raw).map_err(|e| cannot(pyjson::utf8_error_text(&raw, &e)))?;
-    let mut state = pyjson::parse(&universal_newlines(text)).map_err(|e| cannot(e.to_string()))?;
+    let text = std::str::from_utf8(&raw).map_err(|e| cannot(thoron_common::python::utf8_error(&raw, e)))?;
+    let mut state = pyjson::loads(&universal_newlines(text)).map_err(|e| cannot(e.to_string()))?;
     if !state.is_map() {
         return Err(refused("Local State is not what a browser writes; it was not changed"));
     }
@@ -2369,7 +2367,10 @@ pub fn restore_on_next_start_with(
     if let Some(was) = state.get_mut("was") {
         was.set("restarted", Value::Bool(true));
     }
-    let text = pyjson::dumps(&state, &pyjson::Style::compact());
+    let text = pyjson::dumps_bytes(
+        &state,
+        pyjson::Style::default().separators(",", ":").ensure_ascii(false),
+    );
     let tmp = state_file.with_file_name("Local State.thoron-import");
     let written = (|| {
         let unwritable = |why: String| refused(format!("Local State could not be written ({why}); it was not changed"));
@@ -2379,7 +2380,7 @@ pub fn restore_on_next_start_with(
         let back = fs::read(&tmp).map_err(|e| unwritable(e.to_string()))?;
         let back = std::str::from_utf8(&back)
             .ok()
-            .and_then(|text| pyjson::parse(&universal_newlines(text)).ok());
+            .and_then(|text| pyjson::loads(&universal_newlines(text)).ok());
         if back.as_ref() != Some(&state) {
             return Err(refused("Local State did not read back as written; it was not changed"));
         }
@@ -2791,7 +2792,10 @@ pub fn main_with(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut 
             };
             match reading {
                 Ok(reading) => {
-                    let _ = out.write_all(&pyjson::dumps(&reading, &pyjson::Style::indented(2, false)));
+                    let _ = out.write_all(&pyjson::dumps_bytes(
+                        &reading,
+                        pyjson::Style::default().indent(2).ensure_ascii(false),
+                    ));
                     let _ = writeln!(out);
                     0
                 }

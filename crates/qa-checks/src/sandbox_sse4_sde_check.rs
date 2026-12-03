@@ -30,9 +30,8 @@
 //! Exit status 0 only when every step passes. This is the Rust program that replaced
 //! `tools/qa/sandbox_sse4_sde_check.py`.
 
-use crate::args::{optional, required, Parser};
 use crate::py::{self, Crash};
-use crate::pyjson::{self, Value};
+use crate::values::num;
 use crate::{crashed, stop};
 use std::ffi::OsStr;
 use std::fs;
@@ -40,6 +39,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyjson::{self, Value};
 
 pub const PROG: &str = "thoron-sandbox-sse4-sde-check";
 pub const DOC: &str = r"The Windows SSE4 build on an emulated processor without AVX (ROADMAP P2.7). Windows only.
@@ -133,7 +134,7 @@ pub fn wsb(read_only: &[(&str, &Path)], out: &Path) -> String {
 fn number(found: &Value, key: &str, op: &str) -> Result<f64, Crash> {
     match found.get(key) {
         None => Ok(0.0),
-        Some(value) => value.num().map(|n| n.f64()).ok_or_else(|| {
+        Some(value) => num(value).map(|n| n.f64()).ok_or_else(|| {
             Crash(format!(
                 "TypeError: '{op}' not supported between instances of '{}' and 'int'",
                 value.type_name()
@@ -163,7 +164,7 @@ fn invalid_in(files: &[PathBuf]) -> Result<usize, Crash> {
 
 /// Each step's problems, from the results and the chip-check reports in `out`.
 pub fn problems(found: &Value, out: &Path) -> Result<Vec<(&'static str, Vec<String>)>, Crash> {
-    if !matches!(found, Value::Dict(_)) {
+    if !found.is_map() {
         return Err(Crash(format!(
             "AttributeError: '{}' object has no attribute 'get'",
             found.type_name()
@@ -247,13 +248,13 @@ fn in_sandbox(work: &Path, sde: &Path, sse4: &Path, avx2: &Path, timeout: f64) -
         .map_err(|e| crate::process::not_started(SANDBOX.as_ref(), &e))?;
     let started = Instant::now();
     let in_time = |since: Instant, seconds: f64| since.elapsed().as_secs_f64() < seconds;
-    let mut found = Value::Dict(Default::default());
+    let mut found = Value::Map(Vec::new());
     while in_time(started, timeout) && !found.get("done").is_some_and(Value::truthy) {
         std::thread::sleep(Duration::from_secs(10));
         found = py::read_text_as(&out.join("results.json"), true, false)
             .ok()
             .and_then(|text| pyjson::loads(&text).ok())
-            .unwrap_or_else(|| Value::Dict(Default::default()));
+            .unwrap_or_else(|| Value::Map(Vec::new()));
     }
     let grace = Instant::now();
     while in_time(grace, 90.0) && sandbox_open()? {
@@ -274,15 +275,15 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--sde", ""),
-            required("--sse4", ""),
-            required("--avx2", ""),
-            optional("--timeout", "").float(),
+            Opt::value("--sde").required(),
+            Opt::value("--sse4").required(),
+            Opt::value("--avx2").required(),
+            Opt::value("--timeout").float(),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let folder = |name: &str| thoron_common::paths::resolve(&py::path(a.get(name).unwrap_or_default()));
     let timeout = a.float("timeout").unwrap_or(3600.0);

@@ -7,8 +7,8 @@
 use super::*;
 use std::fs::File;
 use std::time::{Duration, SystemTime};
+use thoron_common::pyrandom::Random;
 use thoron_common::python::repr;
-use thoron_sessions::pyrandom::Random;
 
 fn golden_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/migrate/tests/data/sessions/firefox")
@@ -20,8 +20,8 @@ fn page(n: impl std::fmt::Display) -> String {
 
 /// A session's JSON text, packed as Firefox packs it.
 fn packed(state: &str) -> Vec<u8> {
-    let value = pyjson::parse(state).unwrap();
-    encode_mozlz4(&pyjson::dumps(&value, &pyjson::Style::python(true)))
+    let value = pyjson::loads(state).unwrap();
+    encode_mozlz4(&pyjson::dumps_bytes(&value, pyjson::Style::default()))
 }
 
 fn read(state: &str) -> FirefoxReading {
@@ -144,7 +144,7 @@ fn golden_data() -> Vec<u8> {
 
 #[test]
 fn test_the_reading_is_the_expected_one() {
-    let expected = pyjson::parse(&fs::read_to_string(golden_folder().join("expected.json")).unwrap()).unwrap();
+    let expected = pyjson::loads(&fs::read_to_string(golden_folder().join("expected.json")).unwrap()).unwrap();
     assert_eq!(read_firefox_session(&golden_data()).unwrap().to_value(), expected);
 }
 
@@ -598,7 +598,7 @@ fn test_the_session_comes_over_and_reads_as_firefox_s() {
     .is_empty());
     assert_eq!(fs::read(t.firefox.join("sessionstore.jsonlz4")).unwrap(), before);
     restore_on_next_start(t.thoron.parent().unwrap()).unwrap();
-    let state = pyjson::parse(&fs::read_to_string(t.thoron.parent().unwrap().join("Local State")).unwrap()).unwrap();
+    let state = pyjson::loads(&fs::read_to_string(t.thoron.parent().unwrap().join("Local State")).unwrap()).unwrap();
     assert_eq!(state.get("was").unwrap().get("restarted"), Some(&Value::Bool(true)));
 }
 
@@ -697,7 +697,7 @@ fn the_command_line_reads_imports_and_says_why_not() {
     );
     let (code, out, _) = run_main(&["import", "--from", &from, "--to", &to, "--restore-on-next-start"]);
     assert_eq!(code, 0, "{out}");
-    let done = pyjson::parse(&out).unwrap();
+    let done = pyjson::loads(&out).unwrap();
     assert_eq!(done.get("windows"), Some(&Value::int(2)));
     assert_eq!(done.get("restore_on_next_start"), Some(&Value::Bool(true)));
     assert!(
@@ -731,7 +731,7 @@ fn test_a_fixed_run_finds_nothing() {
 #[test]
 fn test_a_made_up_session_reads_back_from_thoron_s_file() {
     for state in fuzz::made_up() {
-        let data = encode_mozlz4(&pyjson::dumps(&state, &pyjson::Style::python(true)));
+        let data = encode_mozlz4(&pyjson::dumps_bytes(&state, pyjson::Style::default()));
         assert_eq!(fuzz::check(&data), Ok(()));
     }
 }
@@ -755,7 +755,10 @@ fn inputs_and_readings_are_the_python_tool_s() {
                 readings.update(format!("E:{e}").as_bytes());
             }
             Ok(reading) => {
-                readings.update(&pyjson::dumps(&reading.to_value(), &pyjson::Style::indented(1, false)));
+                readings.update(&pyjson::dumps_bytes(
+                    &reading.to_value(),
+                    pyjson::Style::default().indent(1).ensure_ascii(false),
+                ));
                 if !reading.windows.is_empty() {
                     readings.update(&to_snss(
                         &reading.windows,

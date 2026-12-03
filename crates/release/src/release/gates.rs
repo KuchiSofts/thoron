@@ -13,8 +13,8 @@ use regex::Regex;
 use thoron_update_manifest as mf;
 
 use super::*;
-use crate::pyjson::{self, Value};
 use crate::{pe_check, portable, version};
+use thoron_common::pyjson::{self, Value};
 
 // --- the build tree ----------------------------------------------------------------------------------------------
 
@@ -458,16 +458,18 @@ fn to_serde(value: &Value) -> serde_json::Value {
     match value {
         Value::Null => serde_json::Value::Null,
         Value::Bool(b) => serde_json::Value::Bool(*b),
-        Value::Int(n) => match i64::try_from(*n) {
+        Value::Int(digits) => match digits.parse::<i64>() {
             Ok(n) => serde_json::Value::from(n),
-            Err(_) => serde_json::Value::from(*n as f64),
+            Err(_) => serde_json::Value::from(digits.parse::<f64>().unwrap_or(f64::NAN)),
         },
         Value::Float(x) => serde_json::Number::from_f64(*x)
             .map(serde_json::Value::Number)
             .unwrap_or(serde_json::Value::Null),
-        Value::Str(text) => serde_json::Value::String(text.clone()),
+        Value::Str(text) => serde_json::Value::String(text.to_string_lossy()),
         Value::List(items) => serde_json::Value::Array(items.iter().map(to_serde).collect()),
-        Value::Map(pairs) => serde_json::Value::Object(pairs.iter().map(|(k, v)| (k.clone(), to_serde(v))).collect()),
+        Value::Map(pairs) => {
+            serde_json::Value::Object(pairs.iter().map(|(k, v)| (k.to_string_lossy(), to_serde(v))).collect())
+        }
     }
 }
 
@@ -598,18 +600,18 @@ pub fn licence_record_problems(repo: &Path) -> Vec<String> {
 /// Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against the
 /// baseline and docs/perf/EXPLAINED.md does not explain it for this version.
 pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&str>) -> Result<Vec<String>, Error> {
-    use thoron_qa_checks::{perf_gate, py as qa_py, pyjson as qa_json};
+    use thoron_qa_checks::{perf_gate, py as qa_py};
     let Some(bench) = bench else {
         return Ok(vec![
             "no benchmark of this build: run thoron-qa bench --series 3 on it and give --bench".into(),
         ]);
     };
-    let load = |path: &Path| -> Result<qa_json::Value, &'static str> {
+    let load = |path: &Path| -> Result<Value, &'static str> {
         let text = qa_py::read_text(path).map_err(|e| match e {
             qa_py::ReadError::Os(text) => class_of(&text),
             qa_py::ReadError::Decode(_) => "UnicodeDecodeError",
         })?;
-        qa_json::loads(&text).map_err(|_| "JSONDecodeError")
+        pyjson::loads(&text).map_err(|_| "JSONDecodeError")
     };
     let loaded = load(&repo.join(PERF_BASELINE)).and_then(|baseline| load(bench).map(|results| (baseline, results)));
     let (baseline, results) = match loaded {
@@ -794,7 +796,7 @@ pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path
     let mut seen = BTreeSet::new();
     for run in runs.as_list().unwrap_or(&[]) {
         match run.get("hosts") {
-            Some(Value::Map(hosts)) => seen.extend(hosts.iter().map(|(h, _)| h.clone())),
+            Some(Value::Map(hosts)) => seen.extend(hosts.iter().map(|(h, _)| h.to_string_lossy())),
             Some(Value::List(hosts)) => seen.extend(hosts.iter().map(|h| py_str(Some(h)))),
             _ => {}
         }
@@ -1054,7 +1056,7 @@ pub fn built_in_key_problems(
 
 /// A public key as given on the command line: 32 bytes in base64 that are a usable key.
 pub fn public_key_from(text: &str, option: &str) -> Result<[u8; 32], Error> {
-    let Ok(key) = mf::base64::decode_text(text, true) else {
+    let Ok(key) = thoron_common::base64::decode_text(text, true) else {
         return refuse(format!("{option} is not base64"));
     };
     if !mf::usable_key(&key) {

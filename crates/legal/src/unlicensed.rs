@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::Value;
-use thoron_pytext::path::{display, glob, name as path_name, posix_name};
-use thoron_pytext::text::{read_text, read_text_lossy, splitlines};
+use thoron_common::paths::{display, glob, name as path_name, posix_name};
+use thoron_common::python::{read_text, read_text_lossy, splitlines};
 
 use crate::headers::header_fields;
 use crate::licenses::{load_research, read_table, series_patches, NOT_STATED, UNKNOWN};

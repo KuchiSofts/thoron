@@ -9,8 +9,8 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::pyjson::Value as Json;
 use thoron_update_manifest as mf;
-use thoron_update_manifest::json::Value as Json;
 
 use super::pe_check::make_pe;
 use super::portable::program;
@@ -18,9 +18,9 @@ use super::portable_linux::{deb_with, the_deb};
 use super::release::*;
 use super::support::{put, Temp};
 use crate::changelog;
-use crate::pyjson::Value;
 use crate::release::{self as rel, Error, Hooks};
 use crate::zip::{self, ZipInfo};
+use thoron_common::pyjson::Value;
 
 type Calls = RefCell<Vec<Vec<String>>>;
 
@@ -2400,7 +2400,7 @@ mod network_gate_tests {
     fn runs(hosts: &[(&str, i128)]) -> Value {
         Value::List(vec![Value::Map(vec![(
             "hosts".into(),
-            Value::Map(hosts.iter().map(|(h, n)| (h.to_string(), Value::Int(*n))).collect()),
+            Value::map(hosts.iter().map(|(h, n)| (h.to_string(), Value::from(*n)))),
         )])])
     }
 

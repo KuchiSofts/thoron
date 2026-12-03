@@ -15,11 +15,11 @@ use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
 use crate::common::{self, eval_checked, get, open_tab};
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const UBO_ID: &str = "fkgkibajhfbepljeaefdnfnegdcjomkh";
@@ -75,7 +75,7 @@ pub fn both_problems(first: &Value, after_keep: &Value, again: &Value) -> Vec<St
 fn handover_server() -> Result<(Server, Arc<AtomicUsize>)> {
     let asked = Arc::new(AtomicUsize::new(0));
     let shared = asked.clone();
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         if request.path.starts_with("/ad.png") {
             shared.fetch_add(1, Ordering::SeqCst);
         }

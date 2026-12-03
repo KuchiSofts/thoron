@@ -458,7 +458,7 @@ fn every_check_reports_in_its_order_and_the_count_comes_last() {
     assert_eq!(code, 1);
     let note = format!(
         "note: no private-strings list at {}; only built-in patterns are checked",
-        thoron_pytext::path::display(&t.root().join("no-such-private-list.txt"))
+        thoron_common::paths::display(&t.root().join("no-such-private-list.txt"))
     );
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(
@@ -479,7 +479,7 @@ fn a_missing_readme_names_the_root_as_python_shows_it() {
     let given = format!("{}/./", t.root().to_string_lossy());
     let mut out = Vec::new();
     assert_eq!(run(Path::new(&given), false, Path::new("none"), &mut out).unwrap(), 2);
-    let shown = thoron_pytext::path::py_str(&given);
+    let shown = thoron_common::paths::path_str(&given);
     assert_eq!(
         String::from_utf8(out).unwrap(),
         format!("check_docs: {shown} has no README.md; pass --root <repository root>\n")

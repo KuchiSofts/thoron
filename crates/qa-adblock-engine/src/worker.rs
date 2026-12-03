@@ -14,20 +14,21 @@ use std::sync::{Arc, LazyLock, Mutex};
 use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::sha1;
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get, Stop};
-use crate::server::{Protocol, Reply, Server};
-use crate::{mv2, sha1, Options};
+use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
 pub const SITE: &str = "127.0.0.1";
 /// EasyList blocks every request to it.
-pub const AD_HOST: &str = mv2::AD_HOST;
+pub use thoron_browser_checks::mv2_check::AD_HOST;
 /// A rule that is nothing but a script's path.
 static PLAIN_PATH_RE: LazyLock<Regex> = LazyLock::new(|| full(r"/[a-z0-9_/-]+\.js"));
 pub const RESULT_TIMEOUT_S: f64 = 60.0;
@@ -204,7 +205,7 @@ impl State {
     }
 }
 
-fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8]) {
+fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8]) {
     reply.send_response(code);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -216,7 +217,7 @@ fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8]) {
 }
 
 /// `_open_socket()`: answers a WebSocket handshake, then waits until the page closes the connection.
-fn open_socket(reply: &mut Reply, key: &str) {
+fn open_socket(reply: &mut Responder, key: &str) {
     reply.send_response_message(101, Some("Switching Protocols"));
     reply.send_header("Upgrade", "websocket");
     reply.send_header("Connection", "Upgrade");
@@ -224,14 +225,14 @@ fn open_socket(reply: &mut Reply, key: &str) {
     if reply.end_headers().is_err() {
         return;
     }
-    reply.close_connection = true;
+    reply.close_connection();
     reply.drain(10.0);
 }
 
 fn page_server(path: &str) -> Result<(Server, Arc<Mutex<State>>)> {
     let state = Arc::new(Mutex::new(State::default()));
     let (path, shared) = (path.to_string(), state.clone());
-    let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         if request.method == "POST" {
             if request.path != "/result/page" || common::content_length(request) > 65536 {

@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{json, Map, Value};
+use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::sha256;
-use thoron_qa::args::{Kind, Opt};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -391,12 +391,12 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let package = machine::resolve(Path::new(a.text("--package").unwrap_or_default()));
+    let package = machine::resolve(Path::new(a.get("--package").unwrap_or_default()));
     let found = match run(&package) {
         Ok(found) => found,
         Err(e) => return machine::stopped(err, &e),
     };
-    match files::write_text(Path::new(a.text("--out").unwrap_or_default()), &py::dumps(&found)) {
+    match files::write_text(Path::new(a.get("--out").unwrap_or_default()), &py::dumps(&found)) {
         Ok(()) => 0,
         Err(e) => machine::stopped(err, &e.into()),
     }

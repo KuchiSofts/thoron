@@ -404,7 +404,7 @@ fn zip_error(e: zip::ZipError) -> Error {
 pub fn renamed_package(source: &Path, version: &str, newer: &str, target: &Path) -> Result<PathBuf> {
     let old = format!("ThoronPortable/Application/{version}/");
     let new = format!("ThoronPortable/Application/{newer}/");
-    let mut zin = zip::Reader::open(source).map_err(zip_error)?;
+    let mut zin = zip::open(source).map_err(zip_error)?;
     let mut zout = zip::Writer::create(target, false)?;
     for info in zin.infos.clone() {
         let data = zin.read(&info, None).map_err(zip_error)?;

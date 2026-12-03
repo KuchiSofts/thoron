@@ -29,12 +29,12 @@ use std::sync::LazyLock;
 
 use crate::py::repr;
 
-use crate::argparse::{Arg, Kind, Namespace, Parser};
 use crate::audit_diff::{changes, git, read_blobs, REGULAR_OR_LINK};
-use crate::help::{PATCH_DELTA_HELP, PATCH_DELTA_USAGE};
+use crate::help::PATCH_DELTA_DESCRIPTION;
 use crate::py::{decode_replace, int, strip, PyError};
-use crate::pyjson::{self, Out};
 use crate::pyre::{Re, Text};
+use thoron_common::pyargs::{Namespace, Nargs, Opt, Parser};
+use thoron_common::pyjson::{self, Style, Value};
 
 static PATCH_NAME_RE: LazyLock<Re> = LazyLock::new(|| Re::new(r"\.(patch|diff)$"));
 static HUNK_RE: LazyLock<Re> = LazyLock::new(|| Re::anchored(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@"));
@@ -71,7 +71,7 @@ pub fn inner_lines(text: &str) -> Counter {
             }
             continue;
         };
-        let left = |group: Option<&str>| group.map_or(1, |g| i128::from(int(g)));
+        let left = |group: Option<&str>| group.map_or(1, |g| int(g).unwrap_or(0));
         let (mut old_left, mut new_left) = (left(caps.group(1)), left(caps.group(2)));
         while (old_left > 0 || new_left > 0) && i < lines.len() {
             let body = lines[i];
@@ -170,57 +170,52 @@ pub fn compare(repo: &str, base: &str, target: &str, paths: &[String]) -> Result
 
 fn to_json(entries: &[Entry]) -> String {
     let pairs = |lines: &[(String, String)]| {
-        Out::List(
+        Value::List(
             lines
                 .iter()
-                .map(|(inner, line)| pyjson::texts(&[inner, line]))
+                .map(|(inner, line)| Value::List(vec![Value::str(inner), Value::str(line)]))
                 .collect(),
         )
     };
-    let value = Out::List(
+    let value = Value::List(
         entries
             .iter()
             .map(|e| {
-                Out::Map(vec![
-                    ("path".into(), pyjson::text(&e.path)),
-                    ("state".into(), pyjson::text(&e.state)),
+                Value::Map(vec![
+                    ("path".into(), Value::str(&e.path)),
+                    ("state".into(), Value::str(&e.state)),
                     ("gained".into(), pairs(&e.gained)),
                     ("lost".into(), pairs(&e.lost)),
                 ])
             })
             .collect(),
     );
-    pyjson::dumps(&value)
+    pyjson::dumps(&value, Style::default().indent(1))
 }
 
 pub(crate) fn parser() -> Parser {
-    Parser {
-        prog: "thoron-audit patch-delta",
-        usage: PATCH_DELTA_USAGE,
-        help: PATCH_DELTA_HELP,
-        args: vec![
-            Arg::help(),
-            Arg::positional("repo"),
-            Arg::positional("base"),
-            Arg::positional("target"),
-            Arg {
-                names: &[],
-                dest: "paths",
-                kind: Kind::Many,
-                default: None,
-            },
-            Arg::flag(&["--show"], "show"),
-            Arg::flag(&["--json"], "json"),
+    Parser::new(
+        "thoron-audit patch-delta",
+        PATCH_DELTA_DESCRIPTION,
+        vec![
+            Opt::positional("repo"),
+            Opt::positional("base"),
+            Opt::positional("target"),
+            Opt::positional("paths")
+                .nargs(Nargs::ZeroOrMore)
+                .help("only these patch files (paths as in the trees)"),
+            Opt::flag("--show").help("print the lines a changed patch gained or lost"),
+            Opt::flag("--json").help("machine-readable output"),
         ],
-    }
+    )
 }
 
 fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
     let entries = compare(
-        args.text("repo").unwrap_or(""),
-        args.text("base").unwrap_or(""),
-        args.text("target").unwrap_or(""),
-        args.list("paths"),
+        args.get("repo").unwrap_or(""),
+        args.get("base").unwrap_or(""),
+        args.get("target").unwrap_or(""),
+        &args.list("paths"),
     )?;
     if args.flag("json") {
         let _ = writeln!(out, "{}", to_json(&entries));
@@ -256,9 +251,9 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
 
 /// The tool: its arguments (`argv` without the program), output on `out`, errors on `err`; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let args = match parser().read(argv, out, err) {
+    let args = match parser().parse(argv) {
         Ok(args) => args,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     match run(&args, out) {
         Ok(code) => code,

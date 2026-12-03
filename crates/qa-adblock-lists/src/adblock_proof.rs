@@ -5,7 +5,7 @@
 //! offline part. Three ad-heavy local test pages loaded in four configurations (no blocker, uBlock Origin, the
 //! native engine, both) on throwaway profiles: ads and trackers that got through, needed resources blocked,
 //! stand-ins served, load time, CPU and memory, compared with uBlock Origin alone. The whole text and the command
-//! line: [`crate::texts::PROOF_DOC`]. Its [`settle`] (waiting for a quiet browser) is the breakage check's too.
+//! line: [`crate::texts::PROOF_DOC`]. Waiting for a quiet browser (`settle`) is thoron-qa's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -14,6 +14,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
+use thoron_qa::adblock_proof::settle;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::GIF;
 use thoron_qa::bench::{self, Proc};
@@ -21,8 +22,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{http, py};
 
-use crate::common::{self, float, get, number_of};
-use crate::server::{self, query_values, split_target};
+use crate::common::{self, float, get, number_of, query_values, split_target};
 use crate::texts::{PROOF_PROBE as PROBE, PROOF_PROBE_WS as PROBE_WS};
 
 pub const MODES: [&str; 4] = ["control", "ubo", "native", "native+ubo"];
@@ -530,13 +530,13 @@ impl Event {
 
 /// The local web: the test pages on 127.0.0.1 and every mapped ad, tracker and library host (HTTP/1.1).
 pub struct ProofServer {
-    _server: server::Server,
+    _server: http::Server,
     pub port: u16,
     pub seen: Arc<Mutex<Seen>>,
     pub ready: Arc<Event>,
 }
 
-fn host_name(request: &server::Request) -> String {
+fn host_name(request: &http::Request) -> String {
     request
         .header("Host")
         .unwrap_or("")
@@ -546,7 +546,7 @@ fn host_name(request: &server::Request) -> String {
         .to_string()
 }
 
-fn send(reply: &mut server::Reply, code: u16, kind: &str, body: &[u8]) {
+fn send(reply: &mut http::Responder, code: u16, kind: &str, body: &[u8]) {
     reply.send_response(code);
     reply.send_header("Content-Type", kind);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -593,7 +593,7 @@ impl ProofServer {
         let ready = Arc::new(Event::default());
         let delay = remote_delay_ms as f64 / 1000.0;
         let (state, flag) = (seen.clone(), ready.clone());
-        let server = server::Server::start("HTTP/1.1", &["GET", "POST"], move |request, reply| {
+        let server = common::start_server(http::Protocol::Http11, &["GET", "POST"], move |request, reply| {
             let lock = || state.lock().unwrap_or_else(|p| p.into_inner());
             let local = host_name(request) == "127.0.0.1";
             if request.method == "POST" {
@@ -809,36 +809,6 @@ fn close_tab(port: u16, target: &Value) -> Result<()> {
     }
 }
 
-/// True when the last `window` steps of total CPU time each grew by less than `limit_s`.
-pub fn quiet(samples: &[f64], window: usize, limit_s: f64) -> bool {
-    let steps: Vec<f64> = samples.windows(2).map(|pair| pair[1] - pair[0]).collect();
-    // steps[-window:], where steps[-0:] is every step
-    let last = if window == 0 {
-        &steps[..]
-    } else {
-        &steps[steps.len().saturating_sub(window)..]
-    };
-    steps.len() >= window && last.iter().all(|d| *d < limit_s)
-}
-
-/// `_settle(proc, timeout_s)`: waits until the browser has finished its start-up work (a new profile, an extension
-/// building its filters), so that work is not counted as page load.
-pub fn settle(proc: &Process, timeout_s: f64) -> Result<()> {
-    let mut samples = Vec::new();
-    let deadline = py::monotonic() + timeout_s;
-    while py::monotonic() < deadline {
-        samples.push(bench::total(&bench::processes()?, u64::from(proc.pid()), "cpu")?);
-        if quiet(&samples, 3, 0.15) {
-            return Ok(());
-        }
-        py::sleep(2.0);
-    }
-    Err(Error::Bench(format!(
-        "the browser was still busy {} s after its start",
-        py::num(timeout_s)
-    )))
-}
-
 /// A browser started for the measurements: its process, profile and DevTools port.
 pub struct Browser {
     pub proc: Process,
@@ -882,7 +852,7 @@ fn start(browser: &Path, work: &Path, server: &ProofServer, mode: &str, extensio
 /// `float(x)` of a page's load time.
 fn to_float(value: &Value) -> Result<f64> {
     match value {
-        Value::String(text) => thoron_qa::args::float(text)
+        Value::String(text) => thoron_common::python::float(text)
             .ok_or_else(|| Error::Value(format!("could not convert string to float: {}", py::repr(value)))),
         other => number_of(other).ok_or_else(|| {
             Error::Value(format!(

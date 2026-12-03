@@ -4,22 +4,22 @@
 //! tools/qa/adblock_earlyhints_check.py: native ad blocking, preloads announced by "103 Early Hints", checked
 //! end to end and offline (ROADMAP P5.28): a page that announces a script of an ad host and a style sheet of a
 //! plain host that way, in three modes (control, native, site-off). The whole text is
-//! [`crate::texts::EARLYHINTS_DOC`]. [`ad_host`] is shared: the rules and strict checks use it too.
+//! [`crate::texts::EARLYHINTS_DOC`]. [`ad_host`] is thoron-qa's: the rules and strict checks use it too.
 
 use std::io::Write;
 use std::path::Path;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 
-use regex::Regex;
 use serde_json::{json, Value};
-use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
+use thoron_qa::adblock_cosmetic_check::WARM_HTML;
+pub use thoron_qa::adblock_earlyhints_check::ad_host;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate};
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
-use crate::common::{self, full, get};
-use crate::server::{Protocol, Reply, Server};
+use crate::common::{self, get};
 use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
@@ -30,24 +30,6 @@ pub const PLAIN_PATH: &str = "/early.css";
 /// The page itself comes this long after its early hints.
 pub const HINT_WAIT_S: f64 = 1.5;
 pub const SETTLE_S: f64 = 4.0;
-static HOST_RULE: LazyLock<Regex> = LazyLock::new(|| full(r"\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^"));
-
-/// `ad_host()`: the first rule of EasyList that blocks a whole host and nothing more.
-pub fn ad_host(lists_text: &str) -> Option<String> {
-    let mut current = String::new();
-    for line in common::lines(lists_text) {
-        if let Some(name) = line.strip_prefix("! thoron-list: ") {
-            current = py::strip(name).to_string();
-        } else if current == "easylist" {
-            if let Some(m) = HOST_RULE.captures(line) {
-                if !NOT_FOR_REPORTS.iter().any(|word| m[1].contains(word)) {
-                    return Some(m[1].to_string());
-                }
-            }
-        }
-    }
-    None
-}
 
 /// `early_hints()`: the "103 Early Hints" answer that announces both preloads.
 pub fn early_hints(ad_url: &str, plain_url: &str) -> Vec<u8> {
@@ -79,7 +61,7 @@ pub fn problems(native: bool, asked: &Value, host: &str) -> Vec<String> {
     out
 }
 
-fn send(reply: &mut Reply, ctype: &str, body: &[u8]) {
+fn send(reply: &mut Responder, ctype: &str, body: &[u8]) {
     reply.send_response(200);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -98,7 +80,7 @@ fn hints_server(host: &str) -> Result<(Server, Asked)> {
     first.insert(PLAIN_HOST.into(), json!(false));
     let asked: Asked = Arc::new(Mutex::new(Value::Object(first)));
     let (host, seen) = (host.to_string(), asked.clone());
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let mark = |key: &str| {
             if let Value::Object(map) = &mut *seen.lock().unwrap_or_else(|e| e.into_inner()) {
                 map.insert(key.into(), json!(true));

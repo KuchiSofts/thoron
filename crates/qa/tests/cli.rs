@@ -83,7 +83,7 @@ fn required_arguments_are_asked_for_as_argparse_asks() {
     ]);
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr)
-        .contains("argument --machine: invalid choice: 'Ubuntu' (choose from 'thoron-test-2404', 'thoron-test-2604')"));
+        .contains("argument --machine: invalid choice: 'Ubuntu' (choose from thoron-test-2404, thoron-test-2604)"));
 }
 
 #[test]

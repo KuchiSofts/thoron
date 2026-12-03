@@ -22,9 +22,9 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::pyjson::{self, Style};
-use crate::pyrandom::Random;
 use crate::*;
+use thoron_common::pyjson::{self, Style};
+use thoron_common::pyrandom::Random;
 
 pub const EDGE_BYTES: [u8; 6] = [0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF];
 pub const HUGE: [u32; 7] = [
@@ -336,7 +336,7 @@ pub fn check_with(
     session_reader: &dyn Fn(&[u8]) -> Result<SessionReading, SessionError>,
 ) -> Result<(), String> {
     if let Ok(reading) = session_reader(data) {
-        pyjson::dumps(&reading.to_value(), &Style::python(false));
+        pyjson::dumps_bytes(&reading.to_value(), Style::default().ensure_ascii(false));
         let (unlinked, _) = unlink_saved_groups(data, "Session").map_err(crash)?;
         if session_reader(&unlinked).map_err(crash)? != reading {
             return broken("unlinking saved groups changed the Session reading");
@@ -351,7 +351,7 @@ pub fn check_with(
         }
     }
     if let Ok(reading) = read_closed(data) {
-        pyjson::dumps(&reading.to_value(), &Style::python(false));
+        pyjson::dumps_bytes(&reading.to_value(), Style::default().ensure_ascii(false));
         let (unlinked, _) = unlink_saved_groups(data, "Tabs").map_err(crash)?;
         if read_closed(&unlinked).map_err(crash)? != reading {
             return broken("unlinking saved groups changed the Tabs reading");

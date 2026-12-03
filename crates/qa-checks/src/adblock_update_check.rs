@@ -34,9 +34,8 @@
 //! Exit status 0 only when every scenario passes. The Rust program of `tools/qa/adblock_update_check.py`, which
 //! stays: other ad blocker checks import its list server and its list splitter.
 
-use crate::args::{optional, required, Parser};
 use crate::py::{self, Crash};
-use crate::pyjson::{self, Dict, Value};
+use crate::values::{num, Num};
 use crate::{crashed, stop};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -46,6 +45,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyjson::{self, Style, Value};
 
 pub const PROG: &str = "thoron-adblock-update-check";
 pub const DOC: &str = r#"Native ad-blocking list updates, checked end to end and offline (ROADMAP P5.15).
@@ -237,18 +238,18 @@ fn no_attribute(value: &Value, attribute: &str) -> Crash {
 }
 
 /// `(value or {})` of an object, as a dict to read.
-fn or_empty(value: Option<&Value>) -> Result<Option<&Dict>, Crash> {
+fn or_empty(value: Option<&Value>) -> Result<Option<&Value>, Crash> {
     match value {
         None => Ok(None),
         Some(v) if !v.truthy() => Ok(None),
-        Some(Value::Dict(d)) => Ok(Some(d)),
+        Some(d) if d.is_map() => Ok(Some(d)),
         Some(other) => Err(no_attribute(other, "get")),
     }
 }
 
 /// After a check that downloaded every list: each is looked for again when its "! Expires:" says.
 pub fn times_problems(state: Option<&Value>, served: &Lists) -> Result<Vec<String>, Crash> {
-    let Some(Value::Dict(state)) = state else {
+    let Some(state) = state.filter(|state| state.is_map()) else {
         return Ok(Vec::new());
     };
     let checked = state.get("last_check");
@@ -256,23 +257,24 @@ pub fn times_problems(state: Option<&Value>, served: &Lists) -> Result<Vec<Strin
     let Some(lists) = or_empty(state.get("lists"))? else {
         return Ok(out);
     };
-    for (id, record) in lists.iter() {
-        let Some(text) = list(served, id) else { continue };
-        let checked = checked.and_then(Value::num).ok_or_else(|| {
+    for (id, record) in lists.as_map().unwrap_or_default() {
+        let id = id.to_string_lossy();
+        let Some(text) = list(served, &id) else { continue };
+        let checked = checked.and_then(num).ok_or_else(|| {
             Crash(format!(
                 "TypeError: unsupported operand type(s) for +: '{}' and 'int'",
                 checked.map_or("NoneType", Value::type_name)
             ))
         })?;
-        let want = checked.plus(pyjson::Num::Int(i128::from(update_hours(text) * 3600)));
+        let want = checked.plus(Num::Int(i128::from(update_hours(text) * 3600)));
         let got = or_empty(Some(record))?.and_then(|r| r.get("next"));
         let close = got
-            .and_then(Value::num)
+            .and_then(num)
             .is_some_and(|g| g.minus(want).abs().f64() <= 5.0 || g.minus(want).abs().f64().is_nan());
         if !close {
             out.push(format!(
                 "{id} is looked for again at {}, not at {} as its Expires line says",
-                got.map_or("None".to_string(), Value::text),
+                got.map_or("None".to_string(), Value::py_str),
                 want.text()
             ));
         }
@@ -289,10 +291,10 @@ pub fn probe_blocked(seen: &[i64], made: i64, last: i64) -> bool {
 }
 
 /// `state.get("result", "")`, which must be text.
-fn result_of(state: &Dict) -> Result<&str, Crash> {
+fn result_of(state: &Value) -> Result<String, Crash> {
     match state.get("result") {
-        None => Ok(""),
-        Some(Value::Str(text)) => Ok(text),
+        None => Ok(String::new()),
+        Some(Value::Str(text)) => Ok(text.to_string_lossy()),
         Some(other) => Err(Crash(format!(
             "TypeError: argument of type '{}' is not iterable",
             other.type_name()
@@ -310,7 +312,7 @@ pub fn problems(
     alive: bool,
     requested: &[String],
 ) -> Result<Vec<String>, Crash> {
-    let Some(Value::Dict(state)) = state else {
+    let Some(state) = state.filter(|state| state.is_map()) else {
         return Ok(vec!["no state file: the update check did not run".to_string()]);
     };
     let easylist = or_empty(state.get("lists"))?.and_then(|lists| lists.get("easylist"));
@@ -321,7 +323,7 @@ pub fn problems(
     let refused = REFUSED.iter().find(|(s, _)| *s == scenario).map(|(_, reason)| *reason);
     match scenario {
         "good" => {
-            if !pyjson::eq(note, &Value::str("updated")) {
+            if *note != Value::str("updated") {
                 out.push(format!("easylist was not updated: {}", note.repr()));
             }
             if !probe_blocked {
@@ -374,14 +376,14 @@ pub fn problems(
                 out.push("the saved engine was not used: the probe is not blocked".to_string());
             }
             let next = or_empty(easylist)?.and_then(|e| e.get("next"));
-            let late = match next.and_then(Value::num) {
+            let late = match next.and_then(num) {
                 None => true,
                 Some(n) => n.f64() < py::now(),
             };
             if late {
                 out.push(format!(
                     "easylist is not looked for again later: {}",
-                    next.map_or("None".to_string(), Value::text)
+                    next.map_or("None".to_string(), Value::py_str)
                 ));
             }
         }
@@ -390,7 +392,7 @@ pub fn problems(
             if !result.starts_with(INTERRUPTED) {
                 out.push(format!(
                     "the browser was not stopped while it read the new lists, or the check was not on record yet: {}",
-                    py::repr(py::prefix(result, 80))
+                    py::repr(py::prefix(&result, 80))
                 ));
             }
             if list_requests == 0 {
@@ -694,16 +696,14 @@ fn read_state(profile: &Path) -> Option<Value> {
 fn make_due(profile: &Path, list_id: &str) -> Result<(), Crash> {
     let path = state_file(profile);
     let text = py::read_text(&path).map_err(|e| e.crash())?;
-    let mut state = pyjson::loads(&text).map_err(|e| Crash(format!("{}: {}", e.kind, e.text)))?;
+    let mut state = pyjson::loads(&text).map_err(|e| Crash(format!("{}: {e}", e.qualified_name())))?;
     let record = state
-        .as_dict_mut()
-        .and_then(|s| s.get_mut("lists"))
-        .and_then(Value::as_dict_mut)
+        .get_mut("lists")
         .and_then(|lists| lists.get_mut(list_id))
-        .and_then(Value::as_dict_mut)
+        .filter(|record| record.is_map())
         .ok_or_else(|| Crash(format!("KeyError: {}", py::repr(list_id))))?;
-    record.insert("next", Value::Float(py::now() - 60.0));
-    py::write_text(&path, &pyjson::dumps(&state, None, true))
+    record.set("next", Value::Float(py::now() - 60.0));
+    py::write_text(&path, &pyjson::dumps(&state, Style::default()))
         .map_err(|e| py::ReadError::Os(py::os_error(&e, &path)).crash())
 }
 
@@ -711,7 +711,7 @@ fn make_due(profile: &Path, list_id: &str) -> Result<(), Crash> {
 fn unchanged(now: &Option<Value>, before: &Option<Value>) -> bool {
     match (now, before) {
         (None, _) => true,
-        (Some(now), Some(before)) => pyjson::eq(now, before),
+        (Some(now), Some(before)) => now == before,
         (Some(_), None) => false,
     }
 }
@@ -756,20 +756,20 @@ pub fn run_scenario(
         found.extend(times_problems(state.as_ref(), &server.lists)?);
     }
     let result = match &state {
-        Some(Value::Dict(d)) => d.get("result").cloned().unwrap_or(Value::str("")),
+        Some(d) if d.is_map() => d.get("result").cloned().unwrap_or(Value::str("")),
         Some(other) if other.truthy() => return Err(no_attribute(other, "get")),
         _ => Value::str(""),
     };
     Ok(crate::dict! {
         "scenario" => scenario,
         "passed" => found.is_empty(),
-        "problems" => found.into_iter().map(Value::Str).collect::<Vec<_>>(),
+        "problems" => found.into_iter().map(Value::from).collect::<Vec<_>>(),
         "alive" => alive,
-        "probe_attempts" => Value::Int(made),
+        "probe_attempts" => Value::int(made),
         "probes_seen" => probes.len(),
         "probe_blocked" => blocked,
         "list_requests" => requests,
-        "requested" => requested.into_iter().map(Value::Str).collect::<Vec<_>>(),
+        "requested" => requested.into_iter().map(Value::from).collect::<Vec<_>>(),
         "result" => result,
     })
 }
@@ -812,17 +812,16 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         PROG,
         DOC,
         vec![
-            required("--browser", ""),
-            required("--work", "scratch folder for the throwaway profiles"),
-            optional(
-                "--lists",
-                "bundled lists (default: thoron_adblock_lists.txt next to it)",
-            ),
+            Opt::value("--browser").required(),
+            Opt::value("--work")
+                .required()
+                .help("scratch folder for the throwaway profiles"),
+            Opt::value("--lists").help("bundled lists (default: thoron_adblock_lists.txt next to it)"),
         ],
     );
     let a = match parser.parse(argv) {
         Ok(a) => a,
-        Err(exit) => return stop(exit, out, err),
+        Err(exit) => return stop(exit.into(), out, err),
     };
     let browser = py::path(a.get("browser").unwrap_or_default());
     let lists_file = match a.get("lists") {
@@ -837,7 +836,11 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(crash) => return crashed(crash, err),
     };
     let ok = results.iter().all(|r| r.get("passed").is_some_and(Value::truthy));
-    let _ = writeln!(out, "{}", pyjson::dumps(&Value::List(results), Some(2), true));
+    let _ = writeln!(
+        out,
+        "{}",
+        pyjson::dumps(&Value::List(results), Style::default().indent(2))
+    );
     let _ = writeln!(out, "LIST UPDATE CHECK: {}", if ok { "PASSED" } else { "FAILED" });
     u8::from(!ok)
 }

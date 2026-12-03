@@ -3,15 +3,16 @@
 
 //! Python's values as the two tools held them: what json.loads made of a page's result (any JSON), the dicts the
 //! tools built around it, and what Python does with them: json.dumps, repr(), str(), ==, truth, sum() and int().
+//! JSON is read and written by thoron-common's pyjson.
 
 use crate::tables::{DIGIT_ZEROS, SPACES};
 use crate::Uncaught;
 use std::cmp::Ordering;
 use std::fmt;
-use thoron_common::python;
+use thoron_common::{pyjson, python};
 
 /// The deepest nesting json.loads reads in the tools' own code (Python 3.12's C recursion limit, measured there).
-pub const MOST_DEPTH: usize = 2997;
+pub const MOST_DEPTH: usize = pyjson::MOST_DEPTH;
 /// The same in the local server's request handler, which Python runs a few calls deeper.
 pub const MOST_DEPTH_IN_HANDLER: usize = 2992;
 /// How deep `json.dumps(..., indent=2)` in the tools' main() goes before Python's recursion limit stops it: a
@@ -85,35 +86,9 @@ impl PyStr {
         if let Some(text) = self.as_str() {
             return python::repr(text);
         }
-        // lone surrogates: stand-ins that repr leaves alone, then Python's \udxxx in their place
+        // lone surrogates: Python's \udxxx in their place
         let points: Vec<u32> = self.code_points().collect();
-        let marker = (0xF0000..0x110000)
-            .find(|c| !points.contains(c))
-            .and_then(char::from_u32)
-            .unwrap_or('\u{f0000}');
-        let mut text = String::new();
-        let mut surrogates = Vec::new();
-        for cp in points {
-            match char::from_u32(cp) {
-                Some(c) => text.push(c),
-                None => {
-                    surrogates.push(cp);
-                    text.push(marker);
-                }
-            }
-        }
-        let mut next = surrogates.into_iter();
-        let mut out = String::new();
-        for c in python::repr(&text).chars() {
-            if c == marker {
-                if let Some(cp) = next.next() {
-                    out.push_str(&format!("\\u{cp:04x}"));
-                    continue;
-                }
-            }
-            out.push(c);
-        }
-        out
+        python::repr_points(&points)
     }
 }
 
@@ -843,16 +818,12 @@ pub fn dumps(value: &Value) -> Result<String, Uncaught> {
     if frames(value) > MOST_DUMPS_DEPTH {
         return Err(Uncaught("RecursionError: maximum recursion depth exceeded".into()));
     }
-    let mut out = String::new();
-    write_json(&mut out, value, Some(0));
-    Ok(out)
+    Ok(pyjson::dumps(&to_json(value), pyjson::Style::default().indent(2)))
 }
 
 /// `json.dumps(value)`: one line, ", " and ": " between the parts.
 pub fn dumps_compact(value: &Value) -> String {
-    let mut out = String::new();
-    write_json(&mut out, value, None);
-    out
+    pyjson::dumps(&to_json(value), pyjson::Style::default())
 }
 
 /// The Python calls json.dumps with an indent nests for `value`.
@@ -865,77 +836,87 @@ fn frames(value: &Value) -> usize {
     }
 }
 
-fn newline(out: &mut String, level: Option<usize>) {
-    if let Some(level) = level {
-        out.push('\n');
-        out.push_str(&"  ".repeat(level));
+/// The value as thoron-common's pyjson holds it, to be written; without recursion, as deep as it is.
+fn to_json(value: &Value) -> pyjson::Value {
+    enum Step<'a> {
+        Visit(&'a Value),
+        List(usize),
+        Dict(&'a Dict),
     }
+    let mut steps = vec![Step::Visit(value)];
+    let mut made: Vec<pyjson::Value> = Vec::new();
+    while let Some(step) = steps.pop() {
+        match step {
+            Step::Visit(Value::List(items)) => {
+                steps.push(Step::List(items.len()));
+                steps.extend(items.iter().rev().map(Step::Visit));
+            }
+            Step::Visit(Value::Dict(dict)) => {
+                steps.push(Step::Dict(dict));
+                steps.extend(dict.iter().rev().map(|(_, v)| Step::Visit(v)));
+            }
+            Step::Visit(scalar) => made.push(match scalar {
+                Value::Bool(value) => pyjson::Value::Bool(*value),
+                Value::Int(value) => pyjson::Value::Int(value.to_string()),
+                Value::Float(value) => pyjson::Value::Float(*value),
+                Value::Str(text) => pyjson::Value::Str(pyjson::Text::from_wtf8(text.0.clone())),
+                _ => pyjson::Value::Null,
+            }),
+            Step::List(count) => {
+                let items = made.split_off(made.len() - count);
+                made.push(pyjson::Value::List(items));
+            }
+            Step::Dict(dict) => {
+                let values = made.split_off(made.len() - dict.len());
+                let keys = dict.iter().map(|(k, _)| pyjson::Text::from_wtf8(k.0.clone()));
+                made.push(pyjson::Value::Map(keys.zip(values).collect()));
+            }
+        }
+    }
+    made.pop().unwrap_or(pyjson::Value::Null)
 }
 
-fn write_json(out: &mut String, value: &Value, level: Option<usize>) {
-    let inner = level.map(|l| l + 1);
-    let separator = if level.is_some() { "," } else { ", " };
-    match value {
-        Value::None => out.push_str("null"),
-        Value::Bool(true) => out.push_str("true"),
-        Value::Bool(false) => out.push_str("false"),
-        Value::Int(value) => out.push_str(&value.to_string()),
-        Value::Float(value) if value.is_nan() => out.push_str("NaN"),
-        Value::Float(value) if value.is_infinite() => out.push_str(if *value > 0.0 { "Infinity" } else { "-Infinity" }),
-        Value::Float(value) => out.push_str(&float_repr(*value)),
-        Value::Str(text) => quote(out, text),
-        Value::List(items) if items.is_empty() => out.push_str("[]"),
-        Value::Dict(pairs) if pairs.is_empty() => out.push_str("{}"),
-        Value::List(items) => {
-            out.push('[');
-            for (n, item) in items.iter().enumerate() {
-                if n > 0 {
-                    out.push_str(separator);
-                }
-                newline(out, inner);
-                write_json(out, item, inner);
+/// What json.loads gave, as the tools' value; without recursion, as deep as it is.
+fn from_json(value: &pyjson::Value) -> Value {
+    enum Step<'a> {
+        Visit(&'a pyjson::Value),
+        List(usize),
+        Dict(&'a [(pyjson::Text, pyjson::Value)]),
+    }
+    let mut steps = vec![Step::Visit(value)];
+    let mut made: Vec<Value> = Vec::new();
+    while let Some(step) = steps.pop() {
+        match step {
+            Step::Visit(pyjson::Value::List(items)) => {
+                steps.push(Step::List(items.len()));
+                steps.extend(items.iter().rev().map(Step::Visit));
             }
-            newline(out, level);
-            out.push(']');
-        }
-        Value::Dict(pairs) => {
-            out.push('{');
-            for (n, (key, item)) in pairs.iter().enumerate() {
-                if n > 0 {
-                    out.push_str(separator);
-                }
-                newline(out, inner);
-                quote(out, key);
-                out.push_str(": ");
-                write_json(out, item, inner);
+            Step::Visit(pyjson::Value::Map(pairs)) => {
+                steps.push(Step::Dict(pairs));
+                steps.extend(pairs.iter().rev().map(|(_, v)| Step::Visit(v)));
             }
-            newline(out, level);
-            out.push('}');
+            Step::Visit(scalar) => made.push(match scalar {
+                pyjson::Value::Bool(value) => Value::Bool(*value),
+                pyjson::Value::Int(digits) => Value::Int(Int::from_digits(
+                    digits.starts_with('-'),
+                    digits.trim_start_matches('-'),
+                )),
+                pyjson::Value::Float(value) => Value::Float(*value),
+                pyjson::Value::Str(text) => Value::Str(PyStr(text.as_bytes().to_vec())),
+                _ => Value::None,
+            }),
+            Step::List(count) => {
+                let items = made.split_off(made.len() - count);
+                made.push(Value::List(items));
+            }
+            Step::Dict(pairs) => {
+                let values = made.split_off(made.len() - pairs.len());
+                let keys = pairs.iter().map(|(k, _)| PyStr(k.as_bytes().to_vec()));
+                made.push(Value::Dict(Dict(keys.zip(values).collect())));
+            }
         }
     }
-}
-
-/// A JSON string with ensure_ascii: every character outside printable ASCII as a \u escape.
-fn quote(out: &mut String, text: &PyStr) {
-    out.push('"');
-    for cp in text.code_points() {
-        match cp {
-            0x22 => out.push_str("\\\""),
-            0x5C => out.push_str("\\\\"),
-            0x0A => out.push_str("\\n"),
-            0x0D => out.push_str("\\r"),
-            0x09 => out.push_str("\\t"),
-            0x08 => out.push_str("\\b"),
-            0x0C => out.push_str("\\f"),
-            0x20..=0x7E => out.push(cp as u8 as char),
-            0x10000.. => {
-                let v = cp - 0x10000;
-                out.push_str(&format!("\\u{:04x}\\u{:04x}", 0xD800 | (v >> 10), 0xDC00 | (v & 0x3FF)));
-            }
-            _ => out.push_str(&format!("\\u{cp:04x}")),
-        }
-    }
-    out.push('"');
+    made.pop().unwrap_or(Value::None)
 }
 
 /// Why json.loads gave no value.
@@ -957,241 +938,17 @@ impl LoadError {
     }
 }
 
-enum Open {
-    List(Vec<Value>),
-    Dict(Dict, PyStr),
-}
-
-fn whitespace(b: &[u8], mut i: usize) -> usize {
-    while matches!(b.get(i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-        i += 1;
-    }
-    i
-}
-
-/// `json.loads(text)` where Python's limit for nesting is `most_depth`: objects keep the order their keys came in
-/// (a repeated key keeps its first place and takes the last value), NaN and Infinity are read, integers of any
-/// size are kept exactly. It never recurses.
+/// `json.loads(text)` (thoron-common's pyjson) where Python's limit for nesting is `most_depth`: objects keep the
+/// order their keys came in (a repeated key keeps its first place and takes the last value), NaN and Infinity are
+/// read, integers of any size are kept exactly.
 pub fn loads(text: &str, most_depth: usize) -> Result<Value, LoadError> {
-    use LoadError::Invalid;
-    if text.starts_with('\u{feff}') {
-        return Err(Invalid);
-    }
-    let b = text.as_bytes();
-    let mut open: Vec<Open> = Vec::new();
-    let mut i = whitespace(b, 0);
-    'value: loop {
-        let mut done = match b.get(i) {
-            Some(&first @ (b'{' | b'[')) => {
-                let map = first == b'{';
-                if open.len() + 1 > most_depth {
-                    let kind = if map { "object" } else { "array" };
-                    return Err(LoadError::TooDeep(format!(
-                        "RecursionError: maximum recursion depth exceeded while decoding a JSON {kind} from a unicode \
-                         string"
-                    )));
-                }
-                i = whitespace(b, i + 1);
-                if map {
-                    if b.get(i) == Some(&b'}') {
-                        i += 1;
-                        Value::Dict(Dict::new())
-                    } else {
-                        let (key, after) = key(b, i)?;
-                        open.push(Open::Dict(Dict::new(), key));
-                        i = after;
-                        continue 'value;
-                    }
-                } else if b.get(i) == Some(&b']') {
-                    i += 1;
-                    Value::List(Vec::new())
-                } else {
-                    open.push(Open::List(Vec::new()));
-                    continue 'value;
-                }
-            }
-            Some(b'"') => {
-                let (text, after) = string(b, i)?;
-                i = after;
-                Value::Str(text)
-            }
-            _ => {
-                let (value, after) = scalar(b, i)?;
-                i = after;
-                value
-            }
-        };
-        // a value is complete: it goes into its container, and may complete that one
-        loop {
-            match open.last_mut() {
-                None => {
-                    return if whitespace(b, i) == b.len() {
-                        Ok(done)
-                    } else {
-                        Err(Invalid)
-                    };
-                }
-                Some(Open::List(items)) => {
-                    items.push(done);
-                    i = whitespace(b, i);
-                    match b.get(i) {
-                        Some(b',') => {
-                            i = whitespace(b, i + 1);
-                            continue 'value;
-                        }
-                        Some(b']') => i += 1,
-                        _ => return Err(Invalid),
-                    }
-                }
-                Some(Open::Dict(dict, pending)) => {
-                    dict.set(std::mem::take(pending), done);
-                    i = whitespace(b, i);
-                    match b.get(i) {
-                        Some(b',') => {
-                            let (next, after) = key(b, whitespace(b, i + 1))?;
-                            *pending = next;
-                            i = after;
-                            continue 'value;
-                        }
-                        Some(b'}') => i += 1,
-                        _ => return Err(Invalid),
-                    }
-                }
-            }
-            done = match open.pop() {
-                Some(Open::List(items)) => Value::List(items),
-                Some(Open::Dict(dict, _)) => Value::Dict(dict),
-                None => return Err(Invalid),
-            };
-        }
-    }
-}
-
-/// `"key"` and the `:` after it; the index of the value that follows.
-fn key(b: &[u8], i: usize) -> Result<(PyStr, usize), LoadError> {
-    let (key, after) = string(b, i)?;
-    let colon = whitespace(b, after);
-    if b.get(colon) != Some(&b':') {
-        return Err(LoadError::Invalid);
-    }
-    Ok((key, whitespace(b, colon + 1)))
-}
-
-fn hex4(b: &[u8], i: usize) -> Result<u32, LoadError> {
-    let digits = b.get(i..i + 4).ok_or(LoadError::Invalid)?;
-    let mut value = 0;
-    for digit in digits {
-        value = value * 16 + (*digit as char).to_digit(16).ok_or(LoadError::Invalid)?;
-    }
-    Ok(value)
-}
-
-/// The string that starts at `b[i]` (a `"`), and the index after it.
-fn string(b: &[u8], mut i: usize) -> Result<(PyStr, usize), LoadError> {
-    if b.get(i) != Some(&b'"') {
-        return Err(LoadError::Invalid);
-    }
-    i += 1;
-    let mut out = PyStr::new();
-    loop {
-        let c = *b.get(i).ok_or(LoadError::Invalid)?;
-        match c {
-            b'"' => return Ok((out, i + 1)),
-            b'\\' => {
-                let escape = *b.get(i + 1).ok_or(LoadError::Invalid)?;
-                i += 2;
-                match escape {
-                    b'"' | b'\\' | b'/' => out.push(u32::from(escape)),
-                    b'b' => out.push(8),
-                    b'f' => out.push(12),
-                    b'n' => out.push(10),
-                    b'r' => out.push(13),
-                    b't' => out.push(9),
-                    b'u' => {
-                        let mut cp = hex4(b, i)?;
-                        i += 4;
-                        // a high surrogate and another \u escape: one character when that one is a low surrogate
-                        if (0xD800..0xDC00).contains(&cp) && b.get(i) == Some(&b'\\') && b.get(i + 1) == Some(&b'u') {
-                            let low = hex4(b, i + 2)?;
-                            if (0xDC00..0xE000).contains(&low) {
-                                cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
-                                i += 6;
-                            }
-                        }
-                        out.push(cp);
-                    }
-                    _ => return Err(LoadError::Invalid),
-                }
-            }
-            0..=0x1F => return Err(LoadError::Invalid),
-            _ => {
-                // the rest of a UTF-8 sequence comes along byte by byte
-                out.0.push(c);
-                i += 1;
-            }
-        }
-    }
-}
-
-/// null, true, false, NaN, Infinity, -Infinity or a number, at `b[i]`.
-fn scalar(b: &[u8], i: usize) -> Result<(Value, usize), LoadError> {
-    let rest = &b[i.min(b.len())..];
-    for (word, value) in [
-        (&b"null"[..], Value::None),
-        (b"true", Value::Bool(true)),
-        (b"false", Value::Bool(false)),
-        (b"NaN", Value::Float(f64::NAN)),
-        (b"Infinity", Value::Float(f64::INFINITY)),
-        (b"-Infinity", Value::Float(f64::NEG_INFINITY)),
-    ] {
-        if rest.starts_with(word) {
-            return Ok((value, i + word.len()));
-        }
-    }
-    let start = i;
-    let mut i = i;
-    let negative = b.get(i) == Some(&b'-');
-    if negative {
-        i += 1;
-    }
-    let digits = |b: &[u8], mut i: usize| {
-        while b.get(i).is_some_and(u8::is_ascii_digit) {
-            i += 1;
-        }
-        i
+    let read = pyjson::Read {
+        most_depth,
+        ..pyjson::Read::default()
     };
-    let int_start = i;
-    match b.get(i) {
-        Some(b'0') => i += 1,
-        Some(b'1'..=b'9') => i = digits(b, i),
-        _ => return Err(LoadError::Invalid),
+    match pyjson::loads_with(text, read) {
+        Ok(value) => Ok(from_json(&value)),
+        Err(error @ pyjson::Error::Recursion { .. }) => Err(LoadError::TooDeep(format!("RecursionError: {error}"))),
+        Err(_) => Err(LoadError::Invalid),
     }
-    let int_end = i;
-    let mut float = false;
-    if b.get(i) == Some(&b'.') && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
-        float = true;
-        i = digits(b, i + 1);
-    }
-    if matches!(b.get(i), Some(b'e' | b'E')) {
-        let mut j = i + 1;
-        if matches!(b.get(j), Some(b'+' | b'-')) {
-            j += 1;
-        }
-        let end = digits(b, j);
-        // "1e" or "1e+" is the number 1 followed by something that is not JSON
-        if end > j {
-            float = true;
-            i = end;
-        }
-    }
-    let text = std::str::from_utf8(&b[start..i]).map_err(|_| LoadError::Invalid)?;
-    if float {
-        let value: f64 = text.parse().map_err(|_| LoadError::Invalid)?;
-        return Ok((Value::Float(value), i));
-    }
-    let int_digits = std::str::from_utf8(&b[int_start..int_end]).map_err(|_| LoadError::Invalid)?;
-    if int_digits.len() > MOST_INT_DIGITS {
-        return Err(LoadError::Invalid);
-    }
-    Ok((Value::Int(Int::from_digits(negative, int_digits)), i))
 }

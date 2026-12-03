@@ -590,12 +590,12 @@ fn test_a_build_that_keeps_everything() {
     assert!(seen[0].1.starts_with(thoron_common::paths::resolve(&s.work)));
     assert!(s.work_is_empty()); // the copy is gone
     assert_eq!(fingerprint(&s.ud), source); // the real folder was only read
-    let count = |snapshot: &thoron_qa_checks::pyjson::Value, key: &str| {
+    let count = |snapshot: &thoron_common::pyjson::Value, key: &str| {
         snapshot
             .get("profiles")
             .and_then(|p| p.get("Default"))
             .and_then(|d| d.get(key))
-            .map(|v| v.text())
+            .map(|v| v.py_str())
     };
     assert_eq!(count(&result.before, "bookmarks").as_deref(), Some("2"));
     assert_eq!(count(result.after.as_ref().unwrap(), "passwords").as_deref(), Some("3"));

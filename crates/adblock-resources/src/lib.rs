@@ -20,13 +20,11 @@
 //! the repository, the build machine's tree or any log. The signatures are byte for byte the ones
 //! tools/release/adblock_resources.py makes.
 
-pub mod random;
-
 use std::io::Write;
 use std::path::Path;
-use thoron_common::ed25519;
-use thoron_update_manifest::json::{self, Value};
-use thoron_update_manifest::{base64, python};
+use thoron_common::pyjson::{self, Value};
+use thoron_common::{base64, ed25519, random};
+use thoron_update_manifest::python;
 
 pub const HEADER: &str = "thoron-adblock-resources 1";
 
@@ -67,9 +65,10 @@ fn os_error(error: &std::io::Error, path: &Path) -> Error {
     }
 }
 
-/// A serial: ten digits, YYYYMMDDNN.
+/// A serial: ten digits, YYYYMMDDNN (`SERIAL.match(serial)`: a line end after them is allowed, as `$` allows one).
 pub fn serial_ok(serial: &str) -> bool {
-    serial.len() == 10 && serial.bytes().all(|c| c.is_ascii_digit())
+    let digits = serial.strip_suffix('\n').unwrap_or(serial);
+    digits.len() == 10 && digits.bytes().all(|c| c.is_ascii_digit())
 }
 
 /// What the signature is over: the file without its signature line.
@@ -92,19 +91,14 @@ fn type_name(value: &Value) -> &'static str {
 
 /// Refuses what is not a resource list as the build writes it (the browser refuses it too).
 pub fn check_resources(text: &str) -> Result<(), Error> {
-    let items = match json::loads(text, json::Strict::default()) {
+    let items = match pyjson::loads(text) {
         Ok(items) => items,
-        Err(json::ReadError::NotJson(message)) => {
-            let kind = if message.starts_with("maximum recursion") {
-                "RecursionError"
-            } else if message.starts_with("Exceeds the limit") {
-                "ValueError"
-            } else {
-                "json.decoder.JSONDecodeError"
-            };
-            return Err(Error { kind, text: message });
+        Err(error) => {
+            return Err(Error {
+                kind: error.qualified_name(),
+                text: error.to_string(),
+            })
         }
-        Err(other) => return Err(value_error(format!("{other:?}"))),
     };
     let list = match &items {
         Value::List(list) if !list.is_empty() => list,
@@ -116,7 +110,7 @@ pub fn check_resources(text: &str) -> Result<(), Error> {
             && item.get("content").is_some()
             && item.get("kind").is_some();
         if !resource {
-            let shown: String = json::repr(item).chars().take(80).collect();
+            let shown: String = pyjson::repr(item).chars().take(80).collect();
             return Err(value_error(format!("not a resource: {shown}")));
         }
         match item.get("content") {
@@ -236,42 +230,37 @@ With a release, thoron-release release prepare --adblock-key signs the resources
 /// Runs the program; the exit code. An error the Python tool did not catch ends it as Python ended: its type and
 /// message on stderr, and 1.
 pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    use thoron_update_manifest::args::{self, value, ArgError};
+    use thoron_common::pyargs::{Halt, Opt, Parser};
     let commands = ["keygen", "sign", "verify"];
     let read = thoron_update_manifest::cli::command(argv, &commands).and_then(|(name, rest)| {
-        let parsed = match name.as_str() {
-            "keygen" => {
-                let parsed = args::parse(rest, &[value("--out")], &[])?;
-                args::require(&parsed, &["--out"])?;
-                parsed
-            }
-            "sign" => {
-                let options = [value("--resources"), value("--serial"), value("--key"), value("--out")];
-                let parsed = args::parse(rest, &options, &[])?;
-                args::require(&parsed, &["--resources", "--serial", "--key", "--out"])?;
-                parsed
-            }
-            _ => {
-                let parsed = args::parse(rest, &[value("--public-key")], &["file"])?;
-                args::require(&parsed, &["--public-key"])?;
-                parsed
-            }
+        let required = |name: &'static str| Opt::value(name).required();
+        let opts = match name.as_str() {
+            "keygen" => vec![required("--out")],
+            "sign" => vec![
+                required("--resources"),
+                required("--serial"),
+                required("--key"),
+                required("--out"),
+            ],
+            _ => vec![Opt::positional("file"), required("--public-key")],
         };
+        let parsed = Parser::new(format!("thoron-adblock-resources {name}"), "", opts).read(rest)?;
         Ok((name, parsed))
     });
     let (name, a) = match read {
         Ok(found) => found,
-        Err(ArgError::Help) => {
+        Err(Halt::Help) => {
             let _ = writeln!(out, "{USAGE}");
             return 0;
         }
-        Err(ArgError::Usage(message)) => {
+        Err(Halt::Error(message)) => {
             let _ = writeln!(
                 err,
                 "usage: thoron-adblock-resources {{keygen,sign,verify}} ...\nthoron-adblock-resources: error: {message}"
             );
             return 2;
         }
+        Err(Halt::Done(stop)) => return stop.write(out, err),
     };
     match run(&name, &a, out) {
         Ok(code) => code,
@@ -282,7 +271,7 @@ pub fn main_with(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     }
 }
 
-fn run(name: &str, a: &thoron_update_manifest::args::Parsed, out: &mut dyn Write) -> Result<i32, Error> {
+fn run(name: &str, a: &thoron_common::pyargs::Namespace, out: &mut dyn Write) -> Result<i32, Error> {
     let path = |option: &str| std::path::PathBuf::from(a.get(option).unwrap_or(""));
     let shown = |p: &Path| python::path_text(p);
     let b64 = |text: &[u8]| {
@@ -321,7 +310,7 @@ fn run(name: &str, a: &thoron_update_manifest::args::Parsed, out: &mut dyn Write
         let _ = writeln!(out, "signed {} (serial {serial})", shown(&file));
         return Ok(0);
     }
-    let text = read_text(Path::new(&a.positionals[0]))?;
+    let text = read_text(Path::new(a.get("file").unwrap_or("")))?;
     let key_text = a.get("--public-key").unwrap_or("");
     let key = base64::decode_text(key_text, true).map_err(|text| Error {
         kind: if text.starts_with("string argument") {

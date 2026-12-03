@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde_json::Value;
-use thoron_pytext::text::{read_text, splitlines, strip, universal_newlines, SPACE};
+use thoron_common::python::{read_text, splitlines, strip, universal_newlines, SPACE};
 
 pub const START: &str = "<!-- contributors:start -->";
 pub const END: &str = "<!-- contributors:end -->";
@@ -153,7 +153,7 @@ pub fn pages(out: &str) -> Result<Vec<Value>, Error> {
     let mut items = Vec::new();
     let mut rest = out;
     loop {
-        rest = rest.trim_start_matches(thoron_pytext::text::is_space);
+        rest = rest.trim_start_matches(thoron_common::python::is_space);
         if rest.is_empty() {
             return Ok(items);
         }

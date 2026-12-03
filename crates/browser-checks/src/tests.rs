@@ -593,6 +593,38 @@ mod mv2_tests {
         assert_eq!(parse_result("<html>no result</html>").unwrap(), None);
     }
 
+    // from qa-adblock-engine, which had a copy of the page and the server
+    #[test]
+    fn test_the_ad_test_page_asks_the_ad_host_ten_times() {
+        let page = mc::page();
+        assert!(page.contains("const ATTEMPTS = 10;"));
+        assert!(page.contains("s.src = 'http://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?n=' + n++;"));
+        assert!(page.contains("}, 2000);\nsetTimeout(addFrame, 14000);"));
+        assert!(page.contains("<img src=\"/hold?ms=26000\" alt=\"\">"));
+        assert!(!page.contains("%("));
+    }
+
+    // from qa-adblock-engine, which had a copy of the page and the server
+    #[test]
+    fn the_ad_test_server_records_what_arrives() {
+        let server = TestServer::start(&std::env::temp_dir()).unwrap();
+        let base = format!("http://127.0.0.1:{}", server.port);
+        let post = |body: &[u8]| {
+            http_client::request("POST", &format!("{base}/result"), Some(body))
+                .unwrap()
+                .0
+        };
+        let script = http_client::get(&format!("{base}/pagead/js/adsbygoogle.js?n=3")).unwrap();
+        assert_eq!(script, b"window.__thoronAd = 1;");
+        assert_eq!(server.ad_requests(), 1);
+        assert_eq!(post(b"{\"attempts\": 10}"), 200);
+        let expected = dict(vec![("attempts", Value::int(10))]);
+        assert_eq!(server.posted(), Some(expected.clone()));
+        // a page's text that is not JSON is refused, and what came before stays
+        assert_eq!(post(b"not json"), 400);
+        assert_eq!(server.posted(), Some(expected));
+    }
+
     #[test]
     fn test_server_counts_ad_requests_only() {
         let server = TestServer::start(&std::env::temp_dir()).unwrap();
@@ -992,7 +1024,6 @@ mod mv2_tests {
 
 mod python_tests {
     use super::*;
-    use crate::args::{chunks, wrap};
     use crate::html::unescape;
     use crate::value::{
         dumps, dumps_compact, float_repr, loads, py_int, py_sum, LoadError, PyStr, MOST_DEPTH, MOST_DEPTH_IN_HANDLER,
@@ -1241,99 +1272,6 @@ mod python_tests {
         assert_eq!(unescape(&long_name), Some(long_name.clone()));
         assert_eq!(unescape(&format!("&#{};", "1".repeat(4301))), None);
         assert_eq!(unescape(&format!("&#{}65;", "0".repeat(4298))), Some("A".into()));
-    }
-
-    #[test]
-    fn help_text_wraps_as_argparse_does() {
-        let cases: [(&str, &[&str]); 3] = [
-            (
-                "test Thoron's native ad-blocking engine (no extension) instead of --extension",
-                &[
-                    "test",
-                    " ",
-                    "Thoron's",
-                    " ",
-                    "native",
-                    " ",
-                    "ad-",
-                    "blocking",
-                    " ",
-                    "engine",
-                    " ",
-                    "(no",
-                    " ",
-                    "extension)",
-                    " ",
-                    "instead",
-                    " ",
-                    "of",
-                    " ",
-                    "--extension",
-                ],
-            ),
-            (
-                "a real window (off-screen) instead of headless: needed for cosmetic filtering",
-                &[
-                    "a",
-                    " ",
-                    "real",
-                    " ",
-                    "window",
-                    " ",
-                    "(off-",
-                    "screen)",
-                    " ",
-                    "instead",
-                    " ",
-                    "of",
-                    " ",
-                    "headless:",
-                    " ",
-                    "needed",
-                    " ",
-                    "for",
-                    " ",
-                    "cosmetic",
-                    " ",
-                    "filtering",
-                ],
-            ),
-            (
-                "unpacked extension folder (not with --bundled)",
-                &[
-                    "unpacked",
-                    " ",
-                    "extension",
-                    " ",
-                    "folder",
-                    " ",
-                    "(not",
-                    " ",
-                    "with",
-                    " ",
-                    "--bundled)",
-                ],
-            ),
-        ];
-        for (text, expected) in cases {
-            assert_eq!(chunks(text), expected);
-        }
-        assert_eq!(
-            wrap(
-                "test the browser's own built-in uBlock Origin instead of --extension",
-                11
-            ),
-            [
-                "test the",
-                "browser's",
-                "own built-",
-                "in uBlock",
-                "Origin",
-                "instead of",
-                "--extension"
-            ]
-        );
-        assert_eq!(wrap("abcdefghij-klmnop", 11), ["abcdefghij-", "klmnop"]);
     }
 
     #[test]

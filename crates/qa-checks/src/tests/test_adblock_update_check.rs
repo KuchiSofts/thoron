@@ -7,8 +7,8 @@
 use super::json;
 use crate::adblock_update_check as uc;
 use crate::adblock_update_check::{list, Lists};
-use crate::pyjson::Value;
 use std::io::{Read, Write};
+use thoron_common::pyjson::Value;
 
 const BUNDLED: &str = "! thoron-list: easylist\n[Adblock Plus 2.0]\n||ads.example^\n||more.example^\n\
                        ! thoron-list: ublock-filters\n||ub.example^\n";
@@ -140,19 +140,11 @@ fn test_times() {
             "my-filters": {}}}"#,
     );
     assert_eq!(uc::times_problems(Some(&state), &served).unwrap(), Vec::<String>::new());
-    let easylist = state
-        .as_dict_mut()
-        .unwrap()
-        .get_mut("lists")
-        .unwrap()
-        .as_dict_mut()
-        .unwrap();
+    let easylist = state.get_mut("lists").unwrap();
     easylist
         .get_mut("easylist")
         .unwrap()
-        .as_dict_mut()
-        .unwrap()
-        .insert("next", Value::Float(346600.0));
+        .set("next", Value::Float(346600.0));
     let found = uc::times_problems(Some(&state), &served).unwrap();
     assert_eq!(
         found,
@@ -179,19 +171,8 @@ fn test_only_the_due_list_is_downloaded() {
         uc::problems("due-one", Some(&state), true, 0, true, &[]).unwrap().len(),
         1
     );
-    let record = state
-        .as_dict_mut()
-        .unwrap()
-        .get_mut("lists")
-        .unwrap()
-        .as_dict_mut()
-        .unwrap();
-    record
-        .get_mut("easylist")
-        .unwrap()
-        .as_dict_mut()
-        .unwrap()
-        .insert("next", Value::Int(5));
+    let record = state.get_mut("lists").unwrap();
+    record.get_mut("easylist").unwrap().set("next", Value::int(5));
     let found = uc::problems("due-one", Some(&state), true, 1, true, &easylist).unwrap();
     assert_eq!(found, ["easylist is not looked for again later: 5"]);
 }
@@ -242,7 +223,7 @@ fn test_refused_lists_keep_the_previous_engine() {
 #[test]
 fn test_an_update_that_unblocks_probes_is_refused_whole() {
     let mut refused = state("updated");
-    refused.as_dict_mut().unwrap().insert(
+    refused.set(
         "result",
         Value::str("all kept: the new engine no longer blocks https://x/\n"),
     );
@@ -262,7 +243,7 @@ fn interrupted() -> Value {
     crate::dict! {
         "version" => "1",
         "engine" => false,
-        "lists" => crate::pyjson::Dict::new(),
+        "lists" => Value::Map(Vec::new()),
         "last_check" => 1.0,
         "result" => format!("{}\n", uc::INTERRUPTED),
     }

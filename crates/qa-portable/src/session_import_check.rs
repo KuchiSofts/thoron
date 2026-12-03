@@ -9,10 +9,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use thoron_common::pyjson::{self as spyjson, Style};
 use thoron_common::sha256;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
-use thoron_sessions::pyjson::{self as spyjson, Style};
 use thoron_sessions::{self as sessions, ImportError};
 
 use crate::session_golden as golden;
@@ -400,7 +400,7 @@ pub fn states_repr(states: &[Option<String>]) -> String {
 pub fn offscreen_firefox(data: &[u8]) -> Result<Vec<u8>> {
     let decoded = thoron_firefox_sessions::decode_mozlz4(data).map_err(|e| Error::Value(e.0))?;
     let text = String::from_utf8(decoded).map_err(|e| Error::Value(e.to_string()))?;
-    let mut state = spyjson::parse(&text).map_err(|e| Error::Value(e.to_string()))?;
+    let mut state = spyjson::loads(&text).map_err(|e| Error::Value(e.to_string()))?;
     let Some(windows) = state.get_mut("windows") else {
         return Err(Error::key("windows"));
     };
@@ -411,13 +411,15 @@ pub fn offscreen_firefox(data: &[u8]) -> Result<Vec<u8>> {
             w.set("screenY", spyjson::Value::int(i64::from(b[1])));
             w.set("width", spyjson::Value::int(i64::from(b[2])));
             w.set("height", spyjson::Value::int(i64::from(b[3])));
-            let mode = w.get("sizemode").and_then(|m| m.text().map(<[u8]>::to_vec));
+            let mode = w
+                .get("sizemode")
+                .and_then(|m| m.as_text().map(|t| t.as_bytes().to_vec()));
             if matches!(mode.as_deref(), Some(b"maximized") | Some(b"fullscreen")) {
                 w.set("sizemode", spyjson::Value::str("normal"));
             }
         }
     }
-    let encoded = spyjson::dumps(&state, &Style::python(false));
+    let encoded = spyjson::dumps_bytes(&state, Style::default().ensure_ascii(false));
     Ok(thoron_firefox_sessions::encode_mozlz4(&encoded))
 }
 
@@ -535,11 +537,11 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
     // 3. Thoron starts on it and restores the windows (the port file of the first start would mislead the wait)
     let _ = fs::remove_file(user_data.join("DevToolsActivePort"));
     let mut live: Vec<Option<String>> = Vec::new();
-    let server = golden::PageServer::new(port)?;
+    let server = golden::PageServer::start(port)?;
     let mut proc = match golden::launch(&golden::browser_args(browser, &user_data, None, &[])) {
         Ok(proc) => proc,
         Err(e) => {
-            server.close();
+            drop(server);
             return Err(e);
         }
     };
@@ -584,7 +586,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
     if !golden::close_browser(dt_port, &mut proc) {
         problems.push("Thoron did not close by itself, so its session may not be saved".into());
     }
-    server.close();
+    drop(server);
     if let Some(e) = fatal {
         return Err(e);
     }
@@ -669,7 +671,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
 pub const PROG: &str = "thoron-qa-portable session-import-check";
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    use thoron_qa::args::{Kind, Opt};
+    use thoron_common::pyargs::{Kind, Opt};
     let opts = [
         Opt::new("--browser", Kind::Text).required().help("thoron.exe"),
         Opt::new("--work", Kind::Text)
@@ -687,12 +689,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SESSION IMPORT CHECK: not on Windows, nothing to check");
         return 0;
     }
-    let work = PathBuf::from(a.text("--work").unwrap_or_default());
+    let work = PathBuf::from(a.get("--work").unwrap_or_default());
     if let Err(e) = fs::create_dir_all(&work) {
         return crate::crashed(&e.into(), err);
     }
     let (browser, work) = (
-        crate::resolve(a.text("--browser").unwrap_or_default()),
+        crate::resolve(a.get("--browser").unwrap_or_default()),
         crate::resolve(&work.to_string_lossy()),
     );
     let mut problems = Vec::new();

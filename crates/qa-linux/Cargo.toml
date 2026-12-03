@@ -25,6 +25,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 thoron-common = { path = "../common" }
 thoron-key-ceremony = { path = "../key-ceremony" }
 thoron-qa = { path = "../qa" }
+thoron-qa-mail = { path = "../qa-mail" }
 thoron-release = { path = "../release" }
 thoron-update-manifest = { path = "../update-manifest" }
 

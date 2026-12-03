@@ -2,12 +2,11 @@
 // LICENSE file.
 
 //! What Python 3.12 does with the inputs that tell the engines apart (Unicode word characters, white space and
-//! digits, `(?i)`, `urlparse`, argparse, `str` methods): the answers here are Python's own, printed by it.
+//! digits, `(?i)`, `urlparse`, argparse): the answers here are Python's own, printed by it.
 
-use crate::argparse::{Kind, Parser, Stop};
 use crate::audit_diff::{self, rot13, Added, ADULT_RE};
-use crate::py::{decode_utf8, lower, repr, splitlines, strip};
 use crate::url::parse_http;
+use thoron_common::pyargs::{Halt as Stop, Kind, Nargs, Parser};
 
 fn lines() -> Vec<String> {
     [
@@ -244,88 +243,6 @@ fn urlparse_as_python_reads_it() {
 }
 
 #[test]
-fn utf8_errors_as_python_words_them() {
-    let cases: [(&[u8], &str); 9] = [
-        (
-            b"\xff",
-            "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
-        ),
-        (
-            b"a\x80",
-            "'utf-8' codec can't decode byte 0x80 in position 1: invalid start byte",
-        ),
-        (
-            b"\xe2\x82",
-            "'utf-8' codec can't decode bytes in position 0-1: unexpected end of data",
-        ),
-        (
-            b"\xe2\x82x",
-            "'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte",
-        ),
-        (
-            b"\xe2x",
-            "'utf-8' codec can't decode byte 0xe2 in position 0: invalid continuation byte",
-        ),
-        (
-            b"\xed\xa0\x80",
-            "'utf-8' codec can't decode byte 0xed in position 0: invalid continuation byte",
-        ),
-        (
-            b"\xc0\xaf",
-            "'utf-8' codec can't decode byte 0xc0 in position 0: invalid start byte",
-        ),
-        (
-            b"\xf4\x90\x80\x80",
-            "'utf-8' codec can't decode byte 0xf4 in position 0: invalid continuation byte",
-        ),
-        (
-            b"\xf0\x9f\x98",
-            "'utf-8' codec can't decode bytes in position 0-2: unexpected end of data",
-        ),
-    ];
-    for (data, message) in cases {
-        let error = decode_utf8(data).unwrap_err();
-        assert_eq!(error.to_string(), format!("UnicodeDecodeError: {message}"));
-    }
-}
-
-#[test]
-fn str_methods_as_python_has_them() {
-    let shown: Vec<String> = [
-        "a\u{2028}b\u{200b}\u{ad}\u{85}\u{10ffff}\u{e000}\u{378}",
-        "it's",
-        "a'b\"c",
-        "\u{0}\u{7f}\t\\",
-        "\u{e9}\u{3042}\u{1f600}",
-        "\u{a0}",
-    ]
-    .iter()
-    .map(|s| repr(s))
-    .collect();
-    assert_eq!(
-        shown,
-        [
-            r"'a\u2028b\u200b\xad\x85\U0010ffff\ue000\u0378'",
-            "\"it's\"",
-            r#"'a\'b"c'"#,
-            r"'\x00\x7f\t\\'",
-            "'\u{e9}\u{3042}\u{1f600}'",
-            r"'\xa0'",
-        ]
-    );
-    let lowered: Vec<String> = ["\u{391}\u{3a3}", "\u{130}x", "\u{212a}", "\u{a7cb}X", "A\u{3a3} B"]
-        .iter()
-        .map(|s| lower(s))
-        .collect();
-    assert_eq!(lowered, ["\u{3b1}\u{3c2}", "i\u{307}x", "k", "\u{a7cb}x", "a\u{3c2} b"]);
-    assert_eq!(
-        splitlines("a\u{b}b\u{1c}c\r\nd\re\u{85}f\u{2028}g\n\n"),
-        ["a", "b", "c", "d", "e", "f", "g", ""]
-    );
-    assert_eq!(strip("\u{1c}\u{3000} a b \u{1f}\u{85}"), "a b");
-}
-
-#[test]
 fn skipped_translations_as_python_skips_them() {
     // `$` also matches before one final "\n"
     let re = crate::pyre::Re::new(r"\.xtb$|/translations/");
@@ -351,14 +268,17 @@ fn binary_policy_parser() -> Parser {
 /// What argparse made of a command line: the values, or why it stopped.
 fn outcome(parser: &Parser, argv: &[&str]) -> Result<String, Stop> {
     let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
-    let ns = parser.parse(&argv)?;
+    let ns = parser.read_for(&argv, 80)?;
     let mut shown = Vec::new();
-    for arg in &parser.args {
-        match arg.kind {
-            Kind::Help => {}
-            Kind::Flag => shown.push(format!("{}={}", arg.dest, ns.flag(arg.dest))),
-            Kind::Value(_) | Kind::One => shown.push(format!("{}={:?}", arg.dest, ns.text(arg.dest))),
-            Kind::Many => shown.push(format!("{}={:?}", arg.dest, ns.list(arg.dest))),
+    for opt in &parser.opts {
+        let dest = opt
+            .dest
+            .map(str::to_string)
+            .unwrap_or_else(|| opt.name.trim_start_matches('-').replace('-', "_"));
+        match (opt.kind, opt.nargs) {
+            (Kind::Flag, _) => shown.push(format!("{dest}={}", ns.flag(&dest))),
+            (_, Nargs::ZeroOrMore) => shown.push(format!("{dest}={:?}", ns.list(&dest))),
+            _ => shown.push(format!("{dest}={:?}", ns.get(&dest))),
         }
     }
     Ok(shown.join(" "))
@@ -535,8 +455,9 @@ fn patch_delta_and_binary_policy_arguments_as_argparse_reads_them() {
 fn argparse_errors_print_the_usage_and_exit_2() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = binary_policy_parser()
-        .read(&["x".to_string()], &mut out, &mut err)
-        .unwrap_err();
+        .parse_for(&["x".to_string()], 80)
+        .unwrap_err()
+        .write(&mut out, &mut err);
     assert_eq!(code, 2);
     assert!(out.is_empty());
     assert_eq!(
@@ -546,10 +467,26 @@ fn argparse_errors_print_the_usage_and_exit_2() {
     );
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = patch_delta_parser()
-        .read(&["-h".to_string()], &mut out, &mut err)
-        .unwrap_err();
+        .parse_for(&["-h".to_string()], 80)
+        .unwrap_err()
+        .write(&mut out, &mut err);
     assert_eq!(code, 0);
     assert!(String::from_utf8(out)
         .unwrap()
         .starts_with("usage: thoron-audit patch-delta [-h]"));
+}
+
+/// The usage and help argparse printed for the three tools at 80 columns (the texts the port had written out).
+#[test]
+fn usage_and_help_are_argparses() {
+    use super::argparse_texts::*;
+    let parsers = [
+        (audit_diff_parser(), AUDIT_DIFF_USAGE, AUDIT_DIFF_HELP),
+        (binary_policy_parser(), BINARY_POLICY_USAGE, BINARY_POLICY_HELP),
+        (patch_delta_parser(), PATCH_DELTA_USAGE, PATCH_DELTA_HELP),
+    ];
+    for (parser, usage, help) in parsers {
+        assert_eq!(parser.format_usage_for(80), usage);
+        assert_eq!(parser.format_help_for(80), help);
+    }
 }

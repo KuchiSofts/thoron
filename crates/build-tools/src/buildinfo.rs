@@ -9,9 +9,9 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::args::{Arg, Parser};
 use crate::py::{self, Failure, Result};
-use crate::pyjson::{self, Value};
+use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyjson::{self, Style, Value};
 
 pub const DESCRIPTION: &str = "\
 Write BUILDINFO.json: exactly what a Thoron build was made from, with no personal data.
@@ -123,7 +123,7 @@ pub fn scrub(text: &str, build_root: &str) -> String {
 
 fn scrub_all(value: &Value, build_root: &str) -> Value {
     match value {
-        Value::Str(s) => Value::Str(scrub(s, build_root)),
+        Value::Str(s) => Value::from(scrub(&s.to_string_lossy(), build_root)),
         Value::List(items) => Value::List(items.iter().map(|v| scrub_all(v, build_root)).collect()),
         Value::Map(pairs) => Value::Map(
             pairs
@@ -408,7 +408,7 @@ pub struct Inputs<'a> {
 }
 
 fn optional(value: Option<String>) -> Value {
-    value.map_or(Value::Null, Value::Str)
+    value.map_or(Value::Null, Value::from)
 }
 
 pub fn collect(i: &Inputs) -> Result<Value> {
@@ -427,7 +427,7 @@ pub fn collect(i: &Inputs) -> Result<Value> {
                 (
                     k.clone(),
                     if let Value::Str(s) = v {
-                        Value::Str(redact(s, &root))
+                        Value::from(redact(&s.to_string_lossy(), &root))
                     } else {
                         v.clone()
                     },
@@ -440,8 +440,8 @@ pub fn collect(i: &Inputs) -> Result<Value> {
         ("schema".into(), Value::int(1)),
         ("product".into(), Value::str("Thoron")),
         ("variant".into(), Value::str(i.variant)),
-        ("chromium_version".into(), Value::Str(chromium_version(i.src)?)),
-        ("chromium_tag".into(), Value::Str(chromium_tag(i.src)?)),
+        ("chromium_version".into(), Value::from(chromium_version(i.src)?)),
+        ("chromium_tag".into(), Value::from(chromium_tag(i.src)?)),
         ("source_tag".into(), optional(source_tag(i.src)?)),
         (
             "thoron_commit".into(),
@@ -460,22 +460,22 @@ pub fn collect(i: &Inputs) -> Result<Value> {
                 Value::Null
             },
         ),
-        ("gn_args_sha256".into(), Value::Str(gn_args_digest(i.args_text))),
+        ("gn_args_sha256".into(), Value::from(gn_args_digest(i.args_text))),
         (
             "gn_args".into(),
-            Value::List(arg_lines(i.args_text).into_iter().map(Value::Str).collect()),
+            Value::List(arg_lines(i.args_text).into_iter().map(Value::from).collect()),
         ),
         ("toolchain".into(), toolchain),
         (
             "host".into(),
             Value::Map(vec![
-                ("os".into(), Value::Str(system)),
-                ("release".into(), Value::Str(release)),
+                ("os".into(), Value::from(system)),
+                ("release".into(), Value::from(release)),
                 ("cpus".into(), cpus.map_or(Value::Null, |n| Value::int(n.into()))),
             ]),
         ),
-        ("started_utc".into(), Value::Str(utc(i.started)?)),
-        ("finished_utc".into(), Value::Str(utc(i.finished)?)),
+        ("started_utc".into(), Value::from(utc(i.started)?)),
+        ("finished_utc".into(), Value::from(utc(i.finished)?)),
         ("duration_s".into(), whole_seconds(i.finished - i.started)?),
     ]);
     // every string, at any depth, GN args included
@@ -484,7 +484,7 @@ pub fn collect(i: &Inputs) -> Result<Value> {
 
 /// Writes BUILDINFO.json; refuses if a user-folder path survived anywhere.
 pub fn write(path: &Path, info: &Value) -> Result<()> {
-    let text = pyjson::dumps(info, 2, true) + "\n";
+    let text = pyjson::dumps(info, Style::default().indent(2).sort_keys(true)) + "\n";
     if let Some((start, end)) = user_paths(&text).first() {
         return Err(Failure::new(
             "ValueError",
@@ -499,7 +499,7 @@ pub fn write(path: &Path, info: &Value) -> Result<()> {
 }
 
 pub fn parser(prog: &str) -> Parser {
-    let mut args: Vec<Arg> = [
+    let mut args: Vec<Opt> = [
         "--root",
         "--src",
         "--repo",
@@ -510,10 +510,10 @@ pub fn parser(prog: &str) -> Parser {
         "--out",
     ]
     .into_iter()
-    .map(Arg::required)
+    .map(|name| Opt::value(name).required())
     .collect();
-    args.push(Arg::required("--started"));
-    args.push(Arg::required("--finished"));
+    args.push(Opt::value("--started").required().float());
+    args.push(Opt::value("--finished").required().float());
     Parser::new(prog, DESCRIPTION, args)
 }
 
@@ -521,20 +521,12 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
     let p = parser(prog);
     let a = match p.parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.finish(),
+        Err(stop) => return stop.print() as u8,
     };
-    let mut times = Vec::new();
-    for name in ["--started", "--finished"] {
-        let given = a.get(name).unwrap_or("");
-        match py::float(given) {
-            Some(x) => times.push(x),
-            None => {
-                return p
-                    .error(&format!("argument {name}: invalid float value: {}", py::repr(given)))
-                    .finish()
-            }
-        }
-    }
+    let times: Vec<f64> = ["--started", "--finished"]
+        .iter()
+        .map(|name| a.float(name).unwrap_or(0.0))
+        .collect();
     let path = |name: &str| PathBuf::from(py::path_str(a.get(name).unwrap_or("")));
     let run = || -> Result<String> {
         let toolchain = pyjson::loads(&py::read_text(&path("--toolchain"))?)?;

@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use thoron_common::pyjson;
 
 /// A browser: its name, the environment variable its folder is under, that folder (parts separated by `/`), and
 /// whether the folder is one profile itself (Opera keeps its only profile in the folder that holds Local State).
@@ -133,37 +134,32 @@ pub fn detect(env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Browser> {
     found
 }
 
-/// What `detect --json` prints: the browsers as a JSON list, indented by two spaces, keys in this order.
+/// What `detect --json` prints: `json.dumps(found, indent=2, ensure_ascii=False)`, the keys in this order.
 pub fn to_json(found: &[Browser]) -> String {
-    let text = |s: &str| serde_json::to_string(s).unwrap_or_default();
-    if found.is_empty() {
-        return "[]".into();
-    }
-    let mut out = String::from("[\n");
-    for (i, b) in found.iter().enumerate() {
-        out += &format!(
-            "  {{\n    \"browser\": {},\n    \"folder\": {},\n    \"running\": {},\n    \"profiles\": ",
-            text(&b.browser),
-            text(&b.folder.to_string_lossy()),
-            b.running
-        );
-        if b.profiles.is_empty() {
-            out += "[]";
-        } else {
-            out += "[\n";
-            for (j, p) in b.profiles.iter().enumerate() {
-                out += &format!(
-                    "      {{\n        \"folder\": {},\n        \"name\": {}\n      }}{}\n",
-                    text(&p.folder),
-                    text(&p.name),
-                    if j + 1 < b.profiles.len() { "," } else { "" }
-                );
-            }
-            out += "    ]";
-        }
-        out += &format!("\n  }}{}\n", if i + 1 < found.len() { "," } else { "" });
-    }
-    out + "]"
+    let profile = |p: &Profile| {
+        pyjson::Value::map([
+            ("folder", pyjson::Value::str(&p.folder)),
+            ("name", pyjson::Value::str(&p.name)),
+        ])
+    };
+    let browsers = found
+        .iter()
+        .map(|b| {
+            pyjson::Value::map([
+                ("browser", pyjson::Value::str(&b.browser)),
+                ("folder", pyjson::Value::from(b.folder.to_string_lossy().into_owned())),
+                ("running", pyjson::Value::Bool(b.running)),
+                (
+                    "profiles",
+                    pyjson::Value::List(b.profiles.iter().map(profile).collect()),
+                ),
+            ])
+        })
+        .collect();
+    pyjson::dumps(
+        &pyjson::Value::List(browsers),
+        pyjson::Style::default().indent(2).ensure_ascii(false),
+    )
 }
 
 /// What `detect` prints for a person.

@@ -6,33 +6,33 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::tar::{self, Header};
+use thoron_common::xz;
+
 use super::elf_check::{ar_member, elf64};
 use super::support::Temp;
 use crate::portable_linux as pl;
-use crate::tar::{self, Member};
-use crate::xz;
 use crate::zip::{self, ZipInfo};
 
 pub const VERSION: &str = "158.0.8127.6504";
 
 /// A tar (Python's default format, pax) of files named `./<name>` with their modes, and links.
-fn tar_of(entries: &[(String, Vec<u8>)], links: &[(String, String)], modes: &[(String, i64)]) -> Vec<u8> {
+fn tar_of(entries: &[(String, Vec<u8>)], links: &[(String, String)], modes: &[(String, u32)]) -> Vec<u8> {
     let mut writer = tar::Writer::new(Vec::new(), tar::Format::Pax);
     for (name, data) in entries {
-        let mut info = Member::new(&format!("./{name}"));
-        info.size = data.len() as i64;
+        let mut info = Header::new(&format!("./{name}"));
         info.mode = modes
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, m)| *m)
             .unwrap_or(if name.ends_with("thoron") { 0o755 } else { 0o644 });
-        writer.add(&info, Some(data)).unwrap();
+        writer.add_data(&info, data).unwrap();
     }
     for (name, target) in links {
-        let mut info = Member::new(&format!("./{name}"));
+        let mut info = Header::new(&format!("./{name}"));
         info.kind = tar::SYMLINK;
         info.linkname = target.clone();
-        writer.add(&info, None).unwrap();
+        writer.add(&info).unwrap();
     }
     writer.finish().unwrap()
 }
@@ -42,7 +42,7 @@ pub fn deb_with(
     files: &[(String, Vec<u8>)],
     version: &str,
     links: &[(String, String)],
-    modes: &[(String, i64)],
+    modes: &[(String, u32)],
 ) -> Vec<u8> {
     let control_text = format!("Package: thoron-browser\nVersion: {version}-1\nArchitecture: amd64\n");
     let control = tar_of(&[("control".to_string(), control_text.into_bytes())], &[], &[]);
@@ -75,15 +75,20 @@ pub fn the_deb() -> Vec<(String, Vec<u8>)> {
     ]
 }
 
-/// The members of a .tar.xz and its tar bytes.
-fn members(archive: &Path) -> (Vec<u8>, Vec<Member>) {
+/// The tar bytes of a .tar.xz (`items` reads its members).
+fn members(archive: &Path) -> Vec<u8> {
     pl::read_tar_xz(archive).unwrap()
 }
 
-fn get<'a>(items: &'a [Member], name: &str) -> &'a Member {
+/// The members of tar bytes, each with its data.
+fn items(raw: &[u8]) -> Vec<(Header, &[u8])> {
+    pl::tar_members(raw).unwrap()
+}
+
+fn get<'a, 'b>(items: &'a [(Header, &'b [u8])], name: &str) -> &'a (Header, &'b [u8]) {
     items
         .iter()
-        .find(|m| m.name == name)
+        .find(|m| m.0.name == name)
         .unwrap_or_else(|| panic!("{name} is not in the archive"))
 }
 
@@ -104,7 +109,7 @@ impl Build {
         variant: &str,
         version: &str,
         links: &[(String, String)],
-        modes: &[(String, i64)],
+        modes: &[(String, u32)],
     ) -> Result<PathBuf, pl::PackageError> {
         let path = self.dir.join("thoron.deb");
         fs::write(&path, deb_with(&files.unwrap_or_else(the_deb), version, links, modes)).unwrap();
@@ -124,8 +129,9 @@ fn test_the_layout_comes_from_the_deb() {
         archive.file_name().unwrap().to_string_lossy(),
         format!("thoron-{VERSION}-linux-x64-avx2-portable.tar.xz")
     );
-    let (raw, items) = members(&archive);
-    let names: Vec<&str> = items.iter().map(|m| m.name.as_str()).collect();
+    let raw = members(&archive);
+    let items = items(&raw);
+    let names: Vec<&str> = items.iter().map(|m| m.0.name.as_str()).collect();
     assert!(names.contains(&"ThoronPortable/thoron"));
     assert!(names.contains(&format!("ThoronPortable/Application/{VERSION}/thoron").as_str()));
     assert!(names.contains(&format!("ThoronPortable/Application/{VERSION}/locales/en-US.pak").as_str()));
@@ -134,13 +140,10 @@ fn test_the_layout_comes_from_the_deb() {
         .join(" ")
         .contains(&format!("ThoronPortable/Application/{VERSION}/usr")));
     let current = get(&items, "ThoronPortable/Application/current");
-    assert_eq!(tar::data(&raw, current).unwrap(), format!("{VERSION}\n").as_bytes());
-    assert_eq!(
-        tar::data(&raw, get(&items, "ThoronPortable/variant")).unwrap(),
-        b"linux-x64-avx2\n"
-    );
-    assert!(get(&items, "ThoronPortable/thoron").mode & 0o100 != 0);
-    assert!(items.iter().all(|m| m.mtime == pl::EPOCH));
+    assert_eq!(current.1, format!("{VERSION}\n").as_bytes());
+    assert_eq!(get(&items, "ThoronPortable/variant").1, b"linux-x64-avx2\n");
+    assert!(get(&items, "ThoronPortable/thoron").0.mode & 0o100 != 0);
+    assert!(items.iter().all(|m| m.0.mtime == pl::EPOCH));
     assert_eq!(
         pl::audit(&archive, Some("linux-x64-avx2")).unwrap(),
         Vec::<String>::new()
@@ -155,8 +158,15 @@ fn test_the_updater_goes_beside_the_program() {
     let path = b.dir.join("thoron.deb");
     fs::write(&path, deb(&the_deb())).unwrap();
     let archive = pl::build(&path, &b.dir.join("dist"), "linux-x64-avx2", pl::EPOCH, Some(&updater)).unwrap();
-    let (_, items) = members(&archive);
-    assert!(get(&items, &format!("ThoronPortable/Application/{VERSION}/thoron_update")).mode & 0o100 != 0);
+    let raw = members(&archive);
+    let items = items(&raw);
+    assert!(
+        get(&items, &format!("ThoronPortable/Application/{VERSION}/thoron_update"))
+            .0
+            .mode
+            & 0o100
+            != 0
+    );
     assert!(pl::build(
         &path,
         &b.dir.join("dist"),
@@ -181,9 +191,13 @@ fn test_a_set_user_id_helper_loses_its_bit() {
     files.push(("opt/kuchisofts/thoron/chrome-sandbox".into(), elf64(62, None)));
     let modes = [("opt/kuchisofts/thoron/chrome-sandbox".to_string(), 0o4755)];
     let archive = b.make(Some(files), "linux-x64-avx2", VERSION, &[], &modes).unwrap();
-    let (_, items) = members(&archive);
+    let raw = members(&archive);
+    let items = items(&raw);
     assert_eq!(
-        get(&items, &format!("ThoronPortable/Application/{VERSION}/chrome-sandbox")).mode & 0o6000,
+        get(&items, &format!("ThoronPortable/Application/{VERSION}/chrome-sandbox"))
+            .0
+            .mode
+            & 0o6000,
         0
     );
 }
@@ -211,20 +225,22 @@ fn test_what_cannot_be_a_portable_package_is_refused() {
 }
 
 /// A .tar.xz written again from `archive`'s members (Python's default format), with `more` added.
-fn rewritten(archive: &Path, target: &Path, more: &[(Member, Option<Vec<u8>>)]) {
-    let (raw, items) = members(archive);
-    let file = xz::XzFile::create(target, 6).unwrap();
+fn rewritten(archive: &Path, target: &Path, more: &[(Header, Option<Vec<u8>>)]) {
+    let raw = members(archive);
+    let file = xz::Writer::create(target, 6).unwrap();
     let mut writer = tar::Writer::new(file, tar::Format::Pax);
-    for m in &items {
-        let data = if m.isfile() {
-            Some(tar::data(&raw, m).unwrap().to_vec())
+    for (m, data) in items(&raw) {
+        if m.is_file() {
+            writer.add_data(&m, data).unwrap();
         } else {
-            None
-        };
-        writer.add(m, data.as_deref()).unwrap();
+            writer.add(&m).unwrap();
+        }
     }
     for (m, data) in more {
-        writer.add(m, data.as_deref()).unwrap();
+        match data {
+            Some(data) => writer.add_data(m, data).unwrap(),
+            None => writer.add(m).unwrap(),
+        }
     }
     writer.finish().unwrap().finish().unwrap();
 }
@@ -238,7 +254,7 @@ fn test_the_audit_finds_a_profile_in_the_package() {
         &archive,
         &bad,
         &[(
-            Member::new("ThoronPortable/User Data/Default/Login Data"),
+            Header::new("ThoronPortable/User Data/Default/Login Data"),
             Some(Vec::new()),
         )],
     );
@@ -273,7 +289,7 @@ fn test_it_holds_the_version_folder_with_its_modes() {
         format!("thoron-{VERSION}-linux-x64-avx2-update.zip")
     );
     let prefix = format!("ThoronPortable/Application/{VERSION}/");
-    let z = zip::Reader::open(&made).unwrap();
+    let z = zip::open(&made).unwrap();
     let names: Vec<&str> = z
         .infos
         .iter()
@@ -310,7 +326,7 @@ fn test_a_zip_with_other_bytes_or_files_is_found() {
     let bad = u.dir.join("bad").join(made.file_name().unwrap());
     fs::create_dir_all(bad.parent().unwrap()).unwrap();
     let prefix = format!("ThoronPortable/Application/{VERSION}/");
-    let mut z = zip::Reader::open(&made).unwrap();
+    let mut z = zip::open(&made).unwrap();
     let mut out = zip::Writer::create(&bad, false).unwrap();
     for info in z.infos.clone() {
         let data = z.read(&info, None).unwrap();
@@ -346,7 +362,7 @@ fn test_a_package_with_a_link_gets_no_update_zip() {
     let linked = u.dir.join("linked");
     fs::create_dir_all(&linked).unwrap();
     let target = linked.join(u.archive.file_name().unwrap());
-    let mut link = Member::new(&format!("ThoronPortable/Application/{VERSION}/libalias.so"));
+    let mut link = Header::new(&format!("ThoronPortable/Application/{VERSION}/libalias.so"));
     link.kind = tar::SYMLINK;
     link.linkname = "libEGL.so".into();
     rewritten(&u.archive, &target, &[(link, None)]);

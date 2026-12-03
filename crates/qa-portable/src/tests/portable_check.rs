@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::{args, put, text, Temp};
 use crate::portable_check::{self as pc, Found, Hooks, Options};
-use crate::release::portable as po;
+use thoron_release::portable as po;
 
 const VERSION: &str = "158.0.1.2";
 

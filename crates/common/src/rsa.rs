@@ -99,14 +99,9 @@ impl KeyPair {
     }
 }
 
-fn trimmed(bytes: &[u8]) -> Vec<u8> {
-    let skip = bytes.iter().take_while(|&&byte| byte == 0).count();
-    bytes[skip..].to_vec()
-}
-
 #[cfg(windows)]
 mod imp {
-    use super::{trimmed, KeyPair};
+    use super::KeyPair;
     use std::ffi::c_void;
     use std::io;
 
@@ -152,6 +147,11 @@ mod imp {
             flags: u32,
         ) -> i32;
         fn BCryptDestroyKey(key: Handle) -> i32;
+    }
+
+    fn trimmed(bytes: &[u8]) -> Vec<u8> {
+        let skip = bytes.iter().take_while(|&&byte| byte == 0).count();
+        bytes[skip..].to_vec()
     }
 
     const BCRYPT_PAD_PKCS1: u32 = 2;

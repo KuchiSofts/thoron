@@ -212,6 +212,20 @@ fn test_what_is_not_a_resource_is_named_as_python_s_str_names_it() {
     // `str(item)[:80]`: a string as it is, anything else as its repr
     let refused = |text: &str| check_resources(text).unwrap_err().text;
     assert_eq!(refused("[\"x\"]"), "not a resource: x");
+    // a lone surrogate as Python's stderr writes it, and 80 code points at most
+    let bs = '\x5c'; // a backslash: JSON's escape of a lone surrogate, and how Python's stderr writes one
+    assert_eq!(
+        refused(&format!("[\"{bs}ud800x\"]")),
+        format!("not a resource: {bs}ud800x")
+    );
+    assert_eq!(
+        refused(&format!("[[\"{bs}ud800\"]]")),
+        format!("not a resource: ['{bs}ud800']")
+    );
+    assert_eq!(
+        refused(&format!("[\"{}\"]", "\u{e9}".repeat(90))),
+        format!("not a resource: {}", "\u{e9}".repeat(80))
+    );
     assert_eq!(refused("[[1, \"a\"]]"), "not a resource: [1, 'a']");
     assert_eq!(refused("[{\"name\": \"\"}]"), "not a resource: {'name': ''}");
 }

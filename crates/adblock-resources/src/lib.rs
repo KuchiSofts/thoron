@@ -111,12 +111,16 @@ pub fn check_resources(text: &str) -> Result<(), Error> {
             && item.get("content").is_some()
             && item.get("kind").is_some();
         if !resource {
-            // `str(item)[:80]`: a string as it is, anything else as its repr
-            let text = match item {
-                Value::Str(text) => text.as_str().map(str::to_string).unwrap_or_else(|| pyjson::repr(item)),
-                _ => pyjson::repr(item),
+            // `str(item)[:80]`: a string as it is, anything else as its repr; a lone surrogate of a string as
+            // Python's stderr writes it (backslashreplace)
+            let shown: String = match item {
+                Value::Str(text) => text
+                    .code_points()
+                    .take(80)
+                    .map(|cp| char::from_u32(cp).map_or_else(|| format!("\\u{cp:04x}"), String::from))
+                    .collect(),
+                _ => pyjson::repr(item).chars().take(80).collect(),
             };
-            let shown: String = text.chars().take(80).collect();
             return Err(value_error(format!("not a resource: {shown}")));
         }
         match item.get("content") {

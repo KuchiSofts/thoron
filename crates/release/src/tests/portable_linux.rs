@@ -763,3 +763,49 @@ mod on_linux {
         let _ = fs::remove_dir_all(place);
     }
 }
+
+#[test]
+fn test_a_name_that_leads_out_is_refused() {
+    // safer than the Python on purpose: it carried `..` from a crafted .deb into the package and the update .zip
+    assert!(pl::leads_out("ThoronPortable/Application/1.2.3.4/../../../x"));
+    assert!(pl::leads_out("ThoronPortable//x"));
+    assert!(pl::leads_out("/x"));
+    assert!(!pl::leads_out("ThoronPortable/Application/1.2.3.4/..x/x.."));
+    let b = Build::new();
+    let mut files = the_deb();
+    files.push(("opt/kuchisofts/thoron/../../../x".into(), b"x".to_vec()));
+    let refused = b.make(Some(files), "linux-x64-avx2", VERSION, &[], &[]).unwrap_err();
+    assert!(
+        refused.0.contains("a name that leads out of its folder"),
+        "{}",
+        refused.0
+    );
+    let archive = b.plain();
+    let bad = b.dir.join("dist").join("bad").join(archive.file_name().unwrap());
+    fs::create_dir_all(bad.parent().unwrap()).unwrap();
+    let mut out = Header::new(&format!("ThoronPortable/Application/{VERSION}/../../../evil"));
+    out.mode = 0o644;
+    let mut hard = Header::new("ThoronPortable/hard");
+    hard.kind = tar::HARD_LINK;
+    hard.linkname = "ThoronPortable/thoron-portable".into();
+    rewritten(&archive, &bad, &[(out, Some(b"x".to_vec())), (hard, None)]);
+    let problems = pl::audit(&bad, None).unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("a name that leads out of its folder: ")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("a hard link: ThoronPortable/hard")),
+        "{problems:?}"
+    );
+    let refused = pl::update_zip(&bad, &b.dir.join("out")).unwrap_err();
+    assert!(
+        refused.0.contains("a name that leads out of its folder"),
+        "{}",
+        refused.0
+    );
+}

@@ -49,13 +49,13 @@ pub const EPOCH: i64 = 315_532_800;
 fn tar_name_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
-        Regex::new(r"^thoron-([0-9]+(?:\.[0-9]+){3})-(linux-[a-z0-9]+-[a-z0-9]+)-portable\.tar\.xz\n?\z").unwrap()
+        Regex::new(r"^thoron-(\d+(?:\.\d+){3})-(linux-[a-z0-9]+-[a-z0-9]+)-portable\.tar\.xz\n?\z").unwrap()
     })
 }
 
 fn deb_version_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| Regex::new(r"(?m)^Version:\s*([0-9]+(?:\.[0-9]+){3})").unwrap())
+    R.get_or_init(|| Regex::new(r"(?m)^Version:[\s\x1c-\x1f]*(\d+(?:\.\d+){3})").unwrap())
 }
 
 fn private_re() -> &'static Regex {
@@ -138,6 +138,10 @@ pub fn version_files(archive: &Path) -> Result<(String, String, Vec<Entry>), Pac
         }
         if !(item.is_dir() || item.is_file()) {
             return err(format!("the browser's updater takes no links: {}", item.name));
+        }
+        // safer than the Python on purpose (it carried such a name into the .zip): see `leads_out`
+        if leads_out(&item.name) {
+            return err(format!("a name that leads out of its folder: {}", item.name));
         }
         let data = if item.is_file() { Some(item_data.to_vec()) } else { None };
         out.push((item, data));
@@ -381,6 +385,14 @@ pub fn build(
     Ok(archive)
 }
 
+/// Whether a member's name has a `..` or an empty part, which could reach outside the folder it is unpacked into.
+/// The Python tools passed such a name (a crafted .deb could carry `opt/kuchisofts/thoron/../../x` into the
+/// package and the update .zip); these programs refuse it on purpose, and a hard link too, which the build never
+/// writes.
+pub fn leads_out(name: &str) -> bool {
+    name.split('/').any(|part| part == ".." || part.is_empty())
+}
+
 /// What is wrong with a portable .tar.xz (empty when it is fine).
 pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, PackageError> {
     let mut problems = Vec::new();
@@ -421,6 +433,13 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
                 "a link that leads out of the package: {name} -> {}",
                 item.linkname
             ));
+        }
+        // safer than the Python on purpose (see `leads_out`)
+        if leads_out(name) {
+            problems.push(format!("a name that leads out of its folder: {name}"));
+        }
+        if item.is_hard_link() {
+            problems.push(format!("a hard link: {name} -> {}", item.linkname));
         }
     }
     if !is_version(&current) {

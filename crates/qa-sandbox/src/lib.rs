@@ -11,7 +11,10 @@
 //! (src/inside.rs: the page server, the Chrome passwords guide, ...), so the Sandbox needs no Python.
 //! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`).
 
+pub mod guide_click;
+pub mod guide_logon;
 pub mod guide_run;
+pub mod guide_setpw;
 pub mod pages;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
@@ -31,6 +34,7 @@ pub mod sandbox_smartscreen_check;
 pub mod sandbox_thoron_setup_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
+pub mod uia;
 
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
 pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;
@@ -62,7 +66,10 @@ pub const CHECKS: &[(&str, &str, &str, Main)] = &[
 pub fn inside_commands() -> Vec<shared::Inside> {
     [
         pages::INSIDE,
+        guide_logon::INSIDE,
         guide_run::INSIDE,
+        guide_click::INSIDE,
+        guide_setpw::INSIDE,
         sandbox_browser_update_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,

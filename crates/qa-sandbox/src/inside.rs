@@ -4,7 +4,8 @@
 //! thoron-qa-sandbox-inside: what Thoron's Sandbox checks run inside Windows Sandbox, where the Python checks ran
 //! Python. The checks copy it in (with the other programs they run there) and their PowerShell starts it with a
 //! command: `serve-pages` (the named test pages), `guide-run` (Chrome's passwords guide followed), and the
-//! helpers of the native messaging and updater checks.
+//! helpers of the native messaging and updater checks. The Chrome passwords check has no PowerShell: the Sandbox
+//! starts `guide-logon` at logon, and `guide-run` presses the guide's buttons with `guide-click` and `guide-setpw`.
 
 use std::process::ExitCode;
 

@@ -4,7 +4,7 @@
 #![doc = include_str!("doc/elf_check.txt")]
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use thoron_common::{tar, xz};
@@ -287,15 +287,82 @@ pub fn untar(name: &str, member: &[u8]) -> Result<Vec<u8>, ElfError> {
     let raw = if name.ends_with(".xz") {
         xz::decompress(member).map_err(|e| ElfError::Elf(e.to_string()))?
     } else if name.ends_with(".gz") {
-        let mut out = Vec::new();
-        flate2::read::MultiGzDecoder::new(member)
-            .read_to_end(&mut out)
-            .map_err(|_| ElfError::Elf("not a gzip file".into()))?;
-        out
+        gunzip_for_tar(member)?
     } else {
         member.to_vec()
     };
     Ok(raw)
+}
+
+/// Where Python's tarfile, reading a gzip stream as it goes (`tarfile.open(fileobj=..., mode="r:gz")`), first
+/// asked for more than `data` holds.
+#[derive(Debug, PartialEq, Eq)]
+enum TarRead {
+    /// Opening the archive: the first member's header (and the extended headers before it).
+    Open,
+    /// A later member's header.
+    Header,
+    /// A member's data, or what is passed over to reach the next header.
+    Data,
+    /// The archive ended within `data`: nothing more was read.
+    Done,
+}
+
+fn tar_read_at(data: &[u8]) -> TarRead {
+    let mut at = 0usize;
+    let mut first = true;
+    loop {
+        if at + 512 > data.len() {
+            return if first { TarRead::Open } else { TarRead::Header };
+        }
+        let block = &data[at..at + 512];
+        if block.iter().all(|b| *b == 0) {
+            return TarRead::Done;
+        }
+        let field = &block[124..136];
+        let size: u64 = if field[0] & 0x80 != 0 {
+            field[1..]
+                .iter()
+                .fold(0u64, |n, b| n.saturating_mul(256).saturating_add(u64::from(*b)))
+        } else {
+            let text: String = field.iter().map(|b| *b as char).collect();
+            u64::from_str_radix(text.trim_matches(|c: char| c == '\0' || c == ' '), 8).unwrap_or(0)
+        };
+        let extended = matches!(block[156], b'x' | b'g' | b'L' | b'K');
+        let end = (at as u64 + 512).saturating_add(size.div_ceil(512).saturating_mul(512));
+        if end > data.len() as u64 {
+            return match (extended, first) {
+                (true, true) => TarRead::Open,
+                (true, false) => TarRead::Header,
+                _ => TarRead::Data,
+            };
+        }
+        if !extended {
+            first = false;
+        }
+        at = end as usize;
+    }
+}
+
+/// A gzip member of a .deb as Python's tarfile met it: the gzip data read as `gzip.GzipFile` reads it, and an error
+/// in it only where tarfile asked for the bytes past it, with the words and the class Python raised there. Opening
+/// the archive, a stream that is not gzip is tarfile's "not a gzip file"; zlib's error under a header is tarfile's
+/// "zlib error: ..."; an end inside the data, and zlib's error under a member's data, were not caught.
+fn gunzip_for_tar(member: &[u8]) -> Result<Vec<u8>, ElfError> {
+    use crate::py_gzip::Stop;
+    let read = crate::py_gzip::decompress(member);
+    let Some(stop) = read.stop else {
+        return Ok(read.data);
+    };
+    let uncaught = |stop: &Stop| ElfError::Uncaught(format!("{}: {}", stop.class(), stop.text()));
+    match (tar_read_at(&read.data), &stop) {
+        (TarRead::Done, _) => Ok(read.data),
+        (_, Stop::Eof) => Err(uncaught(&stop)),
+        (TarRead::Open, Stop::BadGzip(_)) => Err(ElfError::Elf("not a gzip file".into())),
+        (TarRead::Open | TarRead::Header, Stop::Zlib(text)) => Err(ElfError::Elf(format!("zlib error: {text}"))),
+        (_, Stop::BadGzip(text)) => Err(ElfError::Elf(text.clone())),
+        (TarRead::Data, Stop::Zlib(_)) => Err(uncaught(&stop)),
+    }
 }
 
 /// The members of a plain tar, each with its data, read as Python reads them.

@@ -223,3 +223,47 @@ fn test_what_follows_the_data_member_is_never_read() {
     let members: Vec<String> = check::ArMembers::new(&data).take(3).map(|m| m.unwrap().0).collect();
     assert_eq!(members, vec!["debian-binary", "control.tar.xz", "data.tar.xz"]);
 }
+
+#[test]
+fn test_a_damaged_gzip_member_as_python_s_tarfile_met_it() {
+    // tarfile read the gzip stream as it went: an error counted only where it asked for the bytes past it
+    let tar_bytes = {
+        let mut writer = tar::Writer::new(Vec::new(), tar::Format::Gnu);
+        let mut info = tar::Header::new("./opt/kuchisofts/thoron/thoron");
+        info.mode = 0o755;
+        writer
+            .add_data(&info, &elf64(62, Some("/lib64/ld-linux-x86-64.so.2")))
+            .unwrap();
+        let big: Vec<u8> = (0..40_000u32).map(|i| ((i * 31 + (i >> 7)) % 251) as u8).collect();
+        writer.add_data(&tar::Header::new("./opt/big.bin"), &big).unwrap();
+        writer.finish().unwrap()
+    };
+    let gz = thoron_common::deflate::gzip(&tar_bytes);
+    let says = |data: &[u8]| match check::untar("data.tar.gz", data) {
+        Ok(raw) => format!("ok {}", raw.len()),
+        Err(e) => e.to_string(),
+    };
+    assert_eq!(says(&gz), format!("ok {}", tar_bytes.len()));
+    let mut bad_magic = gz.clone();
+    bad_magic[0] = b'P';
+    assert_eq!(says(&bad_magic), "not a gzip file");
+    assert_eq!(
+        says(&gz[..6]),
+        "EOFError: Compressed file ended before the end-of-stream marker was reached"
+    );
+    assert_eq!(
+        says(&gz[..gz.len() / 2]),
+        "EOFError: Compressed file ended before the end-of-stream marker was reached"
+    );
+    let mut corrupt = gz[..10].to_vec();
+    corrupt.extend([0xff; 40]);
+    corrupt.extend(&gz[50..]);
+    assert_eq!(
+        says(&corrupt),
+        "zlib error: Error -3 while decompressing data: invalid block type"
+    );
+    // what follows the archive's end was never read: trailing junk or a broken trailer passes
+    let mut junk = gz.clone();
+    junk.extend(b"garbage");
+    assert_eq!(says(&junk), format!("ok {}", tar_bytes.len()));
+}

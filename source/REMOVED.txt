@@ -10,3 +10,4 @@ other/enable-extension-in-incognito.patch
 other/enable-mpeg2-ac3-eac3-decoding.patch
 other/enable-webrtc-h265-l1t2-l1t3-by-default.patch
 other/llvm-optimized-toolchain-build.patch
+setup.py

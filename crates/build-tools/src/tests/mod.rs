@@ -13,6 +13,7 @@ mod rebase_merge;
 mod rebase_report;
 mod release_args;
 mod rust_crates;
+mod setup;
 mod source_tree;
 mod wslconfig;
 

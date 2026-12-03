@@ -10,7 +10,11 @@ use std::process::{Command, Stdio};
 use regex::Regex;
 
 use crate::py::{self, Failure, Result};
+use crate::setup;
 use thoron_common::pyargs::{self, Opt, Parser};
+
+/// What the setup is called in its own messages and in the log.
+const SETUP_PROG: &str = "thoron-build setup";
 
 pub const DESCRIPTION: &str = "\
 Build pipeline helpers: preflight checks, upstream setup with reject detection, BUILDINFO.
@@ -300,28 +304,112 @@ pub fn git_lf_env(base: &[(String, String)]) -> Result<Vec<(String, String)>> {
     Ok(env)
 }
 
-/// Runs upstream setup.py; fails on a non-zero exit or any rejected hunk. `log` keeps the full output.
+/// The setup as [`apply_upstream`] runs it: its arguments, the tree it is run from, and the environment of the
+/// programs it starts; its exit status and all it wrote, stdout and stderr as one text.
+pub type SetupRun<'a> = &'a dyn Fn(&[String], &Path, &[(String, String)]) -> Result<(i32, String)>;
+
+/// The setup.py of an upstream tree when it is another one than `thoron-build setup` was written from (an older or
+/// a newer upstream). None: the tree has none, or has one that ours does the work of.
+pub fn other_setup_script(thorium_tree: &Path) -> Option<PathBuf> {
+    let script = thorium_tree.join(setup::UPSTREAM_SCRIPT);
+    if !script.is_file() {
+        return None;
+    }
+    let mut cmd = Command::new("git");
+    cmd.args(["hash-object", "--no-filters", "--"]).arg(&script);
+    // when git cannot say, the script counts as another one and is run itself, as it always was
+    let known = py::run(cmd, None).is_ok_and(|out| {
+        let blob = String::from_utf8_lossy(&out.stdout);
+        out.status.success() && setup::SETUP_BLOBS.contains(&py::strip(&blob))
+    });
+    (!known).then_some(script)
+}
+
+/// Runs the setup; fails on a non-zero exit or any rejected hunk. `log` keeps the full output. The setup is
+/// `thoron-build setup`, the work of upstream's setup.py. A tree that carries another setup.py than that one was
+/// written from has its own run instead, as every tree had before: an older upstream still applies as it did, and
+/// a newer one applies while its change is carried into `thoron-build setup`.
 pub fn apply_upstream(thorium_tree: &Path, src: &Path, profile: &str, log: Option<&Path>) -> Result<()> {
-    let (python, first) = py::python();
-    let mut cmd_line = vec![python.clone()];
-    cmd_line.extend(first);
-    cmd_line.extend([
-        "-I".to_string(),
-        py::show(&thorium_tree.join("setup.py")),
-        "--chromium-src".into(),
+    if let Some(script) = other_setup_script(thorium_tree) {
+        let (python, first) = py::python();
+        let mut shown = vec![python];
+        shown.extend(first);
+        shown.extend(["-I".to_string(), py::show(&script)]);
+        return apply_with(thorium_tree, src, profile, log, &shown, &|argv, tree, env| {
+            let mut cmd = Command::new(&shown[0]);
+            cmd.args(&shown[1..]).args(argv).current_dir(tree);
+            for (key, value) in env {
+                cmd.env(key, OsString::from(value));
+            }
+            run_merged(cmd)
+        });
+    }
+    // found first, so that a PC without Python ends as it did when setup was a Python program that could not start
+    let python = setup::find_python()?;
+    apply_upstream_with(thorium_tree, src, profile, log, &|argv, tree, env| {
+        let mut console = setup::Merged::new(env.to_vec());
+        let code = setup::run_program(
+            SETUP_PROG,
+            argv,
+            &mut console,
+            Some(tree),
+            &|| Ok(python.clone()),
+            &|name| std::env::var(name).ok(),
+        );
+        Ok((code, console.finish()))
+    })
+}
+
+/// Runs a command with stderr joined to stdout (`stderr=subprocess.STDOUT`), its output read as UTF-8 text with
+/// universal newlines.
+fn run_merged(mut cmd: Command) -> Result<(i32, String)> {
+    let (mut reader, writer, writer2) = py::merged_pipe()?;
+    cmd.stdin(Stdio::null()).stdout(writer).stderr(writer2);
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let mut child = cmd.spawn().map_err(|e| py::spawn_error(&e, &program))?;
+    drop(cmd); // our ends of the pipe's writing side: the reader sees its end when the child is done
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|e| Failure::new("OSError", e.to_string()))?;
+    let status = child.wait().map_err(|e| Failure::new("OSError", e.to_string()))?;
+    Ok((
+        status.code().unwrap_or(-1),
+        py::universal_newlines(&String::from_utf8_lossy(&bytes)),
+    ))
+}
+
+/// [`apply_upstream`] with the setup given (tests give a stand-in for `thoron-build setup`).
+pub fn apply_upstream_with(
+    thorium_tree: &Path,
+    src: &Path,
+    profile: &str,
+    log: Option<&Path>,
+    run_setup: SetupRun,
+) -> Result<()> {
+    let shown: Vec<String> = SETUP_PROG.split(' ').map(str::to_string).collect();
+    apply_with(thorium_tree, src, profile, log, &shown, run_setup)
+}
+
+/// The setup run, logged and judged; `shown` is the start of its command line, as the log records it.
+fn apply_with(
+    thorium_tree: &Path,
+    src: &Path,
+    profile: &str,
+    log: Option<&Path>,
+    shown: &[String],
+    run_setup: SetupRun,
+) -> Result<()> {
+    let argv = [
+        "--chromium-src".to_string(),
         py::show(src),
         "--thorium-root".into(),
         py::show(thorium_tree),
         format!("--{profile}"),
-    ]);
+    ];
+    let mut cmd_line = shown.to_vec();
+    cmd_line.extend(argv.iter().cloned());
     let base: Vec<(String, String)> = std::env::vars().collect();
     let env = git_lf_env(&base)?;
-    let mut cmd = Command::new(&cmd_line[0]);
-    cmd.args(&cmd_line[1..]).current_dir(thorium_tree);
-    for (key, value) in &env {
-        cmd.env(key, OsString::from(value));
-    }
-    let (code, output) = run_merged(cmd)?;
+    let (code, output) = run_setup(&argv, thorium_tree, &env)?;
     if let Some(log) = log {
         if let Some(parent) = log.parent().filter(|p| !p.as_os_str().is_empty()) {
             py::mkdirs(parent)?;
@@ -344,23 +432,6 @@ pub fn apply_upstream(thorium_tree: &Path, src: &Path, profile: &str, log: Optio
         ));
     }
     Ok(())
-}
-
-/// Runs a command with stderr joined to stdout (`stderr=subprocess.STDOUT`), its output read as UTF-8 text with
-/// universal newlines.
-fn run_merged(mut cmd: Command) -> Result<(i32, String)> {
-    let (mut reader, writer, writer2) = py::merged_pipe()?;
-    cmd.stdin(Stdio::null()).stdout(writer).stderr(writer2);
-    let program = cmd.get_program().to_string_lossy().into_owned();
-    let mut child = cmd.spawn().map_err(|e| py::spawn_error(&e, &program))?;
-    drop(cmd); // our ends of the pipe's writing side: the reader sees its end when the child is done
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|e| Failure::new("OSError", e.to_string()))?;
-    let status = child.wait().map_err(|e| Failure::new("OSError", e.to_string()))?;
-    Ok((
-        status.code().unwrap_or(-1),
-        py::universal_newlines(&String::from_utf8_lossy(&bytes)),
-    ))
 }
 
 pub fn main(prog: &str, argv: &[String]) -> u8 {

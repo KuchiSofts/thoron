@@ -203,3 +203,88 @@ fn test_apply_upstream_writes_full_log() {
     assert!(text.contains("patch series ok"));
     assert!(text.contains("--avx2")); // the exact command is recorded
 }
+
+// --- the setup in Rust ---------------------------------------------------------------------------------------------
+
+#[test]
+fn test_another_setup_py_in_the_tree_is_run_itself() {
+    // the three tests above give the tree a setup.py of their own: it is run, as every tree's was
+    let tmp = Temp::new("thoron-test-");
+    let tree = tmp.path().join("upstream");
+    fs::create_dir(&tree).unwrap();
+    assert_eq!(
+        pipeline::other_setup_script(&tree),
+        None,
+        "no setup.py: thoron-build setup"
+    );
+    write(&tree.join("setup.py"), "print('a setup of another upstream')\n");
+    assert_eq!(pipeline::other_setup_script(&tree), Some(tree.join("setup.py")));
+
+    let src = tmp.path().join("src");
+    fs::create_dir(&src).unwrap();
+    let log = tmp.path().join("apply.log");
+    pipeline::apply_upstream(&tree, &src, "avx2", Some(&log)).unwrap();
+    let text = read(&log);
+    assert!(
+        text.contains("setup.py --chromium-src "),
+        "the log names what was run: {text}"
+    );
+    assert!(text.contains("\na setup of another upstream\n"));
+}
+
+#[test]
+fn test_apply_runs_thoron_build_setup_from_the_tree_with_autocrlf_off() {
+    let tmp = Temp::new("thoron-test-");
+    let (tree, src) = (tmp.path().join("upstream"), tmp.path().join("src"));
+    fs::create_dir(&tree).unwrap();
+    fs::create_dir(&src).unwrap();
+    let log = tmp.path().join("logs").join("apply.log");
+    pipeline::apply_upstream_with(&tree, &src, "avx2", Some(&log), &|argv, cwd, env| {
+        // a path that is not whole counts from upstream's tree, as it did for setup.py
+        assert_eq!(cwd, tree.as_path());
+        assert_eq!(argv.len(), 5);
+        let last: usize = get(env, "GIT_CONFIG_COUNT").parse::<usize>().unwrap() - 1;
+        let key = get(env, &format!("GIT_CONFIG_KEY_{last}"));
+        let value = get(env, &format!("GIT_CONFIG_VALUE_{last}"));
+        Ok((0, format!("copied overlay\n{key} {value}\n")))
+    })
+    .unwrap();
+    let text = read(&log);
+    assert!(text.starts_with("$ thoron-build setup --chromium-src "), "{text}");
+    assert!(
+        text.contains(" --avx2\ncopied overlay\ncore.autocrlf false\n"),
+        "{text}"
+    );
+    assert!(text.ends_with("\nexit: 0\n"));
+}
+
+#[test]
+fn test_apply_fails_when_thoron_build_setup_does() {
+    let tmp = Temp::new("thoron-test-");
+    let (tree, src) = (tmp.path().join("upstream"), tmp.path().join("src"));
+    fs::create_dir(&tree).unwrap();
+    fs::create_dir(&src).unwrap();
+    let failure = pipeline::apply_upstream_with(&tree, &src, "avx2", None, &|_, _, _| {
+        Ok((
+            111,
+            "one\nthoron-build setup: Chromium is not a Git checkout: x\n".to_string(),
+        ))
+    })
+    .expect_err("exit 111");
+    assert!(failure.is("RuntimeError"));
+    assert!(failure
+        .message
+        .starts_with("upstream setup failed (exit 111); rejected: none\n"));
+    assert!(failure.message.ends_with("is not a Git checkout: x"));
+
+    let failure = pipeline::apply_upstream_with(&tree, &src, "avx2", None, &|argv, _, _| {
+        let at = argv
+            .iter()
+            .position(|arg| arg == "--chromium-src")
+            .expect("--chromium-src");
+        write(&Path::new(&argv[at + 1]).join("a").join("b.rej"), "rejected hunk");
+        Ok((0, String::new()))
+    })
+    .expect_err("rejects");
+    assert!(failure.message.contains("a/b.rej"));
+}

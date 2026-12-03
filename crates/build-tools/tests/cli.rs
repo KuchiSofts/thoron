@@ -177,3 +177,16 @@ fn test_a_python_exception_ends_as_its_last_traceback_line() {
         "{err}"
     );
 }
+
+#[test]
+fn test_setup_reads_its_command_line_as_setup_py_did() {
+    let (code, _, err) = run(&["setup", "--mac", "--woa"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        err.ends_with("thoron-build setup: error: argument --woa: not allowed with argument --mac/--macos\n"),
+        "{err}"
+    );
+    let (code, out, _) = run(&["setup-resume", "--help"]);
+    assert_eq!(code, Some(0));
+    assert!(out.starts_with("usage: thoron-build setup-resume [-h]"), "{out}");
+}

@@ -120,12 +120,11 @@ Commands are run from the repository root in the build window of
    `third_party/search_engines_data/resources`, `third_party/zstd/src`); a reset of `src` alone leaves
    their half-applied state behind. When a patch no longer fits, `thoron-build rebase-merge` moves the
    series: each patch on temporary indexes, three-way merged against the older Chromium where it does not
-   apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). Upstream's `setup.py`
-   stops at the first patch that does not apply, before its last two steps: upstream's string step (the
-   product's name and Thorium's translations in the string files) and the copies of the processor
-   profile. After patches fixed by hand, run them from `setup.py` itself
-   (`setup.apply_grd_rebase(<tree>, <src>)` and `setup.execute_profile_plan(setup.profile_copy_plan("avx2",
-   <tree>, <src>))`), then Thoron's identity step (`thoron-identity`), which refuses a tree
+   apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). The setup
+   (`thoron-build setup`, upstream's `setup.py` written again in Rust) stops at the first patch that does not
+   apply, before its last two steps: upstream's string step (the product's name and Thorium's translations in
+   the string files) and the copies of the processor profile. After patches fixed by hand, run them with
+   `thoron-build setup-resume --chromium-src <src> --thorium-root <tree> --avx2`, then Thoron's identity step (`thoron-identity`), which refuses a tree
    where upstream's string step has not run. A change made later in the built tree goes into its patch with
    `thoron-build patch-edit`: `snapshot` before the change, `push --patch <its series path>` after.
 8. Set the versions. A new Chromium starts at rebuild 0; a Thoron-only fix on the same Chromium is the

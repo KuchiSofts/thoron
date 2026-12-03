@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
-use thoron_qa::about_updater_states_check::{bump, relaunch, test_key, updating, GH_REPO};
+use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
 use thoron_qa::args::{Kind, Opt};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -98,39 +98,6 @@ pub fn archive_version(archive: &Path) -> Result<String> {
     Ok(py::strip(&text).to_string())
 }
 
-fn manifest_error(e: mf::Error) -> Error {
-    value_error(e.to_string())
-}
-
-/// `st.signed(version, packages, min_updater=..., thoron_version=..., key=...)`: a manifest and its signature.
-pub fn signed(
-    version: &str,
-    packages: thoron_common::pyjson::Value,
-    min_updater: &str,
-    thoron_version: &str,
-    key: &[u8; 32],
-) -> Result<(Vec<u8>, Vec<u8>)> {
-    let now = py::time() as i64;
-    let hosts = mf::Hosts::new(mf::DEFAULT_HOSTS).map_err(manifest_error)?;
-    let raw = mf::build(
-        &mf::NewManifest {
-            channel: "stable".into(),
-            version: version.into(),
-            thoron_version: thoron_version.into(),
-            critical: false.into(),
-            min_updater_version: min_updater.into(),
-            packages,
-            published: now - 60,
-            valid_days: mf::DEFAULT_VALID_DAYS,
-            previous: None,
-        },
-        &hosts,
-    )
-    .map_err(manifest_error)?;
-    let sig = mf::sign(&raw, key, &mf::public_key_of(key), &hosts, now).map_err(manifest_error)?;
-    Ok((raw, sig))
-}
-
 /// The machine's folder: the older package, the stand-in's files (the next version's package, the signed
 /// manifest, the certificate), the scripts. Returns (older, newer, SPKI).
 pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String, String, String)> {
@@ -163,7 +130,7 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
         VARIANT,
         thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
     )]);
-    let (raw, sig) = signed(&newer, entry, &older, NEWER_THORON, key)?;
+    let (raw, sig) = signed_packages(&newer, entry, Some(&older), key, NEWER_THORON)?;
     fs::write(folder.join("www/update.json"), raw)?;
     fs::write(folder.join("www/update.json.sig"), sig)?;
     let (_, _, spki) = cert::certificate(&folder.join("tls"))?;

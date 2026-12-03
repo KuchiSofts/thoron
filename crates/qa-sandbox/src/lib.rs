@@ -11,7 +11,6 @@
 //! (src/inside.rs: the page server, the Chrome passwords guide, ...), so the Sandbox needs no Python.
 //! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`).
 
-pub mod about_updater_states_check;
 pub mod guide_run;
 pub mod pages;
 pub mod sandbox_browser_update_check;

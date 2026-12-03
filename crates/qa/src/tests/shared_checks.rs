@@ -291,3 +291,42 @@ fn test_the_buttons_on_one_line_are_told_apart_by_where_they_are() {
     let names: Vec<String> = row(&buttons, &toolbar).into_iter().map(|b| b.name).collect();
     assert_eq!(names, ["back", "star", toolbar.name.as_str(), "menu"]);
 }
+
+// from qa-sandbox, which had a copy of signed() (it now uses signed_packages)
+
+#[test]
+fn test_signed_makes_a_manifest_its_key_signs() {
+    use thoron_common::pyjson::Value as Manifest;
+    let packages = Manifest::map([(
+        VARIANT,
+        Manifest::map([(
+            "installed",
+            Manifest::map([(
+                "full",
+                Manifest::map([
+                    (
+                        "url",
+                        Manifest::from("https://github.com/KuchiSofts/thoron/releases/download/v0.1.1/a.exe"),
+                    ),
+                    ("size", Manifest::from(3)),
+                    (
+                        "sha256",
+                        Manifest::from(thoron_common::sha256::hex(&thoron_common::sha256::digest(b"abc"))),
+                    ),
+                ]),
+            )]),
+        )]),
+    )]);
+    let (raw, sig) = signed_packages("159.0.8154.3400", packages, None, &test_key(), THORON_VERSION).unwrap();
+    assert!(thoron_update_manifest::signature_holds(
+        &raw,
+        &sig,
+        &thoron_update_manifest::public_key_of(&test_key())
+    ));
+    let data = crate::py::loads_bytes(&raw).unwrap();
+    assert_eq!(data["channel"], json!("stable"));
+    assert_eq!(data["version"], json!("159.0.8154.3400"));
+    assert_eq!(data["min_updater_version"], json!("159.0.8154.3400")); // the version itself when not given
+    assert_eq!(data["thoron_version"], json!("0.1.1"));
+    assert_eq!(data["critical"], json!(false));
+}

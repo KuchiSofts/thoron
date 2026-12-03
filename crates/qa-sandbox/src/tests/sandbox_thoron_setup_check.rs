@@ -1,8 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_thoron_setup_check.py: the parts of the check that run without Windows Sandbox;
-//! and `signed()` of about_updater_states_check, which it uses.
+//! tools/qa/tests/test_sandbox_thoron_setup_check.py: the parts of the check that run without Windows Sandbox.
 
 use std::cell::Cell;
 use std::fs;
@@ -435,37 +434,4 @@ fn test_a_refused_work_folder_ends_the_check() {
         String::from_utf8(out).unwrap(),
         "THORON SETUP CHECK: refused (--work w holds more)\n"
     );
-}
-
-// --- about_updater_states_check.signed -----------------------------------------------------------------------------
-
-#[test]
-fn test_signed_makes_a_manifest_its_key_signs() {
-    use crate::about_updater_states_check::signed;
-    use thoron_common::pyjson::Value as Manifest;
-    let packages = Manifest::map([(
-        VARIANT,
-        Manifest::map([(
-            "installed",
-            Manifest::map([(
-                "full",
-                Manifest::map([
-                    (
-                        "url",
-                        Manifest::from("https://github.com/KuchiSofts/thoron/releases/download/v0.1.1/a.exe"),
-                    ),
-                    ("size", Manifest::from(3)),
-                    ("sha256", Manifest::from(sha256_hex(b"abc"))),
-                ]),
-            )]),
-        )]),
-    )]);
-    let (raw, sig) = signed("159.0.8154.3400", packages, None, &st::test_key(), st::THORON_VERSION).unwrap();
-    assert!(mf::signature_holds(&raw, &sig, &mf::public_key_of(&st::test_key())));
-    let data = thoron_qa::py::loads_bytes(&raw).unwrap();
-    assert_eq!(data["channel"], json!("stable"));
-    assert_eq!(data["version"], json!("159.0.8154.3400"));
-    assert_eq!(data["min_updater_version"], json!("159.0.8154.3400")); // the version itself when not given
-    assert_eq!(data["thoron_version"], json!("0.1.1"));
-    assert_eq!(data["critical"], json!(false));
 }

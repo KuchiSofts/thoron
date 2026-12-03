@@ -33,7 +33,6 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, process, py};
 
-use crate::about_updater_states_check::signed;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The stand-in for github.com, on the Sandbox's own 127.0.0.1.
@@ -434,7 +433,7 @@ pub fn prepare(
         .join("in/www")
         .join(format!("thoron-{newer}-{VARIANT}-installer.exe"));
     files::copy2(newer_installer, &package)?;
-    let (raw, sig) = signed(newer, packages(&package)?, Some(older), key, NEWER_THORON)?;
+    let (raw, sig) = st::signed_packages(newer, packages(&package)?, Some(older), key, NEWER_THORON)?;
     fs::write(work.join("in/www/update.json"), raw)?;
     fs::write(work.join("in/www/update.json.sig"), sig)?;
     files::write_text(&work.join("in/read_status.js"), READ_STATUS)?;

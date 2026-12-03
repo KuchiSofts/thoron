@@ -20,7 +20,6 @@ use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::{files, py};
 use thoron_update_manifest as mf;
 
-use crate::about_updater_states_check::signed;
 use crate::shared;
 
 /// The docstring: the help of the command.
@@ -225,7 +224,7 @@ pub fn step_folder(www: &Path, release: &Release, key: &[u8; 32]) -> Result<()> 
         VARIANT,
         Manifest::map([("installed", Manifest::map([("full", entry)]))]),
     )]);
-    let (mut raw, sig) = signed(
+    let (mut raw, sig) = st::signed_packages(
         release.version,
         packages,
         Some(release.min_updater),

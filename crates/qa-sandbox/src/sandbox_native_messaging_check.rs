@@ -10,6 +10,10 @@
 //! (Python's nm.py), and `native-host <answer>` is the stand-in host itself (Python's host.py), started by a .bat
 //! file as before. The Sandbox starts `native-messaging-logon` at logon, which runs `native-messaging` and shuts
 //! the PC down (PowerShell's run.ps1 was).
+//!
+//! On purpose unlike nm.py: the test page is first asked whether it can send a native message ([`READY`]), since
+//! DevTools lists it before its scripts have chrome.runtime, and a question that threw is an error with its words
+//! ([`answers`]), where nm.py read it as no answers at all.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -560,30 +564,79 @@ impl Run {
             .map(py::str)
             .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
         let mut ws = WebSocket::new(&url)?;
+        // Unlike Python's nm.py: the page is listed before its scripts can use chrome.runtime (measured in the
+        // Sandbox: a question 100 ms after it was listed threw, and nm.py read that as no answers), so the page
+        // is asked first whether it can send a native message, for up to READY_SECONDS.
+        let mut ready = false;
+        for _ in 0..(READY_SECONDS * 4) {
+            let reply = ws.call("Runtime.evaluate", json!({"expression": READY, "returnByValue": true}))?;
+            if reply.get("result").and_then(|r| r.get("value")) == Some(&json!(true)) {
+                ready = true;
+                break;
+            }
+            py::sleep(0.25);
+        }
+        if !ready {
+            return Err(Error::Value(format!(
+                "the test page had no chrome.runtime.sendNativeMessage after {READY_SECONDS} s"
+            )));
+        }
         let mut names: Vec<Value> = hosts.keys().map(|k| json!(k)).collect();
         names.push(json!(both));
         let reply = ws.call(
             "Runtime.evaluate",
             json!({"expression": ask(&Value::Array(names)), "awaitPromise": true, "returnByValue": true}),
         )?;
-        let value = reply
-            .get("result")
-            .ok_or_else(|| Error::key("result"))?
-            .get("value")
-            .ok_or_else(|| Error::key("value"))?;
-        let mut answers = Map::new();
-        for item in value.as_array().cloned().unwrap_or_default() {
-            let (n, r, e) = match item.as_array().map(Vec::as_slice) {
-                Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
-                _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
-            };
-            answers.insert(py::str(&n), json!({"reply": r, "error": e}));
-        }
-        self.results.insert("answers".into(), Value::Object(answers));
+        self.results.insert("answers".into(), Value::Object(answers(&reply)?));
         ws.close();
         proc.kill();
         Ok(())
     }
+}
+
+/// What the test page is asked until it says true: its scripts can send a native message.
+pub const READY: &str =
+    "typeof chrome !== 'undefined' && !!chrome.runtime && typeof chrome.runtime.sendNativeMessage === 'function'";
+/// How long the test page may take to say so.
+pub const READY_SECONDS: u32 = 30;
+
+/// The hosts' answers in the reply of [`ask`]'s Runtime.evaluate: by name, its reply and its error. Unlike
+/// Python's nm.py, a question that threw, or a value that is not a list, is an error with its words (nm.py read
+/// both as no answers at all).
+pub fn answers(reply: &Value) -> Result<Map<String, Value>> {
+    if let Some(details) = reply.get("exceptionDetails") {
+        let text = details.get("text").map(py::str).unwrap_or_default();
+        let what = details
+            .get("exception")
+            .and_then(|e| e.get("description"))
+            .map(py::str)
+            .unwrap_or_default();
+        return Err(Error::Value(
+            format!("the page's question threw: {text} {what}")
+                .trim_end()
+                .to_string(),
+        ));
+    }
+    let value = reply
+        .get("result")
+        .ok_or_else(|| Error::key("result"))?
+        .get("value")
+        .ok_or_else(|| Error::key("value"))?;
+    let Some(items) = value.as_array() else {
+        return Err(Error::Value(format!(
+            "the page answered {} where a list of answers was asked for",
+            py::dumps(value)
+        )));
+    };
+    let mut answers = Map::new();
+    for item in items {
+        let (n, r, e) = match item.as_array().map(Vec::as_slice) {
+            Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
+            _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
+        };
+        answers.insert(py::str(&n), json!({"reply": r, "error": e}));
+    }
+    Ok(answers)
 }
 
 /// The page's question to every host: each name, its reply (or null) and the error it got (or '').

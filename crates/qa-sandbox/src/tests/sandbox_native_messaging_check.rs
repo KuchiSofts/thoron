@@ -340,3 +340,42 @@ fn test_prepare_writes_no_script() {
     let text = fs::read_to_string(work.join("native-messaging.wsb")).unwrap();
     assert!(text.contains("native-messaging-logon</Command>"), "{text}");
 }
+
+#[test]
+fn test_the_answers_are_read_and_a_question_that_threw_is_an_error() {
+    // measured in the Sandbox: the page asked before chrome.runtime was there
+    let threw = json!({
+        "result": {"type": "object", "value": {}},
+        "exceptionDetails": {"text": "Uncaught (in promise)", "exception": {
+            "description": "TypeError: Cannot read properties of undefined (reading 'sendNativeMessage')"}}});
+    assert_eq!(
+        crate::sandbox_native_messaging_check::answers(&threw)
+            .unwrap_err()
+            .to_string(),
+        "the page's question threw: Uncaught (in promise) TypeError: Cannot read properties of undefined \
+         (reading 'sendNativeMessage')"
+    );
+    let not_a_list = json!({"result": {"type": "object", "value": {}}});
+    assert_eq!(
+        crate::sandbox_native_messaging_check::answers(&not_a_list)
+            .unwrap_err()
+            .to_string(),
+        "the page answered {} where a list of answers was asked for"
+    );
+    let found = json!({"result": {"value": [
+        ["thorium", {"ok": 1}, ""],
+        ["thoron", null, "Specified native messaging host not found."]]}});
+    let mut expected = Map::new();
+    expected.insert("thorium".into(), json!({"reply": {"ok": 1}, "error": ""}));
+    expected.insert(
+        "thoron".into(),
+        json!({"reply": null, "error": "Specified native messaging host not found."}),
+    );
+    assert_eq!(
+        crate::sandbox_native_messaging_check::answers(&found).unwrap(),
+        expected
+    );
+    assert!(crate::sandbox_native_messaging_check::answers(&json!({"result": {"value": [["x", null]]}})).is_err());
+    // the page is ready once it can send a native message
+    assert!(READY.contains("typeof chrome.runtime.sendNativeMessage === 'function'"));
+}

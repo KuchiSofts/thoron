@@ -1054,7 +1054,7 @@ pub fn built_in_key_problems(
 
 /// A public key as given on the command line: 32 bytes in base64 that are a usable key.
 pub fn public_key_from(text: &str, option: &str) -> Result<[u8; 32], Error> {
-    let Ok(key) = mf::base64::decode_text(text, true) else {
+    let Ok(key) = thoron_common::base64::decode_text(text, true) else {
         return refuse(format!("{option} is not base64"));
     };
     if !mf::usable_key(&key) {

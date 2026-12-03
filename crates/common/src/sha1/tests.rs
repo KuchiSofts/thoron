@@ -33,7 +33,7 @@ fn sha1_gives_the_websocket_accept_key_of_rfc_6455() {
     // section 1.3: the key "dGhlIHNhbXBsZSBub25jZQ==" is answered with "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
     let key = b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     assert_eq!(hex(&digest(key)), "b37a4f2cc0624f1690f64606cf385945b2bec4ea");
-    assert_eq!(crate::der::base64(&digest(key)), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    assert_eq!(crate::base64::encode(&digest(key)), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
 }
 
 #[test]

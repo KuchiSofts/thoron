@@ -59,7 +59,7 @@ pub fn listed_accounts(emails: &[&str]) -> String {
         account.extend(field(10, format!("{}", 100000 + i).as_bytes()));
         body.extend(field(1, &account));
     }
-    thoron_common::der::base64(&body)
+    thoron_common::base64::encode(&body)
 }
 
 /// `with_list(preferences, emails)`: the profile's Preferences with the saved list of signed-in Google accounts.

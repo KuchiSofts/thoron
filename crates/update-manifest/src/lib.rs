@@ -13,7 +13,6 @@
 //! repository, the build tree or a log. This program makes no keys and never overwrites a file.
 
 pub mod args;
-pub mod base64;
 pub mod cli;
 pub mod json;
 pub mod python;
@@ -22,7 +21,7 @@ use json::{Text, Value};
 use std::fmt;
 use std::io::Read;
 use std::path::Path;
-use thoron_common::{ed25519, sha256};
+use thoron_common::{base64, ed25519, sha256};
 
 pub const SCHEMA: i64 = 1;
 pub const MANIFEST_NAME: &str = "update.json";

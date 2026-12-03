@@ -219,7 +219,7 @@ mod windows {
         assert_eq!(certificate.spki_pin().len(), 44);
         assert_eq!(
             certificate.spki_pin(),
-            der::base64(&sha256::digest(certificate.public_key_der()))
+            crate::base64::encode(&sha256::digest(certificate.public_key_der()))
         );
         assert!(der.windows(91).any(|part| part == certificate.public_key_der()));
         assert_eq!(certificate.fingerprint(), sha256::digest(&der));

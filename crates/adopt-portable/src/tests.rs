@@ -216,7 +216,7 @@ fn test_refused_keys() {
 #[test]
 fn test_protected_for_this_account() {
     let stored = protected_key(&key()).unwrap();
-    assert!(!contains(&base64::decode(&stored).unwrap(), &KEY));
+    assert!(!contains(&base64::decode_text(&stored, true).unwrap(), &KEY));
     let local_state = state(&format!(r#"{{"os_crypt": {{"encrypted_key": "{stored}"}}}}"#));
     let (found, how) = read_key(&local_state).unwrap();
     assert_eq!((found, how), (key(), "this account"));
@@ -262,7 +262,7 @@ fn test_taken_over_with_the_original_unchanged() {
         .unwrap()
         .as_text()
         .unwrap();
-    assert!(!contains(&base64::decode(&stored).unwrap(), &KEY));
+    assert!(!contains(&base64::decode_text(&stored, true).unwrap(), &KEY));
     let (found, how) = read_key(&local_state).unwrap();
     assert_eq!((found, how), (key(), "this account"));
     assert_eq!(
@@ -485,9 +485,10 @@ fn test_base64_as_python() {
         ("", Some(&b""[..])),
         ("QQ==", Some(b"A")),
         ("QUI=", Some(b"AB")),
-        ("QUI==", Some(b"AB")),
+        // Python 3.12 refuses these two with validate=True (binascii's strict mode); this crate's own copy took them
+        ("QUI==", None),
         ("QUJD", Some(b"ABC")),
-        ("QUJD=", Some(b"ABC")),
+        ("QUJD=", None),
         ("QR==", Some(b"A")),
         ("+/8=", Some(&[0xfb, 0xff][..])),
         ("QQ=", None),
@@ -500,7 +501,7 @@ fn test_base64_as_python() {
         ("QU-_", None),
         ("\u{e9}", None),
     ] {
-        assert_eq!(base64::decode(text).as_deref(), decoded, "{text}");
+        assert_eq!(base64::decode_text(text, true).ok().as_deref(), decoded, "{text}");
     }
 }
 

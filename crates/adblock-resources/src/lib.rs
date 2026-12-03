@@ -22,9 +22,9 @@
 
 use std::io::Write;
 use std::path::Path;
-use thoron_common::{ed25519, random};
+use thoron_common::{base64, ed25519, random};
 use thoron_update_manifest::json::{self, Value};
-use thoron_update_manifest::{base64, python};
+use thoron_update_manifest::python;
 
 pub const HEADER: &str = "thoron-adblock-resources 1";
 

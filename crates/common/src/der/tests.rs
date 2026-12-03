@@ -15,9 +15,9 @@ fn base64_is_the_one_of_rfc_4648() {
         ("fooba", "Zm9vYmE="),
         ("foobar", "Zm9vYmFy"),
     ] {
-        assert_eq!(base64(data.as_bytes()), want);
+        assert_eq!(crate::base64::encode(data.as_bytes()), want);
     }
-    assert_eq!(base64(&[0xfb, 0xff, 0xbf]), "+/+/");
+    assert_eq!(crate::base64::encode(&[0xfb, 0xff, 0xbf]), "+/+/");
 }
 
 #[test]

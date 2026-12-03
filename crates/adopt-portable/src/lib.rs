@@ -24,7 +24,6 @@
 //! operating system reports are Rust's, and the databases are opened by their path, so a `#` in it is a name
 //! (the Python tool could not read them then).
 
-pub mod base64;
 pub mod os;
 pub mod pyjson;
 
@@ -35,6 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use pyjson::{Style, Value};
+use thoron_common::base64;
 use thoron_common::json::{self as report, Out};
 use thoron_common::paths::resolve;
 use thoron_common::python::repr;
@@ -166,7 +166,7 @@ pub fn read_key(local_state: &Value) -> Result<(Key, &'static str), AdoptError> 
             "its passwords and cookies are locked to the browser that made them (app-bound)",
         ));
     }
-    let Some(stored) = base64::decode(&text).map(os::Secret) else {
+    let Some(stored) = base64::decode_text(&text, true).ok().map(os::Secret) else {
         return Err(refused("its Local State's key is not readable"));
     };
     let Some(body) = stored.0.strip_prefix(DPAPI_PREFIX) else {

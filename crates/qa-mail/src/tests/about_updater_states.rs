@@ -17,7 +17,7 @@ use crate::about_updater_states_check::*;
 
 /// The public half the test key build trusts (chrome/browser/thoron_update/args.gni).
 fn test_public() -> Vec<u8> {
-    mf::base64::decode_text("9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=", true).unwrap()
+    thoron_common::base64::decode_text("9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=", true).unwrap()
 }
 
 fn hosts() -> mf::Hosts {
@@ -80,7 +80,7 @@ fn test_a_key_file_signs_the_cases_in_place_of_the_test_key() {
     let tmp = Temp::new("states-key");
     let key = thoron_common::sha256::digest(b"a throwaway key for this test");
     let key_file = tmp.path().join("update-manifest.key");
-    std::fs::write(&key_file, format!("{}\n", thoron_common::der::base64(&key))).unwrap();
+    std::fs::write(&key_file, format!("{}\n", thoron_common::base64::encode(&key))).unwrap();
     let seen: RefCell<Option<[u8; 32]>> = RefCell::new(None);
     let run = |_: &Args, key: &[u8; 32], _: &mut dyn std::io::Write| {
         seen.borrow_mut().get_or_insert(*key);
@@ -180,7 +180,7 @@ fn test_versions_are_counted_up_in_the_last_part() {
 fn spki_of(pem: &str) -> Vec<u8> {
     use thoron_common::der;
     let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
-    let certificate = mf::base64::decode_text(&body, true).unwrap();
+    let certificate = thoron_common::base64::decode_text(&body, true).unwrap();
     let (_, content, _) = der::read(&certificate).unwrap();
     let (_, to_be_signed, _) = der::read(content).unwrap();
     let parts = der::items(to_be_signed).unwrap();
@@ -247,7 +247,7 @@ fn test_the_server_answers_as_github_with_its_own_certificate() {
     let pem = std::fs::read_to_string(&made.cert_file).unwrap();
     assert_eq!(
         made.spki,
-        thoron_common::der::base64(&thoron_common::sha256::digest(&spki_of(&pem)))
+        thoron_common::base64::encode(&thoron_common::sha256::digest(&spki_of(&pem)))
     );
     // the key file's form is thoron-common's (its TLS tests)
     assert_eq!(made.key_file, tmp.path().join("server.key"));

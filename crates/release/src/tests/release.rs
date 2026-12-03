@@ -105,7 +105,7 @@ pub fn resource() -> String {
     format!(
         "{{\"name\": \"noop.js\", \"aliases\": [], \"kind\": {{\"mime\": \"application/javascript\"}}, \"content\": \
          \"{}\"}}",
-        mf::base64::encode(b"(function() {})();")
+        thoron_common::base64::encode(b"(function() {})();")
     )
 }
 
@@ -212,7 +212,7 @@ pub fn branded_pak() -> Vec<u8> {
 }
 
 pub fn b64(key: &[u8]) -> String {
-    mf::base64::encode(key)
+    thoron_common::base64::encode(key)
 }
 
 pub fn sha(data: &[u8]) -> String {

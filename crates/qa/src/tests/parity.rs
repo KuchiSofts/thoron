@@ -233,3 +233,17 @@ fn reading_a_file_fails_as_python_open_fails() {
         format!("a{sep}b{sep}c")
     });
 }
+
+/// `path.write_text(...)` into a folder that is not there fails as Python's open() fails, with the path.
+#[test]
+fn writing_a_file_fails_as_python_open_fails() {
+    let tmp = Temp::new("parity-write");
+    let missing = tmp.0.join("Default").join("Preferences");
+    let e = files::write_text_py(&missing, "{}").unwrap_err();
+    assert_eq!(e.kind(), "FileNotFoundError");
+    let name = thoron_common::python::repr(&files::py_path(&missing));
+    assert_eq!(e.to_string(), format!("[Errno 2] No such file or directory: {name}"));
+    let fine = tmp.0.join("fine.txt");
+    files::write_text_py(&fine, "a\n").unwrap();
+    assert_eq!(files::read_text_py(&fine).unwrap(), "a\n");
+}

@@ -124,6 +124,18 @@ pub fn os_error(e: &io::Error, path: &Path) -> crate::Error {
     }
 }
 
+/// `path.write_text(text, encoding="utf-8")` with Python's errors: the OSError `open()` raises ([`open_error`]).
+pub fn write_text_py(path: &Path, text: &str) -> crate::Result<()> {
+    if cfg!(windows) && path.is_dir() {
+        // the C runtime's open() refuses a folder
+        return Err(crate::Error::Os(format!(
+            "[Errno 13] Permission denied: {}",
+            thoron_common::python::repr(&py_path(path))
+        )));
+    }
+    write_text(path, text).map_err(|e| open_error(&e, path))
+}
+
 /// `path.read_text(encoding="utf-8")` with Python's errors: the OSError `open()` raises ([`open_error`]), or the
 /// UnicodeDecodeError (a ValueError) for bytes that are not UTF-8.
 pub fn read_text_py(path: &Path) -> crate::Result<String> {

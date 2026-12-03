@@ -34,6 +34,10 @@ name = "thoron-sandbox-sse4-sde-check"
 path = "src/bin/sandbox_sse4_sde_check.rs"
 
 [[bin]]
+name = "thoron-sandbox-sse4-sde-inside"
+path = "src/bin/sandbox_sse4_sde_inside.rs"
+
+[[bin]]
 name = "thoron-profile-check"
 path = "src/bin/profile_check.rs"
 

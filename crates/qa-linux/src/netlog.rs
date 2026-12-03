@@ -679,7 +679,7 @@ pub fn main_with(
     let visible = a.flag("--visible");
     let runs = (|| -> Result<Vec<Value>> {
         let names = match a.get("--annotations") {
-            Some(path) => Some(load_annotations(&files::read_text_lossy(Path::new(path))?)),
+            Some(path) => Some(load_annotations(&files::read_text_lossy_py(Path::new(path))?)),
             None => None,
         };
         let job = Capture {

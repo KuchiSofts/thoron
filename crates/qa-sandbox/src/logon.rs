@@ -76,6 +76,8 @@ pub struct Start {
     /// The folder it starts in: Start-Process starts a program in PowerShell's location (`Set-Location`); None:
     /// where this program started, the location a script had before it set one.
     pub cwd: Option<String>,
+    /// `-WindowStyle Hidden`: a console program gets no window that shows.
+    pub hidden: bool,
 }
 
 /// What a logon command does to the system, each as the script's cmdlet did it; the tests give their own.
@@ -168,6 +170,9 @@ pub trait System {
     fn stop_pages(&self);
     /// `Invoke-WebRequest -UseBasicParsing -Method Put <url> | Out-Null`. Err: the message of what it threw.
     fn http_put(&self, url: &str) -> Result<(), String>;
+    /// `Invoke-WebRequest -UseBasicParsing <url> -OutFile <file>`. Err: the words of what threw (Windows' own
+    /// words for the download's error, not those of Invoke-WebRequest).
+    fn download(&self, url: &str, file: &str) -> Result<(), String>;
     /// `"$((Get-ItemProperty <key> -ErrorAction SilentlyContinue).<name>)"`: a registry value as PowerShell writes
     /// it in a text ([`registry_value_text`]); "" when the key or the value is not there.
     fn registry_text(&self, key: &str, name: &str) -> String;
@@ -320,7 +325,10 @@ impl System for Real {
             if !args.is_empty() {
                 command.raw_arg(args.join(" "));
             }
-            if !how.no_new_window {
+            if how.hidden {
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                command.creation_flags(CREATE_NO_WINDOW);
+            } else if !how.no_new_window {
                 const CREATE_NEW_CONSOLE: u32 = 0x10;
                 command.creation_flags(CREATE_NEW_CONSOLE);
             }
@@ -454,6 +462,10 @@ impl System for Real {
             Ok(reply) => Err(web_error(reply.status, &reply.reason, &reply.body)),
             Err(e) => Err(web_failure(&e.to_string())),
         }
+    }
+
+    fn download(&self, url: &str, file: &str) -> Result<(), String> {
+        native::download(url, file)
     }
 
     fn registry_text(&self, key: &str, name: &str) -> String {
@@ -1368,6 +1380,20 @@ mod native {
         }
     }
 
+    /// URLDownloadToFileW: the file downloaded (COM started for this thread first). Err: Windows' words.
+    pub fn download(url: &str, file: &str) -> Result<(), String> {
+        use windows::core::HSTRING;
+        use windows::Win32::System::Com::Urlmon::URLDownloadToFileW;
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        // SAFETY: COM started for this thread (again is harmless); two strings alive for the download, no caller
+        // object and no progress callback.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(file), 0, None)
+        }
+        .map_err(|e| e.to_string())
+    }
+
     /// Each process's id and its name as .NET's Process.ProcessName gives it (measured: Idle for process 0).
     pub fn process_names() -> Vec<(u32, String)> {
         snapshot()
@@ -1538,6 +1564,10 @@ mod native {
 
     pub fn known_folder(_name: &str) -> Option<String> {
         None
+    }
+
+    pub fn download(_url: &str, _file: &str) -> Result<(), String> {
+        Err("only on Windows".into())
     }
 
     pub fn process_names() -> Vec<(u32, String)> {

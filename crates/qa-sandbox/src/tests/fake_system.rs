@@ -70,6 +70,8 @@ pub struct FakeSystem {
     pub devtools: Option<Box<dyn Fn(&FakeSystem, &str, &str) -> Result<String, String>>>,
     /// Other programs that run, by name (each is one process).
     pub others: RefCell<Vec<&'static str>>,
+    /// Downloads that fail: a part of the address and the words of the error.
+    pub download_errors: Vec<(&'static str, String)>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -131,6 +133,7 @@ impl FakeSystem {
             rest: None,
             devtools: None,
             others: RefCell::new(Vec::new()),
+            download_errors: Vec::new(),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -374,6 +377,9 @@ impl System for FakeSystem {
         if let Some(dir) = &how.cwd {
             line.push_str(&format!(" (in {dir})"));
         }
+        if how.hidden {
+            line.push_str(" -WindowStyle Hidden");
+        }
         self.log(line);
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
@@ -538,6 +544,15 @@ impl System for FakeSystem {
     fn stop_pages(&self) {
         self.log("stop pages".into());
         self.listening.borrow_mut().clear();
+    }
+
+    fn download(&self, url: &str, file: &str) -> Result<(), String> {
+        self.log(format!("download {url} {file}"));
+        if let Some((_, error)) = self.download_errors.iter().find(|(part, _)| url.contains(part)) {
+            return Err(error.clone());
+        }
+        self.put(file, b"setup");
+        Ok(())
     }
 
     fn registry_text(&self, key: &str, name: &str) -> String {

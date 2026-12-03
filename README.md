@@ -220,7 +220,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - P1.9: Thoron build docs written from scratch and followed end-to-end (in progress)
 - P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher (in progress)
-- P2.13: `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues (in progress)
+- P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues (in progress)
 - P2.25: The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else (in progress)
 - P2b.4: Beta programme: ARM issue template and community tester checklist (in progress)
 - P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start (in progress)
@@ -232,8 +232,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - [x] P0.1: Feature branch, private noreply commit identity, approved design committed
 - [x] P0.2: Audit toolkit (`tools/audit`: `audit_diff`, `crx_id`, `compare_release`)
-- [x] P0.3: Docs and privacy linter (`tools/docs/check_docs.py`)
-- [x] P0.4: Contributor credits generator (`tools/credits/contributors.py`)
+- [x] P0.3: Docs and privacy linter (`thoron-docs check`, `crates/docs`)
+- [x] P0.4: Contributor credits generator (`thoron-credits`, `crates/credits`)
 - [x] P0.5: `CREDITS.md` and `NOTICE`
 - [x] P0.6: Thoron README; original Thorium README preserved at `docs/upstream/`
 - [x] P0.7: This roadmap
@@ -250,7 +250,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P1.4: Reproduce the Windows x64 AVX2 build of M156
 - [x] P1.5: Reproduce the Linux x64 build of M156 in WSL2
 - [x] P1.6: `BUILDINFO.json` generator: Chromium tag, Thoron commit, depot_tools revision, VS/SDK versions, GN args hash, build time
-- [x] P1.7: Smoke-test harness (`tools/build/smoke.py`): fresh profile; local pages for JS, WebGL, H.264/HEVC/AV1 video, JPEG XL; no crash dumps
+- [x] P1.7: Smoke-test harness (`thoron-browser-checks smoke`): fresh profile; local pages for JS, WebGL, H.264/HEVC/AV1 video, JPEG XL; no crash dumps
 - [x] P1.8: Manifest V2 / uBlock Origin viability on Chromium 158: apply the MV2 patches to 158 and load uBO 1.75
 - [ ] P1.9: Thoron build docs written from scratch and followed end-to-end
 - [x] P1.10: Release build-matrix time budget (Windows/Linux × AVX2/SSE4, plus ARM64) against the G2 targets
@@ -268,8 +268,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P2.9: Linux packaging: `.deb` with an AppArmor profile for user namespaces, plus portable `.tar.xz`
 - [x] P2.10: Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
 - [x] P2.11: Key ceremony: Ed25519 release key (minisign) and APT signing key, offline root, encrypted backups
-- [x] P2.12: Release script `tools/release/release.py`: build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `tools/release/version.py` (P2.14)
-- [ ] P2.13: `tools/release/changelog.py`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
+- [x] P2.12: Release script (`thoron-release release`): build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `thoron-release version` (P2.14)
+- [ ] P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
 - [x] P2.14: Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
 - [ ] P2.15: First draft release, Thoron 0.1.1 (Windows x64; first planned as 158.x for Windows and Linux x64)
 - [x] P2.16: No silent Web Store installs: Thorium's default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
@@ -317,7 +317,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [ ] P3.19: One installer for good, `ThoronSetup.exe`: a small program that never changes with a release; it reads the signed update manifest, downloads the newest full installer, checks the signature and the SHA-256, and runs it
 - [ ] P3.20: Updates from inside the browser, Windows: a check on a schedule and from the About page, the signed manifest (P3.3), a verified download (P3.4), then Chromium's own installer applies the new version while the browser runs and the About page offers to relaunch; `User Data` is never opened by the update
 - [x] P3.21: First run on Windows: offers to import from the browsers it finds (P3.13, P3.14) and to make Thoron the default browser for web links and for the file types a browser opens; where Windows wants the person to confirm, it opens Windows' own page for it and takes nothing over silently
-- [x] P3.22: Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `tools/migrate/sessions.py import` does, restored once at the next start), with its own checkbox
+- [x] P3.22: Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `thoron-sessions import` does, restored once at the next start), with its own checkbox
 - [ ] P3.23: Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
 
 **P4 - Updater v2**
@@ -449,22 +449,22 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] Q.4: Memory-leak soak test (8 h of tab churn; memory-growth threshold)
 - [ ] Q.5: Crash triage process (local Crashpad dumps; symbol publication decision)
 - [x] Q.6: Test VMs: Windows 11 x64, Ubuntu 24.04 and 26.04 x64, clean snapshots
-- [x] Q.7: Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `tools/qa/profile_check.py` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
-- [x] Q.8: Video and audio played for real, not only asked about: `tools/qa/video_check.py` makes test clips with ffmpeg (H.264, H.265 8 and 10 bit, AV1, VP9 8 and 10 bit, VP8; AAC, Opus, Vorbis, MP3, FLAC, WAV; MP4, WebM, Ogg; 1080p and 4K at 60 frames a second; H.264 and AV1 also as streams through Media Source Extensions), plays each to its end in a test browser with its GPU, and counts the frames dropped
+- [x] Q.7: Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `thoron-profile-check` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
+- [x] Q.8: Video and audio played for real, not only asked about: `thoron-qa-browser video-check` makes test clips with ffmpeg (H.264, H.265 8 and 10 bit, AV1, VP9 8 and 10 bit, VP8; AAC, Opus, Vorbis, MP3, FLAC, WAV; MP4, WebM, Ogg; 1080p and 4K at 60 frames a second; H.264 and AV1 also as streams through Media Source Extensions), plays each to its end in a test browser with its GPU, and counts the frames dropped
 
 **Docs (D)**
 
 - [ ] D.1: Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
 - [x] D.2: User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
 - [x] D.3: ~~Repair broken links in upstream docs~~: the old upstream docs were removed from `main` with the rest of the unused M138 tree (D.8); the two kept copies in `docs/upstream/` link to the originals
-- [ ] D.4: Release notes for every release (generated by `changelog.py`, highlights written by a person)
+- [ ] D.4: Release notes for every release (generated by `thoron-release changelog`, highlights written by a person)
 - [x] D.5: Rebrand the GitHub issue and PR templates for Thoron (bug, feature, ARM beta report, security redirect)
 - [ ] D.6: Repository identity: renamed to `KuchiSofts/thoron` with Thoron description and topics; the owner asks GitHub Support to detach it from the Thorium fork network and to remove cached views and old pull-request references to purged history
-- [x] D.7: README shows the live roadmap: overall progress, per-phase bars, what's next and the full task list, generated from this file by `tools/docs/roadmap_progress.py`; `check_docs` fails if it is stale, and validates every heading anchor
+- [x] D.7: README shows the live roadmap: overall progress, per-phase bars, what's next and the full task list, generated from this file by `thoron-docs roadmap`; `check_docs` fails if it is stale, and validates every heading anchor
 - [x] D.8: Repository cleanup: remove the unused upstream Thorium M138 tree from `main` (sources, logos, infra, old build scripts, submodules, old docs, about 1,500 files) so `main` holds only Thoron's own work; keep Thorium's M138 `PATCHES.md` and README as licence evidence; drop the upstream Sponsor button; Thoron issue templates
 - [x] D.9: Project wiki: what Thoron is, install, update, import, privacy and security, versions, building, questions and answers; updated with every release
 - [x] D.10: Short changelog: one line per change under Added, Changed, Fixed, Removed and Security, per Thoron version; the long explanations stay in the design docs
-- [x] D.11: The README and the wiki show Thoron at work: GIFs and pictures recorded from a build by `tools/docs/demo/record.py` (a new profile, a made-up local site and mailbox, the browser's own windows only), small enough for GitHub
+- [x] D.11: The README and the wiki show Thoron at work: GIFs and pictures recorded from a build by `thoron-demo` (a new profile, a made-up local site and mailbox, the browser's own windows only), small enough for GitHub
 
 **Legal & licensing (L)**
 

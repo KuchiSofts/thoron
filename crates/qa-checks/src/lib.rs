@@ -1,0 +1,75 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Thoron's QA checks that stand on their own, one program each (ROADMAP R track): what the Python checks in
+//! tools/qa did, with the same arguments, the same output byte for byte and the same exit status.
+//!
+//! - `thoron-updater-handoff-check`: the release's own updater applies the release (P4.6)
+//! - `thoron-delta-apply-check`: a delta package applied by the updater, with real builds (P4.1)
+//!
+//! The checks that start a browser, Windows Sandbox or a trace are run by a person; their parts that need none of
+//! that are tested here.
+
+pub mod archive;
+pub mod args;
+pub mod delta_apply_check;
+pub mod process;
+pub mod py;
+pub mod pyjson;
+pub mod updater_handoff_check;
+
+use std::io::Write;
+
+/// Prints what argparse printed for help or a wrong command line; its exit status.
+pub fn stop(exit: args::Exit, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let _ = out.write_all(exit.stdout.as_bytes());
+    let _ = err.write_all(exit.stderr.as_bytes());
+    exit.code
+}
+
+/// Prints the last line of what an uncaught Python exception printed; exit status 1.
+pub fn crashed(crash: py::Crash, err: &mut dyn Write) -> u8 {
+    let _ = writeln!(err, "{}", crash.0);
+    1
+}
+
+/// Text written as Python's `print` writes it: on Windows every line ends in CRLF, also in a pipe or a file.
+pub struct PythonLines<W: Write>(pub W);
+
+impl<W: Write> Write for PythonLines<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if !cfg!(windows) {
+            return self.0.write(buf);
+        }
+        let mut start = 0;
+        for (i, byte) in buf.iter().enumerate() {
+            if *byte == b'\n' {
+                self.0.write_all(&buf[start..i])?;
+                self.0.write_all(b"\r\n")?;
+                start = i + 1;
+            }
+        }
+        self.0.write_all(&buf[start..])?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+/// A program's `main`: its arguments to `cli`, its output to stdout and stderr.
+pub fn main_with(cli: fn(&[String], &mut dyn Write, &mut dyn Write) -> u8) -> std::process::ExitCode {
+    let argv: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let mut stdout = PythonLines(std::io::stdout().lock());
+    let mut stderr = PythonLines(std::io::stderr().lock());
+    let code = cli(&argv, &mut stdout, &mut stderr);
+    let _ = stdout.flush();
+    std::process::ExitCode::from(code)
+}
+
+#[cfg(test)]
+mod tests;

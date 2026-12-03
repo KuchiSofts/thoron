@@ -1,0 +1,22 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-checks"
+version = "0.1.0"
+description = "Thoron's QA checks that stand on their own, one program each, as the Python checks were"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thoron-common = { path = "../common" }
+crc32fast = "1"
+flate2 = "1"
+
+[[bin]]
+name = "thoron-updater-handoff-check"
+path = "src/bin/updater_handoff_check.rs"
+
+[[bin]]
+name = "thoron-delta-apply-check"
+path = "src/bin/delta_apply_check.rs"

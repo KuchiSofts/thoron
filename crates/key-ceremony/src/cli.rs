@@ -114,19 +114,29 @@ pub fn parser() -> Parser {
 
 /// Runs the program; the exit code.
 pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
+    match run_cli(argv, env) {
+        Ok(code) => code,
+        Err(error) => {
+            let _ = writeln!(env.err, "{}", error.crash_line().unwrap_or_default());
+            1
+        }
+    }
+}
+
+/// key_ceremony.py's `main`: the exit code, or the exception it did not catch (a crash, for its caller: the
+/// program prints its traceback's last line, the Sandbox's ceremony keeps it as the step's error).
+pub fn run_cli(argv: &[String], env: &mut Env) -> std::result::Result<i32, crate::CeremonyError> {
     let a = match parser().parse(argv) {
         Ok(a) => a,
-        Err(stop) => return stop.write(env.out, env.err),
+        Err(stop) => return Ok(stop.write(env.out, env.err)),
     };
     let name = a.get("command").unwrap_or_default().to_string();
     match run(&name, &a, env) {
-        Ok(()) => 0,
+        Ok(()) => Ok(0),
+        Err(error) if error.crash_line().is_some() => Err(error),
         Err(error) => {
-            let _ = match error.crash_line() {
-                Some(line) => writeln!(env.err, "{line}"),
-                None => writeln!(env.err, "key ceremony: {error}"),
-            };
-            1
+            let _ = writeln!(env.err, "key ceremony: {error}");
+            Ok(1)
         }
     }
 }

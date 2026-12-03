@@ -649,7 +649,12 @@ struct Inside {
     secret: Option<String>,
 }
 
-type Stop = (&'static str, String);
+/// Why the ceremony stopped: the Python exception's class name and its words.
+type Stop = (String, String);
+
+fn stop(kind: &str, words: impl Into<String>) -> Stop {
+    (kind.to_string(), words.into())
+}
 
 impl Inside {
     fn save(&self) {
@@ -679,7 +684,7 @@ impl Inside {
         };
         let mut said = Vec::new();
         let mut stdout = io::stdout();
-        let code = crate::cli::main_with(
+        let code = crate::cli::run_cli(
             arguments,
             &mut crate::cli::Env {
                 ceremony: crate::real(),
@@ -689,12 +694,22 @@ impl Inside {
                 err: &mut said,
             },
         );
+        // an exception key_ceremony.py's main did not catch left the step at once, what it had said unsaid: the
+        // result names the exception's class (`type(exc).__name__`) and words
+        let code = match code {
+            Ok(code) => code,
+            Err(error) => {
+                let line = error.crash_line().unwrap_or_default();
+                let (kind, words) = line.split_once(": ").unwrap_or((line, ""));
+                return Err(stop(kind.rsplit('.').next().unwrap_or(kind), words));
+            }
+        };
         let said = String::from_utf8_lossy(&said).into_owned();
         eprint!("{said}");
         if code != 0 {
-            let said: Vec<char> = said.trim().chars().collect();
+            let said: Vec<char> = python::strip(&said).chars().collect();
             let tail: String = said[said.len().saturating_sub(600)..].iter().collect();
-            return Err(("SystemExit", format!("{name} did not finish: {tail}")));
+            return Err(stop("SystemExit", format!("{name} did not finish: {tail}")));
         }
         Ok(())
     }
@@ -705,10 +720,10 @@ impl Inside {
             let file = here.join("passphrase.txt");
             let secret = python::read_text(&file).map_err(|error| {
                 if python::is_decode_error(&error) {
-                    ("UnicodeDecodeError", error.to_string())
+                    stop("UnicodeDecodeError", error.to_string())
                 } else {
                     let error = python::open_error(&error, &text(&file));
-                    (error.class, error.message)
+                    stop(error.class, error.message)
                 }
             })?;
             self.secret = Some(python::strip(&secret).to_string());
@@ -720,10 +735,7 @@ impl Inside {
         );
         self.step("no network", &[])?;
         if crate::network_route() {
-            return Err((
-                "SystemExit",
-                "this Sandbox has a network route; nothing was made".into(),
-            ));
+            return Err(stop("SystemExit", "this Sandbox has a network route; nothing was made"));
         }
         if restore.is_dir() {
             let backup = std::fs::read_dir(restore)
@@ -734,7 +746,7 @@ impl Inside {
                         .map(|entry| entry.path())
                         .find(|path| path.extension().is_some_and(|e| e == "thoronkeys"))
                 })
-                .ok_or(("SystemExit", "no backup to restore".to_string()))?;
+                .ok_or_else(|| stop("SystemExit", "no backup to restore"))?;
             let arguments = [
                 "restore-test",
                 "--backup",
@@ -760,7 +772,7 @@ impl Inside {
         )?;
         self.step("public halves", &[])?;
         copy_tree(&keys.join(crate::PUBLIC), &self.out.join(crate::PUBLIC))
-            .map_err(|error| (error.class, error.message))?;
+            .map_err(|error| stop(error.class, error.message))?;
         self.step("lock", &["lock", "--keys", &text(keys)].map(String::from))?;
         if !given {
             println!("\nThe restore test reads the backup back: type the passphrase once more.");

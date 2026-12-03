@@ -922,3 +922,44 @@ fn test_a_passphrase_file_that_cannot_be_read_ends_as_python_did() {
         )
     );
 }
+
+#[test]
+fn test_an_uncaught_error_is_left_to_the_caller() {
+    // key_ceremony.py's main did not catch it: the program prints its traceback's last line; the Sandbox's ceremony,
+    // which ran that main, keeps the exception as the step's error, with nothing of the step said
+    let case = Case::new();
+    let public = odd_public(&case, b"[]", b"");
+    let run = |argv: &[&str], crash: bool| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut ask = |_: &str| -> io::Result<String> { Err(io::Error::new(io::ErrorKind::UnexpectedEof, "EOF")) };
+        let mut env = cli::Env {
+            ceremony: case.ceremony(),
+            ask: &mut ask,
+            network_route: &|| false,
+            out: &mut out,
+            err: &mut err,
+        };
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        let done = if crash {
+            cli::run_cli(&argv, &mut env).map_err(|error| error.crash_line().map(str::to_string))
+        } else {
+            Ok(cli::main_with(&argv, &mut env))
+        };
+        (done, String::from_utf8(err).unwrap())
+    };
+    let shown = public.to_string_lossy().into_owned();
+    let list = "AttributeError: 'list' object has no attribute 'get'";
+    assert_eq!(
+        run(&["show", "--public", &shown], true),
+        (Err(Some(list.into())), String::new())
+    );
+    assert_eq!(run(&["show", "--public", &shown], false), (Ok(1), format!("{list}\n")));
+    let backup = case.root.join("b").to_string_lossy().into_owned();
+    let restore = ["restore-test", "--backup", &backup, "--public", &shown];
+    assert_eq!(run(&restore, true), (Err(Some("EOFError".into())), String::new()));
+    assert_eq!(run(&restore, false), (Ok(1), "EOFError\n".into()));
+    let missing = case.root.join("none").to_string_lossy().into_owned();
+    let refused = run(&["show", "--public", &missing], true);
+    assert_eq!(refused.0, Ok(1));
+    assert!(refused.1.starts_with("key ceremony: "), "{}", refused.1);
+}

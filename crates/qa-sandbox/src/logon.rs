@@ -80,6 +80,13 @@ pub trait System {
     fn add_line(&self, path: &str, line: &str) -> io::Result<()>;
     /// `Set-Content -Encoding utf8 <path> <text>`.
     fn set_content(&self, path: &str, text: &str) -> io::Result<()>;
+    /// A file written with these bytes, replacing what it held.
+    fn write_bytes(&self, path: &str, bytes: &[u8]) -> io::Result<()>;
+    /// `Test-Path <path>`.
+    fn exists(&self, path: &str) -> bool;
+    /// `(New-Object System.IO.DriveInfo <letter>).DriveFormat`: the file system Windows reports for the drive
+    /// (GetVolumeInformation). Err: the property threw (PowerShell then gave `$null`).
+    fn drive_format(&self, letter: &str) -> io::Result<String>;
     /// `Start-Process <program> -ArgumentList <args> -PassThru`: a handle to the process. Err: it did not start.
     fn start(&self, program: &str, args: &[String], how: &Start) -> io::Result<usize>;
     /// `$p.WaitForExit(ms)` (None: `$p.WaitForExit()`): whether it ended in time.
@@ -101,6 +108,9 @@ pub trait System {
     /// `& program args *> log`: the program run and waited for, all it writes kept in `log`; its exit code. Err:
     /// it could not start (PowerShell wrote that into the log too, and went on).
     fn run_logged(&self, program: &str, args: &[&str], log: &str) -> io::Result<i64>;
+    /// `$null = & program args 2>&1`: the program run and waited for, what it writes thrown away; its exit code
+    /// (`$LASTEXITCODE`). Err: it could not start.
+    fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64>;
     /// `Stop-Computer -Force`: the PC shut down, programs that still run closed.
     fn stop_computer(&self);
 }
@@ -158,6 +168,18 @@ impl System for Real {
 
     fn set_content(&self, path: &str, text: &str) -> io::Result<()> {
         powershell::set_content_utf8(std::path::Path::new(path), text)
+    }
+
+    fn write_bytes(&self, path: &str, bytes: &[u8]) -> io::Result<()> {
+        fs::write(path, bytes)
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        std::path::Path::new(path).exists()
+    }
+
+    fn drive_format(&self, letter: &str) -> io::Result<String> {
+        drive_format(letter)
     }
 
     fn start(&self, program: &str, args: &[String], how: &Start) -> io::Result<usize> {
@@ -256,9 +278,84 @@ impl System for Real {
         }
     }
 
+    fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64> {
+        let status = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
+        Ok(status.code().map_or(-1, i64::from))
+    }
+
     fn stop_computer(&self) {
         let _ = Command::new("shutdown.exe").args(["/s", "/f", "/t", "0"]).status();
     }
+}
+
+/// `Add-Content -Encoding utf8 -Path <folder>\trace.txt -Value "$(Get-Date -Format HH:mm:ss) <text>"`, the
+/// scripts' `Trace`.
+pub fn trace(system: &dyn System, folder: &str, text: &str) {
+    let line = format!("{} {text}", system.clock());
+    if let Err(e) = system.add_line(&join(folder, "trace.txt"), &line) {
+        eprintln!("Add-Content : {}", system_message(&e));
+    }
+}
+
+/// `$r | ConvertTo-Json -Depth <depth> | Set-Content -Encoding utf8 <path>`, the scripts' `Save`.
+pub fn save(system: &dyn System, path: &str, value: &powershell::Ps, depth: usize) {
+    if let Err(e) = system.set_content(path, &powershell::convert_to_json(value, depth)) {
+        eprintln!("Set-Content : {}", system_message(&e));
+    }
+}
+
+/// `Set-Content -Encoding ascii <path> <text>`: the text and a CRLF line end, each character outside ASCII a `?`.
+pub fn set_content_ascii(system: &dyn System, path: &str, text: &str) -> io::Result<()> {
+    let mut bytes: Vec<u8> = text
+        .encode_utf16()
+        .map(|unit| if unit < 0x80 { unit as u8 } else { b'?' })
+        .collect();
+    bytes.extend_from_slice(b"\r\n");
+    system.write_bytes(path, &bytes)
+}
+
+/// The message PowerShell threw for a program of a script's line (`& program`) that did not start.
+pub fn not_run(program: &str, error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::NotFound {
+        format!(
+            "The term '{program}' is not recognized as the name of a cmdlet, function, script file, or operable \
+             program. Check the spelling of the name, or if a path was included, verify that the path is correct and \
+             try again."
+        )
+    } else {
+        format!("Program '{program}.exe' failed to run: {}", system_message(error))
+    }
+}
+
+#[cfg(windows)]
+fn drive_format(letter: &str) -> io::Result<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
+    let mut name = [0u16; 261];
+    // SAFETY: the root is a valid wide string and the buffer is the call's to fill, its length given by the slice.
+    unsafe {
+        GetVolumeInformationW(
+            &HSTRING::from(format!("{letter}:\\")),
+            None,
+            None,
+            None,
+            None,
+            Some(&mut name),
+        )
+    }
+    .map_err(|e| io::Error::from_raw_os_error(e.code().0 & 0xffff))?;
+    let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    Ok(String::from_utf16_lossy(&name[..end]))
+}
+
+#[cfg(not(windows))]
+fn drive_format(_letter: &str) -> io::Result<String> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, "drive letters are Windows'"))
 }
 
 /// One line added as `Add-Content -Encoding utf8` adds it: a BOM first in a new (or empty) file, the line, CRLF.

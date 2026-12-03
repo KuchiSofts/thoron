@@ -25,6 +25,10 @@ pub struct FakeSystem {
     pub hanging: Vec<String>,
     /// Exit codes by program (0 for any other).
     pub exit_codes: Vec<(String, i64)>,
+    /// The file system of each drive letter there is.
+    pub drives: Vec<(&'static str, &'static str)>,
+    /// The exit code of each program run by a script's line (1 for any other).
+    pub run_codes: Vec<(&'static str, i64)>,
     /// Registry keys and their DWORD values, in the order they were set.
     pub registry: RefCell<BTreeMap<String, Vec<(String, i32)>>>,
     /// The processes started: program, and whether it was ended.
@@ -49,6 +53,8 @@ impl FakeSystem {
             not_starting: Vec::new(),
             hanging: Vec::new(),
             exit_codes: Vec::new(),
+            drives: Vec::new(),
+            run_codes: Vec::new(),
             registry: RefCell::new(BTreeMap::new()),
             processes: RefCell::new(Vec::new()),
             done: RefCell::new(Vec::new()),
@@ -157,6 +163,31 @@ impl System for FakeSystem {
         Ok(())
     }
 
+    fn write_bytes(&self, path: &str, bytes: &[u8]) -> io::Result<()> {
+        self.log(format!("write {path}"));
+        self.put(path, bytes);
+        Ok(())
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('\\');
+        if let Some(letter) = path.strip_suffix(':') {
+            return self.drives.iter().any(|(l, _)| l.eq_ignore_ascii_case(letter));
+        }
+        self.files
+            .borrow()
+            .keys()
+            .any(|file| file == path || file.starts_with(&format!("{path}\\")))
+    }
+
+    fn drive_format(&self, letter: &str) -> io::Result<String> {
+        self.drives
+            .iter()
+            .find(|(l, _)| l.eq_ignore_ascii_case(letter))
+            .map(|(_, format)| format.to_string())
+            .ok_or_else(|| Self::missing(letter))
+    }
+
     fn start(&self, program: &str, args: &[String], how: &Start) -> io::Result<usize> {
         let mut line = format!("start {program}");
         if !args.is_empty() {
@@ -246,6 +277,18 @@ impl System for FakeSystem {
             return Err(io::Error::from_raw_os_error(2));
         }
         Ok(1)
+    }
+
+    fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64> {
+        self.log(format!("{program} {}", args.join(" ")));
+        if self.not_starting.iter().any(|p| p == program) {
+            return Err(io::Error::from_raw_os_error(2));
+        }
+        Ok(self
+            .run_codes
+            .iter()
+            .find(|(p, _)| *p == program)
+            .map_or(1, |(_, code)| *code))
     }
 
     fn stop_computer(&self) {

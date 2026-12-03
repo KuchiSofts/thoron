@@ -13,7 +13,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use thoron_common::powershell::{self, Ps};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
@@ -106,21 +106,13 @@ pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
     }
     let folder = logon::inside_path(&["out"]);
     let seconds = seconds_to_run(system);
-    let trace = |text: &str| {
-        let line = format!("{} {text}", system.clock());
-        if let Err(e) = system.add_line(&logon::join(&folder, "trace.txt"), &line) {
-            eprintln!("Add-Content : {}", logon::system_message(&e));
-        }
-    };
+    let trace = |text: &str| logon::trace(system, &folder, text);
     let mut r = Ps::Ordered(Vec::new());
     if let Err(error) = runs(system, seconds, &trace, &mut r) {
         r.set("error", Ps::Str(error));
     }
     r.set("done", Ps::Bool(true));
-    let results = logon::join(&folder, "results.json");
-    if let Err(e) = system.set_content(&results, &powershell::convert_to_json(&r, 4)) {
-        eprintln!("Set-Content : {}", logon::system_message(&e));
-    }
+    logon::save(system, &logon::join(&folder, "results.json"), &r, 4);
     trace("done");
     system.stop_computer();
     0

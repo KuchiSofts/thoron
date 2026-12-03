@@ -198,7 +198,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 185 of 226 tasks done (82%) · roadmap updated 2026-12-02
+**Overall:** `████████████████░░░░` 186 of 226 tasks done (82%) · roadmap updated 2026-12-02
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -214,7 +214,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [Docs (D)](ROADMAP.md#docs-d) | `███████████████░░░░░` | 8/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 3/4 | In progress |
-| [Rust tools (R)](ROADMAP.md#rust-tools-r) | `███░░░░░░░░░░░░░░░░░` | 1/6 | In progress |
+| [Rust tools (R)](ROADMAP.md#rust-tools-r) | `███████░░░░░░░░░░░░░` | 2/6 | In progress |
 
 **What's next**
 
@@ -490,7 +490,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [ ] R.2: The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
 - [ ] R.3: The release and update tools in Rust (release script, manifests and their Ed25519 signing, changelog and notes, the portable packager, versions)
 - [ ] R.4: The build tools in Rust (the patch series tools, the source export and its check)
-- [ ] R.5: The docs, audit, legal, branding and credits tools in Rust
+- [x] R.5: The docs, audit, legal, branding and credits tools in Rust
 - [ ] R.6: The QA checks in Rust (`tools/qa`, the largest part: the browser driven through DevTools and UI Automation, Windows Sandbox, the benchmarks)
 
 </details>

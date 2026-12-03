@@ -592,7 +592,7 @@ fn steps_on(
 
     // sites: import a site, a pattern and an address, then export them
     let sites = picked.join("sites.txt");
-    files::write_text(&sites, IMPORTED_SITES).map_err(|e| shared::file_error(&e, &sites))?;
+    files::write_text(&sites, IMPORTED_SITES).map_err(|e| files::open_error(&e, &sites))?;
     pick_file(settings, "#import-sites-file", &sites)?;
     let message = wait_message(settings, "sites were allowed", 30.0)?;
     let mut allowed = eval_checked(
@@ -612,7 +612,7 @@ fn steps_on(
 
     // rules: import and append, then export the box
     let rules_file = picked.join("rules.txt");
-    files::write_text(&rules_file, IMPORTED_RULES).map_err(|e| shared::file_error(&e, &rules_file))?;
+    files::write_text(&rules_file, IMPORTED_RULES).map_err(|e| files::open_error(&e, &rules_file))?;
     pick_file(settings, "#import-rules-file", &rules_file)?;
     wait_message(settings, "added below your rules", 30.0)?;
     let rule_box = text_or_empty(eval_checked(settings, "document.getElementById('my-rules').value")?);

@@ -18,6 +18,7 @@ mod http;
 mod linux_package_check;
 mod mail;
 mod netlog_hosts;
+mod parity;
 mod process;
 mod py;
 mod sandbox_install_check;

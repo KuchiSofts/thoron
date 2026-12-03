@@ -140,7 +140,8 @@ mod windows {
             pictures.push((r.left, r.top, picture.w as i32, picture.h as i32, picture.to_rgb()));
         }
         let (w, h, rgb) = compose(&pictures);
-        std::fs::write(target, crate::pngfile::encode(w, h, &rgb)).map_err(|e| common::file_error(&e, target))?;
+        std::fs::write(target, crate::pngfile::encode(w, h, &rgb))
+            .map_err(|e| thoron_qa::files::open_error(&e, target))?;
         Ok(true)
     }
 

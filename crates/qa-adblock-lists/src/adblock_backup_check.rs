@@ -299,7 +299,7 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<bool> {
 fn loads(value: &Value) -> Result<Value> {
     match value {
         Value::String(text) => py::loads(text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             common::type_name(other)
         ))),
@@ -433,7 +433,7 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
     wait_message(page, "back to its defaults", 90.0)?;
     let ubo_file = downloads.join("my-ublock-backup_2026-11-17_10.00.00.txt");
     thoron_qa::files::write_text(&ubo_file, &py::dumps_indent(&ubo_backup(), 2))
-        .map_err(|e| common::file_error(&e, &ubo_file))?;
+        .map_err(|e| thoron_qa::files::open_error(&e, &ubo_file))?;
     choose_file(page, &ubo_file)?;
     let brought = wait_message(page, "was brought over", 90.0)?;
     let value = eval(page, MESSAGE)?;

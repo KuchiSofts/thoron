@@ -1105,7 +1105,7 @@ pub fn run_mode(
 fn json_of(value: Value) -> Result<Value> {
     match value {
         Value::String(text) => py::loads(&text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             common::type_name(&other)
         ))),

@@ -90,10 +90,9 @@ pub fn close_run(port: Option<u16>, proc: &mut thoron_qa::process::Process, prof
     Ok(())
 }
 
-/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches `e` (a TypeError is a
-/// ValueError here).
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches `e`.
 pub fn caught(e: &Error) -> bool {
-    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_) | Error::Type(_))
 }
 
 /// An uncaught error as Python ends with it: its last line on the standard error, exit status 1.
@@ -159,7 +158,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     }
     match value {
         Value::String(text) => py::loads(text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
         ))),
@@ -322,23 +321,21 @@ pub fn browser_version(browser: &Path) -> String {
 
 /// `path.read_text(encoding="utf-8")`, with the errors Python gives.
 pub fn read_text(path: &Path) -> Result<String> {
-    thoron_qa::files::read_text(path).map_err(|e| file_error(&e, path))
+    thoron_qa::files::read_text_py(path)
 }
 
-/// An error of a file as Python's `open()` gives it: `[Errno 2] No such file or directory: 'name'`.
+/// An error of an `os` call on a file (`mkdir`, `unlink` ...) as Python gives it: `[WinError 3] The system cannot
+/// find the path specified: 'name'`; the UnicodeDecodeError of text that is not UTF-8.
 pub fn file_error(e: &std::io::Error, path: &Path) -> Error {
-    let name = thoron_common::python::repr(&path.display().to_string());
-    match e.kind() {
-        std::io::ErrorKind::NotFound => Error::Os(format!("[Errno 2] No such file or directory: {name}")),
-        std::io::ErrorKind::PermissionDenied => Error::Os(format!("[Errno 13] Permission denied: {name}")),
-        std::io::ErrorKind::InvalidData => Error::Value(format!("'utf-8' codec can't decode {name}: {e}")),
-        _ => Error::from(std::io::Error::new(e.kind(), e.to_string())),
+    if thoron_common::python::is_decode_error(e) {
+        return Error::Value(e.to_string());
     }
+    thoron_qa::files::os_error(e, path)
 }
 
 /// `path.write_text(text, encoding="utf-8", newline="\n")`.
 pub fn write_lf(path: &Path, text: &str) -> Result<()> {
-    std::fs::write(path, text).map_err(|e| file_error(&e, path))
+    std::fs::write(path, text).map_err(|e| thoron_qa::files::open_error(&e, path))
 }
 
 /// `path.parent.mkdir(parents=True, exist_ok=True)`.

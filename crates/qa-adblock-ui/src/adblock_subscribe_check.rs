@@ -165,7 +165,7 @@ fn plus_ten(value: &Value) -> Result<Value> {
     match value {
         Value::Number(n) if n.is_i64() => Ok(json!(n.as_i64().unwrap_or(0) + 10)),
         other => shared::number(Some(other)).map(|x| json!(x + 10.0)).ok_or_else(|| {
-            Error::Value(format!(
+            Error::Type(format!(
                 "unsupported operand type(s) for +: '{}' and 'int'",
                 shared::type_name(other)
             ))

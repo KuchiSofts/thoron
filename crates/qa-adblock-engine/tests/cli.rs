@@ -203,5 +203,10 @@ fn a_lists_file_that_is_not_there_is_an_error() {
         missing.to_str().unwrap(),
     ]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(text(&out.stderr).starts_with("OSError: "), "{}", text(&out.stderr));
+    // Python: FileNotFoundError: [Errno 2] No such file or directory: '...none.txt'
+    assert!(
+        text(&out.stderr).starts_with("FileNotFoundError: [Errno 2] No such file or directory: "),
+        "{}",
+        text(&out.stderr)
+    );
 }

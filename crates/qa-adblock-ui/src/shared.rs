@@ -13,10 +13,9 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
 
-/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it (a TypeError is a
-/// [`Error::Value`] here).
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it.
 pub fn caught(e: &Error) -> bool {
-    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_) | Error::Type(_))
 }
 
 /// `(self.headers.get("Host") or "").split(":")[0]`: the name the request was sent to.
@@ -131,7 +130,7 @@ impl Options {
     /// The lists file's text, read as Python reads it.
     pub fn read_lists(&self) -> Result<String> {
         let path = self.lists_file();
-        files::read_text(&path).map_err(|e| file_error(&e, &path))
+        files::read_text_py(&path)
     }
 
     /// `a.work.mkdir(parents=True, exist_ok=True)`.
@@ -145,22 +144,13 @@ impl Options {
     }
 }
 
-/// An error of a file as Python names it: `[WinError 2] The system cannot find the file specified: 'x'`.
+/// An error of an `os` call on a file as Python names it: `[WinError 2] The system cannot find the file
+/// specified: 'x'`; the UnicodeDecodeError of text that is not UTF-8.
 pub fn file_error(e: &std::io::Error, path: &Path) -> Error {
-    if e.kind() == std::io::ErrorKind::InvalidData {
-        return Error::Value(format!("'utf-8' codec can't decode {}: {e}", py_path(path)));
+    if thoron_common::python::is_decode_error(e) {
+        return Error::Value(e.to_string());
     }
-    let base = Error::from(std::io::Error::new(e.kind(), thoron_qa::error::os_text(e)));
-    let text = format!(
-        "{}: {}",
-        thoron_qa::error::os_text(e),
-        thoron_common::python::repr(&py_path(path))
-    );
-    match base {
-        Error::Connection(_) => Error::Connection(text),
-        Error::Timeout(_) => Error::Timeout(text),
-        _ => Error::Os(text),
-    }
+    files::os_error(e, path)
 }
 
 /// `str(path)` as pathlib writes it: on Windows with `\` between the parts, without empty and `.` parts or a
@@ -226,7 +216,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     }
     match value {
         Value::String(text) => py::loads(text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
         ))),
@@ -237,7 +227,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
 pub fn loads(value: &Value) -> Result<Value> {
     match value {
         Value::String(text) => py::loads(text),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
         ))),
@@ -249,7 +239,7 @@ pub fn loads(value: &Value) -> Result<Value> {
 pub fn dict(value: Value) -> Result<Map<String, Value>> {
     match value {
         Value::Object(map) => Ok(map),
-        other => Err(Error::Value(format!(
+        other => Err(Error::Type(format!(
             "'{}' object does not support item assignment",
             type_name(&other)
         ))),
@@ -407,7 +397,7 @@ pub fn targets(port: u16) -> Result<Vec<Value>> {
     let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
     match listing {
         Value::Array(items) => Ok(items),
-        other => Err(Error::Value(format!("'{}' object is not iterable", type_name(&other)))),
+        other => Err(Error::Type(format!("'{}' object is not iterable", type_name(&other)))),
     }
 }
 
@@ -416,7 +406,7 @@ pub fn middle(rect: &Value, dx: Option<f64>) -> Result<(f64, f64)> {
     let num = |key: &str| -> Result<f64> {
         let value = item(rect, key)?;
         number(Some(value)).ok_or_else(|| {
-            Error::Value(format!(
+            Error::Type(format!(
                 "unsupported operand type(s) for /: '{}' and 'int'",
                 type_name(value)
             ))
@@ -489,7 +479,7 @@ pub fn saved_files(folder: &Path, pattern: &str) -> Vec<PathBuf> {
 
 /// `path.read_text(encoding="utf-8")` with Python's error.
 pub fn read_text(path: &Path) -> Result<String> {
-    files::read_text(path).map_err(|e| file_error(&e, path))
+    files::read_text_py(path)
 }
 
 /// `tempfile.mkdtemp(prefix=prefix, dir=work)` with Python's error.

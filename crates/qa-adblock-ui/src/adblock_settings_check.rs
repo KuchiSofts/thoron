@@ -717,7 +717,7 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
                     } else {
                         other_version(&state)
                     };
-                    files::write_text(&path, &py::dumps(&changed)).map_err(|e| shared::file_error(&e, &path))?;
+                    files::write_text(&path, &py::dumps(&changed)).map_err(|e| files::open_error(&e, &path))?;
                 }
                 b = Browser::new(browser, &profile, server.port)?;
                 if step.act == Act::Version {

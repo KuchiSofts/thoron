@@ -18,6 +18,9 @@ pub enum Error {
     Timeout(String),
     /// ValueError, JSON that is not JSON among them.
     Value(String),
+    /// TypeError: `json.loads(None)`, `None + 1` and the like. Not a ValueError: `except (OSError, RuntimeError,
+    /// ValueError)` lets it through.
+    Type(String),
     /// KeyError: a key that is not there (the text is the key's repr, as Python prints it).
     Key(String),
     /// IndexError.
@@ -48,19 +51,23 @@ impl Error {
         Error::Key(thoron_common::python::repr(key))
     }
 
-    /// The Python class name, as the last line of a traceback starts.
+    /// The Python class name, as the last line of a traceback starts. An OSError is named as Python names it by
+    /// its error number (FileNotFoundError for "[Errno 2] ..." or "[WinError 2] ...", and so on).
     pub fn kind(&self) -> &'static str {
         match self {
-            Error::Os(_) => "OSError",
-            Error::Connection(_) => "ConnectionError",
-            Error::Timeout(_) => "TimeoutError",
-            Error::Value(_) => "ValueError",
+            Error::Os(t) if t.starts_with("<urlopen error ") => "urllib.error.URLError",
+            Error::Os(t) if t.starts_with("HTTP Error ") => "urllib.error.HTTPError",
+            Error::Os(t) => os_kind(t).unwrap_or("OSError"),
+            Error::Connection(t) => os_kind(t).unwrap_or("ConnectionError"),
+            Error::Timeout(t) => os_kind(t).unwrap_or("TimeoutError"),
+            Error::Value(t) => value_kind(t),
+            Error::Type(_) => "TypeError",
             Error::Key(_) => "KeyError",
             Error::Index(_) => "IndexError",
             Error::Runtime(_) => "RuntimeError",
             Error::Bench(_) => "BenchError",
             Error::Vm(_) => "VmError",
-            Error::Expired(_) => "TimeoutExpired",
+            Error::Expired(_) => "subprocess.TimeoutExpired",
         }
     }
 }
@@ -72,6 +79,7 @@ impl fmt::Display for Error {
             | Error::Connection(t)
             | Error::Timeout(t)
             | Error::Value(t)
+            | Error::Type(t)
             | Error::Key(t)
             | Error::Index(t)
             | Error::Runtime(t)
@@ -113,6 +121,94 @@ pub fn os_text(e: &io::Error) -> String {
     } else {
         format!("[Errno {code}] {text}")
     }
+}
+
+/// The ValueError subclass a text comes from, as the last line of a traceback names it: json's "Expecting value:
+/// line 1 column 1 (char 0)" is a json.decoder.JSONDecodeError, "'utf-8' codec can't decode ..." a
+/// UnicodeDecodeError.
+fn value_kind(text: &str) -> &'static str {
+    static JSON: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r": line \d+ column \d+ \(char \d+\)\z").expect("valid"));
+    if text.starts_with("'utf-8' codec can't decode ") {
+        "UnicodeDecodeError"
+    } else if JSON.is_match(text) {
+        "json.decoder.JSONDecodeError"
+    } else {
+        "ValueError"
+    }
+}
+
+/// The OSError subclass Python makes of an error whose text starts "[Errno N]" or "[WinError N]" (PEP 3151), None
+/// for one it keeps an OSError (or for a text with no number).
+pub fn os_kind(text: &str) -> Option<&'static str> {
+    let number = |rest: &str| -> Option<i64> {
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        rest[digits.len()..]
+            .starts_with(']')
+            .then(|| digits.parse().ok())
+            .flatten()
+    };
+    let errno = if let Some(rest) = text.strip_prefix("[WinError ") {
+        winerror_to_errno(number(rest)?)
+    } else {
+        number(text.strip_prefix("[Errno ")?)?
+    };
+    errno_kind(errno)
+}
+
+/// CPython's `winerror_to_errno` (PC/errmap.h) for the codes that pick a subclass.
+fn winerror_to_errno(winerror: i64) -> i64 {
+    match winerror {
+        // Winsock's codes are errno values, a few of them less 10000
+        10004 | 10009 | 10013 | 10014 | 10022 | 10024 => winerror - 10000,
+        10000..=11999 => winerror,
+        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
+        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
+        80 | 183 => 17,
+        267 => 20,
+        109 | 232 => 32,
+        128 | 129 => 10,
+        89 | 164 | 215 => 11,
+        _ => 22,
+    }
+}
+
+/// The subclass of OSError for an errno (Objects/exceptions.c; on Windows the socket errors are Winsock's).
+fn errno_kind(errno: i64) -> Option<&'static str> {
+    let common = match errno {
+        1 | 13 => Some("PermissionError"),
+        2 => Some("FileNotFoundError"),
+        3 => Some("ProcessLookupError"),
+        4 => Some("InterruptedError"),
+        10 => Some("ChildProcessError"),
+        11 => Some("BlockingIOError"),
+        17 => Some("FileExistsError"),
+        20 => Some("NotADirectoryError"),
+        21 => Some("IsADirectoryError"),
+        32 => Some("BrokenPipeError"),
+        _ => None,
+    };
+    common.or(if cfg!(windows) {
+        match errno {
+            10035..=10037 => Some("BlockingIOError"),
+            10053 => Some("ConnectionAbortedError"),
+            10054 => Some("ConnectionResetError"),
+            10058 => Some("BrokenPipeError"),
+            10060 => Some("TimeoutError"),
+            10061 => Some("ConnectionRefusedError"),
+            _ => None,
+        }
+    } else {
+        match errno {
+            114 | 115 => Some("BlockingIOError"),
+            103 => Some("ConnectionAbortedError"),
+            104 => Some("ConnectionResetError"),
+            108 => Some("BrokenPipeError"),
+            110 => Some("TimeoutError"),
+            111 => Some("ConnectionRefusedError"),
+            _ => None,
+        }
+    })
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

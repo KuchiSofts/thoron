@@ -27,11 +27,11 @@ fn the_page_answer_is_read_as_json_loads_reads_it() {
     assert_eq!(loads_or(&json!("[1]"), "{}").unwrap(), json!([1]));
     assert_eq!(
         loads_or(&json!(3), "{}").unwrap_err(),
-        Error::Value("the JSON object must be str, bytes or bytearray, not int".into())
+        Error::Type("the JSON object must be str, bytes or bytearray, not int".into())
     );
     assert_eq!(
         loads(&json!(null)).unwrap_err(),
-        Error::Value("the JSON object must be str, bytes or bytearray, not NoneType".into())
+        Error::Type("the JSON object must be str, bytes or bytearray, not NoneType".into())
     );
     assert_eq!(item(&json!({"a": 1}), "b").unwrap_err(), Error::Key("'b'".into()));
     assert!(dict(json!([])).is_err());

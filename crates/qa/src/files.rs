@@ -14,6 +14,135 @@ pub use thoron_common::python::{
     read_text, read_text_lossy, universal_newlines, write_text, write_text_newline, LINESEP,
 };
 
+/// `str(path)` as pathlib writes it: on Windows with `\` between the parts, without empty and `.` parts or a
+/// trailing separator.
+pub fn py_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let sep = if cfg!(windows) { '\\' } else { '/' };
+    let text = if cfg!(windows) {
+        text.replace('/', "\\")
+    } else {
+        text.into_owned()
+    };
+    // a drive ("C:") and the separators the path starts with are kept as they are
+    let (drive, rest) = if cfg!(windows) && text.len() >= 2 && text.as_bytes()[1] == b':' {
+        text.split_at(2)
+    } else {
+        text.split_at(0)
+    };
+    let leading = rest.len() - rest.trim_start_matches(sep).len();
+    let root = match leading {
+        0 => String::new(),
+        2 => format!("{sep}{sep}"),
+        _ => sep.to_string(),
+    };
+    let parts: Vec<&str> = rest
+        .split(sep)
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let joined = format!("{drive}{root}{}", parts.join(&sep.to_string()));
+    if joined.is_empty() {
+        ".".into()
+    } else {
+        joined
+    }
+}
+
+/// The C runtime's errno for a Windows error (`_dosmaperr`), as `open()` reports it.
+#[cfg(windows)]
+fn crt_errno(winerror: i32) -> i32 {
+    match winerror {
+        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
+        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
+        80 | 183 => 17,
+        4 => 24,
+        6 | 114 | 130 => 9,
+        7..=9 | 1816 => 12,
+        10 => 7,
+        11 | 188..=202 => 8,
+        17 => 18,
+        89 | 164 | 215 => 11,
+        109 => 32,
+        112 => 28,
+        128 | 129 => 10,
+        145 => 41,
+        _ => 22,
+    }
+}
+
+/// The C runtime's words for an errno (Microsoft's `strerror`).
+#[cfg(windows)]
+fn crt_strerror(errno: i32) -> &'static str {
+    match errno {
+        2 => "No such file or directory",
+        7 => "Arg list too long",
+        8 => "Exec format error",
+        9 => "Bad file descriptor",
+        10 => "No child processes",
+        11 => "Resource temporarily unavailable",
+        12 => "Not enough space",
+        13 => "Permission denied",
+        17 => "File exists",
+        18 => "Cross-device link",
+        24 => "Too many open files",
+        28 => "No space left on device",
+        32 => "Broken pipe",
+        41 => "Directory not empty",
+        _ => "Invalid argument",
+    }
+}
+
+/// The OSError `open(path)` raises: "[Errno 2] No such file or directory: 'path'". Python opens files through the
+/// C runtime, so on Windows the number and the words are the C runtime's, not the system's ([WinError ...]).
+pub fn open_error(e: &io::Error, path: &Path) -> crate::Error {
+    let name = thoron_common::python::repr(&py_path(path));
+    #[cfg(windows)]
+    let text = match e.raw_os_error() {
+        Some(code) => {
+            let errno = crt_errno(code);
+            format!("[Errno {errno}] {}: {name}", crt_strerror(errno))
+        }
+        None => format!("{e}: {name}"),
+    };
+    #[cfg(not(windows))]
+    let text = format!("{}: {name}", crate::error::os_text(e));
+    crate::Error::Os(text)
+}
+
+/// The OSError of an `os` call on `path` (`os.mkdir`, `os.unlink`, `os.replace` ...): the system's own number and
+/// words ("[WinError 3] The system cannot find the path specified: 'path'"), the path after them.
+pub fn os_error(e: &io::Error, path: &Path) -> crate::Error {
+    let text = format!(
+        "{}: {}",
+        crate::error::os_text(e),
+        thoron_common::python::repr(&py_path(path))
+    );
+    match crate::Error::from(io::Error::new(e.kind(), "")) {
+        crate::Error::Connection(_) => crate::Error::Connection(text),
+        crate::Error::Timeout(_) => crate::Error::Timeout(text),
+        _ => crate::Error::Os(text),
+    }
+}
+
+/// `path.read_text(encoding="utf-8")` with Python's errors: the OSError `open()` raises ([`open_error`]), or the
+/// UnicodeDecodeError (a ValueError) for bytes that are not UTF-8.
+pub fn read_text_py(path: &Path) -> crate::Result<String> {
+    if cfg!(windows) && path.is_dir() {
+        // CreateFile opens a folder; the C runtime's open() refuses it
+        return Err(crate::Error::Os(format!(
+            "[Errno 13] Permission denied: {}",
+            thoron_common::python::repr(&py_path(path))
+        )));
+    }
+    read_text(path).map_err(|e| {
+        if thoron_common::python::is_decode_error(&e) {
+            crate::Error::Value(e.to_string())
+        } else {
+            open_error(&e, path)
+        }
+    })
+}
+
 /// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder of its own (only its owner may use it on Linux), its
 /// absolute path.
 pub fn mkdtemp(prefix: &str, dir: &Path) -> io::Result<PathBuf> {

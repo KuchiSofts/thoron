@@ -35,7 +35,6 @@ pub mod sandbox_smartscreen_check;
 pub mod sandbox_thoron_setup_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
-pub mod uia;
 
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
 pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;

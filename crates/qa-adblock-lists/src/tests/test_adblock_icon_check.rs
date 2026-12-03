@@ -213,13 +213,18 @@ fn test_the_texts_are_the_python_checks() {
 
 #[test]
 fn test_buttons_are_read_and_sorted_as_ui_automation_gives_them() {
-    let one = ic::uia_list(r#"{"name": "a", "x": 1, "y": 2, "w": 3, "h": 4}"#).unwrap();
-    assert_eq!(one.len(), 1);
-    assert!(ic::uia_list("").unwrap().is_empty());
-    let mut buttons = ic::uia_list(
-        r#"[{"name": "b", "x": 9, "y": 1}, {"name": "c", "x": 1, "y": 5}, {"name": "a", "x": 2, "y": 1}]"#,
-    )
-    .unwrap();
+    use thoron_qa::uia::fake::{Node, World};
+    use thoron_qa::uia::small_buttons;
+    let button = |name: &str, x: f64, y: f64| Node::new(name).named(name).pid(7).at(x, y, 3.0, 4.0);
+    let one = small_buttons(&World::new(vec![button("a", 1.0, 2.0)]), 7);
+    assert_eq!(one, [json!({"name": "a", "x": 1, "y": 2, "w": 3, "h": 4})]);
+    assert!(small_buttons(&World::new(Vec::new()), 7).is_empty());
+    let world = World::new(vec![
+        button("b", 9.0, 1.0),
+        button("c", 1.0, 5.0),
+        button("a", 2.0, 1.0),
+    ]);
+    let mut buttons = small_buttons(&world, 7);
     ic::sort_buttons(&mut buttons);
     let names: Vec<&str> = buttons.iter().map(|b| b["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["a", "b", "c"]);

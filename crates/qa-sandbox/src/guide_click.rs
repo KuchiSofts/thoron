@@ -12,7 +12,7 @@
 use std::io::Write;
 
 use crate::shared::Inside;
-use crate::uia::{bind, control_type_name, int_param, Condition, Desktop, Element, Scope};
+use thoron_qa::uia::{bind, control_type_name, int_param, Condition, Desktop, Element, Scope};
 
 /// What runs inside the Sandbox for the check.
 pub const INSIDE: &[Inside] = &[("guide-click", main)];
@@ -62,7 +62,7 @@ pub fn main(args: &[String]) -> u8 {
 
 #[cfg(windows)]
 fn run(parsed: &Args) -> u8 {
-    match crate::uia::com::ComDesktop::new() {
+    match thoron_qa::uia::com::ComDesktop::new() {
         Ok(desktop) => click(&desktop, parsed, &mut std::io::stdout()),
         Err(failure) => {
             eprintln!("{failure}");

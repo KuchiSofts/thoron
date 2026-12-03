@@ -4,8 +4,8 @@
 //! The tests of `guide-click` (tools/qa/sandbox_chrome_passwords/click.ps1): its command line and its search
 //! over a made-up desktop.
 
-use super::fake_uia::{Node, World};
 use crate::guide_click::*;
+use thoron_qa::uia::fake::{Node, World};
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|a| a.to_string()).collect()

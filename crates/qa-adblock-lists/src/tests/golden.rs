@@ -312,27 +312,6 @@ pub const ICON_AD_IMAGE: &str = r#"(() => { const i = new Image(); i.src = 'http
 
 pub const CONTEXT_PROBLEMS: &str = r#"[["subscribe: 'Subscribe to filter list' is not in the menu of the link (['Back'])"], ["subscribe: the page does not ask about the list ({'shown': True, 'url': 'x'})"], ["frame: no rule for the frame's element in My filters ('a')"], ['large media: the bars of stopped media were None then 0, not 1 then 0', 'large media: the video was not let through ([True] then [True])'], ["off: 'Block element' is still in the menu with its setting off"], ['off: the context menu did not open'], ["no rule for the clicked element in My filters ('x')", 'the clicked element is None after a reload']]"#;
 
-pub const CONTEXT_INVOKE_FRAME: &str = r#"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$mine = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$env:THORON_PID)
-$items = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::MenuItem)
-$cond = New-Object System.Windows.Automation.AndCondition($mine, $items)
-$item = $null
-for ($i = 0; $i -lt 24 -and -not $item; $i++) {
-  $item = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond) |
-      Where-Object { $_.Current.Name.StartsWith('Block element in frame') } | Select-Object -First 1
-  if (-not $item) { Start-Sleep -Milliseconds 250 }
-}
-if (-not $item) { 'no item'; exit 1 }
-$item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-'chosen'
-"#;
-
 pub const WINSEC: &str = r#"["front: the stand-in Windows Security window stayed behind the browser's window", "others: an ordinary window was brought in front of the browser's window too"]"#;
 
 pub const UNESCAPE: &str = r#"["&&&x\u00acit;\u2209A\ufffd\ufffd\ufffd\r\u20acAx&#;&#x;&", "<<>\"'\u00a0\t\n\u2009\u200c&unknownname;&a\ufffd", "\u00e2\u00e2\u223e\u0333\u2267\u0338"]"#;

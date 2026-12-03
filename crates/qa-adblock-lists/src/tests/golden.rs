@@ -55,7 +55,8 @@ answer from a mapped host is held back 0 ms to stand in for the network.
 
 pub const PROOF_VERDICT: &str = r#"[{"target": "blocking", "rule": "no more ad and tracker requests get through", "value": 2, "ubo": 2, "met": true}, {"target": "load time", "rule": "at least 10 % faster", "value": 70.5, "ubo": 80.0, "met": true}, {"target": "cpu", "rule": "lower", "value": 0.2, "ubo": 0.2, "met": false}, {"target": "memory, 1 tab", "rule": "not more", "value": 300.0, "ubo": 300.0, "met": true}, {"target": "memory, 20 tabs", "rule": "not more", "value": 900.0, "ubo": 900.0, "met": true}, {"target": "breakage (test pages)", "rule": "no needed resource newly blocked", "value": 0, "ubo": 0, "met": true}, {"target": "stand-ins", "rule": "no fewer blocked scripts answered with a harmless stand-in", "value": 12, "ubo": 12, "met": true}]"#;
 
-pub const PROOF_COUNT: &str = r#"{"possible": 21, "reached": 2, "reached_ids": ["dc-pixel", "gpt"], "needed_missing": ["jsdelivr", "ytimg"]}"#;
+pub const PROOF_COUNT: &str =
+    r#"{"possible": 21, "reached": 2, "reached_ids": ["dc-pixel", "gpt"], "needed_missing": ["jsdelivr", "ytimg"]}"#;
 
 pub const PROOF_RESULT_CONTROL: &str = r#"{
   "valid": false,
@@ -292,7 +293,8 @@ pub const TRUST_STEP: &str = r#"['off: the plain scriptlet did not set its item 
 
 pub const I18N_LANG: &str = r#"["es: menu: the page is lang 'EN', dir None", "es: menu: not translated: 'Save 0'", "es: menu: not translated: 'Save 1'", "es: menu: not translated: 'Save 2'", "es: menu: not translated: 'Save 3'", "es: menu: not translated: 'Save 4'", "es: menu: not translated: 'Save 5'", "es: menu: not translated: 'Save 6'", "es: menu: not translated: 'Save 7'", "es: menu: not translated: 'Save 8'", "es: menu: not translated: 'Save 9'", "es: menu: not translated: 'Save 10'", "es: menu: not translated: 'Save 11'", "es: menu: not translated: 'Save 12'", "es: menu: not translated: 'Save 13'", "es: menu: not translated: 'Save 14'", 'es: menu: and 3 more']"#;
 
-pub const I18N_ENGLISH: &str = r#"["english: menu: the page is lang 'es', dir None", 'english: menu: only 0 texts were read']"#;
+pub const I18N_ENGLISH: &str =
+    r#"["english: menu: the page is lang 'es', dir None", 'english: menu: only 0 texts were read']"#;
 
 pub const ICON_POSITIONS: &str = r#"[[], ["position: 'next to the menu', but the shield is not right before it (['Thoron adblock: 0 bloc', 'Thoron Labs - pinned', 'Sign in to Thoron?', 'Thoron'])"], [], ["position: 'at the far end', but the shield is icon 1 of 3 (['Thoron adblock: 0 bloc', 'Share', 'Bookmark this tab'])"], [], []]"#;
 

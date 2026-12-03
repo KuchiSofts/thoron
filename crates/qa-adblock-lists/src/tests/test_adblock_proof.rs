@@ -419,14 +419,16 @@ fn test_a_configurations_result_is_the_python_checks() {
     let s = ap::ProofServer::start(0).unwrap();
     {
         let mut seen = s.seen.lock().unwrap();
-        seen.hits.insert("control-news-0".into(), set(&["gpt", "jquery", "fonts"]));
+        seen.hits
+            .insert("control-news-0".into(), set(&["gpt", "jquery", "fonts"]));
         seen.hits.insert("control-recipe-1".into(), set(&["taboola"]));
         seen.hits.insert("control-blog-2".into(), set(&["fonts", "gtm"]));
         seen.results.insert(
             "control-news-0".into(),
             json!({"run": "control-news-0", "load": 10, "ok": ["gpt", "chartbeat", "jquery"], "real": ["gpt"]}),
         );
-        seen.results.insert("control-blog-1".into(), json!({"ok": ["segment"], "real": []}));
+        seen.results
+            .insert("control-blog-1".into(), json!({"ok": ["segment"], "real": []}));
     }
     let loads: std::collections::BTreeMap<&str, Vec<f64>> = [
         ("news", vec![100.0, 120.5, 90.25]),

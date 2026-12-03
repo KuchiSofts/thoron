@@ -53,7 +53,8 @@ Every patch names its origin, author and licence in its header. The inventory is
 - A local NTFS drive with at least 250 GB free. The build folder must not be in a cloud-synced folder, and its
   path must not contain spaces. The examples use `C:\thoron-build`.
 - 32 GB of RAM at least; 64 GB is recommended.
-- Git for Windows, and Python 3 with the `py` launcher.
+- Git for Windows. Chromium's build runs Python (gn, grit and its scripts); depot_tools brings its own.
+- Rust (rustup's stable toolchain), for Thoron's own tools.
 - Visual Studio 2026 (version 18.x) Community or higher, with the Desktop development with C++ workload and
   C++ ATL and MFC. For the ARM64 build, also the MSVC ARM64 build tools and ATL for ARM64.
 - Windows SDK 10.0.28000 or newer, with Debugging Tools for Windows.
@@ -66,7 +67,8 @@ can block the tools the build makes; the guide shows how to exclude only the bui
 
 - Ubuntu 24.04 LTS (x64), natively or in a dedicated WSL2 distro.
 - At least 200 GB free and 32 GB of RAM.
-- Git and Python 3, which come with Ubuntu.
+- Git and Python 3, which come with Ubuntu. Python is for Chromium's own build; Thoron's tools need Rust
+  (rustup's stable toolchain).
 
 ## The build, step by step
 
@@ -127,14 +129,13 @@ before and after.
 
 ## The repository's own tools
 
-The repository's tools need Python 3.11 or newer (release and QA tools still moving), and Rust (rustup's
-stable toolchain) for its programs in `crates/` (docs, audit, build, import and more):
+The repository's tools are Rust programs in `crates/` (docs, audit, build, import, release, QA and more); they
+need Rust (rustup's stable toolchain) and no Python:
 
 ```shell
-py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v   # tests
-cargo test --workspace --locked                                 # the Rust programs' tests
-cargo run -q -p thoron-docs -- check                            # docs, links, house style
-cargo run -q -p thoron-audit -- binary-policy                   # no prebuilt or proprietary binaries
+cargo test --workspace --locked                 # the tools' tests
+cargo run -q -p thoron-docs -- check            # docs, links, house style
+cargo run -q -p thoron-audit -- binary-policy   # no prebuilt or proprietary binaries
 ```
 
 Contributions are welcome.

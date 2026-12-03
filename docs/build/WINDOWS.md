@@ -14,7 +14,8 @@ otherwise.
   folder (Google Drive, OneDrive, Dropbox and so on), and its path must not contain spaces. The
   examples use `C:\thoron-build`; set `THORON_BUILD_ROOT` to use another folder.
 - 32 GB of RAM at least; 64 GB is recommended.
-- Git for Windows and Python 3 with the `py` launcher.
+- Git for Windows. Chromium's build runs Python (gn, grit and its scripts); depot_tools brings its own
+  (step 3). Thoron's own tools need no Python.
 - Rust (rustup's stable toolchain), for Thoron's own build tools.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components

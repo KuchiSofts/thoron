@@ -504,19 +504,18 @@ The build guides were written for Thoron and followed step by step on real build
 [`BUILD_BUDGET.md`](docs/build/BUILD_BUDGET.md). The browser's source is [`source/`](source/README.md): Thoron's
 patches and files on a pinned upstream commit.
 
-The repository's own tools are moving from Python to Rust, one at a time ([roadmap, R](ROADMAP.md#rust-tools-r)).
-The Rust ones are a Cargo workspace in [`crates/`](crates), with a few libraries pinned in `Cargo.lock`;
-the others need only Python 3.11 or newer:
+The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
+[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python; Chromium's own build still
+does (gn, grit and its scripts), as the build guides say.
 
 ```shell
-cargo test --workspace                                       # the Rust tools and their tests
-py -3 -I -m unittest discover -s tools -t . -p "test_*.py"   # the Python tools' tests
-py -3 -I tools/docs/check_docs.py                           # docs, links and house style
-py -3 -I tools/audit/binary_policy.py                       # no prebuilt or proprietary binaries
+cargo test --workspace                           # the tools and their tests
+cargo run -q -p thoron-docs -- check --private   # docs, links, house style and private data
+cargo run -q -p thoron-audit -- binary-policy    # no prebuilt or proprietary binaries
 ```
 
-The pictures in this README are recorded from a build with [`tools/docs/demo/record.py`](tools/docs/demo/record.py),
-on a new profile and a made-up local site.
+The pictures in this README are recorded from a build with `thoron-demo` (`crates/demo`), on a new profile and a
+made-up local site.
 
 ## Documentation
 

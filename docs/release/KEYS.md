@@ -56,7 +56,8 @@ the Sandbox, and Windows deletes it when it shuts down. The Sandbox can read the
 copies itself in) and Git for Windows (its GnuPG); it can write only to the folder named with `--out`. No
 Python is needed. The two programs, `thoron-key-ceremony-sandbox.exe` and `thoron-key-ceremony.exe`
 (`crates/key-ceremony`), are built with `cargo build --release -p thoron-key-ceremony` and land in
-`target\release`; `tools/release/key_ceremony.py` reads and writes the same keys and backups.
+`target\release`; they also open the keys and backups made with the Python tool before them
+(`tools/release/key_ceremony.py`).
 
 ```powershell
 .\thoron-key-ceremony-sandbox.exe --out <new local folder> `
@@ -93,7 +94,7 @@ thoron-key-ceremony unlock --backup <stick>\thoron-keys.thoronkeys --out <folder
 
 `unlock` writes the two Ed25519 keys, `minisign.key`, and a GnuPG home holding only the APT signing subkey (the
 root stays in the backup). It prints the options to use: `thoron-release release prepare --minisign-key --manifest-key
---adblock-key`, and `apt_repo.py --gnupg-home --key`. When the release is signed:
+--adblock-key`, and `thoron-release apt-repo --gnupg-home --key`. When the release is signed:
 
 ```
 thoron-key-ceremony lock --keys <folder>

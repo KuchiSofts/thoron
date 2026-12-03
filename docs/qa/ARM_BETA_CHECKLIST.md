@@ -96,7 +96,7 @@ counted as best effort.
 
 - Benchmarks. Speedometer 3, JetStream 2 and MotionMark: on mains power, other programs closed,
   three runs each, report the middle value. The same on another browser of the device makes the
-  numbers comparable. `tools/qa/bench.py` measures start-up time, memory and idle CPU offline.
+  numbers comparable. `thoron-qa bench` measures start-up time, memory and idle CPU offline.
 
 ## What counts
 

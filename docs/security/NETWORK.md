@@ -13,7 +13,7 @@ NETWORK_REDUCTION.md, section 7). The tables below are those of the build before
 measured again before the first release.
 
 **Every release is checked against this page.** `thoron-release release prepare --network-report` takes the measurement of
-the release's own build (`tools/qa/netlog_hosts.py --seconds 240 --json`, as a person starts it: no switch, no
+the release's own build (`thoron-qa-linux netlog-hosts --seconds 240 --json`, as a person starts it: no switch, no
 preference, the local page) and refuses the release when its fresh profile contacted a host this page does not
 name. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `update.googleapis.com`,
 `edgedl.me.gvt1.com`, `clients2.google.com`, `clients2.googleusercontent.com`,
@@ -23,7 +23,7 @@ name. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `updat
 ## 1. What was measured, and what was not
 
 - Build. Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30), Windows x64, on 2026-11-16.
-- Method. [`tools/qa/netlog_hosts.py`](../../tools/qa/netlog_hosts.py) starts the browser headless
+- Method. `tools/qa/netlog_hosts.py` (now `thoron-qa-linux netlog-hosts`) starts the browser headless
   on a new throwaway profile with one page from 127.0.0.1 and Chromium's network log on, waits, stops
   it and reads the log. Nothing is typed or clicked and nobody is signed in. The measurement is online
   on purpose: the browser really reached the hosts below.
@@ -106,7 +106,8 @@ the update check; that is inferred, not measured.
 ### 2.1 On Linux (2026-11-20)
 
 Measured the same way on the Linux package (`thoron-browser` 158.0.8127.65 for x64, the code of Windows build
-.6503) on a clean Ubuntu 24.04 test machine (`tools/qa/linux_package_check.py --netlog`: two runs of 240 s,
+.6503) on a clean Ubuntu 24.04 test machine (`tools/qa/linux_package_check.py --netlog`, now
+`thoron-qa linux-package-check`: two runs of 240 s,
 headless, a throwaway profile, one local page). It is the Windows list as it is since ROADMAP S.15 (no
 sign-in check, no Google AI or search contact, no time service, no optimization guide), with one host more:
 
@@ -192,7 +193,8 @@ NETWORK_REDUCTION.md:
 
 ### 4.1 A person's first start, and the start after it (2026-11-17)
 
-Measured with `tools/qa/netlog_hosts.py --visible --again` on a build of 158 from 2026-11-17: a real window
+Measured with `tools/qa/netlog_hosts.py --visible --again` (now `thoron-qa-linux netlog-hosts`) on a build of
+158 from 2026-11-17: a real window
 on the screen as a person's first start (no `--no-first-run`, so the first-run page is shown), 180 s, then
 the same profile started once more for 180 s. Online, one run, the PC in use.
 
@@ -366,7 +368,7 @@ minutes (their setting). A Proton Mail mailbox is read from Proton Mail Bridge o
 ## 8. Measuring again
 
 ```powershell
-py -3 -I tools/qa/netlog_hosts.py --browser <out dir>\thoron.exe --work <scratch folder> --seconds 240 `
+thoron-qa-linux netlog-hosts --browser <out dir>\thoron.exe --work <scratch folder> --seconds 240 `
     --runs 3 --label "Thoron <version>" --md <scratch folder>\hosts.md --json <scratch folder>\hosts.json
 ```
 

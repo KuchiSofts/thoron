@@ -5,7 +5,7 @@ without need, what in Chromium causes each one, and the smallest change that sto
 itself, with every host and what Thoron keeps, is in [NETWORK.md](NETWORK.md) (ROADMAP **S.10**).
 
 Status: measured 2026-11-16 on Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30, Windows x64) with
-[`tools/qa/netlog_hosts.py`](../../tools/qa/netlog_hosts.py). The changes were built on 2026-11-16 and
+`tools/qa/netlog_hosts.py` (now `thoron-qa-linux netlog-hosts`). The changes were built on 2026-11-16 and
 measured on that build ([section 7](#7-what-was-built-2026-11-16)); the sections before it say what was
 found and how each change was tried.
 
@@ -277,7 +277,7 @@ One run of 330 s with the five verified changes as switches, next to the three r
 them (NETWORK.md, section 2):
 
 ```powershell
-py -3 -I tools/qa/netlog_hosts.py --browser <out dir>\thoron.exe --work <scratch folder> --seconds 330 `
+thoron-qa-linux netlog-hosts --browser <out dir>\thoron.exe --work <scratch folder> --seconds 330 `
     --switch=--disable-features=OptimizationHints,AimEnabled,PreconnectToSearch `
     --switch=--enable-features=SkipListAccountsWithoutGaiaCookies,NetworkTimeServiceQuerying:FetchBehavior/on-demand-only `
     --absent optimizationguide-pa.googleapis.com --absent accounts.google.com --absent www.google.com
@@ -322,7 +322,7 @@ a run with `--absent accounts.google.com` ended with status 1 and the line "cont
 --absent: accounts.google.com".
 
 ```powershell
-py -3 -I tools/qa/netlog_hosts.py --browser <out dir>\thoron.exe --work <scratch folder> --seconds 130 `
+thoron-qa-linux netlog-hosts --browser <out dir>\thoron.exe --work <scratch folder> --seconds 130 `
     --runs 3 --label "Thoron <version>" `
     --absent optimizationguide-pa.googleapis.com --absent accounts.google.com --absent www.google.com
 ```
@@ -338,7 +338,7 @@ components, and no `thoron_mail_feed` while nobody is signed in.
 To try one change before building it:
 
 ```powershell
-py -3 -I tools/qa/netlog_hosts.py --browser <out dir>\thoron.exe --work <scratch folder> --seconds 45 `
+thoron-qa-linux netlog-hosts --browser <out dir>\thoron.exe --work <scratch folder> --seconds 45 `
     --switch=--enable-features=SkipListAccountsWithoutGaiaCookies --absent accounts.google.com
 ```
 

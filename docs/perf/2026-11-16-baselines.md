@@ -1,6 +1,6 @@
 # Performance baselines (2026-11-16)
 
-ROADMAP **Q.2**. Measured with [`tools/qa/bench.py`](../../tools/qa/bench.py) on one Windows 11 x64 PC, one browser
+ROADMAP **Q.2**. Measured with `tools/qa/bench.py` (now `thoron-qa bench`) on one Windows 11 x64 PC, one browser
 after the other, 5 runs each after 1 warm-up run that is dropped, every run on a throwaway profile, headless,
 against a local page (127.0.0.1); nothing was loaded from the network. Lower is better for every measure.
 
@@ -17,7 +17,7 @@ repeatable here: Thoron 158.0.8127.3010: memory_1_tab_mb, memory_20_tabs_mb; Tho
 How these numbers were made:
 
 - The PC was in use while it ran (other programs and browsers open), so the spreads are wider than ROADMAP
-  Q.1 asks for. The release gate (`tools/qa/perf_gate.py`, ROADMAP Q.3) does not call a rise a regression
+  Q.1 asks for. The release gate (`thoron-perf-gate`, ROADMAP Q.3) does not call a rise a regression
   unless it is larger than twice the spread of the two runs it compares.
 - Q.2 asks for Chrome of the same major version; the Chrome on this PC was 157, so the comparison with Chrome
   is one version apart.
@@ -39,4 +39,4 @@ The start-up values above were measured the old way.
 after 15 quiet minutes: three series, 30 starts and 5 runs of each other measure in each, after 2 warm-ups
 (`2026-11-27-baseline-thoron.json`, the same file). Start-up 317.9 ms (series 272.3, 329.5, 323.0), memory with 1 tab
 299.8 MB and with 20 tabs 661.0 MB (series within 0.9 % and 0.7 %), idle CPU 0.0 %. The gate now takes the spread of
-the series' medians as the noise of a measure measured in series (`tools/qa/perf_gate.py`).
+the series' medians as the noise of a measure measured in series (`thoron-perf-gate`).

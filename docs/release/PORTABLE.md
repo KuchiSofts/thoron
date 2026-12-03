@@ -69,8 +69,9 @@ bytes of `thoron_launcher.exe`. The readme, `variant` and `current` are written 
 when they, the browser folder or the variant would be refused here, or when the variant is not the one the
 build record names: the package's `variant` file tells the launcher which processors the build runs on.
 
-**The audit hook.** `portable.py audit` (the function `portable.audit`) is what a release must pass. It takes
-the folder or its `.zip`. It covers `package_audit.py --dir <package>\Application\<version> --platform win`,
+**The audit hook.** `thoron-release portable audit` (the function `audit` in `crates/release/src/portable.rs`)
+is what a release must pass. It takes the folder or its `.zip`. It covers
+`thoron-release package-audit --dir <package>\Application\<version> --platform win`,
 and the package's own rules:
 
 - only `Thoron.exe`, `README.txt`, `variant` and `Application` at the top, and no profile;
@@ -91,7 +92,8 @@ and the package's own rules:
 - no detail of the building PC: the same creator mark, the same attributes, no extra fields, no comment.
 
 Measured: two builds from the same inputs gave the same bytes (about 231 MB, 267 files). The bytes depend on
-the Python and zlib that compress; with another zlib the compressed bytes may differ while the files inside
+the code that compresses (`thoron-release` writes the bytes zlib wrote for the Python tool before it); with
+another compressor the compressed bytes may differ while the files inside
 are the same. The tool prints the SHA-256 of the `.zip`. Checksums and signatures of a release are the
 release script's work (P2.12): `thoron-release release prepare` keeps only the `.zip` in the release folder, lists it in
 `SHA256SUMS` and names it in the update manifest as the `portable` package of its variant.
@@ -107,7 +109,7 @@ every x64 processor (P4.4). What it does, in this order:
    `win-x64-sse4`) it says so and starts nothing. Without the file it takes the AVX2 build.
 3. It reads the first line of `Application\current` and starts `Application\<that version>\thoron.exe`. A
    package made before versions side by side had `Application\thoron.exe`, which it starts when the version
-   is not there; `portable.py` never makes one.
+   is not there; `thoron-release portable` never makes one.
 4. It makes `User Data` before the start and writes a file into it (made hidden and deleted as it is
    closed), and starts nothing when it cannot. Chromium's start-up code uses the PC's own profile folder when
    it cannot make the folder it was given, so on a write-protected drive the browser would quietly work in
@@ -139,7 +141,8 @@ keep a dozen rules against `cmd.exe` (`LAUNCHER_TEXT` and `launcher_problems` in
 things no batch file can do. All of that is gone with it: no command interpreter reads the folder's name or
 the arguments any more.
 
-The tests are in `tools/release/tests/test_portable.py`. `LauncherRunTests` starts the real `Thoron.exe` (set
+The tests are in `crates/release/src/tests/launcher_run.rs` (before, `LauncherRunTests` of the Python tool's
+tests); they start the real `Thoron.exe` (set
 `THORON_TEST_LAUNCHER` to a built `thoron_launcher.exe`; the tests are skipped without it and away from
 Windows). A small stand-in program takes the browser's place and writes down the command line, the working
 directory and the environment it was started with. The real check then does the same with the real browser.
@@ -151,7 +154,7 @@ directory and the environment it was started with. The real check then does the 
 | Pass an unquoted `&`, `\|`, `<`, `>` or `^` | Passed as it is when the launcher is started directly (a shortcut, Run, another program). Typed at a prompt, the prompt's own rules still apply | `test_arguments_pass_as_they_are` |
 | A program reading the launcher's output waited until the browser ended: the browser got the same pipe | The browser gets no handle of the launcher's | `test_a_caller_that_reads_the_output_does_not_wait_for_the_browser` |
 | Code pages, `!` with delayed expansion, `%` read twice, `^ ( ) ; , =`, a folder alone in quotes, a start by the bare name, `exit` closing the caller | Nothing reads them: the folder comes from Windows as the program's own file name | `test_folder_names` (spaces, accented Latin, Cyrillic, CJK, characters beyond 16 bits, `& % ! ^ ( ) ; , =`), `test_a_start_by_the_bare_name_through_the_search_path` |
-| Tell the processor | Says so before the start (exit 3) | `test_the_processor`; `portable_launcher_check.py` |
+| Tell the processor | Says so before the start (exit 3) | `test_the_processor`; `thoron-qa-portable portable-launcher-check` |
 | Start the version `current` names | Does | `test_the_version_current_names_starts` |
 
 And what both do, proved again for the program: arguments reach the browser intact
@@ -269,7 +272,7 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 ## 5. The real checks
 
 The checks are commands of `thoron-qa-portable` (`cargo build --release -p thoron-qa-portable` builds it into
-`target\release`); they take the arguments of the Python checks they replace and print what those printed.
+`target\release`); they take the arguments of the Python checks they replaced and print what those printed.
 
 ```
 thoron-qa-portable portable-check --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
@@ -281,7 +284,7 @@ folder, and removes everything it made. It ran in full twice on 2026-11-16, with
 the count of `scoped_dir` folders; a run took about 75 seconds. The first one:
 
 ```
-PASS  package: 267 files, Thoron 158.0.8127.3010 (win-x64-avx2), a .zip of 231 MB; the portable audit of the folder and of the .zip and package_audit.py pass
+PASS  package: 267 files, Thoron 158.0.8127.3010 (win-x64-avx2), a .zip of 231 MB; the portable audit of the folder and of the .zip and the package audit pass
 PASS  spaces/first: the launcher ended after 0.0 s; program and profile in the folder; a new profile, setting 16 -> 17; its key is kept by the Windows account (DPAPI)
 PASS  spaces/again: the setting read back: 17
 PASS  spaces/moved: the same profile in the new place, setting 17; settings that still name the old place: [1 setting]
@@ -332,7 +335,7 @@ PASS  rollback: <letter>:\Application\158.0.8127.3000\thoron.exe
 PORTABLE LAUNCHER CHECK: PASSED
 ```
 
-(The status lines are joined with `/` here.) The packaged updater also reads the `current` that `portable.py`
+(The status lines are joined with `/` here.) The packaged updater also reads the `current` that `thoron-release portable`
 writes: `thoron_update.exe --root <package>\Application --status` answered `current: 158.0.8127.3010`,
 `previous: none`, `mode: auto`.
 

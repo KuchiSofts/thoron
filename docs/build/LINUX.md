@@ -8,7 +8,8 @@ skip the WSL parts.
 
 - Ubuntu 24.04 LTS (x64), at least 200 GB free on its disk, 32 GB of RAM at least (the release
   build used 16 parallel jobs within 44 GB).
-- Git and Python 3 (both come with Ubuntu).
+- Git and Python 3 (both come with Ubuntu). Python is for Chromium's own build (gn, grit and its scripts);
+  Thoron's own tools are Rust programs and need none.
 
 ## 1. A dedicated WSL distro (Windows only)
 

@@ -9,16 +9,17 @@ use crate::{Error, Hosts, BAD_SIGNATURE, DEFAULT_HOSTS, KEY_BYTES, UPDATE, UP_TO
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use thoron_common::base64;
-use thoron_common::pyargs::{Halt, Namespace, Opt, Parser};
+use thoron_common::pyargs::{Command, Halt, Namespace, Opt, Parser};
 use thoron_common::pyjson::Value;
 
-pub const USAGE: &str = "\
+/// The help's description: the Python tool's docstring, its command lines naming this program.
+pub const DOC: &str = "\
 The update manifest, schema 1: build, check, sign and verify (ROADMAP P3.1, P3.2).
 
 A release publishes two files: update.json, which names the newest release of a channel and where its
 packages are, and update.json.sig, the Ed25519 signature of exactly those bytes. The updater in the
 browser and the small installer hold only the public key. The format, the order of the checks and the
-reason for each are in docs/update/MANIFEST.md; this program is the reference the C++ updater follows.
+reason for each are in docs/update/MANIFEST.md; this file is the reference the C++ updater follows.
 
     example   [--out <file>]                 a valid manifest with made-up packages
     validate  <manifest>                     every problem of a manifest; no signature involved
@@ -36,28 +37,15 @@ reason for each are in docs/update/MANIFEST.md; this program is the reference th
               [--installed <build version> --variant win-x64-avx2 --kind installed]
                                              the signature first, then the manifest, then its dates;
                                              with --installed, what that copy of Thoron does with it
-    key-statement --old-key <private key file> --new-public-key <base64> --out <file>
-                                             the old key signs the new public key (P4.7): update.key
-    check-key-statement <statement> --public-key <base64>
-                                             which key a statement introduces under a trusted key
 
 Every command but example takes --host (repeatable): the hosts packages may be downloaded from (default
 github.com). The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never
-enters the repository, the build tree or a log. This program makes no keys and never overwrites a file.
+enters the repository, the build tree or a log. This tool makes no keys and never overwrites a file.
 
     thoron-update-manifest sign update.json --key <private key file> --public-key <base64>
         --previous <last update.json>
-    thoron-update-manifest verify update.json --public-key <base64>";
-
-const COMMANDS: [&str; 7] = [
-    "example",
-    "validate",
-    "sign",
-    "renew",
-    "key-statement",
-    "check-key-statement",
-    "verify",
-];
+    thoron-update-manifest verify update.json --public-key <base64>
+";
 
 /// What the program reads from outside besides its arguments, so that tests can give it.
 pub struct Env<'a> {
@@ -85,71 +73,106 @@ pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a
     }
 }
 
-/// The arguments of a command, in the order the Python tool added them.
-fn parser(command: &str) -> Parser {
-    let host = Opt::append("--host");
+/// The commands with their help lines, in the order the Python tool added them.
+const COMMAND_HELP: [(&str, &str); 7] = [
+    ("example", "print a valid manifest with made-up packages"),
+    ("validate", "list every problem of a manifest"),
+    ("sign", "write the detached signature of a valid manifest"),
+    (
+        "renew",
+        "the same release in a new manifest with later dates, ready to sign",
+    ),
+    (
+        "key-statement",
+        "write a key statement: the old key signs the new public key (P4.7)",
+    ),
+    (
+        "check-key-statement",
+        "say which key a statement introduces under a trusted key",
+    ),
+    ("verify", "check the signature, the manifest and its dates"),
+];
+
+/// The arguments of a command, in the order the Python tool added them (the manifest and --host last).
+fn options(command: &str) -> Vec<Opt> {
+    let host = Opt::append("--host").help("a host packages may come from (default: github.com)");
     let manifest = Opt::positional("manifest");
-    let required = |name: &'static str| Opt::value(name).required();
-    let opts = match command {
-        "example" => vec![Opt::value("--out")],
+    let required = |name: &'static str, help: &'static str| Opt::value(name).required().help(help);
+    match command {
+        "example" => vec![Opt::value("--out").help("write it to a new file, byte for byte")],
         "validate" => vec![manifest, host],
         "sign" => vec![
-            required("--key"),
-            required("--public-key"),
-            Opt::value("--previous"),
-            Opt::flag("--first"),
-            Opt::value("--out"),
+            required("--key", "the private key file (base64 of 32 bytes)"),
+            required(
+                "--public-key",
+                "the public key copies of Thoron hold, base64 of 32 bytes: the private key must be its other half",
+            ),
+            Opt::value("--previous").help("the manifest this one replaces: it must not go back"),
+            Opt::flag("--first").help("the channel has no manifest yet"),
+            Opt::value("--out").help("the signature file (default: <manifest>.sig)"),
             manifest,
             host,
         ],
-        "renew" => vec![required("--out"), Opt::value("--valid-days").int(), manifest, host],
-        "key-statement" => vec![required("--old-key"), required("--new-public-key"), required("--out")],
-        "check-key-statement" => vec![Opt::positional("statement"), required("--public-key")],
+        "renew" => vec![
+            required("--out", "the new manifest (never overwritten)"),
+            Opt::value("--valid-days")
+                .int()
+                .default("30")
+                .help("days until it expires"),
+            manifest,
+            host,
+        ],
+        "key-statement" => vec![
+            required("--old-key", "the old private key file (base64 of 32 bytes)"),
+            required("--new-public-key", "the new public key, base64 of 32 bytes"),
+            required("--out", "the statement to write: update.key of a release"),
+        ],
+        "check-key-statement" => vec![
+            Opt::positional("statement"),
+            required("--public-key", "the trusted public key, base64 of 32 bytes"),
+        ],
         _ => vec![
-            required("--public-key"),
-            Opt::value("--signature"),
-            Opt::value("--now"),
-            Opt::value("--channel"),
-            Opt::value("--last-serial").int(),
-            Opt::value("--installed"),
-            Opt::value("--updater"),
+            required("--public-key", "the public key, base64 of 32 bytes"),
+            Opt::value("--signature").help("the signature file (default: <manifest>.sig)"),
+            Opt::value("--now").help("the clock to check the dates against, like 2026-12-02T00:00:00Z"),
+            Opt::value("--channel").help("the channel the copy follows (default: the manifest's own)"),
+            Opt::value("--last-serial")
+                .int()
+                .default("0")
+                .help("the highest serial the copy has accepted"),
+            Opt::value("--installed").help("the installed build version: show what that copy would do"),
+            Opt::value("--updater").help("the updater's build version (default: the installed version)"),
             Opt::value("--variant").choices(&crate::VARIANTS),
             Opt::value("--kind").choices(&crate::KINDS),
             manifest,
             host,
         ],
-    };
-    let parser = Parser::new(format!("thoron-update-manifest {command}"), "", opts);
-    if command == "sign" {
-        parser.exclusive(&["--previous", "--first"], true)
-    } else {
-        parser
     }
 }
 
-fn read_arguments(command: &str, rest: &[String]) -> Result<Namespace, Halt> {
-    parser(command).read(rest)
+/// The program's command line, as the Python tool's argparse read it: a required command, then its arguments.
+pub fn parser() -> Parser {
+    let prog = "thoron-update-manifest";
+    let commands = COMMAND_HELP
+        .iter()
+        .map(|(name, help)| {
+            let mut command = Command::new(prog, name, help, options(name));
+            if *name == "sign" {
+                command.parser = command.parser.exclusive(&["--previous", "--first"], true);
+            }
+            command
+        })
+        .collect();
+    Parser::new(prog, DOC, Vec::new()).commands(Some("command"), true, commands)
 }
 
 /// Runs the program; the exit code.
 pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
-    let parsed = command(argv, &COMMANDS).and_then(|(name, rest)| Ok((read_arguments(&name, rest)?, name)));
-    let (parsed, name) = match parsed {
-        Ok(found) => found,
-        Err(Halt::Help) => {
-            let _ = writeln!(env.out, "{USAGE}");
-            return 0;
-        }
-        Err(Halt::Error(message)) => {
-            let _ = writeln!(
-                env.err,
-                "usage: thoron-update-manifest {{{}}} ...\nthoron-update-manifest: error: {message}",
-                COMMANDS.join(",")
-            );
-            return 2;
-        }
-        Err(Halt::Done(stop)) => return stop.write(env.out, env.err),
+    let parsed = match parser().parse(argv) {
+        Ok(parsed) => parsed,
+        Err(stop) => return stop.write(env.out, env.err),
     };
+    let name = parsed.get("command").unwrap_or_default().to_string();
     match run(&name, &parsed, env) {
         Ok(code) => code,
         Err(Error::Manifest(problems)) => refused(&problems, env),
@@ -162,6 +185,55 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
             let _ = writeln!(env.err, "manifest: {text}");
             2
         }
+    }
+}
+
+/// `now + days * 86400` in decimal, for a number of days (an int as Python reads it, the command line already
+/// checked it) that no i64 holds: Python's int has no limit.
+pub fn wide_seconds(days: &str, now: i64) -> String {
+    let text = thoron_common::python::strip(days);
+    let (negative, digits) = match text.chars().next() {
+        Some('-') => (true, &text[1..]),
+        Some('+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    // little-endian decimal digits of |days| * 86400
+    let mut wide: Vec<u32> = digits
+        .chars()
+        .filter_map(thoron_common::python::digit)
+        .collect::<Vec<u32>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let mut carry = 0u64;
+    for digit in wide.iter_mut() {
+        let value = u64::from(*digit) * 86400 + carry;
+        *digit = (value % 10) as u32;
+        carry = value / 10;
+    }
+    while carry > 0 {
+        wide.push((carry % 10) as u32);
+        carry /= 10;
+    }
+    // then now added (days >= 0) or taken away from |days| * 86400 (days < 0: the result is below zero)
+    let mut step = i128::from(now.unsigned_abs()) * if negative == (now < 0) { 1 } else { -1 };
+    for digit in wide.iter_mut() {
+        let value = i128::from(*digit) + step.rem_euclid(10);
+        step = step.div_euclid(10) + value.div_euclid(10);
+        *digit = value.rem_euclid(10) as u32;
+    }
+    while step > 0 {
+        wide.push((step % 10) as u32);
+        step /= 10;
+    }
+    while wide.len() > 1 && wide.last() == Some(&0) {
+        wide.pop();
+    }
+    let number: String = wide.iter().rev().map(|d| char::from(b'0' + *d as u8)).collect();
+    if negative && number != "0" {
+        format!("-{number}")
+    } else {
+        number
     }
 }
 
@@ -295,8 +367,19 @@ fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
     let manifest = PathBuf::from(a.get("manifest").unwrap_or(""));
     let raw = read(&manifest)?;
     if name == "renew" {
-        let valid_days = a.int("--valid-days").unwrap_or(crate::DEFAULT_VALID_DAYS);
         let hosts = Hosts::new(&hosts)?;
+        let days_text = a.get("--valid-days").unwrap_or("30");
+        let valid_days = match thoron_common::python::int(days_text).map(i64::try_from) {
+            Some(Ok(days)) => days,
+            _ => {
+                // more days than an i64 holds: Python's int still names the second it cannot write as a date
+                crate::parse(&raw, &hosts)?;
+                return Err(Error::Manifest(vec![format!(
+                    "published: {} seconds since 1970 is not a date",
+                    wide_seconds(days_text, env.now)
+                )]));
+            }
+        };
         let made = crate::renew(&raw, env.now, &hosts, valid_days)?;
         if !write_new(&path("--out").unwrap_or_default(), &made, env.out)? {
             return Ok(1);

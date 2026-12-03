@@ -47,6 +47,29 @@ pub enum Nargs {
     Remainder,
 }
 
+/// A `type=` function of the program's own, which argparse calls on each value as it reads it: its `__name__`
+/// and its check, `Err(None)` for a ValueError ("invalid <name> value: '...'"), `Err(Some(text))` for an
+/// ArgumentTypeError with its own text.
+#[derive(Clone, Copy)]
+pub struct Typed {
+    pub name: &'static str,
+    pub check: fn(&str) -> Result<(), Option<String>>,
+}
+
+impl PartialEq for Typed {
+    fn eq(&self, other: &Typed) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Typed {}
+
+impl std::fmt::Debug for Typed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Typed").field("name", &self.name).finish()
+    }
+}
+
 /// One argument, as `add_argument` declares it: an option (its name starts with `-`) or a positional (its name is
 /// its `dest`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +87,10 @@ pub struct Opt {
     pub dest: Option<&'static str>,
     /// `default=` as Python reads it from the command line (none: None, or False for a flag).
     pub default: Option<&'static str>,
+    /// The other names of an option (`add_argument("--mac", "--macos", ...)`), after `name`.
+    pub aliases: &'static [&'static str],
+    /// `type=` a function of the program's own, checked as each value is read (none: Kind's type).
+    pub typed: Option<Typed>,
 }
 
 impl Opt {
@@ -78,7 +105,15 @@ impl Opt {
             metavar: None,
             dest: None,
             default: None,
+            aliases: &[],
+            typed: None,
         }
+    }
+
+    /// More names for an option, in the order `add_argument` got them after the first.
+    pub const fn aliases(mut self, aliases: &'static [&'static str]) -> Opt {
+        self.aliases = aliases;
+        self
     }
 
     /// An option with one value.
@@ -143,6 +178,12 @@ impl Opt {
 
     pub const fn float(mut self) -> Opt {
         self.kind = Kind::Float;
+        self
+    }
+
+    /// `type=check`, a function of the program's own named `name` (see [`Typed`]).
+    pub const fn typed(mut self, name: &'static str, check: fn(&str) -> Result<(), Option<String>>) -> Opt {
+        self.typed = Some(Typed { name, check });
         self
     }
 
@@ -368,6 +409,7 @@ struct Action {
     default: Option<String>,
     /// The subcommands listed under a Commands action: (name, help).
     listed: Vec<(String, String)>,
+    typed: Option<Typed>,
 }
 
 impl Action {
@@ -389,7 +431,14 @@ impl Action {
             !matches!(nargs, N::Optional | N::ZeroOrMore | N::Remainder | N::Zero)
         };
         Action {
-            strings: if option { vec![opt.name.to_string()] } else { Vec::new() },
+            strings: if option {
+                std::iter::once(opt.name)
+                    .chain(opt.aliases.iter().copied())
+                    .map(str::to_string)
+                    .collect()
+            } else {
+                Vec::new()
+            },
             dest: Some(dest),
             act,
             kind: opt.kind,
@@ -400,6 +449,7 @@ impl Action {
             metavar: opt.metavar.map(str::to_string),
             default: opt.default.map(str::to_string),
             listed: Vec::new(),
+            typed: opt.typed,
         }
     }
 
@@ -416,6 +466,7 @@ impl Action {
             metavar: None,
             default: None,
             listed: Vec::new(),
+            typed: None,
         }
     }
 
@@ -436,6 +487,7 @@ impl Action {
                 .iter()
                 .filter_map(|c| c.help.map(|help| (c.name.to_string(), help.to_string())))
                 .collect(),
+            typed: None,
         }
     }
 
@@ -895,6 +947,7 @@ impl Formatter<'_> {
                 metavar: Some(name.clone()),
                 default: None,
                 listed: Vec::new(),
+                typed: None,
             };
             out.push_str(&self.action(&sub, indent + 2, max_length));
         }
@@ -1538,7 +1591,11 @@ impl State<'_> {
             Kind::Text | Kind::Flag | Kind::List => true,
         };
         if ok {
-            return Ok(text.to_string());
+            return match action.typed.map(|typed| (typed.name, (typed.check)(text))) {
+                Some((name, Err(None))) => Err(argument_error(action, format!("invalid {name} value: {}", repr(text)))),
+                Some((_, Err(Some(why)))) => Err(argument_error(action, why)),
+                _ => Ok(text.to_string()),
+            };
         }
         let kind = if action.kind == Kind::Int { "int" } else { "float" };
         Err(argument_error(action, format!("invalid {kind} value: {}", repr(text))))

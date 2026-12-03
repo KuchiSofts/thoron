@@ -24,6 +24,7 @@ impl Server {
             protocol: Protocol::Http11,
             methods: Some(&["GET"]),
             read_body: false,
+            ..http::Handling::default()
         };
         let server = http::Server::start_handling(0, handling, |_, reply| {
             let body = PAGE.as_bytes();

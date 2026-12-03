@@ -709,11 +709,14 @@ impl Pages {
         let pictures: Vec<Vec<u8>> = (0..4).map(|seed| png(IMAGE_SIDE, IMAGE_SIDE, seed)).collect();
         let done: Done = Arc::new((Mutex::new(0), Condvar::new()));
         let counted = done.clone();
-        let server = Server::start(move |request, reply| {
-            if request.method != "GET" {
-                let _ = reply.send_error(501, Some(&format!("Unsupported method ('{}')", request.method)));
-                return;
-            }
+        // a BaseHTTPRequestHandler with protocol_version "HTTP/1.1" and do_GET alone, which reads no body
+        let handling = http::Handling {
+            protocol: http::Protocol::Http11,
+            methods: Some(&["GET"]),
+            read_body: false,
+            ..http::Handling::default()
+        };
+        let server = Server::start_handling(0, handling, move |request, reply| {
             let path = request.path.split('?').next().unwrap_or("");
             let mut kind = "text/html; charset=utf-8";
             let mut body: Option<&[u8]> = pages.iter().find(|(p, _)| *p == path).map(|(_, b)| b.as_slice());

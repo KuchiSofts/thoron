@@ -343,6 +343,7 @@ pub fn start_server(
         protocol,
         methods: Some(methods),
         read_body: false,
+        ..http::Handling::default()
     };
     http::Server::start_handling(0, handling, handler)
 }

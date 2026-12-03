@@ -693,3 +693,26 @@ fn test_a_preference_that_is_not_name_value_is_refused_as_argparse_refuses_it() 
         .unwrap()
         .ends_with("error: argument --pref: 'no-value' is not NAME=VALUE\n"));
 }
+
+/// An --annotations file that is not there stops the run with the words of Python's open(), and its name.
+#[test]
+fn test_annotations_that_are_not_there_are_named() {
+    let argv: Vec<String> = [
+        "--browser",
+        "b",
+        "--work",
+        "w",
+        "--annotations",
+        "no-such-annotations.xml",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = main_with(&argv, &mut |_, _| unreachable!(), &mut out, &mut err);
+    assert_eq!(status, 1);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "netlog_hosts: [Errno 2] No such file or directory: 'no-such-annotations.xml'\n"
+    );
+}

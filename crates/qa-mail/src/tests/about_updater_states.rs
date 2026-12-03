@@ -357,3 +357,59 @@ fn test_the_lines_seen_are_printed_as_python_prints_them() {
         )
     );
 }
+
+/// The stand-in reads requests as Python's BaseHTTPRequestHandler does (side by side with the Python one): a HEAD
+/// is refused with the headers of a page but no page, a request line it cannot read gets the 400 page, HTTP/2 the
+/// 505 page, and a path that starts with "//" is the same path with one.
+#[cfg(windows)]
+#[test]
+fn test_the_server_reads_requests_as_python_s_handler_does() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    let tmp = Temp::new("states-requests");
+    let made = thoron_qa::about_updater_states_check::certificate(tmp.path()).unwrap();
+    let server = Server::start(&made.certificate).unwrap();
+    server
+        .served()
+        .files
+        .insert("update.json".into(), Body::Bytes(b"{}".to_vec()));
+    let ask = |request: &str| -> String {
+        let stream = TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        let mut tls = thoron_common::tls::connect(stream, "127.0.0.1", &made.certificate.fingerprint()).unwrap();
+        tls.write_all(request.as_bytes()).unwrap();
+        let mut reply = Vec::new();
+        let _ = tls.read_to_end(&mut reply);
+        String::from_utf8_lossy(&reply).into_owned()
+    };
+    let head = ask(&format!(
+        "HEAD /{GH_REPO}/releases/x/update.json HTTP/1.1\r\nHost: g\r\n\r\n"
+    ));
+    assert!(
+        head.starts_with("HTTP/1.1 501 Unsupported method ('HEAD')\r\n"),
+        "{head}"
+    );
+    // the page's headers, as Python sends them, and no page
+    assert!(head.ends_with("Content-Length: 357\r\n\r\n"), "{head}");
+    let broken = ask("BROKEN\r\n\r\n");
+    // a line of one word names no version: the answer is HTTP/0.9's, the page alone
+    assert!(
+        broken.starts_with("<!DOCTYPE HTML>") && broken.contains("Bad request syntax ('BROKEN')"),
+        "{broken}"
+    );
+    let two = ask(&format!("GET /{GH_REPO}/releases/x/update.json HTTP/2.0\r\n\r\n"));
+    // refused before the version is taken: the page alone too
+    assert!(
+        two.starts_with("<!DOCTYPE HTML>") && two.contains("Invalid HTTP version (2.0)"),
+        "{two}"
+    );
+    let doubled = ask(&format!(
+        "GET //{GH_REPO}/releases/x/update.json HTTP/1.1\r\nConnection: close\r\n\r\n"
+    ));
+    assert!(
+        doubled.starts_with("HTTP/1.1 200 OK\r\n") && doubled.ends_with("\r\n\r\n{}"),
+        "{doubled}"
+    );
+}

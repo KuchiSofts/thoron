@@ -283,17 +283,34 @@ mod apt_repo {
 }
 
 mod http_server {
-    use super::*;
-    use crate::http_server::*;
+    use std::collections::HashMap;
+
+    use thoron_qa::static_files::{mimetypes_guess, read_mime_types};
 
     #[test]
-    fn test_a_request_names_a_file_under_the_folder_only() {
-        let root = Path::new("serve");
-        assert_eq!(file_of(root, "/thoron.deb"), Some(root.join("thoron.deb")));
-        assert_eq!(file_of(root, "/a%20b.txt?x=1"), Some(root.join("a b.txt")));
-        assert_eq!(file_of(root, "/../secret"), None);
-        assert_eq!(content_type(Path::new("x.tar")), "application/x-tar");
-        assert_eq!(content_type(Path::new("x.bin")), "application/octet-stream");
+    fn test_the_served_files_have_python_s_types() {
+        assert_eq!(mimetypes_guess("tools.tar").as_deref(), Some("application/x-tar"));
+        // Windows: Python's own table; Linux: the system's mime files read first, as Python's mimetypes reads
+        // them (Ubuntu 24.04 says text/x-sh)
+        if cfg!(windows) {
+            assert_eq!(mimetypes_guess("vm-check.sh").as_deref(), Some("application/x-sh"));
+        }
+        assert_eq!(mimetypes_guess("x.tgz").as_deref(), Some("application/x-tar"));
+        let mut map = HashMap::new();
+        read_mime_types(
+            "# a comment\napplication/vnd.debian.binary-package deb ddeb # udeb\n\ntext/x-made-up MADE\n",
+            &mut map,
+        );
+        assert_eq!(
+            map.get(".deb").map(String::as_str),
+            Some("application/vnd.debian.binary-package")
+        );
+        assert_eq!(
+            map.get(".ddeb").map(String::as_str),
+            Some("application/vnd.debian.binary-package")
+        );
+        assert!(!map.contains_key(".udeb"));
+        assert_eq!(map.get(".MADE").map(String::as_str), Some("text/x-made-up"));
     }
 }
 
@@ -315,5 +332,18 @@ mod slices {
         assert_eq!(issues(&steps, "a"), ["x"]);
         assert!(issues(&steps, "c").is_empty());
         let _: Value = json!(null);
+    }
+}
+
+mod local_servers {
+    /// The Widevine check's page server and the APT check's in-machine server were BaseHTTPRequestHandlers with
+    /// do_GET alone: any other method gets the 501 page.
+    #[test]
+    fn test_only_get_is_answered() {
+        let page = crate::widevine::local().unwrap();
+        let posted = thoron_qa::http::fetch("POST", &format!("{}/play", page.base()), Some(b"x"), &[], 5.0).unwrap();
+        assert_eq!(posted.status, 501);
+        let got = thoron_qa::http::fetch("GET", &format!("{}/play", page.base()), None, &[], 5.0).unwrap();
+        assert_eq!(got.status, 200);
     }
 }

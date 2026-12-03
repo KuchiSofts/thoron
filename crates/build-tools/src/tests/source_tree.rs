@@ -425,3 +425,85 @@ fn test_safe_paths_as_pathlib_reads_them() {
     }
     assert!(st::safe(".").is_err_and(|f| f.is("IndexError")));
 }
+
+// --- upstream's setup.py --------------------------------------------------------------------------------------------
+
+#[test]
+fn test_upstreams_setup_py_is_left_out_only_while_it_is_the_one_ours_was_written_from() {
+    let repo = GitRepo::new();
+    repo.write(
+        "setup.py",
+        b"print('a setup that upstream changed')
+",
+    );
+    repo.write(
+        "keep.txt", b"kept
+",
+    );
+    let base = repo.commit("upstream");
+    repo.write(
+        "ours.txt", b"ours
+",
+    );
+    repo.commit("ours");
+    let tmp = Temp::new("thoron-test-");
+    let source = tmp.path().join("source");
+    let export = |source: &Path| {
+        st::export(
+            &repo.path,
+            &base,
+            source,
+            "158.0.1.2",
+            "https://example.org/upstream.git",
+            &[],
+        )
+    };
+    // kept as upstream has it: there is nothing to check
+    export(&source).unwrap();
+    st::verify(&repo.path, &source).unwrap();
+
+    // left out in the source folder: the pinned commit carries another setup.py than ours was written from
+    write(
+        &source.join("REMOVED.txt"),
+        "setup.py
+",
+    );
+    let message = source_error(st::verify(&repo.path, &source));
+    assert!(
+        message.starts_with("upstream's setup.py is not the one thoron-build setup was written from (blob "),
+        "{message}"
+    );
+    assert!(message.contains(crate::setup::UPSTREAM_SETUP_BLOB));
+    assert!(message.contains("crates/build-tools/src/setup.rs"));
+    let out = tmp.path().join("out");
+    source_error(st::materialize(&repo.path, &source, &out));
+    assert!(!out.exists() || fs::read_dir(&out).unwrap().next().is_none());
+
+    // left out in the work tree: the export stops before it writes anything
+    repo.remove("setup.py");
+    repo.commit("ours, without upstream's setup.py");
+    let second = tmp.path().join("second");
+    let message = source_error(export(&second));
+    assert!(message.starts_with("upstream's setup.py is not the one"), "{message}");
+    assert!(!second.join("UPSTREAM.json").exists());
+}
+
+#[test]
+fn test_a_setup_py_that_upstream_no_longer_has_is_noticed() {
+    let fixture = Fixture::new();
+    fixture.export().unwrap();
+    let removed = fixture.source.join("REMOVED.txt");
+    write(
+        &removed,
+        format!(
+            "{}setup.py
+",
+            read(&removed)
+        ),
+    );
+    let message = source_error(fixture.verify());
+    assert!(
+        message.starts_with("upstream has no setup.py at the pinned commit"),
+        "{message}"
+    );
+}

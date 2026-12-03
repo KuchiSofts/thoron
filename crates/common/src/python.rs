@@ -145,6 +145,40 @@ pub fn digit(c: char) -> Option<u32> {
     in_ranges(&DIGIT, c).map(|(zero, _)| (c as u32 - zero) % 10)
 }
 
+/// The characters Python 3.12 (Unicode 15.0) takes for digits that are not decimal digits (superscripts,
+/// subscripts, circled numbers ...): `str.isdigit()` is true for them, `int()` refuses them.
+const DIGIT_ONLY: [(u32, u32); 20] = [
+    (0xb2, 0xb3),
+    (0xb9, 0xb9),
+    (0x1369, 0x1371),
+    (0x19da, 0x19da),
+    (0x2070, 0x2070),
+    (0x2074, 0x2079),
+    (0x2080, 0x2089),
+    (0x2460, 0x2468),
+    (0x2474, 0x247c),
+    (0x2488, 0x2490),
+    (0x24ea, 0x24ea),
+    (0x24f5, 0x24fd),
+    (0x24ff, 0x24ff),
+    (0x2776, 0x277e),
+    (0x2780, 0x2788),
+    (0x278a, 0x2792),
+    (0x10a40, 0x10a43),
+    (0x10e60, 0x10e68),
+    (0x11052, 0x1105a),
+    (0x1f100, 0x1f10a),
+];
+
+/// Python's `str.isdigit()`: not empty, and every character a digit (decimal digits of any script, and the
+/// digits of [`DIGIT_ONLY`]).
+pub fn isdigit(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| digit(c).is_some() || DIGIT_ONLY.iter().any(|&(a, b)| (a..=b).contains(&(c as u32))))
+}
+
 /// Whether `str.splitlines()` ends a line at `c`.
 pub fn is_line_break(c: char) -> bool {
     matches!(

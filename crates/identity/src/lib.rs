@@ -397,8 +397,8 @@ fn count_words(line: &str, words: &[&str]) -> usize {
         .sum()
 }
 
-/// A tree where upstream's string step (setup.py's GRD/XTB rebase) has not run still names the product
-/// Chromium in most of its strings, and this step, which renames Thorium, would leave the browser calling
+/// A tree where upstream's string step (the GRD/XTB rebase of thoron-build setup) has not run still names the
+/// product Chromium in most of its strings, and this step, which renames Thorium, would leave the browser calling
 /// itself Chromium (it happened once, in the drill of 2026-11-17).
 pub fn product_name_problems(text: &str) -> Vec<String> {
     // credits name Chromium on purpose
@@ -412,7 +412,8 @@ pub fn product_name_problems(text: &str) -> Vec<String> {
     if chromium > ours && chromium >= 20 {
         return vec![format!(
             "{CHROMIUM_STRINGS_PATH}: the product is named Chromium {chromium} times and Thorium or Thoron {ours} \
-             times: upstream's string step (setup.py's GRD/XTB rebase) has not run on this tree"
+             times: upstream's string step (the GRD/XTB rebase of thoron-build setup; thoron-build setup-resume \
+             runs it) has not run on this tree"
         )];
     }
     Vec::new()

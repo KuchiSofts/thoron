@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
+use thoron_common::pyargs::{self as args, Command, Kind, Namespace, Opt, Parser, Stop};
 use thoron_qa_mail::{
     about_updater_check, about_updater_states_check, mail_auto_backup_check, mail_bridge_check, mail_check,
     mail_imap_check, mail_manage_check, mail_place_check, mail_settings_check, mail_signin_check, mail_xn_check, texts,
@@ -249,70 +249,50 @@ fn python_path(text: &str) -> PathBuf {
 fn update_fuzz(argv: &[String]) -> ExitCode {
     let name = "update-fuzz";
     let prog = format!("{PROGRAM} {name}");
-    let top = format!("usage: {prog} [-h] {{seeds,run}} ...");
-    let refuse = |message: String| {
-        eprintln!("{top}\n{prog}: error: {message}");
-        ExitCode::from(2)
-    };
-    let Some(command) = argv.first() else {
-        return refuse("the following arguments are required: command".into());
-    };
-    if command == "-h" || command == "--help" {
-        print!(
-            "{top}\n\n{}\n\npositional arguments:\n  {{seeds,run}}\n\noptions:\n  -h, --help            show this help \
-             message and exit\n",
-            doc(name, texts::UPDATE_FUZZ_DOC).trim_end()
-        );
-        return done(0);
-    }
-    if command.starts_with('-') {
-        return refuse(format!("unrecognized arguments: {}", argv.join(" ")));
-    }
-    let rest = &argv[1..];
-    match command.as_str() {
-        "seeds" => {
-            let opts = [Opt::new("--out", Kind::Text).required()];
-            let parsed = match parse(&format!("{prog} seeds"), "", &opts, rest) {
-                Ok(parsed) => parsed,
-                Err(code) => return code,
-            };
-            done(update_fuzz::main_seeds(
-                &python_path(parsed.get("--out").unwrap_or_default()),
-                &mut io::stdout(),
-                &mut io::stderr(),
-            ))
+    let seeds = vec![Opt::new("--out", Kind::Text).required()];
+    let run = vec![
+        Opt::new("--fuzzer", Kind::Text).required(),
+        Opt::new("--corpus", Kind::Text).required(),
+        Opt::new("--dict", Kind::Text),
+        Opt::new("--seconds", Kind::Int),
+        Opt::new("--artifacts", Kind::Text).required(),
+        Opt::new("--log", Kind::Text),
+        Opt::new("--md", Kind::Text),
+    ];
+    // argparse's subparsers (dest="command", required=True), without a help line for either
+    let parser = Parser::new(prog.as_str(), doc(name, texts::UPDATE_FUZZ_DOC), Vec::new()).commands(
+        Some("command"),
+        true,
+        vec![
+            Command::new(&prog, "seeds", "", seeds),
+            Command::new(&prog, "run", "", run),
+        ],
+    );
+    let parsed = match parser.parse(argv) {
+        Ok(parsed) => parsed,
+        Err(stop) => {
+            let code = stop.print();
+            return ExitCode::from(u8::try_from(code).unwrap_or(2));
         }
-        "run" => {
-            let opts = [
-                Opt::new("--fuzzer", Kind::Text).required(),
-                Opt::new("--corpus", Kind::Text).required(),
-                Opt::new("--dict", Kind::Text),
-                Opt::new("--seconds", Kind::Int),
-                Opt::new("--artifacts", Kind::Text).required(),
-                Opt::new("--log", Kind::Text),
-                Opt::new("--md", Kind::Text),
-            ];
-            let parsed = match parse(&format!("{prog} run"), "", &opts, rest) {
-                Ok(parsed) => parsed,
-                Err(code) => return code,
-            };
-            let optional = |name: &str| parsed.get(name).map(python_path);
-            let a = update_fuzz::RunArgs {
-                fuzzer: python_path(parsed.get("--fuzzer").unwrap_or_default()),
-                corpus: python_path(parsed.get("--corpus").unwrap_or_default()),
-                dictionary: optional("--dict"),
-                seconds: parsed.int("--seconds").unwrap_or(3600),
-                artifacts: python_path(parsed.get("--artifacts").unwrap_or_default()),
-                log: optional("--log"),
-                md: optional("--md"),
-            };
-            done(update_fuzz::main_run(&a, &mut io::stdout(), &mut io::stderr()))
-        }
-        other => refuse(format!(
-            "argument command: invalid choice: {} (choose from 'seeds', 'run')",
-            thoron_common::python::repr(other)
-        )),
+    };
+    if parsed.get("command") == Some("seeds") {
+        return done(update_fuzz::main_seeds(
+            &python_path(parsed.get("--out").unwrap_or_default()),
+            &mut io::stdout(),
+            &mut io::stderr(),
+        ));
     }
+    let optional = |name: &str| parsed.get(name).map(python_path);
+    let a = update_fuzz::RunArgs {
+        fuzzer: python_path(parsed.get("--fuzzer").unwrap_or_default()),
+        corpus: python_path(parsed.get("--corpus").unwrap_or_default()),
+        dictionary: optional("--dict"),
+        seconds: parsed.int("--seconds").unwrap_or(3600),
+        artifacts: python_path(parsed.get("--artifacts").unwrap_or_default()),
+        log: optional("--log"),
+        md: optional("--md"),
+    };
+    done(update_fuzz::main_run(&a, &mut io::stdout(), &mut io::stderr()))
 }
 
 fn main() -> ExitCode {

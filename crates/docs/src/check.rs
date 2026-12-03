@@ -55,9 +55,13 @@ pub const OWNED_DOC_GLOBS: [&str; 12] = [
     "tools/**/*.md",
     "branding/**/*.md",
 ];
-const OWNED_PRIVATE_EXTRA: [&str; 8] = [
+const OWNED_PRIVATE_EXTRA: [&str; 12] = [
     "NOTICE",
     ".gitignore",
+    "Cargo.toml",
+    ".cargo/*.toml",
+    "crates/**/*.rs",
+    "crates/**/*.toml",
     "tools/**/*.py",
     "tools/**/*.ps1",
     "tools/**/*.sh",

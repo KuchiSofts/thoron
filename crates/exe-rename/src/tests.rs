@@ -553,8 +553,8 @@ fn test_the_summary_and_the_refusals_in_the_python_tools_words() {
 #[test]
 fn test_the_undo_record_is_written_as_python_writes_it() {
     let u = |text: &str| text.replace("<u>", "\\u");
-    let old = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thorium.exe";
-    let new = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thoron.exe";
+    let old = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thorium.exe"; // privacy-check: allow
+    let new = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thoron.exe"; // privacy-check: allow
     let state = |target: &str| LinkState {
         target: target.into(),
         working_dir: String::new(),
@@ -673,8 +673,8 @@ fn test_the_undo_record_is_written_as_python_writes_it() {
 
 #[test]
 fn test_values_rewritten_as_python_re_rewrites_them() {
-    let old = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thorium.exe";
-    let new = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thoron.exe";
+    let old = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thorium.exe"; // privacy-check: allow
+    let new = "C:\\Users\\\u{dc}ser\\Thoron\\Application\\thoron.exe"; // privacy-check: allow
     for (value, rewritten) in [
         (format!("\"{old}\" %1"), format!("\"{new}\" %1")),
         (format!("{},0", old.to_uppercase()), format!("{new},0")),
@@ -697,7 +697,7 @@ fn test_values_rewritten_as_python_re_rewrites_them() {
 #[test]
 fn test_paths_compared_as_python_compares_them() {
     for (path, normpath, norm) in [
-        ("C:/Users/a/../b/./c//d/", r"C:\Users\b\c\d", r"c:\users\b\c\d"),
+        ("C:/Users/a/../b/./c//d/", r"C:\Users\b\c\d", r"c:\users\b\c\d"), // privacy-check: allow
         (
             "  \"C:\\X\\thorium.exe\" ",
             "  \"C:\\X\\thorium.exe\" ",

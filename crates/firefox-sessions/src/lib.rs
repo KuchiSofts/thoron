@@ -565,8 +565,8 @@ pub fn private_problems(contents: &[u8]) -> Vec<String> {
     let needles = [
         "\\Users\\",
         "\\\\Users\\\\",
-        "/Users/",
-        "/home/",
+        "/Users/", // privacy-check: allow
+        "/home/",  // privacy-check: allow
         "C:\\\\Users",
         "AppData",
     ];

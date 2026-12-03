@@ -316,8 +316,8 @@ fn test_the_golden_files_hold_no_path_address_or_page_of_a_pc() {
     }
     // the check finds what it looks for
     for bad in [
-        r"C:\Users\x",
-        "/users/x",
+        r"C:\Users\x", // privacy-check: allow
+        "/users/x",    // privacy-check: allow
         "a.b@example.com",
         "http://example.com",
         "file:x",

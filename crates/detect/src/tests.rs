@@ -222,7 +222,7 @@ fn a_local_state_larger_than_it_can_be_is_not_read() {
 fn the_json_keeps_the_order_and_the_person_s_names_as_they_are() {
     let found = vec![Browser {
         browser: "Chrome".into(),
-        folder: PathBuf::from("C:\\Users\\x\\AppData\\Local\\Google\\Chrome\\User Data"),
+        folder: PathBuf::from("C:\\Users\\x\\AppData\\Local\\Google\\Chrome\\User Data"), // privacy-check: allow
         running: true,
         profiles: vec![Profile {
             folder: "Default".into(),

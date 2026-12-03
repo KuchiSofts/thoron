@@ -279,7 +279,7 @@ fn test_it_is_the_session_that_was_built() {
 #[test]
 fn test_it_names_nothing_of_the_pc_it_was_made_on() {
     assert!(private_problems(&decode_mozlz4(&golden_data()).unwrap()).is_empty());
-    assert_eq!(private_problems(br"C:\Users\x"), [r"\Users\"]);
+    assert_eq!(private_problems(br"C:\Users\x"), [r"\Users\"]); // privacy-check: allow
 }
 
 #[test]

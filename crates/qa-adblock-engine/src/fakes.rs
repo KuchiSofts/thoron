@@ -14,10 +14,10 @@ use serde_json::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, eval_value, get, open_tab};
-use crate::server::{Protocol, Reply, Server};
 use crate::Options;
 
 pub const PAGE_HOST: &str = "fakes-check.test";
@@ -70,7 +70,7 @@ pub fn step_problems(seen: &Value, asked: &[String]) -> Vec<String> {
     out
 }
 
-fn answer(reply: &mut Reply, body: &str, kind: &str) {
+fn answer(reply: &mut Responder, body: &str, kind: &str) {
     reply.send_response(200);
     reply.send_header("Content-Type", kind);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -83,7 +83,7 @@ fn answer(reply: &mut Reply, body: &str, kind: &str) {
 fn fakes_server() -> Result<(Server, Arc<Mutex<Vec<String>>>)> {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let shared = asked.clone();
-    let server = Server::start(Protocol::Http11, &["GET", "POST"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET", "POST"], move |request, reply| {
         shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())

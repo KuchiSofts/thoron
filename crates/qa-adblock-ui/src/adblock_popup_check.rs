@@ -17,9 +17,9 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::{bench, files, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, verdict, Options};
 
 pub const DOC: &str = r#"Native ad blocking, pop-ups: the lists' `$popup` rules and the menu's "no pop-ups" switch, checked end to end and
@@ -158,7 +158,7 @@ pub fn native_problems(seen: &Value, host: &str) -> Vec<String> {
 
 /// The warm-up page, the test page and the windows; what the ad host and the plain host were asked for.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
     pub asked: Arc<Mutex<BTreeSet<(String, String)>>>,
 }
@@ -168,25 +168,22 @@ impl Server {
         let asked: Arc<Mutex<BTreeSet<(String, String)>>> = Arc::default();
         let record = asked.clone();
         let host = host.to_string();
-        let inner = server::Server::start(Protocol::Http11, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            let name = server::host_name(request);
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
+            let name = shared::host_name(request);
             if name == "127.0.0.1" && request.path == "/warm.html" {
-                return server::send(reply, 200, "text/html; charset=utf-8", WARM_HTML.as_bytes(), true, &[]);
+                return shared::send(reply, 200, "text/html; charset=utf-8", WARM_HTML.as_bytes(), true, &[]);
             }
             if name == PAGE_HOST && request.path == "/page.html" {
                 let html = page_html(&host);
-                return server::send(reply, 200, "text/html; charset=utf-8", html.as_bytes(), true, &[]);
+                return shared::send(reply, 200, "text/html; charset=utf-8", html.as_bytes(), true, &[]);
             }
             if name == host || name == PLAIN_HOST {
                 record
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .insert((name.clone(), server::path_only(request).to_string()));
+                    .insert((name.clone(), shared::path_only(request).to_string()));
             }
-            server::send(
+            shared::send(
                 reply,
                 200,
                 "text/html; charset=utf-8",

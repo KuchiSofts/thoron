@@ -15,11 +15,11 @@ use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
 use crate::common::{self, eval_value, get, open_tab};
 use crate::earlyhints::ad_host;
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const PAGE_HOST: &str = "rules-check.test";
@@ -92,7 +92,7 @@ type Asked = Arc<Mutex<BTreeSet<(String, String)>>>;
 fn rules_server(host: &str) -> Result<(Server, Asked)> {
     let asked = Arc::new(Mutex::new(BTreeSet::new()));
     let (host, shared) = (host.to_string(), asked.clone());
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let name = common::host_of(request);
         let path = request.path.split('?').next().unwrap_or("").to_string();
         let page;

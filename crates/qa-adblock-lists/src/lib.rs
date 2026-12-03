@@ -19,12 +19,11 @@
 //! - [`ui_look_check`]: pictures of the hand-ported Thorium UI options, Windows only (P2.23);
 //! - [`windows_security_check`]: Windows Security prompts brought to the front, Windows only (P5.74).
 //!
-//! Beside them: [`server`], a local HTTP server as Python's `http.server` (HTTP/1.1 with kept connections, or
-//! HTTP/1.0); [`adblock_earlyhints_check`], the ad host the icon check uses (a part of group 1's check);
+//! Beside them: [`adblock_earlyhints_check`], the ad host the icon check uses (a part of group 1's check);
 //! [`html`], Python's `html.unescape`; [`https`], an HTTPS client for the breakage check's site list (WinHTTP,
 //! Windows only); [`pngfile`], the pictures the UI check writes; [`common`], what the checks do alike; [`texts`],
-//! their long texts. The list server and the list splitter are thoron-qa-checks' (crates/qa-checks); the signing
-//! of the resources is thoron-adblock-resources'.
+//! their long texts. The local HTTP server is thoron-qa's; the list server and the list splitter are
+//! thoron-qa-checks' (crates/qa-checks); the signing of the resources is thoron-adblock-resources'.
 
 pub mod adblock_backup_check;
 pub mod adblock_breakage;
@@ -42,7 +41,6 @@ pub mod html;
 pub mod html_entities;
 pub mod https;
 pub mod pngfile;
-pub mod server;
 pub mod texts;
 pub mod ui_look_check;
 pub mod windows_security_check;

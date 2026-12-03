@@ -16,10 +16,10 @@ use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
 use crate::common::{self, eval_checked, get, open_tab};
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const PAGE_HOST: &str = "media-page.test";
@@ -116,7 +116,7 @@ type Full = Arc<Mutex<HashMap<String, usize>>>;
 fn media_server() -> Result<(Server, Full)> {
     let full = Arc::new(Mutex::new(HashMap::new()));
     let shared = full.clone();
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let name = common::host_of(request);
         if request.path.starts_with("/big.mp4") {
             reply.send_response(200);

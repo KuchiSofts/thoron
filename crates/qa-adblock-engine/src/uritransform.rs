@@ -16,10 +16,10 @@ use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate};
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::{http, py};
 
 use crate::common::{self, full, get, get_text};
-use crate::server::{Protocol, Reply, Server};
 use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
@@ -142,7 +142,7 @@ struct State {
     outcome: Option<String>,
 }
 
-fn send(reply: &mut Reply, ctype: &str, body: &[u8]) {
+fn send(reply: &mut Responder, ctype: &str, body: &[u8]) {
     reply.send_response(200);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -155,7 +155,7 @@ fn send(reply: &mut Reply, ctype: &str, body: &[u8]) {
 fn uri_server(found: &Map<String, Value>) -> Result<(Server, Arc<Mutex<State>>)> {
     let state = Arc::new(Mutex::new(State::default()));
     let (found, shared) = (found.clone(), state.clone());
-    let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         if request.method == "POST" {
             let length = common::content_length(request).max(0) as usize;

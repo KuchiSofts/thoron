@@ -16,10 +16,10 @@ use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate, GIF};
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, get, Stop};
-use crate::server::{Protocol, Reply, Server};
 use crate::{mv2, syntax, Options};
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
@@ -202,7 +202,7 @@ impl State {
     }
 }
 
-fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8], location: Option<&str>) {
+fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8], location: Option<&str>) {
     reply.send_response(code);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -219,7 +219,7 @@ fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8], location: Option
 fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
     let state = Arc::new(Mutex::new(State::default()));
     let (name, shared) = (name.to_string(), state.clone());
-    let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         if request.method == "POST" {
             let kind = request.path.strip_prefix("/result/");

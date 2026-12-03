@@ -15,10 +15,10 @@ use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http;
 use thoron_qa::py;
 
 use crate::common::{self, eval, get, Steps};
-use crate::server;
 
 pub const PAGE_HOST: &str = "trust-check.test";
 pub const SETTINGS_URL: &str = "chrome://adblock/";
@@ -54,13 +54,13 @@ pub fn step_problems(step: &str, trusted_on: bool, seen: &Value) -> Vec<String> 
 
 /// The local server (HTTP/1.1): every GET is answered with [`PAGE`]; stopped when dropped.
 pub struct Server {
-    server: server::Server,
+    server: http::Server,
     pub port: u16,
 }
 
 impl Server {
     pub fn start() -> Result<Server> {
-        let server = server::Server::start("HTTP/1.1", &["GET"], |_, reply| {
+        let server = common::start_server(http::Protocol::Http11, &["GET"], |_, reply| {
             let body = PAGE.as_bytes();
             reply.send_response(200);
             reply.send_header("Content-Type", "text/html; charset=utf-8");

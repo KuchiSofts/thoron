@@ -16,11 +16,11 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 
 use crate::adblock_menu_check::generic_class;
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval, Options, Steps};
 
 pub const DOC: &str = r#"Native ad blocking, the Settings section of chrome://adblock, checked end to end and offline (ROADMAP P5.38).
@@ -139,7 +139,7 @@ pub fn page_problems(step: &str, seen: &Value, hidden: bool, font: bool, report:
 
 /// The warm-up page, the test page with its policy, and the paths the page asked for on its own host.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
     pub asked: Arc<Mutex<HashSet<String>>>,
 }
@@ -149,8 +149,8 @@ impl Server {
         let asked: Arc<Mutex<HashSet<String>>> = Arc::default();
         let record = asked.clone();
         let generic = generic.to_string();
-        let inner = server::Server::start(Protocol::Http11, move |request, reply| {
-            let name = server::host_name(request);
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET", "POST"], move |request, reply| {
+            let name = shared::host_name(request);
             let keep = |path: &str| {
                 record
                     .lock()
@@ -160,10 +160,10 @@ impl Server {
             match request.method.as_str() {
                 "GET" => {
                     if name == "127.0.0.1" && request.path == "/warm.html" {
-                        server::send(reply, 200, "text/html; charset=utf-8", WARM_HTML.as_bytes(), true, &[]);
+                        shared::send(reply, 200, "text/html; charset=utf-8", WARM_HTML.as_bytes(), true, &[]);
                     } else if name == PAGE_HOST && request.path == "/page.html" {
                         let html = page_html(&generic);
-                        server::send(
+                        shared::send(
                             reply,
                             200,
                             "text/html; charset=utf-8",
@@ -175,16 +175,16 @@ impl Server {
                         if name == PAGE_HOST {
                             keep(&request.path);
                         }
-                        server::send(reply, 200, "application/octet-stream", &[0u8; 64], true, &[]);
+                        shared::send(reply, 200, "application/octet-stream", &[0u8; 64], true, &[]);
                     }
                 }
                 "POST" => {
                     if name == PAGE_HOST {
                         keep(&request.path);
                     }
-                    server::send(reply, 200, "text/plain", b"ok", true, &[]);
+                    shared::send(reply, 200, "text/plain", b"ok", true, &[]);
                 }
-                other => reply.unsupported(other),
+                _ => {}
             }
         })?;
         let port = inner.port();

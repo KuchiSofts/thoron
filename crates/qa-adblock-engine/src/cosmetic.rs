@@ -17,10 +17,10 @@ use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get, get_text, Stop};
-use crate::server::{Protocol, Reply, Server};
 use crate::Options;
 
 pub const MODES: [&str; 4] = ["control", "native", "frame", "site-off"];
@@ -184,7 +184,7 @@ pub fn problems(mode: &str, c: &Value, result: Option<&Value>) -> Result<Vec<Str
     Ok(out)
 }
 
-fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8]) {
+fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8]) {
     reply.send_response(code);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -199,7 +199,7 @@ type Posted = Arc<Mutex<Option<Value>>>;
 fn page_server(c: &Value) -> Result<(Server, Posted)> {
     let posted: Posted = Arc::new(Mutex::new(None));
     let (c, result) = (c.clone(), posted.clone());
-    let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         if request.method == "POST" {
             if request.path != "/result" || common::content_length(request) > 65536 {
                 send(reply, 404, "text/plain", b"refused");

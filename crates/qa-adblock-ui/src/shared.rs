@@ -109,6 +109,39 @@ pub fn caught(e: &Error) -> bool {
     e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
 }
 
+/// `(self.headers.get("Host") or "").split(":")[0]`: the name the request was sent to.
+pub fn host_name(request: &http::Request) -> String {
+    request
+        .header("Host")
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_string()
+}
+
+/// `self.path.split("?")[0]`.
+pub fn path_only(request: &http::Request) -> &str {
+    request.path.split('?').next().unwrap_or("")
+}
+
+/// The usual answer of the checks' handlers: 200, its type, its length, then the body; `no_store` adds
+/// "Cache-Control: no-store", `extra` more headers after it.
+pub fn send(reply: &mut http::Responder, status: u16, kind: &str, body: &[u8], no_store: bool, extra: &[(&str, &str)]) {
+    reply.send_response(status);
+    reply.send_header("Content-Type", kind);
+    reply.send_header("Content-Length", &body.len().to_string());
+    if no_store {
+        reply.send_header("Cache-Control", "no-store");
+    }
+    for (name, value) in extra {
+        reply.send_header(name, value);
+    }
+    if reply.end_headers().is_ok() {
+        let _ = reply.write(body);
+    }
+}
+
 /// "PASS" when nothing was found, else "FAIL".
 pub fn verdict(found: &[String]) -> &'static str {
     if found.is_empty() {

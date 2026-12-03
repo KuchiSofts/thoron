@@ -22,7 +22,6 @@ use thoron_qa::{bench, http, py};
 
 use crate::adblock_proof::settle;
 use crate::common::{self, float, get, items, number_of};
-use crate::server;
 use crate::texts::BREAKAGE_INNER_LINK_JS as INNER_LINK_JS;
 
 pub const MODES: [&str; 3] = ["ubo", "native", "native+ubo"];
@@ -680,8 +679,8 @@ pub fn launch_command(browser: &Path, profile: &Path, mode: &str, extension: Opt
 }
 
 /// Serves the readiness page on 127.0.0.1 (HTTP/1.0).
-pub fn probe_server() -> Result<server::Server> {
-    Ok(server::Server::start("HTTP/1.0", &["GET"], |_, reply| {
+pub fn probe_server() -> Result<http::Server> {
+    Ok(common::start_server(http::Protocol::Http10, &["GET"], |_, reply| {
         reply.send_response(200);
         reply.send_header("Content-Type", "text/html");
         reply.send_header("Content-Length", &PROBE.len().to_string());

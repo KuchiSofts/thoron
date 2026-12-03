@@ -13,10 +13,10 @@ use serde_json::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::Protocol;
 use thoron_qa::process::Process;
 use thoron_qa::{files, http, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, verdict, Options};
 
 pub const DOC: &str = r#"The settings page of native ad blocking, chrome://adblock, checked end to end and offline (ROADMAP P5.30).
@@ -406,7 +406,7 @@ fn split_path(target: &str) -> &str {
 
 /// The test page, the probe script, the built-in lists and the lists a person could add.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
 }
 
@@ -414,12 +414,9 @@ impl Server {
     pub fn new(lists: Vec<(String, String)>) -> Result<Server> {
         let port_cell = std::sync::Arc::new(std::sync::OnceLock::<u16>::new());
         let port_seen = port_cell.clone();
-        let inner = server::Server::start(Protocol::Http10, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
+        let inner = http::Server::start_methods(Protocol::Http10, &["GET"], move |request, reply| {
             let path = split_path(&request.path);
-            let mut send = |status: u16, kind: &str, body: &[u8]| server::send(reply, status, kind, body, true, &[]);
+            let mut send = |status: u16, kind: &str, body: &[u8]| shared::send(reply, status, kind, body, true, &[]);
             if path == "/page.html" {
                 let port = port_seen.get().copied().unwrap_or(0);
                 send(200, "text/html; charset=utf-8", page_html(port).as_bytes());

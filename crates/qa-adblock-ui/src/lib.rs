@@ -23,9 +23,8 @@
 //! - [`adblock_catalog_check`]: the lists for regions and languages, and finding things (P5.73);
 //! - [`adblock_power_check`]: the blocker off and on for every site (P5.70).
 //!
-//! They stand on thoron-qa (the DevTools client, the launcher and the ad blocking checks' shared parts);
-//! [`server`] is their local page server (HTTP/1.1 connections that stay open, as most of their handlers have
-//! them), [`shared`] what they share among themselves.
+//! They stand on thoron-qa (the DevTools client, the launcher, the local page server and the ad blocking checks'
+//! shared parts); [`shared`] is what they share among themselves.
 
 pub mod adblock_advanced_check;
 pub mod adblock_catalog_check;
@@ -44,7 +43,6 @@ pub mod adblock_switchlines_check;
 pub mod adblock_theme_check;
 pub mod adblock_tools_check;
 pub mod adblock_viewer_check;
-pub mod server;
 pub mod shared;
 
 #[cfg(test)]

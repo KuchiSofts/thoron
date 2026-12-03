@@ -21,8 +21,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{http, py};
 
-use crate::common::{self, float, get, number_of};
-use crate::server::{self, query_values, split_target};
+use crate::common::{self, float, get, number_of, query_values, split_target};
 use crate::texts::{PROOF_PROBE as PROBE, PROOF_PROBE_WS as PROBE_WS};
 
 pub const MODES: [&str; 4] = ["control", "ubo", "native", "native+ubo"];
@@ -530,13 +529,13 @@ impl Event {
 
 /// The local web: the test pages on 127.0.0.1 and every mapped ad, tracker and library host (HTTP/1.1).
 pub struct ProofServer {
-    _server: server::Server,
+    _server: http::Server,
     pub port: u16,
     pub seen: Arc<Mutex<Seen>>,
     pub ready: Arc<Event>,
 }
 
-fn host_name(request: &server::Request) -> String {
+fn host_name(request: &http::Request) -> String {
     request
         .header("Host")
         .unwrap_or("")
@@ -546,7 +545,7 @@ fn host_name(request: &server::Request) -> String {
         .to_string()
 }
 
-fn send(reply: &mut server::Reply, code: u16, kind: &str, body: &[u8]) {
+fn send(reply: &mut http::Responder, code: u16, kind: &str, body: &[u8]) {
     reply.send_response(code);
     reply.send_header("Content-Type", kind);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -593,7 +592,7 @@ impl ProofServer {
         let ready = Arc::new(Event::default());
         let delay = remote_delay_ms as f64 / 1000.0;
         let (state, flag) = (seen.clone(), ready.clone());
-        let server = server::Server::start("HTTP/1.1", &["GET", "POST"], move |request, reply| {
+        let server = common::start_server(http::Protocol::Http11, &["GET", "POST"], move |request, reply| {
             let lock = || state.lock().unwrap_or_else(|p| p.into_inner());
             let local = host_name(request) == "127.0.0.1";
             if request.method == "POST" {

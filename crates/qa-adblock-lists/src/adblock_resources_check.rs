@@ -20,12 +20,12 @@ use thoron_adblock_resources as ar;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http;
 use thoron_qa::process::Process;
 use thoron_qa::{bench, py};
 use thoron_qa_checks::adblock_update_check::{split_lists, Lists};
 
 use crate::common::{self, eval, Steps};
-use crate::server;
 
 pub const PAGE_HOST: &str = "resources-check.test";
 pub const RESOURCES_PATH: &str = "/lists/thoron_adblock_resources.signed";
@@ -77,7 +77,7 @@ pub struct Shared {
 
 /// The local server: the lists, the signed update (when there is one) and the test page.
 pub struct Server {
-    _server: server::Server,
+    _server: http::Server,
     pub port: u16,
     pub shared: Arc<Shared>,
 }
@@ -86,8 +86,8 @@ impl Server {
     pub fn start(lists: Lists) -> Result<Server> {
         let shared = Arc::new(Shared::default());
         let state = shared.clone();
-        let server = server::Server::start("HTTP/1.1", &["GET"], move |request, reply| {
-            let (path, _) = server::split_target(&request.path);
+        let server = common::start_server(http::Protocol::Http11, &["GET"], move |request, reply| {
+            let (path, _) = common::split_target(&request.path);
             let mut send = |code: u16, kind: &str, body: &[u8]| {
                 reply.send_response(code);
                 reply.send_header("Content-Type", kind);

@@ -16,10 +16,10 @@ use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::server::{self, Protocol};
 use crate::shared::{self, caught, eval_checked, Options, Steps};
 
 pub const DOC: &str = r#"Native ad blocking, the list viewer of chrome://adblock, checked end to end and offline (ROADMAP P5.55).
@@ -245,23 +245,20 @@ pub fn refused_problems(answers: &[Value]) -> Vec<String> {
 
 /// The list to add; 404 for every other list, so the shipped copies stay.
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
 }
 
 impl Server {
     pub fn new() -> Result<Server> {
-        let inner = server::Server::start(Protocol::Http11, |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            let (body, status): (&[u8], u16) = if server::path_only(request) == format!("/lists/{LIST_NAME}.txt") {
+        let inner = http::Server::start_methods(Protocol::Http11, &["GET"], |request, reply| {
+            let (body, status): (&[u8], u16) = if shared::path_only(request) == format!("/lists/{LIST_NAME}.txt") {
                 (LIST_TEXT.as_bytes(), 200)
             } else {
                 // the shipped lists stay
                 (b"not found", 404)
             };
-            server::send(reply, status, "text/plain; charset=utf-8", body, false, &[]);
+            shared::send(reply, status, "text/plain; charset=utf-8", body, false, &[]);
         })?;
         let port = inner.port();
         Ok(Server { inner, port })

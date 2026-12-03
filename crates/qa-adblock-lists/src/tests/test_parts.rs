@@ -1,90 +1,24 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts the checks stand on: the local server, `html.unescape`, the HTTPS address, the PNG file, the ad host,
-//! paths as pathlib prints them, and the signing of the resources.
+//! The parts the checks stand on: queries read as parse_qs reads them, `html.unescape`, the HTTPS address, the PNG
+//! file, the ad host, paths as pathlib prints them, and the signing of the resources.
 
-use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::io::Read;
 
 use serde_json::{json, Value};
 use thoron_qa::py;
 
 use super::golden;
-use crate::{adblock_earlyhints_check, common, html, https, pngfile, server};
-
-fn exchange(port: u16, request: &str) -> String {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream.write_all(request.as_bytes()).unwrap();
-    let mut answer = Vec::new();
-    stream.read_to_end(&mut answer).unwrap();
-    String::from_utf8_lossy(&answer).into_owned()
-}
-
-#[test]
-fn test_the_server_answers_as_pythons_does() {
-    let server = server::Server::start("HTTP/1.1", &["GET"], |request, reply| {
-        let body = format!("{} {}", request.method, request.path);
-        reply.send_response(200);
-        reply.send_header("Content-Length", &body.len().to_string());
-        if reply.end_headers().is_ok() {
-            let _ = reply.write(body.as_bytes());
-        }
-    })
-    .unwrap();
-    let port = server.port();
-    // a kept connection: two answers, then the client's "close"
-    let answer = exchange(
-        port,
-        "GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET //b?c HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
-    );
-    assert!(answer.starts_with("HTTP/1.1 200 OK\r\nServer: "), "{answer}");
-    assert!(answer.contains("GET /a") && answer.contains("GET /b?c"), "{answer}");
-    // a method the handler has not: 501, and the connection closed
-    let answer = exchange(port, "PUT / HTTP/1.1\r\nHost: x\r\n\r\n");
-    assert!(
-        answer.starts_with("HTTP/1.1 501 Unsupported method ('PUT')\r\n"),
-        "{answer}"
-    );
-    assert!(answer.contains("Connection: close\r\n"));
-    // HTTP/1.0 asks for one answer only
-    let answer = exchange(port, "GET /one HTTP/1.0\r\n\r\nGET /two HTTP/1.0\r\n\r\n");
-    assert!(answer.contains("GET /one") && !answer.contains("GET /two"));
-    // a request line of one word is HTTP/0.9: the error page comes without a status line
-    let answer = exchange(port, "nonsense\r\n\r\n");
-    assert!(answer.starts_with("<!DOCTYPE HTML>"), "{answer}");
-    assert!(
-        answer.contains("<p>Message: Bad request syntax ('nonsense').</p>"),
-        "{answer}"
-    );
-    // so is a version Python refuses (it has not taken the version yet)
-    let answer = exchange(port, "GET / HTTP/2.0\r\n\r\n");
-    assert!(answer.starts_with("<!DOCTYPE HTML>"), "{answer}");
-    assert!(answer.contains("<p>Error code: 505</p>"), "{answer}");
-}
-
-#[test]
-fn test_an_http_1_0_server_answers_one_request_a_connection() {
-    let server = server::Server::start("HTTP/1.0", &["GET"], |_, reply| {
-        reply.send_response(200);
-        if reply.end_headers().is_ok() {
-            let _ = reply.write(b"page");
-        }
-    })
-    .unwrap();
-    let answer = exchange(server.port(), "GET / HTTP/1.1\r\nHost: x\r\n\r\nGET / HTTP/1.1\r\n\r\n");
-    assert!(answer.starts_with("HTTP/1.0 200 OK\r\n"));
-    assert_eq!(answer.matches("HTTP/1.0 200").count(), 1);
-    assert!(answer.ends_with("\r\n\r\npage"));
-}
+use crate::{adblock_earlyhints_check, common, html, https, pngfile};
 
 #[test]
 fn test_queries_are_read_as_parse_qs_reads_them() {
-    assert_eq!(server::split_target("/a/b?r=1&n=2#x"), ("/a/b", "r=1&n=2"));
-    assert_eq!(server::split_target("/a"), ("/a", ""));
-    assert_eq!(server::query_values("r=a+b&r=%41&n=&x", "r"), ["a b", "A"]);
-    assert!(server::query_values("n=", "n").is_empty());
-    assert_eq!(server::unquote_plus("%e2%82%ac%zz+"), "\u{20ac}%zz ");
+    assert_eq!(common::split_target("/a/b?r=1&n=2#x"), ("/a/b", "r=1&n=2"));
+    assert_eq!(common::split_target("/a"), ("/a", ""));
+    assert_eq!(common::query_values("r=a+b&r=%41&n=&x", "r"), ["a b", "A"]);
+    assert!(common::query_values("n=", "n").is_empty());
+    assert_eq!(py::unquote_plus("%e2%82%ac%zz+"), "\u{20ac}%zz ");
 }
 
 #[test]

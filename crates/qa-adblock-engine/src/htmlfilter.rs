@@ -13,10 +13,10 @@ use serde_json::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
 use crate::common::{self, eval_checked, get, open_tab};
-use crate::server::{Protocol, Server};
 use crate::Options;
 
 pub const SITE: &str = "filter-site.test";
@@ -146,7 +146,7 @@ pub fn other_problems(step: &str, seen: &Value) -> Vec<String> {
 }
 
 fn html_server() -> Result<Server> {
-    Ok(Server::start(Protocol::Http11, &["GET"], |request, reply| {
+    Ok(Server::start_methods(Protocol::Http11, &["GET"], |request, reply| {
         let path = request.path.split('?').next().unwrap_or("");
         let mut headers: Vec<(&str, &str)> = Vec::new();
         let html = "text/html; charset=utf-8";

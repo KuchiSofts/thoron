@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use thoron_qa::adblock_syntax_check::GIF;
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common;
-use crate::server::{Protocol, Reply, Server};
 
 /// EasyList: ||pagead2.googlesyndication.com^
 pub const AD_HOST: &str = "pagead2.googlesyndication.com";
@@ -96,7 +96,7 @@ pub struct TestServer {
     seen: Arc<Mutex<Seen>>,
 }
 
-fn send(reply: &mut Reply, code: u16, ctype: &str, body: &[u8]) {
+fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8]) {
     reply.send_response(code);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -110,7 +110,7 @@ impl TestServer {
     pub fn start() -> Result<TestServer> {
         let seen = Arc::new(Mutex::new(Seen::default()));
         let shared = seen.clone();
-        let server = Server::start(Protocol::Http10, &["GET", "POST"], move |request, reply| {
+        let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
             let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
             if request.method == "POST" {
                 let length = common::content_length(request);

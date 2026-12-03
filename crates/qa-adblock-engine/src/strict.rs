@@ -19,11 +19,11 @@ use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get, get_text, open_tab};
 use crate::earlyhints::ad_host;
-use crate::server::{Protocol, Reply, Server};
 use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
@@ -155,7 +155,7 @@ pub fn opened_problems(seen: &Value, kinds: &[&str]) -> Vec<String> {
 /// What the server was asked: (host, path) pairs.
 pub type Asked = Arc<Mutex<BTreeSet<(String, String)>>>;
 
-fn send(reply: &mut Reply, status: u16, body: &[u8], headers: &[(&str, &str)]) {
+fn send(reply: &mut Responder, status: u16, body: &[u8], headers: &[(&str, &str)]) {
     reply.send_response(status);
     reply.send_header("Content-Type", "text/html; charset=utf-8");
     reply.send_header("Content-Length", &body.len().to_string());
@@ -176,7 +176,7 @@ pub fn strict_server(hosts: &[(String, String)]) -> Result<(Server, Asked)> {
     let mut names: BTreeSet<String> = hosts.iter().map(|(_, h)| h.clone()).collect();
     names.insert(PLAIN_HOST.into());
     let go = format!("http://{}/page", host(hosts, "host"));
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let name = common::host_of(request);
         let path = request.path.split('?').next().unwrap_or("").to_string();
         if name == "127.0.0.1" && path == "/warm.html" {

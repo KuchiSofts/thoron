@@ -16,10 +16,10 @@ use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate};
 use thoron_qa::error::Result;
+use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get};
-use crate::server::{Protocol, Reply, Server};
 use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
@@ -79,7 +79,7 @@ pub fn problems(native: bool, asked: &Value, host: &str) -> Vec<String> {
     out
 }
 
-fn send(reply: &mut Reply, ctype: &str, body: &[u8]) {
+fn send(reply: &mut Responder, ctype: &str, body: &[u8]) {
     reply.send_response(200);
     reply.send_header("Content-Type", ctype);
     reply.send_header("Content-Length", &body.len().to_string());
@@ -98,7 +98,7 @@ fn hints_server(host: &str) -> Result<(Server, Asked)> {
     first.insert(PLAIN_HOST.into(), json!(false));
     let asked: Asked = Arc::new(Mutex::new(Value::Object(first)));
     let (host, seen) = (host.to_string(), asked.clone());
-    let server = Server::start(Protocol::Http11, &["GET"], move |request, reply| {
+    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let mark = |key: &str| {
             if let Value::Object(map) = &mut *seen.lock().unwrap_or_else(|e| e.into_inner()) {
                 map.insert(key.into(), json!(true));

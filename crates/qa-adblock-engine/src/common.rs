@@ -17,7 +17,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::server::Request;
+use thoron_qa::http::Request;
 
 /// How a check stops early: `raise SystemExit(text)`, or an error that nothing catches.
 #[derive(Debug, PartialEq)]

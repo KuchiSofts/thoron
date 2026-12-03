@@ -16,10 +16,10 @@ use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
+use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 
-use crate::server::{self, Protocol};
 pub use crate::shared::ad_host;
 use crate::shared::{self, caught, eval, verdict, Options};
 
@@ -264,7 +264,7 @@ pub fn zapper_problems(result: &Value) -> Vec<String> {
 
 /// The test page, its font, sound and the ad host's answers; every request is kept as (name, path).
 pub struct Server {
-    inner: server::Server,
+    inner: http::Server,
     pub port: u16,
     pub asked: Arc<Mutex<Vec<(String, String)>>>,
 }
@@ -274,12 +274,9 @@ impl Server {
         let asked: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
         let record = asked.clone();
         let (host, generic) = (host.to_string(), generic.to_string());
-        let inner = server::Server::start(Protocol::Http10, move |request, reply| {
-            if request.method != "GET" {
-                return reply.unsupported(&request.method);
-            }
-            let name = server::host_name(request);
-            let path = server::path_only(request).to_string();
+        let inner = http::Server::start_methods(Protocol::Http10, &["GET"], move |request, reply| {
+            let name = shared::host_name(request);
+            let path = shared::path_only(request).to_string();
             record
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -289,20 +286,20 @@ impl Server {
                 ("text/html; charset=utf-8", WARM_HTML.as_bytes())
             } else if name == PAGE_HOST && path == "/page.html" {
                 let html = page_html(&host, &generic);
-                return server::send(reply, 200, "text/html; charset=utf-8", html.as_bytes(), true, &[]);
+                return shared::send(reply, 200, "text/html; charset=utf-8", html.as_bytes(), true, &[]);
             } else if name == PAGE_HOST && path == "/font.css" {
                 ("text/css", FONT_CSS)
             } else if name == PAGE_HOST && path == "/check.woff2" {
                 let mut font = b"wOF2".to_vec();
                 font.resize(64, 0);
-                return server::send(reply, 200, "font/woff2", &font, true, &[]);
+                return shared::send(reply, 200, "font/woff2", &font, true, &[]);
             } else if name == PAGE_HOST && path == "/sound.wav" {
                 wav = wav_bytes();
                 ("audio/wav", &wav)
             } else {
                 ("image/gif", b"GIF89a")
             };
-            server::send(reply, 200, kind, body, true, &[]);
+            shared::send(reply, 200, kind, body, true, &[]);
         })?;
         let port = inner.port();
         Ok(Server { inner, port, asked })

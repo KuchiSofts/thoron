@@ -259,10 +259,10 @@ Commands are run from the repository root in the build window of
 | Credits (ROADMAP **L.3**) | `release.py prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `release.py prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
-| The last release's updater installs this one (THREAT_MODEL U14) | `tools/qa/portable_update_check.py --previous <the last release's portable .zip> --report <file>`, given to `release.py prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
+| The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `release.py prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `release.py prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
 | Package contents | `thoron-release package-audit` (also run by `release.py prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
-| A real profile survives the update (ROADMAP **Q.7**) | `tools/qa/profile_rehearsal.py` on a copy of a real profile | The last line says the new build kept everything |
+| A real profile survives the update (ROADMAP **Q.7**) | `thoron-qa-portable profile-rehearsal` on a copy of a real profile | The last line says the new build kept everything |
 | Signature | `release.py prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
 | Update manifest | `release.py prepare --manifest-key`, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
 | A person publishes | The draft on GitHub | The owner has read the notes and the file list |
@@ -328,9 +328,9 @@ and the cause becomes a roadmap task.
 [ ] source/ exported and verified; CHANGELOG has its Security line; the checks workflow passed
 [ ] release-args check passed; build finished; BUILDINFO written
 [ ] smoke: SMOKE: PASSED
-[ ] profile_rehearsal.py on a copy of a real profile: everything kept
+[ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] bench.py (offline) compared with the last release
-[ ] portable_update_check.py --previous <last release's portable .zip> --report: PASSED
+[ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] release.py prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
 [ ] The release folder holds the installer, the portable .zip, BUILDINFO and the licence bundle
 [ ] The keys unlocked from the backup for this release (thoron-key-ceremony unlock), locked after (lock)

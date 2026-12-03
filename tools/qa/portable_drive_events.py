@@ -19,6 +19,9 @@ through its launcher, a setting changed, closed normally. Then:
 The disk is made with diskpart, and diskpart's exit status and the file system Windows reports for W: tell that
 it worked. diskpart's words are never read: they are in Windows' language.
 
+People run the Rust program that does the same, thoron-qa-portable portable-drive-events (crates/qa-portable,
+ROADMAP R track); this module stays while sandbox_portable_drive_check.py runs it inside Windows Sandbox and its
+tests import it, until they move to Rust.
     py -3 -I tools/qa/portable_drive_events.py --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
         --updater <thoron_update.exe> --work <scratch dir on the system drive>
 Exit status 0 only when every step passes.

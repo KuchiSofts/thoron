@@ -608,6 +608,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "thoron-qa-portable"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "crc32fast",
+ "flate2",
+ "libc",
+ "regex",
+ "serde_json",
+ "thoron-adopt-portable",
+ "thoron-common",
+ "thoron-firefox-sessions",
+ "thoron-qa",
+ "thoron-qa-checks",
+ "thoron-sessions",
+]
+
+[[package]]
 name = "thoron-qa-sandbox"
 version = "0.1.0"
 dependencies = [

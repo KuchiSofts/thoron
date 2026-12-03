@@ -122,7 +122,7 @@ The portable `.tar.xz` is made from the `.deb` by `thoron-release portable-linux
 
 Never start a test build with `--no-sandbox`, and always give a test build its own `--user-data-dir`, never your
 real profile. Before you install a new build over a profile you use, the guide's rehearsal
-(`tools/qa/profile_rehearsal.py`) opens a copy of that profile with the new build fully offline and compares it
+(`thoron-qa-portable profile-rehearsal`) opens a copy of that profile with the new build fully offline and compares it
 before and after.
 
 ## The repository's own tools

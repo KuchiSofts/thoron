@@ -22,6 +22,9 @@ letters:
               from before the update
 
 Nothing leaves the PC: the browser runs headless with every outside name unresolvable.
+People run the Rust program that does the same, thoron-qa-portable portable-update-check (crates/qa-portable,
+ROADMAP R track); this module stays while sandbox_portable_drive_check.py runs it inside Windows Sandbox, until
+they move to Rust.
     py -3 -I tools/qa/portable_update_check.py --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
         --updater <thoron_update.exe> --work <scratch dir> [--previous <last release's portable .zip>]
         [--report <file for release.py prepare --update-check>]

@@ -1,0 +1,109 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Tests of the parts of portable_passphrase_check.py that need no browser: test_portable_passphrase_check.py,
+//! and the texts the check types into the page, as the Python check had them.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use thoron_common::sqlite::Connection;
+use thoron_qa::http;
+
+use super::Temp;
+use crate::portable_passphrase_check as check;
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+fn make_cookies(folder: &Path, rows: &[(&str, &[u8])]) -> PathBuf {
+    let db = folder.join("Default").join("Network").join("Cookies");
+    fs::create_dir_all(db.parent().unwrap()).unwrap();
+    let con = Connection::open(&db, false).unwrap();
+    con.execute("CREATE TABLE cookies (name TEXT, value TEXT, encrypted_value BLOB)")
+        .unwrap();
+    for (value, encrypted) in rows {
+        con.execute(&format!(
+            "INSERT INTO cookies VALUES ('thoronportable', '{value}', X'{}')",
+            hex(encrypted)
+        ))
+        .unwrap();
+    }
+    drop(con);
+    db
+}
+
+#[test]
+fn test_sets_and_shows_the_cookie() {
+    let server = check::CookieServer::new().unwrap();
+    let reply = http::fetch("GET", &server.url("/set"), None, &[], 10.0).unwrap();
+    assert!(reply
+        .header("Set-Cookie")
+        .unwrap()
+        .contains(&format!("thoronportable={}", server.value)));
+    let reply = http::fetch("GET", &server.url("/get"), None, &[("Cookie", "a=b")], 10.0).unwrap();
+    assert_eq!(reply.body, b"a=b");
+    server.close();
+}
+
+#[test]
+fn test_only_an_encrypted_cookie_counts() {
+    if !thoron_common::sqlite::available() {
+        return; // no SQLite of the system to make the databases with
+    }
+    let encrypted = [b"v10".as_slice(), &[1u8; 40]].concat();
+    for (rows, want) in [
+        (vec![("", encrypted.as_slice())], true),
+        (vec![("secretvalue", b"".as_slice())], false),
+        (vec![("", b"v10secretvalue".as_slice())], false),
+        (vec![], false),
+    ] {
+        let tmp = Temp::new("cookie-encrypted");
+        make_cookies(tmp.path(), &rows);
+        assert_eq!(
+            check::cookie_encrypted(tmp.path(), "secretvalue").unwrap(),
+            want,
+            "{rows:?}"
+        );
+        assert!(!tmp
+            .path()
+            .join("Default")
+            .join("Network")
+            .join("Cookies.check")
+            .exists());
+    }
+}
+
+#[test]
+fn test_the_texts_typed_into_the_page_are_the_python_check_s() {
+    let p = "\"violet harbour lantern seven\"";
+    assert_eq!(
+        check::lock_script(p, true, 19),
+        format!(
+            "document.getElementById('pass').value = {p};\n                   document.getElementById('repeat').value = \
+             {p};\n                   document.getElementById('with-recovery').checked = true;\n                   \
+             document.getElementById('next').click();"
+        )
+    );
+    assert_eq!(
+        check::last_group_script("\"ABCD\"", 19),
+        "document.getElementById('last-group').value = \"ABCD\";\n                   \
+         document.getElementById('lock').click();"
+    );
+    assert_eq!(
+        check::change_script(),
+        "document.getElementById('current').value = \"violet harbour lantern seven\";\n                         \
+         document.getElementById('fresh').value = \"quiet orchard copper ninety\";\n                         \
+         document.getElementById('fresh-repeat').value = \"quiet orchard copper ninety\";\n                         \
+         document.getElementById('change').click();"
+    );
+    assert_eq!(
+        check::remove_script(),
+        "document.getElementById('check-pass').value = \"quiet orchard copper ninety\";\n                         \
+         document.getElementById('remove').click();"
+    );
+    assert_eq!(check::last4("ABCD-EFGH-1234"), "1234");
+    assert_eq!(check::last4("ab"), "ab");
+    assert_eq!(check::token_hex(12).len(), 24);
+}

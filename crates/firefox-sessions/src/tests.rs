@@ -136,7 +136,7 @@ fn the_lz4_decoder_says_what_is_wrong() {
     }
 }
 
-// --- GoldenTests: a session Firefox 160 itself wrote (tools/qa/firefox_session_golden.py) -----------------------
+// --- GoldenTests: a session Firefox 160 itself wrote (thoron-qa-portable firefox-session-golden) ---------------
 
 fn golden_data() -> Vec<u8> {
     fs::read(golden_folder().join("sessionstore.jsonlz4")).unwrap()
@@ -150,7 +150,7 @@ fn test_the_reading_is_the_expected_one() {
 
 const TITLE: &str = "Thoron session test ";
 
-/// tools/qa/session_golden.py's `plan_problems` for the session it builds: where a reading differs from it.
+/// session-golden's `plan_problems` (crates/qa-portable) for the session it builds: where a reading differs from it.
 fn plan_problems(reading: &FirefoxReading) -> Vec<String> {
     let url = &reading.windows[0].tabs[0].navigations[0].url;
     let base = &url[..url.find("/p/").unwrap() + 3];

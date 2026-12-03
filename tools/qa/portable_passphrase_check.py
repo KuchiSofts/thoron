@@ -20,6 +20,8 @@ messages (no screen capture). Steps:
                cookie is there
     missing    locked again, then the key file deleted: the start warns, No quits (still marked), Yes starts without
 
+People run the Rust program that does the same, thoron-qa-portable portable-passphrase-check (crates/qa-portable,
+ROADMAP R track); this module stays while sandbox_portable_passphrase_check.py imports it, until they move to Rust.
     py -3 -I tools/qa/portable_passphrase_check.py --browser <out>\\thoron.exe --work <scratch dir>
 Windows only. Exit status 0 only when every step passes.
 """

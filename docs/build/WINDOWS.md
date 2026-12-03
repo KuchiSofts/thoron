@@ -318,16 +318,17 @@ one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q
    half a minute: it can still be writing to its profile for some seconds after its windows closed,
    and a backup taken in that moment is not a clean one.
 2. Back up the whole `%LOCALAPPDATA%\Thorium` folder (program and `User Data`) and verify the copy.
-3. Rehearse the update on a copy of the profile:
+3. Rehearse the update on a copy of the profile (`cargo build --release -p thoron-qa-portable` builds the
+   program into `target\release`):
 
    ```powershell
-   py -3 -I tools\qa\profile_rehearsal.py --browser <out dir>\thoron.exe `
+   target\release\thoron-qa-portable.exe profile-rehearsal --browser <out dir>\thoron.exe `
        --user-data "$env:LOCALAPPDATA\Thorium\User Data" --work <private local folder> `
        --before-out <private local folder>\before.json
    ```
 
    The tool copies `User Data` to a new folder under the work folder, snapshots the copy
-   (`tools\qa\profile_check.py`: counts only, nothing is decrypted), opens the copy with the new
+   (as `thoron-profile-check` does: counts only, nothing is decrypted), opens the copy with the new
    build **fully offline**, so it can neither sync nor make websites rotate your login cookies (which
    could sign out the real browser), lets it run for a minute, closes it the normal way, snapshots
    again and compares. A window with your tabs opens and closes by itself: do not use it. The last

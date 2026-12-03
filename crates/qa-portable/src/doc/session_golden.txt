@@ -1,0 +1,21 @@
+Golden session files for the session reader (ROADMAP P3.15), made by a real browser. Windows only.
+
+The browser starts with a window (off the screen), a throwaway profile, offline (host-resolver rules; only
+127.0.0.1 answers) and a small test extension that builds a known session through the tabs and tabGroups APIs:
+two windows, the second one minimized; a pinned tab; a group "Work" (blue, two tabs), a collapsed group "Later"
+(red) and, in the second window, a group whose title has accented letters; tabs with several pages of history,
+one of them taken back a page; a chosen tab in each window; and a closed tab for the recently closed list. Pages
+come from a local server on 127.0.0.1. Then the browser is closed the normal way (DevTools `Browser.close`) so it
+writes its session, and the newest `Session_` and `Tabs_` files are copied out with what describes this PC
+taken out (window bounds, which depend on the screen, and the virtual desktop's id); every other byte stays as
+the browser wrote it. The reading of the copies must be the session that was built; it is written beside them
+as `expected.json`.
+
+What the browser writes, not what was asked, is the golden file: a page's title is saved when the page's state
+is next synced, so a tab that was never shown can keep an empty title; and closing the windows at the exit adds
+them to the recently closed list.
+
+A browser that ignores `--load-extension` gets the same windows, tabs and history through DevTools alone,
+without the pinned tab and the groups, which only an extension can make; it says so.
+    thoron-qa-portable session-golden --browser <path>\chrome.exe --work <scratch dir>
+        --out tools/migrate/tests/data/sessions/chrome [--port 47615]

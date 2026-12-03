@@ -42,7 +42,7 @@ pub use thoron_common::python::list as python_list;
 /// On Linux the browser marks a running profile folder with three links of its own (its process singleton): they
 /// name the computer and the process, hold no profile data, and are left out of the copy.
 pub const SINGLETONS: [&str; 3] = ["SingletonLock", "SingletonCookie", "SingletonSocket"];
-/// THREAT_MODEL I2, as tools/qa/profile_rehearsal.py does: a profile written less than this ago may belong to a
+/// THREAT_MODEL I2, as the profile rehearsal does: a profile written less than this ago may belong to a
 /// browser that is still closing, and a drive's clock may run a little ahead of this one.
 pub const QUIET_SECONDS: f64 = 15.0;
 pub const CLOCK_SLACK: f64 = 5.0;

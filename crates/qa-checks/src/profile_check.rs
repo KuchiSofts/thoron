@@ -28,7 +28,8 @@
 //! ```
 //!
 //! Exit status 1 when compare finds a problem. The Rust program of `tools/qa/profile_check.py`, which stays:
-//! the update rehearsal imports it.
+//! the Windows Sandbox and Linux test machine checks run it inside their machines. The update rehearsal
+//! (`thoron-qa-portable profile-rehearsal`) uses this module.
 
 use crate::args::{positional, required, Parser};
 use crate::py::{self, Crash};

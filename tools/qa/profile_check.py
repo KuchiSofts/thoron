@@ -22,8 +22,8 @@ changed tab groups, extensions no longer enabled, a cookie loss beyond normal ex
 app-bound encryption key (which the older version could not read after a rollback).
 
 People run the Rust program that does the same, thoron-profile-check (crates/qa-checks, ROADMAP R track);
-this module stays as the library of profile_rehearsal.py, and the Windows Sandbox and Linux test machine
-checks run it inside their machines, until they move to Rust.
+this module stays while the Windows Sandbox and Linux test machine checks run it inside their machines,
+until they move to Rust.
     py -3 -I tools/qa/profile_check.py snapshot "<User Data>" --out before.json
     py -3 -I tools/qa/profile_check.py compare before.json after.json
 Exit status 1 when compare finds a problem.

@@ -19,10 +19,14 @@
 //! and extensions came over, counted in the copy, and what was not brought over and why. It holds counts and
 //! names of profiles and files only: never a password, a user name, an address, a cookie or any other value.
 //!
-//! This is the Rust program that replaced `tools/migrate/import_profile.py`: the same checks, words and exit
-//! codes. The source is read once to copy and hash it (the Python tool read it once more before copying); every
+//! This is the Rust program that replaced `tools/migrate/import_profile.py`: the same command line (argparse's
+//! usage, help and errors), checks, words, report and exit codes, an operating system's error in the words Python
+//! gave it. The source is read once to copy and hash it (the Python tool read it once more before copying); every
 //! copied file is then read back and compared, and the source is read again, so a file that changed after it
-//! was copied is caught and the copy is the source as it is at the end.
+//! was copied is caught and the copy is the source as it is at the end. Where it differs, it is safer on purpose:
+//! a link or junction in the destination is refused before anything is copied (the Python tool copied through
+//! it and refused afterwards), Ctrl+C stops it at the next file with its words instead of a traceback, and a
+//! report that cannot be made is named instead of a traceback (exit status 1).
 
 pub use thoron_common::{json, sha256, sqlite};
 
@@ -251,7 +255,7 @@ fn walk(
     let mut stack = vec![root.to_path_buf()];
     while let Some(folder) = stack.pop() {
         reading(&folder)?;
-        for entry in fs::read_dir(&folder)? {
+        for entry in fs::read_dir(&folder).map_err(|error| os_words(error, &folder))? {
             let entry = entry?;
             let kind = entry.file_type()?;
             if folder == root && kind.is_symlink() && SINGLETONS.iter().any(|name| entry.file_name() == *name) {
@@ -367,11 +371,16 @@ fn stopped() -> bool {
 /// Copies `from` to `to` and gives the digest of what was copied; the copy keeps the original's times and
 /// read-only mark, as Python's `shutil.copy2` keeps them.
 fn copy_and_hash(from: &Path, to: &Path) -> io::Result<Digest> {
-    let mut input = File::open(from)?;
+    let mut input = File::open(from).map_err(|error| open_words(error, from))?;
     let meta = input.metadata()?;
     // opened without emptying it first: when the target is the source itself (reached through a link), it must
     // be left as it is
-    let mut output = File::options().write(true).create(true).truncate(false).open(to)?;
+    let mut output = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(to)
+        .map_err(|error| open_words(error, to))?;
     if same_file(&input, &output)? {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -391,13 +400,15 @@ fn copy_and_hash(from: &Path, to: &Path) -> io::Result<Digest> {
         hasher.update(&buffer[..read]);
         output.write_all(&buffer[..read])?;
     }
-    output.set_times(
-        FileTimes::new()
-            .set_accessed(meta.accessed()?)
-            .set_modified(meta.modified()?),
-    )?;
+    output
+        .set_times(
+            FileTimes::new()
+                .set_accessed(meta.accessed()?)
+                .set_modified(meta.modified()?),
+        )
+        .map_err(|error| os_words(error, to))?;
     drop(output);
-    fs::set_permissions(to, meta.permissions())?;
+    fs::set_permissions(to, meta.permissions()).map_err(|error| os_words(error, to))?;
     Ok(hasher.finish())
 }
 
@@ -413,8 +424,13 @@ fn wipe(bytes: &mut [u8]) {
 /// Reads `from` (hashing it as it is read), writes what `with` makes of its bytes to `to`; the digests of the
 /// source as read and of what was written. The bytes read are zeroed once `with` is done with them.
 fn replace_and_hash(from: &Path, to: &Path, with: &mut dyn FnMut(&[u8]) -> Vec<u8>) -> io::Result<(Digest, Digest)> {
-    let mut input = File::open(from)?;
-    let mut output = File::options().write(true).create(true).truncate(false).open(to)?;
+    let mut input = File::open(from).map_err(|error| open_words(error, from))?;
+    let mut output = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(to)
+        .map_err(|error| open_words(error, to))?;
     if same_file(&input, &output)? {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -434,6 +450,19 @@ fn replace_and_hash(from: &Path, to: &Path, with: &mut dyn FnMut(&[u8]) -> Vec<u
     read.resize(read.capacity(), 0);
     wipe(&mut read);
     digests
+}
+
+/// `error` in the words Python's `open()` gave for it on `path` (`[Errno 13] Permission denied: 'C:\x'`).
+fn open_words(error: io::Error, path: &Path) -> io::Error {
+    let words = thoron_common::python::open_error(&error, &path.to_string_lossy()).message;
+    io::Error::new(error.kind(), words)
+}
+
+/// `error` in the words Python's `os` functions gave for it on `path` (`[WinError 3] The system cannot find the path
+/// specified: 'C:\x'`).
+fn os_words(error: io::Error, path: &Path) -> io::Error {
+    let words = thoron_common::python::os_error(&error, &path.to_string_lossy()).message;
+    io::Error::new(error.kind(), words)
 }
 
 /// Whether two open files are one file on disk (the same volume and file index on Windows, the same device and
@@ -543,6 +572,7 @@ pub fn import_profile_with(source: &Path, dest: &Path, hooks: &mut Hooks) -> Res
             dest.join(rel)
         };
         fs::create_dir_all(&target).map_err(|error| {
+            let error = os_words(error, &target);
             refused(format!(
                 "cannot create folders in {} ({error}); the source is unchanged",
                 dest.display()
@@ -1041,7 +1071,7 @@ pub fn run_with(source: &Path, dest: &Path, hooks: &mut Hooks, say: &mut dyn FnM
         // as Python wrote a text file on Windows
         written = written.replace('\n', "\r\n");
     }
-    if let Err(error) = fs::write(&place, written) {
+    if let Err(error) = fs::write(&place, written).map_err(|error| open_words(error, &place)) {
         say(&format!(
             "import: the report could not be written beside the destination ({error})"
         ));

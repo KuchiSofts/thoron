@@ -1003,3 +1003,26 @@ fn a_replaced_file_is_found_in_any_case_on_windows() {
     .unwrap();
     assert_eq!(fs::read(p.dst.join("local state")).unwrap(), b"replaced");
 }
+
+#[test]
+fn a_report_that_cannot_be_written_is_named_in_python_s_words() {
+    let p = profiles("report-blocked");
+    age(&p.src, 3600);
+    let place = p.dst.parent().unwrap().join(REPORT_NAME);
+    fs::create_dir_all(&place).unwrap();
+    let (code, printed) = run_now(&p.src, &p.dst);
+    assert_eq!(code, 0, "{printed}");
+    // what Python's write_text raised: open() on a folder
+    let words = if cfg!(windows) {
+        "[Errno 13] Permission denied"
+    } else {
+        "[Errno 21] Is a directory"
+    };
+    let name = thoron_common::python::repr(&place.to_string_lossy());
+    assert!(
+        printed.starts_with(&format!(
+            "import: the report could not be written beside the destination ({words}: {name})\n"
+        )),
+        "{printed}"
+    );
+}

@@ -15,7 +15,7 @@ use thoron_common::pyjson;
 use crate::error::{Error, Result};
 
 pub use thoron_common::python::{
-    float_repr, format_g, is_space, quote, round, rstrip, split, splitlines, strip, unquote, unquote_plus,
+    float_repr, format_g, is_space, quote, round, rstrip, split, splitlines, strip, unquote, unquote_plus, Number,
 };
 
 /// A number the Python code had as an int (a time limit's default, say) printed as Python prints it: `60`, or
@@ -183,6 +183,19 @@ pub fn truthy_of(value: Option<&Value>) -> bool {
 /// lists item by item, objects key by key whatever their order.
 pub fn eq(a: &Value, b: &Value) -> bool {
     to_py(a) == to_py(b)
+}
+
+/// What `json.loads` gave as a Python number: an int (a bool as 0 or 1) or a float; None for anything else.
+pub fn number(value: &Value) -> Option<Number> {
+    match value {
+        Value::Bool(b) => Some(Number::Int(i128::from(*b))),
+        Value::Number(n) => Some(match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => Number::Int(i128::from(i)),
+            (_, Some(u)) => Number::Int(i128::from(u)),
+            _ => Number::Float(n.as_f64().unwrap_or(f64::NAN)),
+        }),
+        _ => None,
+    }
 }
 
 /// `d.get(key) == other`, where a missing key is None.

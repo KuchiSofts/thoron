@@ -15,6 +15,7 @@ use std::sync::{Mutex, OnceLock};
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::python;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open, settings_call};
 use thoron_qa::cdp::{Pump, WebSocket};
 use thoron_qa::error::{Error, Result};
@@ -308,12 +309,7 @@ pub fn inner_list_text(pages: &[(String, String)], source: &str) -> String {
 /// The median of numbers (the middle one as it is, or the mean of the two middle ones); None for none.
 pub fn median(values: &[Value]) -> Value {
     let mut sorted: Vec<&Value> = values.iter().collect();
-    sorted.sort_by(|a, b| {
-        number_of(a)
-            .unwrap_or(0.0)
-            .partial_cmp(&number_of(b).unwrap_or(0.0))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    thoron_common::pysort::sort(&mut sorted, |a, b| python::num_lt(as_number(a), as_number(b)));
     if sorted.is_empty() {
         return Value::Null;
     }
@@ -321,9 +317,13 @@ pub fn median(values: &[Value]) -> Value {
     if sorted.len() % 2 == 1 {
         sorted[mid].clone()
     } else {
-        let sum = number_of(sorted[mid - 1]).unwrap_or(0.0) + number_of(sorted[mid]).unwrap_or(0.0);
-        float(sum / 2.0)
+        float(python::num_add(as_number(sorted[mid - 1]), as_number(sorted[mid])).as_f64() / 2.0)
     }
+}
+
+/// A load time as the Python number it was (0.0 for what is none).
+fn as_number(value: &Value) -> python::Number {
+    py::number(value).unwrap_or(python::Number::Float(0.0))
 }
 
 fn page_times<'a>(times: &'a Value, mode: &str) -> Option<&'a Map<String, Value>> {
@@ -352,7 +352,10 @@ pub fn timing_summary(times: &Value, rounds: i64) -> Vec<Value> {
         let ratios: Vec<Value> = pairs.iter().map(|(u, n)| float(num(n) / num(u))).collect();
         let ubos: Vec<Value> = pairs.iter().map(|(u, _)| u.clone()).collect();
         let natives: Vec<Value> = pairs.iter().map(|(_, n)| n.clone()).collect();
-        let faster = pairs.iter().filter(|(u, n)| num(n) < num(u)).count();
+        let faster = pairs
+            .iter()
+            .filter(|(u, n)| python::num_lt(as_number(n), as_number(u)))
+            .count();
         out.push(json!({"round": r + 1, "pages": pairs.len(), "ubo_ms": median(&ubos),
                         "native_ms": median(&natives), "ratio": median(&ratios), "native_faster": faster}));
     }

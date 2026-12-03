@@ -620,6 +620,90 @@ pub fn round_whole(x: f64) -> i64 {
     x.round_ties_even() as i64
 }
 
+/// A number as Python holds it: an int (exact) or a float.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Number {
+    Int(i128),
+    Float(f64),
+}
+
+impl Number {
+    /// `float(n)`: an int rounded to the nearest float, ties to even, as Python converts it.
+    pub fn as_f64(self) -> f64 {
+        match self {
+            Number::Int(n) => n as f64,
+            Number::Float(x) => x,
+        }
+    }
+}
+
+/// How an int compares with a float in Python: exactly, never through a float (None when the float is NaN).
+pub fn cmp_int_float(int: i128, x: f64) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    // 2^127: every i128 is below it, every float from it on is above every i128
+    const TOP: f64 = 170_141_183_460_469_231_731_687_303_715_884_105_728.0;
+    if x.is_nan() {
+        return None;
+    }
+    if x >= TOP {
+        return Some(Ordering::Less);
+    }
+    if x < -TOP {
+        return Some(Ordering::Greater);
+    }
+    let whole = x.floor();
+    Some(match int.cmp(&(whole as i128)) {
+        Ordering::Equal if x > whole => Ordering::Less,
+        other => other,
+    })
+}
+
+/// Python's `a < b` of two numbers.
+pub fn num_lt(a: Number, b: Number) -> bool {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Number::Int(x), Number::Int(y)) => x < y,
+        (Number::Float(x), Number::Float(y)) => x < y,
+        (Number::Int(n), Number::Float(x)) => cmp_int_float(n, x) == Some(Ordering::Less),
+        (Number::Float(x), Number::Int(n)) => cmp_int_float(n, x) == Some(Ordering::Greater),
+    }
+}
+
+/// Python's `a == b` of two numbers.
+pub fn num_eq(a: Number, b: Number) -> bool {
+    match (a, b) {
+        (Number::Int(x), Number::Int(y)) => x == y,
+        (Number::Float(x), Number::Float(y)) => x == y,
+        (Number::Int(n), Number::Float(x)) | (Number::Float(x), Number::Int(n)) => {
+            cmp_int_float(n, x) == Some(std::cmp::Ordering::Equal)
+        }
+    }
+}
+
+/// Python's `a + b` of two numbers: ints added exactly (saturated far beyond any value these tools see), else as
+/// floats.
+pub fn num_add(a: Number, b: Number) -> Number {
+    match (a, b) {
+        (Number::Int(x), Number::Int(y)) => Number::Int(x.saturating_add(y)),
+        _ => Number::Float(a.as_f64() + b.as_f64()),
+    }
+}
+
+/// `statistics.median` of numbers: the middle one as it is, or `(low + high) / 2` (a float). None for none.
+pub fn median_of(values: &[Number]) -> Option<Number> {
+    let mut sorted = values.to_vec();
+    crate::pysort::sort(&mut sorted, |a, b| num_lt(*a, *b));
+    let n = sorted.len();
+    if n == 0 {
+        return None;
+    }
+    if n % 2 == 1 {
+        return Some(sorted[n / 2]);
+    }
+    // int / int is the exact quotient rounded once; halving a float is exact
+    Some(Number::Float(num_add(sorted[n / 2 - 1], sorted[n / 2]).as_f64() / 2.0))
+}
+
 /// `sorted(values)` of floats: Python's own sort (compared with `<`), so equal values (-0.0 and 0.0) keep their
 /// order and a NaN ends where Python puts it.
 pub fn sorted(values: &[f64]) -> Vec<f64> {
@@ -641,6 +725,22 @@ pub fn median(values: &[f64]) -> Option<f64> {
     } else {
         Some((sorted[n / 2 - 1] + sorted[n / 2]) / 2.0)
     }
+}
+
+/// A file time as `os.stat()` gives it (`st_mtime`): whole seconds (floored, before 1970 too) plus nanoseconds
+/// times 1e-9, as Python adds them.
+pub fn st_time(time: std::time::SystemTime) -> f64 {
+    let (seconds, nanos) = match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => (after.as_secs() as i64, after.subsec_nanos()),
+        Err(before) => {
+            let before = before.duration();
+            match before.subsec_nanos() {
+                0 => (-(before.as_secs() as i64), 0),
+                n => (-(before.as_secs() as i64) - 1, 1_000_000_000 - n),
+            }
+        }
+    };
+    seconds as f64 + f64::from(nanos) * 1e-9
 }
 
 // -----------------------------------------------------------------------------------------------------------------

@@ -312,7 +312,7 @@ pub fn recently_written(files: &[PathBuf], now: f64, quiet: f64) -> Option<Strin
         let Ok(written) = fs::metadata(path).and_then(|meta| meta.modified()) else {
             continue;
         };
-        let written = seconds(written);
+        let written = thoron_common::python::st_time(written);
         if written <= now + CLOCK_SLACK && now - written.min(now) < quiet {
             return Some(path.file_name().unwrap_or_default().to_string_lossy().into_owned());
         }

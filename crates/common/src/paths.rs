@@ -311,7 +311,11 @@ pub fn same_name(a: &str, b: &str) -> bool {
 /// What Python sorts a path by: its names, in lower case on Windows.
 pub fn sort_key(path: &Path) -> Vec<String> {
     let shown = display(path);
-    let shown = if cfg!(windows) { shown.to_lowercase() } else { shown };
+    let shown = if cfg!(windows) {
+        crate::python::lower(&shown)
+    } else {
+        shown
+    };
     shown.split(SEP).map(str::to_string).collect()
 }
 

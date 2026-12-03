@@ -479,15 +479,13 @@ pub fn detail_markdown(runs: &[Value]) -> String {
     ];
     let table = by_host(runs);
     let mut hosts: Vec<(&String, &Value)> = table.iter().collect();
-    hosts.sort_by(|a, b| {
-        let (ma, mb) = (
-            py::median(&floats(a.1.get("first"))),
-            py::median(&floats(b.1.get("first"))),
-        );
-        ma.partial_cmp(&mb)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.0.cmp(b.0))
-    });
+    // key=lambda kv: (statistics.median(kv[1]["first"]), kv[0]): the tuples compared as Python compares them
+    thoron_common::pysort::sort_by_key(
+        &mut hosts,
+        |(host, h)| (py::median(&floats(h.get("first"))), *host),
+        |a, b| if a.0 == b.0 { a.1 < b.1 } else { a.0 < b.0 },
+        false,
+    );
     let empty = Map::new();
     let map_of = |h: &Value, key: &str| h.get(key).and_then(Value::as_object).cloned().unwrap_or(empty.clone());
     for (host, h) in hosts {

@@ -328,10 +328,7 @@ pub fn now() -> f64 {
 /// A file's time of its last write, in seconds since 1970.
 pub fn mtime(meta: &fs::Metadata) -> f64 {
     match meta.modified() {
-        Ok(t) => match t.duration_since(UNIX_EPOCH) {
-            Ok(d) => d.as_secs_f64(),
-            Err(e) => -e.duration().as_secs_f64(),
-        },
+        Ok(t) => thoron_common::python::st_time(t),
         Err(_) => 0.0,
     }
 }

@@ -1,0 +1,29 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Thoron adblock's own pages and settings, checked end to end and offline: the ad blocking UI and settings checks
+//! of tools/qa (QA group 2), 1:1 with the Python ones, each a module of its own with the check's docstring as its
+//! docs, and a command of `thoron-qa-adblock-ui`:
+//!
+//! - [`adblock_menu_check`]: the toolbar menu, its switches, the element picker and the zapper (P5.31);
+//! - [`adblock_options_check`]: the Settings section of chrome://adblock (P5.38);
+//! - [`adblock_advanced_check`]: auto-update, "I am an advanced user" and the size of large media (P5.46);
+//! - [`adblock_settings_check`]: chrome://adblock worked as a person works it, in 14 steps (P5.30);
+//! - [`adblock_settings_link_check`]: Thoron adblock in the side menu of chrome://settings (P5.30);
+//! - [`adblock_popup_check`]: pop-ups, the lists' `$popup` rules and the menu's "no pop-ups" (P5.36);
+//!
+//! They stand on thoron-qa (the DevTools client, the launcher and the ad blocking checks' shared parts);
+//! [`server`] is their local page server (HTTP/1.1 connections that stay open, as most of their handlers have
+//! them), [`shared`] what they share among themselves.
+
+pub mod adblock_advanced_check;
+pub mod adblock_menu_check;
+pub mod adblock_options_check;
+pub mod adblock_popup_check;
+pub mod adblock_settings_check;
+pub mod adblock_settings_link_check;
+pub mod server;
+pub mod shared;
+
+#[cfg(test)]
+mod tests;

@@ -488,3 +488,13 @@ const CASEFOLD: &[(char, &str)] = &[
     ('\u{fb16}', "\u{57e}\u{576}"),
     ('\u{fb17}', "\u{574}\u{56d}"),
 ];
+
+/// A text as a case-insensitive pattern of ASCII letters sees it in Python (`re.IGNORECASE`): Python also takes the
+/// dotted capital I (U+0130) and the dotless small i (U+0131) for `i`, which Rust's simple case folding does not.
+pub fn ignorecase(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains(['\u{130}', '\u{131}']) {
+        std::borrow::Cow::Owned(text.replace(['\u{130}', '\u{131}'], "i"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}

@@ -115,7 +115,7 @@ fn private(part: &str) -> bool {
         )
         .unwrap()
     })
-    .is_match(part)
+    .is_match(&py::ignorecase(part))
 }
 
 pub fn zip_name(version: &str, variant: &str) -> String {

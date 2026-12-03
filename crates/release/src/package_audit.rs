@@ -23,17 +23,17 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
 
 fn widevine(p: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, "(?i)widevine").is_match(p)
+    re(&R, "(?i)widevine").is_match(&py::ignorecase(p))
 }
 
 fn thorium(p: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, "(?i)thorium").is_match(p)
+    re(&R, "(?i)thorium").is_match(&py::ignorecase(p))
 }
 
 fn text_ok(p: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, r"(?i)(credits|licen[cs]e|notice|copying)[^/]*\n?\z").is_match(p)
+    re(&R, r"(?i)(credits|licen[cs]e|notice|copying)[^/]*\n?\z").is_match(&py::ignorecase(p))
 }
 
 fn upstream_only(p: &str) -> bool {
@@ -42,7 +42,7 @@ fn upstream_only(p: &str) -> bool {
         &R,
         r"(?i)(^|/)(thor_ver|pak|pak\.exe|content_shell\.pak|shell_resources\.pak)\n?\z",
     )
-    .is_match(p)
+    .is_match(&py::ignorecase(p))
 }
 
 fn program(platform: &str, p: &str) -> bool {

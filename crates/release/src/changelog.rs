@@ -307,7 +307,8 @@ pub fn group_commits(subjects: &[String]) -> Vec<(String, Vec<String>)> {
 pub fn issues<S: AsRef<str>>(messages: &[S]) -> Vec<String> {
     let mut found = BTreeSet::new();
     for m in messages {
-        for c in issue_re().captures_iter(m.as_ref()) {
+        let text = py::ignorecase(m.as_ref());
+        for c in issue_re().captures_iter(&text) {
             let digits: String = c[1]
                 .chars()
                 .filter_map(|ch| thoron_common::python::digit(ch).and_then(|d| char::from_digit(d, 10)))

@@ -422,7 +422,7 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
             problems.push(format!("outside the package folder: {name}"));
         }
         let rest: String = name.chars().skip(FOLDER.chars().count()).collect();
-        if private_re().is_match(&rest) {
+        if private_re().is_match(&py::ignorecase(&rest)) {
             problems.push(format!("a profile's file in the package: {name}"));
         }
         if item.mode & 0o6000 != 0 {

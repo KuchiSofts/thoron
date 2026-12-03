@@ -35,13 +35,13 @@ fn runtime(name: &str) -> bool {
         Regex::new(r"(?i)^(msvcp\d+.*|vcruntime\d+.*|concrt\d+.*|vccorlib\d+.*|ucrtbased|msvcr\d+.*)\.dll\n?\z")
             .unwrap()
     })
-    .is_match(name)
+    .is_match(&py::ignorecase(name))
 }
 
 fn api_set(name: &str) -> bool {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)^(api|ext)-ms-[a-z0-9-]+\.dll\n?\z").unwrap())
-        .is_match(name)
+        .is_match(&py::ignorecase(name))
 }
 
 /// Why a file is not a PE file this check can read: its own reason, or a field read past the end of the file

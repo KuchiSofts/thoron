@@ -172,3 +172,27 @@ fn test_a_program_on_no_folder_of_path_in_python_words() {
         "{missing}"
     );
 }
+
+#[test]
+fn test_a_dotted_or_dotless_i_matches_as_in_python() {
+    // re.IGNORECASE of Python takes U+0130 and U+0131 for `i`: such names are found as Python found them
+    let names: Vec<String> = [
+        "thoron.exe",
+        "thor\u{130}um.dll",
+        "lib/thor\u{131}um.so",
+        "W\u{130}DEVINE/x.dll",
+        "credits/thorium_l\u{131}cense.txt",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(
+        pa::audit(&names, "win"),
+        vec![
+            "named after Thorium: thor\u{130}um.dll".to_string(),
+            "named after Thorium: lib/thor\u{131}um.so".to_string(),
+            "Widevine must not be bundled: W\u{130}DEVINE/x.dll".to_string(),
+        ]
+    );
+    assert_eq!(crate::py::ignorecase("ap\u{130}-ms-w\u{131}n"), "api-ms-win");
+}

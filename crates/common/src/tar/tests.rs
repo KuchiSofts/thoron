@@ -423,3 +423,128 @@ fn numbers_are_read_as_python_reads_them() {
     assert_eq!(read(&[0o200, 0, 0, 0, 0, 0x20, 0, 5]), Some((1 << 21) + 5));
     assert_eq!(read(&[0o377; 12]), Some(-1));
 }
+
+/// A header block whose size field holds `size` (base-256, as GNU writes what octal cannot hold).
+fn sized(name: &str, kind: u8, size: u64) -> Vec<u8> {
+    let mut header = member(name, kind);
+    header.size = size;
+    header_bytes(&header, Format::Gnu).unwrap()
+}
+
+/// A regular member "b.txt" holding "abc", then the end of the archive.
+fn small_and_end() -> Vec<u8> {
+    let mut out = Writer::new(Vec::new(), Format::Gnu);
+    out.add_data(&Header::new("b.txt"), b"abc").unwrap();
+    out.finish().unwrap()
+}
+
+#[test]
+fn a_size_of_2_64_minus_1_is_data_cut_short_not_an_overflow() {
+    // also run under `cargo test --release`, where an overflow would wrap instead of panicking
+    let size = u64::MAX;
+    let mut big = sized("a.bin", REGULAR, size);
+    big.extend([b'x'; 600]);
+    big.extend(small_and_end());
+    assert_eq!(
+        &big[124..136],
+        &[0o200, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]
+    );
+
+    // the data and its padding pass 2^64 bytes: Python's stream reads to the end, then "unexpected end of data"
+    let mut reader = Reader::new(&big[..]);
+    let header = reader.next_member().unwrap().unwrap();
+    assert_eq!((header.name.as_str(), header.size), ("a.bin", size));
+    assert_eq!(reader.next_member().unwrap_err().to_string(), "unexpected end of data");
+    assert!(reader.next_member().unwrap().is_none());
+    // its data: what there is, then the same error (with room for 1 MiB at first, not for the size)
+    let mut reader = Reader::new(&big[..]);
+    reader.next_member().unwrap();
+    assert_eq!(reader.data().unwrap_err().to_string(), "unexpected end of data");
+    assert_eq!(members(&big).unwrap_err().to_string(), "unexpected end of data");
+    // a size whose padding makes 2^64 exactly, and one a whole number of blocks short of it
+    for size in [u64::MAX - 100, u64::MAX - 511] {
+        let mut archive = sized("a.bin", REGULAR, size);
+        archive.extend(small_and_end());
+        let mut reader = Reader::new(&archive[..]);
+        assert_eq!(reader.next_member().unwrap().unwrap().size, size);
+        assert_eq!(
+            reader.next_member().unwrap_err().to_string(),
+            "unexpected end of data",
+            "{size}"
+        );
+    }
+
+    // an extended member of that size: all the rest is its data, so the header after it is missing (Python's
+    // stream: "empty header")
+    for kind in [GNU_LONG_NAME, GNU_LONG_LINK, PAX_EXTENDED, PAX_GLOBAL, SOLARIS_EXTENDED] {
+        let mut archive = sized("././@LongLink", kind, size);
+        let mut payload = b"15 path=abcdef\n".to_vec();
+        payload.resize(BLOCK, 0);
+        archive.extend(payload);
+        archive.extend(small_and_end());
+        assert_eq!(
+            Reader::new(&archive[..]).next_member().unwrap_err().to_string(),
+            "empty header",
+            "{}",
+            kind as char
+        );
+        assert_eq!(members(&archive).unwrap_err().to_string(), "empty header");
+    }
+}
+
+#[test]
+fn a_chain_of_extended_members_is_read_by_a_loop() {
+    // a global header, a long name, a pax header, then the member: the nearest applied first, as Python's
+    // recursion does (the long name, the farthest, wins over the pax path)
+    let mut archive = pax_member(
+        &[("uname".into(), "g".into()), ("gname".into(), "h".into())],
+        PAX_GLOBAL,
+    )
+    .unwrap();
+    archive.extend(gnu_long("outer/name", GNU_LONG_NAME).unwrap());
+    archive.extend(
+        pax_member(
+            &[("path".into(), "inner".into()), ("uname".into(), "x".into())],
+            PAX_EXTENDED,
+        )
+        .unwrap(),
+    );
+    archive.extend(small_and_end());
+    let read = members(&archive).unwrap();
+    assert_eq!(read.len(), 1);
+    let (header, content) = &read[0];
+    assert_eq!(header.name, "outer/name");
+    assert_eq!((header.uname.as_str(), header.gname.as_str()), ("x", "h"));
+    let pax: Vec<(&str, &str)> = header.pax.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    assert_eq!(pax, [("uname", "x"), ("gname", "h"), ("path", "inner")]);
+    assert_eq!(*content, b"abc");
+
+    // 500 extended members before a header are read (the first one's name wins); one more is refused
+    let chain = |count: usize| {
+        let mut archive = Vec::new();
+        for index in 0..count {
+            archive.extend(gnu_long(&format!("name-{index}"), GNU_LONG_NAME).unwrap());
+        }
+        archive.extend(small_and_end());
+        archive
+    };
+    let longest = chain(500);
+    assert_eq!(members(&longest).unwrap()[0].0.name, "name-0");
+    assert_eq!(members(&chain(501)).unwrap_err().to_string(), "invalid header");
+    // after the first member too: an error of a header after an extended one, not the end of the archive
+    let mut archive = small_and_end();
+    archive.truncate(2 * BLOCK);
+    archive.extend(chain(501));
+    assert_eq!(members(&archive).unwrap_err().to_string(), "invalid header");
+    // after a member, a damaged header ends the archive; after an extended member, it is an error
+    let mut damaged = small_and_end();
+    damaged[0] ^= 1;
+    let mut archive = small_and_end();
+    archive.truncate(2 * BLOCK);
+    let mut extended = archive.clone();
+    archive.extend(&damaged);
+    assert_eq!(members(&archive).unwrap().len(), 1);
+    extended.extend(gnu_long("long", GNU_LONG_NAME).unwrap());
+    extended.extend(&damaged);
+    assert_eq!(members(&extended).unwrap_err().to_string(), "bad checksum");
+}

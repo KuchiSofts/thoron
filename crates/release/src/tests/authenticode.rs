@@ -145,6 +145,8 @@ fn test_the_newest_sdk_signtool_is_found() {
     );
 }
 
+// Windows paths, as signtool's PowerShell reports them: Authenticode is checked on Windows only
+#[cfg(windows)]
 #[test]
 fn test_every_file_must_be_trusted_and_timestamped() {
     let files: Vec<PathBuf> = [

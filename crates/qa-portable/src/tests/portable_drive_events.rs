@@ -12,7 +12,9 @@ use std::rc::Rc;
 use serde_json::{json, Value};
 use thoron_qa::error::{Error, Result};
 
-use super::{args, text, Temp};
+#[cfg(windows)]
+use super::text;
+use super::{args, Temp};
 use crate::portable_check::Found;
 use crate::portable_drive_events::{self as ev, Events, Held, Launched, Machine, Options, Seen};
 use crate::release::portable as po;

@@ -214,7 +214,8 @@ fn test_the_browser_is_not_started_with_a_user_agent_switch() {
         );
         assert!(!args.iter().any(|a| a.contains("--user-agent")), "{mode}");
     }
-    let source = include_str!("../adblock_breakage.rs");
+    // a checkout with Windows line ends (CI) reads the same
+    let source = include_str!("../adblock_breakage.rs").replace("\r\n", "\n");
     let launch = &source[source.find("pub fn launch_command").unwrap()..];
     let launch = &launch[..launch.find("\n}\n").unwrap()];
     assert!(!launch.contains("--user-agent"));

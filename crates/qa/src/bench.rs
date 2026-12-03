@@ -356,7 +356,7 @@ pub fn processes() -> Result<Vec<Proc>> {
             let stat = fs::read_to_string(entry.path().join("stat")).ok()?;
             let f: Vec<&str> = py::split(stat.rsplit_once(')')?.1);
             let statm = fs::read_to_string(entry.path().join("statm")).ok()?;
-            let resident: u64 = py::int(*py::split(&statm).get(1)?)?.try_into().ok()?;
+            let resident: u64 = py::int(py::split(&statm).get(1)?)?.try_into().ok()?;
             Some(Proc {
                 pid: name.parse().ok()?,
                 ppid: py::int(f.get(1)?)? as u64,

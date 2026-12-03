@@ -11,7 +11,9 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Value};
+#[cfg(windows)]
+use serde_json::json;
+use serde_json::Value;
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;

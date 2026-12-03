@@ -13,7 +13,10 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use thoron_common::python::{is_word, read_text, rstrip, splitlines, strip, SPACE};
+use thoron_common::paths::display;
+use thoron_common::python::{
+    is_decode_error, is_word, open_error, os_error, read_text, rstrip, splitlines, strip, SPACE,
+};
 
 pub const START: &str = "<!-- roadmap:start -->";
 pub const END: &str = "<!-- roadmap:end -->";
@@ -298,15 +301,27 @@ pub fn build_badge(root: &Path) -> io::Result<String> {
     Ok(render_badge(&sections(root)?.0))
 }
 
+/// The error of `path.read_text(encoding="utf-8")` as the last line of Python's traceback.
+pub fn read_error(e: &io::Error, path: &Path) -> String {
+    if is_decode_error(e) {
+        format!("UnicodeDecodeError: {e}")
+    } else {
+        open_error(e, &display(path)).to_string()
+    }
+}
+
 /// What `thoron-docs roadmap` does: README.md brought up to date (or, with `check`, only compared). Returns the
-/// line it prints and its exit status; Err for what stops it (a file that cannot be read, no markers).
+/// line it prints and its exit status; Err for what stops it, as the last line of the traceback the Python tool
+/// ended with (a file that cannot be read, `ValueError: README markers ... not found`).
 pub fn run(root: &Path, check: bool) -> Result<(String, u8), String> {
     let readme_path = root.join("README.md");
-    let readme = read_text(&readme_path).map_err(|e| e.to_string())?;
-    let block = build_block(root).map_err(|e| e.to_string())?;
-    let badge = build_badge(root).map_err(|e| e.to_string())?;
+    let readme = read_text(&readme_path).map_err(|e| read_error(&e, &readme_path))?;
+    let roadmap = root.join("ROADMAP.md");
+    let block = build_block(root).map_err(|e| read_error(&e, &roadmap))?;
+    let badge = build_badge(root).map_err(|e| read_error(&e, &roadmap))?;
+    let value_error = |text: String| format!("ValueError: {text}");
     if check {
-        let stale = is_stale(&readme, &block, Some(&badge))?;
+        let stale = is_stale(&readme, &block, Some(&badge)).map_err(value_error)?;
         let line = if stale {
             "README roadmap section is out of date"
         } else {
@@ -314,12 +329,19 @@ pub fn run(root: &Path, check: bool) -> Result<(String, u8), String> {
         };
         return Ok((line.to_string(), u8::from(stale)));
     }
-    let updated = update_readme(&readme, &block, Some(&badge))?;
+    let updated = update_readme(&readme, &block, Some(&badge)).map_err(value_error)?;
     if updated == readme {
         return Ok(("README.md roadmap section already current".to_string(), 0));
     }
     let temporary = root.join("README.md.tmp");
-    fs::write(&temporary, &updated).map_err(|e| e.to_string())?;
-    fs::rename(&temporary, &readme_path).map_err(|e| e.to_string())?;
+    fs::write(&temporary, &updated).map_err(|e| open_error(&e, &display(&temporary)).to_string())?;
+    // os.replace names both files
+    fs::rename(&temporary, &readme_path).map_err(|e| {
+        format!(
+            "{} -> {}",
+            os_error(&e, &display(&temporary)),
+            thoron_common::python::repr(&display(&readme_path))
+        )
+    })?;
     Ok(("README.md roadmap section updated".to_string(), 0))
 }

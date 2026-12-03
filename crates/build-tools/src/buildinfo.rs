@@ -260,6 +260,9 @@ fn utc(epoch: f64) -> Result<String> {
             Failure::new("OverflowError", "timestamp out of range for platform time_t")
         }
     })?;
+    if let Some(failure) = py::utc_range_error(seconds) {
+        return Err(failure);
+    }
     let (y, mo, d, h, mi, s) = py::civil(seconds);
     Ok(format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z"))
 }

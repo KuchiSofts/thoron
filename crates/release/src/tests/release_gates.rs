@@ -1431,7 +1431,9 @@ mod credits_tests {
 
     #[test]
     fn test_no_email_is_read_into_the_list() {
-        let made = thoron_credits::render_contributors(&people()).unwrap();
+        let made = thoron_credits::render_contributors(&rel::credits_people(&people()))
+            .unwrap()
+            .to_string_lossy();
         assert!(made.contains("- Someone Else (1 commit)"));
         assert!(!made.contains("@example.com"));
     }

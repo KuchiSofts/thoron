@@ -251,17 +251,20 @@ fn io_error(error: io::Error) -> Uncaught {
     system::os_error(&error, None)
 }
 
-/// `rfile.read(length)`: that many bytes or what comes before the connection closes; all of it for a negative
-/// length.
-fn read_body(reader: &mut impl BufRead, length: &Int) -> Result<Vec<u8>, Uncaught> {
+/// `rfile.read(length)`: that many bytes or what comes before the connection closes; all of it for -1. None for
+/// a length below -1, where Python's BufferedReader raises ValueError ("read length must be non-negative or -1").
+fn read_body(reader: &mut impl BufRead, length: &Int) -> Result<Option<Vec<u8>>, Uncaught> {
     let mut body = Vec::new();
+    if *length < Int::new(-1) {
+        return Ok(None);
+    }
     if length.is_negative() {
         reader.read_to_end(&mut body).map_err(io_error)?;
     } else {
         let length = length.to_i64().unwrap_or(0) as u64;
         reader.take(length).read_to_end(&mut body).map_err(io_error)?;
     }
-    Ok(body)
+    Ok(Some(body))
 }
 
 pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &Shared) -> Result<(), Uncaught> {
@@ -279,7 +282,10 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
             let code = if length > most { 413 } else { 404 };
             return http::send(out, version, code, "text/plain", b"refused").map_err(io_error);
         }
-        let body = read_body(reader, &length)?;
+        let Some(body) = read_body(reader, &length)? else {
+            // the ValueError of the read is caught with the JSON's own
+            return http::send(out, version, 400, "text/plain", b"bad result").map_err(io_error);
+        };
         let data = match std::str::from_utf8(&body).map(|text| value::loads(text, MOST_DEPTH_IN_HANDLER)) {
             Ok(Ok(data)) => data,
             Ok(Err(LoadError::TooDeep(text))) => return Err(Uncaught(text)),

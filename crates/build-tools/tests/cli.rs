@@ -57,7 +57,10 @@ fn git(cwd: &Path, args: &[&str]) -> String {
 fn test_help_and_unknown_commands() {
     let (code, out, _) = run(&["--help"]);
     assert_eq!(code, Some(0));
+    assert!(out.starts_with("usage: thoron-build [-h]"), "{out}");
     assert!(out.contains("thoron-build source-tree"));
+    let (code, short, _) = run(&["-h"]);
+    assert_eq!((code, short), (Some(0), out));
     let (code, _, err) = run(&["nothing"]);
     assert_eq!(code, Some(2));
     assert!(err.contains("unknown command nothing"));
@@ -176,4 +179,190 @@ fn test_a_python_exception_ends_as_its_last_traceback_line() {
         err.starts_with("FileNotFoundError: [Errno 2] No such file or directory: '"),
         "{err}"
     );
+}
+
+/// The help of a command of pipeline has no description, as argparse's subparsers have none (Python's words).
+#[test]
+fn test_pipeline_command_help_as_python() {
+    let (code, out, _) = run(&["pipeline", "preflight", "--help"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        out.replace("\r\n", "\n"),
+        "usage: thoron-build pipeline preflight [-h] --root ROOT [--need-gb NEED_GB]\n                                       \
+         [--require-wsl-memory-gb REQUIRE_WSL_MEMORY_GB]\n\noptions:\n  -h, --help            show this help message \
+         and exit\n  --root ROOT\n  --need-gb NEED_GB\n  --require-wsl-memory-gb REQUIRE_WSL_MEMORY_GB\n"
+    );
+}
+
+/// A tree that is not there: the error subprocess raises (Windows: CreateProcess's own, Python's class for it).
+#[test]
+fn test_pipeline_apply_without_tree_as_python() {
+    let t = Temp::new("notree");
+    let tree = t.0.join("tree");
+    let src = t.0.join("src");
+    let (tree_text, src_text) = (tree.to_string_lossy(), src.to_string_lossy());
+    let (code, out, err) = run(&[
+        "pipeline",
+        "apply",
+        "--tree",
+        &tree_text,
+        "--src",
+        &src_text,
+        "--profile",
+        "avx2",
+    ]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    let expected = if cfg!(windows) {
+        "NotADirectoryError: [WinError 267] The directory name is invalid\n".to_string()
+    } else {
+        format!("FileNotFoundError: [Errno 2] No such file or directory: '{tree_text}'\n")
+    };
+    assert_eq!(err.replace("\r\n", "\n"), expected);
+}
+
+/// BUILDINFO's times as Python's datetime gives them on this system (Windows: 1970 to 3000 only).
+#[test]
+fn test_buildinfo_time_out_of_range_as_python() {
+    let t = Temp::new("epoch");
+    let src = t.0.join("src");
+    fs::create_dir_all(src.join("chrome")).unwrap();
+    fs::write(
+        src.join("chrome").join("VERSION"),
+        "MAJOR=1\nMINOR=2\nBUILD=3\nPATCH=4\n",
+    )
+    .unwrap();
+    fs::write(t.0.join("args.gn"), "").unwrap();
+    fs::write(t.0.join("toolchain.json"), "{}").unwrap();
+    let p = |name: &str| t.0.join(name).to_string_lossy().into_owned();
+    let (code, out, err) = run(&[
+        "buildinfo",
+        "--root",
+        &p("."),
+        "--src",
+        &p("src"),
+        "--repo",
+        &p("."),
+        "--upstream-ref",
+        "u",
+        "--variant",
+        "v",
+        "--args",
+        &p("args.gn"),
+        "--toolchain",
+        &p("toolchain.json"),
+        "--out",
+        &p("o.json"),
+        "--started",
+        "-86400.5",
+        "--finished",
+        "253402300800",
+    ]);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    let expected = if cfg!(windows) {
+        "OSError: [Errno 22] Invalid argument\n"
+    } else {
+        "ValueError: year 10000 is out of range\n"
+    };
+    assert_eq!(err.replace("\r\n", "\n"), expected);
+}
+
+/// The other commands' help has no description either (Python's words, byte for byte).
+#[test]
+fn test_command_help_has_no_description_as_python() {
+    let lines = |lines: &[&str]| lines.iter().map(|l| format!("{l}\n")).collect::<String>();
+    let source = format!("{}SOURCE", " ".repeat(39));
+    let cases: [(&[&str], String); 3] = [
+        (
+            &["release-args", "check", "--help"],
+            lines(&[
+                "usage: thoron-build release-args check [-h] --args ARGS --platform {win,linux}",
+                "",
+                "options:",
+                "  -h, --help            show this help message and exit",
+                "  --args ARGS",
+                "  --platform {win,linux}",
+            ]),
+        ),
+        (
+            &["source-tree", "verify", "--help"],
+            lines(&[
+                "usage: thoron-build source-tree verify [-h] --upstream UPSTREAM --source",
+                &source,
+                "",
+                "options:",
+                "  -h, --help           show this help message and exit",
+                "  --upstream UPSTREAM  a clone that has the pinned commit",
+                "  --source SOURCE",
+            ]),
+        ),
+        (
+            &["patch-edit", "snapshot", "--help"],
+            lines(&[
+                "usage: thoron-build patch-edit snapshot [-h] --src SRC [--name NAME]",
+                "",
+                "options:",
+                "  -h, --help   show this help message and exit",
+                "  --src SRC",
+                "  --name NAME",
+            ]),
+        ),
+    ];
+    for (args, expected) in cases {
+        let (code, out, _) = run(args);
+        assert_eq!((code, out.replace("\r\n", "\n")), (Some(0), expected), "{args:?}");
+    }
+}
+
+// Without a home folder Python's wslconfig stopped before reading its command line (its --path default).
+#[test]
+fn test_wslconfig_without_home_as_python() {
+    let mut cmd = Command::new(PROGRAM);
+    cmd.args(["wslconfig", "--help"]);
+    for name in ["USERPROFILE", "HOMEPATH", "HOMEDRIVE"] {
+        cmd.env_remove(name);
+    }
+    if cfg!(windows) {
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"),
+            "RuntimeError: Could not determine home directory.\n"
+        );
+    } else {
+        let out = cmd.env("HOME", "~nobody").output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+    }
+}
+
+/// A file where a folder must be made: Path.mkdir's error names that file, os.mkdir's way (Windows: WinError 183).
+#[test]
+fn test_release_args_out_under_a_file_as_python() {
+    let t = Temp::new("underfile");
+    fs::write(t.0.join("up.gn"), "a = 1\n").unwrap();
+    fs::write(t.0.join("f"), "x").unwrap();
+    let p = |name: &str| t.0.join(name).to_string_lossy().into_owned();
+    let out = t.0.join("f").join("x").join("args.gn");
+    let (code, stdout, err) = run(&[
+        "release-args",
+        "compose",
+        "--upstream",
+        &p("up.gn"),
+        "--platform",
+        "win",
+        "--source",
+        "s",
+        "--out",
+        &out.to_string_lossy(),
+    ]);
+    assert_eq!((code, stdout.as_str()), (Some(2), ""));
+    let file = p("f");
+    let expected = if cfg!(windows) {
+        format!(
+            "release_args: [WinError 183] Cannot create a file when that file already exists: '{}'\n",
+            file.replace('\\', "\\\\")
+        )
+    } else {
+        format!("release_args: [Errno 17] File exists: '{file}'\n")
+    };
+    assert_eq!(err.replace("\r\n", "\n"), expected);
 }

@@ -14,42 +14,41 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::paths::display;
 use thoron_common::paths::resolve;
-use thoron_common::pyargs::{Nargs, Opt};
-use thoron_common::python::strip;
+use thoron_common::pyargs::{Nargs, Opt, Parser};
+use thoron_common::python::open_error;
 
-use crate::browser::{png_file_size, scratch, screenshot};
+use crate::browser::{mkdir_parents, png_file_size, scratch, screenshot};
 use crate::ico::{pack_ico, ICO_SIZES};
 
 pub const PNG_SIZES: [i64; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 /// Drawn from the small drawing when there is one.
 pub const SMALL_SIZES: [i64; 3] = [16, 24, 32];
-/// The options of `thoron-branding export-icons`.
-pub const SPECS: [Opt; 5] = [
-    Opt::value("--svg"),
-    Opt::value("--out"),
-    Opt::value("--browser"),
-    Opt::value("--small-svg"),
-    Opt::value("--sizes").nargs(Nargs::OneOrMore),
-];
+/// The help of `thoron-branding export-icons` (export_icons.py's docstring, its command line the program's).
+pub const DESCRIPTION: &str = "Render the Thoron SVG logo to PNG sizes and a multi-size Windows .ico.
 
-/// Python's `int(text)`: white space around, a sign, digits with single `_` between them.
-fn python_int(text: &str) -> Option<i64> {
-    let bare = strip(text);
-    let digits = bare.strip_prefix(['+', '-']).unwrap_or(bare);
-    let good = !digits.is_empty()
-        && !digits.starts_with('_')
-        && !digits.ends_with('_')
-        && !digits.contains("__")
-        && digits.chars().all(|c| c.is_ascii_digit() || c == '_');
-    good.then(|| bare.replace('_', "").parse().ok()).flatten()
-}
+Rasterising uses a headless Chromium-family browser (Edge on Windows 11, or Chromium/Thoron on
+Linux) with a throwaway profile, so no extra packages are needed and no real browser profile
+is touched. With --small-svg the sizes up to 32 px come from that drawing instead: the same mark with a
+wider white band, which stays more than a pixel wide at 16 px where the full drawing's blurs.
+    thoron-branding export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron
+        --small-svg branding/thoron/thoron-logo-small.svg";
 
-/// The sizes given to `--sizes`, read as argparse's `type=int` reads them.
-pub fn parse_sizes(given: &[String]) -> Result<Vec<i64>, String> {
-    given
-        .iter()
-        .map(|text| python_int(text).ok_or_else(|| format!("argument --sizes: invalid int value: '{text}'")))
-        .collect()
+/// The command line of `thoron-branding export-icons`, as export_icons.py's argparse reads it.
+pub fn parser(prog: &str) -> Parser {
+    Parser::new(
+        prog,
+        DESCRIPTION,
+        vec![
+            Opt::value("--svg").required(),
+            Opt::value("--out").required(),
+            Opt::value("--browser"),
+            Opt::value("--small-svg").help("the drawing for 16 to 32 px"),
+            Opt::value("--sizes")
+                .int()
+                .nargs(Nargs::OneOrMore)
+                .help("render only these PNG sizes (e.g. Windows tiles: 70 150)"),
+        ],
+    )
 }
 
 /// The drawing rendered at `size` x `size` into `out_png`.
@@ -64,7 +63,7 @@ pub fn render_svg(svg: &Path, size: i64, out_png: &Path, browser: &Path) -> Resu
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         return Err(format!(
-            "rendered {name} is ({width}, {height}), expected ({size}, {size})"
+            "RuntimeError: rendered {name} is ({width}, {height}), expected ({size}, {size})"
         ));
     }
     Ok(())
@@ -114,7 +113,7 @@ pub fn export_all_with(
     hooks: Hooks,
 ) -> Result<Vec<PathBuf>, String> {
     let png_dir = out_dir.join("png");
-    fs::create_dir_all(&png_dir).map_err(|e| format!("{}: {e}", display(&png_dir)))?;
+    mkdir_parents(&png_dir)?;
     let some = sizes.filter(|s| !s.is_empty());
     let mut written = Vec::new();
     for &size in some.unwrap_or(&PNG_SIZES) {
@@ -133,9 +132,13 @@ pub fn export_all_with(
     let mut pngs = BTreeMap::new();
     for size in ICO_SIZES {
         let png = png_dir.join(format!("thoron_{size}.png"));
-        pngs.insert(size, fs::read(&png).map_err(|e| format!("{}: {e}", display(&png)))?);
+        pngs.insert(
+            size,
+            fs::read(&png).map_err(|e| open_error(&e, &display(&png)).to_string())?,
+        );
     }
-    fs::write(&ico_path, (hooks.pack)(&pngs)?).map_err(|e| format!("{}: {e}", display(&ico_path)))?;
+    let ico = (hooks.pack)(&pngs)?;
+    fs::write(&ico_path, ico).map_err(|e| open_error(&e, &display(&ico_path)).to_string())?;
     written.push(ico_path);
     Ok(written)
 }

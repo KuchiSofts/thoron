@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use regex::Regex;
 
@@ -316,6 +316,19 @@ pub fn apply_upstream(thorium_tree: &Path, src: &Path, profile: &str, log: Optio
     ]);
     let base: Vec<(String, String)> = std::env::vars().collect();
     let env = git_lf_env(&base)?;
+    #[cfg(unix)]
+    {
+        // Python's subprocess names the folder it could not change to
+        let errno = match std::fs::metadata(thorium_tree) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(2),
+            Ok(m) if !m.is_dir() => Some(20),
+            _ => None,
+        };
+        if let Some(errno) = errno {
+            let error = std::io::Error::from_raw_os_error(errno);
+            return Err(py::spawn_error(&error, &py::show(thorium_tree)));
+        }
+    }
     let mut cmd = Command::new(&cmd_line[0]);
     cmd.args(&cmd_line[1..]).current_dir(thorium_tree);
     for (key, value) in &env {
@@ -348,9 +361,9 @@ pub fn apply_upstream(thorium_tree: &Path, src: &Path, profile: &str, log: Optio
 
 /// Runs a command with stderr joined to stdout (`stderr=subprocess.STDOUT`), its output read as UTF-8 text with
 /// universal newlines.
-fn run_merged(mut cmd: Command) -> Result<(i32, String)> {
+fn run_merged(mut cmd: Command) -> Result<(i64, String)> {
     let (mut reader, writer, writer2) = py::merged_pipe()?;
-    cmd.stdin(Stdio::null()).stdout(writer).stderr(writer2);
+    cmd.stdout(writer).stderr(writer2);
     let program = cmd.get_program().to_string_lossy().into_owned();
     let mut child = cmd.spawn().map_err(|e| py::spawn_error(&e, &program))?;
     drop(cmd); // our ends of the pipe's writing side: the reader sees its end when the child is done
@@ -358,7 +371,7 @@ fn run_merged(mut cmd: Command) -> Result<(i32, String)> {
     std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|e| Failure::new("OSError", e.to_string()))?;
     let status = child.wait().map_err(|e| Failure::new("OSError", e.to_string()))?;
     Ok((
-        status.code().unwrap_or(-1),
+        py::returncode(status),
         py::universal_newlines(&String::from_utf8_lossy(&bytes)),
     ))
 }
@@ -370,7 +383,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
     let command = |name: &'static str, opts: Vec<Opt>| pyargs::Command {
         name,
         help: None,
-        parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, opts),
+        parser: Parser::new(format!("{prog} {name}"), "", opts),
     };
     let preflight_opts = vec![
         Opt::value("--root").required(),

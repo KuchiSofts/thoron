@@ -24,6 +24,8 @@ differs from them or carries Google API keys. The full review is in `docs/build/
     thoron-build release-args check --args out/<dir>/args.gn --platform win";
 
 pub const PLATFORMS: [&str; 2] = ["win", "linux"];
+/// The program named in a composed file's first line. Deliberately this program, where the Python named its own
+/// path (tools/build/release_args.py, which is gone); `compose` skips the line either way.
 pub const TOOL: &str = "thoron-build release-args";
 
 /// One deliberate choice.
@@ -246,7 +248,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         .map(|name| Command {
             name,
             help: None,
-            parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, options(name)),
+            parser: Parser::new(format!("{prog} {name}"), "", options(name)),
         })
         .collect();
     let parser = Parser::new(prog, DESCRIPTION, Vec::new()).commands(Some("cmd"), true, commands);

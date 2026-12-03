@@ -261,9 +261,31 @@ pub fn write_bytes(path: &Path, data: &[u8]) -> Result<()> {
     fs::write(path, data).map_err(|e| os_error(&e, path))
 }
 
-/// `Path.mkdir(parents=True, exist_ok=True)`.
+/// `str(OSError)` of Python's `os` functions (os.mkdir, os.unlink, os.scandir) on `path`: on Windows
+/// `[WinError 3] The system cannot find the path specified: 'path'`, elsewhere as [`os_error`].
+pub fn os_call_error(error: &io::Error, path: &Path) -> Failure {
+    let error = thoron_common::python::os_error(error, &show(path));
+    Failure::new(error.class, error.message)
+}
+
+/// `Path.mkdir(parents=True, exist_ok=True)`: the folders made from the top down, and a failure named as
+/// os.mkdir names it, on the folder Python's error names (a file in the way: that file).
 pub fn mkdirs(path: &Path) -> Result<()> {
-    fs::create_dir_all(path).map_err(|e| os_error(&e, path))
+    match fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty() && *p != path) else {
+                return Err(os_call_error(&e, path));
+            };
+            mkdirs(parent)?;
+            match fs::create_dir(path) {
+                Err(e) if !path.is_dir() => Err(os_call_error(&e, path)),
+                _ => Ok(()),
+            }
+        }
+        Err(_) if path.is_dir() => Ok(()),
+        Err(e) => Err(os_call_error(&e, path)),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -273,7 +295,7 @@ pub use thoron_common::python::{remove_tree, TempDir};
 
 /// `tempfile.mkdtemp(prefix=prefix, dir=dir)`: a new folder named prefix and eight random characters.
 pub fn mkdtemp(prefix: &str, dir: &Path) -> Result<PathBuf> {
-    thoron_common::python::try_mkdtemp(prefix, Some(dir)).map_err(|(e, path)| os_error(&e, &path))
+    thoron_common::python::try_mkdtemp(prefix, Some(dir)).map_err(|(e, path)| os_call_error(&e, &path))
 }
 
 /// `tempfile.TemporaryDirectory(prefix=...)`: removed when dropped.
@@ -311,18 +333,121 @@ pub fn civil(seconds: i64) -> (i64, u32, u32, u32, u32, u32) {
 /// The whole seconds of `datetime.fromtimestamp(epoch, tz=timezone.utc)`: the fraction rounded to microseconds,
 /// half to even, as Python does. None where Python raises.
 pub fn utc_seconds(epoch: f64) -> Option<i64> {
-    if !epoch.is_finite() || epoch.abs() > 1e14 {
+    if !epoch.is_finite() {
         return None;
     }
-    let whole = epoch.trunc();
+    let mut whole = epoch.trunc();
     let micros = ((epoch - whole) * 1e6).round_ties_even();
-    let mut seconds = whole as i64;
     if micros >= 1_000_000.0 {
-        seconds += 1;
+        whole += 1.0;
     } else if micros < 0.0 {
-        seconds -= 1;
+        whole -= 1.0;
     }
-    Some(seconds)
+    // Python's check that the seconds fit a time_t (both bounds as doubles, as C compares them)
+    if !(i64::MIN as f64 <= whole && whole <= i64::MAX as f64) {
+        return None;
+    }
+    Some(whole as i64)
+}
+
+/// Where `datetime.fromtimestamp(epoch, tz=timezone.utc)` fails for whole seconds that fit a time_t: Windows'
+/// gmtime_s takes 12 hours before 1970 to 14 hours after 3001-01-19 07:59:59 only; glibc's gmtime_r fails when
+/// the year does not fit an int, and datetime takes the years 1 to 9999.
+pub fn utc_range_error(seconds: i64) -> Option<Failure> {
+    if cfg!(windows) {
+        return (!(-43_200..=32_536_850_399).contains(&seconds))
+            .then(|| Failure::new("OSError", "[Errno 22] Invalid argument"));
+    }
+    let year = civil(seconds).0;
+    if year - 1900 > i64::from(i32::MAX) || year - 1900 < i64::from(i32::MIN) {
+        return Some(Failure::new(
+            "OSError",
+            "[Errno 75] Value too large for defined data type",
+        ));
+    }
+    (!(1..=9999).contains(&year)).then(|| Failure::new("ValueError", format!("year {year} is out of range")))
+}
+
+/// A process's exit status as Python's returncode: Windows' unsigned code, minus the signal elsewhere.
+pub fn returncode(status: std::process::ExitStatus) -> i64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return -i64::from(signal);
+        }
+    }
+    status.code().map_or(-1, |code| {
+        if cfg!(windows) {
+            i64::from(code as u32)
+        } else {
+            i64::from(code)
+        }
+    })
+}
+
+/// The end of CalledProcessError's text for a returncode: `returned non-zero exit status 1.`, or for a signal
+/// `died with <Signals.SIGKILL: 9>.` (`died with unknown signal 40.` for one without a name).
+pub fn exit_words(code: i64) -> String {
+    if code >= 0 {
+        return format!("returned non-zero exit status {code}.");
+    }
+    match signal_name(-code) {
+        Some(name) => format!("died with <Signals.{name}: {}>.", -code),
+        None => format!("died with unknown signal {}.", -code),
+    }
+}
+
+/// The name Python's `signal.Signals` has for a signal number on this system (Linux's; Windows' few).
+fn signal_name(number: i64) -> Option<&'static str> {
+    let names: &[(i64, &str)] = if cfg!(windows) {
+        &[
+            (2, "SIGINT"),
+            (4, "SIGILL"),
+            (8, "SIGFPE"),
+            (11, "SIGSEGV"),
+            (15, "SIGTERM"),
+            (21, "SIGBREAK"),
+            (22, "SIGABRT"),
+        ]
+    } else {
+        &[
+            (1, "SIGHUP"),
+            (2, "SIGINT"),
+            (3, "SIGQUIT"),
+            (4, "SIGILL"),
+            (5, "SIGTRAP"),
+            (6, "SIGABRT"),
+            (7, "SIGBUS"),
+            (8, "SIGFPE"),
+            (9, "SIGKILL"),
+            (10, "SIGUSR1"),
+            (11, "SIGSEGV"),
+            (12, "SIGUSR2"),
+            (13, "SIGPIPE"),
+            (14, "SIGALRM"),
+            (15, "SIGTERM"),
+            (16, "SIGSTKFLT"),
+            (17, "SIGCHLD"),
+            (18, "SIGCONT"),
+            (19, "SIGSTOP"),
+            (20, "SIGTSTP"),
+            (21, "SIGTTIN"),
+            (22, "SIGTTOU"),
+            (23, "SIGURG"),
+            (24, "SIGXCPU"),
+            (25, "SIGXFSZ"),
+            (26, "SIGVTALRM"),
+            (27, "SIGPROF"),
+            (28, "SIGWINCH"),
+            (29, "SIGIO"),
+            (30, "SIGPWR"),
+            (31, "SIGSYS"),
+            (34, "SIGRTMIN"),
+            (64, "SIGRTMAX"),
+        ]
+    };
+    names.iter().find(|(n, _)| *n == number).map(|(_, name)| *name)
 }
 
 /// The time now, as seconds since 1970.
@@ -351,7 +476,11 @@ where
 /// capture_output=True, input=...)`). Err when the program cannot be started.
 pub fn run(mut cmd: Command, input: Option<&[u8]>) -> Result<Output> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::inherit()
+    });
     let program = cmd.get_program().to_string_lossy().into_owned();
     let mut child = cmd.spawn().map_err(|e| spawn_error(&e, &program))?;
     let writer = input.map(|data| {

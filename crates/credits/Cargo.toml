@@ -14,5 +14,4 @@ path = "src/main.rs"
 
 [dependencies]
 regex = "1"
-serde_json = "1"
 thoron-common = { path = "../common" }

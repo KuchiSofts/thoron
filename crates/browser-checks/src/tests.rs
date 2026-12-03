@@ -955,7 +955,7 @@ mod mv2_tests {
     #[test]
     fn the_server_answers_as_python_http_server_did() {
         // tests/data/server.json: requests sent to the Python tool's own server (Python 3.12) and its answers,
-        // the Server and Date headers left out
+        // the Server and Date headers left out (they are checked after send_response's status line here)
         let fixture = crate::value::loads(include_str!("../tests/data/server.json"), crate::value::MOST_DEPTH).unwrap();
         let server = TestServer::start(&std::env::temp_dir()).unwrap();
         let Value::List(answers) = fixture.index("answers").unwrap() else {
@@ -967,8 +967,22 @@ mod mv2_tests {
                 panic!("strings")
             };
             let answer = http_client::raw(server.port, &latin1_bytes(request)).unwrap_or_default();
+            let answer = String::from_utf8_lossy(&answer).into_owned();
+            let answer = match answer.split_once("\r\n") {
+                Some((status, rest)) if status.starts_with("HTTP/1.0 ") => {
+                    let (server_line, rest) = rest.split_once("\r\n").unwrap();
+                    let (date_line, rest) = rest.split_once("\r\n").unwrap();
+                    assert_eq!(server_line, "Server: BaseHTTP/0.6 thoron-qa");
+                    assert!(
+                        date_line.starts_with("Date: ") && date_line.ends_with(" GMT"),
+                        "{date_line}"
+                    );
+                    format!("{status}\r\n{rest}")
+                }
+                _ => answer,
+            };
             assert_eq!(
-                String::from_utf8_lossy(&answer),
+                answer,
                 String::from_utf8_lossy(&latin1_bytes(expected)),
                 "{}",
                 request.repr()
@@ -1018,6 +1032,65 @@ mod mv2_tests {
                 "RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string"
                     .into()
             ))
+        );
+    }
+
+    /// A Content-Length below -1: Python's BufferedReader refuses to read it (ValueError), which the handler
+    /// catches with the JSON's errors, so the page gets "bad result" (Python 3.12's answer, Server and Date
+    /// left out). -1 reads to the end, as Python does.
+    #[test]
+    fn a_negative_length_below_minus_one_is_a_bad_result_as_in_python() {
+        let shared = mc::Shared::default();
+        for length in ["-5", "-2", " -7 "] {
+            let request = format!("POST /result HTTP/1.1\r\nContent-Length: {length}\r\n\r\n{{\"a\": 1}}");
+            let mut out = Vec::new();
+            mc::handle(&mut request.as_bytes(), &mut out, &shared).unwrap();
+            let text = String::from_utf8_lossy(&out).into_owned();
+            assert!(text.starts_with("HTTP/1.0 400 Bad Request\r\nServer: "), "{text}");
+            assert!(text.ends_with(
+                "\r\nContent-Type: text/plain\r\nContent-Length: 10\r\nCache-Control: no-store\r\n\r\nbad result"
+            ));
+        }
+        let request = "POST /result HTTP/1.1\r\nContent-Length: -1\r\n\r\n{\"attempts\": 3}";
+        let mut out = Vec::new();
+        mc::handle(&mut request.as_bytes(), &mut out, &shared).unwrap();
+        assert!(String::from_utf8_lossy(&out).ends_with("\r\n\r\nok"));
+    }
+
+    /// The Date header as Python's email.utils.formatdate(t, usegmt=True) writes it.
+    #[test]
+    fn the_date_header_as_python_writes_it() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let at = |s| crate::http::http_date(UNIX_EPOCH + Duration::from_secs(s));
+        assert_eq!(at(0), "Thu, 01 Jan 1970 00:00:00 GMT");
+        assert_eq!(at(1_700_000_000), "Tue, 14 Nov 2023 22:13:20 GMT");
+        assert_eq!(at(1_796_299_200), "Thu, 03 Dec 2026 12:00:00 GMT");
+    }
+
+    /// An answer starts as http.server's send_response starts it: the status line, then Server (the house value
+    /// of thoron-qa's servers) and Date, before the handler's own headers.
+    #[test]
+    fn an_answer_starts_with_server_and_date_as_http_server() {
+        let mut out = Vec::new();
+        crate::http::send(&mut out, "HTTP/1.1", 200, "text/plain", b"ok").unwrap();
+        let text = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = text.split("\r\n").collect();
+        assert_eq!(lines[0], "HTTP/1.0 200 OK");
+        assert_eq!(lines[1], "Server: BaseHTTP/0.6 thoron-qa");
+        let date = lines[2].strip_prefix("Date: ").unwrap();
+        assert!(
+            date.ends_with(" GMT") && date.len() == "Thu, 03 Dec 2026 12:00:00 GMT".len(),
+            "{date}"
+        );
+        assert_eq!(
+            &lines[3..],
+            [
+                "Content-Type: text/plain",
+                "Content-Length: 2",
+                "Cache-Control: no-store",
+                "",
+                "ok"
+            ]
         );
     }
 }

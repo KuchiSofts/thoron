@@ -11,7 +11,7 @@ pub const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 /// The width and height a PNG's header gives.
 pub fn png_size(data: &[u8]) -> Result<(u32, u32), String> {
     if data.len() < 24 || !data.starts_with(PNG_SIGNATURE) || &data[12..16] != b"IHDR" {
-        return Err("not a PNG file".to_string());
+        return Err("ValueError: not a PNG file".to_string());
     }
     let word = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
     Ok((word(16), word(20)))
@@ -26,11 +26,14 @@ fn allowed() -> String {
 pub fn pack_ico(pngs: &BTreeMap<u32, Vec<u8>>) -> Result<Vec<u8>, String> {
     for (&size, data) in pngs {
         if !ICO_SIZES.contains(&size) {
-            return Err(format!("unsupported icon size {size}; allowed: {}", allowed()));
+            return Err(format!(
+                "ValueError: unsupported icon size {size}; allowed: {}",
+                allowed()
+            ));
         }
         let (width, height) = png_size(data)?;
         if (width, height) != (size, size) {
-            return Err(format!("PNG for size {size} is ({width}, {height})"));
+            return Err(format!("ValueError: PNG for size {size} is ({width}, {height})"));
         }
     }
     let count = pngs.len() as u16;
@@ -57,17 +60,17 @@ pub fn pack_ico(pngs: &BTreeMap<u32, Vec<u8>>) -> Result<Vec<u8>, String> {
 /// The sizes of the images an .ico holds, in its order.
 pub fn read_ico_sizes(data: &[u8]) -> Result<Vec<u32>, String> {
     if data.len() < 6 {
-        return Err("unpack requires a buffer of 6 bytes".to_string());
+        return Err("struct.error: unpack requires a buffer of 6 bytes".to_string());
     }
     let half = |at: usize| u16::from_le_bytes([data[at], data[at + 1]]);
     if half(0) != 0 || half(2) != 1 {
-        return Err("not an .ico file".to_string());
+        return Err("ValueError: not an .ico file".to_string());
     }
     (0..usize::from(half(4)))
         .map(|i| match data.get(6 + 16 * i) {
             Some(0) => Ok(256),
             Some(&width) => Ok(u32::from(width)),
-            None => Err("index out of range".to_string()),
+            None => Err("IndexError: index out of range".to_string()),
         })
         .collect()
 }

@@ -244,7 +244,11 @@ fn the_summary_reads_as_the_python_tool_s() {
 fn a_wiki_that_cannot_be_cloned_is_named_with_git_s_words() {
     let t = Temp::new();
     let missing = t.root().join("no-such-wiki.git");
-    let err = publish("o/r", t.root(), false, Some(&missing.to_string_lossy()), Some(IDENTITY)).unwrap_err();
+    let Failure::Wiki(err) =
+        publish("o/r", t.root(), false, Some(&missing.to_string_lossy()), Some(IDENTITY)).unwrap_err()
+    else {
+        panic!("not a WikiError");
+    };
     assert!(
         err.0.starts_with(
             "the wiki of o/r cannot be cloned. If it has no page yet, save a first page once on the \
@@ -254,4 +258,22 @@ fn a_wiki_that_cannot_be_cloned_is_named_with_git_s_words() {
     );
     let said = err.0.split("git said: ").nth(1).unwrap();
     assert!(!said.is_empty() && said.chars().count() <= 200);
+}
+
+/// What Python's WikiError did not cover ended publish_wiki.py with a traceback; the program prints its last line
+/// instead of "wiki: ...": here a page that cannot be written because a folder has its name.
+#[test]
+fn an_error_python_did_not_catch_is_not_a_wiki_error() {
+    let s = Sync::new();
+    fs::create_dir(s.clone.join("Home.md")).unwrap();
+    let Failure::Crash(text) = sync(&s.source, &s.clone).unwrap_err() else {
+        panic!("a WikiError");
+    };
+    let expected = if cfg!(windows) {
+        "PermissionError: [Errno 13] Permission denied: '"
+    } else {
+        "IsADirectoryError: [Errno 21] Is a directory: '"
+    };
+    assert!(text.starts_with(expected), "{text}");
+    assert!(sync(&s.source, &s.source.join("missing")).is_err());
 }

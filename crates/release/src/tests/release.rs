@@ -154,7 +154,9 @@ pub fn credits() -> String {
     format!(
         "# Credits\n\nThorium, ungoogled-chromium and Bromite.\n\n{}\n{}{}\n",
         thoron_credits::START,
-        thoron_credits::render_contributors(&people()).unwrap(),
+        thoron_credits::render_contributors(&rel::credits_people(&people()))
+            .unwrap()
+            .to_string_lossy(),
         thoron_credits::END
     )
 }

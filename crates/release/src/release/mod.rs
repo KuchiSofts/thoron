@@ -570,17 +570,10 @@ pub type PortableBuild<'a> =
 
 /// The contributors asked from GitHub with gh; the error is the class of what Python's call raised.
 pub fn fetch_contributors(repo: &str) -> Result<Vec<serde_json::Value>, String> {
-    thoron_credits::fetch(repo).map_err(|error| {
-        let text = error.0;
-        if let Some(rest) = text.strip_prefix("gh: ") {
-            let missing = rest.contains("not found") || rest.contains("os error 2") || rest.contains("os error 3");
-            (if missing { "FileNotFoundError" } else { "OSError" }).to_string()
-        } else if text.starts_with("gh api failed") {
-            "CalledProcessError".to_string()
-        } else {
-            "JSONDecodeError".to_string()
-        }
-    })
+    // `type(exc).__name__`: subprocess.CalledProcessError and json.decoder.JSONDecodeError by their own names
+    thoron_credits::fetch(repo)
+        .map(|people| people.iter().map(gates::to_serde).collect())
+        .map_err(|error| error.class.rsplit('.').next().unwrap_or_default().to_string())
 }
 
 /// A program run as `subprocess.run(command, check=True)`, its output on this program's own.

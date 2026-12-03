@@ -17,7 +17,7 @@ use std::process::{Command, Output};
 
 use thoron_common::paths::{display, glob};
 use thoron_common::python::TempDir;
-use thoron_common::python::{head, strip, universal_newlines};
+use thoron_common::python::{head, open_error, os_error, spawn_error, strip, universal_newlines};
 
 /// Why the wiki was not published (Python's WikiError).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,8 +29,37 @@ impl std::fmt::Display for WikiError {
     }
 }
 
-fn io_error(e: std::io::Error) -> WikiError {
-    WikiError(e.to_string())
+/// Why publishing stopped: a WikiError (the program says `wiki: ...`), or an error the Python tool did not catch
+/// (it ended with a traceback; this is its last line, such as `FileNotFoundError: [WinError 2] ...`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    Wiki(WikiError),
+    Crash(String),
+}
+
+impl From<WikiError> for Failure {
+    fn from(e: WikiError) -> Failure {
+        Failure::Wiki(e)
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::Wiki(e) => write!(f, "{e}"),
+            Failure::Crash(text) => f.write_str(text),
+        }
+    }
+}
+
+/// An error of a file read or written as Python's `open()` raises it.
+fn file_error(e: &std::io::Error, path: &Path) -> Failure {
+    Failure::Crash(open_error(e, &display(path)).to_string())
+}
+
+/// git that could not be started, as subprocess raises it.
+fn start_error(e: &std::io::Error) -> Failure {
+    Failure::Crash(spawn_error(e, "git").to_string())
 }
 
 fn file_name(path: &Path) -> String {
@@ -40,7 +69,7 @@ fn file_name(path: &Path) -> String {
 }
 
 /// Make the clone's pages equal to the source's. Returns the names that were added, changed or removed.
-pub fn sync(source: &Path, clone: &Path) -> Result<Vec<String>, WikiError> {
+pub fn sync(source: &Path, clone: &Path) -> Result<Vec<String>, Failure> {
     let pages: Vec<(String, std::path::PathBuf)> = glob(source, "*.md")
         .into_iter()
         .filter(|p| p.is_file())
@@ -50,19 +79,20 @@ pub fn sync(source: &Path, clone: &Path) -> Result<Vec<String>, WikiError> {
         return Err(WikiError(format!(
             "{} has no Home.md; a wiki needs its home page",
             display(source)
-        )));
+        ))
+        .into());
     }
     let mut touched = Vec::new();
     for old in glob(clone, "*.md") {
         let name = file_name(&old);
         if !pages.iter().any(|(n, _)| *n == name) {
-            fs::remove_file(&old).map_err(io_error)?;
+            fs::remove_file(&old).map_err(|e| Failure::Crash(os_error(&e, &display(&old)).to_string()))?;
             touched.push(name);
         }
     }
     for (name, page) in &pages {
         // a Windows checkout may hold CRLF; the wiki gets LF
-        let raw = fs::read(page).map_err(io_error)?;
+        let raw = fs::read(page).map_err(|e| file_error(&e, page))?;
         let mut data = Vec::with_capacity(raw.len());
         let mut i = 0;
         while i < raw.len() {
@@ -74,8 +104,8 @@ pub fn sync(source: &Path, clone: &Path) -> Result<Vec<String>, WikiError> {
             i += 1;
         }
         let target = clone.join(name);
-        if !target.is_file() || fs::read(&target).map_err(io_error)? != data {
-            fs::write(&target, &data).map_err(io_error)?;
+        if !target.is_file() || fs::read(&target).map_err(|e| file_error(&e, &target))? != data {
+            fs::write(&target, &data).map_err(|e| file_error(&e, &target))?;
             touched.push(name.clone());
         }
     }
@@ -89,7 +119,7 @@ fn said(output: &Output) -> String {
     head(strip(&text), 200).to_string()
 }
 
-fn git(folder: &Path, args: &[String]) -> Result<Output, WikiError> {
+fn git(folder: &Path, args: &[String]) -> Result<Output, Failure> {
     Command::new("git")
         .arg("-C")
         .arg(folder)
@@ -97,13 +127,16 @@ fn git(folder: &Path, args: &[String]) -> Result<Output, WikiError> {
         .args(args)
         .env("TZ", "UTC0")
         .output()
-        .map_err(io_error)
+        .map_err(|e| start_error(&e))
 }
 
 /// The commit identity of the place this runs in: `git config user.name` and `user.email`.
-fn configured_identity() -> Result<(String, String), WikiError> {
-    let get = |key: &str| -> Result<String, WikiError> {
-        let output = Command::new("git").args(["config", key]).output().map_err(io_error)?;
+fn configured_identity() -> Result<(String, String), Failure> {
+    let get = |key: &str| -> Result<String, Failure> {
+        let output = Command::new("git")
+            .args(["config", key])
+            .output()
+            .map_err(|e| start_error(&e))?;
         Ok(strip(&universal_newlines(&String::from_utf8_lossy(&output.stdout))).to_string())
     };
     Ok((get("user.name")?, get("user.email")?))
@@ -117,22 +150,22 @@ pub fn publish(
     dry_run: bool,
     url: Option<&str>,
     identity: Option<(&str, &str)>,
-) -> Result<Vec<String>, WikiError> {
+) -> Result<Vec<String>, Failure> {
     let url = url.map_or_else(|| format!("https://github.com/{repo}.wiki.git"), str::to_string);
-    let scratch = TempDir::new("thoron-wiki-").map_err(io_error)?;
+    let scratch = TempDir::new("thoron-wiki-").map_err(|e| Failure::Crash(format!("OSError: {e}")))?;
     let clone = scratch.path().join("wiki");
     // no line ending conversion: pages are compared and stored byte for byte
     let got = Command::new("git")
         .args(["clone", "-q", "-c", "core.autocrlf=false", &url])
         .arg(&clone)
         .output()
-        .map_err(io_error)?;
+        .map_err(|e| start_error(&e))?;
     if !got.status.success() {
-        return Err(WikiError(format!(
+        return Err(Failure::Wiki(WikiError(format!(
             "the wiki of {repo} cannot be cloned. If it has no page yet, save a first page once on the website (Wiki \
              tab), then run this again. git said: {}",
             said(&got)
-        )));
+        ))));
     }
     let touched = sync(source, &clone)?;
     if touched.is_empty() || dry_run {
@@ -143,9 +176,9 @@ pub fn publish(
         None => configured_identity()?,
     };
     if !mail.ends_with("@users.noreply.github.com") {
-        return Err(WikiError(
-            "the commit identity is not a GitHub noreply address; nothing was published".into(),
-        ));
+        return Err(
+            WikiError("the commit identity is not a GitHub noreply address; nothing was published".into()).into(),
+        );
     }
     let steps: [Vec<String>; 3] = [
         vec!["add".into(), "-A".into()],
@@ -170,7 +203,7 @@ pub fn publish(
             } else {
                 &step[0]
             };
-            return Err(WikiError(format!("git {named} failed: {}", said(&done))));
+            return Err(WikiError(format!("git {named} failed: {}", said(&done))).into());
         }
     }
     Ok(touched)

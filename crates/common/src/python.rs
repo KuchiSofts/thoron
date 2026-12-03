@@ -813,8 +813,25 @@ pub fn os_error(error: &io::Error, filename: &str) -> OsError {
     }
 }
 
-/// The OSError Python's `subprocess` raises when `program` cannot be started.
+/// The OSError Python's `subprocess` raises when `program` cannot be started: on Windows CreateProcess's error
+/// (`[WinError 267] The directory name is invalid`, its class from the errno Python maps it to), elsewhere
+/// `[Errno 2] No such file or directory: 'program'`.
 pub fn spawn_error(error: &io::Error, program: &str) -> OsError {
+    match error.raw_os_error() {
+        Some(code) if cfg!(windows) => {
+            return OsError {
+                class: os_error_class(errno_of_windows(code)),
+                message: format!("[WinError {code}] {}", system_text(error)),
+            };
+        }
+        Some(errno) => {
+            return OsError {
+                class: os_error_class(errno),
+                message: format!("[Errno {errno}] {}: {}", system_text(error), repr(program)),
+            };
+        }
+        None => {}
+    }
     if error.kind() != io::ErrorKind::NotFound {
         return OsError {
             class: "OSError",

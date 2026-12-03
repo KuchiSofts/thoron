@@ -189,7 +189,7 @@ pub fn export(
                 .map(|r| py::as_posix(&r))
                 .unwrap_or_default();
             if is_file && !(ours.contains(&rel) && !is_withheld(&rel)) {
-                fs::remove_file(&old).map_err(|e| py::os_error(&e, &old))?;
+                fs::remove_file(&old).map_err(|e| py::os_call_error(&e, &old))?;
             } else if old.is_dir() {
                 // only when empty; a folder still in use stays
                 let _ = fs::remove_dir(&old);
@@ -510,7 +510,7 @@ pub fn verify(upstream: &Path, source: &Path) -> Result<String> {
 /// Verifies, then writes the build tree into `out`, which must be new or empty.
 pub fn materialize(upstream: &Path, source: &Path, out: &Path) -> Result<String> {
     if out.exists() {
-        let mut entries = fs::read_dir(out).map_err(|e| py::os_error(&e, out))?;
+        let mut entries = fs::read_dir(out).map_err(|e| py::os_call_error(&e, out))?;
         if entries.next().is_some() {
             return Err(source_error(format!(
                 "{} is not empty; the build tree is only written into a new or empty folder",
@@ -602,7 +602,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         .map(|name| pyargs::Command {
             name,
             help: None,
-            parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, options(name)),
+            parser: Parser::new(format!("{prog} {name}"), "", options(name)),
         })
         .collect();
     let parser = Parser::new(prog, DESCRIPTION, Vec::new()).commands(Some("cmd"), true, commands);

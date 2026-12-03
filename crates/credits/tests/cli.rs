@@ -54,3 +54,58 @@ fn a_file_without_markers_is_left_as_it_is() {
         .contains("markers <!-- contributors:start --> ... <!-- contributors:end --> not found"));
     assert_eq!(fs::read_to_string(&credits).unwrap(), "hand-written\n");
 }
+
+/// `--help` and `-h` print what contributors.py's argparse printed (its command line now thoron-credits').
+#[test]
+fn test_help_is_the_python_help() {
+    let expected = concat!(
+        "usage: thoron-credits [-h] [--repo REPO] [--file FILE] [--from-json FROM_JSON]
+
+",
+        "Regenerate the upstream-contributor list in CREDITS.md from GitHub.
+
+",
+        "Rewrites only the text between <!-- contributors:start --> and <!-- contributors:end -->.
+",
+        "Anonymous contributors are credited by name only (their e-mail is never written). Bots are excluded.
+",
+        "    thoron-credits --repo Alex313031/thorium --file CREDITS.md [--from-json FILE]
+
+",
+        "options:
+",
+        "  -h, --help            show this help message and exit
+",
+        "  --repo REPO
+",
+        "  --file FILE
+",
+        "  --from-json FROM_JSON
+",
+        "                        use a saved contributors JSON instead of calling
+",
+        "                        GitHub
+",
+    );
+    for flag in ["--help", "-h"] {
+        let output = Command::new(PROGRAM).arg(flag).env_remove("COLUMNS").output().unwrap();
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"), expected);
+    }
+}
+
+/// A wrong command line ends as argparse ends it: the usage and the error on stderr, exit status 2.
+#[test]
+fn test_wrong_arguments_as_python() {
+    let output = Command::new(PROGRAM)
+        .arg("--bogus")
+        .env_remove("COLUMNS")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n"),
+        "usage: thoron-credits [-h] [--repo REPO] [--file FILE] [--from-json FROM_JSON]\nthoron-credits: error: \
+         unrecognized arguments: --bogus\n"
+    );
+}

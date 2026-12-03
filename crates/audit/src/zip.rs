@@ -3,8 +3,8 @@
 
 //! ZIP archives read as Python 3.12.8's zipfile reads them (Lib/zipfile/__init__.py): the end record (with a
 //! comment or ZIP64), the central directory, file names (CP437, or UTF-8 with the flag or the Unicode path extra
-//! field), members stored or deflated, and the same refusals: a bad header, overlapping entries, encryption, a CRC
-//! mismatch. Python also reads bzip2 and LZMA members; this reader refuses them.
+//! field), members stored, deflated, bzip2 or LZMA, and the same refusals: a bad header, overlapping entries,
+//! encryption, damaged compressed data, a CRC mismatch.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -15,6 +15,8 @@ use miniz_oxide::inflate::stream::{inflate, InflateState};
 use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
 use thoron_common::deflate::crc32;
 
+use crate::bzip2::Bz2Decompressor;
+use crate::lzma::ZipLzma;
 use crate::py::{bytes_repr, decode_utf8, open, PyError};
 use crate::pychars::CP437_HIGH;
 
@@ -33,6 +35,8 @@ const MAX_EXTRACT_VERSION: u8 = 63;
 const UTF8_FLAG: u16 = 1 << 11;
 const STORED: u16 = 0;
 const DEFLATED: u16 = 8;
+const BZIP2: u16 = 12;
+const LZMA: u16 = 14;
 const MIN_READ_SIZE: usize = 4096;
 /// `ZipExtFile.read` size the release check reads with (`1 << 20`).
 pub const READ_SIZE: usize = 1 << 20;
@@ -402,15 +406,11 @@ impl Archive {
                 member.repr()
             )));
         }
-        let inflater = match member.compress_type {
-            STORED => None,
-            DEFLATED => Some(Inflater::new()),
-            kind @ (12 | 14) => {
-                return Err(PyError::new(
-                    "NotImplementedError",
-                    format!("compression type {kind} ({})", compressor_name(kind)),
-                ))
-            }
+        let (inflater, other) = match member.compress_type {
+            STORED => (None, None),
+            DEFLATED => (Some(Inflater::new()), None),
+            BZIP2 => (None, Some(Other::Bzip2(Box::default()))),
+            LZMA => (None, Some(Other::Lzma(ZipLzma::new()))),
             _ => {
                 return Err(PyError::new(
                     "NotImplementedError",
@@ -425,6 +425,7 @@ impl Archive {
             left: member.file_size,
             eof: false,
             inflater,
+            other,
             crc: 0,
             expected_crc: member.crc,
             name: member.filename.clone(),
@@ -548,6 +549,29 @@ impl Inflater {
     }
 }
 
+/// The decompressors zipfile hands the data to whole pieces at a time (`bz2.BZ2Decompressor`, zipfile's
+/// `LZMADecompressor`).
+enum Other {
+    Bzip2(Box<Bz2Decompressor>),
+    Lzma(ZipLzma),
+}
+
+impl Other {
+    fn decompress(&mut self, data: &[u8]) -> Result<Vec<u8>, PyError> {
+        match self {
+            Other::Bzip2(d) => d.decompress(data),
+            Other::Lzma(d) => d.decompress(data),
+        }
+    }
+
+    fn eof(&self) -> bool {
+        match self {
+            Other::Bzip2(d) => d.eof,
+            Other::Lzma(d) => d.eof,
+        }
+    }
+}
+
 /// `ZipExtFile`: a member's data, read as Python reads it (the CRC-32 is checked at the end).
 pub struct MemberReader<'a> {
     file: &'a mut File,
@@ -556,6 +580,7 @@ pub struct MemberReader<'a> {
     left: u64,
     eof: bool,
     inflater: Option<Inflater>,
+    other: Option<Other>,
     crc: u32,
     expected_crc: u32,
     name: String,
@@ -601,8 +626,17 @@ impl MemberReader<'_> {
             }
             None => {
                 let data = self.read2(n)?;
-                self.eof = self.compress_left == 0;
-                data
+                match &mut self.other {
+                    Some(other) => {
+                        let out = other.decompress(&data)?;
+                        self.eof = other.eof() || self.compress_left == 0;
+                        out
+                    }
+                    None => {
+                        self.eof = self.compress_left == 0;
+                        data
+                    }
+                }
             }
         };
         data.truncate(usize::try_from(self.left).unwrap_or(usize::MAX).min(data.len()));

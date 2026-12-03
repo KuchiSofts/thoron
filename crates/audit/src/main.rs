@@ -8,6 +8,9 @@ use std::process::ExitCode;
 
 use thoron_audit::{audit_diff, binary_policy, compare_release, crx_id, patch_delta};
 
+/// The usage line argparse would write for the five checks, before the overview.
+const USAGE_LINE: &str = "usage: thoron-audit [-h] {audit-diff,patch-delta,crx-id,binary-policy,compare-release} ...";
+
 const USAGE: &str = "\
 Security checks that run before every upstream merge and before every release. They only read; they never run
 anything from the code or archives they inspect.
@@ -28,7 +31,7 @@ fn main() -> ExitCode {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let Some(command) = args.first() else {
-        eprintln!("thoron-audit: which check?\n\n{USAGE}");
+        eprintln!("{USAGE_LINE}\nthoron-audit: which check?\n\n{USAGE}");
         return ExitCode::from(2);
     };
     let tool: Tool = match command.as_str() {
@@ -38,11 +41,11 @@ fn main() -> ExitCode {
         "binary-policy" => binary_policy::main,
         "compare-release" => compare_release::main,
         "-h" | "--help" => {
-            println!("{USAGE}");
+            println!("{USAGE_LINE}\n\n{USAGE}");
             return ExitCode::SUCCESS;
         }
         other => {
-            eprintln!("thoron-audit: unknown check {other}\n\n{USAGE}");
+            eprintln!("{USAGE_LINE}\nthoron-audit: unknown check {other}\n\n{USAGE}");
             return ExitCode::from(2);
         }
     };

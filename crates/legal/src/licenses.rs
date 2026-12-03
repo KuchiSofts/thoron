@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use thoron_common::paths::{display, name as path_name};
-use thoron_common::python::repr;
+use thoron_common::python::{self as py, repr};
 use thoron_common::python::{
     char_before, char_count, head, is_word, lstrip, read_text, read_text_lossy, search_where, splitlines, strip, SPACE,
 };
@@ -370,9 +370,26 @@ pub fn origin_names(origin: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every patch path in the series, conditional ones included (the rebase report's parser).
-pub fn series_patches(tree: &Path) -> io::Result<Vec<String>> {
-    let text = read_text(&tree.join("patch_scripts").join("series").join("series"))?;
+/// The last line of the traceback of what Python raised reading or writing `path` (`open`, `Path.read_text`):
+/// `FileNotFoundError: [Errno 2] No such file or directory: '...'`, or the UnicodeDecodeError.
+pub fn file_error(error: &io::Error, path: &Path) -> String {
+    if py::is_decode_error(error) {
+        return format!("UnicodeDecodeError: {error}");
+    }
+    let e = py::open_error(error, &display(path));
+    format!("{}: {}", e.class, e.message)
+}
+
+/// The same for Python's `os` functions (`Path.mkdir`): `FileExistsError: [WinError 183] ...: '...'`.
+pub fn os_error(error: &io::Error, path: &Path) -> String {
+    let e = py::os_error(error, &display(path));
+    format!("{}: {}", e.class, e.message)
+}
+
+/// Every patch path in the series, conditional ones included (the rebase report's parser). Err: what Python raised.
+pub fn series_patches(tree: &Path) -> Result<Vec<String>, String> {
+    let path = tree.join("patch_scripts").join("series").join("series");
+    let text = read_text(&path).map_err(|e| file_error(&e, &path))?;
     Ok(parse_series(&text))
 }
 
@@ -385,29 +402,29 @@ pub fn run(
     source: &str,
     research: Option<&Path>,
 ) -> Result<(Vec<String>, u8), String> {
-    let read = |path: &Path| read_text(path).map_err(|e| format!("{}: {e}", display(path)));
+    let read = |path: &Path| read_text(path).map_err(|e| file_error(&e, path));
     let projects = load_projects(&read(credits)?);
     let research = match research {
-        Some(path) => load_research(&read(path)?)?,
+        Some(path) => load_research(&read(path)?).map_err(|m| format!("ValueError: {m}"))?,
         None => Research::new(),
     };
     let patches_md_path = tree.join("docs").join("PATCHES.md");
-    let patches_md = read_text_lossy(&patches_md_path).map_err(|e| format!("{}: {e}", display(&patches_md_path)))?;
+    let patches_md = read_text_lossy(&patches_md_path).map_err(|e| file_error(&e, &patches_md_path))?;
     let mut rows = Vec::new();
-    for rel in series_patches(tree).map_err(|e| e.to_string())? {
+    for rel in series_patches(tree)? {
         let path = tree.join(&rel);
         let name = path_name(&rel);
         if !path.is_file() {
             rows.push(Row::new(&name, "unknown", UNKNOWN, "patch file missing"));
             continue;
         }
-        let text = read_text_lossy(&path).map_err(|e| format!("{}: {e}", display(&path)))?;
+        let text = read_text_lossy(&path).map_err(|e| file_error(&e, &path))?;
         rows.push(classify(&text, &patches_md, &name, &projects, Some(&research)));
     }
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", display(parent)))?;
+        fs::create_dir_all(parent).map_err(|e| os_error(&e, parent))?;
     }
-    fs::write(out, render_table(&rows, source)).map_err(|e| format!("{}: {e}", display(out)))?;
+    fs::write(out, render_table(&rows, source)).map_err(|e| file_error(&e, out))?;
     let unknown = rows.iter().filter(|r| r.license == UNKNOWN).count();
     let not_stated = rows.iter().filter(|r| r.license == NOT_STATED).count();
     let in_series: BTreeSet<&str> = rows.iter().map(|r| r.patch.as_str()).collect();

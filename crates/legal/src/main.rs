@@ -9,21 +9,22 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use thoron_common::paths::repository;
-use thoron_common::pyargs::{read, Halt, Namespace, Opt};
+use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_legal::{headers, licenses, unlicensed};
 
-const USAGE: &str = "\
+const OVERVIEW: &str = "\
 Thoron's licence tools for the upstream patch series.
 
-Usage:
     thoron-legal patch-licenses --tree <upstream tree> --credits CREDITS.md
         --research tools/legal/patch_origins.tsv [--source <upstream tag>] --out docs/legal/PATCH_LICENSES.md
     thoron-legal patch-headers lint --tree <upstream tree> --research tools/legal/patch_origins.tsv
     thoron-legal patch-headers add --tree <upstream tree> --credits CREDITS.md --research tools/legal/patch_origins.tsv
     thoron-legal unlicensed-patches check [--repo <repository>] [--tree <series tree>] [--release]
 
-thoron-legal <command> --help tells more about each.";
+thoron-legal <command> --help tells more about each.
+";
 
+/// patch_licenses.py's docstring (its command line now this program's).
 const PATCH_LICENSES: &str = "\
 Licence inventory of every patch in an upstream patch series (ROADMAP L.1).
 
@@ -32,22 +33,24 @@ Priority: `Origin:` / `License:` header lines in the patch; otherwise our audite
 `docs/PATCHES.md`, matched against the project/licence table in `CREDITS.md`; otherwise UNKNOWN.
 A patch that draws on a project whose licence is not yet confirmed stays UNKNOWN (never guessed);
 one whose author publishes no licence at all is NOT STATED.
-    thoron-legal patch-licenses --tree <upstream tree> --credits CREDITS.md \\
-        --research tools/legal/patch_origins.tsv --out docs/legal/PATCH_LICENSES.md
+    thoron-legal patch-licenses --tree <upstream tree> --credits CREDITS.md         \
+--research tools/legal/patch_origins.tsv --out docs/legal/PATCH_LICENSES.md
 Exit status 1 while any patch is UNKNOWN or NOT STATED, or a research row names a patch not in the series.
+";
 
-    --source     what the series is, for the inventory's first lines (default: the upstream patch series)
-    --research   audited origins TSV (tools/legal/patch_origins.tsv)";
-
+/// patch_headers.py's docstring.
 const PATCH_HEADERS: &str = "\
 Origin, Author and License lines in every patch of the series (ROADMAP S.7).
 
 `lint` names every patch whose text before the first diff lacks one of the three lines, and every
 header whose licence differs from the audited research. `add` writes the lines into patches that have
-none, from the research in tools/legal/patch_origins.tsv; an existing header is never changed.
+none, from the research in tools/legal/patch_origins.tsv (via patch_licenses.classify); an existing
+header is never changed.
     thoron-legal patch-headers lint --tree <upstream tree> --research tools/legal/patch_origins.tsv
-    thoron-legal patch-headers add --tree <upstream tree> --credits CREDITS.md --research tools/legal/patch_origins.tsv";
+    thoron-legal patch-headers add --tree <upstream tree> --credits CREDITS.md --research tools/legal/patch_origins.tsv
+";
 
+/// unlicensed_patches.py's docstring.
 const UNLICENSED_PATCHES: &str = "\
 The patches whose authors publish no licence stay out of the published source (ROADMAP L.1).
 
@@ -62,19 +65,74 @@ in the inventory, and a patch header says NOT STATED for exactly these patches. 
 still has no licence is itself a problem, because a release may not carry it.
     thoron-legal unlicensed-patches check [--repo <repository>] [--tree <series tree>] [--release]
 Exit status: 0 the records agree, 1 they do not.
+";
 
-    --repo      the repository (default: the one that holds the current folder)
-    --tree      the patch series' tree; its patches and headers are read too
-    --release   a patch that still has no licence is a problem";
+const TOOLS: [&str; 3] = ["patch-licenses", "patch-headers", "unlicensed-patches"];
 
-fn refuse(text: &str, usage: &str) -> ExitCode {
-    eprintln!("thoron-legal: {text}\n\n{usage}");
-    ExitCode::from(2)
+/// The command line of the program itself: which tool.
+fn overview() -> Parser {
+    Parser::new("thoron-legal", OVERVIEW, Vec::new()).commands(
+        None,
+        true,
+        TOOLS
+            .iter()
+            .map(|name| Command::new("thoron-legal", name, "", Vec::new()))
+            .collect(),
+    )
 }
 
-fn fail(text: &str) -> ExitCode {
-    eprintln!("thoron-legal: {text}");
-    ExitCode::from(1)
+/// patch_licenses.py's argparse.
+fn patch_licenses_parser() -> Parser {
+    Parser::new(
+        "thoron-legal patch-licenses",
+        PATCH_LICENSES,
+        vec![
+            Opt::value("--tree").required(),
+            Opt::value("--credits").required(),
+            Opt::value("--out").required(),
+            Opt::value("--source").default("the upstream patch series"),
+            Opt::value("--research").help("audited origins TSV (tools/legal/patch_origins.tsv)"),
+        ],
+    )
+}
+
+/// patch_headers.py's argparse: `lint` and `add`.
+fn patch_headers_parser() -> Parser {
+    let prog = "thoron-legal patch-headers";
+    let opts = |add: bool| {
+        let mut opts = vec![Opt::value("--tree").required(), Opt::value("--research").required()];
+        if add {
+            opts.push(Opt::value("--credits").required());
+        }
+        opts
+    };
+    Parser::new(prog, PATCH_HEADERS, Vec::new()).commands(
+        Some("cmd"),
+        true,
+        vec![
+            Command::new(prog, "lint", "", opts(false)),
+            Command::new(prog, "add", "", opts(true)),
+        ],
+    )
+}
+
+/// unlicensed_patches.py's argparse: `check`.
+fn unlicensed_patches_parser() -> Parser {
+    let prog = "thoron-legal unlicensed-patches";
+    Parser::new(prog, UNLICENSED_PATCHES, Vec::new()).commands(
+        Some("cmd"),
+        true,
+        vec![Command::new(
+            prog,
+            "check",
+            "",
+            vec![
+                Opt::value("--repo"),
+                Opt::value("--tree").help("the patch series' tree; its patches and headers are read too"),
+                Opt::flag("--release").help("a patch that still has no licence is a problem"),
+            ],
+        )],
+    )
 }
 
 fn say_all(lines: &[String], to_stderr: bool) {
@@ -87,109 +145,74 @@ fn say_all(lines: &[String], to_stderr: bool) {
     }
 }
 
-/// The options of a command, or the exit status when they end the program (help or a usage error).
-fn options(args: &[String], specs: &[Opt], usage: &str) -> Result<Namespace, ExitCode> {
-    match read(specs, args) {
-        Ok(options) => Ok(options),
-        Err(Halt::Help) => {
-            println!("{usage}");
-            Err(ExitCode::SUCCESS)
-        }
-        Err(Halt::Error(text)) => Err(refuse(&text, usage)),
-        Err(Halt::Done(stop)) => Err(ExitCode::from(stop.print() as u8)),
-    }
+/// What stops a tool: the last line of Python's traceback, exit status 1.
+fn fail(text: &str) -> ExitCode {
+    let _ = io::stdout().flush();
+    eprintln!("{text}");
+    ExitCode::from(1)
 }
 
-/// The values of options that must be given, in their order.
-fn required<'o>(options: &'o Namespace, names: &[&str], usage: &str) -> Result<Vec<&'o str>, ExitCode> {
-    names
-        .iter()
-        .map(|name| match options.required(name) {
-            Ok(value) => Ok(value),
-            Err(text) => Err(refuse(&text, usage)),
-        })
-        .collect()
+fn read(parser: Parser, args: &[String]) -> Result<Namespace, ExitCode> {
+    parser.parse(args).map_err(|stop| ExitCode::from(stop.print() as u8))
 }
 
-fn patch_licenses(args: &[String]) -> Result<ExitCode, ExitCode> {
-    let specs = [
-        Opt::value("--tree"),
-        Opt::value("--credits"),
-        Opt::value("--out"),
-        Opt::value("--source"),
-        Opt::value("--research"),
-    ];
-    let options = options(args, &specs, PATCH_LICENSES)?;
-    let given = required(&options, &["--tree", "--credits", "--out"], PATCH_LICENSES)?;
-    let (tree, credits, out) = (
-        PathBuf::from(given[0]),
-        PathBuf::from(given[1]),
-        PathBuf::from(given[2]),
-    );
+fn path(options: &Namespace, name: &str) -> PathBuf {
+    PathBuf::from(options.get(name).unwrap_or_default())
+}
+
+fn patch_licenses(args: &[String]) -> ExitCode {
+    let options = match read(patch_licenses_parser(), args) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
     let source = options.get("--source").unwrap_or("the upstream patch series");
     let research = options.get("--research").map(PathBuf::from);
-    match licenses::run(&tree, &credits, &out, source, research.as_deref()) {
+    let out = path(&options, "--out");
+    match licenses::run(
+        &path(&options, "--tree"),
+        &path(&options, "--credits"),
+        &out,
+        source,
+        research.as_deref(),
+    ) {
         Ok((lines, code)) => {
             say_all(&lines, false);
-            Ok(ExitCode::from(code))
+            ExitCode::from(code)
         }
-        Err(text) => Err(fail(&text)),
+        Err(text) => fail(&text),
     }
 }
 
-fn patch_headers(args: &[String]) -> Result<ExitCode, ExitCode> {
-    let Some((command, rest)) = args.split_first() else {
-        return Err(refuse("lint or add is needed", PATCH_HEADERS));
+fn patch_headers(args: &[String]) -> ExitCode {
+    let options = match read(patch_headers_parser(), args) {
+        Ok(options) => options,
+        Err(code) => return code,
     };
-    let mut specs = vec![Opt::value("--tree"), Opt::value("--research")];
-    match command.as_str() {
-        "lint" => {}
-        "add" => specs.push(Opt::value("--credits")),
-        "-h" | "--help" => {
-            println!("{PATCH_HEADERS}");
-            return Ok(ExitCode::SUCCESS);
-        }
-        other => return Err(refuse(&format!("unknown command {other}; lint or add"), PATCH_HEADERS)),
-    }
-    let options = options(rest, &specs, PATCH_HEADERS)?;
-    let names: &[&str] = if command == "add" {
-        &["--tree", "--research", "--credits"]
-    } else {
-        &["--tree", "--research"]
-    };
-    let given = required(&options, names, PATCH_HEADERS)?;
-    let (tree, research) = (PathBuf::from(given[0]), PathBuf::from(given[1]));
-    if command == "lint" {
+    let (tree, research) = (path(&options, "--tree"), path(&options, "--research"));
+    if options.get("cmd") == Some("lint") {
         return match headers::run_lint(&tree, &research) {
             Ok((problems, line, code)) => {
                 say_all(&problems, true);
                 println!("{line}");
-                Ok(ExitCode::from(code))
+                ExitCode::from(code)
             }
-            Err(text) => Err(fail(&text)),
+            Err(text) => fail(&text),
         };
     }
-    let credits = PathBuf::from(given[2]);
-    match headers::run_add(&tree, &credits, &research, &mut io::stderr()) {
+    match headers::run_add(&tree, &path(&options, "--credits"), &research, &mut io::stderr()) {
         Ok(line) => {
             println!("{line}");
-            Ok(ExitCode::SUCCESS)
+            ExitCode::SUCCESS
         }
-        Err(text) => Err(fail(&text)),
+        Err(text) => fail(&text),
     }
 }
 
-fn unlicensed_patches(args: &[String]) -> Result<ExitCode, ExitCode> {
-    match args.first().map(String::as_str) {
-        Some("check") => {}
-        Some("-h" | "--help") => {
-            println!("{UNLICENSED_PATCHES}");
-            return Ok(ExitCode::SUCCESS);
-        }
-        _ => return Err(refuse("check is needed", UNLICENSED_PATCHES)),
-    }
-    let specs = [Opt::value("--repo"), Opt::value("--tree"), Opt::flag("--release")];
-    let options = options(&args[1..], &specs, UNLICENSED_PATCHES)?;
+fn unlicensed_patches(args: &[String]) -> ExitCode {
+    let options = match read(unlicensed_patches_parser(), args) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
     let repo = options.get("--repo").map_or_else(repository, PathBuf::from);
     let tree = options.get("--tree").map(PathBuf::from);
     match unlicensed::check(&repo, tree.as_deref(), options.flag("--release")) {
@@ -201,27 +224,28 @@ fn unlicensed_patches(args: &[String]) -> Result<ExitCode, ExitCode> {
                 bare.len(),
                 found.len()
             );
-            Ok(ExitCode::from(u8::from(!found.is_empty())))
+            ExitCode::from(u8::from(!found.is_empty()))
         }
-        Err(text) => Err(fail(&text)),
+        Err(text) => fail(&text),
     }
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some((command, rest)) = args.split_first() else {
-        return refuse("a command is needed", USAGE);
-    };
-    let done = match command.as_str() {
-        "patch-licenses" => patch_licenses(rest),
-        "patch-headers" => patch_headers(rest),
-        "unlicensed-patches" => unlicensed_patches(rest),
-        "-h" | "--help" => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let done = match args.first().map(String::as_str) {
+        Some("patch-licenses") => patch_licenses(&args[1..]),
+        Some("patch-headers") => patch_headers(&args[1..]),
+        Some("unlicensed-patches") => unlicensed_patches(&args[1..]),
+        _ => {
+            return match overview().parse(&args) {
+                Ok(_) => ExitCode::from(2),
+                Err(stop) => ExitCode::from(stop.print() as u8),
+            }
         }
-        other => return refuse(&format!("unknown command {other}"), USAGE),
     };
     let _ = io::stdout().flush();
-    done.unwrap_or_else(|code| code)
+    done
 }

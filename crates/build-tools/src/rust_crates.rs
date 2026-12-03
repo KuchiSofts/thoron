@@ -67,25 +67,60 @@ pub fn env(src: &Path) -> Vec<(String, OsString)> {
 
 /// `shutil.which(name, path=path)`: the program's full path, with Windows' program extensions.
 pub fn which(name: &str, path: &OsString) -> Option<String> {
-    let mut folders: Vec<PathBuf> = std::env::split_paths(path).collect();
-    let mut extensions = vec![String::new()];
+    let path = path.to_string_lossy();
+    if path.is_empty() {
+        return None;
+    }
+    // os.pathsep, with no quoting rules (Python splits PATH as it is)
+    let mut folders: Vec<String> = path
+        .split(if cfg!(windows) { ';' } else { ':' })
+        .map(String::from)
+        .collect();
+    let mut files = vec![name.to_string()];
     if cfg!(windows) {
-        folders.insert(0, PathBuf::from("."));
-        let pathext = std::env::var("PATHEXT").unwrap_or(".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC".into());
-        extensions = pathext
+        // the current folder first, unless NoDefaultCurrentDirectoryInExePath is set (NeedCurrentDirectoryForExePath)
+        if name.contains('\\') || std::env::var_os("NoDefaultCurrentDirectoryInExePath").is_none() {
+            folders.insert(0, ".".into());
+        }
+        let pathext = std::env::var("PATHEXT")
+            .ok()
+            .filter(|p| !p.is_empty())
+            .unwrap_or(".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC".into());
+        let extensions: Vec<String> = pathext
             .split(';')
             .filter(|e| !e.is_empty())
-            .map(str::to_lowercase)
+            .map(|e| e.trim_end_matches('.').to_string())
             .collect();
-        if extensions.iter().any(|e| name.to_lowercase().ends_with(e.as_str())) {
-            extensions.insert(0, String::new());
+        files = extensions.iter().map(|e| format!("{name}{e}")).collect();
+        if extensions
+            .iter()
+            .any(|e| name.to_uppercase().ends_with(&e.to_uppercase()))
+        {
+            files.insert(0, name.to_string());
         }
     }
+    let mut seen = Vec::new();
     for folder in folders {
-        for ext in &extensions {
-            let candidate = folder.join(format!("{name}{ext}"));
-            if candidate.is_file() && is_executable(&candidate) {
-                return Some(py::show(&candidate));
+        let normal = if cfg!(windows) {
+            folder.replace('/', "\\").to_lowercase()
+        } else {
+            folder.clone()
+        };
+        if seen.contains(&normal) {
+            continue;
+        }
+        seen.push(normal);
+        for file in &files {
+            // os.path.join, which keeps the folder as it is written (`.\gn.EXE`, not pathlib's `gn.EXE`)
+            let separators: &[char] = if cfg!(windows) { &['\\', '/', ':'] } else { &['/'] };
+            let joined = if folder.is_empty() || folder.ends_with(separators) {
+                format!("{folder}{file}")
+            } else {
+                format!("{folder}{}{file}", std::path::MAIN_SEPARATOR)
+            };
+            let candidate = Path::new(&joined);
+            if candidate.exists() && !candidate.is_dir() && is_executable(candidate) {
+                return Some(joined);
             }
         }
     }
@@ -106,13 +141,25 @@ fn is_executable(path: &Path) -> bool {
 }
 
 /// `str(subprocess.CalledProcessError)`.
-fn called_process_error(args: &[String], code: Option<i32>) -> Failure {
+fn called_process_error(args: &[String], code: i64) -> Failure {
     let listed = format!("[{}]", args.iter().map(|a| py::repr(a)).collect::<Vec<_>>().join(", "));
-    let end = match code {
-        Some(code) => format!("returned non-zero exit status {code}."),
-        None => "died with an unknown signal.".into(),
-    };
-    Failure::new("CalledProcessError", format!("Command '{listed}' {end}"))
+    Failure::new(
+        "CalledProcessError",
+        format!("Command '{listed}' {}", py::exit_words(code)),
+    )
+}
+
+/// The program to start: on Windows a relative path with a folder in it (`.\gn.EXE`, which `which` gives for
+/// the current folder) is taken from this process's current folder, as CreateProcess does for Python, not from
+/// the child's working folder.
+fn program_path(program: &str) -> PathBuf {
+    let path = PathBuf::from(program);
+    if cfg!(windows) && path.is_relative() && program.contains(['\\', '/']) {
+        if let Ok(here) = std::env::current_dir() {
+            return here.join(path);
+        }
+    }
+    path
 }
 
 struct Step<'a> {
@@ -125,8 +172,8 @@ struct Step<'a> {
 }
 
 /// `subprocess.run(args, cwd=..., env=..., input=..., capture_output=..., check=...)`: the exit code.
-fn step(s: Step) -> Result<i32> {
-    let mut cmd = Command::new(&s.args[0]);
+fn step(s: Step) -> Result<i64> {
+    let mut cmd = Command::new(program_path(&s.args[0]));
     cmd.args(&s.args[1..]).current_dir(s.cwd);
     for (key, value) in s.env.into_iter().flatten() {
         cmd.env(key, value);
@@ -142,17 +189,17 @@ fn step(s: Step) -> Result<i32> {
                 use std::io::Write;
                 let _ = stdin.write_all(data);
             }
-            child.wait().map_err(|e| Failure::new("OSError", e.to_string()))?.code()
+            py::returncode(child.wait().map_err(|e| Failure::new("OSError", e.to_string()))?)
         } else {
-            py::run(cmd, s.input.as_deref())?.status.code()
+            py::returncode(py::run(cmd, s.input.as_deref())?.status)
         }
     } else {
-        cmd.status().map_err(|e| py::spawn_error(&e, &s.args[0]))?.code()
+        py::returncode(cmd.status().map_err(|e| py::spawn_error(&e, &s.args[0]))?)
     };
-    if s.check && code != Some(0) {
+    if s.check && code != 0 {
         return Err(called_process_error(&s.args, code));
     }
-    Ok(code.unwrap_or(-1))
+    Ok(code)
 }
 
 pub fn run(src: &Path) -> Result<()> {
@@ -301,7 +348,7 @@ pub fn format_build_files(src: &Path, gn: &str) -> Result<()> {
     cmd.args(&args[1..]).current_dir(src);
     let out = py::run(cmd, None)?;
     if !out.status.success() {
-        return Err(called_process_error(&args, out.status.code()));
+        return Err(called_process_error(&args, py::returncode(out.status)));
     }
     let porcelain = match py::decode_error(&out.stdout) {
         Some(failure) => return Err(failure),

@@ -6,9 +6,13 @@
 use std::process::ExitCode;
 
 const USAGE: &str = "\
+usage: thoron-build [-h]
+                    {pipeline,buildinfo,source-tree,patch-edit,rebase-report,rebase-merge,release-args,rust-crates,wslconfig}
+                    ...
+
 The helpers that build Thoron, one command each (`thoron-build <command> --help` for its own help).
 
-Usage:
+Commands:
     thoron-build pipeline preflight|apply|buildinfo ...   preflight checks, upstream's setup, the build record
     thoron-build buildinfo ...                            BUILDINFO.json, what a build was made from
     thoron-build source-tree export|verify|materialize    the browser's source on its pinned upstream commit

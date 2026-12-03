@@ -213,3 +213,36 @@ fn audit_diff_reports_what_a_change_adds() {
         "{err}"
     );
 }
+
+/// Every help starts with a usage line: the program's own, and crx-id's and compare-release's (their Python had no
+/// help and took --help for a file name; their usage line is the one they print for a wrong command line).
+#[test]
+fn every_help_starts_with_its_usage() {
+    let (code, out, _) = run(&["--help"]);
+    assert_eq!(code, Some(0));
+    assert!(
+        out.starts_with(
+            "usage: thoron-audit [-h] {audit-diff,patch-delta,crx-id,binary-policy,compare-release} ...\n\nSecurity"
+        ),
+        "{out}"
+    );
+    let (code, _, err) = run(&["nope"]);
+    assert_eq!(code, Some(2));
+    assert!(err.starts_with("usage: thoron-audit [-h] {"), "{err}");
+    for (check, usage) in [
+        (
+            "crx-id",
+            "usage: thoron-audit crx-id FILE.crx [--expect EXTENSION_ID]\n\nVerify a CRX3",
+        ),
+        (
+            "compare-release",
+            "usage: thoron-audit compare-release RELEASE.zip INSTALL_DIR [--strict]\n\nCompare every file",
+        ),
+    ] {
+        for flag in ["--help", "-h"] {
+            let (code, out, _) = run(&[check, flag]);
+            assert_eq!(code, Some(0));
+            assert!(out.starts_with(usage), "{out}");
+        }
+    }
+}

@@ -7,6 +7,46 @@
 
 use crate::value::{split_whitespace, PyStr};
 use std::io::{self, BufRead, Write};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The `Server` header: BaseHTTPRequestHandler's version string, with the house value of thoron-qa's servers in place
+/// of Python's version (`BaseHTTP/0.6 Python/3.12.8`).
+pub const SERVER: &str = "BaseHTTP/0.6 thoron-qa";
+
+/// `email.utils.formatdate(t, usegmt=True)`, the `Date` header send_response adds: `Wed, 03 Dec 2026 12:00:00 GMT`.
+pub fn http_date(time: SystemTime) -> String {
+    let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    // the civil date of a day number (Howard Hinnant's algorithm)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    format!(
+        "{}, {day:02} {} {year:04} {:02}:{:02}:{:02} GMT",
+        DAYS[days.rem_euclid(7) as usize],
+        MONTHS[(month - 1) as usize],
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+/// send_response's status line and the two headers it adds (Server, Date).
+fn status_line(code: u16, message: &str) -> Vec<u8> {
+    let date = http_date(SystemTime::now());
+    let line = format!("HTTP/1.0 {code} {message}\r\nServer: {SERVER}\r\nDate: {date}\r\n");
+    line.chars().map(|c| c as u32 as u8).collect()
+}
 
 /// The longest request line or header line read (http.server's and http.client's limit).
 const MOST_LINE: usize = 65536;
@@ -112,7 +152,7 @@ pub fn send_error(
         .replace("%(explain)s", &escape(explain));
     let mut head = Vec::new();
     if version != "HTTP/0.9" {
-        head.extend(format!("HTTP/1.0 {code} {message}\r\n").chars().map(|c| c as u32 as u8));
+        head.extend(status_line(code, message));
         head.extend_from_slice(b"Connection: close\r\n");
         head.extend_from_slice(b"Content-Type: text/html;charset=utf-8\r\n");
         head.extend(format!("Content-Length: {}\r\n\r\n", body.len()).bytes());
@@ -127,12 +167,15 @@ pub fn send_error(
 /// The handler's `_send`: the status line, Content-Type, Content-Length and Cache-Control: no-store, the body.
 pub fn send(out: &mut impl Write, version: &str, code: u16, content_type: &str, body: &[u8]) -> io::Result<()> {
     if version != "HTTP/0.9" {
-        let head = format!(
-            "HTTP/1.0 {code} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\r\n",
-            status(code).0,
-            body.len()
+        let mut head = status_line(code, status(code).0);
+        head.extend(
+            format!(
+                "Content-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\r\n",
+                body.len()
+            )
+            .bytes(),
         );
-        out.write_all(head.as_bytes())?;
+        out.write_all(&head)?;
     }
     out.write_all(body)?;
     out.flush()

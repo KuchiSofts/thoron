@@ -17,16 +17,19 @@ use thoron_qa::{http, py};
 
 use crate::{ads, AD_HOSTS, ARTICLE, NEWS, SCALE};
 
-/// `certificate(work)`: a throwaway certificate for the demo's names, made for this run (kept in memory); its
-/// `spki_pin()` is the hash of its key that the browser is told to accept (so the pages show as secure, as real
-/// news sites are).
-pub fn certificate() -> io::Result<tls::Certificate> {
+/// `certificate(work)`: a throwaway certificate for the demo's names, made for this run and written into `work`
+/// (`demo-cert.pem`, `demo-key.pem`, as the Python wrote them); its `spki_pin()` is the hash of its key that the
+/// browser is told to accept (so the pages show as secure, as real news sites are).
+pub fn certificate(work: &std::path::Path) -> io::Result<tls::Certificate> {
     let names: Vec<tls::Name> = std::iter::once(NEWS)
         .chain(AD_HOSTS)
         .map(|host| tls::Name::Dns(host.to_string()))
         .collect();
     let now = tls::now();
-    tls::Certificate::self_signed(NEWS, &names, now - 86400, now + 2 * 86400)
+    let certificate = tls::Certificate::self_signed(NEWS, &names, now - 86400, now + 2 * 86400)?;
+    std::fs::write(work.join("demo-cert.pem"), certificate.pem())?;
+    std::fs::write(work.join("demo-key.pem"), certificate.private_key_pem())?;
+    Ok(certificate)
 }
 
 /// What the server answers a request.

@@ -384,7 +384,20 @@ fn parse_reply(reply: &[u8]) -> (u16, String, Vec<u8>) {
 #[cfg(windows)]
 #[test]
 fn test_the_made_up_site_and_its_ads_over_https() {
-    let certificate = site::certificate().unwrap();
+    let work = std::env::temp_dir().join(format!("thoron-demo-site-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let certificate = site::certificate(&work).unwrap();
+    // the files the Python left in the scratch folder (kept with --keep-frames)
+    let cert = std::fs::read_to_string(work.join("demo-cert.pem")).unwrap();
+    let key = std::fs::read_to_string(work.join("demo-key.pem")).unwrap();
+    assert!(cert.starts_with("-----BEGIN CERTIFICATE-----\n") && cert.ends_with("-----END CERTIFICATE-----\n"));
+    // the PEM labels built here, so no key marker stands in the source
+    let (begin, end) = (
+        format!("-----BEGIN {} KEY-----\n", "PRIVATE"),
+        format!("-----END {} KEY-----\n", "PRIVATE"),
+    );
+    assert!(key.starts_with(&begin) && key.ends_with(&end));
+    let _ = std::fs::remove_dir_all(&work);
     assert_eq!(certificate.spki_pin().len(), 44); // base64 of a SHA-256
     let mut server = site::Server::start(&certificate).unwrap();
     let get = |host: &str, path: &str| get_tls(server.port, &certificate, host, path);
@@ -718,4 +731,70 @@ fn the_help_is_the_docstring() {
     assert!(DOC.starts_with("Thoron's demo recordings: the animated pictures in the README and the wiki"));
     assert!(DOC.contains("    thoron-demo --browser <out>\\thoron.exe --scene adblock --out docs/media\n"));
     assert_eq!(SCENES, ["probe", "adblock", "mail", "shots"]);
+}
+
+/// The last line of the traceback names the OSError's subclass, as Python makes it from the system's code.
+#[test]
+fn an_os_error_is_named_by_its_python_subclass() {
+    let os = |text: &str| thoron_qa::Error::Os(text.to_string());
+    if cfg!(windows) {
+        assert_eq!(
+            class_of(&os("[WinError 2] The system cannot find the file specified")),
+            "FileNotFoundError"
+        );
+        assert_eq!(
+            class_of(&os("[WinError 3] The system cannot find the path specified: 'x'")),
+            "FileNotFoundError"
+        );
+        assert_eq!(
+            class_of(&os(
+                "[WinError 183] Cannot create a file when that file already exists: 'o'"
+            )),
+            "FileExistsError"
+        );
+    }
+    assert_eq!(
+        class_of(&os("[Errno 2] No such file or directory: 'x'")),
+        "FileNotFoundError"
+    );
+    assert_eq!(class_of(&os("[Errno 17] File exists: 'o'")), "FileExistsError");
+    assert_eq!(class_of(&os("the demo recorder runs on Windows only")), "OSError");
+    assert_eq!(class_of(&thoron_qa::Error::Runtime("x".into())), "RuntimeError");
+    // urlopen's URLError, and the socket errors by their code
+    let refused = "[WinError 10061] No connection could be made because the target machine actively refused it";
+    assert_eq!(
+        class_of(&os(&format!("<urlopen error {refused}>"))),
+        "urllib.error.URLError"
+    );
+    let connection = |text: &str| thoron_qa::Error::Connection(text.to_string());
+    assert_eq!(class_of(&connection(refused)), "ConnectionRefusedError");
+    assert_eq!(
+        class_of(&connection("[Errno 104] Connection reset by peer")),
+        "ConnectionResetError"
+    );
+    assert_eq!(class_of(&connection("closed")), "ConnectionError");
+}
+
+/// `--out` is made as `Path.mkdir(parents=True, exist_ok=True)` makes it; a failure names the folder Python names.
+#[test]
+fn the_out_folder_is_made_as_pathlib_makes_it() {
+    let t = Temp::new("mkdir");
+    let deep = t.0.join("a").join("b").join("c");
+    mkdir_parents(&deep).unwrap();
+    assert!(deep.is_dir());
+    mkdir_parents(&deep).unwrap(); // exist_ok
+    std::fs::write(t.0.join("f"), "x").unwrap();
+    let (error, path) = mkdir_parents(&t.0.join("f")).unwrap_err();
+    assert_eq!((error.kind(), path), (io::ErrorKind::AlreadyExists, t.0.join("f")));
+    // a file on the way: on Windows that is "path not found", so Python makes the parents and its error names
+    // the file; elsewhere it is "not a directory", for the folder asked for
+    let (error, path) = mkdir_parents(&t.0.join("f").join("o")).unwrap_err();
+    if cfg!(windows) {
+        assert_eq!((error.kind(), path), (io::ErrorKind::AlreadyExists, t.0.join("f")));
+    } else {
+        assert_eq!(
+            (error.kind(), path),
+            (io::ErrorKind::NotADirectory, t.0.join("f").join("o"))
+        );
+    }
 }

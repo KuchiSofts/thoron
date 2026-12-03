@@ -14,18 +14,25 @@
 pub mod about_updater_states_check;
 pub mod der;
 pub mod guide_run;
+pub mod pages;
 pub mod rsa;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
 pub mod sandbox_first_run_check;
 pub mod sandbox_guides_check;
+pub mod sandbox_import_chrome_firefox_check;
+pub mod sandbox_import_extensions_check;
+pub mod sandbox_import_guide_check;
+pub mod sandbox_import_tabs_check;
 pub mod sandbox_native_messaging_check;
 pub mod sandbox_policy_netlog;
 pub mod sandbox_portable_drive_check;
 pub mod sandbox_portable_passphrase_check;
 pub mod sandbox_portable_traces;
+pub mod sandbox_settings_import_check;
 pub mod sandbox_smartscreen_check;
 pub mod sandbox_thoron_setup_check;
+pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
 pub mod tls;
 
@@ -39,22 +46,31 @@ pub const CHECKS: &[(&str, &str, &str, Main)] = &[
     ("sandbox-chrome-passwords-check", "sandbox_chrome_passwords_check.py", sandbox_chrome_passwords_check::DOC, sandbox_chrome_passwords_check::main),
     ("sandbox-first-run-check", "sandbox_first_run_check.py", sandbox_first_run_check::DOC, sandbox_first_run_check::main),
     ("sandbox-guides-check", "sandbox_guides_check.py", sandbox_guides_check::DOC, sandbox_guides_check::main),
+    ("sandbox-import-chrome-firefox-check", "sandbox_import_chrome_firefox_check.py", sandbox_import_chrome_firefox_check::DOC, sandbox_import_chrome_firefox_check::main),
+    ("sandbox-import-extensions-check", "sandbox_import_extensions_check.py", sandbox_import_extensions_check::DOC, sandbox_import_extensions_check::main),
+    ("sandbox-import-guide-check", "sandbox_import_guide_check.py", sandbox_import_guide_check::DOC, sandbox_import_guide_check::main),
+    ("sandbox-import-tabs-check", "sandbox_import_tabs_check.py", sandbox_import_tabs_check::DOC, sandbox_import_tabs_check::main),
     ("sandbox-native-messaging-check", "sandbox_native_messaging_check.py", sandbox_native_messaging_check::DOC, sandbox_native_messaging_check::main),
     ("sandbox-policy-netlog", "sandbox_policy_netlog.py", sandbox_policy_netlog::DOC, sandbox_policy_netlog::main),
     ("sandbox-portable-drive-check", "sandbox_portable_drive_check.py", sandbox_portable_drive_check::DOC, sandbox_portable_drive_check::main),
     ("sandbox-portable-passphrase-check", "sandbox_portable_passphrase_check.py", sandbox_portable_passphrase_check::DOC, sandbox_portable_passphrase_check::main),
     ("sandbox-portable-traces", "sandbox_portable_traces.py", sandbox_portable_traces::DOC, sandbox_portable_traces::main),
+    ("sandbox-settings-import-check", "sandbox_settings_import_check.py", sandbox_settings_import_check::DOC, sandbox_settings_import_check::main),
     ("sandbox-smartscreen-check", "sandbox_smartscreen_check.py", sandbox_smartscreen_check::DOC, sandbox_smartscreen_check::main),
     ("sandbox-thoron-setup-check", "sandbox_thoron_setup_check.py", sandbox_thoron_setup_check::DOC, sandbox_thoron_setup_check::main),
+    ("sandbox-vivaldi-opera-check", "sandbox_vivaldi_opera_check.py", sandbox_vivaldi_opera_check::DOC, sandbox_vivaldi_opera_check::main),
 ];
 
 /// Every command of the program inside the Sandbox.
 #[rustfmt::skip]
 pub fn inside_commands() -> Vec<shared::Inside> {
     [
+        pages::INSIDE,
         guide_run::INSIDE,
         sandbox_browser_update_check::INSIDE,
+        sandbox_import_extensions_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
+        sandbox_settings_import_check::INSIDE,
     ]
     .concat()
 }

@@ -4,55 +4,34 @@
 //! tools/qa/adblock_strict_check.py: native ad blocking, strict blocking: a page the lists block is not opened,
 //! checked end to end and offline (ROADMAP P5.37), with the hosts of EasyList's first plain host rule and of
 //! uBlock Origin's badware list's first `$doc` and `$all` rules, in three modes (control, native, site-off). The
-//! whole text is [`crate::texts::STRICT_DOC`]. [`PLAIN_HOST`], [`page_hosts`] and the server are shared with the
-//! proceed check.
+//! whole text is [`crate::texts::STRICT_DOC`]. [`PLAIN_HOST`], [`page_hosts`] and the server, which the proceed
+//! check uses too, are thoron-qa's (`adblock_strict_check`).
 
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
-use std::sync::{Arc, LazyLock, Mutex};
 
-use regex::Regex;
 use serde_json::{json, Map, Value};
-use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::devtools_port;
+use thoron_qa::adblock_strict_check::{self, Server as StrictServer};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
-use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
-use crate::common::{self, full, get, get_text, open_tab};
+use crate::common::{self, get, get_text, open_tab};
 use crate::Options;
 use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
-pub const PLAIN_HOST: &str = "plain-strict.test";
+pub use thoron_qa::adblock_strict_check::PLAIN_HOST;
 pub const BLOCKED_TITLE: &str = "Thoron blocked this page";
 pub const SETTLE_S: f64 = 2.5;
-static PAGE_RULE: LazyLock<Regex> = LazyLock::new(|| full(r"\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^\$(doc|document|all)"));
 
 /// `page_hosts()`: the first `$doc` (or `$document`) and the first `$all` rule of uBlock Origin's badware list
 /// that name a whole host and nothing more: {"doc": host, "all": host}, in the order they were found.
 pub fn page_hosts(lists_text: &str) -> Vec<(String, String)> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    let mut current = String::new();
-    for line in common::lines(lists_text) {
-        if let Some(name) = line.strip_prefix("! thoron-list: ") {
-            current = py::strip(name).to_string();
-        } else if current == "ublock-badware" {
-            if let Some(m) = PAGE_RULE.captures(line) {
-                if NOT_FOR_REPORTS.iter().any(|word| m[1].contains(word)) {
-                    continue;
-                }
-                let kind = if &m[2] == "all" { "all" } else { "doc" };
-                if !found.iter().any(|(k, _)| k == kind) {
-                    found.push((kind.to_string(), m[1].to_string()));
-                }
-            }
-        }
-    }
-    found
+    adblock_strict_check::page_hosts(lists_text).into_iter().collect()
 }
 
 /// The host of `kind` in `hosts` ("" when there is none).
@@ -152,50 +131,10 @@ pub fn opened_problems(seen: &Value, kinds: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// What the server was asked: (host, path) pairs.
-pub type Asked = Arc<Mutex<BTreeSet<(String, String)>>>;
-
-fn send(reply: &mut Responder, status: u16, body: &[u8], headers: &[(&str, &str)]) {
-    reply.send_response(status);
-    reply.send_header("Content-Type", "text/html; charset=utf-8");
-    reply.send_header("Content-Length", &body.len().to_string());
-    reply.send_header("Cache-Control", "no-store");
-    for (name, value) in headers {
-        reply.send_header(name, value);
-    }
-    if reply.end_headers().is_ok() {
-        let _ = reply.write(body);
-    }
-}
-
 /// `Server`: answers for every name used, writes down which (host, path) were asked; `/go` of the plain host
-/// sends the browser to the page of the "host" host.
-pub fn strict_server(hosts: &[(String, String)]) -> Result<(Server, Asked)> {
-    let asked: Asked = Arc::new(Mutex::new(BTreeSet::new()));
-    let shared = asked.clone();
-    let mut names: BTreeSet<String> = hosts.iter().map(|(_, h)| h.clone()).collect();
-    names.insert(PLAIN_HOST.into());
-    let go = format!("http://{}/page", host(hosts, "host"));
-    let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
-        let name = common::host_of(request);
-        let path = request.path.split('?').next().unwrap_or("").to_string();
-        if name == "127.0.0.1" && path == "/warm.html" {
-            send(reply, 200, WARM_HTML.as_bytes(), &[]);
-            return;
-        }
-        if names.contains(&name) && path != "/favicon.ico" {
-            shared
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert((name.clone(), path.clone()));
-        }
-        if name == PLAIN_HOST && path == "/go" {
-            send(reply, 302, b"", &[("Location", &go)]);
-        } else {
-            send(reply, 200, b"<!doctype html><title>plain</title><p>a page</p>", &[]);
-        }
-    })?;
-    Ok((server, asked))
+/// sends the browser to the page of the "host" host. thoron-qa's, started with this check's hosts.
+pub fn strict_server(hosts: &[(String, String)]) -> Result<StrictServer> {
+    StrictServer::start(&hosts.iter().cloned().collect())
 }
 
 pub const READ: &str = r#"JSON.stringify({title: document.title, text: document.body ? document.body.innerText : '',
@@ -235,11 +174,11 @@ pub fn run_mode(
     let profile = common::mkdtemp(&format!("strict-{mode}-"), work)?;
     let mut seen = Map::new();
     let urls = cases(hosts);
-    let (server, asked) = strict_server(hosts)?;
+    let server = strict_server(hosts)?;
     let mut names: BTreeSet<String> = hosts.iter().map(|(_, h)| h.clone()).collect();
     names.insert(PLAIN_HOST.into());
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut proc = launch(browser, &profile, server.port(), &refs, mode != "control", &[])?;
+    let mut proc = launch(browser, &profile, server.port, &refs, mode != "control", &[])?;
     let mut port = None;
     let ran = (|| -> Result<Vec<String>> {
         let devtools = devtools_port(&profile)?;
@@ -248,7 +187,7 @@ pub fn run_mode(
             allow_ads_on(devtools, host(hosts, "host"))?;
         }
         if mode != "control" {
-            common::warm_up(devtools, server.port())?;
+            common::warm_up(devtools, server.port)?;
         }
         let kinds: &[&str] = if mode == "site-off" {
             &["host"]
@@ -273,12 +212,7 @@ pub fn run_mode(
             ws.close();
             clicked?;
         }
-        let pairs: Vec<Value> = asked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .map(|(h, p)| json!([h, p]))
-            .collect();
+        let pairs: Vec<Value> = server.asked().iter().map(|(h, p)| json!([h, p])).collect();
         seen.insert("asked".into(), Value::Array(pairs));
         let seen = Value::Object(seen.clone());
         Ok(if mode == "native" {

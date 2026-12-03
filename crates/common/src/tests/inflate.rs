@@ -400,6 +400,8 @@ fn damaged_zip_entries_stop_where_zipfile_stops() {
     for (name, data) in [("a.bin", a), ("b.txt", b"thoron ".repeat(500))] {
         let mut info = crate::zip::ZipInfo::new(name, [1980, 1, 1, 0, 0, 0]).unwrap_or_else(|e| panic!("{e}"));
         info.compress_type = crate::zip::DEFLATED;
+        // as Python writes it on Windows (create_system 0) on every system, for the same bytes
+        info.create_system = 0;
         writer.writestr(info, &data).unwrap_or_else(|e| panic!("{e}"));
     }
     let zip = writer.close().unwrap_or_else(|e| panic!("{e}")).into_inner();

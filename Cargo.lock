@@ -543,6 +543,7 @@ dependencies = [
  "regex",
  "serde_json",
  "thoron-common",
+ "thoron-update-manifest",
 ]
 
 [[package]]
@@ -565,6 +566,20 @@ dependencies = [
  "flate2",
  "regex",
  "thoron-common",
+]
+
+[[package]]
+name = "thoron-qa-mail"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
+ "serde_json",
+ "thoron-common",
+ "thoron-qa",
+ "thoron-qa-checks",
+ "thoron-release",
+ "thoron-update-manifest",
 ]
 
 [[package]]

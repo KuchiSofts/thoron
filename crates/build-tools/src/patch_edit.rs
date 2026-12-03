@@ -374,7 +374,7 @@ pub fn parser(prog: &str) -> Parser {
     let command = |name: &'static str, opts: Vec<Opt>| pyargs::Command {
         name,
         help: None,
-        parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, opts),
+        parser: Parser::new(format!("{prog} {name}"), "", opts),
     };
     let push = vec![
         Opt::value("--src").required(),

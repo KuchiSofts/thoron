@@ -602,7 +602,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         .map(|name| pyargs::Command {
             name,
             help: None,
-            parser: Parser::new(format!("{prog} {name}"), DESCRIPTION, options(name)),
+            parser: Parser::new(format!("{prog} {name}"), "", options(name)),
         })
         .collect();
     let parser = Parser::new(prog, DESCRIPTION, Vec::new()).commands(Some("cmd"), true, commands);

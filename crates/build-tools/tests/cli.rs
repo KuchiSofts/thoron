@@ -262,3 +262,80 @@ fn test_buildinfo_time_out_of_range_as_python() {
     };
     assert_eq!(err.replace("\r\n", "\n"), expected);
 }
+
+/// The other commands' help has no description either (Python's words, byte for byte).
+#[test]
+fn test_command_help_has_no_description_as_python() {
+    let cases: [(&[&str], String); 3] = [
+        (
+            &["release-args", "check", "--help"],
+            [
+                "usage: thoron-build release-args check [-h] --args ARGS --platform {win,linux}",
+                "",
+                "options:",
+                "  -h, --help            show this help message and exit",
+                "  --args ARGS",
+                "  --platform {win,linux}",
+            ]
+            .map(|l| {
+                format!(
+                    "{l}
+"
+                )
+            })
+            .concat(),
+        ),
+        (
+            &["source-tree", "verify", "--help"],
+            [
+                "usage: thoron-build source-tree verify [-h] --upstream UPSTREAM --source",
+                &format!("{}SOURCE", " ".repeat(39)),
+                "",
+                "options:",
+                "  -h, --help           show this help message and exit",
+                "  --upstream UPSTREAM  a clone that has the pinned commit",
+                "  --source SOURCE",
+            ]
+            .map(|l| {
+                format!(
+                    "{l}
+"
+                )
+            })
+            .concat(),
+        ),
+        (
+            &["patch-edit", "snapshot", "--help"],
+            [
+                "usage: thoron-build patch-edit snapshot [-h] --src SRC [--name NAME]",
+                "",
+                "options:",
+                "  -h, --help   show this help message and exit",
+                "  --src SRC",
+                "  --name NAME",
+            ]
+            .map(|l| {
+                format!(
+                    "{l}
+"
+                )
+            })
+            .concat(),
+        ),
+    ];
+    for (args, expected) in cases {
+        let (code, out, _) = run(args);
+        assert_eq!(
+            (
+                code,
+                out.replace(
+                    "
+", "
+"
+                )
+            ),
+            (Some(0), expected),
+            "{args:?}"
+        );
+    }
+}

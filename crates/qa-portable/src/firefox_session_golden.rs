@@ -184,7 +184,7 @@ pub fn build(firefox: &Path, work: &Path, out: &Path) -> Result<Built> {
     let made = (|| -> Result<Built> {
         let port = free_port()?;
         files::write_text(&profile.join("user.js"), &user_js(port))?;
-        let server = golden::PageServer::new(0)?;
+        let server = golden::PageServer::start(0)?;
         let ran = (|| -> Result<Value> {
             // Firefox's chrome code (where tabs, groups and windows are made) needs system access
             let mut command = Command::new(firefox);
@@ -215,7 +215,7 @@ pub fn build(firefox: &Path, work: &Path, out: &Path) -> Result<Built> {
             }
             Ok(built)
         })();
-        server.close();
+        drop(server);
         let built = ran?;
         let written = profile.join("sessionstore.jsonlz4");
         if !written.is_file() {

@@ -7,13 +7,12 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::SystemTime;
 
 use serde_json::{json, Value};
 use thoron_common::pyjson::{self as spyjson, Style};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
-use thoron_qa::http::{self, Server};
+use thoron_qa::http;
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 use thoron_sessions::{self as sessions, Pickle, PickleWriter};
@@ -22,7 +21,6 @@ use crate::scripts;
 use crate::util;
 
 pub const PORT: u16 = 47615;
-pub const TITLE: &str = "Thoron session test ";
 /// The browser writes its session a few seconds after a change.
 pub const SAVE_WAIT_S: f64 = 4.0;
 /// Where the copies put every window: off the screen, the same on every PC.
@@ -37,72 +35,8 @@ pub fn extension_manifest() -> String {
     )
 }
 
-/// `NAME_RE.match(path)`: `^/p/([a-z0-9-]{1,40})$` (a line end before the end is let through, as `$` does).
-pub fn page_name(path: &str) -> Option<&str> {
-    let name = path.strip_prefix("/p/")?;
-    let name = name.strip_suffix('\n').unwrap_or(name);
-    let ok = (1..=40).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    ok.then_some(name)
-}
-
-pub fn page(name: &str) -> Vec<u8> {
-    format!("<!doctype html><meta charset='utf-8'><title>{TITLE}{name}</title><p>{name}</p>").into_bytes()
-}
-
-/// Python's answer to a method its handler does not have.
-fn unsupported(request: &http::Request, reply: &mut http::Responder) {
-    let message = format!("Unsupported method ({})", thoron_common::python::repr(&request.method));
-    let _ = reply.send_error(501, Some(&message));
-}
-
-/// Serves /p/<name> on 127.0.0.1 with the title "Thoron session test <name>" (HTTP/1.1, as the Python server
-/// answered).
-pub struct PageServer {
-    server: Server,
-    pub port: u16,
-    pub base: String,
-}
-
-impl PageServer {
-    pub fn new(port: u16) -> Result<PageServer> {
-        let server = Server::start_on(port, |request, reply| {
-            if request.method != "GET" {
-                return unsupported(request, reply);
-            }
-            let name = page_name(&request.path);
-            let body = name.map_or_else(|| b"not found".to_vec(), page);
-            let status = if name.is_some() { 200 } else { 404 };
-            let head = format!(
-                "HTTP/1.1 {status} {}\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: {}\r\nContent-Type: {}\r\n\
-                 Content-Length: {}\r\nCache-Control: no-store\r\n\r\n",
-                http::reason(status),
-                http::http_date(SystemTime::now()),
-                if name.is_some() {
-                    "text/html; charset=utf-8"
-                } else {
-                    "text/plain"
-                },
-                body.len()
-            );
-            // a browser that closes drops its connections; nothing to report
-            let stream = reply.stream();
-            let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body));
-        })?;
-        let port = server.port();
-        Ok(PageServer {
-            server,
-            port,
-            base: format!("http://127.0.0.1:{port}/p/"),
-        })
-    }
-
-    pub fn close(mut self) {
-        self.server.shutdown();
-    }
-}
+/// The pages /p/<name> titled "Thoron session test <name>", and the server that serves them: thoron-qa's.
+pub use thoron_qa::session_golden::{page, PageServer, TITLE};
 
 pub fn browser_args(browser: &Path, profile: &Path, extension: Option<&Path>, urls: &[String]) -> Vec<String> {
     let mut args: Vec<String> = vec![
@@ -1113,7 +1047,7 @@ pub fn make(
         "// the golden-file script drives it through DevTools\n",
     )?;
     let mut problems = Vec::new();
-    let server = PageServer::new(port)?;
+    let server = PageServer::start(port)?;
     let base = server.base.clone();
     // the pipe as well as the port: Google Chrome loads the test extension only for a client on the pipe
     let mut args = browser_args(browser, &profile, Some(&extension), &[format!("{base}pinned-1")]);
@@ -1124,7 +1058,7 @@ pub fn make(
     let mut proc = match PipeBrowser::new(&args) {
         Ok(proc) => proc,
         Err(e) => {
-            server.close();
+            drop(server);
             return Err(e);
         }
     };
@@ -1178,7 +1112,7 @@ pub fn make(
         Err(e) => {
             close_browser(dt_port, &mut proc);
             proc.close_pipes();
-            server.close();
+            drop(server);
             return Err(e);
         }
     }
@@ -1186,7 +1120,7 @@ pub fn make(
         problems.push("the browser did not close by itself, so its session may not be saved".into());
     }
     proc.close_pipes();
-    server.close();
+    drop(server);
     if !problems.is_empty() {
         return Ok(problems);
     }

@@ -196,6 +196,18 @@ fn test_the_page_server_names_each_page() {
     assert_eq!(TITLE, "Thoron session test ");
 }
 
+// from qa-portable, which had a copy of the page server
+#[test]
+fn test_the_page_server_serves_the_pages() {
+    let server = PageServer::start(0).unwrap();
+    let reply = http::fetch("GET", &format!("{}work-a1", server.base), None, &[], 10.0).unwrap();
+    assert_eq!((reply.status, reply.body.clone()), (200, page("work-a1")));
+    assert_eq!(reply.header("Cache-Control"), Some("no-store"));
+    let missing = http::fetch("GET", &format!("{}../x", server.base), None, &[], 10.0).unwrap();
+    assert_eq!((missing.status, missing.body), (404, b"not found".to_vec()));
+    drop(server);
+}
+
 #[test]
 fn test_the_page_server_keeps_its_connection_for_the_next_page() {
     let server = PageServer::start(0).unwrap();

@@ -537,11 +537,11 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
     // 3. Thoron starts on it and restores the windows (the port file of the first start would mislead the wait)
     let _ = fs::remove_file(user_data.join("DevToolsActivePort"));
     let mut live: Vec<Option<String>> = Vec::new();
-    let server = golden::PageServer::new(port)?;
+    let server = golden::PageServer::start(port)?;
     let mut proc = match golden::launch(&golden::browser_args(browser, &user_data, None, &[])) {
         Ok(proc) => proc,
         Err(e) => {
-            server.close();
+            drop(server);
             return Err(e);
         }
     };
@@ -586,7 +586,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
     if !golden::close_browser(dt_port, &mut proc) {
         problems.push("Thoron did not close by itself, so its session may not be saved".into());
     }
-    server.close();
+    drop(server);
     if let Some(e) = fatal {
         return Err(e);
     }

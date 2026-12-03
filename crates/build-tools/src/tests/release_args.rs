@@ -202,25 +202,3 @@ fn test_no_decision_is_listed_twice_per_platform() {
         assert_eq!(names.len(), unique.len(), "{platform}");
     }
 }
-
-#[test]
-fn test_decisions_match_the_python_table() {
-    // tools/release/release.py still reads tools/build/release_args.py: both tables must say the same while it does
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/build/release_args.py");
-    let Ok(python) = std::fs::read_to_string(file) else {
-        return;
-    };
-    for d in ra::DECISIONS {
-        let literal = if d.value.starts_with('"') {
-            format!("'{}'", d.value)
-        } else {
-            format!("\"{}\"", d.value)
-        };
-        assert!(
-            python.contains(&format!("Decision(\"{}\", {literal}", d.name)),
-            "{}",
-            d.name
-        );
-        assert!(python.contains(d.reason), "{}", d.reason);
-    }
-}

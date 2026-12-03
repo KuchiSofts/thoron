@@ -1,6 +1,7 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 """Tests of the parts of sandbox_browser_update_check.py that need no Sandbox (ROADMAP P3.20, P3.6)."""
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,14 +48,15 @@ class ProblemTests(unittest.TestCase):
 
 class ReportTests(unittest.TestCase):
     def test_the_report_passes_release_prepares_gate(self):
-        from tools.release import release as rel
+        # the lines thoron-release release prepare --installed-update-check reads; its own test of the gate
+        # (test_the_report_of_the_sandbox_browser_update_check_passes) holds this report as report_text writes it
         text = bu.report_text(f"thoron_{OLDER}_AVX2_mini_installer.exe", OLDER, NEWER, False, [])
-        with tempfile.TemporaryDirectory() as d:
-            report = Path(d) / "r.txt"
-            report.write_text(text, encoding="utf-8")
-            self.assertEqual(rel.installed_update_check_problems(report, NEWER, OLDER, False, "win"), [])
-            report.write_text(bu.report_text("x.exe", OLDER, NEWER, True, ["update: no relaunch"]), encoding="utf-8")
-            self.assertTrue(rel.installed_update_check_problems(report, NEWER, OLDER, False, "win"))
+        self.assertRegex(text, rf"(?m)^Build: {re.escape(NEWER)}$")
+        self.assertRegex(text, rf"(?m)^From: {re.escape(OLDER)}$")
+        self.assertRegex(text, r"(?m)^Previous installer: \S+\.exe$")
+        self.assertRegex(text, r"(?m)^SANDBOX BROWSER UPDATE CHECK: PASSED$")
+        failed = bu.report_text("x.exe", OLDER, NEWER, True, ["update: no relaunch"])
+        self.assertNotRegex(failed, r"(?m)^SANDBOX BROWSER UPDATE CHECK: PASSED$")
 
 
 class NtlmProxyTests(unittest.TestCase):

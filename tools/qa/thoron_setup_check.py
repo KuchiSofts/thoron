@@ -21,7 +21,7 @@ program (any program that ends by itself; thoron_update.exe prints its usage). T
                 keeps its build (`--variant=win-x64-sse4`: the release has no SSE4 installer, exit 3); on a
                 metered connection nothing is downloaded (exit 10)
     shipped     (with --shipped) the ThoronSetup.exe that ships holds none of the test build's switches and
-                not the test key (tools/release/release.py checks it the same way)
+                not the test key (thoron-release release prepare checks it the same way)
 
     py -3 -I tools/qa/thoron_setup_check.py --setup <out>\\thoron_setup_for_tests.exe
         --stand-in <out>\\thoron_update.exe --work <scratch dir> [--shipped <out>\\ThoronSetup.exe]
@@ -36,7 +36,6 @@ from pathlib import Path
 
 if __package__ in (None, ""):  # running as a script under `py -3 -I`: make `tools` importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.release import release as rel  # noqa: E402
 from tools.update import manifest as mf  # noqa: E402
 
 TEST_KEY_PHRASE = b"thoron-update test vectors: a key for tests only, never a release key"
@@ -44,6 +43,23 @@ URL = "https://github.com/KuchiSofts/thoron/releases/download/v0.1.2/"
 # above the build of ThoronSetup under test, so "too old" can ask for an updater newer than it
 VERSION = "158.0.8127.9000"
 INSTALLER = f"thoron-{VERSION}-win-x64-avx2-installer.exe"
+# What only the build of ThoronSetup for tests holds: its switches and the published test key. thoron-release
+# release prepare refuses a ThoronSetup.exe with any of them the same way.
+SETUP_TEST_MARKS = (b"from-folder", b"assume-cpu", b"message-file", b"program-folder", b"assume-metered",
+                    b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=")
+
+
+def setup_problems(path: Path) -> list[str]:
+    """Why a ThoronSetup.exe may not ship: not a program, or the build for tests (its switches or the test
+    key in it)."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return [f"{path.name} cannot be read"]
+    out = [] if data[:2] == b"MZ" else [f"{path.name} is not a Windows program"]
+    out += [f"{path.name} holds {mark.decode()!r}: it is the build for tests" for mark in SETUP_TEST_MARKS
+            if mark in data]
+    return out
 
 
 def release(folder: Path, installer: bytes, *, min_updater: str = "158.0.8127.3000", forge: bool = False,
@@ -138,7 +154,7 @@ def main(argv: list[str]) -> int:
     a = p.parse_args(argv)
     problems = run(a.setup, a.stand_in, a.work / "thoron-setup")
     if a.shipped:
-        found = rel.setup_problems(a.shipped)
+        found = setup_problems(a.shipped)
         print(f"{'PASS' if not found else 'FAIL'}  shipped: {'; '.join(found) or 'no test switch, no test key'}")
         problems += found
     print(f"THORON SETUP CHECK: {'PASSED' if not problems else f'FAILED ({len(problems)} problem(s))'}")

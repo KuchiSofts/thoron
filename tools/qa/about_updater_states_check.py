@@ -8,7 +8,7 @@ it). That build runs as a portable copy (`tools/release/portable.py build`), so 
 own folder and never into this PC's own Thoron. github.com, where the updater looks, is mapped to a local HTTPS
 server (`--host-resolver-rules`) with a certificate made for this run and trusted by this browser only
 (`--ignore-certificate-errors-spki-list`); every other name is unresolvable. The manifests are signed with the
-test key, as `release.py` signs a release's.
+test key, as `thoron-release release` signs a release's.
 
 Each case starts from a fresh copy of the portable folder, opens chrome://settings/help (which asks the
 updater to look and to install what it finds) and reads the update line every 0.3 s. A line that names

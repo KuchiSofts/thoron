@@ -21,8 +21,9 @@ the check's own tools.
 
     py -3 -I tools/qa/linux_apparmor_vm_check.py --deb <thoron-browser_*.deb> --archive <portable .tar.xz>
         --root <test machines folder> --work <scratch> [--machine thoron-test-2404] [--evidence <file>]
-With --evidence the file `release.py prepare --sandbox-evidence` asks of a Linux release (ROADMAP S.5) is written:
-the build's version, the kernel's AppArmor state and the chrome://sandbox texts; it stays with the build's records.
+With --evidence the file `thoron-release release prepare --sandbox-evidence` asks of a Linux release (ROADMAP S.5)
+is written: the build's version, the kernel's AppArmor state and the chrome://sandbox texts; it stays with the
+build's records.
 Exit status 0 only when every step passes.
 """
 from __future__ import annotations
@@ -179,7 +180,7 @@ def problems(found: dict[str, str]) -> dict[str, list[str]]:
 
 
 def evidence_text(found: dict[str, str], version: str, failed: int) -> str:
-    """The release's sandbox evidence (release.py sandbox_evidence_problems, platform linux)."""
+    """The release's sandbox evidence (thoron-release release's sandbox_evidence_problems, platform linux)."""
     def part(title: str, name: str, lines: int = 40) -> str:
         return f"== {title}\n" + "\n".join(found.get(name, "").splitlines()[:lines]) + "\n"
     return (f"Sandbox on (linux/{version}) under AppArmor, Ubuntu's own kernel in a VM\n"

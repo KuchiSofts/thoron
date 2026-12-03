@@ -386,13 +386,13 @@ does not.
 ## 10. Making and signing a manifest
 
 The release script makes the manifest with the release.
-[`tools/release/release.py prepare`](../../tools/release/release.py) calls the tool's functions: `file_entry`
+[`thoron-release release prepare`](../../crates/release/src/release/mod.rs) calls the tool's functions: `file_entry`
 (the size and hash of each package as it lies in the release folder), `build` (the bytes of the manifest,
 with the next serial) and `sign`.
 
 ```
-py -3 -I tools/release/release.py prepare <the release's options> --manifest-key <private key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron --previous-manifest <the last update.json>
-py -3 -I tools/release/release.py publish --dist <release folder> --version <Thoron version> --gh-repo KuchiSofts/thoron --manifest-public-key <base64>
+thoron-release release prepare <the release's options> --manifest-key <private key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron --previous-manifest <the last update.json>
+thoron-release release publish --dist <release folder> --version <Thoron version> --gh-repo KuchiSofts/thoron --manifest-public-key <base64>
 ```
 
 - `prepare` takes the build version and Thoron's version from the build tree (`chrome/VERSION`), and
@@ -459,13 +459,13 @@ thoron-update-manifest example --out example.json
 
 - P3.3, P3.19: the C++ reader. It keeps the highest accepted serial per channel outside the profile,
   caps the fetch, and sends no cookies or identifiers.
-- P3.2, P2.12: `release.py prepare` packages one variant at a time, so its manifest names one variant.
+- P3.2, P2.12: `thoron-release release prepare` packages one variant at a time, so its manifest names one variant.
   A release of several variants needs the build matrix of P2.12 first. Signing the manifest of the same
   release again before it expires (section 10) has no command of its own yet.
 - P4.2: schema 1 lists deltas that lead straight to `version`. A chain over releases in between
   would need their deltas too.
-- P4.1, 2026-11-16: `release.py prepare --delta-from <older Chrome-bin>` (up to 3) makes the portable
-  package's deltas (`thoron-<older>-to-<version>-<variant>-portable.delta`, `tools/release/delta.py`), lists
+- P4.1, 2026-11-16: `thoron-release release prepare --delta-from <older Chrome-bin>` (up to 3) makes the portable
+  package's deltas (`thoron-<older>-to-<version>-<variant>-portable.delta`, `thoron-release delta`), lists
   them in `SHA256SUMS`, names them in the manifest under the portable package's `deltas`, and writes their
   sizes in the notes. Installed copies get the full installer; a delta for them would be Chromium's
   differential installer, which is not made yet.

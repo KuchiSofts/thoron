@@ -9,7 +9,7 @@ publisher's reputation. The tools are ready; the certificate is the owner's to g
 | What | Signed by |
 |---|---|
 | The programs and libraries inside the installer (`thoron.exe`, `chrome.dll`, the helpers, `ThoronSetup.exe`), and `setup.exe` | the installer's archive step, in its own staging folder, when the build has `thoron_authenticode_command_file` |
-| The installer itself, `ThoronSetup.exe` in the release folder, the portable package's launcher and updater, the `setup.exe` an installed copy's delta carries | `tools/release/release.py prepare --authenticode-command`, on the copies it puts into the release |
+| The installer itself, `ThoronSetup.exe` in the release folder, the portable package's launcher and updater, the `setup.exe` an installed copy's delta carries | `thoron-release release prepare --authenticode-command`, on the copies it puts into the release |
 
 The build's own files are never signed in place: the build links a program again when its file has changed
 (checked on 2026-11-22: one changed program in an up-to-date build, and the next build linked it again), so a
@@ -44,7 +44,7 @@ in a file or on a command line.
 
    then build `mini_installer` as in [docs/build/WINDOWS.md](../build/WINDOWS.md). Only the archive step and
    the installer's own link run again when this changes.
-4. The release. Give the same file to `release.py prepare --authenticode-command C:\thoron-signing\sign.json`.
+4. The release. Give the same file to `thoron-release release prepare --authenticode-command C:\thoron-signing\sign.json`.
    It refuses the release when a program inside the installer (its `Chrome-bin`) is not signed, signs the copies
    of section 1, and checks every program of the release folder before it writes `SHA256SUMS`. Without the
    option it says that the programs are not signed.
@@ -65,6 +65,6 @@ checks.
 - The installer's archive step with a stand-in signer: it was given the 14 programs and libraries of the staged
   `Chrome-bin` and the staged `setup.exe`, nothing of the build's own, which stayed byte for byte; the installer
   builds with and without the setting.
-- `release.py`: unit tests of the signer, the copies, the checksums of the signed bytes and the refusal of an
+- `thoron-release release`: unit tests of the signer, the copies, the checksums of the signed bytes and the refusal of an
   unsigned program.
 - Not yet: a release signed with Thoron's own certificate, which waits for the certificate (S.8).

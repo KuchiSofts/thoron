@@ -12,7 +12,7 @@ AddressSanitizer reports of its own before the targets are built, so they are ru
     thoron_update_delta_list_fuzzer   a delta's file list (delta.json), from 158.0.8127.3010 to .6500
 
 `seeds` writes valid inputs for both, made with the reference tools (tools/update/manifest.py, the
-format of tools/release/delta.py), so the run starts from inputs that get all the way through.
+format of thoron-release delta), so the run starts from inputs that get all the way through.
 `run` runs a target for a time with its corpus and dictionary, keeps what it finds in the corpus, and
 reports the number of inputs, the coverage it reached and every crash (libFuzzer writes the input that
 crashed as crash-<hash> in the artifact folder).

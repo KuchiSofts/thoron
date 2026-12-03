@@ -467,7 +467,7 @@ fn every_check_reports_in_its_order_and_the_count_comes_last() {
             note.as_str(),
             "README.md:1: broken link -> missing.md",
             "CHANGELOG.md: missing '## [Unreleased]' section",
-            "README.md: roadmap section is out of date; run py -3 -I tools/docs/roadmap_progress.py",
+            "README.md: roadmap section is out of date; run thoron-docs roadmap",
             "check_docs: 3 problem(s)",
         ]
     );

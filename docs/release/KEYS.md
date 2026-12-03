@@ -8,7 +8,7 @@ no secret: only how the keys are made, kept, used and checked, and where their p
 
 | Key | Signs | Its public half is in |
 |---|---|---|
-| `update-manifest.key` (Ed25519) | `update.json`, which the built-in updater trusts ([MANIFEST.md](../update/MANIFEST.md)) | every release build: GN `thoron_update_public_key`; `release.py --manifest-public-key` |
+| `update-manifest.key` (Ed25519) | `update.json`, which the built-in updater trusts ([MANIFEST.md](../update/MANIFEST.md)) | every release build: GN `thoron_update_public_key`; `thoron-release release --manifest-public-key` |
 | `adblock-resources.key` (Ed25519) | Thoron adblock's scriptlets and stand-ins | every release build: GN `thoron_adblock_resources_public_key` (`components/thoron_adblock/args.gni`) |
 | `minisign.key` (minisign, Ed25519) | `SHA256SUMS` of each release (`SHA256SUMS.minisig`) | the README and the release notes, for people who check a download |
 | `apt-gnupg/` (OpenPGP, Ed25519) | the APT repository's `InRelease` ([APT.md](APT.md)) | `thoron-archive-keyring.gpg` beside the repository; its fingerprint in the README |
@@ -29,7 +29,7 @@ Made on 2026-11-22 (UTC). The same values are in [keys/PUBLIC-KEYS.json](keys/PU
 | minisign (`SHA256SUMS`) | `RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf` |
 | APT (OpenPGP fingerprint) | `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
 
-The two Ed25519 keys are release build settings (`thoron-build release-args`): `release.py prepare`
+The two Ed25519 keys are release build settings (`thoron-build release-args`): `thoron-release release prepare`
 refuses a release build without them, and refuses a public key given for signing that is not the one the
 build holds. A build made for testing has neither, so it asks for no update (docs/security/NETWORK.md).
 
@@ -45,7 +45,7 @@ build holds. A build made for testing has neither, so it asks for no update (doc
   apart from the computer (a password manager, or paper). Without the passphrase the keys are lost, and so
   is the built-in updater's trust (section 7).
 - Unencrypted keys never go into a git repository or a folder a cloud service synchronises:
-  `thoron-key-ceremony` refuses both. `release.py` refuses a key inside the repository, the build tree or the release folder.
+  `thoron-key-ceremony` refuses both. `thoron-release release` refuses a key inside the repository, the build tree or the release folder.
 
 ## 3. The ceremony (once)
 
@@ -92,7 +92,7 @@ thoron-key-ceremony unlock --backup <stick>\thoron-keys.thoronkeys --out <folder
 ```
 
 `unlock` writes the two Ed25519 keys, `minisign.key`, and a GnuPG home holding only the APT signing subkey (the
-root stays in the backup). It prints the options to use: `release.py prepare --minisign-key --manifest-key
+root stays in the backup). It prints the options to use: `thoron-release release prepare --minisign-key --manifest-key
 --adblock-key`, and `apt_repo.py --gnupg-home --key`. When the release is signed:
 
 ```

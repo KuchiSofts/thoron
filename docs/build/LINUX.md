@@ -173,7 +173,7 @@ thoron-release portable-linux build --deb out/thoron-m158-avx2/thoron-browser_<v
 
 A release also gets `thoron-<version>-<variant>-update.zip`, the same version folder as a `.zip`, because the
 browser's updater opens no `.tar.xz` (`thoron-release portable-linux update-zip --archive <the .tar.xz> --dist
-<folder>`, which `release.py` runs too and which checks the `.zip` holds the `.tar.xz`'s files byte for byte);
+<folder>`, which `thoron-release release` runs too and which checks the `.zip` holds the `.tar.xz`'s files byte for byte);
 the update manifest names it. `tools/qa/linux_browser_update_check.py` updates a portable copy from its About
 page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
 machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).

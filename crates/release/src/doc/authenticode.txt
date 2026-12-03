@@ -8,7 +8,7 @@ Authenticode signatures of Thoron's Windows programs and libraries (ROADMAP S.8)
     check   every .exe and .dll is Authenticode-signed, Windows trusts the signature (its status is Valid) and it
             carries a timestamp
 
-The release (tools/release/release.py prepare --authenticode-command) and the installer's archive step
+The release (thoron-release release prepare --authenticode-command) and the installer's archive step
 (chrome/tools/build/win/create_installer_archive.py, the GN argument thoron_authenticode_command_file) run the
 `sign` command a person writes once, as a JSON list in a file:
 

@@ -29,7 +29,7 @@
 //! ```
 //!
 //! Exit status 0 when nothing regressed or every regression is explained. The Rust program of
-//! `tools/qa/perf_gate.py`, which stays: the release script imports it.
+//! `tools/qa/perf_gate.py`; the release program (thoron-release release) calls this one as a library.
 
 use crate::args::{optional, required, Parser};
 use crate::py::{self, float_repr, Crash};

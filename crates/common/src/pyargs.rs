@@ -64,6 +64,8 @@ pub struct Opt {
     pub dest: Option<&'static str>,
     /// `default=` as Python reads it from the command line (none: None, or False for a flag).
     pub default: Option<&'static str>,
+    /// The other names of an option (`add_argument("--mac", "--macos", ...)`), after `name`.
+    pub aliases: &'static [&'static str],
 }
 
 impl Opt {
@@ -78,7 +80,14 @@ impl Opt {
             metavar: None,
             dest: None,
             default: None,
+            aliases: &[],
         }
+    }
+
+    /// More names for an option, in the order `add_argument` got them after the first.
+    pub const fn aliases(mut self, aliases: &'static [&'static str]) -> Opt {
+        self.aliases = aliases;
+        self
     }
 
     /// An option with one value.
@@ -389,7 +398,14 @@ impl Action {
             !matches!(nargs, N::Optional | N::ZeroOrMore | N::Remainder | N::Zero)
         };
         Action {
-            strings: if option { vec![opt.name.to_string()] } else { Vec::new() },
+            strings: if option {
+                std::iter::once(opt.name)
+                    .chain(opt.aliases.iter().copied())
+                    .map(str::to_string)
+                    .collect()
+            } else {
+                Vec::new()
+            },
             dest: Some(dest),
             act,
             kind: opt.kind,

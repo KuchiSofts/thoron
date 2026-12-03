@@ -661,3 +661,62 @@ fn help_text_wraps_as_argparse_does() {
     );
     assert_eq!(wrap("abcdefghij-klmnop", 11), ["abcdefghij-", "klmnop"]);
 }
+
+/// An option with two names (`add_argument("--mac", "--macos", ...)`), in a group of which one may be given.
+fn aliases() -> Parser {
+    Parser::new(
+        "t",
+        "d",
+        vec![
+            Opt::value("--src").metavar("PATH").help("the source"),
+            Opt::flag("--mac").aliases(&["--macos"]).help("a mac"),
+            Opt::flag("--raspi").aliases(&["--arm64"]).help("a pi"),
+            Opt::flag("--woa").help("arm windows"),
+        ],
+    )
+    .exclusive(&["--mac", "--raspi", "--woa"], false)
+}
+
+#[test]
+fn test_an_option_with_two_names_as_argparse_reads_it() {
+    // the texts are Python 3.12.8's, at 80 columns
+    let usage = "usage: t [-h] [--src PATH] [--mac | --raspi | --woa]\n";
+    assert_eq!(
+        aliases().parse_for(&strings(&["--help"]), 80),
+        Err(Stop::Help(format!(
+            "{usage}\nd\n\noptions:\n  -h, --help        show this help message and exit\n  --src PATH        the \
+             source\n  --mac, --macos    a mac\n  --raspi, --arm64  a pi\n  --woa             arm windows\n"
+        )))
+    );
+    for (argv, mac, raspi) in [
+        (&["--macos"][..], true, false),
+        (&["--maco"][..], true, false),
+        (&["--ar"][..], false, true),
+        (&["--mac", "--macos"][..], true, false),
+    ] {
+        let namespace = aliases().parse_for(&strings(argv), 80).unwrap();
+        assert_eq!(
+            (namespace.flag("--mac"), namespace.flag("--raspi")),
+            (mac, raspi),
+            "{argv:?}"
+        );
+        assert!(!namespace.flag("--woa"));
+    }
+    for (argv, error) in [
+        (
+            &["--arm64", "--woa"][..],
+            "argument --woa: not allowed with argument --raspi/--arm64",
+        ),
+        (
+            &["--macos", "--raspi"][..],
+            "argument --raspi/--arm64: not allowed with argument --mac/--macos",
+        ),
+        (&["--m"][..], "ambiguous option: --m could match --mac, --macos"),
+    ] {
+        assert_eq!(
+            aliases().parse_for(&strings(argv), 80),
+            Err(Stop::Error(format!("{usage}t: error: {error}\n"))),
+            "{argv:?}"
+        );
+    }
+}

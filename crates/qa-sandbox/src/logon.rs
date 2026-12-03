@@ -127,6 +127,12 @@ pub trait System {
     fn main_windows(&self, name: &str) -> Vec<isize>;
     /// `$process.CloseMainWindow()`: WM_CLOSE posted to the window, unless it is disabled.
     fn close_window(&self, window: isize);
+    /// `Get-Process`: each process's id with the path of its program (`$_.Path`; "" when it cannot be read).
+    fn processes(&self) -> Vec<(u32, String)>;
+    /// The first visible dialog (window class #32770) of a process, in Windows' order of top-level windows.
+    fn find_dialog(&self, pid: u32) -> Option<isize>;
+    /// A task dialog's button pressed by its ID: TDM_CLICK_BUTTON sent to it.
+    fn click(&self, dialog: isize, button: i32);
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -314,6 +320,18 @@ impl System for Real {
         native::close_window(window);
     }
 
+    fn processes(&self) -> Vec<(u32, String)> {
+        native::processes()
+    }
+
+    fn find_dialog(&self, pid: u32) -> Option<isize> {
+        native::find_dialog(pid)
+    }
+
+    fn click(&self, dialog: isize, button: i32) {
+        native::click(dialog, button);
+    }
+
     fn sleep(&self, ms: u64) {
         std::thread::sleep(Duration::from_millis(ms));
     }
@@ -467,6 +485,19 @@ pub fn culture_sort(names: &mut [String]) {
     names.sort_by(|a, b| native::culture_compare(a, b));
 }
 
+/// `Get-Process`'s order of processes (id, program's path): by the process's name (the program's file name
+/// without .exe) in the culture's order, case ignored, then by id.
+pub fn process_order(a: &(u32, String), b: &(u32, String)) -> Ordering {
+    let name = |path: &str| -> String {
+        let file = path.rsplit('\\').next().unwrap_or(path);
+        match file.len().checked_sub(4) {
+            Some(end) if file.is_char_boundary(end) && file[end..].eq_ignore_ascii_case(".exe") => file[..end].into(),
+            _ => file.into(),
+        }
+    };
+    native::culture_compare(&name(&a.1), &name(&b.1)).then(a.0.cmp(&b.0))
+}
+
 /// What `kind` an item is: a folder (its attributes say so, a junction to one included), and hidden.
 fn kind(metadata: &fs::Metadata) -> (bool, bool) {
     #[cfg(windows)]
@@ -611,6 +642,7 @@ mod native {
     use std::cmp::Ordering;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+    use windows::core::PWSTR;
     use windows::core::{GUID, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SYSTEMTIME, WPARAM};
     use windows::Win32::Globalization::{
@@ -622,10 +654,13 @@ mod native {
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
     use windows::Win32::System::Time::{SystemTimeToFileTime, TzSpecificLocalTimeToSystemTime};
     use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindow, GetWindowLongW, PostMessageW, GWL_STYLE, GW_OWNER, WM_CLOSE, WS_DISABLED,
+        GetWindow, GetWindowLongW, PostMessageW, SendMessageW, GWL_STYLE, GW_OWNER, WM_CLOSE, WS_DISABLED,
     };
 
     pub fn known_folder(name: &str) -> Option<String> {
@@ -643,8 +678,64 @@ mod native {
         }
     }
 
+    /// Every process: its id and the full path of its program ("" when this process may not read it).
+    pub fn processes() -> Vec<(u32, String)> {
+        snapshot()
+            .into_iter()
+            .map(|(pid, _)| {
+                let mut path = String::new();
+                // SAFETY: the handle is closed right after use; the buffer's length is passed in and the call writes
+                // at most that many units, then says how many it wrote.
+                unsafe {
+                    if let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                        let mut buffer = vec![0u16; 32768];
+                        let mut length = buffer.len() as u32;
+                        let name = PWSTR(buffer.as_mut_ptr());
+                        if QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, name, &mut length).is_ok() {
+                            path = String::from_utf16_lossy(&buffer[..length as usize]);
+                        }
+                        let _ = CloseHandle(process);
+                    }
+                }
+                (pid, path)
+            })
+            .collect()
+    }
+
+    pub fn find_dialog(pid: u32) -> Option<isize> {
+        thoron_qa::win::dialogs(pid).first().copied()
+    }
+
+    /// TDM_CLICK_BUTTON (WM_USER + 102) sent to a task dialog.
+    pub fn click(dialog: isize, button: i32) {
+        // SAFETY: a plain message to a window handle; one that is gone ignores it.
+        unsafe {
+            SendMessageW(
+                hwnd(dialog),
+                0x0400 + 102,
+                Some(WPARAM(button as usize)),
+                Some(LPARAM(0)),
+            );
+        }
+    }
+
     /// The ids of the processes whose program is `<name>.exe` (Get-Process's ProcessName), case ignored.
     pub fn processes_named(name: &str) -> Vec<u32> {
+        snapshot()
+            .into_iter()
+            .filter(|(_, exe)| {
+                let process = exe
+                    .strip_suffix(".exe")
+                    .or_else(|| exe.strip_suffix(".EXE"))
+                    .unwrap_or(exe);
+                process.to_lowercase() == name.to_lowercase()
+            })
+            .map(|(pid, _)| pid)
+            .collect()
+    }
+
+    /// Every process now: its id and the file name of its program.
+    fn snapshot() -> Vec<(u32, String)> {
         let mut found = Vec::new();
         // SAFETY: the snapshot handle is used only here and closed at the end; each entry is a valid
         // PROCESSENTRY32W with its size set, as the calls require.
@@ -663,14 +754,7 @@ mod native {
                     .iter()
                     .position(|&c| c == 0)
                     .unwrap_or(entry.szExeFile.len());
-                let exe = String::from_utf16_lossy(&entry.szExeFile[..end]);
-                let process = exe
-                    .strip_suffix(".exe")
-                    .or_else(|| exe.strip_suffix(".EXE"))
-                    .unwrap_or(&exe);
-                if process.to_lowercase() == name.to_lowercase() {
-                    found.push(entry.th32ProcessID);
-                }
+                found.push((entry.th32ProcessID, String::from_utf16_lossy(&entry.szExeFile[..end])));
                 more = Process32NextW(snapshot, &mut entry).is_ok();
             }
             let _ = CloseHandle(snapshot);
@@ -790,6 +874,16 @@ mod native {
     pub fn processes_named(_name: &str) -> Vec<u32> {
         Vec::new()
     }
+
+    pub fn processes() -> Vec<(u32, String)> {
+        Vec::new()
+    }
+
+    pub fn find_dialog(_pid: u32) -> Option<isize> {
+        None
+    }
+
+    pub fn click(_dialog: isize, _button: i32) {}
 
     pub fn main_windows(_processes: &[u32]) -> Vec<isize> {
         Vec::new()

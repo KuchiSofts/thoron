@@ -25,6 +25,8 @@ pub struct FakeSystem {
     pub hanging: Vec<String>,
     /// Exit codes by program (0 for any other).
     pub exit_codes: Vec<(String, i64)>,
+    /// Exit codes of single processes, by the number of their start (0 the first), before those of `exit_codes`.
+    pub exit_by_start: Vec<(usize, i64)>,
     /// The file system of each drive letter there is.
     pub drives: Vec<(&'static str, &'static str)>,
     /// The exit code of each program run by a script's line (1 for any other).
@@ -41,6 +43,11 @@ pub struct FakeSystem {
     pub launches: bool,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
+    /// How many times each program is waited for before it has ended (once for any other).
+    pub ends_after: Vec<(&'static str, usize)>,
+    /// The processes `Get-Process` lists, with their programs' paths, and the dialog each shows.
+    pub listed: RefCell<Vec<(u32, String)>>,
+    pub dialogs: RefCell<Vec<(u32, isize)>>,
     /// The browser's processes that run, and their main windows.
     pub browsers: Cell<usize>,
     pub windows: RefCell<Vec<isize>>,
@@ -48,6 +55,8 @@ pub struct FakeSystem {
     pub registry: RefCell<BTreeMap<String, Vec<(String, i32)>>>,
     /// The processes started: program, and whether it was ended.
     pub processes: RefCell<Vec<(String, bool)>>,
+    /// How many times each process started was waited for.
+    pub waited: RefCell<Vec<usize>>,
     /// Every step, in order.
     pub done: RefCell<Vec<String>>,
 }
@@ -69,18 +78,23 @@ impl FakeSystem {
             not_starting: Vec::new(),
             hanging: Vec::new(),
             exit_codes: Vec::new(),
+            exit_by_start: Vec::new(),
             drives: Vec::new(),
             run_codes: Vec::new(),
             hidden: Vec::new(),
             dirs: RefCell::new(Vec::new()),
             outputs: Vec::new(),
             archive: Vec::new(),
+            ends_after: Vec::new(),
+            listed: RefCell::new(Vec::new()),
+            dialogs: RefCell::new(Vec::new()),
             launches: true,
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
             registry: RefCell::new(BTreeMap::new()),
             processes: RefCell::new(Vec::new()),
+            waited: RefCell::new(Vec::new()),
             done: RefCell::new(Vec::new()),
         }
     }
@@ -284,6 +298,7 @@ impl System for FakeSystem {
         }
         let mut processes = self.processes.borrow_mut();
         processes.push((program.to_string(), false));
+        self.waited.borrow_mut().push(0);
         Ok(processes.len() - 1)
     }
 
@@ -292,14 +307,30 @@ impl System for FakeSystem {
             Some(ms) => format!("wait {process} {ms}"),
             None => format!("wait {process}"),
         });
-        let program = self.processes.borrow()[process].0.clone();
-        !self.hanging.contains(&program)
+        let (program, killed) = self.processes.borrow()[process].clone();
+        let times = {
+            let mut waited = self.waited.borrow_mut();
+            waited[process] += 1;
+            waited[process]
+        };
+        if killed {
+            return true;
+        }
+        let needed = self
+            .ends_after
+            .iter()
+            .find(|(p, _)| program.ends_with(p))
+            .map_or(1, |(_, n)| *n);
+        !self.hanging.contains(&program) && times >= needed
     }
 
     fn exit_code(&self, process: usize) -> Option<i64> {
         let (program, killed) = self.processes.borrow()[process].clone();
         if killed {
             return Some(-1);
+        }
+        if let Some((_, code)) = self.exit_by_start.iter().find(|(start, _)| *start == process) {
+            return Some(*code);
         }
         Some(
             self.exit_codes
@@ -332,6 +363,18 @@ impl System for FakeSystem {
         } else {
             Vec::new()
         }
+    }
+
+    fn processes(&self) -> Vec<(u32, String)> {
+        self.listed.borrow().clone()
+    }
+
+    fn find_dialog(&self, pid: u32) -> Option<isize> {
+        self.dialogs.borrow().iter().find(|(p, _)| *p == pid).map(|(_, d)| *d)
+    }
+
+    fn click(&self, dialog: isize, button: i32) {
+        self.log(format!("click {dialog} {button}"));
     }
 
     fn close_window(&self, window: isize) {

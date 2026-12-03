@@ -12,9 +12,10 @@ use std::process::ExitCode;
 use thoron_qa::args::{self, Kind, Opt, Outcome};
 use thoron_qa_adblock_ui::shared::{Options, PythonLines};
 use thoron_qa_adblock_ui::{
-    adblock_advanced_check, adblock_grid_check, adblock_logger_check, adblock_menu_check, adblock_options_check,
-    adblock_popup_check, adblock_settings_check, adblock_settings_link_check, adblock_theme_check, adblock_tools_check,
-    adblock_viewer_check,
+    adblock_advanced_check, adblock_catalog_check, adblock_grid_check, adblock_logger_check, adblock_menu_check,
+    adblock_options_check, adblock_popup_check, adblock_power_check, adblock_settings_check,
+    adblock_settings_link_check, adblock_shortcuts_check, adblock_strings_check, adblock_subscribe_check,
+    adblock_switchlines_check, adblock_theme_check, adblock_tools_check, adblock_viewer_check,
 };
 
 const PROG: &str = "thoron-qa-adblock-ui";
@@ -124,6 +125,54 @@ const CHECKS: &[Check] = &[
         work_help: PROFILE,
         lists: false,
         main: adblock_tools_check::main,
+    },
+    Check {
+        command: "adblock-shortcuts-check",
+        summary: "the keyboard shortcuts",
+        doc: adblock_shortcuts_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_shortcuts_check::main,
+    },
+    Check {
+        command: "adblock-strings-check",
+        summary: "Thoron adblock's words in Settings, translated",
+        doc: adblock_strings_check::DOC,
+        work_help: PROFILES,
+        lists: false,
+        main: adblock_strings_check::main,
+    },
+    Check {
+        command: "adblock-switchlines-check",
+        summary: "uBlock Origin's switch lines in My rules",
+        doc: adblock_switchlines_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_switchlines_check::main,
+    },
+    Check {
+        command: "adblock-subscribe-check",
+        summary: "\"subscribe\" links of filter list sites",
+        doc: adblock_subscribe_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_subscribe_check::main,
+    },
+    Check {
+        command: "adblock-catalog-check",
+        summary: "the lists for regions and languages, finding things",
+        doc: adblock_catalog_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_catalog_check::main,
+    },
+    Check {
+        command: "adblock-power-check",
+        summary: "the blocker off and on for every site",
+        doc: adblock_power_check::DOC,
+        work_help: PROFILE,
+        lists: false,
+        main: adblock_power_check::main,
     },
 ];
 

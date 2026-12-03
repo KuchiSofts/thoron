@@ -53,7 +53,20 @@ fn test_security_comes_first() {
 fn test_issue_references() {
     assert_eq!(
         cl::issues(&["Fixes #12", "closes #3 and fixes #12", "see #99"]),
-        vec![3, 12]
+        vec!["3", "12"]
+    );
+}
+
+#[test]
+fn test_issue_numbers_as_python_reads_them() {
+    // `\d` takes the digits of any script, int() reads them, and an int has no limit
+    assert_eq!(
+        cl::issues(&[
+            "fixes #\u{661}\u{662}",
+            "fixes #007",
+            "closes #123456789012345678901234567890123456789012"
+        ]),
+        vec!["7", "12", "123456789012345678901234567890123456789012"]
     );
 }
 

@@ -65,9 +65,7 @@ fn err<T>(text: impl Into<String>) -> Result<T, PortableError> {
 
 fn zip_name_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| {
-        Regex::new(r"^thoron-([0-9]+(?:\.[0-9]+){3})-(win-[a-z0-9]+-[a-z0-9]+)-portable\.zip\n?\z").unwrap()
-    })
+    R.get_or_init(|| Regex::new(r"^thoron-(\d+(?:\.\d+){3})-(win-[a-z0-9]+-[a-z0-9]+)-portable\.zip\n?\z").unwrap())
 }
 
 /// What a profile, or a browser that was installed and used, leaves behind: never part of a package.
@@ -292,7 +290,7 @@ pub fn browser_version(names: &[String]) -> Result<String, PortableError> {
 }
 
 fn folded(names: &[String]) -> usize {
-    names.iter().map(|n| n.to_lowercase()).collect::<HashSet<_>>().len()
+    names.iter().map(|n| py::casefold(n)).collect::<HashSet<_>>().len()
 }
 
 /// Why a browser folder (paths relative to it) may not be packaged (empty when it may). The build's Chrome-bin
@@ -355,7 +353,7 @@ pub fn package_problems(
     let mut out = Vec::new();
     let tops: BTreeSet<&str> = names.iter().map(|n| n.split('/').next().unwrap_or("")).collect();
     for top in tops.into_iter().filter(|t| !TOP.contains(t)) {
-        let profile = if top.to_lowercase() == PROFILE_DIR.to_lowercase() {
+        let profile = if py::casefold(top) == py::casefold(PROFILE_DIR) {
             " (a package never carries a profile)"
         } else {
             ""

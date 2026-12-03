@@ -50,3 +50,13 @@ fn test_every_check_has_a_command_of_its_script() {
         assert_eq!(format!("{}.py", name.replace('-', "_")), *script);
     }
 }
+
+#[test]
+fn test_an_exception_is_named_as_type_e_name_names_it() {
+    // f"{type(e).__name__}: {e}" of the Python: the class without its module
+    let json = thoron_qa::Error::Value("Expecting value: line 1 column 1 (char 0)".into());
+    assert_eq!(json.kind(), "json.decoder.JSONDecodeError");
+    assert_eq!(type_name(&json), "JSONDecodeError");
+    assert_eq!(type_name(&thoron_qa::Error::Os("<urlopen error x>".into())), "URLError");
+    assert_eq!(type_name(&thoron_qa::Error::Runtime("x".into())), "RuntimeError");
+}

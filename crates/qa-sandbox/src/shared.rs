@@ -147,3 +147,10 @@ pub fn wait(results: &Path, timeout: f64) -> Results {
     }
     found
 }
+
+/// `type(e).__name__`: the class of an exception without its module ("JSONDecodeError", "URLError"), as an
+/// f-string prints it where a traceback would print `json.decoder.JSONDecodeError`.
+pub fn type_name(e: &thoron_qa::Error) -> &'static str {
+    let kind = e.kind();
+    kind.rsplit('.').next().unwrap_or(kind)
+}

@@ -340,7 +340,7 @@ mod imp {
         };
         guide.set("timeline", json!([]));
         if let Err(e) = follow(&mut guide, &password, &local, Path::new(&profile)) {
-            guide.set("error", json!(format!("{}: {e}", e.kind())));
+            guide.set("error", json!(format!("{}: {e}", crate::shared::type_name(&e))));
         }
         guide.set("finished", json!(true));
         guide.save();

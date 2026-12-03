@@ -1082,7 +1082,7 @@ fn list_of<'a>(found: &'a mut Map<String, Value>, key: &str) -> &'a mut Vec<Valu
 }
 
 fn kind_and_text(e: &Error) -> String {
-    format!("{}: {e}", e.kind())
+    format!("{}: {e}", shared::type_name(e))
 }
 
 /// `tab["webSocketDebuggerUrl"]`.

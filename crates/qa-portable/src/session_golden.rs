@@ -1023,7 +1023,11 @@ pub fn write_golden(found: &Path, out: &Path, built_with: &str) -> Result<(Optio
 
 /// `repr()` of an exception: `RuntimeError('...')`.
 pub fn exception_repr(e: &Error) -> String {
-    format!("{}({})", e.kind(), thoron_common::python::repr(&e.to_string()))
+    format!(
+        "{}({})",
+        crate::util::type_name(e),
+        thoron_common::python::repr(&e.to_string())
+    )
 }
 
 /// Build the session in `browser`, copy its files to `out` and check them; the problems found. With

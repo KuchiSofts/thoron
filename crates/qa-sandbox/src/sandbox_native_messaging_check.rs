@@ -453,7 +453,8 @@ impl Run {
 
     fn run(&mut self) {
         if let Err(e) = self.steps() {
-            self.results.insert("error".into(), json!(format!("{}: {e}", e.kind())));
+            self.results
+                .insert("error".into(), json!(format!("{}: {e}", shared::type_name(&e))));
         }
         self.results.insert("done".into(), json!(true));
         self.save();

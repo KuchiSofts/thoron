@@ -462,7 +462,7 @@ pub fn run_with(
             (h.stop)(proc.as_mut());
             return Ok(Some(format!(
                 "the new build could not be asked to close ({}); {forced}",
-                e.kind()
+                crate::util::type_name(&e)
             )));
         }
         Err(e) => return Err(e),

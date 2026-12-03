@@ -139,7 +139,9 @@ pub fn parse(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<Parsed, u8> {
-    match args::parse(prog, description, opts, argv, None) {
+    // a checkout may give the texts Windows line ends
+    let description = description.replace("\r\n", "\n");
+    match args::parse(prog, &description, opts, argv, None) {
         Outcome::Parsed(parsed) => Ok(parsed),
         Outcome::Help(text) => {
             let _ = out.write_all(text.as_bytes());

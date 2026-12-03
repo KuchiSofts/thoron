@@ -299,8 +299,9 @@ with its own session.
 
 **Moving over an install made before the rename.** Thoron builds from before ROADMAP **P2.20**
 installed `thorium.exe` and took over Thorium's `App Paths` entry. After installing a newer build
-over such an install (with Thoron closed and backed up), run this once (`cargo build --release -p
-thoron-exe-rename` builds the program into `target\release`):
+over such an install (with Thoron closed and backed up), run this once (the program is in a release's
+tools file, `thoron-<version>-win-x64-tools.zip`; `cargo build --release -p thoron-exe-rename` builds it
+into `target\release`):
 
 ```powershell
 .\thoron-exe-rename.exe plan

@@ -705,6 +705,10 @@ pub struct Assembly {
     pub deltas_from: Vec<PathBuf>,
     pub zucchini: Option<PathBuf>,
     pub installed_from: Vec<PathBuf>,
+    /// With it, the archive of the tools a person runs beside Thoron (ROADMAP R.2): the folder they were built into.
+    pub tools: Option<PathBuf>,
+    /// ThoronSetup.exe stays out: another variant of the release carries it (ROADMAP P2.29).
+    pub without_setup: bool,
     pub sevenzip: Option<String>,
     pub work: Option<PathBuf>,
     pub delta_reports: Vec<DeltaReport>,
@@ -737,7 +741,7 @@ fn assemble_windows(
         chrome_bin, dist, version, variant, &launcher, &updater, hooks,
     )?);
     let setup = out.join(SETUP);
-    if setup.is_file() {
+    if setup.is_file() && !a.without_setup {
         let found = setup_problems(&setup);
         if !found.is_empty() {
             return refuse(found.join("; "));
@@ -786,11 +790,12 @@ fn assemble_windows(
 }
 
 /// Fills the release folder. With `chrome_bin` the portable package of a Windows build is made beside the
-/// installer, with the launcher and the updater the build wrote into `out` unless others are named; with
-/// `licences` the licence bundle. With `signer` (authenticode_signer) every program a Windows release holds itself
-/// is signed before SHA256SUMS is written: the installer, ThoronSetup.exe, and copies of the portable package's
-/// launcher and updater and of the setup.exe an installed copy's delta carries; the programs inside the installer
-/// were signed by its archive step. SHA256SUMS lists every file.
+/// installer (and ThoronSetup.exe, unless `without_setup`), with the launcher and the updater the build wrote into
+/// `out` unless others are named; with `licences` the licence bundle; with `tools` the archive of the tools a
+/// person runs beside Thoron (add_tools). With `signer` (authenticode_signer) every program a Windows release holds
+/// itself is signed before SHA256SUMS is written: the installer, ThoronSetup.exe, and copies of the portable
+/// package's launcher and updater, of the setup.exe an installed copy's delta carries and of the tools; the
+/// programs inside the installer were signed by its archive step. SHA256SUMS lists every file.
 #[allow(clippy::too_many_arguments)]
 pub fn assemble(
     out: &Path,
@@ -841,7 +846,8 @@ pub fn assemble(
         true => Some(delta::mkdtemp("signed-", a.work.as_deref()).map_err(|e| Error::Release(e.0))?),
         false => None,
     };
-    let windows = match (a.chrome_bin.clone(), platform) {
+    let tools = a.tools.clone();
+    let made = match (a.chrome_bin.clone(), platform) {
         (Some(chrome_bin), "win") => assemble_windows(
             out,
             dist,
@@ -849,16 +855,30 @@ pub fn assemble(
             variant,
             &chrome_bin,
             a,
-            signer,
+            lend(&mut signer),
             signed_dir.as_deref(),
             hooks,
         ),
         _ => Ok(Vec::new()),
-    };
+    }
+    .and_then(|mut made| {
+        if let Some(folder) = &tools {
+            made.push(add_tools(
+                folder,
+                dist,
+                version,
+                variant,
+                signer,
+                signed_dir.as_deref(),
+                hooks,
+            )?);
+        }
+        Ok(made)
+    });
     if let Some(signed_dir) = &signed_dir {
         let _ = fs::remove_dir_all(signed_dir);
     }
-    files.extend(windows?);
+    files.extend(made?);
     let info = dist.join(format!("BUILDINFO-{version}-{variant}.json"));
     copy2(buildinfo, &info)?;
     files.push(info);

@@ -199,12 +199,15 @@ Commands are run from the repository root in the build window of
         --dist <release folder> --repo . --since <last release tag> --chromium-old <old version> `
         --security security.json --highlights highlights.md --minisign-key <key file> `
         --sandbox-evidence <thoron-qa-browser sandbox-check's evidence file> `
+        --tools <the source's target\release, built with cargo build --release --locked> `
         --manifest-key <key file> --manifest-public-key <public key> --gh-repo KuchiSofts/thoron `
         --previous-manifest <the last update.json> --critical
     ```
 
     - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
-      the same commit and with the same options, then make the release from them:
+      the same commit and with the same options, but ThoronSetup.exe and the tools in one variant only
+      (`--without-setup` for the others, the SSE4 one keeping it until ROADMAP P2.29 decides; `--tools`
+      for one variant of each processor), then make the release from them:
       `thoron-release release combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
       --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>
       [--repo <repository>]`. It refuses folders whose `SHA256SUMS.minisig` does not hold with
@@ -220,6 +223,11 @@ Commands are run from the repository root in the build window of
     - The release folder also gets the portable `.zip` (made from `<out dir>\Chrome-bin`, or the folder
       `--chrome-bin` names) and the licence bundle `thoron-<build version>-licenses.zip` with the GPL
       text; both are in `SHA256SUMS`, and the manifest names the portable package beside the installer.
+    - `--tools` adds the tools a person runs beside Thoron (the import guide's programs, and on Windows
+      the portable takeover and the program rename) as `thoron-<build version>-win-x64-tools.zip`
+      (`.tar.xz` on Linux), in `SHA256SUMS`; `prepare` refuses a missing program, one for another
+      processor and one that fails `--help`. With several variants, give it to one of each processor
+      ([`docs/release/TOOLS.md`](../release/TOOLS.md)).
     - The notes' "Thoron changes" are the lines of `CHANGELOG.md`: the section of the version when there
       is one, else what waits under `[Unreleased]`.
     - `prepare` asks GitHub (read only, with `gh`) for upstream's contributors and compares them with
@@ -343,7 +351,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa bench (offline) compared with the last release
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first
-[ ] The release folder holds the installer, the portable .zip, BUILDINFO and the licence bundle
+[ ] The release folder holds the installer, the portable .zip, BUILDINFO, the licence bundle and the tools archive
 [ ] The keys unlocked from the backup for this release (thoron-key-ceremony unlock), locked after (lock)
 [ ] SHA256SUMS signed and the signature verified
 [ ] update.json signed (critical for class A and E) and verified with thoron-update-manifest verify

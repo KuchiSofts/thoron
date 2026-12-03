@@ -15,28 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
-    name: Tests and linters
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.12"
-      # The signing tools (manifests, key rotation, the ad blocker's resources) use Ed25519 from this one
-      # package; pinned to the version the tests are run with locally.
-      - name: Python package the tests use
-        run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.6
-      - name: Tests
-        run: python -m unittest discover -s tools -t .
-      - name: Docs and privacy linter
-        run: python -I tools/docs/check_docs.py --private
-      - name: No prebuilt or proprietary binaries
-        run: python -I tools/audit/binary_policy.py
-
   rust:
     name: Rust tools (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -56,6 +34,28 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      # every program starts and shows its help, as a person starts it (the Python tools' test_scripts_start did
+      # the same for every script)
+      - name: Every program starts
+        shell: bash
+        run: |
+          cargo build --workspace --bins --locked --quiet
+          found=0
+          for program in target/debug/thoron-*; do
+            case "$program" in *.d|*.pdb|*.rlib) continue ;; esac
+            [ -x "$program" ] || continue
+            found=$((found + 1))
+            help=$("$program" --help) || { echo "$program --help failed"; exit 1; }
+            case "$help" in usage:*) ;; *) echo "$program --help does not start with its usage line"; exit 1 ;; esac
+          done
+          echo "$found programs start and show their usage"
+          [ "$found" -gt 30 ]
+      - name: Docs and privacy linter
+        if: runner.os == 'Windows'
+        run: cargo run --locked -q -p thoron-docs -- check --private
+      - name: No prebuilt or proprietary binaries
+        if: runner.os == 'Windows'
+        run: cargo run --quiet --locked -p thoron-audit -- binary-policy
 
   source:
     name: Browser source verifies against the pinned upstream commit
@@ -65,15 +65,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.12"
+      # jq comes with the runner.
       - name: Fetch the pinned upstream commit (trees only)
         shell: bash
         run: |
-          repository=$(python -c "import json; print(json.load(open('source/UPSTREAM.json'))['repository'])")
-          commit=$(python -c "import json; print(json.load(open('source/UPSTREAM.json'))['commit'])")
+          repository=$(jq -r .repository source/UPSTREAM.json)
+          commit=$(jq -r .commit source/UPSTREAM.json)
           git init -q upstream
           git -C upstream fetch -q --depth 1 --filter=blob:none "$repository" "$commit"
       - name: Verify
-        run: python -I tools/build/source_tree.py verify --upstream upstream --source source
+        run: cargo run --quiet --locked --release -p thoron-build -- source-tree verify --upstream upstream --source source

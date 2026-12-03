@@ -8,7 +8,7 @@ no secret: only how the keys are made, kept, used and checked, and where their p
 
 | Key | Signs | Its public half is in |
 |---|---|---|
-| `update-manifest.key` (Ed25519) | `update.json`, which the built-in updater trusts ([MANIFEST.md](../update/MANIFEST.md)) | every release build: GN `thoron_update_public_key`; `release.py --manifest-public-key` |
+| `update-manifest.key` (Ed25519) | `update.json`, which the built-in updater trusts ([MANIFEST.md](../update/MANIFEST.md)) | every release build: GN `thoron_update_public_key`; `thoron-release release --manifest-public-key` |
 | `adblock-resources.key` (Ed25519) | Thoron adblock's scriptlets and stand-ins | every release build: GN `thoron_adblock_resources_public_key` (`components/thoron_adblock/args.gni`) |
 | `minisign.key` (minisign, Ed25519) | `SHA256SUMS` of each release (`SHA256SUMS.minisig`) | the README and the release notes, for people who check a download |
 | `apt-gnupg/` (OpenPGP, Ed25519) | the APT repository's `InRelease` ([APT.md](APT.md)) | `thoron-archive-keyring.gpg` beside the repository; its fingerprint in the README |
@@ -29,7 +29,7 @@ Made on 2026-11-22 (UTC). The same values are in [keys/PUBLIC-KEYS.json](keys/PU
 | minisign (`SHA256SUMS`) | `RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf` |
 | APT (OpenPGP fingerprint) | `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
 
-The two Ed25519 keys are release build settings (`tools/build/release_args.py`): `release.py prepare`
+The two Ed25519 keys are release build settings (`thoron-build release-args`): `thoron-release release prepare`
 refuses a release build without them, and refuses a public key given for signing that is not the one the
 build holds. A build made for testing has neither, so it asks for no update (docs/security/NETWORK.md).
 
@@ -44,19 +44,23 @@ build holds. A build made for testing has neither, so it asks for no update (doc
   account may read, never in a git repository or a synchronised folder, and never shown. A copy belongs
   apart from the computer (a password manager, or paper). Without the passphrase the keys are lost, and so
   is the built-in updater's trust (section 7).
-- Unencrypted keys never go into a git repository or a folder a cloud service synchronises: `key_ceremony.py`
-  refuses both. `release.py` refuses a key inside the repository, the build tree or the release folder.
+- Unencrypted keys never go into a git repository or a folder a cloud service synchronises:
+  `thoron-key-ceremony` refuses both. `thoron-release release` refuses a key inside the repository, the build tree or the release folder.
 
 ## 3. The ceremony (once)
 
 Done on 2026-11-22 (UTC), as below, with the passphrase made by the ceremony and the backup in two places.
 
 On Windows, the ceremony runs in a Windows Sandbox with no network. The keys exist unencrypted only inside
-the Sandbox, and Windows deletes it when it shuts down. The Sandbox can read the ceremony, this Python with
-`cryptography`, and Git for Windows (its GnuPG); it can write only to the folder named with `--out`.
+the Sandbox, and Windows deletes it when it shuts down. The Sandbox can read the ceremony (the program
+copies itself in) and Git for Windows (its GnuPG); it can write only to the folder named with `--out`. No
+Python is needed. The two programs, `thoron-key-ceremony-sandbox.exe` and `thoron-key-ceremony.exe`
+(`crates/key-ceremony`), are built with `cargo build --release -p thoron-key-ceremony` and land in
+`target\release`; they also open the keys and backups made with the Python tool before them
+(`tools/release/key_ceremony.py` (now `thoron-key-ceremony`)).
 
 ```powershell
-py -3 -I tools/release/key_ceremony_sandbox.py --out <new local folder> `
+.\thoron-key-ceremony-sandbox.exe --out <new local folder> `
     --make-passphrase <new file in a private local folder> --copy-to <a second place, a cloud folder is fine>
 ```
 
@@ -73,10 +77,10 @@ Without Windows Sandbox, the same steps run on a computer with no network (cable
 refuses to run while the computer has a network route:
 
 ```
-py -3 -I tools/release/key_ceremony.py make --out <folder on an encrypted disk or a stick>
-py -3 -I tools/release/key_ceremony.py backup --keys <folder> --out <stick>\thoron-keys.thoronkeys
-py -3 -I tools/release/key_ceremony.py restore-test --backup <stick>\thoron-keys.thoronkeys --public <folder>\public
-py -3 -I tools/release/key_ceremony.py lock --keys <folder>
+thoron-key-ceremony make --out <folder on an encrypted disk or a stick>
+thoron-key-ceremony backup --keys <folder> --out <stick>\thoron-keys.thoronkeys
+thoron-key-ceremony restore-test --backup <stick>\thoron-keys.thoronkeys --public <folder>\public
+thoron-key-ceremony lock --keys <folder>
 ```
 
 `lock` overwrites every file and deletes the folder. On an SSD old blocks can stay readable, which is why the
@@ -85,18 +89,18 @@ keys are made in a throwaway system or on an encrypted disk.
 ## 4. Signing a release
 
 ```
-py -3 -I tools/release/key_ceremony.py unlock --backup <stick>\thoron-keys.thoronkeys --out <folder>
+thoron-key-ceremony unlock --backup <stick>\thoron-keys.thoronkeys --out <folder>
 ```
 
 `unlock` writes the two Ed25519 keys, `minisign.key`, and a GnuPG home holding only the APT signing subkey (the
-root stays in the backup). It prints the options to use: `release.py prepare --minisign-key --manifest-key
---adblock-key`, and `apt_repo.py --gnupg-home --key`. When the release is signed:
+root stays in the backup). It prints the options to use: `thoron-release release prepare --minisign-key --manifest-key
+--adblock-key`, and `thoron-release apt-repo --gnupg-home --key`. When the release is signed:
 
 ```
-py -3 -I tools/release/key_ceremony.py lock --keys <folder>
+thoron-key-ceremony lock --keys <folder>
 ```
 
-`py -3 -I tools/release/key_ceremony.py show --public <folder>\public` prints where each public half goes.
+`thoron-key-ceremony show --public <folder>\public` prints where each public half goes.
 
 ## 5. Checking the backup
 
@@ -108,7 +112,7 @@ certificate are there, then deletes the folder. Run it after every copy to a new
 On Windows it runs best in the same offline Sandbox, so the keys are decrypted there and never on this computer:
 
 ```powershell
-py -3 -I tools/release/key_ceremony_sandbox.py --restore-test <the backup> --public docs/release/keys `
+.\thoron-key-ceremony-sandbox.exe --restore-test <the backup> --public docs/release/keys `
     [--passphrase-file <the passphrase's file>]
 ```
 
@@ -128,7 +132,8 @@ with their key verified, and a changed byte or serial was refused. What was test
   key minisign made itself. `apt_repo.py` signed with the unlocked subkey and `gpgv` verified `Release.gpg` and
   `InRelease` under the published keyring. The published key's times are midnight UTC, and it names no e-mail.
   A wrong passphrase was refused. With a network, `make` refused to run.
-- In the unit tests (`tools/release/tests/test_key_ceremony.py`, `test_key_ceremony_sandbox.py`), a changed byte,
+- In the unit tests (then `tools/release/tests/test_key_ceremony.py` and `test_key_ceremony_sandbox.py`, since
+  2026-12-03 also `crates/key-ceremony/src/tests.rs`, which opens a backup the Python tool made), a changed byte,
   a wrong passphrase, a changed header and a path out of the folder are refused, and nothing is written over a
   file. `lock` deletes nothing but a key folder.
 

@@ -1,0 +1,547 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/tests/test_bench.py: the offline benchmark harness (ROADMAP Q.1).
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use serde_json::{json, Map, Value};
+
+use super::Temp;
+use crate::bench::*;
+use crate::error::Error;
+use crate::http;
+use crate::process::Process;
+use crate::py;
+
+fn procs() -> Vec<Proc> {
+    let p = |pid, ppid, ws, cpu| Proc { pid, ppid, ws, cpu };
+    vec![
+        p(1, 0, 100, 5.0),
+        p(10, 1, 1000, 1.0),  // browser
+        p(11, 10, 200, 0.5),  // renderer
+        p(12, 10, 300, 0.25), // gpu
+        p(13, 11, 50, 0.25),  // grandchild
+        p(20, 1, 9999, 9.0),  // unrelated
+    ]
+}
+
+fn pids(found: Vec<&Proc>) -> Vec<u64> {
+    let mut pids: Vec<u64> = found.iter().map(|p| p.pid).collect();
+    pids.sort();
+    pids
+}
+
+#[test]
+fn test_tree_includes_every_descendant_and_nothing_else() {
+    assert_eq!(pids(tree(&procs(), 10).unwrap()), vec![10, 11, 12, 13]);
+}
+
+#[test]
+fn test_totals() {
+    assert_eq!(total(&procs(), 10, "ws").unwrap(), 1550.0);
+    assert_eq!(total(&procs(), 10, "cpu").unwrap(), 2.0);
+}
+
+#[test]
+fn test_missing_root_is_an_error() {
+    assert!(matches!(tree(&procs(), 99), Err(Error::Bench(_))));
+}
+
+#[test]
+fn test_a_cycle_of_reused_ids_ends() {
+    // Windows reuses ids: 30 names 31 as its parent and 31 names 30 (a stuck benchmark run, 2026-11-20)
+    let mut all = procs();
+    all.extend([
+        Proc {
+            pid: 30,
+            ppid: 31,
+            ws: 1,
+            cpu: 0.0,
+        },
+        Proc {
+            pid: 31,
+            ppid: 30,
+            ws: 2,
+            cpu: 0.0,
+        },
+        Proc {
+            pid: 32,
+            ppid: 32,
+            ws: 4,
+            cpu: 0.0,
+        },
+    ]);
+    assert_eq!(pids(tree(&all, 30).unwrap()), vec![30, 31]);
+    assert_eq!(total(&all, 31, "ws").unwrap(), 3.0);
+    assert_eq!(
+        tree(&all, 32).unwrap().iter().map(|p| p.pid).collect::<Vec<_>>(),
+        vec![32]
+    );
+}
+
+fn number(s: &Map<String, Value>, key: &str) -> f64 {
+    s[key].as_f64().unwrap()
+}
+
+#[test]
+fn test_median_and_spread() {
+    let s = summarise(&[100.0, 102.0, 98.0, 101.0, 99.0], 0.0).unwrap();
+    assert_eq!(number(&s, "median"), 100.0);
+    assert!((number(&s, "spread_pct") - 4.0).abs() < 1e-7);
+    assert_eq!(s["runs"], json!(5));
+    assert_eq!(s["repeatable"], json!(false)); // 4 % > 3 %
+}
+
+#[test]
+fn test_repeatable_within_three_percent() {
+    assert_eq!(
+        summarise(&[100.0, 101.0, 99.5], 0.0).unwrap()["repeatable"],
+        json!(true)
+    );
+}
+
+#[test]
+fn test_near_zero_measure_uses_its_floor() {
+    let values = [0.10, 0.14, 0.12, 0.11, 0.13]; // 33 % spread, 0.04 points apart
+    assert_eq!(summarise(&values, 0.0).unwrap()["repeatable"], json!(false));
+    let s = summarise(&values, repeatable_floor("idle_cpu_pct")).unwrap();
+    assert_eq!(s["repeatable"], json!(true));
+    assert!((number(&s, "range") - 0.04).abs() < 1e-7);
+    assert_eq!(summarise(&[0.1, 0.5, 0.3], 0.1).unwrap()["repeatable"], json!(false));
+    // 0.4 points apart
+}
+
+fn results(entries: Vec<(&str, Value)>) -> Map<String, Value> {
+    entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+}
+
+#[test]
+fn test_markdown_names_the_floor() {
+    let md = to_markdown(&results(vec![
+        ("browser", json!("thoron")),
+        ("version", json!("158")),
+        (
+            "idle_cpu_pct",
+            Value::Object(summarise(&[0.10, 0.14, 0.12], 0.1).unwrap()),
+        ),
+    ]));
+    assert!(md.contains("within 0.1 of each other (they were within 0.04)"), "{md}");
+}
+
+#[test]
+fn test_needs_three_runs() {
+    assert!(matches!(summarise(&[1.0, 2.0], 0.0), Err(Error::Bench(_))));
+}
+
+#[test]
+fn test_series_agree_although_a_single_run_was_thrown_off() {
+    // one slow run in the second series (another program's work) makes the per-run spread large; the medians of
+    // the three series still agree within 3 %
+    let s = summarise_series(
+        &[
+            vec![250.0, 252.0, 255.0, 251.0, 253.0],
+            vec![251.0, 297.0, 254.0, 250.0, 252.0],
+            vec![249.0, 253.0, 252.0, 251.0, 254.0],
+        ],
+        0.0,
+    )
+    .unwrap();
+    assert_eq!(s["series_medians"], json!([252.0, 252.0, 252.0]));
+    assert_eq!(s["series_repeatable"], json!(true));
+    assert_eq!(s["repeatable"], json!(false)); // the per-run spread is still reported, and above 3 %
+    assert_eq!(s["runs"], json!(15));
+}
+
+#[test]
+fn test_series_that_disagree_are_not_repeatable() {
+    let s = summarise_series(&[vec![100.0, 101.0, 102.0], vec![110.0, 111.0, 112.0]], 0.0).unwrap();
+    assert_eq!(number(&s, "series_spread_pct"), py::round(10.0 / 106.0 * 100.0, 1));
+    assert_eq!(s["series_repeatable"], json!(false));
+}
+
+#[test]
+fn test_a_measure_near_zero_uses_its_floor_across_series() {
+    let s = summarise_series(&[vec![0.0, 0.1, 0.0], vec![0.1, 0.1, 0.0]], 0.1).unwrap();
+    assert_eq!(s["series_repeatable"], json!(true));
+}
+
+#[test]
+fn test_the_report_shows_both_spreads() {
+    let md = to_markdown(&results(vec![
+        ("browser", json!("thoron.exe")),
+        ("version", json!("")),
+        (
+            "startup_ms",
+            Value::Object(
+                summarise_series(
+                    &[
+                        vec![250.0, 252.0, 255.0],
+                        vec![251.0, 297.0, 254.0],
+                        vec![249.0, 253.0, 252.0],
+                    ],
+                    0.0,
+                )
+                .unwrap(),
+            ),
+        ),
+    ]));
+    assert!(md.contains("Medians of the series"));
+    assert!(md.contains("252.0, 254.0, 252.0"));
+    assert!(md.starts_with("# Benchmark: thoron.exe\n\n"));
+}
+
+#[test]
+fn test_records_the_first_ping_and_serves_the_page() {
+    let server = PingServer::new().unwrap();
+    let page = String::from_utf8(http::get(&server.url("page"), 5.0).unwrap()).unwrap();
+    assert!(page.contains("/ping"));
+    assert!(!page.replace(&server.base, "").contains("http://")); // nothing outside the local server
+    let t0 = py::perf_counter();
+    http::get(&server.url("ping"), 5.0).unwrap();
+    assert!(server.wait(5.0));
+    assert!(server.first_ping().unwrap() >= t0);
+}
+
+#[test]
+fn test_the_first_ping_is_timed_with_the_fine_clock() {
+    // monotonic() ticks only every 15.6 ms on Windows, 5 % of a start; perf_counter() does not
+    let server = PingServer::with_clock(|| 1234.5).unwrap();
+    http::get(&server.url("ping"), 5.0).unwrap();
+    assert!(server.wait(5.0));
+    assert_eq!(server.first_ping(), Some(1234.5));
+}
+
+#[test]
+fn test_each_start_opens_a_copy_of_the_one_prepared_profile() {
+    let tmp = Temp::new("bench-copies");
+    let work = tmp.path().to_path_buf();
+    let template = work.join("template");
+    fs::create_dir_all(&template).unwrap();
+    fs::write(template.join("made-by-a-start"), "yes").unwrap();
+    let seen: Rc<RefCell<Vec<(String, PathBuf)>>> = Rc::default();
+    let seen_by_launch = seen.clone();
+    let given = template.clone();
+    let env = Env {
+        startup_template: Box::new(move |_, _, _, _| Ok(given.clone())),
+        launch: Box::new(move |_, profile, urls, _| {
+            seen_by_launch.borrow_mut().push((
+                fs::read_to_string(profile.join("made-by-a-start")).unwrap(),
+                profile.to_path_buf(),
+            ));
+            http::get(&urls[0].replace("/page", "/ping"), 5.0)?;
+            Ok(Process::fake(1))
+        }),
+        stop: Box::new(|_, profile| fs::remove_dir_all(profile).unwrap()),
+        ..Env::default()
+    };
+    let values = run_startup_with(&env, Path::new("thoron.exe"), &work, 3, 60.0).unwrap();
+    assert_eq!(values.len(), 3);
+    let seen = seen.borrow();
+    assert_eq!(
+        seen.iter().map(|(made, _)| made.as_str()).collect::<Vec<_>>(),
+        vec!["yes"; 3]
+    );
+    let profiles: std::collections::HashSet<&PathBuf> = seen.iter().map(|(_, p)| p).collect();
+    assert_eq!(profiles.len(), 3); // a copy of its own each time
+    assert!(!profiles.contains(&template)); // never the prepared one itself
+    assert!(!template.exists()); // removed at the end
+}
+
+/// A page server that never sees its page load (or does), for the template's failures.
+struct Never(bool);
+
+impl Pages for Never {
+    fn url(&self, _: &str) -> String {
+        "http://127.0.0.1:1/page".into()
+    }
+
+    fn wait(&self, _: f64) -> bool {
+        self.0
+    }
+
+    fn first_ping(&self) -> Option<f64> {
+        None
+    }
+}
+
+#[test]
+fn test_a_template_that_fails_is_stopped_and_removed() {
+    // a page that never loads, DevTools that do not answer, a launch that fails: a clear error, the browser's
+    // tree stopped and no half-made profile left in the work folder
+    for (name, want) in [
+        ("never loads", "did not load"),
+        ("devtools", "DevTools did not"),
+        ("launch", "no such program"),
+    ] {
+        let tmp = Temp::new(&format!("bench-template-{}", name.replace(' ', "-")));
+        let work = tmp.path().to_path_buf();
+        let stopped = Rc::new(RefCell::new(0));
+        let counted = stopped.clone();
+        let loads = name != "never loads";
+        let fails = name == "launch";
+        let env = Env {
+            ping_server: Box::new(move || Ok(Box::new(Never(loads)) as Box<dyn Pages>)),
+            launch: Box::new(move |_, _, _, _| {
+                if fails {
+                    Err(Error::Os("no such program".into()))
+                } else {
+                    Ok(Process::fake(1))
+                }
+            }),
+            port_file: Box::new(|_, _| Err(Error::Os("DevTools did not answer".into()))),
+            sleep: Box::new(|_| {}),
+            stop: Box::new(move |_, profile| {
+                *counted.borrow_mut() += 1;
+                fs::remove_dir_all(profile).unwrap();
+            }),
+            ..Env::default()
+        };
+        let err = startup_template_with(&env, Path::new("thoron.exe"), &work, 1.0).unwrap_err();
+        assert!(matches!(err, Error::Bench(_)), "{name}");
+        assert!(err.to_string().contains(want), "{name}: {err}");
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 0, "{name}");
+        assert_eq!(*stopped.borrow(), if name == "launch" { 0 } else { 1 }, "{name}");
+    }
+}
+
+#[test]
+fn test_the_browsers_look_for_no_proxy() {
+    // Windows' proxy detection (WPAD) held some starts 400 ms; the harness's pages are all on 127.0.0.1
+    let args = launch_command(
+        Path::new("thoron.exe"),
+        Path::new("p"),
+        &["http://127.0.0.1:1/page".into()],
+        false,
+    );
+    assert!(args.contains(&"--no-proxy-server".to_string()));
+    // each of the five command lines the harness starts
+    assert_eq!(include_str!("../bench.rs").matches("NO_PROXY.into(),").count(), 5);
+}
+
+#[test]
+fn test_listens_on_loopback_only() {
+    let server = PingServer::new().unwrap();
+    assert!(server.base.starts_with("http://127.0.0.1:"));
+}
+
+#[test]
+fn test_markdown_and_json() {
+    let results = results(vec![
+        ("browser", json!("thoron.exe")),
+        ("version", json!("158.0.8127.30")),
+        (
+            "startup_ms",
+            Value::Object(summarise(&[500.0, 505.0, 495.0], 0.0).unwrap()),
+        ),
+    ]);
+    let md = to_markdown(&results);
+    assert!(md.contains("| startup_ms | 500.0 | 2.0 % | 3 | yes |"), "{md}");
+    py::loads(&py::dumps(&Value::Object(results))).unwrap();
+}
+
+fn options(work: &Path, out: &Path, runs: i64, startup_runs: i64, warmup: i64) -> Options {
+    Options {
+        browser: PathBuf::from("b.exe"),
+        work: work.to_path_buf(),
+        runs,
+        startup_runs,
+        warmup,
+        profiles: false,
+        profile_windows: false,
+        series: 1,
+        label: String::new(),
+        out: out.to_path_buf(),
+        md: None,
+    }
+}
+
+#[test]
+fn test_start_up_takes_its_own_number_of_runs() {
+    let tmp = Temp::new("bench-warmup");
+    let asked: Rc<RefCell<Vec<(&'static str, i64)>>> = Rc::default();
+    let fake = |name: &'static str, asked: Rc<RefCell<Vec<(&'static str, i64)>>>| {
+        move |runs: i64| {
+            asked.borrow_mut().push((name, runs));
+            Ok(vec![100.0; runs as usize])
+        }
+    };
+    let (s, m, i) = (
+        fake("startup", asked.clone()),
+        fake("memory", asked.clone()),
+        fake("idle", asked.clone()),
+    );
+    let env = Env {
+        run_startup: Box::new(move |_, _, _, runs| s(runs)),
+        run_memory: Box::new(move |_, _, _, runs, _| m(runs)),
+        run_idle_cpu: Box::new(move |_, _, _, runs| i(runs)),
+        ..Env::default()
+    };
+    let out = tmp.path().join("r.json");
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        main(
+            &env,
+            &options(tmp.path(), &out, 5, STARTUP_RUNS, 2),
+            &mut printed,
+            &mut err
+        ),
+        0
+    );
+    let last = |name: &str| asked.borrow().iter().rev().find(|(n, _)| *n == name).map(|(_, r)| *r);
+    assert_eq!(
+        (last("startup"), last("memory"), last("idle")),
+        (Some(STARTUP_RUNS + 2), Some(7), Some(7))
+    );
+    let written = py::loads(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(written["startup_ms"]["runs"], json!(STARTUP_RUNS));
+    main(&env, &options(tmp.path(), &out, 5, 9, 1), &mut printed, &mut err);
+    assert_eq!(last("startup"), Some(10));
+}
+
+#[test]
+fn test_the_warmup_runs_are_dropped() {
+    assert_eq!(
+        without_warmup(&[1469.0, 515.0, 563.0, 719.0, 672.0, 600.0], 1),
+        vec![515.0, 563.0, 719.0, 672.0, 600.0]
+    );
+    assert_eq!(without_warmup(&[1.0, 2.0, 3.0], 0), vec![1.0, 2.0, 3.0]);
+}
+
+#[test]
+fn test_the_report_files_and_what_is_printed() {
+    let tmp = Temp::new("bench-report");
+    let env = Env {
+        run_startup: Box::new(|_, _, _, runs| Ok((0..runs).map(|i| 300.0 + i as f64).collect())),
+        run_memory: Box::new(|_, _, _, runs, tabs| Ok(vec![100.0 * tabs as f64; runs as usize])),
+        run_idle_cpu: Box::new(|_, _, _, runs| Ok(vec![0.1; runs as usize])),
+        ..Env::default()
+    };
+    let out = tmp.path().join("perf").join("r.json");
+    let md = tmp.path().join("r.md");
+    let mut a = options(tmp.path(), &out, 3, 3, 1);
+    a.md = Some(md.clone());
+    a.label = "Thoron 159".into();
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(main(&env, &a, &mut printed, &mut err), 0);
+    let json_text = fs::read_to_string(&out).unwrap();
+    let want_start = if cfg!(windows) {
+        "{\r\n  \"browser\": \"Thoron 159\",\r\n  \"version\": \"\",\r\n  \"warmup\": 1,\r\n  \"startup_ms\": {\r\n    \"median\": 302.0,"
+    } else {
+        "{\n  \"browser\": \"Thoron 159\",\n  \"version\": \"\",\n  \"warmup\": 1,\n  \"startup_ms\": {\n    \"median\": 302.0,"
+    };
+    assert!(json_text.starts_with(want_start), "{json_text}");
+    let md_text = fs::read_to_string(&md).unwrap();
+    assert!(!md_text.contains('\r'));
+    assert_eq!(String::from_utf8(printed).unwrap(), format!("{md_text}\n"));
+    assert!(
+        md_text.contains("| memory_20_tabs_mb | 2000.0 | 0.0 % | 3 | yes |"),
+        "{md_text}"
+    );
+    assert!(md_text.ends_with("idle_cpu_pct is near 0, so it also counts as repeatable when its runs are within 0.1 of each other (they were within 0.0).\n"));
+}
+
+#[test]
+fn test_a_failed_measure_is_reported_as_bench_says_it() {
+    let tmp = Temp::new("bench-fails");
+    let env = Env {
+        run_startup: Box::new(|_, _, _, _| Err(Error::Bench("the page did not load within 60 s".into()))),
+        ..Env::default()
+    };
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        main(
+            &env,
+            &options(tmp.path(), &tmp.path().join("r.json"), 5, 30, 1),
+            &mut printed,
+            &mut err
+        ),
+        1
+    );
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "bench: the page did not load within 60 s\n"
+    );
+    assert!(!tmp.path().join("r.json").exists());
+}
+
+#[test]
+fn test_the_picker_is_told_by_its_address() {
+    assert!(picker_ready(
+        &json!([{"type": "browser_ui", "url": "chrome://profile-picker/"}])
+    ));
+    assert!(!picker_ready(&json!([{"type": "page", "url": "chrome://newtab/"}])));
+    assert!(!picker_ready(&json!([])));
+    assert_eq!(PROFILES.len(), 4);
+}
+
+#[test]
+fn test_four_windows_are_four_pages() {
+    let pages = vec![json!({"type": "page", "url": "chrome://newtab/"}); 3];
+    assert!(!profile_windows_ready(&Value::Array(pages.clone())));
+    let mut more = pages.clone();
+    more.push(json!({"type": "service_worker", "url": "x"}));
+    assert!(!profile_windows_ready(&Value::Array(more)));
+    let mut four = pages;
+    four.push(json!({"type": "page", "url": "about:blank"}));
+    assert!(profile_windows_ready(&Value::Array(four)));
+}
+
+#[test]
+fn test_the_four_profiles_open_together() {
+    let tmp = Temp::new("bench-windows");
+    let root = tmp.path();
+    fs::write(
+        root.join("Local State"),
+        r#"{"profile": {"info_cache": {}}, "other": 1}"#,
+    )
+    .unwrap();
+    windows_template(root).unwrap();
+    let state = py::loads(&fs::read_to_string(root.join("Local State")).unwrap()).unwrap();
+    assert_eq!(state["profile"]["show_picker_on_startup"], json!(false));
+    assert_eq!(state["profile"]["last_active_profiles"], json!(PROFILES));
+    assert!(state["profile"].get("info_cache").is_some());
+    // written as json.dumps writes it, the keys in their order
+    assert_eq!(
+        fs::read_to_string(root.join("Local State")).unwrap(),
+        r#"{"profile": {"info_cache": {}, "show_picker_on_startup": false, "last_active_profiles": ["Default", "Profile 1", "Profile 2", "Profile 3"]}, "other": 1}"#
+    );
+}
+
+#[test]
+fn test_an_empty_file_is_waited_for() {
+    // the port file is read only once the browser has written it (an empty file is still being written)
+    let tmp = Temp::new("bench-port");
+    let port_file = tmp.path().join("DevToolsActivePort");
+    fs::write(&port_file, "").unwrap();
+    let later = port_file.clone();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        fs::write(later, "9\n/devtools/browser/x\n").unwrap();
+    });
+    let started = std::time::Instant::now();
+    open_tabs(tmp.path(), &[], 10.0).unwrap();
+    writer.join().unwrap();
+    assert!(started.elapsed().as_secs_f64() >= 0.4);
+}
+
+#[test]
+fn test_no_file_in_time() {
+    let tmp = Temp::new("bench-noport");
+    assert!(matches!(open_tabs(tmp.path(), &[], 0.5), Err(Error::Bench(_))));
+}
+
+#[test]
+fn test_the_port_file_gives_the_first_line() {
+    let tmp = Temp::new("bench-portfile");
+    fs::write(tmp.path().join("DevToolsActivePort"), "9222\n/devtools/browser/x").unwrap();
+    assert_eq!(port_file(tmp.path(), 1.0).unwrap(), 9222);
+    let missing = Temp::new("bench-portfile-missing");
+    assert_eq!(
+        port_file(missing.path(), 0.1).unwrap_err(),
+        Error::Bench("DevTools did not start".into())
+    );
+}

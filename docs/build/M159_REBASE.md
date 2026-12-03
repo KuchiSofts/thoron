@@ -109,7 +109,8 @@ the person's profile folder when no window could, and says so when none was made
 ## Changing a patch on 159
 
 The generator that made Thoron's patches from the 158 tree (`make_ks_adblock_hook.py`, on the build machine)
-removed Thoron's known pieces from each file, so it does not fit the 159 text. `tools/build/patch_edit.py` takes
+removed Thoron's known pieces from each file, so it does not fit the 159 text. `tools/build/patch_edit.py` (now
+`thoron-build patch-edit`) takes
 its place, for any patch of the series: `snapshot` records the built tree (`refs/thoron/built`, HEAD and the
 index untouched); after a change, `push --patch <series path>` merges only that change into the file as the
 series has it right after that patch, checks that every later patch still applies, and writes the patch again.

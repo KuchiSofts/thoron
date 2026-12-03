@@ -19,7 +19,8 @@ a fifth of the processor the whole time, so the runs spread as they do; both bro
 
 ## Online suites
 
-`tools/qa/online_bench.py`, 3 runs each, each run in a real window with a throwaway profile (browserbench.org).
+`tools/qa/online_bench.py` (now `thoron-qa-browser online-bench`), 3 runs each, each run in a real window with
+a throwaway profile (browserbench.org).
 
 | Suite (median, higher is better) | Thoron 158 | Chrome 158 |
 |---|---|---|

@@ -39,7 +39,7 @@ The AVX2 and the SSE4.2 builds share the architecture `amd64`, and one index can
 the SSE4.2 build is the package `thoron-browser-sse4`, and each x64 package conflicts with and replaces the
 other. `apt upgrade` therefore never swaps one for the other: the AVX2 build would stop on a processor without
 AVX2. Only the control file differs from the build's `.deb`; the program files are the build's, byte for byte.
-`tools/release/release.py` writes the release's own `.deb` the same way, so a package downloaded by hand and the
+`thoron-release release` writes the release's own `.deb` the same way, so a package downloaded by hand and the
 one in the repository are the same file.
 
 ## 3. What apt checks
@@ -49,17 +49,17 @@ one in the repository are the same file.
 - `Valid-Until` is 30 days after signing by default (at most 90). Without it, someone could keep serving an old,
   validly signed index and hold back a security update for good.
 
-`tools/qa/linux_apt_repo_check.py` checks all of this with apt itself on a clean Ubuntu, with a throwaway key
+`thoron-qa-linux linux-apt-repo-check` checks all of this with apt itself on a clean Ubuntu, with a throwaway key
 and a local server that redirects the way GitHub does: the update, an install of `thoron-browser-sse4`, an
 upgrade that brings the newer SSE4.2 build and never the AVX2 one, and four refusals (a changed `InRelease`, an
 index signed with another key, an expired index, a package list that is not the one `InRelease` names).
-With `--gnupg-home` and `--key` it signs with a key of `key_ceremony.py unlock` instead: on 2026-11-23, with
+With `--gnupg-home` and `--key` it signs with a key of `thoron-key-ceremony unlock` instead: on 2026-11-23, with
 Thoron's own APT signing subkey on Ubuntu 26.04, whose apt verifies with Sequoia's `sqv`, all seven steps passed.
 
 ## 4. For the release
 
 ```
-py -3 -I tools/release/apt_repo.py build --deb <release>/thoron-<version>-linux-x64-avx2.deb \
+thoron-release apt-repo build --deb <release>/thoron-<version>-linux-x64-avx2.deb \
     --deb <release>/thoron-<version>-linux-x64-sse4.deb --deb <release>/thoron-<version>-linux-arm64-armv8.deb \
     --out <apt folder> --gnupg-home <the APT key's GnuPG folder> --key <its fingerprint>
 ```
@@ -68,9 +68,9 @@ Then the files of `<apt folder>` replace those of the release `apt` (the owner p
 before `Valid-Until` passes, the same packages are signed again:
 
 ```
-py -3 -I tools/release/apt_repo.py resign --repo <apt folder> --gnupg-home <...> --key <fingerprint>
+thoron-release apt-repo resign --repo <apt folder> --gnupg-home <...> --key <fingerprint>
 ```
 
 `resign` checks first that every package is the one the index names. The signing key is the APT key's signing
-subkey, unlocked from the encrypted backup for the time it signs (`key_ceremony.py unlock`, [KEYS.md](KEYS.md),
+subkey, unlocked from the encrypted backup for the time it signs (`thoron-key-ceremony unlock`, [KEYS.md](KEYS.md),
 ROADMAP P2.11); the key's root stays in the backup, and its fingerprint goes in the README.

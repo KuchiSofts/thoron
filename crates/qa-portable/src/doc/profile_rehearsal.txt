@@ -1,0 +1,36 @@
+Rehearsal of a browser update on a copy of the profile (ROADMAP Q.7; docs/build/WINDOWS.md, "Upgrading").
+
+A profile that a newer version has opened cannot be opened by an older one. So before a new build is
+installed over a browser someone uses, this tries the new build on a COPY of that browser's `User Data`
+folder:
+
+  1. it copies the folder (its browser must be closed) to a new folder under --work;
+  2. it takes a snapshot of the copy (thoron-profile-check: counts only, nothing is decrypted);
+  3. it opens the copy with the new build, fully offline, so the copy can neither sync nor make a
+     website rotate a login cookie (which could sign out the real browser); the build runs for a while,
+     so it migrates what it migrates, and is then asked to close the way a person closes it;
+  4. it takes a second snapshot and compares: open tabs, tab groups, bookmarks, saved passwords,
+     cookies and enabled extensions must all still be there;
+  5. it deletes the copy, whatever happened: the copy holds cookies and saved passwords.
+
+The real folder is only read. The new build never sees it: it only ever gets the copy made here.
+
+    thoron-qa-portable profile-rehearsal --browser <out>\thoron.exe \
+        --user-data "%LOCALAPPDATA%\Thoron\User Data" --work C:\scratch [--before-out before.json]
+
+Tabs and tab groups are checked only with a window (the default) and for a profile that is set to
+continue where it left off: any other profile opens a new tab page at a start, so its earlier tabs are
+not expected back. With --headless they are not checked either. In both cases the tool says so. With
+--minimized the copy's windows are minimized as soon as they appear: the copy looks just like the
+person's own browser, and one closed by mistake fails the rehearsal. A build
+that does not close when asked is stopped by force and does not count as a pass. With
+--browser-log FILE (inside --work) the new build writes its own log there, to find out why a rehearsal
+failed: it names the pages of the copy, so it stays on this PC, and it is deleted when the rehearsal passes.
+
+It refuses to start while the browser of that profile is running or when the profile was written a
+moment ago (a browser can still be writing for some seconds after its windows closed), when --work is
+inside the profile,
+inside a git repository or in a folder that looks cloud-synced (judged by its name: a best effort, the
+choice of a private local folder stays yours), or when the drive has too little room for the copy.
+
+Exit status: 0 the new build kept everything, 1 it did not (or did not run cleanly), 2 refused.

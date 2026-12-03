@@ -1,0 +1,17 @@
+Package: thoron-browser
+Version: 158.0.8127.3000-1
+Architecture: amd64
+Conflicts: thoron-browser-sse4
+Replaces: thoron-browser-sse4
+Filename: apt/thoron-browser_158.0.8127.3000-1_amd64.deb
+Size: 1236
+SHA256: bcfacfff387d8d69d03e76aa557ffef7abc53722721a5b530063f278cc7b67d2
+SHA512: 66a1871a07dabc5da8ff2c7596a2e3b5ac053163b1ddbba7263037d0955ac72025a062367aebb8ad27ee646459cfd5a67f5839e0f166a77a5c08af3992603fda
+
+Package: thoron-browser
+Version: 158.0.8127.3000-1
+Architecture: arm64
+Filename: apt/thoron-browser_158.0.8127.3000-1_arm64.deb
+Size: 1208
+SHA256: 61dc838ef530045b183ebea4ea722a77bbe45813963e7163344a3e031ea2eaf6
+SHA512: b6bf4f2e2067ddd5f2168e423ecbceda4b3a8c2902c73580811e8b8ef7ca554d5165d0723fdb27ceb9e55c79e25b6029ef2a9f20a26ca9d9b3b9cded25d1e21f

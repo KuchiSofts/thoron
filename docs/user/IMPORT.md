@@ -87,19 +87,31 @@ password or any other value.
 
 ## 1. Before you start
 
-1. Install **Python 3.11 or newer** for Windows (from python.org). It brings the `py` command the guides use.
-2. Get Thoron's repository: on [its GitHub page](https://github.com/KuchiSofts/thoron) choose **Code**,
-   then **Download ZIP**, and unpack it.
-3. Open the unpacked folder (the one that holds `tools` and `README.md`) in File Explorer, right-click an
-   empty place in it and choose **Open in Terminal**. Type every command below there.
-4. Close the browser you import from and Thoron, **completely**. The tools refuse while either one runs,
+1. Get the programs. Every section uses small programs that need nothing else installed:
+   `thoron-detect.exe`, `thoron-import-profile.exe`, `thoron-sessions.exe`, `thoron-firefox-sessions.exe` and
+   `thoron-chrome-passwords.exe`. From the first release on, each
+   [release](https://github.com/KuchiSofts/thoron/releases) carries them beside the installer in one file,
+   `thoron-<version>-win-x64-tools.zip` (`win-arm64` instead for an ARM64 PC, when the release has that
+   file; for Linux `thoron-<version>-linux-x64-tools.tar.xz`, the same programs without `.exe`). On Windows
+   it also holds `thoron-adopt-portable.exe` and `thoron-exe-rename.exe`, the portable takeover
+   ([PORTABLE_PASSPHRASE.md](PORTABLE_PASSPHRASE.md)) and the program rename. Download
+   it with `SHA256SUMS` and `SHA256SUMS.minisig` from the same release and check it as
+   [INSTALL.md, section 5](INSTALL.md#5-check-a-download) shows (on Linux
+   [INSTALL_LINUX.md, section 1a](INSTALL_LINUX.md#1a-check-a-download)): the signed list covers the
+   programs inside it. Then unpack it (on Windows right-click it and choose **Extract All**) and open the
+   `ThoronTools` folder in it; its `README.txt` says what each program does. Until a release is out, build
+   them from this repository with `cargo build --release --locked` (Rust), which puts them in
+   `target\release`.
+2. Open the folder that holds the programs in File Explorer, right-click an empty place in it and choose
+   **Open in Terminal**. Type every command below there.
+3. Close the browser you import from and Thoron, **completely**. The tools refuse while either one runs,
    and they never close a browser for you. They also wait until the browser you closed has finished
    writing its profile: within the first half minute after closing it they ask you to try again.
 
 To see which browsers and profiles the tools find:
 
 ```powershell
-py -3 -I tools\migrate\detect.py
+.\thoron-detect.exe
 ```
 
 It looks only in your own Windows account, never in another user's, and finds Thorium, Chrome, Edge,
@@ -115,13 +127,13 @@ profile, so do it before Thoron's first start.
 Into an installed Thoron:
 
 ```powershell
-py -3 -I tools\migrate\import_profile.py --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
+.\thoron-import-profile.exe --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
 ```
 
 Into a portable copy, before its first start:
 
 ```powershell
-py -3 -I tools\migrate\import_profile.py --from "$env:LOCALAPPDATA\Thorium\User Data" --to "<folder>\ThoronPortable\User Data"
+.\thoron-import-profile.exe --from "$env:LOCALAPPDATA\Thorium\User Data" --to "<folder>\ThoronPortable\User Data"
 ```
 
 In a portable copy the saved passwords and sign-ins then work only on this PC and this Windows account
@@ -166,19 +178,19 @@ windows at once.
    them on your PC:
 
    ```powershell
-   py -3 -I tools\migrate\sessions.py read --profile "$env:LOCALAPPDATA\Google\Chrome\User Data\Default"
+   .\thoron-sessions.exe read --profile "$env:LOCALAPPDATA\Google\Chrome\User Data\Default"
    ```
 
 4. Import:
 
    ```powershell
-   py -3 -I tools\migrate\sessions.py import --from "$env:LOCALAPPDATA\Google\Chrome\User Data\Default" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
+   .\thoron-sessions.exe import --from "$env:LOCALAPPDATA\Google\Chrome\User Data\Default" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
    ```
 
 5. Start Thoron: the imported windows open.
 
 Change the paths for your case: another Chrome profile is `Profile 1` and so on in place of `Default`
-(see `detect.py`); a portable copy is `--to "<folder>\ThoronPortable\User Data\Default"`.
+(see `thoron-detect.exe`); a portable copy is `--to "<folder>\ThoronPortable\User Data\Default"`.
 
 - `--set-aside` keeps Thoron's own last session in a folder inside `Sessions` (its name starts with
   `Thoron before import`). Without it the import refuses when Thoron has a session of its own.
@@ -199,7 +211,7 @@ A minimized window opens as a normal one, as Thoron does with its own session.
 ### From Firefox
 
 Firefox keeps its open tabs in `sessionstore.jsonlz4` in its profile folder (a packed file of its own),
-not in the files Chromium browsers use. `firefox_sessions.py` reads it and writes the same windows into
+not in the files Chromium browsers use. `thoron-firefox-sessions.exe` reads it and writes the same windows into
 Thoron as a session file of Thoron's own, then reads that file back to check it holds the same windows,
 tabs, pages and groups. It was tested with a session Firefox 160 wrote.
 
@@ -211,13 +223,13 @@ tabs, pages and groups. It was tested with a session Firefox 160 wrote.
 4. See what would come over (this only reads):
 
    ```powershell
-   py -3 -I tools\migrate\firefox_sessions.py read --file "<Firefox profile folder>\sessionstore.jsonlz4"
+   .\thoron-firefox-sessions.exe read --file "<Firefox profile folder>\sessionstore.jsonlz4"
    ```
 
 5. Import, then start Thoron:
 
    ```powershell
-   py -3 -I tools\migrate\firefox_sessions.py import --from "<Firefox profile folder>" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
+   .\thoron-firefox-sessions.exe import --from "<Firefox profile folder>" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
    ```
 
 `--set-aside` and `--restore-on-next-start` work as above. What differs from Firefox, on purpose:
@@ -243,9 +255,7 @@ Thoron.
 The tool guides Chrome's own export and Thoron's own import, and then removes the exported file. That
 file holds every password in plain text while it exists.
 
-The guide is a small program, `thoron-chrome-passwords.exe`. Releases will carry it beside the installer
-(ROADMAP R.2); until then build it from this repository with `cargo build --release -p
-thoron-chrome-passwords` (Rust), which puts it in `target\release`.
+The guide is a small program, `thoron-chrome-passwords.exe` (section 1 says where to get it).
 
 1. Start the guide (with Chrome installed in its usual place; if Chrome is installed for your account only,
    its program is `$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe`):

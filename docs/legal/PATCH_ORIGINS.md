@@ -3,7 +3,7 @@
 This page explains how the origin of each upstream Thorium patch was established for the licence
 inventory ([`PATCH_LICENSES.md`](PATCH_LICENSES.md), ROADMAP **L.1**). The findings themselves are kept
 as data in [`tools/legal/patch_origins.tsv`](../../tools/legal/patch_origins.tsv) and turned into the
-inventory by `tools/legal/patch_licenses.py`.
+inventory by `thoron-legal patch-licenses` (`crates/legal`).
 
 Researched: Thorium M156.0.8078.28 (gz83, de9a1bc6), 2026-11-08. Of its 152 patches, 29 already had a
 clear origin in the upstream `docs/PATCHES.md`; the other 123 were researched as described below.
@@ -103,13 +103,13 @@ What each one does, what Thoron would lose without it and the way out are in
 ## Keeping it current
 
 Every patch carries `Origin:`, `Author:` and `License:` lines at the top (ROADMAP **S.7**). New upstream
-patches get them with `py -3 -I tools/legal/patch_headers.py add --tree <tree> --credits CREDITS.md
---research tools/legal/patch_origins.tsv`, and `patch_headers.py lint` checks them.
+patches get them with `cargo run -q -p thoron-legal -- patch-headers add --tree <tree> --credits CREDITS.md
+--research tools/legal/patch_origins.tsv`, and `patch-headers lint` checks them.
 
 Run the inventory after every upstream rebase (the Chromium 158 rebase, ROADMAP **P2.1**):
 
 ```powershell
-py -3 -I tools/legal/patch_licenses.py --tree <upstream tree> --credits CREDITS.md `
+cargo run -q -p thoron-legal -- patch-licenses --tree <upstream tree> --credits CREDITS.md `
     --research tools/legal/patch_origins.tsv --source "<upstream tag>" --out docs/legal/PATCH_LICENSES.md
 ```
 

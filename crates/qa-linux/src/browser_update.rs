@@ -1,0 +1,671 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! tools/qa/linux_browser_update_check.py: a Linux copy that updates itself, updated by its own updater (ROADMAP
+//! P3.23), run on Windows. Its whole description is [`DOC`], the help of
+//! `thoron-qa-linux linux-browser-update-check`. Inside the test machine, `serve` is the stand-in for github.com
+//! (TLS through the machine's OpenSSL) and `drive` the browser's About page through DevTools (the Python check
+//! wrote them there as serve.py and drive.py); the profile is checked with `thoron-profile-check`.
+
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::{tar, xz};
+use thoron_qa::about_updater_check::READ_STATUS;
+use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
+use thoron_qa::cdp::WebSocket;
+use thoron_qa::error::{Error, Result};
+use thoron_qa::files;
+use thoron_qa::http;
+use thoron_qa::linux_package_check::{read, wsl_path};
+use thoron_qa::py;
+use thoron_qa::wsl_test_vm as vm;
+use thoron_release::portable_linux as pl;
+use thoron_update_manifest as mf;
+
+use crate::cert;
+use crate::cli;
+use crate::dark_mode::named;
+use crate::machine::{self, head, list_repr, repr, tail, Read as ReadFn};
+
+pub use crate::texts::{BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_SCRIPT as SCRIPT};
+
+pub const VARIANT: &str = "linux-x64-avx2";
+pub const PORT: u16 = 4443;
+pub const DEVTOOLS: u16 = 9335;
+pub const NEWER_THORON: &str = "0.1.2";
+pub const MACHINE: &str = "thoron-test-2604";
+
+/// The programs of the Linux build that go into the machine.
+pub const PROGRAMS: [&str; 2] = ["thoron-qa-linux", "thoron-profile-check"];
+
+fn value_error(text: impl Into<String>) -> Error {
+    Error::Value(text.into())
+}
+
+/// The portable package with its version folder named `newer` (about_updater_states_check.py does the same for
+/// the Windows .zip).
+pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path) -> Result<PathBuf> {
+    let raw = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
+    let (old, new) = (
+        format!("ThoronPortable/Application/{version}"),
+        format!("ThoronPortable/Application/{newer}"),
+    );
+    let under = |name: &str| name == old || name.starts_with(&format!("{old}/"));
+    let mut packed = xz::Writer::create(target, 1)?;
+    {
+        let mut out = tar::Writer::new(&mut packed, tar::Format::Pax);
+        for (mut member, data) in members {
+            if under(&member.name) {
+                member.name = format!("{new}{}", &member.name[old.len()..]);
+            }
+            if member.kind == tar::HARD_LINK && under(&member.linkname) {
+                member.linkname = format!("{new}{}", &member.linkname[old.len()..]);
+            }
+            // the names written are the new ones (the pax records read would keep the old: Python's tarfile
+            // wrote those, the Rust check never did)
+            member.pax.clear();
+            if member.is_file() {
+                out.add_data(&member, data)?;
+            } else {
+                out.add(&member)?;
+            }
+        }
+        out.finish()?;
+    }
+    packed.finish()?;
+    Ok(target.to_path_buf())
+}
+
+/// The version folder the package holds (the one `current` names).
+pub fn archive_version(archive: &Path) -> Result<String> {
+    let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
+    let name = "ThoronPortable/Application/current";
+    let (member, data) = members
+        .iter()
+        .rev()
+        .find(|m| m.0.name == name)
+        .ok_or_else(|| Error::Key(format!("\"filename '{name}' not found\"")))?;
+    if !member.is_file() {
+        return Err(value_error("the package has no Application/current"));
+    }
+    let text = String::from_utf8(data.to_vec()).map_err(|e| value_error(e.to_string()))?;
+    Ok(py::strip(&text).to_string())
+}
+
+/// The machine's folder: the older package, the stand-in's files (the next version's package, the signed
+/// manifest, the certificate), the scripts. Returns (older, newer, SPKI).
+pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String, String, String)> {
+    let older = archive_version(archive)?;
+    let newer = bump(&older, 1)?;
+    if folder.exists() {
+        fs::remove_dir_all(folder)?;
+    }
+    for name in ["www", "tls"] {
+        fs::create_dir_all(folder.join(name))?;
+    }
+    files::copy2(archive, &folder.join("older.tar.xz"))?;
+    // the next version as a release has it: its .tar.xz, and from that the .zip the updater takes (P3.23)
+    fs::create_dir(folder.join("next"))?;
+    let renamed = renamed_archive(
+        archive,
+        &older,
+        &newer,
+        &folder.join("next").join(pl::tar_name(&newer, VARIANT)),
+    )?;
+    let package = pl::update_zip(&renamed, &folder.join("www")).map_err(|e| value_error(e.0))?;
+    fs::remove_file(&renamed)?;
+    let name = package
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let url = format!("https://github.com/{GH_REPO}/releases/download/v{NEWER_THORON}/{name}");
+    let full = mf::file_entry(&package, &url)?;
+    let entry = thoron_common::pyjson::Value::map([(
+        VARIANT,
+        thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
+    )]);
+    let (raw, sig) = signed_packages(&newer, entry, Some(&older), key, NEWER_THORON)?;
+    fs::write(folder.join("www/update.json"), raw)?;
+    fs::write(folder.join("www/update.json.sig"), sig)?;
+    let (_, _, spki) = cert::certificate(&folder.join("tls"))?;
+    files::write_text_newline(&folder.join("read_status.js"), READ_STATUS, "\n")?;
+    let script = SCRIPT
+        .replace("@DEVTOOLS@", &DEVTOOLS.to_string())
+        .replace("@PORT@", &PORT.to_string());
+    fs::write(folder.join("check.sh"), script)?;
+    Ok((older, newer, spki))
+}
+
+/// What the results say is wrong.
+pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, scheduled: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    if per_user && read("per-user_exit") != "0" {
+        out.push(format!(
+            "the per-user install failed: {}",
+            tail(&read("per-user-install.txt"), 200)
+        ));
+    }
+    if read("deps_exit") != "0" {
+        out.push(format!(
+            "what the browser depends on did not install: {}",
+            tail(&read("apt-deps.txt"), 200)
+        ));
+    }
+    if read("unpack_exit") != "0" {
+        out.push("the package did not unpack".into());
+    }
+    if read("current-before.txt") != older {
+        out.push(format!(
+            "before: current names {}, not {older}",
+            repr(&read("current-before.txt"))
+        ));
+    }
+    if read("first-started") != "yes" || read("first-closed") != "yes" {
+        out.push("first start: Thoron did not start and close".into());
+    }
+    if read("snapshot-before_exit") != "0" {
+        out.push(format!(
+            "first start: the profile snapshot failed: {}",
+            tail(&read("snapshot-before.txt"), 200)
+        ));
+    }
+    let drive = drive_results(&read("drive-update.json"));
+    let texts: Vec<String> = drive
+        .get("texts")
+        .and_then(Value::as_array)
+        .map(|t| t.iter().map(py::str).collect())
+        .unwrap_or_default();
+    let shown = py::repr(&json!(texts));
+    if scheduled {
+        if !read("scheduled-command.txt").contains("--thoron-scheduled-update") {
+            out.push(format!(
+                "update: the timer's unit runs no scheduled look: {}",
+                repr(&read("scheduled-command.txt"))
+            ));
+        }
+        if ["", "124"].contains(&read("scheduled_exit").as_str()) {
+            out.push("update: the scheduled run did not end by itself".into());
+        }
+    } else {
+        if !texts.iter().any(|t| updating().is_match(t)) {
+            out.push(format!(
+                "update: the line never showed the download's percentage ({shown})"
+            ));
+        }
+        if texts.last().is_none_or(|t| !relaunch().is_match(t)) {
+            out.push(format!(
+                "update: the line never asked for a relaunch ({shown}; {})",
+                py::str_of(drive.get("errors"))
+            ));
+        }
+        if texts.iter().any(|t| t.contains("Chromium")) {
+            out.push("update: a line names Chromium".into());
+        }
+    }
+    let folders = read("folders-after-update.txt");
+    let folders: Vec<&str> = py::split(&folders);
+    if !folders.contains(&newer) {
+        out.push(format!(
+            "update: no {newer} folder after the update ({})",
+            list_repr(&folders)
+        ));
+    }
+    if read("second-closed") != "yes" || read("third-started") != "yes" {
+        out.push("relaunch: Thoron did not close and start again".into());
+    }
+    if read("current-after.txt") != newer {
+        out.push(format!(
+            "relaunch: current names {}, not {newer}",
+            repr(&read("current-after.txt"))
+        ));
+    }
+    if !read("running-exe.txt").contains(&format!("/Application/{newer}/")) {
+        out.push(format!(
+            "relaunch: the browser ran from {}, not the {newer} folder",
+            repr(&read("running-exe.txt"))
+        ));
+    }
+    if read("compare_exit") != "0" {
+        out.push(format!(
+            "profile: thoron-profile-check found a difference: {}",
+            tail(&read("compare.txt"), 300)
+        ));
+    }
+    if !read("root-asked.txt").is_empty() {
+        out.push(format!(
+            "a process asked for root: {}",
+            head(&read("root-asked.txt"), 200)
+        ));
+    }
+    out
+}
+
+/// `json.loads(text or "{}")`, {} when it is not JSON.
+pub fn drive_results(text: &str) -> Value {
+    py::loads(if text.is_empty() { "{}" } else { text }).unwrap_or_else(|_| json!({}))
+}
+
+/// One machine: put back to its clean state, the copy updated through the stand-in; (what failed, older, newer,
+/// the lines the About page showed).
+#[allow(clippy::too_many_arguments)]
+pub fn run_machine(
+    name: &str,
+    root: &Path,
+    work: &Path,
+    archive: &Path,
+    deb: &Path,
+    key: &[u8; 32],
+    per_user: bool,
+    scheduled: bool,
+    linux_tools: &Path,
+) -> Result<(Vec<String>, String, String, String)> {
+    vm::restore(root, name)?;
+    let folder = work.join(name);
+    let (older, newer, spki) = prepare(archive, &folder, key)?;
+    let tools = folder.join("tools");
+    machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
+    let args = vec![
+        "bash".to_string(),
+        wsl_path(&folder.join("check.sh"))?,
+        wsl_path(&folder)?,
+        wsl_path(&tools)?,
+        spki,
+        wsl_path(deb)?,
+        if per_user { "per-user" } else { "portable" }.into(),
+        if scheduled { "scheduled" } else { "about" }.into(),
+    ];
+    let done = machine::as_root(name, &args, 3600.0)?;
+    machine::keep(&folder.join("run-output.txt"), &done)?;
+    let out = folder.join("out");
+    let found = problems(&|n| read(&out, n), &older, &newer, per_user, scheduled);
+    let texts: Vec<String> = drive_results(&read(&out, "drive-update.json"))
+        .get("texts")
+        .and_then(Value::as_array)
+        .map(|t| t.iter().map(py::str).collect())
+        .unwrap_or_default();
+    Ok((found, older, newer, texts.join(" | ")))
+}
+
+// ----- inside the test machine ------------------------------------------------------------------------------------
+
+/// The stand-in for github.com's answer to one request: the files of `www` by their names, under the release
+/// paths; each request written down in `log`.
+pub fn answer(path: &str, www: &Path, log: &Path, out: &mut dyn Write, sleep: &dyn Fn(f64)) -> io::Result<()> {
+    let name = path.rsplit('/').next().unwrap_or("");
+    let f = www.join(name);
+    let found = path.starts_with("/KuchiSofts/thoron/releases/") && !name.is_empty() && name != ".." && f.is_file();
+    let mut written = fs::OpenOptions::new().create(true).append(true).open(log)?;
+    writeln!(written, "{} {path}", if found { 200 } else { 404 })?;
+    let date = http::http_date(std::time::SystemTime::now());
+    if !found {
+        write!(
+            out,
+            "HTTP/1.1 404 Not Found\r\nServer: BaseHTTP/0.6\r\nDate: {date}\r\nContent-Length: 0\r\n\r\n"
+        )?;
+        return out.flush();
+    }
+    let data = fs::read(&f)?;
+    if name == "update.json" {
+        sleep(4.0); // "checking" gets time to be seen
+    }
+    write!(
+        out,
+        "HTTP/1.1 200 OK\r\nServer: BaseHTTP/0.6\r\nDate: {date}\r\nContent-Type: application/octet-stream\r\n\
+         Content-Length: {}\r\nCache-Control: no-store\r\n\r\n",
+        data.len()
+    )?;
+    for block in data.chunks(1 << 20) {
+        if out.write_all(block).is_err() {
+            return Ok(());
+        }
+        if name.ends_with(".xz") {
+            sleep(1.0 / 30.0); // about 30 MB a second: the percentages get time to be seen
+        }
+    }
+    out.flush()
+}
+
+/// Requests read one after the other on a connection (HTTP/1.1), each answered; until the other side closes it or
+/// asks to.
+pub fn connection<S: Read + Write>(conn: &mut S, www: &Path, log: &Path) -> io::Result<()> {
+    let mut buffer: Vec<u8> = Vec::new();
+    loop {
+        let end = loop {
+            if let Some(at) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+                break at + 4;
+            }
+            let mut chunk = [0u8; 4096];
+            let n = conn.read(&mut chunk)?;
+            if n == 0 {
+                return Ok(());
+            }
+            buffer.extend_from_slice(&chunk[..n]);
+        };
+        let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
+        buffer.drain(..end);
+        let lines: Vec<&str> = head.split("\r\n").collect();
+        let words: Vec<&str> = lines[0].split(' ').collect();
+        let path = words.get(1).copied().unwrap_or("/");
+        let close = lines
+            .iter()
+            .any(|l| l.to_ascii_lowercase().replace(' ', "") == "connection:close")
+            || words.get(2).is_some_and(|v| *v == "HTTP/1.0");
+        answer(path, www, log, conn, &py::sleep)?;
+        if close {
+            return Ok(());
+        }
+    }
+}
+
+/// `serve.py`: the stand-in for github.com on 127.0.0.1:`port`, over TLS with tls/server.crt and server.key.
+#[cfg(target_os = "linux")]
+pub fn serve(www: &Path, tls_dir: &Path, port: u16, log: &Path) -> Result<()> {
+    use std::sync::Arc;
+    let context = Arc::new(crate::tls::Context::new(
+        &tls_dir.join("server.crt"),
+        &tls_dir.join("server.key"),
+    )?);
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))?;
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        let (context, www, log) = (context.clone(), www.to_path_buf(), log.to_path_buf());
+        std::thread::spawn(move || {
+            if let Ok(mut tls) = context.accept(stream) {
+                let _ = connection(&mut tls, &www, &log);
+            }
+        });
+    }
+    Ok(())
+}
+
+/// The stand-in serves inside a Linux test machine only.
+#[cfg(not(target_os = "linux"))]
+pub fn serve(_www: &Path, _tls_dir: &Path, _port: u16, _log: &Path) -> Result<()> {
+    Err(Error::Os(
+        "the stand-in for github.com runs inside a Linux test machine".into(),
+    ))
+}
+
+fn pages(port: u16) -> Result<Vec<Value>> {
+    let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
+    Ok(listed
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| t.get("type").is_some_and(|k| k == "page"))
+        .collect())
+}
+
+fn socket(target: &Value) -> Result<WebSocket> {
+    let url = target
+        .get("webSocketDebuggerUrl")
+        .map(py::str)
+        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
+    WebSocket::with_timeout(&url, 20.0)
+}
+
+fn line(port: u16, read: &str) -> Result<String> {
+    let Some(tab) = pages(port)?.into_iter().find(|t| {
+        t.get("url")
+            .map(py::str)
+            .unwrap_or_default()
+            .starts_with("chrome://settings")
+    }) else {
+        return Ok(String::new());
+    };
+    let mut ws = socket(&tab)?;
+    let reply = ws.call("Runtime.evaluate", json!({"expression": read, "returnByValue": true}));
+    ws.close();
+    let reply = reply?;
+    let value = reply
+        .get("result")
+        .ok_or_else(|| Error::key("result"))?
+        .get("value")
+        .filter(|v| py::truthy(v))
+        .map(py::str)
+        .unwrap_or_else(|| "{}".into());
+    let status = py::loads(&value)?;
+    Ok(if py::truthy_of(status.get("shown")) {
+        status.get("text").map(py::str).unwrap_or_default()
+    } else {
+        String::new()
+    })
+}
+
+/// `drive.py`: `update` asks the About page to look and waits for the relaunch request, `close` ends the browser as
+/// from its menu; what it saw goes to `out`.
+pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) -> Result<()> {
+    let mut found = json!({"texts": [], "beats": [], "errors": []});
+    let save = |found: &Value| files::write_text(out, &py::dumps_indent(found, 1));
+    let push = |found: &mut Value, key: &str, item: Value| {
+        if let Some(Value::Array(list)) = found.get_mut(key) {
+            list.push(item);
+        }
+    };
+    let errors = |found: &Value| found["errors"].as_array().map(Vec::len).unwrap_or(0);
+    let done = (|| -> Result<()> {
+        let read = files::read_text(read_file)?;
+        if what == "update" {
+            let first = pages(port)?
+                .into_iter()
+                .next()
+                .ok_or_else(|| Error::Index("list index out of range".into()))?;
+            let mut ws = socket(&first)?;
+            let navigated = ws.call("Page.navigate", json!({"url": "chrome://settings/help"}));
+            ws.close();
+            navigated?;
+            let end = py::time() + 900.0;
+            let mut beat = 0.0;
+            while py::time() < end {
+                let text = match line(port, &read) {
+                    Ok(text) => text,
+                    Err(e) => {
+                        if errors(&found) < 10 {
+                            push(&mut found, "errors", json!(named(&e)));
+                        }
+                        String::new()
+                    }
+                };
+                let last = found["texts"].as_array().and_then(|t| t.last()).map(py::str);
+                if !text.is_empty() && last.as_deref() != Some(text.as_str()) {
+                    push(&mut found, "texts", json!(text));
+                    save(&found)?;
+                }
+                if py::time() >= beat {
+                    let mut folders: Vec<String> = fs::read_dir(app)?
+                        .flatten()
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| e.file_name().to_string_lossy().into_owned())
+                        .collect();
+                    folders.sort();
+                    push(&mut found, "beats", json!({"line": text, "folders": folders}));
+                    save(&found)?;
+                    beat = py::time() + 30.0;
+                }
+                if text.to_lowercase().contains("relaunch") {
+                    break;
+                }
+                py::sleep(0.7);
+            }
+        } else if what == "close" {
+            let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
+            let mut ws = socket(&version)?;
+            if let Err(e) = ws.call("Browser.close", json!({})) {
+                push(&mut found, "errors", json!(format!("close: {}", named(&e))));
+            }
+        }
+        Ok(())
+    })();
+    if let Err(e) = done {
+        push(&mut found, "errors", json!(format!("{what}: {}", named(&e))));
+    }
+    save(&found)?;
+    Ok(())
+}
+
+// ----- the command line -------------------------------------------------------------------------------------------
+
+/// The command line.
+pub struct Options {
+    pub archive: PathBuf,
+    pub deb: PathBuf,
+    pub root: PathBuf,
+    pub work: PathBuf,
+    pub machine: String,
+    pub manifest_key: Option<PathBuf>,
+    pub per_user: bool,
+    pub scheduled: bool,
+    pub linux_tools: PathBuf,
+}
+
+pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let mut key = test_key();
+    if let Some(path) = &a.manifest_key {
+        match mf::read_private_key(path) {
+            Ok(read) => key = read,
+            Err(e) => {
+                let kind = match e {
+                    mf::Error::Value(_) => "ValueError",
+                    _ if !path.exists() => "FileNotFoundError",
+                    _ => "OSError",
+                };
+                let _ = writeln!(out, "LINUX BROWSER UPDATE CHECK: the key could not be read ({kind})");
+                return 1;
+            }
+        }
+    }
+    let found = run_machine(
+        &a.machine,
+        &machine::resolve(&a.root),
+        &machine::resolve(&a.work),
+        &machine::resolve(&a.archive),
+        &machine::resolve(&a.deb),
+        &key,
+        a.per_user,
+        a.scheduled,
+        &a.linux_tools,
+    );
+    let (found, older, newer, texts) = match found {
+        Ok(found) => found,
+        Err(e) => return machine::stopped(err, &e),
+    };
+    let copy = format!(
+        "{}{}",
+        if a.per_user {
+            "per-user install"
+        } else {
+            "portable copy"
+        },
+        if a.scheduled { ", scheduled run" } else { "" }
+    );
+    let said = if texts.is_empty() { "(no page)" } else { &texts };
+    let _ = writeln!(
+        out,
+        "== {}, {copy}: {older} to {newer}; the line said: {said}",
+        a.machine
+    );
+    for problem in &found {
+        let _ = writeln!(out, "FAIL  {problem}");
+    }
+    machine::verdict(out, "LINUX BROWSER UPDATE CHECK", found.len())
+}
+
+fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let usage = |what: &str| format!("usage: {} linux-browser-update-check {what}", cli::PROGRAM);
+    match argv.first().map(String::as_str) {
+        Some("serve") => {
+            let [_, www, tls, port, log] = argv else {
+                let _ = writeln!(err, "{}", usage("serve <www> <tls> <port> <log>"));
+                return 2;
+            };
+            let Some(port) = py::int(port).and_then(|p| u16::try_from(p).ok()) else {
+                let _ = writeln!(err, "{}", usage("serve <www> <tls> <port> <log>"));
+                return 2;
+            };
+            match serve(Path::new(www), Path::new(tls), port, Path::new(log)) {
+                Ok(()) => 0,
+                Err(e) => machine::stopped(err, &e),
+            }
+        }
+        _ => {
+            // drive <update|close> <port> <out> <tools> <read_status.js> <Application folder>
+            let [_, what, port, file, _tools, read_file, app] = argv else {
+                let _ = writeln!(
+                    err,
+                    "{}",
+                    usage("drive <update|close> <port> <out> <tools> <read file> <app>")
+                );
+                return 2;
+            };
+            let Some(port) = py::int(port).and_then(|p| u16::try_from(p).ok()) else {
+                let _ = writeln!(
+                    err,
+                    "{}",
+                    usage("drive <update|close> <port> <out> <tools> <read file> <app>")
+                );
+                return 2;
+            };
+            let _ = out;
+            match drive(what, port, Path::new(file), Path::new(read_file), Path::new(app)) {
+                Ok(()) => 0,
+                Err(e) => machine::stopped(err, &e),
+            }
+        }
+    }
+}
+
+pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if matches!(argv.first().map(String::as_str), Some("serve" | "drive")) {
+        return helper(argv, out, err);
+    }
+    let opts = [
+        Opt::new("--archive", Kind::Text).required(),
+        Opt::new("--deb", Kind::Text)
+            .required()
+            .help("the same build's .deb, for what the browser depends on"),
+        Opt::new("--root", Kind::Text)
+            .required()
+            .help("the test machines' folder (wsl-test-vm --root)"),
+        Opt::new("--work", Kind::Text).required(),
+        Opt::new("--machine", Kind::Text),
+        Opt::new("--manifest-key", Kind::Text).help("sign with this private key (a release build trusts Thoron's)"),
+        Opt::new("--per-user", Kind::Flag).help("install for the user first and update that copy"),
+        Opt::new("--scheduled", Kind::Flag).help("the timer's scheduled run updates (with --per-user)"),
+        Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
+    ];
+    let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
+    let description = cli::doc(DOC, "linux_browser_update_check", "linux-browser-update-check");
+    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
+    if a.flag("--scheduled") && !a.flag("--per-user") {
+        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
+        return cli::error(
+            &usage,
+            &prog,
+            "--scheduled needs --per-user: only the per-user install has the timer",
+            err,
+        );
+    }
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
+    let options = Options {
+        archive: path("--archive"),
+        deb: path("--deb"),
+        root: path("--root"),
+        work: path("--work"),
+        machine: a.get("--machine").unwrap_or(MACHINE).to_string(),
+        manifest_key: a.get("--manifest-key").map(PathBuf::from),
+        per_user: a.flag("--per-user"),
+        scheduled: a.flag("--scheduled"),
+        linux_tools: path("--linux-tools"),
+    };
+    main(&options, out, err)
+}

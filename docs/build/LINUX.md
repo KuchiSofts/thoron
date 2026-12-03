@@ -8,7 +8,8 @@ skip the WSL parts.
 
 - Ubuntu 24.04 LTS (x64), at least 200 GB free on its disk, 32 GB of RAM at least (the release
   build used 16 parallel jobs within 44 GB).
-- Git and Python 3 (both come with Ubuntu).
+- Git and Python 3 (both come with Ubuntu). Python is for Chromium's own build (gn, grit and its scripts);
+  Thoron's own tools are Rust programs and need none.
 
 ## 1. A dedicated WSL distro (Windows only)
 
@@ -34,13 +35,14 @@ The `thoron` user has no password and no `sudo`; the one step that needs root is
 `wsl -d Ubuntu-24.04 -u root`.
 
 WSL limits its memory (24 GB on the reference machine). For the build, raise it only while
-building, with a byte-exact backup of `.wslconfig`, then restore it:
+building, with a byte-exact backup of `.wslconfig` (`thoron-build wslconfig`, built as in
+[`WINDOWS.md`](WINDOWS.md), section 3), then restore it:
 
 ```powershell
-py -3 -I tools\build\wslconfig.py raise          # prints the backup file name (see BUILD_BUDGET for values)
+thoron-build wslconfig raise                     # prints the backup file name (see BUILD_BUDGET for values)
 wsl --shutdown                                   # stops every WSL distro briefly
 # ... build ...
-py -3 -I tools\build\wslconfig.py restore <backup file>
+thoron-build wslconfig restore <backup file>
 wsl --shutdown
 ```
 
@@ -82,10 +84,12 @@ gn gen out/stock-check-arm64 --args='is_debug=false is_component_build=false tar
 ## 3. Upstream overlay and patches
 
 Copy the upstream M156 tree and this repository into the Linux file system with `git archive`
-(no history), and apply it with the same pipeline as on Windows:
+(no history). Build Thoron's own tools there, Rust programs of this repository (with rustup's stable Rust:
+`cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-browser-checks`, then
+`export PATH="$PWD/target/release:$PATH"`), and apply it with the same pipeline as on Windows:
 
 ```bash
-python3 -I tools/build/pipeline.py apply --tree ~/thoron-build/upstream-M156 \
+thoron-build pipeline apply --tree ~/thoron-build/upstream-M156 \
     --src ~/thoron-build/chromium/src --profile avx2 --log ~/thoron-build/logs/apply-M156-linux.log
 ```
 
@@ -95,14 +99,14 @@ that is how upstream ships them, so do not convert them.
 ## 4. Build
 
 The release configuration is upstream's `other/AVX2/AVX2_args.gn` with Thoron's privacy choices
-applied by `tools/build/release_args.py` (see [`RELEASE_ARGS.md`](RELEASE_ARGS.md); Widevine is
+applied by `thoron-build release-args` (see [`RELEASE_ARGS.md`](RELEASE_ARGS.md); Widevine is
 downloaded from Google at runtime instead of being bundled):
 
 ```bash
-python3 -I tools/build/release_args.py compose --platform linux --upstream <upstream>/other/AVX2/AVX2_args.gn \
+thoron-build release-args compose --platform linux --upstream <upstream>/other/AVX2/AVX2_args.gn \
     --source "gz83 <commit> other/AVX2/AVX2_args.gn" --out out/thoron-m156-avx2/args.gn
-python3 -I tools/build/release_args.py check --platform linux --args out/thoron-m156-avx2/args.gn
-python3 -I tools/build/pipeline.py preflight --root ~/thoron-build --need-gb 200 --require-wsl-memory-gb 40
+thoron-build release-args check --platform linux --args out/thoron-m156-avx2/args.gn
+thoron-build pipeline preflight --root ~/thoron-build --need-gb 200 --require-wsl-memory-gb 40
 autoninja -j 16 -C out/thoron-m156-avx2 chrome
 ```
 
@@ -118,7 +122,7 @@ Run the smoke test with a fresh profile. On Linux it proves the sandbox from `/p
 must run under a seccomp-BPF filter and in its own PID namespace.
 
 ```bash
-python3 -I tools/build/smoke.py --browser out/thoron-m156-avx2/thorium --work ~/thoron-build/smoke/linux \
+thoron-browser-checks smoke --browser out/thoron-m156-avx2/thorium --work ~/thoron-build/smoke/linux \
     --jxl-sample third_party/blink/web_tests/external/wpt/jpegxl/resources/3x3_srgb_lossless.jxl
 ```
 
@@ -148,9 +152,9 @@ wrote CRLF into the archive, and the identity step then stopped on the launcher 
 wrapper from the processor profile (`other/thor_ver_linux/wrapper-avx2`), not from the packaging patch as the
 Windows tree does. On clean Ubuntu 24.04 and 26.04 the `.deb` passed the package check (24.04's upgrade step
 once failed to see the window and passed when run again); the About page shows its update line, asks github.com
-and says "Based on Chromium" (`linux_about_updater_check.py --expect-key`); and with manifests signed with the
+and says "Based on Chromium" (`thoron-qa-linux linux-about-updater-check --expect-key`); and with manifests signed with the
 release key a portable copy updated itself from its About page, and a per-user install through its daily timer,
-to the next build with one relaunch and the profile 1:1 (`linux_browser_update_check.py`).
+to the next build with one relaunch and the profile 1:1 (`thoron-qa-linux linux-browser-update-check`).
 
 **The package.** After `chrome`, `autoninja -C out/thoron-m158-avx2 chrome/installer/linux:stable_deb` makes
 `thoron-browser_<version>_<variant>.deb` (`AVX2`, `SSE4.2` or `arm64`). Build with `-k 0` so that one failing
@@ -158,23 +162,25 @@ file does not hide the next.
 
 **The portable package (P2.9, P3.12)** is made from that `.deb`: its files under `/opt/kuchisofts/thoron` go into
 `ThoronPortable/Application/<version>/`, beside a shell launcher `thoron`, `variant` and `Application/current`
-(the Windows package's layout), packed reproducibly into `thoron-<version>-<variant>-portable.tar.xz`:
+(the Windows package's layout), packed reproducibly into `thoron-<version>-<variant>-portable.tar.xz` by
+`thoron-release`, the release program (`cargo build --release -p thoron-release` builds it into
+`target/release`; it packs with the `xz` program of XZ Utils):
 
 ```bash
 autoninja -C out/thoron-m158-avx2 components/thoron_update:thoron_update_cli   # the updater's command line
-python3 -I tools/release/portable_linux.py build --deb out/thoron-m158-avx2/thoron-browser_<version>_AVX2.deb \
+thoron-release portable-linux build --deb out/thoron-m158-avx2/thoron-browser_<version>_AVX2.deb \
     --variant linux-x64-avx2 --dist <folder> --updater out/thoron-m158-avx2/thoron_update
 ```
 
 A release also gets `thoron-<version>-<variant>-update.zip`, the same version folder as a `.zip`, because the
-browser's updater opens no `.tar.xz` (`portable_linux.py update-zip --archive <the .tar.xz> --dist <folder>`, which
-`release.py` runs and which checks the `.zip` holds the `.tar.xz`'s files byte for byte); the update manifest
-names it. `tools/qa/linux_browser_update_check.py` updates a portable copy from its About page, and a per-user
-install from its About page or through its daily timer's own command, on a clean Ubuntu machine as a user without
-sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
+browser's updater opens no `.tar.xz` (`thoron-release portable-linux update-zip --archive <the .tar.xz> --dist
+<folder>`, which `thoron-release release` runs too and which checks the `.zip` holds the `.tar.xz`'s files byte for byte);
+the update manifest names it. `thoron-qa-linux linux-browser-update-check` updates a portable copy from its About
+page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
+machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
 
 The launcher sets `BREAKPAD_DUMP_LOCATION`, because Chromium on Linux otherwise keeps crash reports beside the
-default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `tools/qa/linux_portable_check.py` checks the
+default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `thoron-qa-linux linux-portable-check` checks the
 package on a clean Ubuntu machine, the update of a moved copy to a newer version and back included.
 
 **ARM64 (P2b.2)**, cross-compiled on the x64 machine with the Debian arm64 sysroot that `gclient sync` puts into
@@ -182,13 +188,13 @@ package on a clean Ubuntu machine, the update of a moved copy to a newer version
 Thoron's decisions (its only tuning, `-mtune=cortex-a72`, changes no instruction: any ARMv8-A runs the result):
 
 ```bash
-python3 -I tools/build/release_args.py compose --platform linux --upstream <upstream>/arm/raspi/raspi_args.gn \
+thoron-build release-args compose --platform linux --upstream <upstream>/arm/raspi/raspi_args.gn \
     --source "gz83 <commit> arm/raspi/raspi_args.gn" --out out/thoron-m158-arm64/args.gn
 autoninja -C out/thoron-m158-arm64 chrome chrome/installer/linux:stable_deb
-python3 -I tools/release/elf_check.py --deb out/thoron-m158-arm64/thoron-browser_<version>_arm64.deb --variant linux-arm64
+thoron-release elf-check --deb out/thoron-m158-arm64/thoron-browser_<version>_arm64.deb --variant linux-arm64
 ```
 
-The smoke test (P2b.3) is `tools/qa/linux_arm64_smoke_check.py`: on a clean x64 Ubuntu test machine it adds
+The smoke test (P2b.3) is `thoron-qa-linux linux-arm64-smoke-check`: on a clean x64 Ubuntu test machine it adds
 Ubuntu's ARM64 libraries from the ports archive (`dpkg --add-architecture arm64`), installs `qemu-user` and the ARM64
 `.deb` with apt, restarts the machine (QEMU's handling of the browser's ARM64 child processes works from the next
 start on) and runs `qemu-aarch64 -L / /opt/kuchisofts/thoron/thoron --headless=new --no-zygote --no-sandbox
@@ -197,7 +203,7 @@ build's sysroot cannot be used for this: its loader is a stub for linking only. 
 check of its own.
 
 **SSE4 (P2.7)**, for processors without AVX: upstream's `other/SSE4.2/args_SSE4.2.gn` composed the same way into
-`out/thoron-m158-sse4`. `tools/qa/linux_sse4_smoke_check.py` installs its `.deb` on a clean test machine and runs
+`out/thoron-m158-sse4`. `thoron-qa-linux linux-sse4-smoke-check` installs its `.deb` on a clean test machine and runs
 every process of it under QEMU's emulation of a processor without AVX (`qemu-x86_64 -cpu Westmere`): the browser
 directly, its renderer, utility and GPU processes through Chromium's own launch prefixes (`--renderer-cmd-prefix`,
 `--utility-cmd-prefix`, `--gpu-launcher`). An AVX instruction outside the code that picks one at run time would
@@ -206,13 +212,14 @@ stop it with an illegal instruction; the AVX2 package, run the same way as the c
 **Fuzzing (S.2, P4.9, P3.22).** libFuzzer with AddressSanitizer, in its own out folder (`is_asan = true`,
 `use_libfuzzer = true`, a release and static build): `thoron_update_manifest_fuzzer`,
 `thoron_update_delta_list_fuzzer`, `thoron_portable_key_file_fuzzer` and `thoron_open_tabs_fuzzer`, each started
-from its seeds (`tools/qa/update_fuzz.py seeds`; the golden session files of `tools/migrate/tests/data/sessions`)
+from its seeds (`thoron-qa-mail update-fuzz seeds`; the golden session files of `tools/migrate/tests/data/sessions`)
 with `-max_total_time`. On Windows the AddressSanitizer build of these targets stops in the build's own `protoc`,
 so they run on Linux.
 
-**The checks on clean Ubuntu machines** (`tools/qa/wsl_test_vm.py`, [`../qa/TEST_MACHINES.md`](../qa/TEST_MACHINES.md)):
-`linux_package_check.py` (install, names, coexistence with upstream's package, `chrome://sandbox`, lintian,
-upgrade; `--online` Widevine; `--netlog` the hosts a fresh profile contacts), `linux_portable_check.py`,
-`linux_dark_mode_check.py`, `linux_keyring_check.py`, `linux_settings_import_check.py` (Settings' import from upstream
-Thorium, with GNOME's keyring), `linux_arm64_smoke_check.py` and `linux_sse4_smoke_check.py`.
+**The checks on clean Ubuntu machines** (`thoron-qa wsl-test-vm`, [`../qa/TEST_MACHINES.md`](../qa/TEST_MACHINES.md)):
+`thoron-qa linux-package-check` (install, names, coexistence with upstream's package, `chrome://sandbox`, lintian,
+upgrade; `--online` Widevine; `--netlog` the hosts a fresh profile contacts), and the commands of `thoron-qa-linux`:
+`linux-portable-check`, `linux-dark-mode-check`, `linux-keyring-check`, `linux-settings-import-check` (Settings'
+import from upstream Thorium, with GNOME's keyring), `linux-arm64-smoke-check` and `linux-sse4-smoke-check`. What
+runs inside a machine is the Linux build of the same programs, which each check copies in from `--linux-tools`.
 

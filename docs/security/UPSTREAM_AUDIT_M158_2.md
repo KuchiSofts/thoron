@@ -9,8 +9,8 @@ Status: audited, and the changes Thoron takes are in the series (section 5). No 
 
 ## 1. Range and method
 
-- `py -3 -I tools/audit/audit_diff.py <upstream clone> efc0fff b288286 --strict`: everything the range adds.
-- `py -3 -I tools/audit/patch_delta.py <upstream clone> efc0fff b288286 [--show]`: what each patch file now does
+- `thoron-audit audit-diff <upstream clone> efc0fff b288286 --strict`: everything the range adds.
+- `thoron-audit patch-delta <upstream clone> efc0fff b288286 [--show]`: what each patch file now does
   differently, as opposed to a patch refreshed for another Chromium version.
 - Each patch Thoron's series uses (`patch_scripts/series/series`) was read where it really changed.
 
@@ -75,7 +75,7 @@ passed the smoke test and the context-menu check of Thoron adblock (2026-11-23).
 
 ## 6. For the release notes
 
-Lines a person can read; `release.py prepare` puts them into the notes.
+Lines a person can read; `thoron-release release prepare` puts them into the notes.
 
 - Built on Thorium's patch series as of 2026-11-20. Every change Thorium made after the version audited before
   (37 commits, 164 files) was checked by Thoron's audit tools and read by a person.

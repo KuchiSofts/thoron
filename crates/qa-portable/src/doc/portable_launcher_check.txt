@@ -1,0 +1,35 @@
+The portable package's launcher and its update, checked end to end and offline (ROADMAP P3.12, P3.11, P4.4).
+
+A portable folder in the layout of Thoron's own updater is made from a build (hard links, so it costs no space):
+
+    ThoronPortable/
+        Thoron.exe          the launcher (components/thoron_update/launcher)
+        Application/current names the version that starts, and the one before it
+        Application/<version>/ the build's browser folder
+        User Data/          the profile, made by the launcher
+
+The same build is put in twice, as an older and a newer version, so which one a start runs is told by the
+folder `chrome://version` names. Then, from a folder with spaces and `& !`, from one with accented, Cyrillic and
+Chinese letters, and as the root of a drive letter that `subst` makes:
+
+    start     Thoron.exe starts the version `current` names, with the profile beside it; a setting is changed
+    update    `thoron_update --apply` puts the newer version in place; the next start runs it, the setting kept
+    rollback  `thoron_update --rollback --confirm`; the next start runs the older version again, the setting
+              kept
+    status    `thoron_update --status` names both
+
+And once, in the first folder:
+
+    processor on a processor without AVX2 the launcher of an AVX2 package says so and starts nothing (exit 3);
+              the package of the SSE4 build starts there
+    together  six launchers started at the same moment (Open with on several files) all start the browser
+              (exit 0): none takes another's write check for a write-protected drive, and no check file is
+              left in `User Data`
+    no-avx    the launcher's own code holds no AVX instruction (dumpbin), so it runs where the build does not;
+              the C runtime's memcpy, memset and string routines have AVX paths that they take only after
+              checking the processor, and are allowed
+
+Nothing leaves the PC: the browser runs headless with every outside name unresolvable.
+    thoron-qa-portable portable-launcher-check --chrome-bin <Chrome-bin> --launcher <out>\thoron_launcher.exe
+        --cli <out>\thoron_update.exe --work <scratch dir> [--dumpbin <dumpbin.exe>]
+Exit status 0 only when every step passes.

@@ -5,9 +5,10 @@ that never had Thoron.
 
 ## Windows 11 x64: Windows Sandbox
 
-Windows Sandbox is a clean Windows at every start and is gone when it closes. The checks in `tools/qa/sandbox_*.py`
+Windows Sandbox is a clean Windows at every start and is gone when it closes. The checks of `thoron-qa-sandbox`
 write a configuration (networking off, no GPU, one folder it may only read and one it writes its findings to)
-and a PowerShell script that runs at logon, start the Sandbox and read the findings back. They cover the
+and what runs at logon (a command of `thoron-qa-sandbox-inside`, the program they copy in, or a PowerShell
+script for the checks not yet moved to it), start the Sandbox and read the findings back. They cover the
 installer, the first start, updates while Thoron runs, ThoronSetup installing one release after another,
 the portable package on exFAT and FAT32 drives, a portable copy's traces, policies, imports and the portable passphrase on a new PC. Dialog buttons are found by their IDs, never by their words, because the
 Sandbox shows the host's Windows language.
@@ -16,12 +17,13 @@ Sandbox shows the host's Windows language.
 
 Two WSL distributions, `thoron-test-2404` and `thoron-test-2604`, made from Microsoft's store images of
 Ubuntu 24.04 and 26.04 LTS. Each has a plain user `tester` who may use sudo, and nothing else installed. Right
-after that a clean snapshot of each was exported. `tools/qa/wsl_test_vm.py`:
+after that a clean snapshot of each was exported. `thoron-qa wsl-test-vm` (`crates/qa`; `cargo build --release -p
+thoron-qa` builds it into `target\release`):
 
 ```powershell
-py -3 -I tools/qa/wsl_test_vm.py list --root C:\thoron-build\vm
-py -3 -I tools/qa/wsl_test_vm.py restore --root C:\thoron-build\vm --name thoron-test-2404
-py -3 -I tools/qa/wsl_test_vm.py run --root C:\thoron-build\vm --name thoron-test-2604 -- <command>
+.\thoron-qa.exe wsl-test-vm list --root C:\thoron-build\vm
+.\thoron-qa.exe wsl-test-vm restore --root C:\thoron-build\vm --name thoron-test-2404
+.\thoron-qa.exe wsl-test-vm run --root C:\thoron-build\vm --name thoron-test-2604 -- <command>
 ```
 
 `restore` removes the machine and imports its clean snapshot again: one step, about 15 seconds (measured
@@ -52,7 +54,7 @@ with `kwalletd6` in front of it; the login path goes to `ksecretd`, which must r
 the front sees no wallet and the browser waits on it. KWallet's programs run on a virtual display inside the
 test machine (Xvfb), nothing on the PC's screen.
 
-**Ubuntu's own kernel, with AppArmor.** For the AppArmor side, `tools/qa/linux_apparmor_vm_check.py` boots
+**Ubuntu's own kernel, with AppArmor.** For the AppArmor side, `thoron-qa-linux linux-apparmor-vm-check` boots
 Ubuntu 24.04's own cloud image (from cloud-images.ubuntu.com, its `SHA256SUMS` checked with `gpgv` against
 Ubuntu's cloud image key) in QEMU inside a test machine, with cloud-init doing the steps and the results coming
 back on the VM's second serial port. This PC's WSL exposes no virtualisation to its machines (no `/dev/kvm`), so
@@ -63,14 +65,19 @@ unprivileged user namespaces are restricted, as on the desktop; there is still n
 memory with whatever else runs in WSL on the PC. Each check's script marks its processes as the first the
 kernel ends when memory runs out (`oom_score_adj` 1000), so a check never costs other work its processes.
 
-The checks that use them, each from Windows, each putting the machines back to their clean state first:
+The checks that use them, each from Windows, each putting the machines back to their clean state first
+(`thoron-qa linux-package-check`, and the commands of `thoron-qa-linux`, `crates/qa-linux`). Inside a machine they
+run the Linux build of the same programs (`thoron-qa`, `thoron-qa-linux`, `thoron-profile-check`,
+`thoron-import-profile`), which each check copies in from `--linux-tools`: the target folder of a build of the
+workspace for Linux (`cargo build --release -p thoron-qa -p thoron-qa-linux -p thoron-qa-checks -p
+thoron-import-profile`, on Linux or in a WSL distribution of its own, never in a test machine).
 
 | Check | What it proves |
 |---|---|
-| `tools/qa/linux_package_check.py` | the `.deb` installs with apt; no file named after Thorium, no Widevine; upstream's `thorium-browser` installs beside it and both open with their own profile; `chrome://sandbox` is on (its text is kept as evidence); lintian finds no error; an upgrade keeps the profile byte for byte; with `--online` Widevine comes when asked; with `--netlog` the hosts a fresh profile contacts (P2.4, P2.6, P2.9, P2.21, S.5, S.10) |
-| `tools/qa/linux_dark_mode_check.py` | Thoron follows the desktop's light and dark style while it runs, through the XDG desktop portal (P2.22) |
-| `tools/qa/linux_apparmor_vm_check.py` | on Ubuntu's own kernel with AppArmor: the `.deb`'s profile is loaded and its `chrome://sandbox` is on; the portable copy without a profile says so and refuses to run without its sandbox; with the README's profile it is sandboxed (S.5, D.2) |
-| `tools/qa/linux_apt_repo_check.py` | Thoron's signed APT repository with apt: update, install, an upgrade that keeps the SSE4.2 package, and a changed, foreign-key, expired or mismatched index refused (P2.10) |
-| `tools/qa/linux_portable_lock_check.py` | the Linux portable copy locked with a passphrase: the launcher's question, the values encrypted again, recovery key, remember this PC, change, removal (P4.9) |
-| `tools/qa/linux_keyring_check.py` | with GNOME's keyring, and with `--desktop kde` with KDE's KWallet (6 on Ubuntu 26.04, 5 on 24.04): a password Thorium saved is readable in Thoron after the profile is copied, Thoron's own survive a restart, all encrypted with the keyring's key, which both share (P3.16, P5.8) |
-| `tools/qa/linux_settings_import_check.py` | Settings' import from Thorium on Linux: bookmarks, history, both kinds of saved password and a cookie come over, the report counts them, Thorium's files are untouched; with GNOME's keyring, and with `--desktop kde` with KDE's KWallet (6 on 26.04, 5 on 24.04) (P3.14) |
+| `thoron-qa linux-package-check` | the `.deb` installs with apt; no file named after Thorium, no Widevine; upstream's `thorium-browser` installs beside it and both open with their own profile; `chrome://sandbox` is on (its text is kept as evidence); lintian finds no error; an upgrade keeps the profile byte for byte; with `--online` Widevine comes when asked; with `--netlog` the hosts a fresh profile contacts (P2.4, P2.6, P2.9, P2.21, S.5, S.10) |
+| `thoron-qa-linux linux-dark-mode-check` | Thoron follows the desktop's light and dark style while it runs, through the XDG desktop portal (P2.22) |
+| `thoron-qa-linux linux-apparmor-vm-check` | on Ubuntu's own kernel with AppArmor: the `.deb`'s profile is loaded and its `chrome://sandbox` is on; the portable copy without a profile says so and refuses to run without its sandbox; with the README's profile it is sandboxed (S.5, D.2) |
+| `thoron-qa-linux linux-apt-repo-check` | Thoron's signed APT repository with apt: update, install, an upgrade that keeps the SSE4.2 package, and a changed, foreign-key, expired or mismatched index refused (P2.10) |
+| `thoron-qa-linux linux-portable-lock-check` | the Linux portable copy locked with a passphrase: the launcher's question, the values encrypted again, recovery key, remember this PC, change, removal (P4.9) |
+| `thoron-qa-linux linux-keyring-check` | with GNOME's keyring, and with `--desktop kde` with KDE's KWallet (6 on Ubuntu 26.04, 5 on 24.04): a password Thorium saved is readable in Thoron after the profile is copied, Thoron's own survive a restart, all encrypted with the keyring's key, which both share (P3.16, P5.8) |
+| `thoron-qa-linux linux-settings-import-check` | Settings' import from Thorium on Linux: bookmarks, history, both kinds of saved password and a cookie come over, the report counts them, Thorium's files are untouched; with GNOME's keyring, and with `--desktop kde` with KDE's KWallet (6 on 26.04, 5 on 24.04) (P3.14) |

@@ -38,7 +38,7 @@ package has its own page, [PORTABLE.md](PORTABLE.md).
   person signs out, so it saves the tabs of every window and its data and exits by itself; only what still
   runs 15 seconds later is ended. Thoron then starts on the new version with its tabs and profile.
 
-## 2. The check: `tools/qa/sandbox_install_check.py`
+## 2. The check: `thoron-qa sandbox-install-check`
 
 The check never installs anything on the PC it runs on. It starts Windows Sandbox, a clean Windows that is
 new at every start and gone when it closes, with networking off, the clipboard and printers not shared, the
@@ -53,9 +53,11 @@ inside it:
 | uninstall | puts a file into the profile, runs `setup.exe --uninstall --force-uninstall` | exit 19 (uninstalled), `thoron.exe` and the entry gone, the profile and the file in it kept; for one user the task is gone |
 
 Then the Sandbox shuts itself down; the check closes it if it is still there a minute after the results.
+The check is a command of `thoron-qa.exe` (`crates/qa`, `cargo build --release -p thoron-qa`), with the
+same arguments and output:
 
 ```
-py -3 -I tools/qa/sandbox_install_check.py --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch folder>
+.\thoron-qa.exe sandbox-install-check --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch folder>
     [--update <newer build>\thoron_AVX2_mini_installer.exe] [--system-level]
 ```
 
@@ -89,7 +91,7 @@ The update from 158.0.8127.3010 to 158.0.8127.6500 (the drill build of the
 | For every user | exit 0, status 2; the installer closed the running 3010 and updated in place; the next start ran 6500; the profile kept. With Thorium's installer alone the browser was ended from outside (it recorded its exit as "Crashed"); with Thoron's change it was asked to end its session first (3 windows of 9 processes; it saved and exited within a tenth of a second, recording "SessionEnded") | pass |
 
 An installed copy updated from a delta (`--installed-delta`, P4.1): the installed 158.0.8127.3010 and the
-delta to .6500 (31.2 MB) made by `tools/release/delta.py`; `thoron_update.exe --apply-installed-delta` made
+delta to .6500 (31.2 MB) made by `tools/release/delta.py` (now `thoron-release delta`); `thoron_update.exe --apply-installed-delta` made
 the new files and the new setup installed them in 18 s (exit 0); Thoron then started on .6500 with the
 profile kept, nothing was left in `Update`, and the new setup uninstalled it (exit 19). Pass.
 
@@ -117,7 +119,7 @@ Found on the way:
   `HKLM\Software\Thoron` inside the Sandbox; the check reads the registry with `reg.exe` and a time
   limit instead, and saves its findings before each step so a hang says where it is.
 
-**Updated by its own updater, with Thoron's release key** (`tools/qa/sandbox_browser_update_check.py`,
+**Updated by its own updater, with Thoron's release key** (`thoron-qa-sandbox sandbox-browser-update-check`,
 P3.20, P3.6; 2026-11-24). In the Sandbox, without a network, the installed 159.0.8154.1300 (Thoron 0.1.1, the
 build of the first release) found the next build, 159.0.8154.1301, in a manifest signed with Thoron's real
 key on a stand-in for github.com on the Sandbox's own loopback, which served the installer at about 30 MB a
@@ -125,7 +127,7 @@ second. The About page said "Checking for updates", "Updating Thoron" from 11 % 
 date! Relaunch Thoron to finish updating"; meanwhile the installer had run while Thoron ran
 (`new_thoron.exe` beside `thoron.exe`). Closed and started again, Thoron was 159.0.8154.1301,
 `new_thoron.exe` was gone and the About page said "Thoron is up to date"; a file put into the profile was
-still there and `tools/qa/profile_check.py` found the profile 1:1.
+still there and the profile check (`thoron-profile-check`) found the profile 1:1.
 
 **The same behind a proxy that asks for a Windows sign-in** (`--through-ntlm-proxy`, P4.3; 2026-11-24): the
 browser had no route but a proxy on the Sandbox's loopback, which answered every request with "407, sign in
@@ -137,9 +139,10 @@ sign-in needs a Windows domain and is not part of it.
 
 Found on the way: the Sandbox takes this PC's display language, so the check starts Thoron with
 `--lang=en-US` to read the line; and PowerShell's own sockets hung on a DevTools answer that did not
-come, so the browser is driven by a small Python script inside the Sandbox with real time limits.
+come, so the browser was driven by a small Python script inside the Sandbox with real time limits (now
+`thoron-qa-sandbox-inside`, a program of its own: the Sandbox runs no Python).
 
-**Installed by ThoronSetup, one release after the other** (`tools/qa/sandbox_thoron_setup_check.py`, P3.19;
+**Installed by ThoronSetup, one release after the other** (`thoron-qa-sandbox sandbox-thoron-setup-check`, P3.19;
 2026-11-27). In the Sandbox, without a network, the same `thoron_setup_for_tests.exe` (built from the
 159.0.8154.34 tree; it reads a release from a folder and trusts only the published test key) was given the
 real installers in releases signed here. With nothing installed it checked 0.1.1's installer

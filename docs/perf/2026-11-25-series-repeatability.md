@@ -1,8 +1,8 @@
 # Repeatability across series (ROADMAP Q.1), 2026-11-25
 
-`tools/qa/bench.py --series 3` makes the whole offline measurement three times, one series after the other, and
+`thoron-qa bench --series 3` makes the whole offline measurement three times, one series after the other, and
 reports for each measure the median of each series and how far those medians spread. The release gate
-(`tools/qa/perf_gate.py`) compares medians, so a suite is repeatable for it when the medians of its series agree
+(`thoron-perf-gate`) compares medians, so a suite is repeatable for it when the medians of its series agree
 within 3 %; the spread of single runs stays in the report beside it.
 
 Build: Thoron 159.0.8154.1301 (the frozen copy of the installed build), 5 runs after the warm-ups in each series,
@@ -77,7 +77,7 @@ The same build and settings, after another 15 quiet minutes, with starts timed b
   (median 627 ms); copies of a profile that one earlier start had made took 305 to 355 ms in 8 starts of 12
   (median 345 ms), with 4 thrown off by other work.
 - So start-up is now measured on such copies, which is also the start a returning person has
-  (`tools/qa/bench.py`, `startup_template`). The series are measured again with it on the next quiet stretch.
+  (`thoron-qa bench`, `startup_template`). The series are measured again with it on the next quiet stretch.
 
 ## 2026-11-27, the third quiet run and the cause of the slow series
 

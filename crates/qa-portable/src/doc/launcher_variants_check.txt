@@ -1,0 +1,15 @@
+Which portable package the launcher starts on which processor (ROADMAP P4.4, P5.11), with the real program.
+
+A small package is made around the launcher, with a stand-in for the browser (any program that ends by itself,
+such as thoron_update.exe), and the file `variant` set to each case. The processor is assumed through the
+launcher's test seam THORON_LAUNCHER_ASSUME_CPU (`avx2`: no AVX-512, `sse4`: no AVX2, `old`: no SSE4.2), or is
+the real one; its message is read from a file instead of a window:
+
+    no file, win-x64-avx2, win-x64-avx512 (on a processor with AVX-512) and win-x64-sse4   start (exit 0)
+    win-x64-avx512 without AVX-512, win-x64-avx2 without AVX2, anything without SSE4.2       exit 3, said why
+    any other text (a typo, an unknown name, a byte-order mark)                              exit 3, refused
+
+The AVX-512 cases on the real processor run only where it has AVX-512. With --dumpbin the launcher's own code
+is also checked for AVX instructions (portable_launcher_check.avx_found).
+    thoron-qa-portable launcher-variants-check --launcher <out>\thoron_launcher.exe
+        --stand-in <out>\thoron_update.exe --work <scratch dir> [--dumpbin <dumpbin.exe>]

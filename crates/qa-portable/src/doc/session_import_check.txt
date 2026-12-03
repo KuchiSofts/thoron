@@ -1,0 +1,29 @@
+Imported tabs and tab groups come back in Thoron as they were (ROADMAP P3.15). Windows only.
+
+For each source (a folder of golden session files, `tools/migrate/tests/data/sessions/<browser>`; for Firefox,
+its `sessionstore.jsonlz4`, ROADMAP P4.8), the check:
+1. makes a Thoron profile: Thoron starts once on a throwaway profile (its window off the screen, offline:
+   host-resolver rules, only 127.0.0.1 answers) and is closed the normal way;
+2. imports the source's session into it with `thoron-sessions import` (a verified copy; Thoron's own
+   first session is set aside), or for Firefox `thoron-firefox-sessions import` (a session file of
+   Thoron's own, made from Firefox's), and asks for it to be restored once on the next start, as an update does;
+3. starts Thoron on it with no address on the command line, so only the imported windows open (where they were
+   saved: off the screen), serves their pages again from 127.0.0.1 on the source's port, waits, and closes Thoron
+   the normal way so it writes its own session;
+4. reads the session Thoron wrote (a new file) and compares it with the source's reading: the same windows in
+   order (type, show state, chosen tab), the tabs in order, pinned tabs, the groups with title, colour and
+   collapsed state, the active window, and each tab's history (the addresses in order, the current page, and the
+   titles: a title the source saved must stay; an empty one, a page whose state the source browser had not synced
+   yet, may become that page's own title once Thoron loads it). The recently closed list must still hold the
+   source's entries, after the windows that closing Thoron adds. The source files must be unchanged.
+
+Firefox's file puts its windows on the screen (the first one maximized); the check imports a copy with them
+moved off the screen and not maximized, so no window shows, and compares with that copy's reading. Firefox's
+recently closed tabs are not imported, so they are not compared.
+
+One difference is Thoron's own and is allowed: a window the source had minimized opens as a normal window,
+because Chromium on Windows reopens a minimized window that way when it restores its own session too (Thoron
+does it with a session it wrote itself, without any import). The check names such windows.
+    thoron-qa-portable session-import-check --browser <out>\thoron.exe --work <scratch dir>
+        --source tools/migrate/tests/data/sessions/chrome [--source ...]
+Exit status 0 when every source passes (or the check does not apply, on another system).

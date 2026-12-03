@@ -6,7 +6,9 @@ the options, the one that is recommended, and the work order for it. The keys th
 [NETWORK_REDUCTION.md](NETWORK_REDUCTION.md) (**S.15**).
 
 Status: measured 2026-11-16 on Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30, Windows x64) with
-[`tools/qa/safe_browsing_check.py`](../../tools/qa/safe_browsing_check.py). The source changes of the work
+`tools/qa/safe_browsing_check.py`, now
+[`thoron-qa-browser safe-browsing-check`](../../crates/qa-browser/src/safe_browsing_check.rs). The source
+changes of the work
 order (section 7) were made the same day (ROADMAP S.14): without an API key Safe Browsing counts as off, and
 the Phishing URL Blocklist is a default list of Thoron adblock. What is left is the key itself (L.8).
 
@@ -37,13 +39,15 @@ How to read it:
 
 ## 2. What was measured, and how
 
-- Tool. `safe_browsing_check.py` starts the browser headless on a new profile, opens the addresses
+- Tool. `thoron-qa-browser safe-browsing-check` starts the browser headless on a new profile, opens the
+addresses
   of Google's test site `testsafebrowsing.appspot.com` over the DevTools protocol and reads what the tab
   shows: the Safe Browsing warning (an error page whose data names it `SAFEBROWSING`), Thoron adblock's
   "Thoron blocked this page", or the page itself. It opens the phishing page every 15 s until it is
   stopped, so the time of the first list is known to 15 s. Downloads are read from `chrome://downloads`.
 - Requests. In ten of the runs the browser also wrote Chromium's network log
-  (`--switch=--log-net-log=<file>`), read with `tools/qa/netlog_hosts.py`: host, path without query,
+  (`--switch=--log-net-log=<file>`), read with `tools/qa/netlog_hosts.py` (now `thoron-qa-linux netlog-hosts`):
+  host, path without query,
   seconds since the start, answer. Queries are dropped because they hold the API key.
 - Without the keys. A build that is not Google Chrome takes its keys from the environment when the
   variables are set (from the source: `google_apis/api_key_cache.cc`, line 89, and
@@ -61,20 +65,20 @@ How to read it:
   entries Google put on its lists for testing: they show that the mechanism works, not how much of the
   real web it covers.
 
-The commands, from the repository's root:
+The commands (`cargo build --release -p thoron-qa-browser` builds the program):
 
 ```powershell
 # as the build ships: phishing and malware must be blocked (exit status 0)
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --downloads
 # the same without Google's API keys
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --no-google-keys --downloads
 # Thoron adblock alone
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --safe-browsing off --wait 0 --downloads
 # without the optimization guide's models (ROADMAP S.15); the second switch brings the first list forward
-py -3 -I tools/qa/safe_browsing_check.py --browser <out dir>\thoron.exe --work <scratch folder> `
+thoron-qa-browser safe-browsing-check --browser <out dir>\thoron.exe --work <scratch folder> `
     --switch=--disable-features=OptimizationHints --switch=--safebrowsing-fast-initial-lists-update
 ```
 
@@ -340,7 +344,7 @@ build without a key, and every new profile's first minutes, with nothing. B is n
 
 ## 7. Work order
 
-Built on 2026-11-16: 7.3 without the wording in Settings (measured with the placeholder keys: the test downloads are kept back for their file type again, the list request is no longer made) and, of 7.1, the reading of lines that only name a host (`tools/qa/adblock_hosts_check.py`) and the Phishing URL Blocklist as a default list, in its form of page rules, fetched and not bundled (a new profile had it two minutes after its first start; a host of the list, opened with no name resolvable, was stopped without being contacted). Not built: the two rules for Google's test addresses, the wording in Settings, the key. Files of Chromium are named from the public source at tag 158.0.8127.30,
+Built on 2026-11-16: 7.3 without the wording in Settings (measured with the placeholder keys: the test downloads are kept back for their file type again, the list request is no longer made) and, of 7.1, the reading of lines that only name a host (`thoron-qa-adblock-engine adblock-hosts-check`) and the Phishing URL Blocklist as a default list, in its form of page rules, fetched and not bundled (a new profile had it two minutes after its first start; a host of the list, opened with no name resolvable, was stopped without being contacted). Not built: the two rules for Google's test addresses, the wording in Settings, the key. Files of Chromium are named from the public source at tag 158.0.8127.30,
 files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patch`.
 
 **7.1 Thoron adblock: the phishing list by default** (needs nobody)
@@ -361,8 +365,8 @@ files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patc
 - Two rules of Thoron's own for the two test addresses, `testsafebrowsing.appspot.com/s/phishing.html`
   and `.../s/malware.html` as page rules (`$doc`), so that any build can be shown to stop a harmful
   page, with or without Google. They prove the mechanism, as Google's own test entries do.
-- Check: `safe_browsing_check.py --safe-browsing off --wait 0` reports both pages as `adblock` and
-  exits 0; `tools/qa/adblock_strict_check.py` still passes; and a host taken from the phishing list is
+- Check: `thoron-qa-browser safe-browsing-check --safe-browsing off --wait 0` reports both pages as `adblock` and
+  exits 0; `thoron-qa-adblock-engine adblock-strict-check` still passes; and a host taken from the phishing list is
   stopped without being contacted: with `--page http://<a host of the list>/` and
   `"--switch=--host-resolver-rules=MAP * ~NOTFOUND"` added, that page is reported as `adblock` (no name
   resolves in that run, so nothing is contacted).
@@ -400,7 +404,7 @@ published source has no key)
 - Settings, "Privacy and security", "Security": say that Safe Browsing is not part of this build
   instead of offering it, and do not offer Enhanced protection in any build. The page's files were not
   looked up.
-- Check: with `--no-google-keys`, [`netlog_hosts.py`](../../tools/qa/netlog_hosts.py) run with
+- Check: with `--no-google-keys`, `thoron-qa-linux netlog-hosts` run with
   `--absent safebrowsing.googleapis.com --absent sb-ssl.google.com` passes, and the test downloads are
   held back for their file type as in the third column of 3.1.
 
@@ -411,9 +415,10 @@ published source has no key)
 
 ## 8. Checking a build
 
-`safe_browsing_check.py` is online on purpose: it opens Google's test pages. It exits 0 only when the
+`thoron-qa-browser safe-browsing-check` is online on purpose: it opens Google's test pages. It exits 0 only
+when the
 phishing and the malware page are both blocked, by Safe Browsing or by Thoron adblock, and says which.
-Its unit tests (`tools/qa/tests/test_safe_browsing_check.py`) cover the decisions, not the run.
+Its unit tests (`crates/qa-browser/src/tests/test_safe_browsing_check.rs`) cover the decisions, not the run.
 
 With today's build it passes because of upstream's keys. It is the test of ROADMAP S.14 once 7.1 is
 built (it then passes with Safe Browsing off too) and of 7.2 once there is a key.

@@ -1,0 +1,14 @@
+Taking over an upstream Thorium portable folder, end to end on test copies (ROADMAP P4.10). Windows only.
+
+An upstream-style portable folder is made with the given build started the way upstream's THORIUM.BAT starts
+Thorium (`BIN\thoron.exe --user-data-dir=USER_DATA --disable-encryption --disable-machine-id`, folder junctions,
+nothing copied): a page sets a cookie and Settings gets a home page. Then:
+
+    adopt     thoron-adopt-portable takes it over into a Thoron portable layout: the original is hash-identical
+              afterwards, and the copy's key is protected
+    opens     the Thoron copy starts without a question and sends the cookie: every value is readable in Thoron
+    settings  the home page set in the upstream folder is still the home page (no settings were reset)
+    lock      the copy is locked on chrome://thoron-portable; after a restart and the passphrase the cookie is there
+
+    thoron-qa-portable portable-adopt-check --browser <out>\thoron.exe --work <scratch dir>
+Exit status 0 only when every step passes.

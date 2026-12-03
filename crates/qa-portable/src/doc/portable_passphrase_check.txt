@@ -1,0 +1,22 @@
+A portable copy locked with a passphrase, checked end to end on a test copy (ROADMAP P4.9).
+
+A portable layout is made around the given build (a folder junction, nothing copied) with a fresh User Data
+folder, and a local page sets a cookie: the cookie is encrypted with the copy's profile key, so reading it after
+each start shows the key opened. The unlock window is Thoron's own Windows dialog; it is driven with window
+messages (no screen capture). Steps:
+
+    lock       chrome://thoron-portable locks the copy: a recovery key shown and confirmed, the key file written,
+               Local State's copy of the key gone, the copy marked as locked
+    quit       a start shows the unlock window; a wrong passphrase is refused there; Quit ends the browser
+    recovery   the recovery key as a person might type it (small letters, no dashes) opens the copy: the cookie is
+               there
+    remember   the passphrase with "Remember this PC": the copy opens, and the next start asks nothing
+    forget     the page forgets this PC: the next start asks again
+    change     the page changes the passphrase: the old one is refused, the new one opens the copy
+    tampered   a changed byte in the key file: the start says so and quits; nothing else changed
+    remove     the page removes the lock: no key file, Local State holds the key again, a start asks nothing and the
+               cookie is there
+    missing    locked again, then the key file deleted: the start warns, No quits (still marked), Yes starts without
+
+    thoron-qa-portable portable-passphrase-check --browser <out>\thoron.exe --work <scratch dir>
+Windows only. Exit status 0 only when every step passes.

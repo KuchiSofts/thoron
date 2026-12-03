@@ -104,14 +104,47 @@ fn wipe_from_the_command_line() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("there is no such file"));
 }
 
+/// argparse's usage line for a terminal 80 wide.
+const USAGE: &str = "usage: thoron-chrome-passwords [-h] [--chrome CHROME] [--thoron THORON]
+                               [--wipe WIPE]
+";
+
 #[test]
 fn wrong_arguments_are_refused_with_the_usage() {
-    let out = Command::new(PROGRAM).arg("--chrome").output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    let out = Command::new(PROGRAM).args(["--thoron", "x"]).output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("Usage:"));
-    let out = Command::new(PROGRAM).arg("--help").output().unwrap();
+    // the Python tool's argparse: its usage and words on stderr, exit status 2
+    for (args, error) in [
+        (&["--chrome"][..], "argument --chrome: expected one argument"),
+        (&["--thoron", "x"], "--chrome and --thoron, or --wipe"),
+        (&["--bogus"], "unrecognized arguments: --bogus"),
+    ] {
+        let out = Command::new(PROGRAM).args(args).env("COLUMNS", "80").output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!("{USAGE}thoron-chrome-passwords: error: {error}\n")
+        );
+    }
+    let out = Command::new(PROGRAM)
+        .arg("--help")
+        .env("COLUMNS", "80")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(0));
+    let help = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        help.starts_with(&format!(
+            "{USAGE}\nGuided import of Chrome's saved passwords into Thoron (ROADMAP P3.17).\n"
+        )),
+        "{help}"
+    );
+    assert!(
+        help.ends_with(
+            "    thoron-chrome-passwords --wipe <file.csv>       only step 4\n\noptions:\n  -h, --help       show \
+             this help message and exit\n  --chrome CHROME  Chrome's program, chrome.exe\n  --thoron THORON  \
+             Thoron's program, thoron.exe\n  --wipe WIPE      only overwrite and delete this password file\n"
+        ),
+        "{help}"
+    );
     assert!(Path::new(PROGRAM).is_file());
 }

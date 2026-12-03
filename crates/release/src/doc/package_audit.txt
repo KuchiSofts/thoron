@@ -1,0 +1,11 @@
+Check what a Thoron package contains (ROADMAP P2.6, P2.20, P2.21).
+
+A package (the files of the Windows installer's chrome.7z, or of a Linux .deb/.rpm or portable
+folder) must contain the Thoron program and must not contain:
+  - Google's Widevine module (it may not be redistributed; Chromium downloads it on demand);
+  - any file or folder named after Thorium (licence and credit texts excepted);
+  - upstream-only extras: the thor_ver marker of Thorium's updater, the prebuilt pak tool and the
+    developer test shell.
+    thoron-release package-audit --dir <extracted package> --platform win
+    thoron-release package-audit --list <file with one path per line> --platform linux
+    thoron-release package-audit --archive out/<dir>/chrome.7z --sevenzip <7za.exe> --platform win

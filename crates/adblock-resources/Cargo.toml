@@ -1,0 +1,17 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-adblock-resources"
+version = "0.1.0"
+description = "Signs Thoron adblock's scriptlets and stand-ins for updates between releases, and checks a signed copy"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-adblock-resources"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+thoron-update-manifest = { path = "../update-manifest" }

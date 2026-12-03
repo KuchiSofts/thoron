@@ -1,0 +1,19 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-adblock-ui"
+version = "0.1.0"
+description = "Thoron adblock's own pages and settings checked end to end and offline: the menu, chrome://adblock, the logger, the grid, the shortcuts and the rest"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-qa-adblock-ui"
+path = "src/main.rs"
+
+[dependencies]
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+thoron-common = { path = "../common" }
+thoron-qa = { path = "../qa" }

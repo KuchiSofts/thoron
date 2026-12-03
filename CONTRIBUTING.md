@@ -29,22 +29,21 @@ Example: `fix: keep tab group colours when importing from Edge (P3.15)`
 
 A change is complete only when **all** of these are true:
 
-1. Tests: new behaviour has tests that failed before the change and pass after it. Run them with
-   `py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v`, and for the Rust tools in `crates/`
-   `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
-   `cargo test --workspace`, plus any browser tests for the area. New tools are written in Rust.
+1. Tests: new behaviour has tests that failed before the change and pass after it. For the tools in `crates/`
+   run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
+   `cargo test --workspace`, plus any browser tests for the area. Thoron's tools are written in Rust.
 2. Security review: you have checked for new network endpoints, binaries, flags, permissions and
    data paths, and explained them in the PR.
 3. Docs updated in the same change:
    - `README.md` if anything user-facing changed;
    - `ROADMAP.md`: tick the task, set `· ✅ YYYY-MM-DD`, update `Last updated`, and add any new work
-     you discovered. Then run `py -3 -I tools/docs/roadmap_progress.py` to refresh the README's
+     you discovered. Then run `cargo run -q -p thoron-docs -- roadmap` to refresh the README's
      roadmap section (the linter fails if you forget);
    - `CHANGELOG.md`: an entry under `## [Unreleased]`;
    - `CREDITS.md` / `NOTICE` if code came from someone else;
    - any affected file under `docs/`.
-4. Linter and binary policy pass: `py -3 -I tools/docs/check_docs.py --private` and
-   `py -3 -I tools/audit/binary_policy.py` (no prebuilt or proprietary binaries in the repository).
+4. Linter and binary policy pass: `cargo run -q -p thoron-docs -- check --private` and
+   `cargo run -q -p thoron-audit -- binary-policy` (no prebuilt or proprietary binaries in the repository).
 
 ## Copyright and attribution
 
@@ -72,7 +71,7 @@ to it.
 
 - Every new or changed image must be reviewed by a maintainer before merging. That covers
   icons, illustrations, screenshots and anything embedded as data inside patches.
-- `tools/audit/audit_diff.py --strict` fails on adult terms and sites, both in added text and in file
+- `thoron-audit audit-diff --strict` fails on adult terms and sites, both in added text and in file
   names. It is a safety net, not a replacement for review.
 - Thoron ships no hidden pages or Easter eggs (see ROADMAP **S.11**).
 
@@ -82,7 +81,7 @@ Every upstream merge is audited first:
 
 ```shell
 # Audit only what upstream added since our last common commit (not our own divergence):
-py -3 -I tools/audit/audit_diff.py . "$(git merge-base HEAD <upstream-ref>)" <upstream-ref> --section all --strict
+cargo run -q -p thoron-audit -- audit-diff . "$(git merge-base HEAD <upstream-ref>)" <upstream-ref> --section all --strict
 ```
 
 A `--strict` failure is not automatically malicious, but **every finding must be reviewed by a person**,

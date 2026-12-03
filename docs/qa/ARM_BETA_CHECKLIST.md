@@ -79,23 +79,24 @@ counted as best effort.
 - Protected video (DRM). Open a site with protected video. Report "plays" or "does not play". A "no"
   is information, not a failure: Thoron does not bundle Google's Widevine module (ROADMAP **P2.6**),
   and whether it is offered for the device is part of what the beta finds out.
-- The smoke test, with Python 3 and a copy of this repository. It starts Thoron on a throwaway
+- The smoke test, with a copy of this repository and Rust (`cargo build --release -p thoron-browser-checks`
+  puts the program in `target/release`). It starts Thoron on a throwaway
   profile and proves the sandbox from the processes themselves. It has not run on ARM64 hardware yet,
   so a failure of the tool itself is worth reporting too. Without a JPEG XL sample, given as
   `--jxl-sample <any small .jxl file>`, it reports `jxl` as failed; that is expected. Paste what it
   prints.
 
   ```powershell
-  py -3 -I tools\build\smoke.py --browser "$env:LOCALAPPDATA\Thoron\Application\thoron.exe" --work <empty folder>
+  .\target\release\thoron-browser-checks.exe smoke --browser "$env:LOCALAPPDATA\Thoron\Application\thoron.exe" --work <empty folder>
   ```
 
   ```bash
-  python3 -I tools/build/smoke.py --browser <install folder>/thoron --work <empty folder>
+  ./target/release/thoron-browser-checks smoke --browser <install folder>/thoron --work <empty folder>
   ```
 
 - Benchmarks. Speedometer 3, JetStream 2 and MotionMark: on mains power, other programs closed,
   three runs each, report the middle value. The same on another browser of the device makes the
-  numbers comparable. `tools/qa/bench.py` measures start-up time, memory and idle CPU offline.
+  numbers comparable. `thoron-qa bench` measures start-up time, memory and idle CPU offline.
 
 ## What counts
 

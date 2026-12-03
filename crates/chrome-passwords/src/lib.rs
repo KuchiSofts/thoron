@@ -23,6 +23,13 @@
 //! It reads the file's first line (the column names) and counts the lines; it never prints, logs or keeps a
 //! value. Overwriting does not reach copies that a disk keeps by itself (flash wear levelling, a snapshot, a
 //! backup); the guide says so, and that is why step 2 refuses a synced folder before anything is imported.
+//!
+//! This is `tools/migrate/chrome_passwords.py` as a Rust program: the same command line (argparse's usage, help
+//! and errors), checks, words and exit codes. Where it differs, it is safer on purpose: the file is also wiped
+//! when the console is closed, the session ends or the program panics; a file another program holds open gets one
+//! more try once the person has closed it; the wipe command it prints runs in PowerShell; and `--wipe` with a
+//! file that is not there says so (exit status 1), where the Python tool said it was wiped, so a mistyped path
+//! is not taken for a wiped file.
 
 use std::fmt;
 use std::fs::{self, OpenOptions};
@@ -31,7 +38,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub mod random;
+use thoron_common::random;
 
 /// Set once a file has been accepted: from then on it must be wiped however the guide ends. A console that is
 /// closed (or a session that ends) gives the program a few seconds; its handler waits for [`WIPED`] meanwhile.

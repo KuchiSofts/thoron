@@ -1,0 +1,102 @@
+Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one Thoron build as a draft.
+
+    prepare  checks the build before anything is packaged and stops on any problem:
+             the release args (thoron-build release-args check), the version (set by
+             thoron-release version and higher than the previous release) and the installer
+             contents (thoron-release package-audit); then copies the installer and BUILDINFO into
+             the release folder with Thoron names, writes SHA256SUMS and the release notes, and signs
+             SHA256SUMS with minisign when a key is given.
+             It also stops, with nothing packaged, when:
+               - Thoron's own version is not the next one after the newest release tag of --repo
+                 (v0.1.1; with no tag yet the first is 0.1.1; fetch the tags first) (P2.24);
+               - BUILDINFO does not name the source tag, the commit under it, a tree with nothing
+                 uncommitted and the Chromium tag, or the build tree has no whole text of the GPL (L.2);
+               - the build's browser folder (--chrome-bin, default Chrome-bin in the out dir), its
+                 launcher (--launcher, default thoron_launcher.exe in the out dir) or its updater
+                 (--updater, default thoron_update.exe in the out dir) cannot be made into the portable
+                 package (thoron-release portable), or the variant is not one it is made for or not
+                 the one the build record names (P2.8, P3.12);
+               - CREDITS.md and NOTICE of --repo are not current: the list of upstream contributors is
+                 made again (asked from GitHub with gh, read only, or read from --contributors) and must
+                 be the one in CREDITS.md, every origin of the patch licence inventory must be credited
+                 there and every licence of it named in NOTICE. Nothing is rewritten (L.3);
+               - CHANGELOG.md of --repo is not in its short form or lists no change for the release (D.10);
+               - the wiki pages in docs/wiki fail the docs linter or do not name the version (D.9).
+             The release folder then also holds the portable .zip and the licence bundle
+             (thoron-<version>-licenses.zip: LICENSE.md, NOTICE, CREDITS.md, the patch licence inventory
+             and the GPL text of the build tree), both listed in SHA256SUMS.
+             --tools names the folder the tools a person runs beside Thoron were built into (cargo build
+             --release --locked: thoron-detect, thoron-import-profile, thoron-sessions,
+             thoron-firefox-sessions and thoron-chrome-passwords, and on Windows thoron-adopt-portable and
+             thoron-exe-rename, which only refuse on Linux; for the variant's processor). prepare stops when
+             one is missing, is built for another processor (the PE or ELF machine) or, where this computer
+             can run it, does not end with 0 on --help; then it puts them with a README.txt into
+             thoron-<version>-<platform>-<arch>-tools.zip (.tar.xz on Linux), listed in SHA256SUMS, the
+             Windows programs signed with --authenticode-command (ROADMAP R.2). Without --tools no such
+             archive is made. One archive serves every variant of a processor: give it to one of them, or the
+             same folder to each when the release is not signed with Authenticode.
+             ThoronSetup.exe of the out dir goes into the folder too, unless --without-setup: each build
+             makes its own, so in a release of several variants only one of them carries it (ROADMAP P2.29).
+             Linux (--platform linux, --variant linux-x64-avx2 and the like; --src and --out the Linux
+             build's tree and out dir): the package is the .deb chrome/installer/linux:stable_deb wrote
+             (thoron-<version>-<variant>.deb), and the portable .tar.xz is made from it with
+             thoron-release portable-linux, the updater (--updater, default thoron_update in the out dir)
+             beside the program; the .deb must be of the release's version. Beside it goes
+             thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
+             takes; a Linux manifest names it as the variant's portable package (ROADMAP P3.23).
+             The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
+             one, else what waits under [Unreleased]. They name the source tag, its commit and the
+             Chromium tag, and say where the licence texts are.
+             --security and --highlights put the security fixes (security.json, as thoron-release
+             changelog reads it) and a hand-written opening into the notes.
+             --manifest-key makes the update manifest (docs/update/MANIFEST.md): update.json names the
+             packages just written, with their sizes and SHA-256, at the addresses the draft will give
+             them, and update.json.sig is its Ed25519 signature. Without the key no manifest is made,
+             and prepare says so.
+             --adblock-key signs the build's scriptlets and stand-ins of Thoron adblock
+             (thoron-adblock-resources) as thoron_adblock_resources.signed. Without the key
+             this step is left out.
+    combine  makes one release folder from the folders prepare made for several variants of one build:
+             their files, one SHA256SUMS, the notes with every file and one update manifest that names
+             every variant, signed again (P2.12). Before it writes anything it reads the published minisign
+             key, docs/release/keys/minisign.pub of --repo (the current folder unless given), and each
+             folder's SHA256SUMS.minisig must hold with it. A file several folders hold must be the same in
+             each: ThoronSetup.exe and a tools archive come from one variant (--without-setup, and --tools
+             for one variant of each processor), and combine says so when they differ.
+    publish  creates the GitHub release, always as a draft, and only when SHA256SUMS is signed, the folder
+             holds exactly the files SHA256SUMS lists, the build record names the draft's tag as its
+             source tag, the licence bundle holds the GPL text, and the update manifest verifies with the
+             public key and names those files at the draft's addresses. The draft's tag is put on the
+             commit the build record names. A person reviews and publishes it (design: releases stay
+             drafts). The wiki is never published from here: publish prints the commands that do it.
+             SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current
+             folder unless given).
+Checking the minisign signatures in combine and publish is stricter than tools/release/release.py on purpose
+(the owner's decision, security first): the Python script only looked for the file, so a file and its line in
+SHA256SUMS could be swapped between prepare and combine or publish.
+
+A private key is read from the file named on the command line and from nowhere else. It is never written,
+printed or copied, and a key file inside the repository, the build tree or the release folder is refused.
+The update manifest and thoron_adblock_resources.signed are not in SHA256SUMS: each carries its own
+signature, and a manifest is signed again, with new dates, while its release is the newest one.
+
+    thoron-release release prepare --src <chromium src> --out <out dir> --platform win
+        --variant win-x64-avx2 --previous <last release> --buildinfo BUILDINFO.json --dist <folder>
+        --repo . --since <last release tag> --chromium-old <version> [--sevenzip 7za.exe]
+        [--chrome-bin <browser folder>] [--launcher <thoron_launcher.exe>] [--updater <thoron_update.exe>]
+        [--tools <the folder of the tools' programs>] [--without-setup]
+        [--contributors <saved list>]
+        [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
+        [--manifest-key <key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron
+         (--previous-manifest <last update.json> | --first-manifest --min-updater-version <build version>)
+         [--critical] [--channel stable] [--manifest-days 30]]
+        [--adblock-key <key file> --adblock-public-key <base64> --adblock-serial <YYYYMMDDNN>
+         [--adblock-resources <json>]]
+    thoron-release release combine --from <release folder> --from <release folder> --dist <folder>
+        --manifest-key <key file> --manifest-public-key <base64> [--minisign-key <key file>]
+        [--repo <repository>]
+    thoron-release release publish --dist <folder> --version <version> --gh-repo KuchiSofts/thoron
+        --manifest-public-key <base64> [--repo <repository>]
+
+The draft's tag is v<version>. A manifest gives its packages the addresses of the tag v<Thoron version>
+(v0.1.2), so a release with a manifest is published with --version <Thoron version>.

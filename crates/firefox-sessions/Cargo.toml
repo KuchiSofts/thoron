@@ -1,0 +1,25 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-firefox-sessions"
+version = "0.1.0"
+description = "Reads Firefox's open windows, tabs and groups and writes them into Thoron as a session of its own"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-firefox-sessions"
+path = "src/main.rs"
+
+[[bin]]
+name = "thoron-fuzz-firefox-sessions"
+path = "src/fuzz_main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+thoron-import-profile = { path = "../import-profile" }
+thoron-sessions = { path = "../sessions" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

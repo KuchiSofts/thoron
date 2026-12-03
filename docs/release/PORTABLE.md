@@ -6,7 +6,7 @@ launcher does, what the `.cmd` launcher before it could not do, what a portable 
 runs on, and what is not there yet.
 
 Everything under "measured" was measured on 2026-11-16 with the Windows x64 build 158.0.8127.3010 and the
-launcher and updater built from the same source, by `tools/qa/portable_check.py`,
+launcher and updater built from the same source, by `tools/qa/portable_check.py` (now `thoron-qa-portable portable-check`),
 `tools/qa/portable_launcher_check.py` and the tests of `tools/release/portable.py`. What was not measured is
 said so.
 
@@ -40,16 +40,16 @@ ThoronPortable/
 ## 2. How it is made
 
 ```
-py -3 -I tools/release/portable.py build --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
+thoron-release portable build --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
     --updater <out>\thoron_update.exe --dist <folder> --variant win-x64-avx2
-py -3 -I tools/release/portable.py audit --package <folder>\ThoronPortable
-py -3 -I tools/release/portable.py audit --package <folder>\thoron-<version>-<variant>-portable.zip
+thoron-release portable audit --package <folder>\ThoronPortable
+thoron-release portable audit --package <folder>\thoron-<version>-<variant>-portable.zip
 ```
 
 `build` reads the build's `Chrome-bin` folder (what the installer's `chrome.7z` holds), the launcher and the
 updater the build wrote into its out dir, and never changes them. It refuses, and writes nothing, when:
 
-- the browser folder fails `tools/release/package_audit.py` (a Widevine module, a file named after Thorium,
+- the browser folder fails `thoron-release package-audit` (a Widevine module, a file named after Thorium,
   an upstream-only tool, no `thoron.exe`);
 - it has `thoron.exe` anywhere but at its top, or not exactly one version folder with `chrome.dll`;
 - it holds anything that looks like a profile or the leftovers of a browser that was installed and used
@@ -64,13 +64,14 @@ updater the build wrote into its out dir, and never changes them. It refuses, an
 Every file is copied with a check (the SHA-256 of what was read against what was written). `Thoron.exe` is the
 bytes of `thoron_launcher.exe`. The readme, `variant` and `current` are written by the tool.
 
-`tools/release/release.py prepare` makes the package with the launcher and updater of its out dir
+`thoron-release release prepare` makes the package with the launcher and updater of its out dir
 (`--launcher` and `--updater` name others, for example signed copies), and refuses before packaging anything
 when they, the browser folder or the variant would be refused here, or when the variant is not the one the
 build record names: the package's `variant` file tells the launcher which processors the build runs on.
 
-**The audit hook.** `portable.py audit` (the function `portable.audit`) is what a release must pass. It takes
-the folder or its `.zip`. It covers `package_audit.py --dir <package>\Application\<version> --platform win`,
+**The audit hook.** `thoron-release portable audit` (the function `audit` in `crates/release/src/portable.rs`)
+is what a release must pass. It takes the folder or its `.zip`. It covers
+`thoron-release package-audit --dir <package>\Application\<version> --platform win`,
 and the package's own rules:
 
 - only `Thoron.exe`, `README.txt`, `variant` and `Application` at the top, and no profile;
@@ -91,9 +92,10 @@ and the package's own rules:
 - no detail of the building PC: the same creator mark, the same attributes, no extra fields, no comment.
 
 Measured: two builds from the same inputs gave the same bytes (about 231 MB, 267 files). The bytes depend on
-the Python and zlib that compress; with another zlib the compressed bytes may differ while the files inside
+the code that compresses (`thoron-release` writes the bytes zlib wrote for the Python tool before it); with
+another compressor the compressed bytes may differ while the files inside
 are the same. The tool prints the SHA-256 of the `.zip`. Checksums and signatures of a release are the
-release script's work (P2.12): `release.py prepare` keeps only the `.zip` in the release folder, lists it in
+release script's work (P2.12): `thoron-release release prepare` keeps only the `.zip` in the release folder, lists it in
 `SHA256SUMS` and names it in the update manifest as the `portable` package of its variant.
 
 ## 3. The launcher
@@ -107,7 +109,7 @@ every x64 processor (P4.4). What it does, in this order:
    `win-x64-sse4`) it says so and starts nothing. Without the file it takes the AVX2 build.
 3. It reads the first line of `Application\current` and starts `Application\<that version>\thoron.exe`. A
    package made before versions side by side had `Application\thoron.exe`, which it starts when the version
-   is not there; `portable.py` never makes one.
+   is not there; `thoron-release portable` never makes one.
 4. It makes `User Data` before the start and writes a file into it (made hidden and deleted as it is
    closed), and starts nothing when it cannot. Chromium's start-up code uses the PC's own profile folder when
    it cannot make the folder it was given, so on a write-protected drive the browser would quietly work in
@@ -139,7 +141,8 @@ keep a dozen rules against `cmd.exe` (`LAUNCHER_TEXT` and `launcher_problems` in
 things no batch file can do. All of that is gone with it: no command interpreter reads the folder's name or
 the arguments any more.
 
-The tests are in `tools/release/tests/test_portable.py`. `LauncherRunTests` starts the real `Thoron.exe` (set
+The tests are in `crates/release/src/tests/launcher_run.rs` (before, `LauncherRunTests` of the Python tool's
+tests); they start the real `Thoron.exe` (set
 `THORON_TEST_LAUNCHER` to a built `thoron_launcher.exe`; the tests are skipped without it and away from
 Windows). A small stand-in program takes the browser's place and writes down the command line, the working
 directory and the environment it was started with. The real check then does the same with the real browser.
@@ -151,7 +154,7 @@ directory and the environment it was started with. The real check then does the 
 | Pass an unquoted `&`, `\|`, `<`, `>` or `^` | Passed as it is when the launcher is started directly (a shortcut, Run, another program). Typed at a prompt, the prompt's own rules still apply | `test_arguments_pass_as_they_are` |
 | A program reading the launcher's output waited until the browser ended: the browser got the same pipe | The browser gets no handle of the launcher's | `test_a_caller_that_reads_the_output_does_not_wait_for_the_browser` |
 | Code pages, `!` with delayed expansion, `%` read twice, `^ ( ) ; , =`, a folder alone in quotes, a start by the bare name, `exit` closing the caller | Nothing reads them: the folder comes from Windows as the program's own file name | `test_folder_names` (spaces, accented Latin, Cyrillic, CJK, characters beyond 16 bits, `& % ! ^ ( ) ; , =`), `test_a_start_by_the_bare_name_through_the_search_path` |
-| Tell the processor | Says so before the start (exit 3) | `test_the_processor`; `portable_launcher_check.py` |
+| Tell the processor | Says so before the start (exit 3) | `test_the_processor`; `thoron-qa-portable portable-launcher-check` |
 | Start the version `current` names | Does | `test_the_version_current_names_starts` |
 
 And what both do, proved again for the program: arguments reach the browser intact
@@ -182,7 +185,7 @@ there, and is skipped when the account running it passes over such a rule).
 
 ### 4.1 Measured
 
-`tools/qa/portable_check.py` built the package, unpacked its `.zip` into three folders (one with spaces, one
+`tools/qa/portable_check.py` (now `thoron-qa-portable portable-check`) built the package, unpacked its `.zip` into three folders (one with spaces, one
 named in accented Latin, Cyrillic and CJK, one with `& % ! ^ ( )` and `%TEMP%`), started the browser through
 `Thoron.exe` three times in each (first, again, moved and renamed, the last into a folder named with `%OS%`)
 and once as the root of a drive letter. Ten starts, all headless, from a working directory that was not the
@@ -208,7 +211,7 @@ About the registry:
   programs' libraries.
 - The keys were there before the run: an installed Thoron makes the same ones, and the check cannot tell
   its writes from those of an installed Thoron in use at the same time.
-- On a PC that never had Thoron (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py`:
+- On a PC that never had Thoron (Windows Sandbox, 2026-11-17, `tools/qa/sandbox_portable_traces.py` (now `thoron-qa-sandbox sandbox-portable-traces`):
   the registry under `HKEY_CURRENT_USER`, the scheduled tasks and the names in `%LOCALAPPDATA%`, `%APPDATA%`
   and `%TEMP%` compared before and after two starts, the second after the folder was moved) the portable
   copy of 158.0.8127.6500 made `HKCU\Software\Thoron` with six values (`usagestats` 0, as usage
@@ -243,11 +246,11 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 - A real USB drive. A program cannot test one. A drive letter put on the package's own folder with
   `subst` was tested (the launcher and the browser both ran from `<letter>:\`), which proves the path
   handling at a drive root. The file systems of USB drives were tested on 2026-11-27
-  (`tools/qa/sandbox_portable_drive_check.py`): in Windows Sandbox, on a virtual disk formatted exFAT and on one
+  (`tools/qa/sandbox_portable_drive_check.py` (now `thoron-qa-sandbox sandbox-portable-drive-check`)): in Windows Sandbox, on a virtual disk formatted exFAT and on one
   formatted FAT32, each with a drive letter of its own, `portable_check.py` passed all 14 steps and
   `portable_update_check.py` all 6 (the update by the copy's own updater, the setting kept, the rollback with
   the profile put back byte for byte), with build 159.0.8154.3401. On a FAT32 disk of its own
-  (`tools/qa/portable_drive_events.py`, in the same run), after a first start: attached write-protected, the
+  (`tools/qa/portable_drive_events.py` (now `thoron-qa-portable portable-drive-events`), in the same run), after a first start: attached write-protected, the
   launcher said "the drive is write-protected or full" and started nothing (exit 4), and nothing new was in the
   PC's own Thoron folders (before the launcher's write test it ended with 0 and the browser it started was gone
   within 10 s, without a word); detached while Thoron ran, and attached again it started on the same profile,
@@ -268,8 +271,11 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 
 ## 5. The real checks
 
+The checks are commands of `thoron-qa-portable` (`cargo build --release -p thoron-qa-portable` builds it into
+`target\release`); they take the arguments of the Python checks they replaced and print what those printed.
+
 ```
-py -3 -I tools/qa/portable_check.py --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
+thoron-qa-portable portable-check --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
     --updater <out>\thoron_update.exe --work <scratch dir> [--drive-root]
 ```
 
@@ -278,7 +284,7 @@ folder, and removes everything it made. It ran in full twice on 2026-11-16, with
 the count of `scoped_dir` folders; a run took about 75 seconds. The first one:
 
 ```
-PASS  package: 267 files, Thoron 158.0.8127.3010 (win-x64-avx2), a .zip of 231 MB; the portable audit of the folder and of the .zip and package_audit.py pass
+PASS  package: 267 files, Thoron 158.0.8127.3010 (win-x64-avx2), a .zip of 231 MB; the portable audit of the folder and of the .zip and the package audit pass
 PASS  spaces/first: the launcher ended after 0.0 s; program and profile in the folder; a new profile, setting 16 -> 17; its key is kept by the Windows account (DPAPI)
 PASS  spaces/again: the setting read back: 17
 PASS  spaces/moved: the same profile in the new place, setting 17; settings that still name the old place: [1 setting]
@@ -298,13 +304,14 @@ PORTABLE CHECK: PASSED
 
 (Shortened here: the setting and the six keys, which section 4.1 names, and the count of names.)
 
-`tools/qa/portable_launcher_check.py` checks the launcher and an update and rollback in the updater's layout.
-It takes the parts, not a finished package, and lays out its own folder with the same build in twice, as an
-older and a newer version. It was run with the parts taken out of a package `portable.py` built: its
-`Application\<version>` folder as the browser, its `Thoron.exe` and its `thoron_update.exe`:
+`thoron-qa-portable portable-launcher-check` checks the launcher and an update and rollback in the updater's
+layout. It takes the parts, not a finished package, and lays out its own folder with the same build in twice, as
+an older and a newer version. It was run (as `tools/qa/portable_launcher_check.py` (now `thoron-qa-portable portable-launcher-check`), which took the same
+arguments) with the parts taken out of a package `portable.py` built: its `Application\<version>` folder as the
+browser, its `Thoron.exe` and its `thoron_update.exe`:
 
 ```
-py -3 -I tools/qa/portable_launcher_check.py --chrome-bin <package>\Application\158.0.8127.3010
+thoron-qa-portable portable-launcher-check --chrome-bin <package>\Application\158.0.8127.3010
     --launcher <package>\Thoron.exe --cli <package>\Application\158.0.8127.3010\thoron_update.exe --work <work>
 ```
 
@@ -328,7 +335,7 @@ PASS  rollback: <letter>:\Application\158.0.8127.3000\thoron.exe
 PORTABLE LAUNCHER CHECK: PASSED
 ```
 
-(The status lines are joined with `/` here.) The packaged updater also reads the `current` that `portable.py`
+(The status lines are joined with `/` here.) The packaged updater also reads the `current` that `thoron-release portable`
 writes: `thoron_update.exe --root <package>\Application --status` answered `current: 158.0.8127.3010`,
 `previous: none`, `mode: auto`.
 
@@ -338,10 +345,10 @@ writes: `thoron_update.exe --root <package>\Application --status` answered `curr
 |---|---|---|
 | Updates | The release keys exist since 2026-11-22, and a copy built with them has updated itself from its About page to the next build. Its own updater unpacks the new version beside the old one, puts it in place and refreshes the launcher, and the relaunch runs it (`tools/qa/portable_update_check.py` does the update with the real programs and a real package, offline). Until the first release is published there is nothing to update to: by hand, close Thoron and replace everything in the folder except `User Data` | P2.15, P3.20 |
 | A profile that opens on any PC | Built, not in a release yet: `chrome://thoron-portable` locks the copy's passwords and sign-ins with a passphrase, and they open on any PC once it is typed ([portable passphrase](../user/PORTABLE_PASSPHRASE.md)). Until a release has it, they are locked to the Windows account they were saved with (DPAPI). The browser's flag that stores them unprotected is deliberately not used | P4.9 |
-| Taking over an upstream Thorium portable folder | `tools/migrate/adopt_portable.py` (copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
+| Taking over an upstream Thorium portable folder | `thoron-adopt-portable` (`crates/adopt-portable`: copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
 | The browser started without the launcher from a portable folder | It uses the PC's profile | no stage yet; it belongs with the launcher |
 | The first run's offers (import, P3.21) in a portable copy | Not adapted to a portable copy | P3.21 |
-| A signed `.zip` of a real release | `release.py prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); no release is published yet | P2.15 |
+| A signed `.zip` of a real release | `thoron-release release prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); no release is published yet | P2.15 |
 | Signed program files, the launcher among them | Windows may warn about an unknown publisher | S.8 |
 | An ARM64 portable package on a real device | Built since 2026-12-02 (`win-arm64-armv8`: an ARM64 launcher and updater, every program checked to be ARM64), not yet run on an ARM64 computer | P2b.4, P2b.5 |
 | A test on a real USB drive, by a person | Section 4.2 | P2.8, P3.12 |

@@ -17,16 +17,15 @@ with the stage of the [roadmap](../../ROADMAP.md) that brings it (an ID such as 
 
 The Windows steps of [Install](INSTALL.md) (the installer, the portable package, removing both) and the
 update mode of [Updates](UPDATES.md) are followed on a clean Windows for each build, clicks included:
-`tools/qa/sandbox_guides_check.py` runs them in Windows Sandbox and checks that each step shows what the
+`thoron-qa-sandbox sandbox-guides-check` runs them in Windows Sandbox and checks that each step shows what the
 guide says. Sections 1 and 2 of [Import](IMPORT.md) (finding the browsers, bringing a whole Thorium profile
 over, and each refusal: while Thorium runs, right after it closed, into a Thoron that has a profile) are
-followed the same way by `tools/qa/sandbox_import_guide_check.py`, with a Thorium profile made in the
+followed the same way by `thoron-qa-sandbox sandbox-import-guide-check`, with a Thorium profile made in the
 Sandbox. What they cannot follow yet: downloading from GitHub and the minisign check (there is no release
-and no published key yet), installing Python from python.org (the Sandbox has no network: it gets the
-interpreter and its standard library from the PC), the warning "Windows protected your PC" for a
+and no published key yet), the warning "Windows protected your PC" for a
 downloaded file, and the sections of Import that need Chrome or Firefox installed.
 
-The steps of [Install on Linux](INSTALL_LINUX.md) are followed on clean Ubuntu 24.04 and 26.04 test machines (`tools/qa/wsl_test_vm.py`): `tools/qa/linux_package_check.py` installs the `.deb` with apt, starts Thoron, installs upstream Thorium beside it (each keeps its own profile) and removes Thoron (the profile stays); `tools/qa/linux_portable_check.py` unpacks the portable package into a folder whose name has a space and accented and Cyrillic letters, starts it, moves it and starts it again with the same profile, and nothing is written to `~/.config/thoron`. What they cannot follow: the AppArmor steps (WSL has no AppArmor).
+The steps of [Install on Linux](INSTALL_LINUX.md) are followed on clean Ubuntu 24.04 and 26.04 test machines (`thoron-qa wsl-test-vm`): `thoron-qa linux-package-check` installs the `.deb` with apt, starts Thoron, installs upstream Thorium beside it (each keeps its own profile) and removes Thoron (the profile stays); `thoron-qa-linux linux-portable-check` unpacks the portable package into a folder whose name has a space and accented and Cyrillic letters, starts it, moves it and starts it again with the same profile, and nothing is written to `~/.config/thoron`. What they cannot follow: the AppArmor steps (WSL has no AppArmor).
 
 ## How to read the guides
 

@@ -1,0 +1,20 @@
+Is a portable copy's passphrase left in the browser's memory once the copy is open? (ROADMAP P4.9; E8 and E9 of
+docs/security/THREAT_MODEL.md, residual 5). Windows only.
+
+A portable layout is made around the given build, as portable-passphrase-check makes it, and locked on
+chrome://thoron-portable with a passphrase made for this run. That browser is closed. The next start shows the
+unlock window; the passphrase is typed into it as a keyboard types (one WM_CHAR message a character, posted to the
+edit field, so no whole copy of it crosses from this process) and OK is pressed. Once the browser runs, every
+readable page of the browser process (the one that showed the window) is read and searched for the passphrase,
+as UTF-16 (the window's own text) and as UTF-8:
+
+    unlocked   the copy opened with the passphrase
+    memory     the passphrase is in none of the process's memory, in neither encoding
+    recovery   the same with the recovery key, typed as a person might (small letters, no dashes) after the
+               window's switch to it; searched for as typed, as shown and without its dashes
+    control    a marker the browser process surely holds (the address of a page it then opens) is found by the
+               same search, so that "nowhere" means the search read that process's memory
+
+    thoron-qa-portable passphrase-memory-check --browser <out>\thoron.exe --work <scratch dir>
+Exit status 0 only when every step passes. Prints where a found copy lies (the kind of memory and its protection), never
+the memory around it.

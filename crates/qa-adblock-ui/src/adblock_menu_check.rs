@@ -66,7 +66,7 @@ fn generic_re() -> &'static Regex {
 pub fn generic_class(lists_text: &str) -> Option<String> {
     let mut current = String::new();
     for line in py::splitlines(lists_text).into_iter().map(py::strip) {
-        if let Some(rest) = line.strip_prefix(shared::MARKER) {
+        if let Some(rest) = line.strip_prefix(thoron_qa::adblock_update_check::MARKER) {
             current = py::strip(rest).to_string();
         } else if current == "easylist" {
             if let Some(m) = generic_re().captures(line) {

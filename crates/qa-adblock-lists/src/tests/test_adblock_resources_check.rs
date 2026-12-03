@@ -116,7 +116,8 @@ fn test_what_is_no_resource_list_is_refused() {
 
 #[test]
 fn test_the_server_hands_out_the_update_when_there_is_one() {
-    let server = rc::Server::start(vec![("easylist".into(), "||ads.test^\n".into())]).unwrap();
+    let lists = [("easylist".to_string(), "||ads.test^\n".to_string())];
+    let server = rc::Server::start(lists.into_iter().collect()).unwrap();
     let get = |path: &str| {
         thoron_qa::http::fetch(
             "GET",

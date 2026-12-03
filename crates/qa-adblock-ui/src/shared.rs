@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks of this group share: a helper they import from a check of another group (`split_lists` of
-//! tools/qa/adblock_update_check.py, ported here under the same name until it is in thoron-qa), their `_eval` and
-//! DevTools steps, their command line, their page server's answers, and Python's ways of printing what they saw.
+//! What the checks of this group share: their `_eval` and DevTools steps, their command line, their page
+//! server's answers, and Python's ways of printing what they saw.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -13,68 +12,6 @@ use serde_json::{json, Map, Value};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, http, py};
-
-/// The line that starts each list in the bundled lists file.
-pub const MARKER: &str = "! thoron-list: ";
-
-/// `text.splitlines(keepends=True)`.
-pub fn splitlines_keepends(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        let end = match c {
-            '\r' => {
-                if let Some((_, '\n')) = chars.peek() {
-                    chars.next();
-                    i + 2
-                } else {
-                    i + 1
-                }
-            }
-            '\n' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
-                i + c.len_utf8()
-            }
-            _ => continue,
-        };
-        out.push(&text[start..end]);
-        start = end;
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
-}
-
-/// adblock_update_check.split_lists: the bundled lists file, by list id (its "! thoron-list: <id>" lines), in
-/// the order they come.
-pub fn split_lists(text: &str) -> Vec<(String, String)> {
-    let mut lists: Vec<(String, String)> = Vec::new();
-    let mut current: Option<usize> = None;
-    for line in splitlines_keepends(text) {
-        if let Some(rest) = line.strip_prefix(MARKER) {
-            let id = py::strip(rest).to_string();
-            current = Some(match lists.iter().position(|(k, _)| *k == id) {
-                Some(i) => {
-                    lists[i].1.clear();
-                    i
-                }
-                None => {
-                    lists.push((id, String::new()));
-                    lists.len() - 1
-                }
-            });
-        } else if let Some(i) = current {
-            lists[i].1.push_str(line);
-        }
-    }
-    lists
-}
-
-/// `d.get(key)` of the lists as [`split_lists`] gives them.
-pub fn list_of<'a>(lists: &'a [(String, String)], id: &str) -> Option<&'a str> {
-    lists.iter().find(|(k, _)| k == id).map(|(_, v)| v.as_str())
-}
 
 /// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it (a TypeError is a
 /// [`Error::Value`] here).

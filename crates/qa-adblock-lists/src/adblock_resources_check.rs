@@ -18,12 +18,12 @@ use regex::Regex;
 use serde_json::{json, Value};
 use thoron_adblock_resources as ar;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
+use thoron_qa::adblock_update_check::{split_lists, Lists};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http;
 use thoron_qa::process::Process;
 use thoron_qa::{bench, py};
-use thoron_qa_checks::adblock_update_check::{split_lists, Lists};
 
 use crate::common::{self, eval, Steps};
 
@@ -107,8 +107,8 @@ impl Server {
             } else if let Some(text) = path
                 .strip_prefix("/lists/")
                 .and_then(|rest| rest.strip_suffix(".txt"))
-                .and_then(|id| lists.iter().find(|(k, _)| k == id))
-                .map(|(_, text)| text.clone())
+                .and_then(|id| lists.get(id))
+                .cloned()
             {
                 send(200, "text/plain; charset=utf-8", text.as_bytes());
             } else if path == "/page.html" {

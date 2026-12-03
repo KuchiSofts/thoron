@@ -11,10 +11,11 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
+use thoron_qa::adblock_update_check::split_lists;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{bench, py};
-use thoron_qa_checks::adblock_update_check::{split_lists, ListServer};
+use thoron_qa_checks::adblock_update_check::ListServer;
 
 use crate::common::{self, get, items, Steps};
 use crate::texts::{MENULISTS_CALL as CALL, MENULISTS_READ as READ};
@@ -232,11 +233,8 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
     let profile = common::mkdtemp("menulists-", work)?;
     let mut report = Steps::new(out);
     let mut lists = split_lists(&common::read_text(lists_file)?);
-    match lists.iter_mut().find(|(id, _)| id == EXTRA) {
-        Some(slot) => slot.1 = EXTRA_TEXT.to_string(),
-        None => lists.push((EXTRA.to_string(), EXTRA_TEXT.to_string())),
-    }
-    let server = ListServer::start(lists)?;
+    lists.insert(EXTRA.to_string(), EXTRA_TEXT.to_string());
+    let server = ListServer::start(lists.into_iter().collect())?;
     let mut proc = bench::spawn(&launch_command(browser, &profile, server.port), false)?;
     let mut port = None;
     let result = (|| -> Result<()> {

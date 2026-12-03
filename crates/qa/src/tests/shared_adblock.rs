@@ -139,6 +139,36 @@ fn test_text_before_the_first_marker_is_ignored() {
     assert_eq!((again["a"].as_str(), again["b"].as_str()), ("z", "y\n"));
 }
 
+// from qa-adblock-ui, which had a copy of split_lists
+#[test]
+fn test_split_lists_keeps_each_lists_text_by_its_id() {
+    let text = "! thoron-list: easylist\n||a.example^\n! comment\n! thoron-list: easyprivacy\r\n||b.example^\n";
+    let lists = split_lists(text);
+    assert_eq!(
+        lists.clone().into_iter().collect::<Vec<_>>(),
+        [
+            ("easylist".to_string(), "||a.example^\n! comment\n".to_string()),
+            ("easyprivacy".to_string(), "||b.example^\n".to_string())
+        ]
+    );
+    assert_eq!(lists.get("easyprivacy").map(String::as_str), Some("||b.example^\n"));
+    assert_eq!(lists.get("nothing").map(String::as_str), None);
+    // lines before the first list belong to none; a list named twice keeps only its last text, in its place
+    let lists = split_lists("x\n! thoron-list: a\n1\n! thoron-list: b\n2\n! thoron-list: a\n3");
+    assert_eq!(
+        lists.into_iter().collect::<Vec<_>>(),
+        [("a".to_string(), "3".to_string()), ("b".to_string(), "2\n".to_string())]
+    );
+}
+
+// from qa-adblock-ui, which had a copy of splitlines_keepends
+#[test]
+fn lines_keep_their_ends_as_splitlines_keepends() {
+    use crate::adblock_update_check::splitlines_keepends;
+    assert_eq!(splitlines_keepends("a\r\nb\rc\nd"), ["a\r\n", "b\r", "c\n", "d"]);
+    assert_eq!(splitlines_keepends(""), Vec::<&str>::new());
+}
+
 /// One request with the Host header `host`: the answer's status line, headers and body.
 fn ask(port: u16, method: &str, host: &str, path: &str) -> (String, Vec<String>, Vec<u8>) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();

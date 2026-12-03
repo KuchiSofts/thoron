@@ -12,16 +12,20 @@ use crate::adblock_settings_check as sc;
 
 #[test]
 fn test_the_served_easylist_gains_the_probe_rule_and_keeps_its_rules() {
-    let served = sc::served_lists(&[
-        ("easylist".into(), "||ads.example^\n".into()),
-        ("easyprivacy".into(), "||track.example^\n".into()),
-    ]);
+    let served = sc::served_lists(
+        &[
+            ("easylist".into(), "||ads.example^\n".into()),
+            ("easyprivacy".into(), "||track.example^\n".into()),
+        ]
+        .into_iter()
+        .collect(),
+    );
     assert_eq!(
-        crate::shared::list_of(&served, "easylist"),
+        served.get("easylist").map(String::as_str),
         Some("||ads.example^\n||easy-host.test^\n")
     );
     assert_eq!(
-        crate::shared::list_of(&served, "easyprivacy"),
+        served.get("easyprivacy").map(String::as_str),
         Some("||track.example^\n")
     );
 }

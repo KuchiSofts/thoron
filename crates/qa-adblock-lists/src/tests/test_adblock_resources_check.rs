@@ -7,10 +7,10 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde_json::{json, Value};
+use thoron_adblock_resources as ar;
 use thoron_qa::py;
 
 use super::{golden, repr, TempDir};
-use crate::adblock_resources as ar;
 use crate::adblock_resources_check as rc;
 
 fn shipped() -> String {

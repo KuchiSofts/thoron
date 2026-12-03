@@ -575,6 +575,7 @@ dependencies = [
  "flate2",
  "regex",
  "serde_json",
+ "thoron-adblock-resources",
  "thoron-common",
  "thoron-qa",
  "thoron-qa-checks",

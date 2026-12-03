@@ -164,3 +164,27 @@ fn the_command_line_signs_and_verifies() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn test_a_signed_file_holds_only_as_signed() {
+    // from the copy in thoron-qa-adblock-lists (the resources check signs its test lists with it)
+    let (private, public) = keygen().unwrap();
+    let resources = r#"[{"name": "a.js", "kind": {}, "content": "YQ=="}]"#;
+    let signed = sign(resources, "2026120100", &private).unwrap();
+    assert!(signed.starts_with("thoron-adblock-resources 1\nserial: 2026120100\nsignature: "));
+    assert_eq!(verify(&signed, &public).as_deref(), Some("2026120100"));
+    assert_eq!(verify(&signed.replace("a.js", "b.js"), &public), None);
+    assert_eq!(verify(&signed.replace("2026120100", "2026120101"), &public), None);
+    let (_, other) = keygen().unwrap();
+    assert_eq!(verify(&signed, &other), None);
+}
+
+#[test]
+fn a_serial_may_end_with_a_line_end_as_python_s_dollar_allows() {
+    // the two copies differed: the check's took "2026120100\n" as Python's `^\d{10}$` with match() does
+    assert!(serial_ok("2026120100"));
+    assert!(serial_ok("2026120100\n"));
+    assert!(!serial_ok("2026120100\n\n"));
+    assert!(!serial_ok("202612010"));
+    assert!(!serial_ok("20261201000"));
+}

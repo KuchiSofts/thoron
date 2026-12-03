@@ -16,6 +16,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Value};
+use thoron_adblock_resources as ar;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -23,7 +24,6 @@ use thoron_qa::process::Process;
 use thoron_qa::{bench, py};
 use thoron_qa_checks::adblock_update_check::{split_lists, Lists};
 
-use crate::adblock_resources as ar;
 use crate::common::{self, eval, Steps};
 use crate::server;
 
@@ -403,8 +403,10 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let shipped = common::read_text(&bundled_dir.join("thoron_adblock_resources.json"))?;
     let (private, public) = ar::keygen()?;
     let (_, other_public) = ar::keygen()?;
-    let signed_new = ar::sign(&with_mark(&shipped, "A")?, NEW, &private)?;
-    let signed_old = ar::sign(&with_mark(&shipped, "B")?, OLD, &private)?;
+    // a refusal is a ValueError (or one of its kinds) in Python
+    let refused = |e: ar::Error| Error::Value(e.text);
+    let signed_new = ar::sign(&with_mark(&shipped, "A")?, NEW, &private).map_err(refused)?;
+    let signed_old = ar::sign(&with_mark(&shipped, "B")?, OLD, &private).map_err(refused)?;
     let profile = common::mkdtemp("resources-", work)?;
     let mut report = Steps::new(out);
     let server = Server::start(lists)?;

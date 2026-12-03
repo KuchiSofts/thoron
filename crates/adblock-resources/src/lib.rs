@@ -65,9 +65,10 @@ fn os_error(error: &std::io::Error, path: &Path) -> Error {
     }
 }
 
-/// A serial: ten digits, YYYYMMDDNN.
+/// A serial: ten digits, YYYYMMDDNN (`SERIAL.match(serial)`: a line end after them is allowed, as `$` allows one).
 pub fn serial_ok(serial: &str) -> bool {
-    serial.len() == 10 && serial.bytes().all(|c| c.is_ascii_digit())
+    let digits = serial.strip_suffix('\n').unwrap_or(serial);
+    digits.len() == 10 && digits.bytes().all(|c| c.is_ascii_digit())
 }
 
 /// What the signature is over: the file without its signature line.

@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use thoron_qa::py;
 
 use super::golden;
-use crate::{adblock_earlyhints_check, adblock_resources, common, html, https, pngfile, server};
+use crate::{adblock_earlyhints_check, common, html, https, pngfile, server};
 
 fn exchange(port: u16, request: &str) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -168,26 +168,4 @@ fn test_page_answers_are_read_as_json_loads_reads_them() {
     assert_eq!(common::loads_or(&json!(""), "null").unwrap(), Value::Null);
     assert_eq!(common::loads_or(&json!("[1]"), "{}").unwrap(), json!([1]));
     assert!(common::loads_or(&json!(5), "{}").is_err());
-}
-
-#[test]
-fn test_a_signed_file_holds_only_as_signed() {
-    let (private, public) = adblock_resources::keygen().unwrap();
-    let resources = r#"[{"name": "a.js", "kind": {}, "content": "YQ=="}]"#;
-    let signed = adblock_resources::sign(resources, "2026120100", &private).unwrap();
-    assert!(signed.starts_with("thoron-adblock-resources 1\nserial: 2026120100\nsignature: "));
-    assert_eq!(
-        adblock_resources::verify(&signed, &public).as_deref(),
-        Some("2026120100")
-    );
-    assert_eq!(
-        adblock_resources::verify(&signed.replace("a.js", "b.js"), &public),
-        None
-    );
-    assert_eq!(
-        adblock_resources::verify(&signed.replace("2026120100", "2026120101"), &public),
-        None
-    );
-    let (_, other) = adblock_resources::keygen().unwrap();
-    assert_eq!(adblock_resources::verify(&signed, &other), None);
 }

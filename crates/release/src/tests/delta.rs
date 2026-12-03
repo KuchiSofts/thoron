@@ -177,3 +177,16 @@ fn test_a_real_round_trip_gives_the_newer_files() {
     assert_eq!(report.files, 3);
     assert_eq!(report.same, 1);
 }
+
+#[test]
+fn test_a_version_folder_may_use_digits_of_any_script() {
+    // Python's `\d` takes every decimal digit: a folder named so is a version folder there too
+    assert!(crate::delta::is_version("\u{661}.0.0.1"));
+    assert!(crate::delta::is_version("158.0.8127.3000"));
+    assert!(!crate::delta::is_version("158.0.8127"));
+    assert!(!crate::delta::is_version("158.0.8127.x"));
+    assert_eq!(
+        crate::delta::version_of(&["\u{661}.0.0.1/a".to_string()]).unwrap(),
+        "\u{661}.0.0.1"
+    );
+}

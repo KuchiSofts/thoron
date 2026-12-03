@@ -36,14 +36,15 @@ fn err<T>(text: impl Into<String>) -> Result<T, DeltaError> {
     Err(DeltaError(text.into()))
 }
 
-/// A build version as a release names it (four numbers; Python's `^\d+(\.\d+){3}$`).
+/// A build version as a release names it (four numbers; Python's `^\d+(\.\d+){3}$`, whose `\d` is a decimal
+/// digit of any script).
 pub fn is_version(text: &str) -> bool {
     let text = text.strip_suffix('\n').unwrap_or(text);
     let parts: Vec<&str> = text.split('.').collect();
     parts.len() == 4
         && parts
             .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            .all(|p| !p.is_empty() && p.chars().all(|c| thoron_common::python::digit(c).is_some()))
 }
 
 pub fn sha256_of(path: &Path) -> Result<String, DeltaError> {

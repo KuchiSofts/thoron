@@ -112,5 +112,8 @@ fn test_the_apt_index_is_the_pythons() {
     }
     let packages = stanzas.join("\n").into_bytes();
     assert!(packages == read(&data("apt/python-Packages")));
-    assert!(deflate::gzip(&packages) == read(&data("apt/python-Packages.gz")));
+    // made on Windows: byte 9 is the system zlib names (10 there, 3 on Linux), as Python's gzip writes it
+    let mut want = read(&data("apt/python-Packages.gz"));
+    want[9] = if cfg!(windows) { 10 } else { 3 };
+    assert!(deflate::gzip(&packages) == want);
 }

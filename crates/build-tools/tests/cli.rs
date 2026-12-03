@@ -362,7 +362,11 @@ fn test_release_args_out_under_a_file_as_python() {
             file.replace('\\', "\\\\")
         )
     } else {
-        format!("release_args: [Errno 17] File exists: '{file}'\n")
+        // Python on Linux: mkdir of f/x under the file f is NotADirectoryError, naming f/x
+        format!(
+            "release_args: [Errno 20] Not a directory: '{}'\n",
+            t.0.join("f").join("x").to_string_lossy()
+        )
     };
     assert_eq!(err.replace("\r\n", "\n"), expected);
 }

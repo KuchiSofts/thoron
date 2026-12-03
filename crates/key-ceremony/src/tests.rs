@@ -716,9 +716,12 @@ fn python_s_text_helpers() {
 // Computed by the Python tool with os.urandom and its Ed25519 key given (salt 1..16, nonce 101..112, seed 32..63,
 // key id f0 01 02 03 04 05 06 87) and scrypt's n at 2**14.
 
+#[cfg(windows)]
 const PY_SEALED: &str = "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6IDE2Mzg0LCAibm9uY2UiOiAiWldabmFHbHFhMnh0Ym05dyIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICJBUUlEQkFVR0J3Z0pDZ3NNRFE0UEVBPT0ifQokbXWYrpE0R+elAELlRAR5bdWcCfC+evj5BApFa+QLG2HgtQ4/B0M3ViCfoc+v/EOmMlNelZQjA6psDyQLew6TyQ+z1suONyBOauxfkEiMF1yDEOIGE6epgmelfqEG2y0b4+7Aa3H0nrho2X0AucpQnM+EHdvkvCuigPfaRpRBfwhP0DZidv2C//a03nmZ7EX8f31FB/rE5pIsmD1gRrm6lAR/yre/oa0jcnPgotkGqclt+Y8Dhvk2dhI27MA1TfLkfIzePVd0G8RlGT/C9TkVZjFMJzOo4Wi4dKjxATKRlC/Vda0iqXUvGdHdPTrF/bdOmuAo+dMhhnT0Xurbj0MzcWSnNFOtXRf5UNDpoJFwuRiL1N/4sefc+mawTKfE2csve3wpeSGpWh+td/Wk9Fr/tQRHsNnsH/7bdUoFbgCCZfkZ+9vkgH6KCVZwBPz7jx5QfMauVK+mXGNO3PcjVDURlNN1GHPoxM3NrifpB4wXcWTq1I7TyT0eneAgltCO2lEMYj1KiFUf9Wauzk6Tr2oE7LBgb+OVexHV/FBXP+rxWhrUEFtiqz5vWLk904WXP1j8Em1G6H8B32eIeCacxsmzAbsnptOli+hGZaFpDOo22QDl6z8N+ElxdE4nrdrqcDVPxo8c3sZKKbwN1PZQHsatBpYe18qtwAYXpIdpohT730CvK3RwRj9xoXTb/LdXzL9iIxeFtVLvBgTffgC41K0OuRH1WOHwLLYzLNyR+CvY";
+#[cfg(windows)]
 const PY_SEALED_NFD: &str = "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6IDE2Mzg0LCAibm9uY2UiOiAiWldabmFHbHFhMnh0Ym05dyIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICJBUUlEQkFVR0J3Z0pDZ3NNRFE0UEVBPT0ifQq0gK/Vyeg9lwEfXWmV1AcbHqXounaeJXOXyEf84KVpxIXunywBpQCzFjW8kONQkrdXBfSOR7yOOKFKzO9kyzt7UVnkhNvav7C3TfBF2hzaLhzZGsmTddBUoUbFuiLs8wcPC82R8IMOnMhq0utx6UG/I8dUe+DK2V5tSddEvVjpe1vMKGqys2DhLH0e0Y09Cj1+3BXrnzvWQv7x/muyVjTeXbmhYpvRfXocYHzrkBmvey0+47UaA2v1R4ExCCwh9gRWIXSI19Ayy3eJ59jS5KOY8IP7hDJJ5ns60XEnPEiKVvio9fy7phlgUs8e4ch5MubhlGjSVPtQ/6q4xnpdE9WbrHDjkQEQPlccUDA2GoPkNQrekuZvH/rKGT97UrDyDibfTQ4obiIQEg/el1ivJu44y5QCF1j14EQeowi1d6jDoaAZwkuQ3n7U/iFQKqtFNj1PB31v8ZngzgATESJZ/sUFimzAUZ/DgClhOaqmJbt+b0Fex9RguvEainhWubwF0nIlPl0LOaihA4WNECpqu5jJfFg7dDwq7+w2fSuS9OCrxHD8aRit9TKHjxrqotZo2HHkg+Bg0RRFvHzTkSk7ZOyznl+gu6LbGAKSk9SLunEepSlxUy8tyKFWWNyfUZCB9Asae/GFBDkI/uFCuAo6pNSsX0NPW9vM9wK3rLrpcX9u79uFvfIsB513y4oLzcl/MsENXk5K+hRiUt0rRJrRSlJb4gBUDobhEM7YSaXKKYrP";
 
+#[cfg(windows)]
 fn python_files() -> Vec<(String, Vec<u8>)> {
     vec![
         ("update-manifest.key".into(), b"AAAA\r\n".to_vec()),
@@ -728,6 +731,9 @@ fn python_files() -> Vec<(String, Vec<u8>)> {
     ]
 }
 
+// The backup the Python made on Windows: its zip says "made on" 0 (Windows); Python's zipfile writes 3 on Linux,
+// so these bytes are Windows' as they were Python's.
+#[cfg(windows)]
 #[test]
 fn test_the_backup_is_python_s_byte_for_byte() {
     let ceremony = Ceremony {

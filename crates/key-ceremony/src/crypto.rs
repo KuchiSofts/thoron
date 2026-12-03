@@ -208,10 +208,14 @@ pub fn scrypt(password: &[u8], salt: &[u8], n: u64, r: usize, p: usize, length: 
         chunk.copy_from_slice(&x);
     }
     v.fill(0);
-    std::hint::black_box(&v);
-    let bytes: Vec<u8> = b.iter().flat_map(|w| w.to_le_bytes()).collect();
+    x.fill(0);
+    y.fill(0);
+    let mut bytes: Vec<u8> = b.iter().flat_map(|w| w.to_le_bytes()).collect();
     b.fill(0);
-    Ok(pbkdf2_once(password, &bytes, length))
+    let out = pbkdf2_once(password, &bytes, length);
+    bytes.fill(0);
+    std::hint::black_box((&v, &x, &y, &b, &bytes));
+    Ok(out)
 }
 
 // --- AES-256 and GCM ------------------------------------------------------------------------------------------------
@@ -490,6 +494,41 @@ mod tests {
             scrypt(b"x", &[0; 16], 1 << 20, 8, 1, 32),
             Err("[digital envelope routines] memory limit exceeded".into())
         );
+        // passphrases of 64 bytes and more: HMAC hashes such a key first (values Python's hashlib made)
+        for (password, want) in [
+            (
+                "72947609eff416bffdb21dd95ae517d238b57922b54ff358e3fe6911d31417aa9a08c215119821cca51fe85f128d68da437\
+                 f6366957b6b2474ee4973e48499",
+                "2a01510f6d8f66d028efeb767c73ea31442ca5b6434b8250409cfca3722ecaea",
+            ),
+            (
+                "9017562049c8285d91497943d5a5ce0345d5bf029c871261c4e8fea7986cf459d9e7613e50c6755ef79a59239c035a223\
+                 9ff0793354e727ff462f8417e4fce65",
+                "3d6aab7de72e4bc8ad0a38eb19e4c0236435d1da79e665ec7b28b1f4ec5a1775",
+            ),
+            (
+                "fc6c1a66b76e68dffef34ac5af0358cde0c68026b9a2c2827d659c38a48479d20eeeb5193662a6b641898d35df605117e\
+                 ad96d9a1ec0df627de04b136223dc2605",
+                "57c25881cd65f87823ca782916c73bf3619c7c9675d6a8dc9a82ed57df12abb8",
+            ),
+            (
+                "a4acbd6595a6615835da69268cf64011f4e42d05ed85e12419be339856367d6349eb95b47e14e491c4fac0b52bf38eee9\
+                 0997d03e74bdae111d0f59ff6485a50e08d210f8380b75877a3414cb75c1d2c1f21ac1ac5680641c002baf0d7a16ba3d\
+                 05426e4",
+                "3ca1b5dd382f5f237a2140e31254dd0150bcfe5e0428a3ceda3a6b1d74adc22d",
+            ),
+        ] {
+            let password: Vec<u8> = (0..password.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&password[i..i + 2], 16).unwrap())
+                .collect();
+            assert_eq!(
+                hex(&scrypt(&password, b"salt", 16, 1, 1, 32).unwrap()),
+                want,
+                "{}",
+                password.len()
+            );
+        }
     }
 
     #[test]

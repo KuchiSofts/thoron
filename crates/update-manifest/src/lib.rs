@@ -1386,7 +1386,14 @@ pub fn sign_key_statement(old_private_key: &[u8], new_public_key: &[u8]) -> Resu
         return Err(refused("the old private key is 32 bytes"));
     };
     let message = [KEY_STATEMENT_PREFIX, new_public_key].concat();
-    Ok([new_public_key, &raw_signature(old, &message)].concat())
+    let statement = [new_public_key, &raw_signature(old, &message)].concat();
+    // as with a manifest's signature: a statement that does not check out is not handed out
+    if key_from_statement(&statement, &[public_key_of(old).to_vec()]).is_none() {
+        return Err(Error::Signature(
+            "the key statement just made does not verify; it is not handed out".into(),
+        ));
+    }
+    Ok(statement)
 }
 
 /// The key `statement` introduces, when it is a statement and one of `trusted` signed it.

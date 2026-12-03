@@ -177,7 +177,8 @@ impl Fe {
 
     /// `a` when `choice` is 0, `b` when it is 1, without a branch.
     fn select(a: &Fe, b: &Fe, choice: u8) -> Fe {
-        let mask = 0u64.wrapping_sub(choice as u64);
+        // black_box: the optimiser is not to see the mask as a condition and branch on it
+        let mask = 0u64.wrapping_sub(std::hint::black_box(choice) as u64);
         let mut out = [0u64; 5];
         for (i, limb) in out.iter_mut().enumerate() {
             *limb = a.0[i] ^ (mask & (a.0[i] ^ b.0[i]));
@@ -336,7 +337,7 @@ impl Point {
 fn lookup(table: &[Point; 16], index: u8) -> Point {
     let mut out = Point::IDENTITY;
     for (i, entry) in table.iter().enumerate() {
-        let equal = ((i as u8 ^ index) as u16).wrapping_sub(1) >> 15;
+        let equal = ((i as u8 ^ std::hint::black_box(index)) as u16).wrapping_sub(1) >> 15;
         out = Point::select(&out, entry, equal as u8);
     }
     out
@@ -475,7 +476,12 @@ fn mul_add(a: &[u8; 32], b: &[u8; 32], c: &[u8; 32]) -> [u8; 32] {
     for (chunk, word) in bytes.chunks_exact_mut(8).zip(wide) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
-    reduce(&bytes)
+    let out = reduce(&bytes);
+    // what was multiplied is the secret scalar: no copy of it is left behind
+    wide.fill(0);
+    bytes.fill(0);
+    std::hint::black_box((&wide, &bytes));
+    out
 }
 
 /// Whether the 32 little-endian bytes are below L, as BoringSSL checks S.
@@ -496,7 +502,8 @@ fn below_order(s: &[u8; 32]) -> bool {
 
 // --- keys and signatures ------------------------------------------------------------------------------------------
 
-/// A private key: the seed and what is derived from it. Its secrets are overwritten when it is dropped.
+/// A private key: the seed and what is derived from it. Its fields are overwritten when it is dropped (the
+/// working copies the arithmetic makes on the way are wiped where that is cheap, not everywhere).
 pub struct SigningKey {
     seed: [u8; 32],
     scalar: [u8; 32],

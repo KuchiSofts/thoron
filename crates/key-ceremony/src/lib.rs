@@ -913,8 +913,11 @@ impl Ceremony<'_> {
             sort_keys: true,
         };
         let head = [MAGIC, json::dumps(&header, style).unwrap_or_default().as_bytes(), b"\n"].concat();
-        let key = backup_key(passphrase, &salt, s)?;
-        Ok([head.clone(), crypto::aes_gcm_encrypt(&key, &nonce, packed, &head)].concat())
+        let mut key = backup_key(passphrase, &salt, s)?;
+        let sealed = [head.clone(), crypto::aes_gcm_encrypt(&key, &nonce, packed, &head)].concat();
+        key.fill(0);
+        std::hint::black_box(&key);
+        Ok(sealed)
     }
 
     /// Checks the keys, writes the encrypted backup (never over a file) and reads it back.
@@ -1219,7 +1222,8 @@ pub fn opened(sealed: &[u8], passphrase: &str) -> Result<Vec<(String, Vec<u8>)>>
     if !known {
         return refused("the backup's header names settings this tool does not use");
     }
-    let key = backup_key(
+    let nonce: [u8; 12] = nonce.try_into().map_err(|_| damaged())?;
+    let mut key = backup_key(
         passphrase,
         &salt,
         Scrypt {
@@ -1228,8 +1232,10 @@ pub fn opened(sealed: &[u8], passphrase: &str) -> Result<Vec<(String, Vec<u8>)>>
             p: 1,
         },
     )?;
-    let nonce: [u8; 12] = nonce.try_into().map_err(|_| damaged())?;
-    let Some(packed) = crypto::aes_gcm_decrypt(&key, &nonce, &sealed[end..], &sealed[..end]) else {
+    let packed = crypto::aes_gcm_decrypt(&key, &nonce, &sealed[end..], &sealed[..end]);
+    key.fill(0);
+    std::hint::black_box(&key);
+    let Some(packed) = packed else {
         return refused("the passphrase is wrong, or the backup was changed or damaged");
     };
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();

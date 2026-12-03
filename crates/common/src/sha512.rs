@@ -158,6 +158,11 @@ impl Sha512 {
         for (chunk, word) in out.chunks_exact_mut(8).zip(self.state) {
             chunk.copy_from_slice(&word.to_be_bytes());
         }
+        // what was hashed may be a key: neither it nor the state is left behind
+        tail.fill(0);
+        self.block.fill(0);
+        self.state = [0; 8];
+        std::hint::black_box((&tail, &self.block, &self.state));
         out
     }
 }

@@ -304,13 +304,13 @@ Explanations live in the design docs under `docs/design/`.
 - **QA tools:** `adblock_menu_check.py` drives the menu, its switches, the picker and the zapper offline.
 - **QA tools:** `fuzz_lists` feeds changed filter list lines to the engine to check that list reading survives any text.
 - **Docs:** README, `ROADMAP.md`, `SECURITY.md` and `CONTRIBUTING.md` describe Thoron; designs live in `docs/design/`.
-- **Docs:** build guides cover Windows 11 and Linux with measured build times; `win_env.ps1` prepares a build window.
+- **Docs:** build guides cover Windows 11 and Linux with measured build times; `thoron-build win-env` prepares a build window.
 - **Docs:** `check_docs.py` checks the docs for broken links, house style and private data.
 - **Docs:** release program: Thoron versions from 0.1.1, GitHub releases, self-update, one installer, first run.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
-- **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools, and the QA checks. The profile import is about twice as fast. The checks workflow runs on Rust alone; Chromium's own build still uses Python.
+- **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools (upstream's `setup.py` too, as `thoron-build setup`), and the QA checks, which reach UI Automation and Windows' signature check through Windows' own interfaces instead of PowerShell. The profile import is about twice as fast. The checks workflow runs on Rust alone; Chromium's own build still uses Python.
 - **Docs:** the guides agree with each other and with what is built: profile snapshots and rollback (a portable copy's command line today), each filter list's own update schedule, Safe Browsing without a key, and the scope of the first release (Windows x64).
 - **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
 - **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.

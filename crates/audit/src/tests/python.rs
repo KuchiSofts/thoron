@@ -4,9 +4,9 @@
 //! What Python 3.12 does with the inputs that tell the engines apart (Unicode word characters, white space and
 //! digits, `(?i)`, `urlparse`, argparse): the answers here are Python's own, printed by it.
 
-use crate::argparse::{Kind, Parser, Stop};
 use crate::audit_diff::{self, rot13, Added, ADULT_RE};
 use crate::url::parse_http;
+use thoron_common::pyargs::{Halt as Stop, Kind, Nargs, Parser};
 
 fn lines() -> Vec<String> {
     [
@@ -268,14 +268,17 @@ fn binary_policy_parser() -> Parser {
 /// What argparse made of a command line: the values, or why it stopped.
 fn outcome(parser: &Parser, argv: &[&str]) -> Result<String, Stop> {
     let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
-    let ns = parser.parse(&argv)?;
+    let ns = parser.read_for(&argv, 80)?;
     let mut shown = Vec::new();
-    for arg in &parser.args {
-        match arg.kind {
-            Kind::Help => {}
-            Kind::Flag => shown.push(format!("{}={}", arg.dest, ns.flag(arg.dest))),
-            Kind::Value(_) | Kind::One => shown.push(format!("{}={:?}", arg.dest, ns.text(arg.dest))),
-            Kind::Many => shown.push(format!("{}={:?}", arg.dest, ns.list(arg.dest))),
+    for opt in &parser.opts {
+        let dest = opt
+            .dest
+            .map(str::to_string)
+            .unwrap_or_else(|| opt.name.trim_start_matches('-').replace('-', "_"));
+        match (opt.kind, opt.nargs) {
+            (Kind::Flag, _) => shown.push(format!("{dest}={}", ns.flag(&dest))),
+            (_, Nargs::ZeroOrMore) => shown.push(format!("{dest}={:?}", ns.list(&dest))),
+            _ => shown.push(format!("{dest}={:?}", ns.get(&dest))),
         }
     }
     Ok(shown.join(" "))
@@ -452,8 +455,9 @@ fn patch_delta_and_binary_policy_arguments_as_argparse_reads_them() {
 fn argparse_errors_print_the_usage_and_exit_2() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = binary_policy_parser()
-        .read(&["x".to_string()], &mut out, &mut err)
-        .unwrap_err();
+        .parse_for(&["x".to_string()], 80)
+        .unwrap_err()
+        .write(&mut out, &mut err);
     assert_eq!(code, 2);
     assert!(out.is_empty());
     assert_eq!(
@@ -463,10 +467,26 @@ fn argparse_errors_print_the_usage_and_exit_2() {
     );
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = patch_delta_parser()
-        .read(&["-h".to_string()], &mut out, &mut err)
-        .unwrap_err();
+        .parse_for(&["-h".to_string()], 80)
+        .unwrap_err()
+        .write(&mut out, &mut err);
     assert_eq!(code, 0);
     assert!(String::from_utf8(out)
         .unwrap()
         .starts_with("usage: thoron-audit patch-delta [-h]"));
+}
+
+/// The usage and help argparse printed for the three tools at 80 columns (the texts the port had written out).
+#[test]
+fn usage_and_help_are_argparses() {
+    use super::argparse_texts::*;
+    let parsers = [
+        (audit_diff_parser(), AUDIT_DIFF_USAGE, AUDIT_DIFF_HELP),
+        (binary_policy_parser(), BINARY_POLICY_USAGE, BINARY_POLICY_HELP),
+        (patch_delta_parser(), PATCH_DELTA_USAGE, PATCH_DELTA_HELP),
+    ];
+    for (parser, usage, help) in parsers {
+        assert_eq!(parser.format_usage_for(80), usage);
+        assert_eq!(parser.format_help_for(80), help);
+    }
 }

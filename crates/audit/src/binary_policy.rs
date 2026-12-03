@@ -25,10 +25,10 @@ use std::sync::LazyLock;
 use crate::py::list;
 use thoron_common::sha256;
 
-use crate::argparse::{Arg, Namespace, Parser};
-use crate::help::{BINARY_POLICY_HELP, BINARY_POLICY_USAGE};
+use crate::help::BINARY_POLICY_DESCRIPTION;
 use crate::py::{decode_utf8, open, os_error, path_str, splitlines, strip, PyError};
 use crate::pyre::Re;
+use thoron_common::pyargs::{Namespace, Opt, Parser};
 
 const HEAD_BYTES: usize = 512;
 static SHA256_RE: LazyLock<Re> = LazyLock::new(|| Re::anchored(r"^[0-9a-f]{64}$"));
@@ -295,21 +295,16 @@ fn default_root() -> String {
 }
 
 pub(crate) fn parser() -> Parser {
-    Parser {
-        prog: "thoron-audit binary-policy",
-        usage: BINARY_POLICY_USAGE,
-        help: BINARY_POLICY_HELP,
-        args: vec![
-            Arg::help(),
-            Arg::value(&["--root"], "root"),
-            Arg::value(&["--allowlist"], "allowlist"),
-        ],
-    }
+    Parser::new(
+        "thoron-audit binary-policy",
+        BINARY_POLICY_DESCRIPTION,
+        vec![Opt::value("--root"), Opt::value("--allowlist")],
+    )
 }
 
 fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
-    let root = args.text("root").map_or_else(default_root, String::from);
-    let allowlist_path = match args.text("allowlist") {
+    let root = args.get("root").map_or_else(default_root, String::from);
+    let allowlist_path = match args.get("allowlist") {
         Some(path) => path.to_string(),
         None => format!("{root}/tools/audit/binary_allowlist.txt"),
     };
@@ -339,9 +334,9 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
 
 /// The tool: its arguments (`argv` without the program), output on `out`, errors on `err`; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let args = match parser().read(argv, out, err) {
+    let args = match parser().parse(argv) {
         Ok(args) => args,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     match run(&args, out) {
         Ok(code) => code,

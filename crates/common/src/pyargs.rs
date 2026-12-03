@@ -159,6 +159,18 @@ pub struct Command {
     pub parser: Parser,
 }
 
+impl Command {
+    /// The subcommand `name` of the parser `parent` (its prog is `parent name`), listed with `help` (not listed
+    /// when it is empty), with the arguments `opts`.
+    pub fn new(parent: &str, name: &'static str, help: &'static str, opts: Vec<Opt>) -> Command {
+        Command {
+            name,
+            help: (!help.is_empty()).then_some(help),
+            parser: Parser::new(format!("{parent} {name}"), "", opts),
+        }
+    }
+}
+
 /// The subcommands of a parser (`add_subparsers(dest=..., required=...)`), after its other arguments.
 pub struct Commands {
     pub dest: Option<&'static str>,
@@ -1108,6 +1120,22 @@ impl Parser {
             list,
         });
         self
+    }
+
+    /// A parser whose argument is a required subcommand kept as `dest`: each (name, help) of `list`, with the
+    /// arguments `opts(name)`.
+    pub fn with_commands(
+        prog: &str,
+        description: &str,
+        dest: &'static str,
+        list: &[(&'static str, &'static str)],
+        opts: impl Fn(&str) -> Vec<Opt>,
+    ) -> Parser {
+        let commands = list
+            .iter()
+            .map(|(name, help)| Command::new(prog, name, help, opts(name)))
+            .collect();
+        Parser::new(prog, description, Vec::new()).commands(Some(dest), true, commands)
     }
 
     pub fn epilog(mut self, epilog: impl Into<String>) -> Parser {

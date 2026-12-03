@@ -24,11 +24,11 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::py::{list, repr};
 
-use crate::argparse::{Arg, Kind, Namespace, Parser};
-use crate::help::{AUDIT_DIFF_HELP, AUDIT_DIFF_USAGE};
+use crate::help::AUDIT_DIFF_DESCRIPTION;
 use crate::py::{decode_replace, head, lower, split, strip, thousands, PyError};
 use crate::pyre::{Re, Text};
 use crate::url::parse_http;
+use thoron_common::pyargs::{Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
 /// Huge, non-executable translation data; skipped to keep reports readable.
@@ -941,30 +941,26 @@ fn to_json(r: &Report) -> String {
 }
 
 pub(crate) fn parser() -> Parser {
-    Parser {
-        prog: "thoron-audit audit-diff",
-        usage: AUDIT_DIFF_USAGE,
-        help: AUDIT_DIFF_HELP,
-        args: vec![
-            Arg::help(),
-            Arg::positional("repo"),
-            Arg::positional("base"),
-            Arg::positional("target"),
-            Arg {
-                names: &["--section"],
-                dest: "section",
-                kind: Kind::Value(Some(&["files", "hosts", "patterns", "security", "all"])),
-                default: Some("all"),
-            },
-            Arg::flag(&["--json"], "json"),
-            Arg::flag(&["--strict"], "strict"),
+    Parser::new(
+        "thoron-audit audit-diff",
+        AUDIT_DIFF_DESCRIPTION,
+        vec![
+            Opt::positional("repo"),
+            Opt::positional("base"),
+            Opt::positional("target"),
+            Opt::value("--section")
+                .choices(&["files", "hosts", "patterns", "security", "all"])
+                .default("all"),
+            Opt::flag("--json").help("machine-readable output"),
+            Opt::flag("--strict")
+                .help("exit 1 on binaries, submodule/.gitmodules changes, CI workflow changes or high-risk patterns"),
         ],
-    }
+    )
 }
 
 fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
-    let repo = args.text("repo").unwrap_or("");
-    let (base, target) = (args.text("base").unwrap_or(""), args.text("target").unwrap_or(""));
+    let repo = args.get("repo").unwrap_or("");
+    let (base, target) = (args.get("base").unwrap_or(""), args.get("target").unwrap_or(""));
     let analysis = analyze(repo, base, target)?;
     let endpoints = find_endpoints(&analysis.added);
     let mut patterns = find_patterns(&analysis.added);
@@ -986,7 +982,7 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
     let _ = if args.flag("json") {
         writeln!(out, "{}", to_json(&report))
     } else {
-        print_report(args.text("section").unwrap_or("all"), &report, out)
+        print_report(args.get("section").unwrap_or("all"), &report, out)
     };
     let strict_hit = STRICT_CATEGORIES
         .iter()
@@ -1005,9 +1001,9 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
 
 /// The tool: its arguments (`argv` without the program), output on `out`, errors on `err`; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let args = match parser().read(argv, out, err) {
+    let args = match parser().parse(argv) {
         Ok(args) => args,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     match run(&args, out) {
         Ok(code) => code,

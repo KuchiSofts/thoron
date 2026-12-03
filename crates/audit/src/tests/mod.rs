@@ -4,6 +4,7 @@
 //! The Python tools' tests (tools/audit/tests), ported under the same names, and checks of the Python behaviour
 //! the tools copy, with the answers Python 3.12 gives.
 
+mod argparse_texts;
 mod audit_diff;
 mod binary_policy;
 mod compare_release;

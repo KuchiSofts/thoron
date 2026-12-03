@@ -29,11 +29,11 @@ use std::sync::LazyLock;
 
 use crate::py::repr;
 
-use crate::argparse::{Arg, Kind, Namespace, Parser};
 use crate::audit_diff::{changes, git, read_blobs, REGULAR_OR_LINK};
-use crate::help::{PATCH_DELTA_HELP, PATCH_DELTA_USAGE};
+use crate::help::PATCH_DELTA_DESCRIPTION;
 use crate::py::{decode_replace, int, strip, PyError};
 use crate::pyre::{Re, Text};
+use thoron_common::pyargs::{Namespace, Nargs, Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
 static PATCH_NAME_RE: LazyLock<Re> = LazyLock::new(|| Re::new(r"\.(patch|diff)$"));
@@ -194,33 +194,28 @@ fn to_json(entries: &[Entry]) -> String {
 }
 
 pub(crate) fn parser() -> Parser {
-    Parser {
-        prog: "thoron-audit patch-delta",
-        usage: PATCH_DELTA_USAGE,
-        help: PATCH_DELTA_HELP,
-        args: vec![
-            Arg::help(),
-            Arg::positional("repo"),
-            Arg::positional("base"),
-            Arg::positional("target"),
-            Arg {
-                names: &[],
-                dest: "paths",
-                kind: Kind::Many,
-                default: None,
-            },
-            Arg::flag(&["--show"], "show"),
-            Arg::flag(&["--json"], "json"),
+    Parser::new(
+        "thoron-audit patch-delta",
+        PATCH_DELTA_DESCRIPTION,
+        vec![
+            Opt::positional("repo"),
+            Opt::positional("base"),
+            Opt::positional("target"),
+            Opt::positional("paths")
+                .nargs(Nargs::ZeroOrMore)
+                .help("only these patch files (paths as in the trees)"),
+            Opt::flag("--show").help("print the lines a changed patch gained or lost"),
+            Opt::flag("--json").help("machine-readable output"),
         ],
-    }
+    )
 }
 
 fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
     let entries = compare(
-        args.text("repo").unwrap_or(""),
-        args.text("base").unwrap_or(""),
-        args.text("target").unwrap_or(""),
-        args.list("paths"),
+        args.get("repo").unwrap_or(""),
+        args.get("base").unwrap_or(""),
+        args.get("target").unwrap_or(""),
+        &args.list("paths"),
     )?;
     if args.flag("json") {
         let _ = writeln!(out, "{}", to_json(&entries));
@@ -256,9 +251,9 @@ fn run(args: &Namespace, out: &mut dyn Write) -> Result<i32, PyError> {
 
 /// The tool: its arguments (`argv` without the program), output on `out`, errors on `err`; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let args = match parser().read(argv, out, err) {
+    let args = match parser().parse(argv) {
         Ok(args) => args,
-        Err(code) => return code,
+        Err(stop) => return stop.write(out, err),
     };
     match run(&args, out) {
         Ok(code) => code,

@@ -6,16 +6,18 @@
 //! `thoron-qa-sandbox sandbox-portable-traces`.
 //!
 //! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py.
+//! tools/release/portable.py. What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command
+//! `portable-traces-logon` of `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
@@ -23,7 +25,8 @@ use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
 use thoron_release::portable;
 
-use crate::shared;
+use crate::logon::{self, Start, System};
+use crate::shared::{self, Inside, INSIDE_PROGRAM};
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"What a portable copy leaves on a PC that never had Thoron (ROADMAP P3.10, P3.12). Windows only.
@@ -41,60 +44,158 @@ window, closed the way a person closes it, the second one after the folder was m
 The two snapshots are compared here: what is new or changed after the starts is the portable copy's trace.
 
     py -3 -I tools/qa/sandbox_portable_traces.py --chrome-bin <Chrome-bin> --launcher <out>\thoron_launcher.exe
-        --updater <out>\thoron_update.exe --work <scratch> [--md <report.md>]
+        --updater <out>\thoron_update.exe --work <scratch> [--md <report.md>] [--tools <target>\release]
 "#;
 
-/// The script that runs in the Sandbox at logon.
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Trace($text) { Add-Content -Encoding utf8 -Path (Join-Path $out 'trace.txt') -Value "$(Get-Date -Format HH:mm:ss) $text" }
-function Snapshot($name) {
-  reg.exe export HKCU (Join-Path $out "$name-hkcu.reg") /y | Out-Null
-  schtasks.exe /query /fo csv /nh 2>$null | Set-Content -Encoding utf8 (Join-Path $out "$name-tasks.csv")
-  $names = foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA, $env:TEMP)) {
-    Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object {
-      $_.FullName
-      if ($_.PSIsContainer) { Get-ChildItem $_.FullName -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } }
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
+pub const LOGON: &str = "portable-traces-logon";
+/// What runs inside the Sandbox for this check.
+pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
+/// The program the check copies into the Sandbox, with its cargo package.
+pub const PROGRAMS: [(&str, &str); 1] = [(INSIDE_PROGRAM, "thoron-qa-sandbox")];
+
+/// `portable-traces-logon`, what the Sandbox runs at logon (run.ps1 was). The package from `in` is unpacked into
+/// Documents\Portable test; the snapshots are taken before, then the launcher is started and closed twice, the
+/// second time after its folder was moved to the desktop, and the snapshots are taken again (out\before-* and
+/// out\after-*). What came of it is written to out\results.json (the steps' times to out\trace.txt) and the PC
+/// is shut down. A step that threw in the script ends the steps with its message as `error`. Anywhere but in
+/// Windows Sandbox it stops at once.
+pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
     }
-  }
-  $names | Sort-Object | Set-Content -Encoding utf8 (Join-Path $out "$name-folders.txt")
+    let folder = logon::inside_path(&["out"]);
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    // ConvertTo-Json without -Depth: 2
+    logon::save(system, &logon::join(&folder, "results.json"), &r, 2);
+    logon::trace(system, &folder, "done");
+    system.stop_computer();
+    0
 }
-function StartAndClose($launcher) {
-  Start-Process $launcher -ArgumentList '--no-first-run', 'about:blank' | Out-Null
-  Start-Sleep -Seconds 25
-  $r["windows_$($r.Count)"] = @(Get-Process thoron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count
-  Get-Process thoron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }
-  $end = (Get-Date).AddSeconds(30)
-  while ((Get-Process thoron -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-  Get-Process thoron -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep -Seconds 3
+
+fn logon_main(_args: &[String]) -> u8 {
+    logon(&logon::Real::default(), &mut io::stdout())
 }
-try {
-  $folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Portable test'
-  New-Item -ItemType Directory -Force $folder | Out-Null
-  Trace 'unpack'
-  Expand-Archive -Path (Get-ChildItem 'C:\ThoronTest\in' -Filter '*.zip' | Select-Object -First 1).FullName -DestinationPath $folder
-  $r.unpacked = Test-Path (Join-Path $folder 'ThoronPortable\Thoron.exe')
-  Trace 'before'
-  Snapshot 'before'
-  Trace 'start 1'
-  StartAndClose (Join-Path $folder 'ThoronPortable\Thoron.exe')
-  $moved = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Thoron moved'
-  Move-Item (Join-Path $folder 'ThoronPortable') $moved
-  Trace 'start 2 after the move'
-  StartAndClose (Join-Path $moved 'Thoron.exe')
-  $r.profile = Test-Path (Join-Path $moved 'User Data\Local State')
-  Trace 'after'
-  Snapshot 'after'
-} catch {
-  $r.error = "$_"
+
+/// `Join-Path ([Environment]::GetFolderPath(<name>)) <child>`; Err: what Join-Path threw for no folder.
+fn special(system: &dyn System, name: &str, child: &str) -> std::result::Result<String, String> {
+    let folder = system.special_folder(name);
+    if folder.is_empty() {
+        return Err(logon::EMPTY_PATH.into());
+    }
+    Ok(logon::join(&folder, child))
 }
-$r.done = $true
-$r | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $out 'results.json')
-Trace 'done'
-Stop-Computer -Force
-"#;
+
+/// The script's `try` block. Err: the message of what threw.
+fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
+    let out = logon::inside_path(&["out"]);
+    let trace = |text: &str| logon::trace(system, &out, text);
+    let folder = special(system, "MyDocuments", "Portable test")?;
+    if let Err(e) = system.make_dirs(&folder) {
+        eprintln!("New-Item : {}", logon::system_message(&e));
+    }
+    trace("unpack");
+    let zip = logon::first_named(system, &logon::inside_path(&["in"]), ".zip").ok_or(logon::NULL_PATH)?;
+    system.expand_archive(&zip, &folder)?;
+    let launcher = logon::join(&folder, r"ThoronPortable\Thoron.exe");
+    r.set("unpacked", Ps::Bool(system.exists(&launcher)));
+    trace("before");
+    snapshot(system, "before")?;
+    trace("start 1");
+    start_and_close(system, r, &launcher)?;
+    let moved = special(system, "Desktop", "Thoron moved")?;
+    if let Err(e) = system.move_item(&logon::join(&folder, "ThoronPortable"), &moved) {
+        eprintln!("Move-Item : {}", logon::system_message(&e));
+    }
+    trace("start 2 after the move");
+    start_and_close(system, r, &logon::join(&moved, "Thoron.exe"))?;
+    r.set(
+        "profile",
+        Ps::Bool(system.exists(&logon::join(&moved, r"User Data\Local State"))),
+    );
+    trace("after");
+    snapshot(system, "after")
+}
+
+/// The script's `Snapshot`: HKEY_CURRENT_USER exported by reg.exe, the scheduled tasks as schtasks lists them,
+/// and the names under %LOCALAPPDATA%, %APPDATA% and %TEMP% two levels deep (hidden ones left out), in the
+/// culture's order. Err: a program that did not start.
+fn snapshot(system: &dyn System, name: &str) -> std::result::Result<(), String> {
+    let out = logon::inside_path(&["out"]);
+    let file = |what: &str| logon::join(&out, &format!("{name}-{what}"));
+    system
+        .run_quiet("reg.exe", &["export", "HKCU", &file("hkcu.reg"), "/y"])
+        .map_err(|e| logon::not_run("reg.exe", &e))?;
+    let tasks = system
+        .run_output("schtasks.exe", &["/query", "/fo", "csv", "/nh"])
+        .map_err(|e| logon::not_run("schtasks.exe", &e))?;
+    logon::set_lines(
+        system,
+        &file("tasks.csv"),
+        &logon::lines_of(&logon::console_text(&tasks)),
+    );
+    let mut names = Vec::new();
+    for variable in ["LOCALAPPDATA", "APPDATA", "TEMP"] {
+        let root = system.env(variable);
+        if root.is_empty() {
+            return Err(logon::EMPTY_PATH.into());
+        }
+        for item in system
+            .list(&root)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|item| !item.hidden)
+        {
+            let full = logon::join(&root, &item.name);
+            names.push(full.clone());
+            if item.folder {
+                let inner = system.list(&full).unwrap_or_default();
+                names.extend(
+                    inner
+                        .into_iter()
+                        .filter(|i| !i.hidden)
+                        .map(|i| logon::join(&full, &i.name)),
+                );
+            }
+        }
+    }
+    logon::culture_sort(&mut names);
+    logon::set_lines(system, &file("folders.txt"), &names);
+    Ok(())
+}
+
+/// The script's `StartAndClose`: the launcher started, 25 s, the browser's windows counted (`windows_<n>`, n
+/// the number of findings so far) and closed as a person closes them, up to 30 s for it to end, then whatever
+/// still runs ended. Err: Start-Process threw.
+fn start_and_close(system: &dyn System, r: &mut Ps, launcher: &str) -> std::result::Result<(), String> {
+    let args = ["--no-first-run", "about:blank"].map(String::from);
+    system
+        .start(launcher, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.sleep(25_000);
+    let count = match r {
+        Ps::Ordered(pairs) => pairs.len(),
+        _ => 0,
+    };
+    r.set(
+        format!("windows_{count}"),
+        Ps::Int(system.main_windows("thoron").len() as i64),
+    );
+    for window in system.main_windows("thoron") {
+        system.close_window(window);
+    }
+    let end = system.now_ms() + 30_000;
+    while system.running("thoron") && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    system.kill_named("thoron");
+    system.sleep(3000);
+    Ok(())
+}
 
 static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\[(.+)\]$").expect("a valid pattern"));
 
@@ -316,14 +417,26 @@ pub fn make_package(
     })
 }
 
-/// The Sandbox run: the portable package made and put in, the Sandbox started, its findings read until it is done
-/// or `timeout` seconds have passed, then the Sandbox closed and the snapshots compared.
-pub fn run(chrome_bin: &Path, launcher: &Path, updater: &Path, work: &Path, timeout: f64) -> Result<(Results, Traces)> {
+/// The Sandbox run: the portable package made and put in with the program inside (from `tools`, under in\tools),
+/// the Sandbox started, its findings read until it is done or `timeout` seconds have passed, then the Sandbox
+/// closed and the snapshots compared.
+pub fn run(
+    chrome_bin: &Path,
+    launcher: &Path,
+    updater: &Path,
+    work: &Path,
+    tools: &Path,
+    timeout: f64,
+) -> Result<(Results, Traces)> {
     if work.exists() {
         fs::remove_dir_all(work)?;
     }
-    fs::create_dir_all(work.join("in"))?;
+    fs::create_dir_all(work.join("in").join("tools"))?;
     fs::create_dir(work.join("out"))?;
+    for (name, _) in PROGRAMS {
+        let file = format!("{name}.exe");
+        files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
+    }
     let made = match make_package(chrome_bin, launcher, updater, &work.join("dist"), true) {
         Ok(made) => made,
         Err(why) => {
@@ -333,9 +446,8 @@ pub fn run(chrome_bin: &Path, launcher: &Path, updater: &Path, work: &Path, time
         }
     };
     files::copy2(&made.zip.unwrap_or_default(), &work.join("in"))?;
-    shared::write_script(&work.join("in").join("run.ps1"), RUN)?;
     let config = work.join("thoron-portable.wsb");
-    fs::write(&config, wsb(work))?;
+    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
     shared::start(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -378,6 +490,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--work", Kind::Text).required(),
         Opt::new("--timeout", Kind::Float),
         Opt::new("--md", Kind::Text),
+        shared::tools_option(),
     ];
     let command = "sandbox-portable-traces";
     let help = shared::doc(DOC, "sandbox_portable_traces.py", command);
@@ -387,11 +500,16 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     };
     let path = |name: &str| thoron_common::paths::resolve(&PathBuf::from(a.get(name).unwrap_or_default()));
     let md = a.get("--md").map(PathBuf::from);
+    let tools = shared::tools_folder(&a);
+    if let Err(stop) = shared::check_tools(&tools, &PROGRAMS) {
+        return stop.exit(err);
+    }
     let done = run(
         &path("--chrome-bin"),
         &path("--launcher"),
         &path("--updater"),
         &path("--work"),
+        &tools,
         a.float("--timeout").unwrap_or(900.0),
     )
     .and_then(|(found, left)| report_run(&found, &left, md.as_deref(), out));

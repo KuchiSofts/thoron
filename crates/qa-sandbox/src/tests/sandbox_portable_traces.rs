@@ -5,6 +5,12 @@
 
 use std::collections::BTreeMap;
 
+use serde_json::Value;
+use thoron_common::powershell::{self, Ps};
+
+use super::fake_system::FakeSystem;
+use super::Temp;
+use crate::logon;
 use crate::sandbox_portable_traces::*;
 
 const BEFORE: &str = "Windows Registry Editor Version 5.00
@@ -79,4 +85,209 @@ fn test_the_report() {
     assert!(text.contains("Registry under HKEY_CURRENT_USER: \n- new key X"));
     assert!(text.contains("Scheduled tasks: none"));
     assert!(text.contains("2 registry change(s)"));
+}
+
+// --- inside the Sandbox --------------------------------------------------------------------------------------------
+
+const HOME: &str = r"C:\Users\WDAGUtilityAccount"; // privacy-check: allow (the Sandbox's account)
+const RESULTS: &str = r"C:\ThoronTest\out\results.json";
+const TASK: &[u8] = b"\"\\Microsoft\\Windows\\Defrag\",\"N/A\",\"Ready\"\r\n";
+
+/// A Sandbox with the package in `in`, a few names in the profile's folders and one task; `change` changes it
+/// before the logon runs.
+fn logged_on(make: &dyn Fn() -> FakeSystem, change: impl FnOnce(&mut FakeSystem)) -> (FakeSystem, u8) {
+    let mut system = make();
+    system.put(r"C:\ThoronTest\in\thoron-portable.zip", b"PK");
+    system.put(r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe", b"MZ");
+    system.archive = vec![
+        ("ThoronPortable/Thoron.exe", b"MZ"),
+        ("ThoronPortable/User Data/Local State", b"{}"),
+    ];
+    for file in [
+        r"Local\Microsoft\Windows\a.dat",
+        r"Local\Temp\t.tmp",
+        r"Roaming\b.txt",
+        r"Local\Hidden.dat",
+    ] {
+        system.put(&format!(r"{HOME}\AppData\{file}"), b"");
+    }
+    system.hidden.push(format!(r"{HOME}\AppData\Local\Hidden.dat"));
+    system.outputs.push(("schtasks.exe", TASK.to_vec()));
+    change(&mut system);
+    let mut out = Vec::new();
+    let code = logon(&system, &mut out);
+    (system, code)
+}
+
+fn results(system: &FakeSystem) -> Ps {
+    let text = system.text(RESULTS).expect("results.json");
+    let text = text.strip_prefix('\u{feff}').unwrap().strip_suffix("\r\n").unwrap();
+    let value: Value = serde_json::from_str(text).unwrap();
+    let Value::Object(map) = value else { panic!("{text}") };
+    let ps = Ps::Ordered(
+        map.iter()
+            .map(|(k, v)| {
+                let v = match v {
+                    Value::Bool(b) => Ps::Bool(*b),
+                    Value::Number(n) => Ps::Int(n.as_i64().unwrap()),
+                    Value::String(s) => Ps::Str(s.clone()),
+                    other => panic!("{other}"),
+                };
+                (k.clone(), v)
+            })
+            .collect(),
+    );
+    // ConvertTo-Json's own text, at its default depth (2)
+    assert_eq!(powershell::convert_to_json(&ps, 2), text);
+    ps
+}
+
+fn snapshot(name: &str) -> Vec<String> {
+    vec![
+        format!(r"reg.exe export HKCU C:\ThoronTest\out\{name}-hkcu.reg /y"),
+        "schtasks.exe /query /fo csv /nh".into(),
+        format!(r"write C:\ThoronTest\out\{name}-tasks.csv"),
+        format!(r"write C:\ThoronTest\out\{name}-folders.txt"),
+    ]
+}
+
+#[test]
+fn test_the_logon_takes_both_snapshots_around_two_starts() {
+    let (system, code) = logged_on(&FakeSystem::sandbox, |_| {});
+    assert_eq!(code, 0);
+    let unpacked = format!(r"{HOME}\Documents\Portable test");
+    let moved = format!(r"{HOME}\Desktop\Thoron moved");
+    let mut steps = vec![
+        format!("mkdir {unpacked}"),
+        format!(r"Expand-Archive C:\ThoronTest\in\thoron-portable.zip {unpacked}"),
+    ];
+    steps.extend(snapshot("before"));
+    steps.extend([
+        format!(r"start {unpacked}\ThoronPortable\Thoron.exe --no-first-run about:blank"),
+        "sleep 25000".into(),
+        "close 100".into(),
+        "kill thoron".into(),
+        "sleep 3000".into(),
+        format!(r"move {unpacked}\ThoronPortable {moved}"),
+        format!(r"start {moved}\Thoron.exe --no-first-run about:blank"),
+        "sleep 25000".into(),
+        "close 101".into(),
+        "kill thoron".into(),
+        "sleep 3000".into(),
+    ]);
+    steps.extend(snapshot("after"));
+    steps.extend([format!("Set-Content {RESULTS}"), "Stop-Computer -Force".into()]);
+    assert_eq!(*system.done.borrow(), steps);
+    let expected = Ps::ordered([
+        ("unpacked", Ps::Bool(true)),
+        ("windows_1", Ps::Int(1)),
+        ("windows_2", Ps::Int(1)),
+        ("profile", Ps::Bool(true)),
+        ("done", Ps::Bool(true)),
+    ]);
+    assert_eq!(results(&system), expected);
+    assert_eq!(
+        system.files.borrow()[r"C:\ThoronTest\out\before-tasks.csv"],
+        [b"\xef\xbb\xbf".as_slice(), TASK].concat()
+    );
+    // two levels deep, hidden names left out, Temp listed under Local and as %TEMP%
+    let local = format!(r"{HOME}\AppData\Local");
+    let folders = [
+        format!(r"{local}\Microsoft"),
+        format!(r"{local}\Microsoft\Windows"),
+        format!(r"{local}\Temp"),
+        format!(r"{local}\Temp\t.tmp"),
+        format!(r"{local}\Temp\t.tmp"),
+        format!(r"{HOME}\AppData\Roaming\b.txt"),
+    ];
+    let text: String = folders.iter().map(|f| format!("{f}\r\n")).collect();
+    assert_eq!(
+        system.text(r"C:\ThoronTest\out\after-folders.txt").unwrap(),
+        format!("\u{feff}{text}")
+    );
+    assert_eq!(
+        system.text(r"C:\ThoronTest\out\trace.txt").unwrap(),
+        "\u{feff}12:34:56 unpack\r\n12:34:56 before\r\n12:34:56 start 1\r\n12:34:56 start 2 after the move\r\n\
+         12:34:56 after\r\n12:34:56 done\r\n"
+    );
+}
+
+#[test]
+fn test_a_browser_that_does_not_close_is_given_30_seconds_then_ended() {
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| s.closes = false);
+    let done = system.done.borrow();
+    let first = done.iter().position(|s| s == "close 100").unwrap();
+    let waited = done[first + 1..].iter().take_while(|s| *s == "sleep 1000").count();
+    assert_eq!(waited, 30);
+    assert_eq!(done[first + 31], "kill thoron");
+    assert_eq!(results(&system).get("windows_1"), Some(&Ps::Int(1)));
+
+    // a launcher that opens no window: none counted, none closed
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| s.launches = false);
+    assert_eq!(results(&system).get("windows_2"), Some(&Ps::Int(0)));
+    assert!(!system.done.borrow().iter().any(|s| s.starts_with("close")));
+}
+
+#[test]
+fn test_a_step_that_threw_ends_the_logon_with_its_message() {
+    // no package in `in`: Expand-Archive -Path $null
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        s.files.borrow_mut().remove(r"C:\ThoronTest\in\thoron-portable.zip");
+    });
+    assert_eq!(
+        results(&system),
+        Ps::ordered([("error", Ps::from(logon::NULL_PATH)), ("done", Ps::Bool(true))])
+    );
+    assert_eq!(
+        system.text(r"C:\ThoronTest\out\trace.txt").unwrap(),
+        "\u{feff}12:34:56 unpack\r\n12:34:56 done\r\n"
+    );
+
+    // schtasks not there: PowerShell's "not recognized", after unpacked was set
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| s.not_starting.push("schtasks.exe".into()));
+    let missing = std::io::Error::from_raw_os_error(2);
+    let found = results(&system);
+    assert_eq!(found.get("unpacked"), Some(&Ps::Bool(true)));
+    assert_eq!(
+        found.get("error"),
+        Some(&Ps::Str(logon::not_run("schtasks.exe", &missing)))
+    );
+    assert!(found.get("windows_1").is_none());
+}
+
+#[test]
+fn test_the_logon_stops_outside_the_sandbox() {
+    let (system, code) = logged_on(&FakeSystem::elsewhere, |_| {});
+    assert_eq!(code, 2);
+    assert!(system.done.borrow().is_empty());
+}
+
+#[test]
+fn test_a_missing_program_inside_is_refused_before_anything_starts() {
+    let temp = Temp::new("traces-tools");
+    let work = temp.path().join("work");
+    let tools = temp.path().join("release");
+    std::fs::create_dir_all(&tools).unwrap();
+    let argv: Vec<String> = [
+        "--chrome-bin",
+        "c",
+        "--launcher",
+        "l",
+        "--updater",
+        "u",
+        "--work",
+        &work.to_string_lossy(),
+        "--tools",
+        &tools.to_string_lossy(),
+    ]
+    .map(String::from)
+    .to_vec();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(main(&argv, &mut out, &mut err), 1);
+    let said = String::from_utf8(err).unwrap();
+    assert!(
+        said.contains("has no thoron-qa-sandbox-inside.exe (cargo build --release -p thoron-qa-sandbox"),
+        "{said}"
+    );
+    assert!(!work.exists());
 }

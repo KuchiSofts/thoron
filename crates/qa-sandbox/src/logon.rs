@@ -48,6 +48,22 @@ pub fn with_logon(wsb: &str, command: &str) -> String {
     )
 }
 
+/// What `Copy-Item`, `Expand-Archive` and others threw for a `-Path` that was `$null` (a file not found by
+/// `Get-ChildItem ... | Select-Object -First 1`).
+pub const NULL_PATH: &str = "Cannot bind argument to parameter 'Path' because it is null.";
+/// What they threw for a `-Path` that was an empty text (`Join-Path $env:X ...` with X not set).
+pub const EMPTY_PATH: &str = "Cannot bind argument to parameter 'Path' because it is an empty string.";
+
+/// An item of a folder as `Get-ChildItem` sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub name: String,
+    /// A folder (`PSIsContainer`), a junction to one included.
+    pub folder: bool,
+    /// Hidden: `Get-ChildItem` without `-Force` leaves it out (a system item it lists).
+    pub hidden: bool,
+}
+
 /// How `Start-Process` was asked to start a program.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Start {
@@ -71,9 +87,16 @@ pub trait System {
     fn now_ms(&self) -> i64;
     /// The bytes of a file.
     fn read(&self, path: &str) -> io::Result<Vec<u8>>;
-    /// `Get-ChildItem <folder>`: the names of what is in it, folders first, each group in the file system's order.
-    /// The bool: a folder.
-    fn list(&self, folder: &str) -> io::Result<Vec<(String, bool)>>;
+    /// `Get-ChildItem <folder> -Force`: what is in it, folders first, each group in the file system's order.
+    fn list(&self, folder: &str) -> io::Result<Vec<Item>>;
+    /// `[Environment]::GetFolderPath(<name>)` of `MyDocuments` or `Desktop`: the folder, "" when it is not there.
+    fn special_folder(&self, name: &str) -> String;
+    /// `New-Item -ItemType Directory -Force <path>`: the folder and those above it made.
+    fn make_dirs(&self, path: &str) -> io::Result<()>;
+    /// `Move-Item <from> <to>`: moved into `to` when that is a folder, else renamed to it.
+    fn move_item(&self, from: &str, to: &str) -> io::Result<()>;
+    /// `Expand-Archive -Path <zip> -DestinationPath <folder>`. Err: the message of what it threw.
+    fn expand_archive(&self, zip: &str, folder: &str) -> Result<(), String>;
     /// `Copy-Item <from> <to>`: a file copied to a file.
     fn copy(&self, from: &str, to: &str) -> io::Result<()>;
     /// `Add-Content -Encoding utf8 -Path <path> -Value <line>`.
@@ -97,6 +120,13 @@ pub trait System {
     fn kill(&self, process: usize);
     /// `Get-Process <name> -ErrorAction SilentlyContinue | Stop-Process -Force`: every process of that name ended.
     fn kill_named(&self, name: &str);
+    /// `[bool](Get-Process <name> -ErrorAction SilentlyContinue)`: a process of that name runs.
+    fn running(&self, name: &str) -> bool;
+    /// The `MainWindowHandle` of each process of that name that has one (its first visible top-level window
+    /// with no owner, as .NET finds it).
+    fn main_windows(&self, name: &str) -> Vec<isize>;
+    /// `$process.CloseMainWindow()`: WM_CLOSE posted to the window, unless it is disabled.
+    fn close_window(&self, window: isize);
     /// `Start-Sleep -Milliseconds <ms>`.
     fn sleep(&self, ms: u64);
     /// `New-Item -Path <key> -Force`: the registry key made, or emptied of its values and subkeys.
@@ -111,6 +141,9 @@ pub trait System {
     /// `$null = & program args 2>&1`: the program run and waited for, what it writes thrown away; its exit code
     /// (`$LASTEXITCODE`). Err: it could not start.
     fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64>;
+    /// `& program args 2>$null`: the program run and waited for; the bytes of its output (its errors thrown away).
+    /// Err: it could not start.
+    fn run_output(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>>;
     /// `Stop-Computer -Force`: the PC shut down, programs that still run closed.
     fn stop_computer(&self);
 }
@@ -144,18 +177,41 @@ impl System for Real {
         fs::read(path)
     }
 
-    fn list(&self, folder: &str) -> io::Result<Vec<(String, bool)>> {
+    fn list(&self, folder: &str) -> io::Result<Vec<Item>> {
         let mut found = Vec::new();
         for entry in fs::read_dir(folder)? {
             let entry = entry?;
-            found.push((
-                entry.file_name().to_string_lossy().into_owned(),
-                entry.file_type()?.is_dir(),
-            ));
+            let (folder, hidden) = kind(&entry.metadata()?);
+            found.push(Item {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                folder,
+                hidden,
+            });
         }
         // NTFS keeps a folder's names in the order of their capitals; PowerShell 5.1 lists the folders first
-        found.sort_by_key(|(name, folder)| (!*folder, name.to_uppercase()));
+        found.sort_by_key(|item| (!item.folder, item.name.to_uppercase()));
         Ok(found)
+    }
+
+    fn special_folder(&self, name: &str) -> String {
+        special_folder(name)
+    }
+
+    fn make_dirs(&self, path: &str) -> io::Result<()> {
+        fs::create_dir_all(path)
+    }
+
+    fn move_item(&self, from: &str, to: &str) -> io::Result<()> {
+        let into = std::path::Path::new(to);
+        if into.is_dir() {
+            let name = std::path::Path::new(from).file_name().unwrap_or_default();
+            return fs::rename(from, into.join(name));
+        }
+        fs::rename(from, to)
+    }
+
+    fn expand_archive(&self, zip: &str, folder: &str) -> Result<(), String> {
+        expand_archive(zip, folder)
     }
 
     fn copy(&self, from: &str, to: &str) -> io::Result<()> {
@@ -246,6 +302,18 @@ impl System for Real {
             .status();
     }
 
+    fn running(&self, name: &str) -> bool {
+        !native::processes_named(name).is_empty()
+    }
+
+    fn main_windows(&self, name: &str) -> Vec<isize> {
+        native::main_windows(&native::processes_named(name))
+    }
+
+    fn close_window(&self, window: isize) {
+        native::close_window(window);
+    }
+
     fn sleep(&self, ms: u64) {
         std::thread::sleep(Duration::from_millis(ms));
     }
@@ -276,6 +344,15 @@ impl System for Real {
                 Err(error)
             }
         }
+    }
+
+    fn run_output(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
+        let done = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()?;
+        Ok(done.stdout)
     }
 
     fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64> {
@@ -328,8 +405,147 @@ pub fn not_run(program: &str, error: &io::Error) -> String {
              try again."
         )
     } else {
-        format!("Program '{program}.exe' failed to run: {}", system_message(error))
+        let file = if program.to_lowercase().ends_with(".exe") {
+            program.to_string()
+        } else {
+            format!("{program}.exe")
+        };
+        format!("Program '{file}' failed to run: {}", system_message(error))
     }
+}
+
+/// `(Get-ChildItem <folder> -Filter '*<ending>' | Select-Object -First 1)`: the full name of the first item
+/// whose name ends so (case ignored), hidden ones left out as Get-ChildItem leaves them out; None when there is
+/// none (or no folder).
+pub fn first_named(system: &dyn System, folder: &str, ending: &str) -> Option<String> {
+    let ending = ending.to_lowercase();
+    system
+        .list(folder)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|item| !item.hidden && item.name.to_lowercase().ends_with(&ending))
+        .map(|item| join(folder, &item.name))
+}
+
+/// Lines as PowerShell reads them from a program or a file: CRLF, LF or CR end one, and the end of the text ends
+/// the last (an empty last line is none).
+pub fn lines_of(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .split('\n')
+        .map(String::from)
+        .collect();
+    if lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines
+}
+
+/// `<lines> | Set-Content -Encoding utf8 <path>`: a BOM, then each line with CRLF; no lines, no file.
+pub fn set_lines(system: &dyn System, path: &str, lines: &[String]) {
+    if lines.is_empty() {
+        return;
+    }
+    let mut bytes = b"\xef\xbb\xbf".to_vec();
+    for line in lines {
+        bytes.extend_from_slice(line.as_bytes());
+        bytes.extend_from_slice(b"\r\n");
+    }
+    if let Err(e) = system.write_bytes(path, &bytes) {
+        eprintln!("Set-Content : {}", system_message(&e));
+    }
+}
+
+/// A program's output as PowerShell decodes it: in the console's output code page.
+pub fn console_text(bytes: &[u8]) -> String {
+    native::console_text(bytes)
+}
+
+/// `<names> | Sort-Object`: the user's culture's order, case ignored (Windows' CompareStringEx, as .NET asks it).
+pub fn culture_sort(names: &mut [String]) {
+    names.sort_by(|a, b| native::culture_compare(a, b));
+}
+
+/// What `kind` an item is: a folder (its attributes say so, a junction to one included), and hidden.
+fn kind(metadata: &fs::Metadata) -> (bool, bool) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const HIDDEN: u32 = 0x2;
+        const DIRECTORY: u32 = 0x10;
+        let attributes = metadata.file_attributes();
+        (attributes & DIRECTORY != 0, attributes & HIDDEN != 0)
+    }
+    #[cfg(not(windows))]
+    (metadata.is_dir(), false)
+}
+
+/// `[Environment]::GetFolderPath(<name>)` with no option: the folder's path when it is there, else "".
+fn special_folder(name: &str) -> String {
+    let path = native::known_folder(name).unwrap_or_default();
+    if !path.is_empty() && std::path::Path::new(&path).is_dir() {
+        path
+    } else {
+        String::new()
+    }
+}
+
+/// `Expand-Archive -Path <zip> -DestinationPath <folder>` (Microsoft.PowerShell.Archive 1.0.1.0): the folder
+/// made, then each entry in the archive's order: a name ending in a slash a folder, made when it is not there;
+/// any other a file, its folder made, written unless a file is there already (that one is an error PowerShell
+/// wrote and went on), with the entry's time read as local time, as .NET's ExtractToFile sets it. An entry that
+/// would land outside the folder (`..`, a drive, a leading slash) is left out, which the cmdlet did not do. Err:
+/// the archive could not be read.
+pub fn expand_archive(zip: &str, folder: &str) -> Result<(), String> {
+    let threw = |why: String| format!("Exception calling \"OpenRead\" with \"1\" argument(s): \"{why}\"");
+    let file = File::open(zip).map_err(|e| threw(system_message(&e)))?;
+    let mut archive = thoron_common::zip::Reader::new(file).map_err(|e| threw(e.to_string()))?;
+    fs::create_dir_all(folder).map_err(|e| system_message(&e))?;
+    for info in archive.infos.clone() {
+        let name = info.filename.replace('/', "\\");
+        if name.starts_with('\\') || name.contains(':') || name.split('\\').any(|part| part == "..") {
+            eprintln!(
+                "Expand-Archive : {} would land outside {folder}; left out",
+                info.filename
+            );
+            continue;
+        }
+        let path = join(folder, &name);
+        if name.ends_with('\\') {
+            if !std::path::Path::new(&path).exists() {
+                if let Err(e) = fs::create_dir_all(&path) {
+                    eprintln!("New-Item : {}", system_message(&e));
+                }
+            }
+            continue;
+        }
+        let target = std::path::Path::new(&path);
+        if let Some(parent) = target.parent() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                eprintln!("New-Item : {}", system_message(&e));
+            }
+        }
+        if target.is_file() {
+            eprintln!("Expand-Archive : {path} is there already");
+            continue;
+        }
+        let written = archive
+            .read(&info, None)
+            .map_err(|e| io::Error::other(e.to_string()))
+            .and_then(|data| {
+                let mut out = fs::OpenOptions::new().write(true).create_new(true).open(target)?;
+                out.write_all(&data)?;
+                if let Some(time) = native::local_time(info.date_time) {
+                    out.set_modified(time)?;
+                }
+                Ok(())
+            });
+        if let Err(e) = written {
+            eprintln!("Expand-Archive : {path}: {}", system_message(&e));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -387,6 +603,211 @@ fn terminate(child: &mut Child) {
 #[cfg(not(windows))]
 fn terminate(child: &mut Child) {
     let _ = child.kill();
+}
+
+/// The calls into Windows the steps above make, and what stands in for them elsewhere (where no logon runs).
+#[cfg(windows)]
+mod native {
+    use std::cmp::Ordering;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use windows::core::{GUID, PCWSTR};
+    use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SYSTEMTIME, WPARAM};
+    use windows::Win32::Globalization::{
+        CompareStringEx, MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, NORM_IGNORECASE,
+        NORM_LINGUISTIC_CASING,
+    };
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::System::Console::GetConsoleOutputCP;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Time::{SystemTimeToFileTime, TzSpecificLocalTimeToSystemTime};
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowLongW, PostMessageW, GWL_STYLE, GW_OWNER, WM_CLOSE, WS_DISABLED,
+    };
+
+    pub fn known_folder(name: &str) -> Option<String> {
+        let id: GUID = match name {
+            "MyDocuments" => FOLDERID_Documents,
+            "Desktop" => FOLDERID_Desktop,
+            _ => return None,
+        };
+        // SAFETY: the id is a valid GUID; the path Windows returns is read once and then freed with CoTaskMemFree.
+        unsafe {
+            let path = SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None).ok()?;
+            let text = path.to_string().ok();
+            CoTaskMemFree(Some(path.0 as *const _));
+            text
+        }
+    }
+
+    /// The ids of the processes whose program is `<name>.exe` (Get-Process's ProcessName), case ignored.
+    pub fn processes_named(name: &str) -> Vec<u32> {
+        let mut found = Vec::new();
+        // SAFETY: the snapshot handle is used only here and closed at the end; each entry is a valid
+        // PROCESSENTRY32W with its size set, as the calls require.
+        unsafe {
+            let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+                return found;
+            };
+            let mut entry = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
+            while more {
+                let end = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe = String::from_utf16_lossy(&entry.szExeFile[..end]);
+                let process = exe
+                    .strip_suffix(".exe")
+                    .or_else(|| exe.strip_suffix(".EXE"))
+                    .unwrap_or(&exe);
+                if process.to_lowercase() == name.to_lowercase() {
+                    found.push(entry.th32ProcessID);
+                }
+                more = Process32NextW(snapshot, &mut entry).is_ok();
+            }
+            let _ = CloseHandle(snapshot);
+        }
+        found
+    }
+
+    fn hwnd(window: isize) -> HWND {
+        HWND(window as *mut _)
+    }
+
+    /// .NET's MainWindowHandle of each process: the first top-level window, in Windows' order, that belongs to
+    /// it, is visible and has no owner.
+    pub fn main_windows(processes: &[u32]) -> Vec<isize> {
+        let windows = thoron_qa::win::top_level_windows();
+        processes
+            .iter()
+            .filter_map(|&pid| {
+                windows.iter().copied().find(|&window| {
+                    // SAFETY: a plain query on a window handle; one that is gone gives an error.
+                    let owned = unsafe { GetWindow(hwnd(window), GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid());
+                    thoron_qa::win::window_pid(window) == pid && thoron_qa::win::is_visible(window) && !owned
+                })
+            })
+            .collect()
+    }
+
+    /// .NET's CloseMainWindow: nothing for a disabled window, else WM_CLOSE posted to it.
+    pub fn close_window(window: isize) {
+        // SAFETY: plain calls on a window handle; PostMessageW copies its arguments.
+        unsafe {
+            let style = GetWindowLongW(hwnd(window), GWL_STYLE) as u32;
+            if style & WS_DISABLED.0 != 0 {
+                return;
+            }
+            let _ = PostMessageW(Some(hwnd(window)), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    pub fn console_text(bytes: &[u8]) -> String {
+        if bytes.is_empty() {
+            return String::new();
+        }
+        // SAFETY: plain calls; the second writes at most the length of the buffer the first asked for.
+        unsafe {
+            let page = match GetConsoleOutputCP() {
+                0 => CP_OEMCP,
+                page => page,
+            };
+            let flags = MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0);
+            let length = MultiByteToWideChar(page, flags, bytes, None);
+            let mut wide = vec![0u16; length.max(0) as usize];
+            let written = MultiByteToWideChar(page, flags, bytes, Some(&mut wide));
+            String::from_utf16_lossy(&wide[..written.max(0) as usize])
+        }
+    }
+
+    pub fn culture_compare(a: &str, b: &str) -> Ordering {
+        let a16: Vec<u16> = a.encode_utf16().collect();
+        let b16: Vec<u16> = b.encode_utf16().collect();
+        // SAFETY: both strings are valid UTF-16 slices for the call; the null locale is the user's.
+        let result = unsafe {
+            CompareStringEx(
+                PCWSTR::null(),
+                NORM_IGNORECASE | NORM_LINGUISTIC_CASING,
+                &a16,
+                &b16,
+                None,
+                None,
+                None,
+            )
+        };
+        match result.0 {
+            1 => Ordering::Less,
+            3 => Ordering::Greater,
+            2 => Ordering::Equal,
+            _ => a.to_lowercase().cmp(&b.to_lowercase()),
+        }
+    }
+
+    /// A zip entry's time (local time, as written) as the moment it is, by the local time zone's rules.
+    pub fn local_time(date_time: [u16; 6]) -> Option<SystemTime> {
+        let [year, month, day, hour, minute, second] = date_time;
+        let local = SYSTEMTIME {
+            wYear: year,
+            wMonth: month,
+            wDayOfWeek: 0,
+            wDay: day,
+            wHour: hour,
+            wMinute: minute,
+            wSecond: second,
+            wMilliseconds: 0,
+        };
+        let mut utc = SYSTEMTIME::default();
+        let mut file = FILETIME::default();
+        // SAFETY: the structures are valid for the calls, which only read the first and write the second.
+        unsafe {
+            TzSpecificLocalTimeToSystemTime(None, &local, &mut utc).ok()?;
+            SystemTimeToFileTime(&utc, &mut file).ok()?;
+        }
+        let ticks = (u64::from(file.dwHighDateTime) << 32) | u64::from(file.dwLowDateTime);
+        // 100 ns ticks since 1601; the Unix epoch is 11644473600 s later
+        let since_1970 = ticks.checked_sub(116_444_736_000_000_000)?;
+        Some(UNIX_EPOCH + Duration::from_nanos(since_1970 * 100))
+    }
+}
+
+#[cfg(not(windows))]
+mod native {
+    use std::cmp::Ordering;
+    use std::time::SystemTime;
+
+    pub fn known_folder(_name: &str) -> Option<String> {
+        None
+    }
+
+    pub fn processes_named(_name: &str) -> Vec<u32> {
+        Vec::new()
+    }
+
+    pub fn main_windows(_processes: &[u32]) -> Vec<isize> {
+        Vec::new()
+    }
+
+    pub fn close_window(_window: isize) {}
+
+    pub fn console_text(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    pub fn culture_compare(a: &str, b: &str) -> Ordering {
+        a.to_lowercase().cmp(&b.to_lowercase())
+    }
+
+    pub fn local_time(_date_time: [u16; 6]) -> Option<SystemTime> {
+        None
+    }
 }
 
 #[cfg(windows)]
@@ -598,17 +1019,7 @@ pub fn read_text(system: &dyn System, path: &str) -> Option<String> {
 
 /// `Get-Content <path>`: its lines (CRLF, LF or CR end one; the end of the file ends the last).
 pub fn read_lines(system: &dyn System, path: &str) -> Option<Vec<String>> {
-    let text = read_text(system, path)?;
-    let mut lines: Vec<String> = text
-        .replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .split('\n')
-        .map(String::from)
-        .collect();
-    if lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
-    Some(lines)
+    Some(lines_of(&read_text(system, path)?))
 }
 
 /// `[int]<text>` as Windows PowerShell 5.1 converts the numbers the checks write: an empty text is 0, spaces

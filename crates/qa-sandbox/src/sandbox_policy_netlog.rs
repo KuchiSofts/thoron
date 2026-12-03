@@ -84,7 +84,7 @@ pub const INSIDE_COMMANDS: &[Inside] = &[(LOGON, logon_main)];
 pub const PROGRAMS: [(&str, &str); 1] = [(INSIDE_PROGRAM, "thoron-qa-sandbox")];
 
 /// What `Copy-Item` threw for the installer when `in` had none.
-pub const NO_INSTALLER: &str = "Cannot bind argument to parameter 'Path' because it is null.";
+pub const NO_INSTALLER: &str = logon::NULL_PATH;
 /// What `Start-Sleep -Seconds $seconds` threw when in\seconds.txt held no number.
 pub const NO_SECONDS: &str = "Cannot validate argument on parameter 'Seconds'. The argument is null, empty, or an \
      element of the argument collection contains a null value. Supply a collection that does not contain any null \
@@ -170,16 +170,11 @@ fn runs(
     let input = logon::inside_path(&["in"]);
     let out = logon::inside_path(&["out"]);
     // Get-ChildItem 'C:\ThoronTest\in' -Filter '*.exe' | Select-Object -First 1
-    let shared = system
-        .list(&input)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(name, _)| name)
-        .find(|name| name.to_lowercase().ends_with(".exe"))
-        .ok_or_else(|| NO_INSTALLER.to_string())?;
+    let shared = logon::first_named(system, &input, ".exe").ok_or_else(|| NO_INSTALLER.to_string())?;
+    let name = shared.rsplit('\\').next().unwrap_or_default();
     let temp = system.env("TEMP");
-    let installer = logon::join(&temp, &shared);
-    if let Err(e) = system.copy(&logon::join(&input, &shared), &installer) {
+    let installer = logon::join(&temp, name);
+    if let Err(e) = system.copy(&shared, &installer) {
         eprintln!("Copy-Item : {}", logon::system_message(&e));
     }
     trace("install");

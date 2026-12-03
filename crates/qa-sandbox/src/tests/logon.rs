@@ -182,10 +182,87 @@ fn test_a_folder_lists_folders_first_then_files_by_capitals() {
     fs::create_dir(temp.path().join("tools")).unwrap();
     let folder = temp.path().to_string_lossy().into_owned();
     let listed = logon::Real::default().list(&folder).unwrap();
-    let names: Vec<(&str, bool)> = listed.iter().map(|(n, f)| (n.as_str(), *f)).collect();
+    let names: Vec<(&str, bool, bool)> = listed.iter().map(|i| (i.name.as_str(), i.folder, i.hidden)).collect();
     assert_eq!(
         names,
-        [("tools", true), ("A.exe", false), ("b.exe", false), ("c.txt", false)]
+        [
+            ("tools", true, false),
+            ("A.exe", false, false),
+            ("b.exe", false, false),
+            ("c.txt", false, false)
+        ]
+    );
+    // a hidden item is marked so (Get-ChildItem leaves it out without -Force); a system one is not
+    if cfg!(windows) {
+        let hidden = temp.path().join("c.txt");
+        let status = std::process::Command::new("attrib.exe")
+            .arg("+h")
+            .arg(&hidden)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let listed = logon::Real::default().list(&folder).unwrap();
+        assert!(listed.iter().any(|i| i.name == "c.txt" && i.hidden));
+        let _ = std::process::Command::new("attrib.exe").arg("-h").arg(&hidden).status();
+    }
+}
+
+#[test]
+fn test_lines_sorts_and_files_as_powershell_wrote_them() {
+    assert_eq!(logon::lines_of("a\r\n\r\nb\r\n"), ["a", "", "b"]);
+    assert_eq!(logon::lines_of(""), Vec::<String>::new());
+    let system = FakeSystem::sandbox();
+    logon::set_lines(&system, r"C:\out\a.txt", &["a".into(), "".into(), "b".into()]);
+    assert_eq!(system.files.borrow()[r"C:\out\a.txt"], b"\xef\xbb\xbfa\r\n\r\nb\r\n");
+    // an empty pipeline writes no file
+    logon::set_lines(&system, r"C:\out\none.txt", &[]);
+    assert!(system.text(r"C:\out\none.txt").is_none());
+    // Sort-Object's culture order: a hyphen weighs less than a letter, case is ignored
+    let mut names: Vec<String> = ["b", "B2", "_x", "a-c", "ab", "A", "z", "1"].map(String::from).to_vec();
+    logon::culture_sort(&mut names);
+    if cfg!(windows) {
+        assert_eq!(names, ["_x", "1", "A", "ab", "a-c", "b", "B2", "z"]);
+    }
+    assert_eq!(logon::console_text(b"plain ASCII\r\n"), "plain ASCII\r\n");
+}
+
+#[test]
+fn test_an_archive_unpacks_as_expand_archive_unpacked_it() {
+    use thoron_common::zip::{Writer, ZipInfo};
+    let temp = Temp::new("logon-archive");
+    let zip = temp.path().join("package.zip");
+    let mut writer = Writer::create(&zip, false).unwrap();
+    let time = [2026, 1, 2, 3, 4, 6];
+    writer.writestr(ZipInfo::new("Thoron/", time).unwrap(), b"").unwrap();
+    writer
+        .writestr(ZipInfo::new("Thoron/a.txt", time).unwrap(), b"one")
+        .unwrap();
+    writer
+        .writestr(ZipInfo::new("Thoron/deep/b.txt", time).unwrap(), b"two")
+        .unwrap();
+    writer
+        .writestr(ZipInfo::new("../outside.txt", time).unwrap(), b"no")
+        .unwrap();
+    writer.close().unwrap();
+    let folder = temp.path().join("unpacked");
+    let folder_text = folder.to_string_lossy().into_owned();
+    logon::expand_archive(&zip.to_string_lossy(), &folder_text).unwrap();
+    assert_eq!(fs::read(folder.join("Thoron").join("a.txt")).unwrap(), b"one");
+    assert_eq!(
+        fs::read(folder.join("Thoron").join("deep").join("b.txt")).unwrap(),
+        b"two"
+    );
+    assert!(!temp.path().join("outside.txt").exists());
+    // a file there already is left as it is
+    fs::write(folder.join("Thoron").join("a.txt"), b"mine").unwrap();
+    logon::expand_archive(&zip.to_string_lossy(), &folder_text).unwrap();
+    assert_eq!(fs::read(folder.join("Thoron").join("a.txt")).unwrap(), b"mine");
+    // what is not an archive throws
+    fs::write(temp.path().join("not.zip"), b"text").unwrap();
+    let error = logon::expand_archive(&temp.path().join("not.zip").to_string_lossy(), &folder_text).unwrap_err();
+    assert!(
+        error.starts_with("Exception calling \"OpenRead\" with \"1\" argument(s): "),
+        "{error}"
     );
 }
 

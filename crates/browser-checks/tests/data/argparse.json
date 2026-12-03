@@ -1,0 +1,1387 @@
+[
+ {
+  "cmd": "smoke",
+  "argv": [],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--help"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--he"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h",
+   "--timeout",
+   "x"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--timeout",
+   "x",
+   "-h"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: 'x'\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --browser: expected one argument\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: 'x'\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser=b",
+   "--work=w",
+   "--timeout=1.5"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: '1.5'\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "extra",
+   "more"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: unrecognized arguments: extra more\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--bogus"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: unrecognized arguments: --bogus\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--brow",
+   "b",
+   "--wo",
+   "w",
+   "--x=1"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: unrecognized arguments: --x=1\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "-x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --browser: expected one argument\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "-5",
+   "--work",
+   "w",
+   "--timeout",
+   "-5"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "-5",
+   "w",
+   -5,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   " 7 "
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   "w",
+   7,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "1_0"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   "w",
+   10,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "\u0663"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   "w",
+   3,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--",
+   "x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: unrecognized arguments: -- x\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "--",
+   "b",
+   "--work",
+   "w"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --browser: expected one argument\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-hx"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--help=x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument -h/--help: ignored explicit argument 'x'\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--browser",
+   "c",
+   "--work",
+   "w"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "c",
+   "w",
+   90,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser=",
+   "--work",
+   "w"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   ".",
+   "w",
+   90,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--work",
+   "w",
+   "--browser",
+   "b",
+   "-h"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "a//b/./c/",
+   "--work",
+   "./w",
+   "--jxl-sample",
+   "x.jxl"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "a\\b\\c",
+   "w",
+   90,
+   "x.jxl"
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: expected one argument\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--=x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: ambiguous option: --=x could match --help, --browser, --work, --jxl-sample, --timeout\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--",
+   "--browser",
+   "b"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b c",
+   "--work",
+   "-w x"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b c",
+   "-w x",
+   90,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--timeout",
+   "5",
+   "--timeout",
+   "y"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: 'y'\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "+3"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   "w",
+   3,
+   null
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   ""
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: ''\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "0x10"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: '0x10'\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--jxl",
+   "j",
+   "--browser",
+   "b",
+   "--work",
+   "w"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   "w",
+   90,
+   "j"
+  ]
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "-w",
+   "w"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--BROWSER",
+   "b"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "-",
+   "x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: unrecognized arguments: - x\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "-1.5"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: argument --timeout: invalid int value: '-1.5'\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension)\n                        instead of --extension\n  --bundled             test the browser's own built-in uBlock Origin instead\n                        of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed\n                        for cosmetic filtering\n  --visible             a normal window on the screen (for a minute or two),\n                        as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: give exactly one of --extension, --bundled and --native\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--b",
+   "x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: ambiguous option: --b could match --browser, --bundled\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--native=1"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: argument --native: ignored explicit argument '1'\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--extension",
+   "e",
+   "--native"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: give exactly one of --extension, --bundled and --native\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--native"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   null,
+   "w",
+   120,
+   false,
+   false,
+   true,
+   false
+  ]
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--bundled",
+   "--headed",
+   "--visible",
+   "--timeout",
+   "30"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   null,
+   "w",
+   30,
+   true,
+   true,
+   false,
+   true
+  ]
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--ext",
+   "e",
+   "--he"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: ambiguous option: --he could match --help, --headed\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--extension="
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   "EXT",
+   "w",
+   120,
+   false,
+   false,
+   false,
+   false
+  ]
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--n",
+   "--n"
+  ],
+  "columns": "80",
+  "code": null,
+  "stdout": "",
+  "stderr": "",
+  "ran": [
+   "b",
+   null,
+   "w",
+   120,
+   false,
+   false,
+   true,
+   false
+  ]
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--h"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: ambiguous option: --h could match --help, --headed\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--native",
+   "--bundled"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--native",
+   "x"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: unrecognized arguments: x\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--timeout",
+   "z",
+   "--native"
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: argument --timeout: invalid int value: 'z'\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--native",
+   "-h"
+  ],
+  "columns": "80",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension)\n                        instead of --extension\n  --bundled             test the browser's own built-in uBlock Origin instead\n                        of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed\n                        for cosmetic filtering\n  --visible             a normal window on the screen (for a minute or two),\n                        as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--browser",
+   "b",
+   "--work",
+   "w",
+   "--vis",
+   "--native",
+   "--headed="
+  ],
+  "columns": "80",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: argument --headed: ignored explicit argument ''\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "0",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "0",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "0",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension)\n                        instead of --extension\n  --bundled             test the browser's own built-in uBlock Origin instead\n                        of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed\n                        for cosmetic filtering\n  --visible             a normal window on the screen (for a minute or two),\n                        as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "0",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "1",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke\n       [-h]\n       --browser\n       BROWSER\n       --work\n       WORK\n       [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "1",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke\n       [-h]\n       --browser\n       BROWSER\n       --work\n       WORK\n       [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "1",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check\n       [-h]\n       --browser\n       BROWSER\n       [--extension EXTENSION]\n       [--native]\n       [--bundled]\n       --work\n       WORK\n       [--timeout TIMEOUT]\n       [--headed]\n       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n  --browser BROWSER\n  --extension EXTENSION\n    unpacked\n    extension\n    folder (not\n    with\n    --bundled)\n  --native\n    test\n    Thoron's\n    native ad-\n    blocking\n    engine (no\n    extension)\n    instead of\n    --extension\n  --bundled\n    test the\n    browser's\n    own built-\n    in uBlock\n    Origin\n    instead of\n    --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed\n    a real\n    window\n    (off-\n    screen)\n    instead of\n    headless:\n    needed for\n    cosmetic\n    filtering\n  --visible\n    a normal\n    window on\n    the screen\n    (for a\n    minute or\n    two), as a\n    person sees\n    it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "1",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check\n       [-h]\n       --browser\n       BROWSER\n       [--extension EXTENSION]\n       [--native]\n       [--bundled]\n       --work\n       WORK\n       [--timeout TIMEOUT]\n       [--headed]\n       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "15",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke\n       [-h]\n       --browser\n       BROWSER\n       --work\n       WORK\n       [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "15",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke\n       [-h]\n       --browser\n       BROWSER\n       --work\n       WORK\n       [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "15",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check\n       [-h]\n       --browser\n       BROWSER\n       [--extension EXTENSION]\n       [--native]\n       [--bundled]\n       --work\n       WORK\n       [--timeout TIMEOUT]\n       [--headed]\n       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help\n    show this\n    help\n    message and\n    exit\n  --browser BROWSER\n  --extension EXTENSION\n    unpacked\n    extension\n    folder (not\n    with\n    --bundled)\n  --native\n    test\n    Thoron's\n    native ad-\n    blocking\n    engine (no\n    extension)\n    instead of\n    --extension\n  --bundled\n    test the\n    browser's\n    own built-\n    in uBlock\n    Origin\n    instead of\n    --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed\n    a real\n    window\n    (off-\n    screen)\n    instead of\n    headless:\n    needed for\n    cosmetic\n    filtering\n  --visible\n    a normal\n    window on\n    the screen\n    (for a\n    minute or\n    two), as a\n    person sees\n    it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "15",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check\n       [-h]\n       --browser\n       BROWSER\n       [--extension EXTENSION]\n       [--native]\n       [--bundled]\n       --work\n       WORK\n       [--timeout TIMEOUT]\n       [--headed]\n       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "30",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke\n       [-h] --browser\n       BROWSER --work WORK\n       [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help\n        show this help\n        message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "30",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke\n       [-h] --browser\n       BROWSER --work WORK\n       [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "30",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check\n       [-h] --browser\n       BROWSER\n       [--extension EXTENSION]\n       [--native]\n       [--bundled] --work\n       WORK\n       [--timeout TIMEOUT]\n       [--headed]\n       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help\n        show this help\n        message and exit\n  --browser BROWSER\n  --extension EXTENSION\n        unpacked extension\n        folder (not with\n        --bundled)\n  --native\n        test Thoron's native\n        ad-blocking engine\n        (no extension)\n        instead of\n        --extension\n  --bundled\n        test the browser's\n        own built-in uBlock\n        Origin instead of\n        --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed\n        a real window (off-\n        screen) instead of\n        headless: needed for\n        cosmetic filtering\n  --visible\n        a normal window on\n        the screen (for a\n        minute or two), as a\n        person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "30",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check\n       [-h] --browser\n       BROWSER\n       [--extension EXTENSION]\n       [--native]\n       [--bundled] --work\n       WORK\n       [--timeout TIMEOUT]\n       [--headed]\n       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "40",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke\n       [-h] --browser BROWSER --work\n       WORK [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help      show this help\n                  message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "40",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke\n       [-h] --browser BROWSER --work\n       WORK [--jxl-sample JXL_SAMPLE]\n       [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "40",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check\n       [-h] --browser BROWSER\n       [--extension EXTENSION]\n       [--native] [--bundled] --work\n       WORK [--timeout TIMEOUT]\n       [--headed] [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help      show this help\n                  message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                  unpacked extension\n                  folder (not with\n                  --bundled)\n  --native        test Thoron's native\n                  ad-blocking engine\n                  (no extension)\n                  instead of\n                  --extension\n  --bundled       test the browser's\n                  own built-in uBlock\n                  Origin instead of\n                  --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed        a real window (off-\n                  screen) instead of\n                  headless: needed for\n                  cosmetic filtering\n  --visible       a normal window on\n                  the screen (for a\n                  minute or two), as a\n                  person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "40",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check\n       [-h] --browser BROWSER\n       [--extension EXTENSION]\n       [--native] [--bundled] --work\n       WORK [--timeout TIMEOUT]\n       [--headed] [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "50",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h]\n                                   --browser\n                                   BROWSER\n                                   --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message\n                        and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "50",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h]\n                                   --browser\n                                   BROWSER\n                                   --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "50",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check\n       [-h] --browser BROWSER\n       [--extension EXTENSION] [--native]\n       [--bundled] --work WORK\n       [--timeout TIMEOUT] [--headed]\n       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message\n                        and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension\n                        folder (not with\n                        --bundled)\n  --native              test Thoron's native ad-\n                        blocking engine (no\n                        extension) instead of\n                        --extension\n  --bundled             test the browser's own\n                        built-in uBlock Origin\n                        instead of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-\n                        screen) instead of\n                        headless: needed for\n                        cosmetic filtering\n  --visible             a normal window on the\n                        screen (for a minute or\n                        two), as a person sees\n                        it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "50",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check\n       [-h] --browser BROWSER\n       [--extension EXTENSION] [--native]\n       [--bundled] --work WORK\n       [--timeout TIMEOUT] [--headed]\n       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "60",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER\n                                   --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "60",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER\n                                   --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "60",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser\n                                       BROWSER\n                                       [--extension EXTENSION]\n                                       [--native]\n                                       [--bundled] --work\n                                       WORK\n                                       [--timeout TIMEOUT]\n                                       [--headed]\n                                       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not\n                        with --bundled)\n  --native              test Thoron's native ad-blocking\n                        engine (no extension) instead of\n                        --extension\n  --bundled             test the browser's own built-in\n                        uBlock Origin instead of\n                        --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead\n                        of headless: needed for cosmetic\n                        filtering\n  --visible             a normal window on the screen (for\n                        a minute or two), as a person sees\n                        it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "60",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser\n                                       BROWSER\n                                       [--extension EXTENSION]\n                                       [--native]\n                                       [--bundled] --work\n                                       WORK\n                                       [--timeout TIMEOUT]\n                                       [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "100",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "100",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "100",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK [--timeout TIMEOUT] [--headed]\n                                       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension) instead of\n                        --extension\n  --bundled             test the browser's own built-in uBlock Origin instead of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed for cosmetic\n                        filtering\n  --visible             a normal window on the screen (for a minute or two), as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "100",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "120",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK [--jxl-sample JXL_SAMPLE] [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "120",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK [--jxl-sample JXL_SAMPLE] [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "120",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER [--extension EXTENSION] [--native] [--bundled] --work\n                                       WORK [--timeout TIMEOUT] [--headed] [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension) instead of --extension\n  --bundled             test the browser's own built-in uBlock Origin instead of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed for cosmetic filtering\n  --visible             a normal window on the screen (for a minute or two), as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "120",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER [--extension EXTENSION] [--native] [--bundled] --work\n                                       WORK [--timeout TIMEOUT] [--headed] [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "200",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK [--jxl-sample JXL_SAMPLE] [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "200",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK [--jxl-sample JXL_SAMPLE] [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "200",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER [--extension EXTENSION] [--native] [--bundled] --work WORK [--timeout TIMEOUT] [--headed] [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension) instead of --extension\n  --bundled             test the browser's own built-in uBlock Origin instead of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed for cosmetic filtering\n  --visible             a normal window on the screen (for a minute or two), as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "200",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER [--extension EXTENSION] [--native] [--bundled] --work WORK [--timeout TIMEOUT] [--headed] [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "-h"
+  ],
+  "columns": "x",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\n\nSmoke-test a freshly built browser: fresh throwaway profile, sandbox always on, local page only.\n\nFails on a non-zero exit, any crash dump, a missing or empty smoke result (the page script did not\nrun), any required capability (JS, WebGL, H.264, HEVC, AV1, JPEG XL) not reported true, or (on\nWindows) a sandbox that is not in force: every renderer of the browser must run below Medium\nintegrity and no child process may carry --no-sandbox. The sandbox is checked by reading each\nprocess's security token, not by trusting switches.\n\nWebGL on a machine without a usable GPU (a virtual machine, WSL without its GPU): Chromium 159 no longer falls\nback to software rendering by itself (SwiftShader compiles code at run time, which is attack surface), and\nThoron keeps that. When WebGL is the only capability missing, the page is opened once more with\n--enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this\nmachine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.\n    thoron-browser-checks smoke --browser out\\thoron\\chrome.exe --work C:\\thoron-build\\smoke\\win\n        --jxl-sample <chromium src>\\third_party\\libjxl\\src\\testdata\\...\\<small>.jxl\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --work WORK\n  --jxl-sample JXL_SAMPLE\n  --timeout TIMEOUT\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "smoke",
+  "argv": [
+   "--x"
+  ],
+  "columns": "x",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks smoke [-h] --browser BROWSER --work WORK\n                                   [--jxl-sample JXL_SAMPLE]\n                                   [--timeout TIMEOUT]\nthoron-browser-checks smoke: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "-h"
+  ],
+  "columns": "x",
+  "code": 0,
+  "stdout": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\n\nManifest V2 ad-blocking check (ROADMAP P1.8, later the built-in uBlock Origin release gate).\n\nRuns the browser twice, each time with a fresh throwaway profile and the sandbox on: once without\nthe extension (control) and once with it (`--load-extension`). Both runs open a local test page,\nfully offline: Chrome's host-resolver rules send the real ad host to a local server and make every\nother host fail, and background networking and component updates are off. A request the extension\nblocks never reaches the server. The page also holds an `#ad_banner` element for the generic\ncosmetic filter `###ad_banner` in EasyList (it has no rule for the class `.ad_banner`).\n\nVerdict: works (network and cosmetic blocking), partial (one of them), fails (neither), or invalid\nwhen a run cannot be trusted: it failed, the page did not make and finish all its attempts or never\nchecked the ad frame, the control saw no ads, or the control's last requests were blocked without\nthe extension (for example by an extension installed by default apps).\n    thoron-browser-checks mv2-check --browser out\\m158\\chrome.exe --extension <unpacked uBO> --work <dir>\nExit status 0 only for \"works\".\n\noptions:\n  -h, --help            show this help message and exit\n  --browser BROWSER\n  --extension EXTENSION\n                        unpacked extension folder (not with --bundled)\n  --native              test Thoron's native ad-blocking engine (no extension)\n                        instead of --extension\n  --bundled             test the browser's own built-in uBlock Origin instead\n                        of --extension\n  --work WORK\n  --timeout TIMEOUT\n  --headed              a real window (off-screen) instead of headless: needed\n                        for cosmetic filtering\n  --visible             a normal window on the screen (for a minute or two),\n                        as a person sees it\n",
+  "stderr": "",
+  "ran": null
+ },
+ {
+  "cmd": "mv2-check",
+  "argv": [
+   "--x"
+  ],
+  "columns": "x",
+  "code": 2,
+  "stdout": "",
+  "stderr": "usage: thoron-browser-checks mv2-check [-h] --browser BROWSER\n                                       [--extension EXTENSION] [--native]\n                                       [--bundled] --work WORK\n                                       [--timeout TIMEOUT] [--headed]\n                                       [--visible]\nthoron-browser-checks mv2-check: error: the following arguments are required: --browser, --work\n",
+  "ran": null
+ }
+]

@@ -15,8 +15,8 @@ Upstream's own files are not copied here. The build fetches them at the pinned c
 
 ```shell
 git clone https://github.com/gz83/thorium upstream
-py -3 -I tools/build/source_tree.py verify --upstream upstream --source source
-py -3 -I tools/build/source_tree.py materialize --upstream upstream --source source --out <new folder>
+cargo run -q --release -p thoron-build -- source-tree verify --upstream upstream --source source
+cargo run -q --release -p thoron-build -- source-tree materialize --upstream upstream --source source --out <new folder>
 ```
 
 `verify` puts the overlay on the pinned commit and compares the tree hash with the one on record, so a

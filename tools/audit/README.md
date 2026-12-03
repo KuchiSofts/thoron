@@ -1,22 +1,23 @@
 # Audit toolkit
 
 Security checks that run **before every upstream merge and before every release**. These tools only
-read; they never execute anything from the code or archives they inspect. They use the Python standard
-library only.
+read; they never execute anything from the code or archives they inspect. They are one Rust program,
+`thoron-audit` ([`crates/audit`](../../crates/audit)), a command for each check: `cargo build --release -p
+thoron-audit` puts it in `target/release`.
 
 | Tool | Answers | Example |
 |---|---|---|
-| `audit_diff.py` | What does upstream **add**? It reports binaries (including executables disguised as images), submodule and `.gitmodules` changes, CI workflow changes, network endpoints, suspicious code patterns, new flags and switches, and changes to security features. | `py -3 -I tools/audit/audit_diff.py . "$(git merge-base HEAD gz83/M158)" gz83/M158 --strict` |
-| `patch_delta.py` | What changed **inside** upstream's patches? For every patch file that differs it says whether the patch still makes the same change (only context, offsets or index lines moved) or which lines it gained and lost. | `py -3 -I tools/audit/patch_delta.py . <old commit> <new commit> --show` |
-| `crx_id.py` | Is a bundled extension genuine? It verifies the CRX3 **RSA signature** and checks that the signing key matches the expected extension ID. | `py -3 -I tools/audit/crx_id.py uBlock0_1.75.0.chromium.crx --expect fkgkibajhfbepljeaefdnfnegdcjomkh` |
-| `binary_policy.py` | Does the repository carry only what it may? It fails on any prebuilt executable, library, package or archive (found by content, so renamed files are caught) that has no allowlist entry with its SHA-256, licence and source, and always on proprietary blobs such as the Widevine CDM. | `py -3 -I tools/audit/binary_policy.py` |
-| `compare_release.py` | Is an installed or extracted copy byte-identical to the published release ZIP? It warns about any extra executable, which could be DLL side-loading. | `py -3 -I tools/audit/compare_release.py Thorium_AVX2_x.zip "%LOCALAPPDATA%\Thorium\Application" --strict` |
+| `thoron-audit audit-diff` | What does upstream **add**? It reports binaries (including executables disguised as images), submodule and `.gitmodules` changes, CI workflow changes, network endpoints, suspicious code patterns, new flags and switches, and changes to security features. | `thoron-audit audit-diff . "$(git merge-base HEAD gz83/M158)" gz83/M158 --strict` |
+| `thoron-audit patch-delta` | What changed **inside** upstream's patches? For every patch file that differs it says whether the patch still makes the same change (only context, offsets or index lines moved) or which lines it gained and lost. | `thoron-audit patch-delta . <old commit> <new commit> --show` |
+| `thoron-audit crx-id` | Is a bundled extension genuine? It verifies the CRX3 **RSA signature** and checks that the signing key matches the expected extension ID. | `thoron-audit crx-id uBlock0_1.75.0.chromium.crx --expect fkgkibajhfbepljeaefdnfnegdcjomkh` |
+| `thoron-audit binary-policy` | Does the repository carry only what it may? It fails on any prebuilt executable, library, package or archive (found by content, so renamed files are caught) that has no allowlist entry with its SHA-256, licence and source, and always on proprietary blobs such as the Widevine CDM. | `thoron-audit binary-policy` |
+| `thoron-audit compare-release` | Is an installed or extracted copy byte-identical to the published release ZIP? It warns about any extra executable, which could be DLL side-loading. | `thoron-audit compare-release Thorium_AVX2_x.zip "%LOCALAPPDATA%\Thorium\Application" --strict` |
 
-## `audit_diff.py`
+## `audit-diff`
 
 ### Built for hostile input
 
-`audit_diff.py` is designed so a crafted change cannot hide from it:
+`audit-diff` is designed so a crafted change cannot hide from it:
 - File list: taken from `git diff --raw -z`.
 - File contents: read by blob ID. They never go through file names, and never through the
   user's diff or `textconv` settings.
@@ -77,14 +78,14 @@ Endpoints on hosts where anyone can publish files are reported together with the
 Known upstream owners are not reported.
 
 A `--strict` failure is not automatically malicious. For example, upstream updates Google's
-Widevine binaries, which `binary_policy.py` keeps out of this repository entirely. It means **a human must review each finding** before the merge or release
+Widevine binaries, which `binary-policy` keeps out of this repository entirely. It means **a human must review each finding** before the merge or release
 proceeds. Record the outcome in the pull request or release notes.
 
-## `patch_delta.py`
+## `patch-delta`
 
-Upstream is a patch series, so most of its commits change patch files, and `audit_diff.py` sees a
+Upstream is a patch series, so most of its commits change patch files, and `audit-diff` sees a
 patch file as text: it cannot tell a line the patch adds from a line of context. A refreshed patch
-differs in every hunk header although it makes the same change. `patch_delta.py` compares what each
+differs in every hunk header although it makes the same change. `patch-delta` compares what each
 patch does:
 
 | State | Meaning |
@@ -94,18 +95,18 @@ patch does:
 | `added`, `deleted` | The patch file is new or gone. Read a new patch in full. |
 
 ```shell
-py -3 -I tools/audit/patch_delta.py . <old commit> <new commit>
-py -3 -I tools/audit/patch_delta.py . <old commit> <new commit> --show other/<name>.patch
+thoron-audit patch-delta . <old commit> <new commit>
+thoron-audit patch-delta . <old commit> <new commit> --show other/<name>.patch
 ```
 
 Both revisions may be trees, so Thoron's own copy of a patch can be compared with upstream's (the
 difference then includes the attribution header Thoron adds to every patch):
 
 ```shell
-py -3 -I tools/audit/patch_delta.py . <pinned upstream commit> HEAD:source/overlay --show other/<name>.patch
+thoron-audit patch-delta . <pinned upstream commit> HEAD:source/overlay --show other/<name>.patch
 ```
 
-It reads the same way as `audit_diff.py`: the file list from `git diff --raw -z`, contents by blob
+It reads the same way as `audit-diff`: the file list from `git diff --raw -z`, contents by blob
 ID, and every hunk by the line counts its header declares, so a line that looks like a header cannot
 hide a change. Lines outside the hunks (file names, modes, binary payloads, the text above the first
 file) are compared too; only `index` lines and hunk headers are left out.
@@ -113,7 +114,7 @@ file) are compared too; only `index` lines and hunk headers are left out.
 ## Tests
 
 ```shell
-py -3 -I -m unittest discover -s tools -t . -p "test_*.py" -v
+cargo test -p thoron-audit
 ```
 
 The tests include regression cases for every evasion found in review: header-like content lines,

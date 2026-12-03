@@ -104,7 +104,7 @@ Residual risks, stated plainly:
    privilege), so it gives such a program nothing it does not have already.
 5. A portable folder has no file permissions on FAT or exFAT media: any program on the host, and
    anyone who holds the drive, can change the program. A folder can be compared byte for byte with the
-   release ZIP: `tools/audit/compare_release.py`.
+   release ZIP: `thoron-audit compare-release`.
 6. Snapshots and the N-1 folder are second copies of what the profile holds. Proposed: they get the
    profile's permissions, are deleted when they leave the last-2 window, and are deleted by an
    uninstall with "Also delete browsing data" ticked.
@@ -174,7 +174,7 @@ Residual risks:
    exposed, the passphrase included. Nothing in Thoron prevents that.
 3. A drive that was out of sight can come back with a changed Thoron that records the passphrase:
    the folder carries its own program, and nothing on the drive can vouch for it. Compare it with the
-   release ZIP (`tools/audit/compare_release.py`); code signing (**S.8**) will help on Windows.
+   release ZIP (`thoron-audit compare-release`); code signing (**S.8**) will help on Windows.
 4. A weak passphrase falls to offline guessing whatever the parameters are.
 5. The host's swap and hibernation files may keep key material after the drive has left.
 6. The original of an adopted upstream folder still holds every password unencrypted, often on the
@@ -195,7 +195,7 @@ Residual risks:
 
 | Topic | Where it is covered |
 |---|---|
-| Chromium's own security, the sandbox | `tools/build/smoke.py` proves the sandbox on every build; ROADMAP **S.5** |
+| Chromium's own security, the sandbox | `thoron-browser-checks smoke` proves the sandbox on every build; ROADMAP **S.5** |
 | Code taken from upstream | The audit before every merge: [`tools/audit`](../../tools/audit/README.md), ROADMAP **S.1** |
 | The repository and what it may hold | ROADMAP **P2.26**, **L.6** |
 | Updates of ad-blocking lists and resources | [Native ad-blocking design](../design/2026-11-09-native-adblock-design.md), sections 8 and 12.69 (ROADMAP **P5.15**, **P5.23**) |

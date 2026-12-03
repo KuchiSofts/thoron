@@ -15,6 +15,7 @@ otherwise.
   examples use `C:\thoron-build`; set `THORON_BUILD_ROOT` to use another folder.
 - 32 GB of RAM at least; 64 GB is recommended.
 - Git for Windows and Python 3 with the `py` launcher.
+- Rust (rustup's stable toolchain), for Thoron's own build tools.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components
     (`Microsoft.VisualStudio.Workload.NativeDesktop`);
@@ -116,10 +117,18 @@ gclient --version
 The first `gclient` run downloads its own tools (CIPD client, Python, Git) and should print the
 `gclient` help text with exit code 0.
 
+Thoron's own build tools are Rust programs in this repository (`crates/`). Build them once with Rust's own
+toolchain (rustup, stable) and put them on the window's `PATH`; the steps below run them by name:
+
+```powershell
+cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks
+$env:PATH = "$PWD\target\release;$env:PATH"
+```
+
 ## 4. Preflight
 
 ```powershell
-py -3 -I tools\build\pipeline.py preflight --root $env:THORON_BUILD_ROOT --need-gb 250
+thoron-build pipeline preflight --root $env:THORON_BUILD_ROOT --need-gb 250
 ```
 
 Expected: `preflight: OK`. It checks free space, cloud-synced paths and drives, and spaces in the
@@ -177,7 +186,7 @@ window, so the patches keep their LF line endings:
 git fetch --no-tags https://github.com/gz83/thorium.git refs/tags/M156.0.8078.28
 git worktree add --detach $env:THORON_BUILD_ROOT\upstream-M156 FETCH_HEAD
 git -C $env:THORON_BUILD_ROOT\upstream-M156 rev-parse HEAD
-py -3 -I tools\build\pipeline.py apply --tree $env:THORON_BUILD_ROOT\upstream-M156 `
+thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\upstream-M156 `
     --src $env:THORON_BUILD_ROOT\chromium\src --profile avx2 --log $env:THORON_BUILD_ROOT\logs\apply-M156-win.log
 ```
 
@@ -196,8 +205,8 @@ ID, ProgIDs, COM class IDs) and stops without changing anything if an expected s
 Running it again changes nothing.
 
 ```powershell
-py -3 -I tools\build\thoron_identity.py --src $env:THORON_BUILD_ROOT\chromium\src --dry-run
-py -3 -I tools\build\thoron_identity.py --src $env:THORON_BUILD_ROOT\chromium\src
+thoron-identity --src $env:THORON_BUILD_ROOT\chromium\src --dry-run
+thoron-identity --src $env:THORON_BUILD_ROOT\chromium\src
 ```
 
 Expected on M156: about 610 files (575 string and translation files, 24 icons, the install modes,
@@ -218,7 +227,7 @@ the Windows browser and installer, and no Linux package ([`M159_REBASE.md`](M159
 ## 8. Build
 
 The release configuration is upstream's `other\AVX2\win_AVX2_args.gn` with Thoron's privacy
-choices applied by `tools/build/release_args.py` (no RLZ tracking library, no bundled Widevine,
+choices applied by `thoron-build release-args` (no RLZ tracking library, no bundled Widevine,
 no Google API keys in `args.gn`; every choice and its reason is in [`RELEASE_ARGS.md`](RELEASE_ARGS.md),
 which also covers the keys upstream's patch compiles in, ROADMAP L.8).
 Widevine itself stays enabled, and the browser downloads it from Google when a site needs it.
@@ -229,11 +238,10 @@ installer's archive step signs what it packs ([`docs/release/SIGNING.md`](../rel
 cd $env:THORON_BUILD_ROOT\chromium\src
 $outDir = 'out\thoron-m156-avx2'
 New-Item -ItemType Directory -Force $outDir | Out-Null
-$repo = 'C:\path\to\thoron'   # this repository
-py -3 -I "$repo\tools\build\release_args.py" compose --platform win `
+thoron-build release-args compose --platform win `
     --upstream $env:THORON_BUILD_ROOT\upstream-M156\other\AVX2\win_AVX2_args.gn `
     --source "gz83 <commit> other/AVX2/win_AVX2_args.gn" --out "$outDir\args.gn"
-py -3 -I "$repo\tools\build\release_args.py" check --platform win --args "$outDir\args.gn"
+thoron-build release-args check --platform win --args "$outDir\args.gn"
 gn gen $outDir
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 autoninja -j 12 -C $outDir chrome mini_installer
@@ -361,7 +369,7 @@ your cookies and saved passwords.
 Write the build record. It holds no personal paths; check it before sharing it.
 
 ```powershell
-py -3 -I tools\build\pipeline.py buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_BUILD_ROOT\chromium\src `
+thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_BUILD_ROOT\chromium\src `
     --repo . --upstream-ref "gz83 M156.0.8078.28 de9a1bc6" --variant win-x64-avx2 `
     --args <out dir>\args.gn --toolchain toolchain.json --started <epoch> --finished <epoch> `
     --out <out dir>\BUILDINFO.json
@@ -373,7 +381,7 @@ Then run the smoke test. It starts the browser with a fresh, throwaway profile, 
 sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed:
 
 ```powershell
-py -3 -I tools\build\smoke.py --browser <out dir>\thoron.exe --work $env:THORON_BUILD_ROOT\smoke\win `
+thoron-browser-checks smoke --browser <out dir>\thoron.exe --work $env:THORON_BUILD_ROOT\smoke\win `
     --jxl-sample $env:THORON_BUILD_ROOT\chromium\src\third_party\blink\web_tests\external\wpt\jpegxl\resources\3x3_srgb_lossless.jxl
 ```
 

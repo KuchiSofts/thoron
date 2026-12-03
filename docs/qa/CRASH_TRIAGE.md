@@ -30,7 +30,7 @@ folder of section 2 and the log must show no request that carries it.
 
 - A dump is a `.dmp` file, a minidump: a part of the memory of the process that crashed.
 - On Linux the launcher script removes pending dumps older than 30 days.
-- The smoke test of every build ([`tools/build/smoke.py`](../../tools/build/smoke.py)) fails when its
+- The smoke test of every build ([`thoron-browser-checks smoke`](../../crates/browser-checks/src/smoke.rs)) fails when its
   throwaway profile ends with any file in these folders, so a build that crashes at start does not
   become a release.
 - To say how many dumps there are, count the files. Nobody needs to open or send them for that.
@@ -107,7 +107,7 @@ the frames as module and offset.
    damaged heap, a crash a web page can cause on demand. Then no details go into the public issue: the
    reporter is asked to use private reporting ([`SECURITY.md`](../../SECURITY.md)), and a bug that
    Chromium of the same version shares goes to the Chromium project.
-3. Reproduce on a throwaway profile, never on a real one. For a crash at start, `smoke.py` is the
+3. Reproduce on a throwaway profile, never on a real one. For a crash at start, `thoron-browser-checks smoke` is the
    shortest way. Try the same steps in Chromium and in upstream Thorium of the same version.
 4. Find whose code it is and set one `origin-` label: Thoron's own code or patches, an upstream
    Thorium patch, Chromium, or something outside the browser.
@@ -221,7 +221,7 @@ Conditions, each to be met before the first publication:
 - The same program. The benchmarks (ROADMAP **Q.1**) show no difference between a build with
   symbols and one without.
 - No private paths. Symbol files can carry source paths of the build machine. Before publication
-  they are scanned for the build root and for user names, as `tools/build/buildinfo.py` and the
+  they are scanned for the build root and for user names, as `thoron-build buildinfo` and the
   privacy linter do for their files, and a hit stops the release. Proposed; not built yet.
 - No withheld source. While files are withheld from `source/` (ROADMAP **L.1**, **L.8**), symbols
   would name what is in them. Both lists must be empty before the first release anyway.
@@ -253,6 +253,6 @@ for, and triage works from reproduction and from module and offset.
 4. The labels of section 5 need someone with rights on the repository to create them.
 5. `*.dmp` in `.gitignore`: proposed, so a dump cannot be committed by accident.
 6. The no-upload check of section 1: proposed as an addition to `tools/qa/netlog_hosts.py` or
-   `tools/build/smoke.py`.
+   `thoron-browser-checks smoke`.
 7. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
    and correct this page.

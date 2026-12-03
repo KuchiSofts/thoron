@@ -103,7 +103,7 @@ are kept as an overlay on one pinned upstream commit:
 - `source/overlay/`: every file Thoron adds or changes on top of that commit;
 - `source/REMOVED.txt`: the upstream files Thoron leaves out.
 
-`tools/build/source_tree.py` rebuilds the build tree from these and checks the hash, so anyone can see and
+`thoron-build source-tree` rebuilds the build tree from these and checks the hash, so anyone can see and
 reproduce exactly what a release was built from. Upstream's own files are fetched, not copied into `main`.
 
 A file that must not be published is recorded by its hash only: the patch with Google credentials that

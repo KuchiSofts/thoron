@@ -44,7 +44,7 @@ A change is complete only when **all** of these are true:
    - `CREDITS.md` / `NOTICE` if code came from someone else;
    - any affected file under `docs/`.
 4. Linter and binary policy pass: `cargo run -q -p thoron-docs -- check --private` and
-   `py -3 -I tools/audit/binary_policy.py` (no prebuilt or proprietary binaries in the repository).
+   `cargo run -q -p thoron-audit -- binary-policy` (no prebuilt or proprietary binaries in the repository).
 
 ## Copyright and attribution
 
@@ -72,7 +72,7 @@ to it.
 
 - Every new or changed image must be reviewed by a maintainer before merging. That covers
   icons, illustrations, screenshots and anything embedded as data inside patches.
-- `tools/audit/audit_diff.py --strict` fails on adult terms and sites, both in added text and in file
+- `thoron-audit audit-diff --strict` fails on adult terms and sites, both in added text and in file
   names. It is a safety net, not a replacement for review.
 - Thoron ships no hidden pages or Easter eggs (see ROADMAP **S.11**).
 
@@ -82,7 +82,7 @@ Every upstream merge is audited first:
 
 ```shell
 # Audit only what upstream added since our last common commit (not our own divergence):
-py -3 -I tools/audit/audit_diff.py . "$(git merge-base HEAD <upstream-ref>)" <upstream-ref> --section all --strict
+cargo run -q -p thoron-audit -- audit-diff . "$(git merge-base HEAD <upstream-ref>)" <upstream-ref> --section all --strict
 ```
 
 A `--strict` failure is not automatically malicious, but **every finding must be reviewed by a person**,

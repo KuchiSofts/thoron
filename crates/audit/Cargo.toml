@@ -1,0 +1,19 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-audit"
+version = "0.1.0"
+description = "Security checks of upstream changes and releases: what a change adds, binaries, CRX signatures, release copies, patch deltas"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-audit"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+regex = "1"
+num-bigint = "0.4"
+miniz_oxide = "0.8"

@@ -115,7 +115,7 @@ a real page (it becomes P5.14's first step).
 - `adblock` **0.13.3**: Chromium's crate tooling refuses versions younger than 14 days (supply-chain rule), so
   0.13.5 waits.
 - Crates come from Chromium's own `gnrt` (vendor, then gen), pinned and checksummed in `Cargo.lock`;
-  `tools/build/rust_crates.py` repeats it on Windows (where `gnrt` passes paths git and `gn` reject).
+  `thoron-build rust-crates` repeats it on Windows (where `gnrt` passes paths git and `gn` reject).
 - `regex` outside tests: Chromium lists the Rust `regex` crate for tests only and uses RE2 in C++.
   `adblock` always needs it. Thoron allows it (with `aho-corasick`): memory-safe Rust with guaranteed
   linear-time matching, so a hostile list cannot cause catastrophic backtracking. Recorded in

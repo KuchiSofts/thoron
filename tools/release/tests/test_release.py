@@ -446,7 +446,7 @@ class ReleaseFixture(Fixture):
             self.repo_file("docs/wiki/Versions.md", f"# Versions\n\nThe newest version is **{thoron}**.\n")
 
     def record(self, **changes):
-        """BUILDINFO as tools/build/buildinfo.py writes it for a release build, with `changes`."""
+        """BUILDINFO as thoron-build buildinfo writes it for a release build, with `changes`."""
         info = {"variant": VARIANT, "source_tag": f"v{THORON}", "chromium_tag": "158.0.8127.30",
                 "thoron_commit": COMMIT, "thoron_dirty": False}
         info.update(changes)

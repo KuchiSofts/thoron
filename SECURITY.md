@@ -58,7 +58,7 @@ There is no Thoron release yet. **In place today:** the upstream audit and exten
   A human reviews every finding.
 - An extension bundled with a release is pinned by SHA-256 to the author's official release, its CRX3
   RSA signature is verified, and its ID is checked against the expected author key
-  (`tools/audit/crx_id.py --expect <id>`); Chromium verifies the signature again at install time. No
+  (`thoron-audit crx-id --expect <id>`); Chromium verifies the signature again at install time. No
   release bundles one now: Thoron adblock replaced the bundled uBlock Origin (ROADMAP P5.24).
 - Thoron only contacts its update manifest and package URLs for itself, and sends no telemetry (see
   ROADMAP **S.10**).

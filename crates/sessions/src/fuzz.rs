@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::*;
+use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style};
 use thoron_common::pyrandom::Random;
 
@@ -472,7 +473,8 @@ pub struct Fuzzer<'a> {
     pub slowest_note: bool,
     /// The longest crash line (the Firefox fuzzer cuts it at 500 characters).
     pub crash_cut: Option<usize>,
-    pub usage: &'a str,
+    /// The help's description.
+    pub description: &'a str,
 }
 
 /// What a run found.
@@ -586,55 +588,54 @@ pub fn run(
     found
 }
 
+/// The command line of a fuzzer as the Python fuzzer's argparse read it.
+pub fn parser(fuzzer: &Fuzzer) -> Parser {
+    Parser::new(
+        format!("thoron-{}", fuzzer.program.replace('_', "-")),
+        fuzzer.description,
+        vec![
+            Opt::value("--minutes").float().default("1.0").help("how long to run"),
+            Opt::value("--seed")
+                .int()
+                .help("the first seed (default: from the clock, printed)"),
+            Opt::value("--out").help("folder for the inputs that crash or hang"),
+            Opt::value("--slow")
+                .float()
+                .default("10.0")
+                .help("seconds after which an input counts as a hang"),
+            Opt::value("--repeat")
+                .int()
+                .help("run the input of this one seed again and show what happens"),
+        ],
+    )
+}
+
 /// The command line of a fuzzer: its exit status (0 when nothing crashed or hung, 1 when something did, 2 for
 /// arguments it does not take). `quiet` keeps a caught panic from being printed where it happens.
 pub fn main_with(fuzzer: &Fuzzer, args: &[String], out: &mut dyn Write, err: &mut dyn Write, quiet: &dyn Fn()) -> i32 {
-    let (mut minutes, mut seed, mut folder, mut slow, mut repeat) = (1.0f64, None, None::<PathBuf>, 10.0f64, None);
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let (name, inline) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
-        };
-        if name == "-h" || name == "--help" {
-            let _ = writeln!(out, "{}", fuzzer.usage);
-            return 0;
-        }
-        if !["--minutes", "--seed", "--out", "--slow", "--repeat"].contains(&name) {
-            let _ = writeln!(
-                err,
-                "{}: unrecognized arguments: {arg}\n\n{}",
-                fuzzer.program, fuzzer.usage
-            );
-            return 2;
-        }
-        let Some(value) = inline.or_else(|| args.next().cloned()) else {
-            let _ = writeln!(err, "{}: argument {name}: expected one argument", fuzzer.program);
-            return 2;
-        };
-        let bad = |kind: &str, err: &mut dyn Write| {
-            let _ = writeln!(
-                err,
-                "{}: argument {name}: invalid {kind} value: '{value}'",
-                fuzzer.program
-            );
-            2
-        };
-        match name {
-            "--minutes" | "--slow" => match value.trim().parse::<f64>() {
-                Ok(v) if name == "--minutes" => minutes = v,
-                Ok(v) => slow = v,
-                Err(_) => return bad("float", err),
-            },
-            "--seed" | "--repeat" => match value.trim().parse::<i64>() {
-                Ok(v) if name == "--seed" => seed = Some(v),
-                Ok(v) => repeat = Some(v),
-                Err(_) => return bad("int", err),
-            },
-            _ => folder = Some(PathBuf::from(value)),
-        }
-    }
-    if let Some(repeat) = repeat {
+    main_for(fuzzer, args, out, err, quiet, thoron_common::pyargs::terminal_columns())
+}
+
+/// [`main_with`], its help and errors wrapped for a terminal `columns` wide.
+pub fn main_for(
+    fuzzer: &Fuzzer,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    quiet: &dyn Fn(),
+    columns: i64,
+) -> i32 {
+    let a = match parser(fuzzer).parse_for(args, columns) {
+        Ok(a) => a,
+        Err(stop) => return stop.write(out, err),
+    };
+    let minutes = a.float("--minutes").unwrap_or(1.0);
+    let slow = a.float("--slow").unwrap_or(10.0);
+    // `type=Path`: str(Path(text))
+    let folder = a
+        .get("--out")
+        .map(|text| PathBuf::from(thoron_common::paths::path_str(text)));
+    if let Some(repeat) = a.int("--repeat") {
         let data = (fuzzer.mutate)(&mut Random::new(repeat));
         let _ = writeln!(out, "fuzz: seed {repeat}, {} bytes", data.len());
         if let Err(why) = checked(fuzzer, &data) {
@@ -644,7 +645,7 @@ pub fn main_with(fuzzer: &Fuzzer, args: &[String], out: &mut dyn Write, err: &mu
         let _ = writeln!(out, "fuzz: no crash");
         return 0;
     }
-    let seed = seed.unwrap_or_else(|| now() as i64);
+    let seed = a.int("--seed").unwrap_or_else(|| now() as i64);
     quiet();
     let found = run(fuzzer, minutes, seed, folder.as_deref(), slow, &mut |line| {
         let _ = writeln!(out, "{line}");
@@ -670,25 +671,27 @@ pub fn main_with(fuzzer: &Fuzzer, args: &[String], out: &mut dyn Write, err: &mu
     }
 }
 
-pub const USAGE: &str = "\
+/// The help's description: the Python fuzzer's docstring, its command lines as this program has them.
+pub const DESCRIPTION: &str = "\
 Fuzzing of the session reader (ROADMAP P3.15): mutated golden files must never crash or hang it.
 
-Each input is one of the golden session files (tools/migrate/tests/data/sessions/*/, built into the program) or a
-small made-up one, changed by one to four mutations: flipped bits, bytes set to edge values, cuts, splices from
-another file, huge lengths written over a command's size or a pickle's length field, commands dropped, doubled or
-given another id, random bytes put in. Every input is read as a Session_ and as a Tabs_ file, and its saved-group
-links are taken out as the import does. Only a SessionError may come out; anything else is a crash. Inputs that
-read must give JSON, the unlinking must not change their reading, and copying a file command by command must give
-the same bytes. An input slower than --slow seconds counts as a hang.
+Each input is one of the golden session files (`tools/migrate/tests/data/sessions/*/`) or a small made-up one,
+changed by one to four mutations: flipped bits, bytes set to edge values, cuts, splices from another file,
+huge lengths written over a command's size or a pickle's length field, commands dropped, doubled or given
+another id, random bytes put in. Every input is read as a `Session_` and as a `Tabs_` file, and its saved-group
+links are taken out as the import does. Only `SessionError` may come out; anything else is a crash. Inputs that
+read must give JSON, the unlinking must not change their reading, and copying a file command by command must
+give the same bytes. An input slower than --slow seconds counts as a hang.
 
 Input N of a run with seed S is made from the seed S + N, so a failure repeats: the seed is printed and the input
-saved to --out (crash-<seed>.bin); --repeat <seed> runs that one input again and shows the error.
-    thoron-fuzz-sessions --minutes 20 [--seed 1] [--out <folder>] [--slow <seconds>]
+saved to --out (`crash-<seed>.bin`); `--repeat <seed>` runs that one input again and shows the error.
+    thoron-fuzz-sessions --minutes 20 [--seed 1] [--out <folder>]
     thoron-fuzz-sessions --repeat 123456
 For a long run in the background (PowerShell), with the output in a file:
     Start-Process thoron-fuzz-sessions.exe -ArgumentList '--minutes','1440','--out','<folder>'
         -RedirectStandardOutput <folder>\\fuzz.log -WindowStyle Hidden
-Exit status 0 when nothing crashed or hung.";
+Exit status 0 when nothing crashed or hung.
+";
 
 /// The fuzzer of the session reader, with `check` as its check.
 pub fn fuzzer<'a>(
@@ -704,6 +707,6 @@ pub fn fuzzer<'a>(
         check,
         slowest_note: true,
         crash_cut: None,
-        usage: USAGE,
+        description: DESCRIPTION,
     }
 }

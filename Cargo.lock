@@ -596,6 +596,7 @@ dependencies = [
 name = "thoron-firefox-sessions"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "thoron-common",
  "thoron-import-profile",
  "thoron-sessions",

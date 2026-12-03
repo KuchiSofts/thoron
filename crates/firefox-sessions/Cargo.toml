@@ -20,3 +20,6 @@ path = "src/fuzz_main.rs"
 thoron-common = { path = "../common" }
 thoron-import-profile = { path = "../import-profile" }
 thoron-sessions = { path = "../sessions" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

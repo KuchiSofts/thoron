@@ -315,7 +315,7 @@ mod signed {
             ar::build(&s.debs(), &s.dir.join("a"), &s.home, &s.key, 0, None),
             Err(ar::AptError::Apt(_))
         ));
-        let twice = vec![s.debs()[0].clone(), s.debs()[0].clone()];
+        let twice = [s.debs()[0].clone(), s.debs()[0].clone()];
         assert!(matches!(
             ar::build(&twice, &s.dir.join("b"), &s.home, &s.key, 30, None),
             Err(ar::AptError::Apt(_))

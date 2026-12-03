@@ -435,7 +435,7 @@ mod on_linux {
     /// install-for-this-user (P3.10): the program into ~/.local/share/thoron, a menu entry and a systemd user
     /// timer, no administrator rights; --remove takes them away and keeps the profile.
     struct PerUser {
-        dir: Temp,
+        _dir: Temp,
         home: PathBuf,
         root: PathBuf,
         bin: PathBuf,
@@ -463,7 +463,7 @@ mod on_linux {
             executable(&bin.join("systemctl"), "#!/bin/sh\necho \"$@\" >> \"$SYSTEMCTL_LOG\"\n");
             let log = dir.join("systemctl.log");
             PerUser {
-                dir,
+                _dir: dir,
                 home,
                 root,
                 bin,
@@ -521,7 +521,6 @@ mod on_linux {
         assert!(fs::read_to_string(&p.log)
             .unwrap()
             .contains("--user disable --now thoron-update.timer"));
-        drop(p.dir);
     }
 
     #[test]

@@ -23,9 +23,9 @@
 //! - [`handover`]: native blocking on by default, the hand-over from uBlock Origin (P5.17, P5.24);
 //! - [`site_switch`]: the per-site switch (P5.16).
 //!
-//! The local web server is thoron_qa's (HTTP/1.0 or HTTP/1.1 as each check's Python one), [`mv2`] the ad test
-//! page of tools/build/mv2_check.py that the per-site switch check loads, [`common`] what the checks write
-//! alike. The hash a WebSocket handshake needs is thoron_common's SHA-1.
+//! The local web server is thoron_qa's (HTTP/1.0 or HTTP/1.1 as each check's Python one), the ad test page and
+//! its server that the per-site switch check loads are tools/build/mv2_check.py's in thoron-browser-checks,
+//! [`common`] is what the checks write alike. The hash a WebSocket handshake needs is thoron_common's SHA-1.
 
 use std::path::PathBuf;
 
@@ -39,7 +39,6 @@ pub mod header;
 pub mod hosts;
 pub mod htmlfilter;
 pub mod largemedia;
-pub mod mv2;
 pub mod proceed;
 pub mod redirect;
 pub mod rules;

@@ -563,6 +563,7 @@ dependencies = [
  "libc",
  "regex",
  "serde_json",
+ "thoron-browser-checks",
  "thoron-common",
  "thoron-qa",
 ]

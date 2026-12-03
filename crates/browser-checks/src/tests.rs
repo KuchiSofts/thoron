@@ -593,6 +593,38 @@ mod mv2_tests {
         assert_eq!(parse_result("<html>no result</html>").unwrap(), None);
     }
 
+    // from qa-adblock-engine, which had a copy of the page and the server
+    #[test]
+    fn test_the_ad_test_page_asks_the_ad_host_ten_times() {
+        let page = mc::page();
+        assert!(page.contains("const ATTEMPTS = 10;"));
+        assert!(page.contains("s.src = 'http://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?n=' + n++;"));
+        assert!(page.contains("}, 2000);\nsetTimeout(addFrame, 14000);"));
+        assert!(page.contains("<img src=\"/hold?ms=26000\" alt=\"\">"));
+        assert!(!page.contains("%("));
+    }
+
+    // from qa-adblock-engine, which had a copy of the page and the server
+    #[test]
+    fn the_ad_test_server_records_what_arrives() {
+        let server = TestServer::start(&std::env::temp_dir()).unwrap();
+        let base = format!("http://127.0.0.1:{}", server.port);
+        let post = |body: &[u8]| {
+            http_client::request("POST", &format!("{base}/result"), Some(body))
+                .unwrap()
+                .0
+        };
+        let script = http_client::get(&format!("{base}/pagead/js/adsbygoogle.js?n=3")).unwrap();
+        assert_eq!(script, b"window.__thoronAd = 1;");
+        assert_eq!(server.ad_requests(), 1);
+        assert_eq!(post(b"{\"attempts\": 10}"), 200);
+        let expected = dict(vec![("attempts", Value::int(10))]);
+        assert_eq!(server.posted(), Some(expected.clone()));
+        // a page's text that is not JSON is refused, and what came before stays
+        assert_eq!(post(b"not json"), 400);
+        assert_eq!(server.posted(), Some(expected));
+    }
+
     #[test]
     fn test_server_counts_ad_requests_only() {
         let server = TestServer::start(&std::env::temp_dir()).unwrap();

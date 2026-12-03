@@ -20,13 +20,13 @@ use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, get, Stop};
-use crate::{mv2, syntax, Options};
+use crate::{syntax, Options};
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
 /// A site no list names.
 pub const PAGE_HOST: &str = "redirect-check.test";
 /// EasyList blocks every request to it.
-pub const AD_HOST: &str = mv2::AD_HOST;
+pub use thoron_browser_checks::mv2_check::AD_HOST;
 pub const AD_PATHS: [&str; 5] = ["/ad.js", "/ad.gif", "/data.json", "/frame.html", "/ad2.js"];
 pub const CLEANED_PATHS: [&str; 3] = ["/data.json", "/inner.html", "/landing.html"];
 pub const RESULTS: [&str; 3] = ["page", "landing", "insist"];

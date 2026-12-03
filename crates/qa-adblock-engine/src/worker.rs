@@ -23,12 +23,12 @@ use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
 use crate::common::{self, full, get, Stop};
-use crate::{mv2, Options};
+use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
 pub const SITE: &str = "127.0.0.1";
 /// EasyList blocks every request to it.
-pub const AD_HOST: &str = mv2::AD_HOST;
+pub use thoron_browser_checks::mv2_check::AD_HOST;
 /// A rule that is nothing but a script's path.
 static PLAIN_PATH_RE: LazyLock<Regex> = LazyLock::new(|| full(r"/[a-z0-9_/-]+\.js"));
 pub const RESULT_TIMEOUT_S: f64 = 60.0;

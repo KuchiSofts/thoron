@@ -198,3 +198,28 @@ fn test_a_deb_is_read_without_unpacking_it() {
         1
     );
 }
+
+#[test]
+fn test_what_follows_the_data_member_is_never_read() {
+    // Python's generator stopped at data.tar: junk after it (a size that is not a number) was no error there
+    let tmp = Temp::new("elf-junk");
+    let path = tmp.join("thoron.deb");
+    let files = package(183, "/lib/ld-linux-aarch64.so.1");
+    let named: Vec<(&str, Vec<u8>)> = files.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let mut data = deb(&named, true);
+    let mut junk = format!("{:<48}{:<10}`\n", "junk/", "12x").into_bytes();
+    junk.extend(b"x".repeat(12));
+    data.extend(&junk);
+    std::fs::write(&path, &data).unwrap();
+    assert_eq!(
+        check::check(items(&check::deb_files(&path).unwrap()), "linux-arm64"),
+        (vec![], 2)
+    );
+    // read whole, the same junk is Python's ValueError
+    assert_eq!(
+        check::ar_members(&data).unwrap_err().to_string(),
+        "ValueError: invalid literal for int() with base 10: '12x'"
+    );
+    let members: Vec<String> = check::ArMembers::new(&data).take(3).map(|m| m.unwrap().0).collect();
+    assert_eq!(members, vec!["debian-binary", "control.tar.xz", "data.tar.xz"]);
+}

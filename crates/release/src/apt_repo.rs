@@ -169,7 +169,9 @@ pub fn format_fields(fields: &Fields) -> String {
 }
 
 pub fn control_of(deb: &[u8]) -> Result<Fields, AptError> {
-    for (name, member) in elf_check::ar_members(deb)? {
+    // the members one by one, as Python's generator: what follows the control file is never read
+    for found in elf_check::ArMembers::new(deb) {
+        let (name, member) = found?;
         if name.starts_with("control.tar") {
             let raw = control_tar(&name, &member)?;
             for (item, data) in tar_members(&raw)? {

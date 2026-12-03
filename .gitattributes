@@ -25,3 +25,6 @@ source/overlay/** -text
 # Golden session files written by browsers (SNSS) are binary.
 tools/migrate/tests/data/sessions/*/Session_* binary
 tools/migrate/tests/data/sessions/*/Tabs_* binary
+
+# The archives and compressed files thoron-common is tested with are binary.
+crates/common/tests/data/** binary

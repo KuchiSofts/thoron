@@ -4,14 +4,15 @@
 //! What Thoron's Rust programs share: JSON read and written as Python's `json` module does, SHA-1, SHA-256,
 //! SHA-512 and Ed25519, the system's own SQLite, paths resolved as Python's pathlib resolves them, text printed as
 //! Python prints it, tar archives as Python's `tarfile` reads and writes them, xz read by its own decoder and
-//! written by the system's, DER, RSA keys made by Windows' CNG, and TLS servers for local stand-ins by Windows'
-//! SChannel.
+//! written by the system's, DER, RSA keys made by Windows' CNG, TLS servers for local stand-ins by Windows'
+//! SChannel, and random bytes from the system's generator.
 
 pub mod der;
 pub mod ed25519;
 pub mod json;
 pub mod paths;
 pub mod python;
+pub mod random;
 pub mod rsa;
 pub mod sha1;
 pub mod sha256;

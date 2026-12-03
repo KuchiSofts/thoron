@@ -23,7 +23,6 @@
 pub mod cli;
 pub mod crypto;
 pub mod getpass;
-pub mod random;
 pub mod sandbox;
 pub mod zip;
 
@@ -33,7 +32,7 @@ use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use thoron_common::{ed25519, sha256};
+use thoron_common::{ed25519, random, sha256};
 use thoron_update_manifest::json::{self, Value};
 use thoron_update_manifest::{base64, python};
 

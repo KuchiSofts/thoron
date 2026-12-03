@@ -20,11 +20,9 @@
 //! the repository, the build machine's tree or any log. The signatures are byte for byte the ones
 //! tools/release/adblock_resources.py makes.
 
-pub mod random;
-
 use std::io::Write;
 use std::path::Path;
-use thoron_common::ed25519;
+use thoron_common::{ed25519, random};
 use thoron_update_manifest::json::{self, Value};
 use thoron_update_manifest::{base64, python};
 

@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Random bytes from the operating system's own generator, for new keys, salts and nonces.
+//! Random bytes from the operating system's own generator (BCryptGenRandom on Windows, /dev/urandom elsewhere),
+//! for new keys, salts and nonces, and for overwriting a file.
 
 use std::io;
 

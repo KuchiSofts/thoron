@@ -445,6 +445,9 @@ dependencies = [
 [[package]]
 name = "thoron-chrome-passwords"
 version = "0.1.0"
+dependencies = [
+ "thoron-common",
+]
 
 [[package]]
 name = "thoron-common"

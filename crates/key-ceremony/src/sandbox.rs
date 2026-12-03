@@ -14,6 +14,7 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use thoron_common::random;
 use thoron_update_manifest::args::{self, every, value, ArgError};
 use thoron_update_manifest::json::{self, Value};
 
@@ -184,7 +185,7 @@ pub fn make_passphrase(path: &Path) -> Result<String> {
         let mut word = String::new();
         while word.len() < 4 {
             let mut byte = [0u8; 1];
-            crate::random::fill(&mut byte).map_err(|error| CeremonyError(error.to_string()))?;
+            random::fill(&mut byte).map_err(|error| CeremonyError(error.to_string()))?;
             // 248 is 8 times 31: what is above it would favour some letters
             if (byte[0] as usize) < letters.len() * 8 {
                 word.push(letters[byte[0] as usize % letters.len()]);

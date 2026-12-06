@@ -334,19 +334,106 @@ pub fn relative_posix(path: &Path, base: &Path) -> String {
         .join("/")
 }
 
-/// Every entry below `root`, as Python 3.12's `Path.rglob("*")` finds them (folders that are links are not entered,
-/// a folder that cannot be read is passed over), with whether each is a file (`is_file()`, links followed); in the
-/// order the folders list them. Nothing when `root` is not a folder.
-pub fn rglob(root: &Path) -> Vec<(PathBuf, bool)> {
-    let mut found = Vec::new();
+/// Whether Python 3.12's `Path.walk()` goes into a folder's entry: `entry.is_dir(follow_symlinks=False)`. On Windows
+/// that is a folder that is no symbolic link, so a junction (and any other folder with a reparse point) is entered
+/// and only a symbolic link to a folder is not; elsewhere a folder that is no link.
+fn walks_into(entry: &fs::DirEntry) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const DIRECTORY: u32 = 0x10;
+        const REPARSE_POINT: u32 = 0x400;
+        const IO_REPARSE_TAG_SYMLINK: u32 = 0xA000_000C;
+        // the listing's own data, links not followed (FindNextFileW's, as Python's scandir has it)
+        let Ok(meta) = entry.metadata() else { return false };
+        let attributes = meta.file_attributes();
+        if attributes & DIRECTORY == 0 {
+            return false;
+        }
+        attributes & REPARSE_POINT == 0 || reparse_tag(&entry.path()) != Some(IO_REPARSE_TAG_SYMLINK)
+    }
+    #[cfg(not(windows))]
+    {
+        entry.file_type().is_ok_and(|t| t.is_dir())
+    }
+}
+
+/// The reparse tag of a folder's entry as its folder lists it (`WIN32_FIND_DATAW.dwReserved0`, which Python's
+/// scandir reads); None when it cannot be listed.
+#[cfg(windows)]
+fn reparse_tag(path: &Path) -> Option<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    #[repr(C)]
+    struct FindData {
+        attributes: u32,
+        times: [u32; 6],
+        size: [u32; 2],
+        reserved0: u32,
+        reserved1: u32,
+        name: [u16; 260],
+        alternate: [u16; 14],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn FindFirstFileW(name: *const u16, data: *mut FindData) -> isize;
+        fn FindClose(handle: isize) -> i32;
+    }
+    // the whole path, so that a long one is read too (as std does it: \\?\ before a drive, \\?\UNC\ for a share)
+    let full: Vec<u16> = std::path::absolute(path).ok()?.as_os_str().encode_wide().collect();
+    let units = |text: &str| -> Vec<u16> { text.encode_utf16().collect() };
+    let mut wide = if full.starts_with(&units(r"\\?\")) || full.starts_with(&units(r"\\.\")) {
+        full
+    } else if full.starts_with(&units(r"\\")) {
+        [units(r"\\?\UNC\"), full[2..].to_vec()].concat()
+    } else {
+        [units(r"\\?\"), full].concat()
+    };
+    wide.push(0);
+    // SAFETY: FindData is laid out as WIN32_FIND_DATAW and all zeros is a valid value of it.
+    let mut data: FindData = unsafe { std::mem::zeroed() };
+    // SAFETY: `wide` is a NUL-ended UTF-16 string that outlives the call, and `data` is a WIN32_FIND_DATAW to fill.
+    let handle = unsafe { FindFirstFileW(wide.as_ptr(), &mut data) };
+    if handle == -1 {
+        return None;
+    }
+    // SAFETY: the handle came from FindFirstFileW and is closed once.
+    unsafe { FindClose(handle) };
+    const REPARSE_POINT: u32 = 0x400;
+    Some(if data.attributes & REPARSE_POINT != 0 {
+        data.reserved0
+    } else {
+        0
+    })
+}
+
+/// The folders `**` stands for in Python 3.12's glob (`Path.rglob`, `Path.glob("**/...")`), in its order: `root`,
+/// then, for each folder a top-down `Path.walk()` meets, the folders in it in the order the system lists them. As
+/// Python's walk, a junction on Windows is entered (a loop of them goes on until the system refuses the path) and a
+/// symbolic link to a folder is not; a folder that cannot be read is passed over.
+pub fn recursive_folders(root: &Path) -> Vec<PathBuf> {
+    let mut out = vec![root.to_path_buf()];
     let mut stack = vec![root.to_path_buf()];
     while let Some(folder) = stack.pop() {
         let Ok(entries) = fs::read_dir(&folder) else { continue };
+        let folders: Vec<PathBuf> = entries.flatten().filter(walks_into).map(|e| e.path()).collect();
+        out.extend(folders.iter().cloned());
+        stack.extend(folders.into_iter().rev());
+    }
+    out
+}
+
+/// Every entry below `root`, as Python 3.12's `Path.rglob("*")` gives them, with whether each is a file (`is_file()`,
+/// links followed): the entries of each folder of [`recursive_folders`] in turn, in the order the system lists them.
+/// Nothing when `root` is not a folder.
+pub fn rglob(root: &Path) -> Vec<(PathBuf, bool)> {
+    let mut found = Vec::new();
+    if !root.is_dir() {
+        return found;
+    }
+    for folder in recursive_folders(root) {
+        let Ok(entries) = fs::read_dir(&folder) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(path.clone());
-            }
             let is_file = fs::metadata(&path).is_ok_and(|m| m.is_file());
             found.push((path, is_file));
         }
@@ -413,24 +500,6 @@ fn entries(folder: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-/// The folder and every folder below it, links to folders not followed (pathlib's `**`).
-fn walk(folder: &Path) -> Vec<PathBuf> {
-    let mut out = vec![folder.to_path_buf()];
-    let mut i = 0;
-    while i < out.len() {
-        let current = out[i].clone();
-        if let Ok(listing) = fs::read_dir(&current) {
-            for entry in listing.flatten() {
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    out.push(current.join(entry.file_name()));
-                }
-            }
-        }
-        i += 1;
-    }
-    out
-}
-
 fn select(folder: &Path, parts: &[&str], out: &mut Vec<PathBuf>) {
     let Some((&first, rest)) = parts.split_first() else {
         out.push(folder.to_path_buf());
@@ -438,7 +507,7 @@ fn select(folder: &Path, parts: &[&str], out: &mut Vec<PathBuf>) {
     };
     if first == "**" {
         let rest: &[&str] = &parts[parts.iter().take_while(|p| **p == "**").count()..];
-        for start in walk(folder) {
+        for start in recursive_folders(folder) {
             select(&start, rest, out);
         }
         return;
@@ -454,7 +523,7 @@ fn select(folder: &Path, parts: &[&str], out: &mut Vec<PathBuf>) {
 }
 
 /// `root.glob(pattern)`: the paths below `root` whose names match the pattern's (`*`, `?` and whole-name `**`),
-/// hidden ones too, each once, in no particular order.
+/// hidden ones too, each once, in the order Python 3.12 gives them (`**` as [`recursive_folders`] has it).
 pub fn glob(root: &Path, pattern: &str) -> Vec<PathBuf> {
     if !root.is_dir() {
         return Vec::new();

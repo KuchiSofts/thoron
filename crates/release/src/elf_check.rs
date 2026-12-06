@@ -397,33 +397,12 @@ pub fn deb_files(deb: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
     Err(ElfError::Elf("the .deb has no data.tar".into()))
 }
 
-/// Every path below `root`, in the order Python 3.12's `Path.rglob("*")` gives them: each folder's entries
-/// together, the folders in the order a top-down walk meets them.
+/// Every path below `root`, in the order Python 3.12's `Path.rglob("*")` gives them (thoron-common's).
 pub fn rglob(root: &Path) -> Vec<PathBuf> {
-    let mut folders = vec![root.to_path_buf()];
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(folder) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&folder) else { continue };
-        let dirs: Vec<PathBuf> = entries
-            .flatten()
-            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
-            .map(|e| e.path())
-            .collect();
-        folders.extend(dirs.iter().cloned());
-        stack.extend(dirs.into_iter().rev());
-    }
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for folder in folders {
-        let Ok(entries) = fs::read_dir(&folder) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if seen.insert(path.clone()) {
-                out.push(path);
-            }
-        }
-    }
-    out
+    thoron_common::paths::rglob(root)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
 }
 
 /// Python's order of paths (`sorted()` of Path objects): by their parts, without case on Windows.

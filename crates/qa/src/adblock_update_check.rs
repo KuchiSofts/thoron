@@ -8,6 +8,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use indexmap::IndexMap;
+use thoron_common::pyint::{self, Int};
 
 use crate::error::Result;
 use crate::http::{self, Responder};
@@ -91,16 +92,17 @@ pub struct ListState {
     pub list_requests: usize,
     /// The ids of the lists asked for, in order.
     pub requested: Vec<String>,
-    /// The `n` of every /tick (-1 when it is not a number).
-    pub ticks: Vec<i64>,
+    /// The `n` of every /tick (-1 when it is not a number), an int of any size.
+    pub ticks: Vec<Int>,
     /// The `n` of every /probe.js.
-    pub probes: Vec<i64>,
+    pub probes: Vec<Int>,
 }
 
 impl ListState {
-    /// `made`: how many rounds of requests the page has made (one more than the highest tick seen).
-    pub fn made(&self) -> i64 {
-        self.ticks.iter().copied().max().unwrap_or(-1) + 1
+    /// `made`: how many rounds of requests the page has made (`max(ticks, default=-1) + 1`).
+    pub fn made(&self) -> Int {
+        let most = self.ticks.iter().max().cloned().unwrap_or_else(|| Int::from(-1i64));
+        most.add(&Int::from(1i64))
     }
 }
 
@@ -112,12 +114,13 @@ pub fn query_value(query: &str, name: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-/// `int(n) if n.isdigit() else -1`.
-fn number(n: &str) -> i64 {
-    if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) {
-        n.parse().unwrap_or(-1)
+/// `int(n) if n.isdigit() else -1`: an int of any size for digits of any script; Err with the ValueError Python
+/// raises for a digit int() does not read (a superscript, a circled one) or more than 4300 digits.
+pub fn number(n: &str) -> std::result::Result<Int, String> {
+    if thoron_common::python::isdigit(n) {
+        pyint::int_str(n).map_err(|text| format!("ValueError: {text}"))
     } else {
-        -1
+        Ok(Int::from(-1i64))
     }
 }
 
@@ -147,10 +150,14 @@ impl ListServer {
             ..ListState::default()
         }));
         let shared = state.clone();
-        let server = http::Server::start(move |request, reply| {
-            if http::unsupported(request, reply, &["GET"]) {
-                return;
-            }
+        // a BaseHTTPRequestHandler with do_GET alone, answering in HTTP/1.0; it never reads a body
+        let handling = http::Handling {
+            protocol: http::Protocol::Http10,
+            methods: Some(&["GET"]),
+            read_body: false,
+            ..http::Handling::default()
+        };
+        let server = http::Server::start_handling(0, handling, move |request, reply| {
             // urlsplit's ValueError: Python's handler raised, its server closed the connection unanswered
             let split = match thoron_common::urllib::urlsplit(&request.path) {
                 Ok(split) => split,
@@ -161,10 +168,16 @@ impl ListServer {
             if path == "/test.html" {
                 send(reply, 200, "text/html; charset=utf-8", page().as_bytes());
             } else if path == "/tick" {
-                shared.lock().unwrap_or_else(|e| e.into_inner()).ticks.push(number(&n));
+                match number(&n) {
+                    Ok(n) => shared.lock().unwrap_or_else(|e| e.into_inner()).ticks.push(n),
+                    Err(raised) => return reply.fail(raised),
+                }
                 send(reply, 200, "text/plain", b"ok");
             } else if path == "/probe.js" {
-                shared.lock().unwrap_or_else(|e| e.into_inner()).probes.push(number(&n));
+                match number(&n) {
+                    Ok(n) => shared.lock().unwrap_or_else(|e| e.into_inner()).probes.push(n),
+                    Err(raised) => return reply.fail(raised),
+                }
                 send(reply, 200, "text/javascript", b"window.__probe = 1;");
             } else if path.starts_with("/lists/") && path.ends_with(".txt") {
                 let id = &path["/lists/".len()..path.len() - ".txt".len()];
@@ -192,8 +205,28 @@ impl ListServer {
     }
 
     /// `made`: how many rounds of requests the page has made.
-    pub fn made(&self) -> i64 {
+    pub fn made(&self) -> Int {
         self.state().made()
+    }
+
+    /// The `n` of every /probe.js the page asked for.
+    pub fn probes(&self) -> Vec<Int> {
+        self.state().probes.clone()
+    }
+
+    /// How many lists were asked for.
+    pub fn list_requests(&self) -> usize {
+        self.state().list_requests
+    }
+
+    /// The ids of the lists asked for, in order.
+    pub fn requested(&self) -> Vec<String> {
+        self.state().requested.clone()
+    }
+
+    /// The lists it serves.
+    pub fn lists(&self) -> Lists {
+        self.state().lists.clone()
     }
 
     /// Stops serving (dropping it does too).

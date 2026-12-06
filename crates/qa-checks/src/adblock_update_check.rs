@@ -40,13 +40,12 @@ use crate::{crashed, stop};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use thoron_common::pyargs::{Opt, Parser};
+use thoron_common::pyint::Int;
 use thoron_common::pyjson::{self, Style, Value};
-use thoron_qa::adblock_update_check::query_value;
-use thoron_qa::http::{Handling, Protocol, Request, Responder, Server};
+pub use thoron_qa::adblock_update_check::{split_lists, ListServer, Lists, MARKER, PROBE_HOST};
 
 pub const PROG: &str = "thoron-adblock-update-check";
 pub const DOC: &str = r#"Native ad-blocking list updates, checked end to end and offline (ROADMAP P5.15).
@@ -78,8 +77,6 @@ every other host fail.
 Exit status 0 only when every scenario passes.
 "#;
 
-pub const MARKER: &str = "! thoron-list: ";
-pub const PROBE_HOST: &str = "update-probe.test";
 pub const PROBE_RULE: &str = "||update-probe.test^";
 pub const STORE_DIR: &str = "Thoron Adblock";
 pub const SCENARIOS: [&str; 6] = ["good", "shrunk", "allow-all", "web-page", "unblocks", "interrupted"];
@@ -112,59 +109,16 @@ pub const LAST_ATTEMPTS: i64 = 5;
 /// Keep the page running this long after the update check finished.
 pub const AFTER_UPDATE_S: u64 = 9;
 pub const RESTART_S: u64 = 14;
-pub const INTERVAL_MS: u64 = 1000;
-pub const PAGE: &str = r#"<!doctype html>
-<meta charset="utf-8"><title>Thoron list update check</title>
-<script>
-let n = 0;
-setInterval(() => {
-  const i = n++;
-  fetch("/tick?n=" + i).catch(() => {});
-  const s = document.createElement("script");
-  s.src = "http://%(host)s/probe.js?n=" + i;
-  document.head.appendChild(s);
-}, %(interval)d);
-</script>
-"#;
-
-/// Lists by id, in the order they came.
-pub type Lists = Vec<(String, String)>;
-
 /// The text of list `id`.
 pub fn list<'a>(lists: &'a Lists, id: &str) -> Option<&'a str> {
-    lists.iter().find(|(k, _)| k == id).map(|(_, v)| v.as_str())
-}
-
-fn set(lists: &mut Lists, id: &str, text: String) {
-    match lists.iter_mut().find(|(k, _)| k == id) {
-        Some(slot) => slot.1 = text,
-        None => lists.push((id.to_string(), text)),
-    }
-}
-
-/// The bundled lists file, by list id (its "! thoron-list: <id>" lines).
-pub fn split_lists(text: &str) -> Lists {
-    let mut lists: Lists = Vec::new();
-    let mut current: Option<String> = None;
-    for line in py::splitlines(text, true) {
-        if let Some(rest) = line.strip_prefix(MARKER) {
-            let id = py::strip(rest).to_string();
-            set(&mut lists, &id, String::new());
-            current = Some(id);
-        } else if let Some(id) = &current {
-            if let Some(slot) = lists.iter_mut().find(|(k, _)| k == id) {
-                slot.1.push_str(line);
-            }
-        }
-    }
-    lists
+    lists.get(id).map(String::as_str)
 }
 
 /// What the list server hands out in `scenario`. Err: the exception Python raised (no easylist, or a scenario it
 /// does not know).
 pub fn served_lists(bundled: &Lists, scenario: &str) -> Result<Lists, Crash> {
     if scenario == "restart" {
-        return Ok(Vec::new());
+        return Ok(Lists::new());
     }
     let mut served = bundled.clone();
     let scenario = if scenario == "due-one" { "good" } else { scenario };
@@ -186,7 +140,7 @@ pub fn served_lists(bundled: &Lists, scenario: &str) -> Result<Lists, Crash> {
                     .into_iter()
                     .filter(|line| !PROBE_WORDS.iter().any(|w| line.contains(w)))
                     .collect();
-                set(&mut served, id, kept);
+                served.insert(id.clone(), kept);
             }
             format!(
                 "{}\n{PROBE_RULE}\n",
@@ -195,7 +149,7 @@ pub fn served_lists(bundled: &Lists, scenario: &str) -> Result<Lists, Crash> {
         }
         other => return Err(Crash(format!("ValueError: {other}"))),
     };
-    set(&mut served, "easylist", text);
+    served.insert("easylist".to_string(), text);
     Ok(served)
 }
 
@@ -283,11 +237,13 @@ pub fn times_problems(state: Option<&Value>, served: &Lists) -> Result<Vec<Strin
 }
 
 /// True when the page made enough attempts and none of the last `last` reached the server.
-pub fn probe_blocked(seen: &[i64], made: i64, last: i64) -> bool {
-    if made < last {
+pub fn probe_blocked(seen: &[Int], made: &Int, last: i64) -> bool {
+    let last = Int::from(last);
+    if *made < last {
         return false;
     }
-    !seen.iter().any(|n| *n >= made - last)
+    let from = made.sub(&last);
+    !seen.iter().any(|n| *n >= from)
 }
 
 /// `state.get("result", "")`, which must be text.
@@ -419,125 +375,6 @@ pub fn problems(
         other => return Err(Crash(format!("ValueError: {other}"))),
     }
     Ok(out)
-}
-
-/// What the list server saw.
-#[derive(Debug, Default)]
-struct Seen {
-    list_requests: usize,
-    requested: Vec<String>,
-    ticks: Vec<i64>,
-    probes: Vec<i64>,
-}
-
-/// The local server: the lists, the test page, its ticks and the probe script, on 127.0.0.1 (thoron-qa's
-/// `http.server`: a request it cannot read, or of a method other than GET, is answered as Python's is).
-pub struct ListServer {
-    pub port: u16,
-    pub lists: Lists,
-    seen: Arc<Mutex<Seen>>,
-    _server: Server,
-}
-
-impl ListServer {
-    pub fn start(lists: Lists) -> std::io::Result<ListServer> {
-        let seen = Arc::new(Mutex::new(Seen::default()));
-        let shared = Arc::new(lists.clone());
-        let (seen2, lists2) = (Arc::clone(&seen), Arc::clone(&shared));
-        // a BaseHTTPRequestHandler with do_GET alone, answering in HTTP/1.0; it never reads a body
-        let handling = Handling {
-            protocol: Protocol::Http10,
-            methods: Some(&["GET"]),
-            read_body: false,
-            ..Handling::default()
-        };
-        let server = Server::start_handling(0, handling, move |request, reply| {
-            handle(request, reply, &lists2, &seen2)
-        })?;
-        Ok(ListServer {
-            port: server.port(),
-            lists,
-            seen,
-            _server: server,
-        })
-    }
-
-    fn seen<T>(&self, read: impl FnOnce(&Seen) -> T) -> T {
-        let seen = self.seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        read(&seen)
-    }
-
-    /// How many attempts the page made: the highest tick seen, plus one.
-    pub fn made(&self) -> i64 {
-        self.seen(|s| s.ticks.iter().max().copied().unwrap_or(-1) + 1)
-    }
-
-    pub fn probes(&self) -> Vec<i64> {
-        self.seen(|s| s.probes.clone())
-    }
-
-    pub fn list_requests(&self) -> usize {
-        self.seen(|s| s.list_requests)
-    }
-
-    pub fn requested(&self) -> Vec<String> {
-        self.seen(|s| s.requested.clone())
-    }
-}
-
-fn number(n: &str) -> i64 {
-    if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
-        n.parse().unwrap_or(i64::MAX)
-    } else {
-        -1
-    }
-}
-
-fn handle(request: &Request, reply: &mut Responder, lists: &Lists, seen: &Mutex<Seen>) {
-    // _send(): send_response (with the server's name and the date), the three headers, the body
-    let send = |reply: &mut Responder, code: u16, ctype: &str, body: &[u8]| {
-        reply.send_response(code);
-        reply.send_header("Content-Type", ctype);
-        reply.send_header("Content-Length", &body.len().to_string());
-        reply.send_header("Cache-Control", "no-store");
-        if reply.end_headers().is_ok() {
-            let _ = reply.write(body);
-        }
-    };
-    // urlsplit; its ValueError: Python's handler raised, its server closed the connection unanswered
-    let Ok(split) = thoron_common::urllib::urlsplit(&request.path) else {
-        return;
-    };
-    let (path, query) = (split.path.as_str(), split.query.as_str());
-    let n = query_value(query, "n", "-1");
-    let seen = |change: &dyn Fn(&mut Seen)| {
-        let mut seen = seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        change(&mut seen);
-    };
-    if path == "/test.html" {
-        let page = PAGE
-            .replace("%(host)s", PROBE_HOST)
-            .replace("%(interval)d", &INTERVAL_MS.to_string());
-        send(reply, 200, "text/html; charset=utf-8", page.as_bytes());
-    } else if path == "/tick" {
-        seen(&|s| s.ticks.push(number(&n)));
-        send(reply, 200, "text/plain", b"ok");
-    } else if path == "/probe.js" {
-        seen(&|s| s.probes.push(number(&n)));
-        send(reply, 200, "text/javascript", b"window.__probe = 1;");
-    } else if let Some(id) = path.strip_prefix("/lists/").and_then(|rest| rest.strip_suffix(".txt")) {
-        let id = id.to_string();
-        seen(&|s| {
-            s.list_requests += 1;
-            s.requested.push(id.clone());
-        });
-        match list(lists, &id) {
-            None => send(reply, 404, "text/plain", b"not found"),
-            Some(text) => send(reply, 200, "text/plain; charset=utf-8", text.as_bytes()),
-        }
-    } else {
-        send(reply, 404, "text/plain", b"not found");
-    }
 }
 
 fn launch(browser: &Path, profile: &Path, port: u16) -> Result<Child, Crash> {
@@ -673,10 +510,10 @@ pub fn run_scenario(
         server.list_requests(),
         server.requested(),
     );
-    let blocked = probe_blocked(&probes, made, LAST_ATTEMPTS);
+    let blocked = probe_blocked(&probes, &made, LAST_ATTEMPTS);
     let mut found = problems(scenario, state.as_ref(), blocked, requests, alive, &requested)?;
     if scenario == "good" {
-        found.extend(times_problems(state.as_ref(), &server.lists)?);
+        found.extend(times_problems(state.as_ref(), &server.lists())?);
     }
     let result = match &state {
         Some(d) if d.is_map() => d.get("result").cloned().unwrap_or(Value::str("")),
@@ -688,7 +525,7 @@ pub fn run_scenario(
         "passed" => found.is_empty(),
         "problems" => found.into_iter().map(Value::from).collect::<Vec<_>>(),
         "alive" => alive,
-        "probe_attempts" => Value::int(made),
+        "probe_attempts" => Value::Int(made.to_string()),
         "probes_seen" => probes.len(),
         "probe_blocked" => blocked,
         "list_requests" => requests,
@@ -758,6 +595,17 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(results) => results,
         Err(crash) => return crashed(crash, err),
     };
+    // json.dumps writes an int with str(), which refuses more than 4300 digits
+    let too_long = results
+        .iter()
+        .filter_map(|r| match r.get("probe_attempts") {
+            Some(Value::Int(digits)) => Int::from_decimal(digits),
+            _ => None,
+        })
+        .find_map(|n| n.to_str().err());
+    if let Some(text) = too_long {
+        return crashed(Crash(format!("ValueError: {text}")), err);
+    }
     let ok = results.iter().all(|r| r.get("passed").is_some_and(Value::truthy));
     let _ = writeln!(
         out,

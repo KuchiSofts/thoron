@@ -26,4 +26,3 @@ thoron-key-ceremony = { path = "../key-ceremony" }
 thoron-legal = { path = "../legal" }
 thoron-update-manifest = { path = "../update-manifest" }
 regex = "1.13"
-serde_json = "1"

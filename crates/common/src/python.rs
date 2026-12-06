@@ -410,38 +410,10 @@ pub fn thousands(number: u64) -> String {
 /// The most digits Python 3.12's `int()` reads from a string (`sys.get_int_max_str_digits()`).
 pub const MOST_INT_DIGITS: usize = 4300;
 
-/// Python's `int(text)` of a string: white space around it, a sign, decimal digits of any script, single `_`
-/// between digits, at most [`MOST_INT_DIGITS`] digits. None where Python raises ValueError. Saturates far beyond
-/// any value these tools see.
+/// Python's `int(text)` of a string, exactly as Python reads it ([`crate::pyint::int`]), held to the range of an
+/// i128 (far beyond any value these tools see). None where Python raises ValueError.
 pub fn int(text: &str) -> Option<i128> {
-    let body = strip(text);
-    let (negative, digits) = match body.chars().next() {
-        Some('-') => (true, &body[1..]),
-        Some('+') => (false, &body[1..]),
-        _ => (false, body),
-    };
-    let mut value: i128 = 0;
-    let mut last_digit = false;
-    let mut any = false;
-    let mut count = 0;
-    for c in digits.chars() {
-        if c == '_' {
-            if !last_digit {
-                return None;
-            }
-            last_digit = false;
-            continue;
-        }
-        let d = digit(c)?;
-        value = value.saturating_mul(10).saturating_add(i128::from(d));
-        last_digit = true;
-        any = true;
-        count += 1;
-    }
-    if !any || !last_digit || count > MOST_INT_DIGITS {
-        return None;
-    }
-    Some(if negative { -value } else { value })
+    crate::pyint::int_str(text).ok().map(|n| n.saturating_i128())
 }
 
 /// [`int`] as an i64, saturated at its ends.

@@ -127,7 +127,7 @@ fn the_command_lines_read_as_python_argparse_read_them() {
                 let args: Vec<&OsStr> = args.iter().map(OsString::as_os_str).collect();
                 let (got, stdout, stderr) = run_in(None, &args, Some(&text(field("columns"))));
                 assert_eq!(
-                    got.map(|c| Int::new(i64::from(c))),
+                    got.map(|c| Int::from(i64::from(c))),
                     Some(code.clone()),
                     "{shown}: {stderr}"
                 );

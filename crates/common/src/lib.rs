@@ -21,6 +21,7 @@ pub mod powershell;
 pub mod py_gzip;
 pub mod pyargs;
 mod pychars;
+pub mod pyint;
 pub mod pyjson;
 pub mod pyrandom;
 pub mod pysort;

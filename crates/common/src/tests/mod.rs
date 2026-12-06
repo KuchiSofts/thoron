@@ -8,6 +8,7 @@ mod paths;
 mod powershell;
 mod pyargs;
 mod pyargs_cases;
+mod pyint;
 mod python;
 mod urllib;
 use crate::json::{self, Json};

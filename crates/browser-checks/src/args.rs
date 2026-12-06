@@ -6,7 +6,7 @@
 //! same errors (printed with the usage line, exit status 2).
 
 use crate::system::{os_to_py, py_to_os};
-use crate::value::{decimal, py_int, Int, PyStr};
+use crate::value::{py_int, Int, PyStr};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -130,7 +130,7 @@ fn negative_number(arg: &[u32]) -> bool {
             return false;
         }
         let rest = &s[1..];
-        let digit = |c: &u32| decimal(*c).is_some();
+        let digit = |c: &u32| char::from_u32(*c).and_then(thoron_common::python::digit).is_some();
         if !rest.is_empty() && rest.iter().all(digit) {
             return true;
         }
@@ -396,7 +396,7 @@ impl Parser {
             .iter()
             .map(|opt| match opt.kind {
                 Kind::Flag => Got::Flag(false),
-                Kind::Int(default) => Got::Int(Int::new(default)),
+                Kind::Int(default) => Got::Int(Int::from(default)),
                 Kind::Help | Kind::Path => Got::None,
             })
             .collect();

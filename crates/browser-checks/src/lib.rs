@@ -206,7 +206,7 @@ pub fn parse(args: &[OsString], columns: i64) -> Parse {
             Parse::Run(Command::Smoke {
                 browser: parsed.path("browser").unwrap_or_default(),
                 work: parsed.path("work").unwrap_or_default(),
-                timeout: parsed.int("timeout").unwrap_or_else(|| Int::new(90)),
+                timeout: parsed.int("timeout").unwrap_or_else(|| Int::from(90i64)),
                 jxl_sample: parsed.path("jxl_sample"),
             })
         }),
@@ -224,7 +224,7 @@ pub fn parse(args: &[OsString], columns: i64) -> Parse {
                 browser: parsed.path("browser").unwrap_or_default(),
                 extension: parsed.path("extension"),
                 work: parsed.path("work").unwrap_or_default(),
-                timeout: parsed.int("timeout").unwrap_or_else(|| Int::new(120)),
+                timeout: parsed.int("timeout").unwrap_or_else(|| Int::from(120i64)),
                 mode: Mode {
                     headed: parsed.flag("headed"),
                     bundled: parsed.flag("bundled"),

@@ -255,7 +255,7 @@ fn io_error(error: io::Error) -> Uncaught {
 /// a length below -1, where Python's BufferedReader raises ValueError ("read length must be non-negative or -1").
 fn read_body(reader: &mut impl BufRead, length: &Int) -> Result<Option<Vec<u8>>, Uncaught> {
     let mut body = Vec::new();
-    if *length < Int::new(-1) {
+    if *length < Int::from(-1i64) {
         return Ok(None);
     }
     if length.is_negative() {
@@ -275,9 +275,9 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
     if request.command == "POST" {
         let length = match request.header("Content-Length").filter(|value| !value.is_empty()) {
             Some(text) => py_int(&PyStr::from(text)).map_err(value_error)?,
-            None => Int::new(0),
+            None => Int::from(0i64),
         };
-        let most = Int::new(65536);
+        let most = Int::from(65536i64);
         if request.path != "/result" || length > most {
             let code = if length > most { 413 } else { 404 };
             return http::send(out, version, code, "text/plain", b"refused").map_err(io_error);
@@ -312,7 +312,7 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
             http::send(out, version, 200, "text/javascript", b"window.__thoronAd = 1;")
         }
         "/hold" => {
-            let ms = number("ms", "0")?.min(Int::new(60000));
+            let ms = number("ms", "0")?.min(Int::from(60000i64));
             // min(ms, 60000) / 1000 as Python divides it, then time.sleep
             let seconds: f64 = format!("{ms}e-3").parse().unwrap_or(f64::INFINITY);
             if seconds.is_infinite() {
@@ -479,7 +479,7 @@ fn run_headed(
 }
 
 fn int(value: usize) -> Value {
-    Value::Int(Int::new(value as i64))
+    Value::Int(Int::from(value as i64))
 }
 
 /// The ad requests that arrived, sorted, and how many of them were of the last attempts.
@@ -488,7 +488,7 @@ fn hits(server: &TestServer) -> (Vec<Int>, usize) {
     hits.sort();
     let late = hits
         .iter()
-        .filter(|n| **n >= Int::new(ATTEMPTS - LATE_ATTEMPTS))
+        .filter(|n| **n >= Int::from(ATTEMPTS - LATE_ATTEMPTS))
         .count();
     (hits, late)
 }

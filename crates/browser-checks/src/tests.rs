@@ -139,7 +139,7 @@ mod smoke_tests {
 
     fn info(seccomp: i64, pidns: &str) -> ProcInfo {
         ProcInfo {
-            seccomp: Int::new(seccomp),
+            seccomp: Int::from(seccomp),
             pidns: pidns.into(),
         }
     }
@@ -214,7 +214,7 @@ mod smoke_tests {
                 sandbox_check,
                 env: &env,
             };
-            smoke::run_smoke_with(&self.shim, &self.tmp.0.join("work"), &Int::new(60), None, &hooks).unwrap()
+            smoke::run_smoke_with(&self.shim, &self.tmp.0.join("work"), &Int::from(60i64), None, &hooks).unwrap()
         }
 
         fn logged(&self) -> Vec<Value> {
@@ -382,7 +382,7 @@ mod smoke_tests {
             env: &env,
         };
         let work = t.tmp.0.join("work");
-        smoke::run_smoke_with(&t.shim, &work, &Int::new(60), Some(&sample), &hooks).unwrap();
+        smoke::run_smoke_with(&t.shim, &work, &Int::from(60i64), Some(&sample), &hooks).unwrap();
         let page = fs::read_to_string(work.join("smoke_page.html")).unwrap();
         assert!(page.contains("src=\"data:image/jxl;base64,/wo=\""), "{page}");
         let line_end = if cfg!(windows) { "\r\n" } else { "\n" };
@@ -396,7 +396,7 @@ mod smoke_tests {
         );
         // a sample that is not there: Python's open() error, before the browser starts
         let missing = t.tmp.0.join("nope.jxl");
-        let error = smoke::run_smoke_with(&t.shim, &work, &Int::new(60), Some(&missing), &hooks).unwrap_err();
+        let error = smoke::run_smoke_with(&t.shim, &work, &Int::from(60i64), Some(&missing), &hooks).unwrap_err();
         let shown = system::os_to_py(missing.as_os_str()).repr();
         assert_eq!(
             error,
@@ -818,7 +818,7 @@ mod mv2_tests {
                 &self.browser,
                 Some(&self.ext),
                 &self.tmp.0.join("work"),
-                &Int::new(60),
+                &Int::from(60i64),
                 Mode::default(),
             )
             .unwrap()
@@ -845,7 +845,7 @@ mod mv2_tests {
         let t = FakeBrowser::new();
         fs::write(t.ext.join("SLOW"), "x").unwrap();
         let report = t.run_both();
-        assert!(matches!(at(&report, &["with_extension", "ad_requests"]), Value::Int(n) if *n > Int::new(0)));
+        assert!(matches!(at(&report, &["with_extension", "ad_requests"]), Value::Int(n) if *n > Int::from(0i64)));
         assert_eq!(at(&report, &["verdict"]), &Value::text("works"), "{}", report.repr());
     }
 
@@ -931,7 +931,7 @@ mod mv2_tests {
         assert_eq!(mc::run_problems("control", &run(&page)).unwrap(), Vec::new());
         let page = dict(vec![
             ("attempts", Value::text("ten")),
-            ("frame", Value::Int(Int::new(1))),
+            ("frame", Value::Int(Int::from(1i64))),
         ]);
         let problems: Vec<String> = mc::run_problems("control", &run(&page))
             .unwrap()
@@ -1256,7 +1256,7 @@ mod python_tests {
             Ok(2201)
         );
         let long = py_int(&PyStr::from(format!("-{}", "9".repeat(40)).as_str())).unwrap();
-        assert_eq!(long.add(&Int::new(1)).to_string(), format!("-{}8", "9".repeat(39)));
+        assert_eq!(long.add(&Int::from(1i64)).to_string(), format!("-{}8", "9".repeat(39)));
     }
 
     #[test]
@@ -1461,7 +1461,7 @@ fn the_reports_read_as_the_python_tools_printed_them() {
             sandbox_check: &|_, _| Ok(Vec::new()),
             env: &env,
         };
-        let result = smoke::run_smoke_with(&shim, &tmp.0.join("work"), &Int::new(60), None, &hooks).unwrap();
+        let result = smoke::run_smoke_with(&shim, &tmp.0.join("work"), &Int::from(60i64), None, &hooks).unwrap();
         assert_eq!(
             crate::value::dumps(&result.to_value()).unwrap(),
             expected(&format!("smoke-{mode}")),
@@ -1479,7 +1479,7 @@ fn the_reports_read_as_the_python_tools_printed_them() {
         let mut out = String::new();
         let work = tmp.0.join("work");
         let mode = crate::mv2_check::Mode::default();
-        crate::mv2_check::main(&browser, Some(&ext), &work, &Int::new(60), mode, &mut |text| {
+        crate::mv2_check::main(&browser, Some(&ext), &work, &Int::from(60i64), mode, &mut |text| {
             out.push_str(text)
         })
         .unwrap();

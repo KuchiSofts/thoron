@@ -22,6 +22,7 @@ pub const SIMPLE: Handling = Handling {
     read_body: false,
     server: SIMPLE_SERVER,
     log: false,
+    quiet_errors: false,
 };
 use crate::py;
 

@@ -17,7 +17,10 @@ fn test_queries_are_read_as_parse_qs_reads_them() {
     let split = |target: &str| common::split_target(target).unwrap();
     assert_eq!(split("/a/b?r=1&n=2#x"), ("/a/b".into(), "r=1&n=2".into()));
     assert_eq!(split("/a"), ("/a".into(), String::new()));
-    assert_eq!(common::split_target("http://[x]/a"), None);
+    assert_eq!(
+        common::split_target("http://[x]/a"),
+        Err("'x' does not appear to be an IPv4 or IPv6 address".to_string())
+    );
     assert_eq!(common::query_values("r=a+b&r=%41&n=&x", "r"), ["a b", "A"]);
     assert!(common::query_values("n=", "n").is_empty());
     assert_eq!(py::unquote_plus("%e2%82%ac%zz+"), "\u{20ac}%zz ");

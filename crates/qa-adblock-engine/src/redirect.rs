@@ -234,8 +234,10 @@ fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
             send(reply, 200, "text/plain", b"ok", None);
             return;
         }
-        let Ok((path, query)) = common::urlsplit(&request.path) else {
-            return;
+        let (path, query) = match common::urlsplit(&request.path) {
+            Ok(split) => split,
+            // urlsplit's ValueError: Python's handler raised
+            Err(text) => return reply.fail(format!("ValueError: {text}")),
         };
         let host = common::host_of(request);
         let html = "text/html; charset=utf-8";

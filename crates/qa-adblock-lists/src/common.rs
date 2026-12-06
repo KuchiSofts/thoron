@@ -339,21 +339,31 @@ pub fn start_server(
     methods: &'static [&'static str],
     handler: impl Fn(&http::Request, &mut http::Responder) + Send + Sync + 'static,
 ) -> std::io::Result<http::Server> {
+    start_server_quietly(protocol, methods, false, handler)
+}
+
+/// [`start_server`] of a server whose `handle_error()` the check silenced (`quiet`): what a handler raises ends
+/// its connection without the report on stderr.
+pub fn start_server_quietly(
+    protocol: http::Protocol,
+    methods: &'static [&'static str],
+    quiet: bool,
+    handler: impl Fn(&http::Request, &mut http::Responder) + Send + Sync + 'static,
+) -> std::io::Result<http::Server> {
     let handling = http::Handling {
         protocol,
         methods: Some(methods),
         read_body: false,
+        quiet_errors: quiet,
         ..http::Handling::default()
     };
     http::Server::start_handling(0, handling, handler)
 }
 
-/// `urllib.parse.urlsplit(path)`: the path and the query of a request's target; None where it raises ValueError
-/// (a handler then answers nothing: Python's server closed the connection).
-pub fn split_target(target: &str) -> Option<(String, String)> {
-    thoron_common::urllib::urlsplit(target)
-        .ok()
-        .map(|split| (split.path, split.query))
+/// `urllib.parse.urlsplit(path)`: the path and the query of a request's target; Err with the words of the
+/// ValueError it raises (a handler then raises it: Python's server reported it and closed the connection).
+pub fn split_target(target: &str) -> std::result::Result<(String, String), String> {
+    thoron_common::urllib::urlsplit(target).map(|split| (split.path, split.query))
 }
 
 pub use thoron_common::urllib::query_values;

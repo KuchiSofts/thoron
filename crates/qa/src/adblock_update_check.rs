@@ -152,8 +152,9 @@ impl ListServer {
                 return;
             }
             // urlsplit's ValueError: Python's handler raised, its server closed the connection unanswered
-            let Ok(split) = thoron_common::urllib::urlsplit(&request.path) else {
-                return;
+            let split = match thoron_common::urllib::urlsplit(&request.path) {
+                Ok(split) => split,
+                Err(text) => return reply.fail(format!("ValueError: {text}")),
             };
             let (path, query) = (split.path.as_str(), split.query.as_str());
             let n = query_value(query, "n", "-1");

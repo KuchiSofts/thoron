@@ -94,10 +94,10 @@ impl Server {
                     .insert((name.to_string(), path.to_string()));
             }
             if name == PLAIN_HOST && path == "/go" {
-                // hosts["host"]: without it the handler fails and the connection closes unanswered
+                // hosts["host"]: without it the handler raises KeyError and the connection closes unanswered
                 match &ad_host {
                     Some(ad_host) => send(reply, 302, b"", &[("Location", &format!("http://{ad_host}/page"))]),
-                    None => reply.close_connection(),
+                    None => reply.fail("KeyError: 'host'"),
                 }
             } else {
                 send(reply, 200, b"<!doctype html><title>plain</title><p>a page</p>", &[]);

@@ -582,3 +582,35 @@ fn test_a_head_is_written_as_latin_1_and_a_handler_that_gave_up_sends_nothing() 
     assert!(out.windows(14).any(|w| w == b"X-Name: caf\xe9\r\n"));
     assert_eq!(exchange_to_end(server.port(), "GET /given-up HTTP/1.0\r\n\r\n"), "");
 }
+
+#[test]
+fn test_what_a_handler_raised_is_reported_as_socketserver_reports_it() {
+    let client: std::net::SocketAddr = "127.0.0.1:50123".parse().unwrap();
+    let dashes = "-".repeat(40);
+    assert_eq!(
+        error_report(client, "ValueError: 'x' does not appear to be an IPv4 or IPv6 address"),
+        format!(
+            "{dashes}\nException occurred during processing of request from ('127.0.0.1', 50123)\nValueError: 'x' does \
+             not appear to be an IPv4 or IPv6 address\n{dashes}\n"
+        )
+    );
+    let reset = if cfg!(windows) {
+        std::io::Error::from_raw_os_error(10054)
+    } else {
+        std::io::Error::from_raw_os_error(104)
+    };
+    let want = if cfg!(windows) {
+        "ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host"
+    } else {
+        "ConnectionResetError: [Errno 104] Connection reset by peer"
+    };
+    assert_eq!(raised_by(&reset), want);
+    // the handler that raised sends nothing, and the connection ends
+    let server = Server::start(|_, reply| {
+        reply.send_response(200);
+        reply.fail("KeyError: 'host'");
+        assert!(reply.end_headers().is_err());
+    })
+    .unwrap();
+    assert_eq!(exchange_to_end(server.port(), "GET / HTTP/1.0\r\n\r\n"), "");
+}

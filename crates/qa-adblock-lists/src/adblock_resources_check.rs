@@ -87,8 +87,10 @@ impl Server {
         let shared = Arc::new(Shared::default());
         let state = shared.clone();
         let server = common::start_server(http::Protocol::Http11, &["GET"], move |request, reply| {
-            let Some((path, _)) = common::split_target(&request.path) else {
-                return;
+            let (path, _) = match common::split_target(&request.path) {
+                Ok(split) => split,
+                // urlsplit's ValueError: Python's handler raised
+                Err(text) => return reply.fail(format!("ValueError: {text}")),
             };
             let path = path.as_str();
             let mut send = |code: u16, kind: &str, body: &[u8]| {

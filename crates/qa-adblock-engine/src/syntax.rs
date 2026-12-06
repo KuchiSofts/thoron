@@ -962,8 +962,10 @@ fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, re
         send(reply, 200, "text/plain", b"ok", &[]);
         return;
     }
-    let Ok((path, query)) = common::urlsplit(&request.path) else {
-        return;
+    let (path, query) = match common::urlsplit(&request.path) {
+        Ok(split) => split,
+        // urlsplit's ValueError: Python's handler raised
+        Err(text) => return reply.fail(format!("ValueError: {text}")),
     };
     let host = common::host_of(request);
     if host == PARAM_HOST && found.contains_key("removeparam") {

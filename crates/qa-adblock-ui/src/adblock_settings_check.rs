@@ -403,8 +403,9 @@ impl Server {
         let port_seen = port_cell.clone();
         let inner = http::Server::start_methods(Protocol::Http10, &["GET"], move |request, reply| {
             // urllib.parse.urlsplit(path).path; its ValueError: Python's handler raised, the connection closed
-            let Ok(split) = thoron_common::urllib::urlsplit(&request.path) else {
-                return;
+            let split = match thoron_common::urllib::urlsplit(&request.path) {
+                Ok(split) => split,
+                Err(text) => return reply.fail(format!("ValueError: {text}")),
             };
             let path = split.path.as_str();
             let mut send = |status: u16, kind: &str, body: &[u8]| shared::send(reply, status, kind, body, true, &[]);

@@ -103,6 +103,7 @@ fn the_logon_commands_refuse_outside_the_sandbox() {
         "vivaldi-opera-logon",
         "settings-import-logon",
         "browser-update-logon",
+        "guides-logon",
         "thoron-setup-logon",
     ] {
         let out = Command::new(INSIDE)

@@ -53,6 +53,8 @@ pub fn with_logon(wsb: &str, command: &str) -> String {
 pub const NULL_PATH: &str = "Cannot bind argument to parameter 'Path' because it is null.";
 /// What they threw for a `-Path` that was an empty text (`Join-Path $env:X ...` with X not set).
 pub const EMPTY_PATH: &str = "Cannot bind argument to parameter 'Path' because it is an empty string.";
+/// What PowerShell threw for a method called on $null (such as the shell's NameSpace of a folder it cannot open).
+pub const NULL_METHOD: &str = "You cannot call a method on a null-valued expression.";
 
 /// An item of a folder as `Get-ChildItem` sees it.
 #[derive(Clone, Debug, PartialEq)]
@@ -129,6 +131,8 @@ pub trait System {
     fn wait(&self, process: usize, ms: Option<u64>) -> bool;
     /// `$p.ExitCode` of a process that ended.
     fn exit_code(&self, process: usize) -> Option<i64>;
+    /// `$p.Id`: the process id of a process started here.
+    fn process_id(&self, process: usize) -> u32;
     /// `Stop-Process -Id $p.Id -Force`.
     fn kill(&self, process: usize);
     /// `Get-Process <name> -ErrorAction SilentlyContinue | Stop-Process -Force`: every process of that name ended.
@@ -212,6 +216,19 @@ pub trait System {
     fn set_dword(&self, key: &str, name: &str, value: i32) -> io::Result<()>;
     /// The names of a registry key's values, as the registry lists them.
     fn value_names(&self, key: &str) -> io::Result<Vec<String>>;
+    /// `Get-ChildItem <key>`: the names of a registry key's subkeys, as the registry lists them.
+    fn subkeys(&self, key: &str) -> io::Result<Vec<String>>;
+    /// `[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value`: the account's SID ("" when Windows
+    /// cannot say).
+    fn user_sid(&self) -> String;
+    /// `$shell = New-Object -ComObject Shell.Application; $shell.NameSpace(<folder>).CopyHere($shell.NameSpace(<zip>)
+    /// .Items(), 16 + 4)`: what is in a zip copied into a folder by the shell's own zip folder (Extract All), no
+    /// question asked and no progress shown; the shell may go on copying after it returned. Err: the words of what
+    /// threw ([`NULL_METHOD`] for a folder or zip the shell cannot open).
+    fn shell_copy_here(&self, zip: &str, folder: &str) -> Result<(), String>;
+    /// `Remove-Item <path> -Recurse -Force -ErrorAction SilentlyContinue`: a folder and all in it deleted, read-only
+    /// files too, as far as they can be.
+    fn remove_tree(&self, path: &str);
     /// `& program args *> log`: the program run and waited for, all it writes kept in `log`; its exit code. Err:
     /// it could not start (PowerShell wrote that into the log too, and went on).
     fn run_logged(&self, program: &str, args: &[&str], log: &str) -> io::Result<i64>;
@@ -475,6 +492,10 @@ impl System for Real {
         let _ = fs::remove_file(path);
     }
 
+    fn process_id(&self, process: usize) -> u32 {
+        self.processes.borrow()[process].id()
+    }
+
     fn record_cookies(&self, port: u16, file: &str) {
         let stop = self.pages_stop.clone();
         let file = file.to_string();
@@ -591,6 +612,23 @@ impl System for Real {
         registry::value_names(key)
     }
 
+    fn subkeys(&self, key: &str) -> io::Result<Vec<String>> {
+        registry::subkeys(key)
+    }
+
+    fn user_sid(&self) -> String {
+        native::user_sid()
+    }
+
+    fn shell_copy_here(&self, zip: &str, folder: &str) -> Result<(), String> {
+        // the script's next steps wait up to 125 s for the copy: the shell's thread is served that long
+        native::shell_copy_here(zip, folder, std::time::Duration::from_secs(130))
+    }
+
+    fn remove_tree(&self, path: &str) {
+        remove_tree(std::path::Path::new(path));
+    }
+
     fn run_logged(&self, program: &str, args: &[&str], log: &str) -> io::Result<i64> {
         let mut file = File::create(log)?;
         let status = Command::new(program)
@@ -655,6 +693,13 @@ impl thoron_qa::uia::Desktop for Screen {
     fn root(&self) -> Result<Self::Element, thoron_qa::uia::Failure> {
         match self {
             Screen::Com(desktop) => desktop.root(),
+            Screen::Broken(failure) => Err(failure.clone()),
+        }
+    }
+
+    fn window_element(&self, window: isize) -> Result<Self::Element, thoron_qa::uia::Failure> {
+        match self {
+            Screen::Com(desktop) => desktop.window_element(window),
             Screen::Broken(failure) => Err(failure.clone()),
         }
     }
@@ -1622,6 +1667,112 @@ mod native {
         GetWindow, GetWindowLongW, PostMessageW, SendMessageW, GWL_STYLE, GW_OWNER, WM_CLOSE, WS_DISABLED,
     };
 
+    /// The SID of the account this process runs as, from its token, as text ("" when Windows cannot say).
+    pub fn user_sid() -> String {
+        use windows::Win32::Foundation::{LocalFree, HANDLE, HLOCAL};
+        use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+        use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+        use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        // SAFETY: the token is this process's own, closed once; its TOKEN_USER is read into a block as large as
+        // Windows asked for (u64s, aligned for the structure) and read only after Windows filled it; the SID's
+        // text Windows made is read once and freed with LocalFree.
+        unsafe {
+            let mut token = HANDLE::default();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+                return String::new();
+            }
+            let mut size = 0u32;
+            let _ = GetTokenInformation(token, TokenUser, None, 0, &mut size);
+            let mut block = vec![0u64; (size as usize).div_ceil(8).max(1)];
+            let read = GetTokenInformation(token, TokenUser, Some(block.as_mut_ptr().cast()), size, &mut size);
+            let _ = CloseHandle(token);
+            if read.is_err() || (size as usize) < std::mem::size_of::<TOKEN_USER>() {
+                return String::new();
+            }
+            let user = &*(block.as_ptr() as *const TOKEN_USER);
+            let mut text = PWSTR::null();
+            if ConvertSidToStringSidW(user.User.Sid, &mut text).is_err() {
+                return String::new();
+            }
+            let sid = text.to_string().unwrap_or_default();
+            let _ = LocalFree(Some(HLOCAL(text.0.cast())));
+            sid
+        }
+    }
+
+    /// The shell's CopyHere of a zip's items into a folder, on a thread of its own in a single-threaded apartment
+    /// (as PowerShell's), which then serves the shell's messages for `serve`: the shell may copy on after the call
+    /// returned. Err: the words of what threw.
+    pub fn shell_copy_here(zip: &str, folder: &str, serve: Duration) -> Result<(), String> {
+        let (zip, folder) = (zip.to_string(), folder.to_string());
+        let (sent, got) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+            use windows::Win32::UI::WindowsAndMessaging::{
+                DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
+            };
+            // SAFETY: COM is started for this new thread before its first COM call; the messages are read into a
+            // MSG on this stack and handed back to Windows as they came.
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                let _ = sent.send(copy_here(&zip, &folder));
+                let end = std::time::Instant::now() + serve;
+                while std::time::Instant::now() < end {
+                    let mut message = MSG::default();
+                    while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&message);
+                        DispatchMessageW(&message);
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        });
+        got.recv().unwrap_or_else(|_| Err("the shell's thread ended".into()))
+    }
+
+    /// `$shell.NameSpace(<folder>).CopyHere($shell.NameSpace(<zip>).Items(), 20)`.
+    ///
+    /// # Safety
+    /// COM is started for the calling thread.
+    unsafe fn copy_here(zip: &str, folder: &str) -> Result<(), String> {
+        use windows::core::Interface;
+        use windows::Win32::System::Com::{CoCreateInstance, IDispatch, CLSCTX_INPROC_SERVER};
+        use windows::Win32::System::Variant::{VARIANT, VT_I4};
+        use windows::Win32::UI::Shell::{IShellDispatch, Shell};
+        let called = |method: &str, count: usize, e: windows::core::Error| {
+            format!(
+                "Exception calling \"{method}\" with \"{count}\" argument(s): \"{}\"",
+                e.message().trim()
+            )
+        };
+        // SAFETY (the caller's): COM is started; Shell is Windows' own class and IShellDispatch its interface; every
+        // VARIANT given lives for its call and frees itself.
+        unsafe {
+            let shell: IShellDispatch = CoCreateInstance(&Shell, None, CLSCTX_INPROC_SERVER).map_err(|e| {
+                format!(
+                    "Creating an instance of the COM component failed: {}",
+                    e.message().trim()
+                )
+            })?;
+            // a folder the shell cannot open is $null, and a method of $null throws
+            let target = shell
+                .NameSpace(&VARIANT::from(folder))
+                .map_err(|_| super::NULL_METHOD.to_string())?;
+            let source = shell
+                .NameSpace(&VARIANT::from(zip))
+                .map_err(|_| super::NULL_METHOD.to_string())?;
+            let items = source.Items().map_err(|e| called("Items", 0, e))?;
+            let items: IDispatch = items.cast().map_err(|e| called("Items", 0, e))?;
+            // 16 + 4, an Int32 as PowerShell passes it: yes to every question, no progress shown
+            let mut options = VARIANT::default();
+            (*options.Anonymous.Anonymous).vt = VT_I4;
+            (*options.Anonymous.Anonymous).Anonymous.lVal = 20;
+            target
+                .CopyHere(&VARIANT::from(items), &options)
+                .map_err(|e| called("CopyHere", 2, e))
+        }
+    }
+
     pub fn known_folder(name: &str) -> Option<String> {
         let id: GUID = match name {
             "MyDocuments" => FOLDERID_Documents,
@@ -2004,6 +2155,14 @@ mod native {
         None
     }
 
+    pub fn user_sid() -> String {
+        String::new()
+    }
+
+    pub fn shell_copy_here(_zip: &str, _folder: &str, _serve: std::time::Duration) -> Result<(), String> {
+        Err(super::NULL_METHOD.into())
+    }
+
     pub fn download(_url: &str, _file: &str) -> Result<(), String> {
         Err("only on Windows".into())
     }
@@ -2097,8 +2256,9 @@ mod registry {
     use windows::core::{HSTRING, PWSTR};
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR};
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
-        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD, REG_VALUE_TYPE,
+        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW,
+        RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD,
+        REG_VALUE_TYPE,
     };
 
     fn split(key: &str) -> io::Result<(HKEY, &str)> {
@@ -2194,6 +2354,35 @@ mod registry {
         Ok(names)
     }
 
+    pub fn subkeys(key: &str) -> io::Result<Vec<String>> {
+        let open = open(key, KEY_READ)?;
+        let mut names = Vec::new();
+        // a key's name is at most 255 characters
+        let mut buffer = vec![0u16; 256];
+        for index in 0.. {
+            let mut length = buffer.len() as u32;
+            // SAFETY: the buffer holds `length` UTF-16 units and the call writes at most that many.
+            let error = unsafe {
+                RegEnumKeyExW(
+                    open.0,
+                    index,
+                    Some(PWSTR(buffer.as_mut_ptr())),
+                    &mut length,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            if error == ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            check(error)?;
+            names.push(String::from_utf16_lossy(&buffer[..length as usize]));
+        }
+        Ok(names)
+    }
+
     /// A value read and written in a text as PowerShell writes it ([`super::registry_value_text`]).
     pub fn text(key: &str, name: &str) -> io::Result<String> {
         let open = open(key, KEY_READ)?;
@@ -2239,8 +2428,41 @@ mod registry {
         Err(none())
     }
 
+    pub fn subkeys(_key: &str) -> io::Result<Vec<String>> {
+        Err(none())
+    }
+
     pub fn text(_key: &str, _name: &str) -> io::Result<String> {
         Err(none())
+    }
+}
+
+/// `Remove-Item -Recurse -Force -ErrorAction SilentlyContinue`: what is in a folder deleted first, then the folder;
+/// read-only files made writable first (-Force); a link deleted, not what it points to; what cannot be deleted
+/// left, the rest still deleted.
+pub fn remove_tree(path: &std::path::Path) {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if meta.is_dir() {
+        if let Ok(entries) = fs::read_dir(path) {
+            for entry in entries.flatten() {
+                remove_tree(&entry.path());
+            }
+        }
+        let _ = fs::remove_dir(path);
+        return;
+    }
+    if meta.permissions().readonly() {
+        let mut writable = meta.permissions();
+        // only the read-only flag of a file about to be deleted (-Force)
+        #[allow(clippy::permissions_set_readonly_false)]
+        writable.set_readonly(false);
+        let _ = fs::set_permissions(path, writable);
+    }
+    // a link to a folder is deleted as a folder
+    if fs::remove_file(path).is_err() {
+        let _ = fs::remove_dir(path);
     }
 }
 

@@ -3,9 +3,17 @@
 
 //! tools/qa/tests/test_sandbox_guides_check.py: the parts of the check that do not need Windows Sandbox.
 
-use serde_json::{json, Map, Value};
+use std::cell::RefCell;
+use std::path::Path;
 
-use super::{merge, object};
+use serde_json::{json, Map, Value};
+use thoron_common::sha256;
+use thoron_qa::uia;
+use thoron_qa::uia::fake::{Node, World};
+
+use super::fake_system::{FakeSystem, SID};
+use super::{merge, object, Temp};
+use crate::logon::{self, System};
 use crate::sandbox_guides_check::*;
 
 fn good() -> Map<String, Value> {
@@ -118,19 +126,373 @@ fn test_a_single_box_saved_as_a_string_still_counts() {
     assert!(step(&found, "remove, installed, step 4").is_empty());
 }
 
-#[test]
-fn test_buttons_are_pressed_by_id_or_by_default_never_by_their_words() {
-    // Windows names the buttons in its own language: the script does not depend on their text
-    assert!(RUN.contains("[Dialogs]::Click($d, 6)")); // IDYES, the installer's Install
-    assert!(RUN.contains("[Dialogs]::Click($d, 1)")); // IDOK
-    assert!(RUN.contains("SendWait('{ENTER}')")); // the uninstall question's default button
-    assert!(!RUN.contains("FindButton 'OK'"));
-    assert!(!RUN.contains("FindButton 'Uninstall'"));
+const INSTALLER: &str = r"C:\ThoronTest\in\install\thoron_AVX2_mini_installer.exe";
+const ZIP: &str = r"C:\ThoronTest\in\portable\thoron-0.1.1-portable.zip";
+const DOCS: &str = r"C:\Users\WDAGUtilityAccount\Documents"; // privacy-check: allow (Windows Sandbox's own account)
+const SETUP: &str = r"C:\Users\WDAGUtilityAccount\AppData\Local\Thoron\Application\0.1.1\Installer\setup.exe"; // privacy-check: allow (Windows Sandbox's own account)
+const QUESTION: isize = 900;
+
+fn app(s: &FakeSystem) -> String {
+    format!(r"{}\Thoron\Application", s.env("LOCALAPPDATA"))
+}
+
+fn data(s: &FakeSystem) -> String {
+    format!(r"{}\Thoron\User Data", s.env("LOCALAPPDATA"))
+}
+
+fn task() -> String {
+    format!("{TASK}{SID}")
+}
+
+fn entry_key() -> String {
+    format!(r"{UNINSTALL}\Thoron")
+}
+
+/// A Sandbox where the guides work. Its starts, by number: 0 the installer in its read-only folder, 1 the one in
+/// Downloads, 2 Thoron, 3 ThoronSetup --scheduled, 4 the uninstall command, 5 the portable Thoron.exe.
+fn guided() -> FakeSystem {
+    let mut s = FakeSystem::sandbox();
+    s.put(INSTALLER, b"MZ installer");
+    let zip = b"PK portable".to_vec();
+    s.put(ZIP, &zip);
+    let line = format!("{}  thoron-0.1.1-portable.zip\n", sha256::hex(&sha256::digest(&zip)));
+    s.put(
+        r"C:\ThoronTest\in\SHA256SUMS",
+        format!("0000  installer.exe\n{line}").as_bytes(),
+    );
+    s.archive = vec![("ThoronPortable/Thoron.exe", b"MZ")];
+    s.dirs.borrow_mut().push(DOCS.into());
+    s.window_programs = vec![r"Application\thoron.exe", r"ThoronPortable\Thoron.exe"];
+    // each installer has its task dialog; the one from the read-only folder ends with 109, after its 3rd look
+    s.dialogs = RefCell::new(vec![(1000, 700), (1001, 701)]);
+    s.exit_by_start = vec![(0, 109), (3, 9)];
+    s.ends_after = vec![
+        (r"install\thoron_AVX2_mini_installer.exe", 3),
+        (r"Downloads\thoron_AVX2_mini_installer.exe", 4),
+    ];
+    let (app, data) = (app(&s), data(&s));
+    let installed = app.clone();
+    let removed = app.clone();
+    s.on_start = vec![
+        (
+            1,
+            Box::new(move |s: &FakeSystem| {
+                s.put(&format!(r"{installed}\thoron.exe"), b"MZ");
+                s.put(SETUP, b"MZ");
+                s.put(&format!(r"{installed}\0.1.1\Installer\ThoronSetup.exe"), b"MZ");
+                let mut texts = s.texts.borrow_mut();
+                texts.push((entry_key(), "DisplayName".into(), "Thoron".into()));
+                texts.push((entry_key(), "DisplayVersion".into(), "0.1.1".into()));
+                texts.push((
+                    entry_key(),
+                    "UninstallString".into(),
+                    format!("\"{SETUP}\" --uninstall --channel=stable"),
+                ));
+                s.tasks.borrow_mut().push(task());
+            }),
+        ),
+        (
+            2,
+            Box::new(move |s: &FakeSystem| s.put(&format!(r"{data}\Local State"), b"{}")),
+        ),
+        (
+            4,
+            Box::new(move |s: &FakeSystem| {
+                s.files.borrow_mut().remove(&format!(r"{removed}\thoron.exe"));
+                s.texts.borrow_mut().retain(|(key, _, _)| *key != entry_key());
+                s.tasks.borrow_mut().clear();
+            }),
+        ),
+        (
+            5,
+            Box::new(|s: &FakeSystem| s.put(&format!(r"{DOCS}\ThoronPortable\User Data\Local State"), b"{}")),
+        ),
+    ];
+    s
+}
+
+/// The dialogs and Thoron's own uninstall question, as UI Automation shows them.
+fn desktop(question: Node) -> World {
+    let readonly = Node::new("readonly").handle(700).with(vec![
+        Node::new("i").named("x").kind(50006),
+        Node::new("t1").named("Thoron could not be installed").kind(50020),
+        Node::new("t2").named("109").kind(50020),
+        Node::new("p").named("").kind(50033),
+    ]);
+    let install = Node::new("install").handle(701).with(vec![
+        Node::new("t").named("Install Thoron?").kind(50020),
+        Node::new("yes").named("Install"),
+    ]);
+    World::new(vec![readonly, install, question]).process("thoron", &[4100])
+}
+
+fn question() -> Node {
+    Node::new("question").pid(4100).handle(QUESTION).focusable().with(vec![
+        Node::new("box")
+            .named("Also delete your browsing data")
+            .kind(uia::CHECK_BOX)
+            .toggled(0),
+        Node::new("uninstall").named("Uninstall"),
+        Node::new("cancel").named("Cancel"),
+    ])
+}
+
+fn results_text(s: &FakeSystem) -> String {
+    s.text(r"C:\ThoronTest\out\results.json")
+        .unwrap()
+        .trim_start_matches('\u{feff}')
+        .to_string()
+}
+
+fn results(s: &FakeSystem) -> Map<String, Value> {
+    object(serde_json::from_str(&results_text(s)).unwrap())
 }
 
 #[test]
-fn test_the_guide_command_is_run_as_the_guide_writes_it() {
-    assert!(RUN.contains("Set-Content -Path \"$env:LOCALAPPDATA\\Thoron\\Application\\update-mode\" -Value off"));
+fn test_the_guides_followed_in_the_sandbox_pass_the_check() {
+    let s = guided();
+    let world = desktop(question());
+    let mut out = Vec::new();
+    assert_eq!(logon(&s, &world, &mut out), 0);
+    let found = results(&s);
+    assert_eq!(count(&problems(&found)), 0, "{found:?}");
+    // the findings in the script's order
+    let text = results_text(&s);
+    let keys = [
+        "reached",
+        "readonly_question",
+        "readonly_result",
+        "readonly_exit",
+        "install_question",
+        "install_question_found",
+        "install_done",
+        "install_done_found",
+        "install_exit",
+        "install_folder",
+        "install_entry",
+        "install_task",
+        "first_window",
+        "first_profile",
+        "mode_file",
+        "mode_scheduled_exit",
+        "remove_backup",
+        "remove_command_found",
+        "remove_question",
+        "remove_boxes",
+        "remove_buttons",
+        "remove_exit",
+        "remove_program_gone",
+        "remove_entry_gone",
+        "remove_task_gone",
+        "remove_profile_kept",
+        "portable_hash_matches",
+        "portable_extracted",
+        "portable_window",
+        "portable_profile",
+        "portable_gone",
+        "done",
+    ];
+    let at: Vec<usize> = keys
+        .iter()
+        .map(|key| {
+            text.find(&format!("\"{key}\":"))
+                .unwrap_or_else(|| panic!("{key}: {text}"))
+        })
+        .collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
+    assert!(!text.contains("\"error"), "{text}");
+    assert_eq!(found["reached"], json!("remove, portable"));
+    assert_eq!(
+        found["readonly_question"],
+        json!("Image: x | Text: Thoron could not be installed | Text: 109 | Pane: ")
+    );
+    assert_eq!(
+        found["install_question"],
+        json!("Text: Install Thoron? | Button: Install")
+    );
+    assert_eq!(found["install_entry"], json!("Thoron 0.1.1"));
+    assert_eq!(found["remove_boxes"], json!(["box = Off"]));
+    assert_eq!(found["remove_buttons"], json!(2));
+    assert_eq!(found["remove_exit"], json!(0));
+    // the buttons are pressed by their IDs, the question's default button with Enter: never by their words
+    let done = s.done.borrow();
+    let clicks: Vec<&String> = done.iter().filter(|line| line.starts_with("click ")).collect();
+    assert_eq!(
+        clicks,
+        [
+            "click 700 6",
+            "click 700 1",
+            "click 700 8",
+            "click 701 6",
+            "click 701 1"
+        ]
+    );
+    assert_eq!(world.log(), ["focus question", "enter"]);
+    assert!(done
+        .iter()
+        .any(|line| *line == format!("schtasks.exe /Query /TN {}", task())));
+    let starts: Vec<String> = done.iter().filter(|line| line.starts_with("start ")).cloned().collect();
+    let (app, docs) = (app(&s), DOCS);
+    let downloads = format!(r"{}\Downloads", s.env("USERPROFILE"));
+    assert_eq!(
+        starts,
+        [
+            format!("start {INSTALLER}"),
+            format!(r"start {downloads}\thoron_AVX2_mini_installer.exe"),
+            format!(r"start {app}\thoron.exe --no-first-run about:blank"),
+            format!(r"start {app}\0.1.1\Installer\ThoronSetup.exe --scheduled --variant=win-x64-avx2"),
+            format!("start {SETUP} --uninstall --channel=stable"),
+            format!(r"start {docs}\ThoronPortable\Thoron.exe --no-first-run about:blank"),
+        ]
+    );
+    // the guide's command, as it is written there: Set-Content's own encoding and line end
+    assert_eq!(s.text(&format!(r"{app}\update-mode")).unwrap(), "off\r\n");
+    assert!(done.iter().any(|line| *line == format!("CopyHere {ZIP} {DOCS}")));
+    assert!(done
+        .iter()
+        .any(|line| *line == format!(r"Remove-Item {DOCS}\ThoronPortable -Recurse")));
+    assert_eq!(done.last().unwrap(), "Stop-Computer -Force");
+    let trace = s.text(r"C:\ThoronTest\out\trace.txt").unwrap();
+    assert!(
+        trace.starts_with("\u{feff}12:34:56 ui automation: True True\r\n"),
+        "{trace}"
+    );
+    assert!(trace.ends_with("12:34:56 done\r\n"), "{trace}");
+}
+
+#[test]
+fn test_each_section_that_throws_is_kept_and_the_next_one_still_runs() {
+    // no installer: Start-Process and Copy-Item were given $null
+    let s = guided();
+    s.files.borrow_mut().remove(INSTALLER);
+    assert_eq!(logon(&s, &desktop(question()), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["error_readonly"], json!(NO_FILE_PATH));
+    assert_eq!(found["error_install"], json!(logon::NULL_PATH));
+    assert_eq!(found["reached"], json!("remove, portable"));
+    assert_eq!(found["portable_gone"], json!(true));
+
+    // no dialog: Inside of [IntPtr]::Zero
+    let mut s = guided();
+    s.dialogs = RefCell::new(Vec::new());
+    assert_eq!(logon(&s, &desktop(question()), &mut Vec::new()), 0);
+    let found = results(&s);
+    let none = "ui automation error: Exception calling \"FromHandle\" with \"1\" argument(s): \"hwnd cannot be \
+                IntPtr.Zero or null.\"";
+    assert_eq!(found["readonly_question"], json!(none));
+    assert_eq!(found["install_question"], json!(none));
+    assert_eq!(found["install_question_found"], json!(false));
+    assert!(found.get("readonly_result").is_none());
+
+    // a check box without a TogglePattern
+    let s = guided();
+    let odd = Node::new("question")
+        .pid(4100)
+        .with(vec![Node::new("box").kind(uia::CHECK_BOX)]);
+    assert_eq!(logon(&s, &desktop(odd), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        found["error_remove"],
+        json!("Exception calling \"GetCurrentPattern\" with \"1\" argument(s): \"Unsupported Pattern.\"")
+    );
+    assert_eq!(found["remove_question"], json!(true));
+    assert_eq!(found["portable_extracted"], json!(true));
+
+    // no zip: Get-FileHash was given $null
+    let s = guided();
+    s.files.borrow_mut().remove(ZIP);
+    assert_eq!(logon(&s, &desktop(question()), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["error"], json!(logon::NULL_PATH));
+    assert_eq!(found["reached"], json!("portable, steps 2 to 4"));
+}
+
+#[test]
+fn test_an_uninstall_command_without_arguments_is_refused_as_start_process_refused_it() {
+    let mut s = guided();
+    s.on_start.retain(|(start, _)| *start != 1);
+    s.on_start.push((
+        1,
+        Box::new(|s: &FakeSystem| {
+            let mut texts = s.texts.borrow_mut();
+            texts.push((entry_key(), "DisplayName".into(), "Thoron".into()));
+            texts.push((entry_key(), "UninstallString".into(), format!("\"{SETUP}\"")));
+        }),
+    ));
+    assert_eq!(logon(&s, &desktop(question()), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["remove_command_found"], json!(true));
+    assert_eq!(found["error_remove"], json!(NO_ARGUMENTS));
+    assert_eq!(found["install_entry"], json!("Thoron "));
+    assert_eq!(found["install_task"], json!(false));
+}
+
+#[test]
+fn test_the_uninstall_command_is_split_as_the_scripts_match_split_it() {
+    let split = |s: &str| {
+        let (a, b) = split_command(s);
+        (a, b)
+    };
+    assert_eq!(
+        split("\"C:\\a b\\setup.exe\"  --uninstall --x"),
+        ("C:\\a b\\setup.exe".into(), "--uninstall --x".into())
+    );
+    assert_eq!(
+        split("\"C:\\a b\\setup.exe\""),
+        ("C:\\a b\\setup.exe".into(), String::new())
+    );
+    assert_eq!(
+        split("C:\\setup.exe --uninstall"),
+        ("C:\\setup.exe --uninstall".into(), String::new())
+    );
+    assert_eq!(split(""), (String::new(), String::new()));
+    assert_eq!(split("\"\" --x"), ("\"\" --x".into(), String::new()));
+    assert_eq!(split("\"a\" b\n"), ("a".into(), "b".into()));
+    assert_eq!(split("\"a\" b\nc"), ("\"a\" b\nc".into(), String::new()));
+}
+
+#[test]
+fn test_outside_the_sandbox_it_stops_at_once() {
+    let s = FakeSystem::elsewhere();
+    let mut out = Vec::new();
+    assert_eq!(logon(&s, &desktop(question()), &mut out), 2);
+    assert!(s.done.borrow().is_empty());
+    assert_eq!(String::from_utf8(out).unwrap(), "only inside Windows Sandbox\n");
+}
+
+#[test]
+fn test_the_sandbox_starts_the_steps_at_logon_with_the_program_from_tools() {
+    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON);
+    assert!(
+        wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe guides-logon</Command>"),
+        "{wsb}"
+    );
+    assert!(crate::inside_commands().iter().any(|(name, _)| *name == LOGON));
+    // a --tools without the program is refused before anything is made
+    let temp = Temp::new("guides-tools");
+    let work = temp.path().join("work");
+    let argv: Vec<String> = [
+        "--installer",
+        "i.exe",
+        "--chrome-bin",
+        "c",
+        "--launcher",
+        "l.exe",
+        "--updater",
+        "u.exe",
+        "--work",
+        work.to_str().unwrap(),
+        "--tools",
+        temp.path().to_str().unwrap(),
+    ]
+    .map(String::from)
+    .to_vec();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_ne!(main(&argv, &mut out, &mut err), 0);
+    assert!(String::from_utf8(err)
+        .unwrap()
+        .contains("has no thoron-qa-sandbox-inside.exe"));
+    assert!(!work.exists());
 }
 
 #[test]

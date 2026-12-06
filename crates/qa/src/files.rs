@@ -48,60 +48,14 @@ pub fn py_path(path: &Path) -> String {
     }
 }
 
-/// The C runtime's errno for a Windows error (`_dosmaperr`), as `open()` reports it.
-#[cfg(windows)]
-fn crt_errno(winerror: i32) -> i32 {
-    match winerror {
-        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
-        5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
-        80 | 183 => 17,
-        4 => 24,
-        6 | 114 | 130 => 9,
-        7..=9 | 1816 => 12,
-        10 => 7,
-        11 | 188..=202 => 8,
-        17 => 18,
-        89 | 164 | 215 => 11,
-        109 => 32,
-        112 => 28,
-        128 | 129 => 10,
-        145 => 41,
-        _ => 22,
-    }
-}
-
-/// The C runtime's words for an errno (Microsoft's `strerror`).
-#[cfg(windows)]
-fn crt_strerror(errno: i32) -> &'static str {
-    match errno {
-        2 => "No such file or directory",
-        7 => "Arg list too long",
-        8 => "Exec format error",
-        9 => "Bad file descriptor",
-        10 => "No child processes",
-        11 => "Resource temporarily unavailable",
-        12 => "Not enough space",
-        13 => "Permission denied",
-        17 => "File exists",
-        18 => "Cross-device link",
-        24 => "Too many open files",
-        28 => "No space left on device",
-        32 => "Broken pipe",
-        41 => "Directory not empty",
-        _ => "Invalid argument",
-    }
-}
-
 /// The OSError `open(path)` raises: "[Errno 2] No such file or directory: 'path'". Python opens files through the
 /// C runtime, so on Windows the number and the words are the C runtime's, not the system's ([WinError ...]).
 pub fn open_error(e: &io::Error, path: &Path) -> crate::Error {
     let name = thoron_common::python::repr(&py_path(path));
     #[cfg(windows)]
     let text = match e.raw_os_error() {
-        Some(code) => {
-            let errno = crt_errno(code);
-            format!("[Errno {errno}] {}: {name}", crt_strerror(errno))
-        }
+        // the C runtime's errno and words (thoron-common's table of them)
+        Some(_) => thoron_common::python::open_error(e, &py_path(path)).message,
         None => format!("{e}: {name}"),
     };
     #[cfg(not(windows))]

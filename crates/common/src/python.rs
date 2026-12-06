@@ -1012,35 +1012,86 @@ pub fn system_text(error: &io::Error) -> String {
     }
 }
 
+/// `_sys_errlist` of Windows' Universal C Runtime (ucrt/misc/syserr.cpp): its words for each errno, which Python's
+/// `open()` puts in its OSError there (`os.strerror` gives the same).
+const SYS_ERRLIST: [&str; 44] = [
+    "No error",
+    "Operation not permitted",
+    "No such file or directory",
+    "No such process",
+    "Interrupted function call",
+    "Input/output error",
+    "No such device or address",
+    "Arg list too long",
+    "Exec format error",
+    "Bad file descriptor",
+    "No child processes",
+    "Resource temporarily unavailable",
+    "Not enough space",
+    "Permission denied",
+    "Bad address",
+    "Unknown error",
+    "Resource device",
+    "File exists",
+    "Improper link",
+    "No such device",
+    "Not a directory",
+    "Is a directory",
+    "Invalid argument",
+    "Too many open files in system",
+    "Too many open files",
+    "Inappropriate I/O control operation",
+    "Unknown error",
+    "File too large",
+    "No space left on device",
+    "Invalid seek",
+    "Read-only file system",
+    "Too many links",
+    "Broken pipe",
+    "Domain error",
+    "Result too large",
+    "Unknown error",
+    "Resource deadlock avoided",
+    "Unknown error",
+    "Filename too long",
+    "No locks available",
+    "Function not implemented",
+    "Directory not empty",
+    "Illegal byte sequence",
+    "Unknown error",
+];
+
 /// The C library's words for an errno, as Windows' C runtime has them.
 fn errno_text(errno: i32) -> &'static str {
-    match errno {
-        2 => "No such file or directory",
-        9 => "Bad file descriptor",
-        12 => "Not enough space",
-        13 => "Permission denied",
-        17 => "File exists",
-        18 => "Improper link",
-        20 => "Not a directory",
-        21 => "Is a directory",
-        24 => "Too many open files",
-        28 => "No space left on device",
-        _ => "Invalid argument",
-    }
+    usize::try_from(errno)
+        .ok()
+        .and_then(|at| SYS_ERRLIST.get(at))
+        .copied()
+        .unwrap_or("Unknown error")
 }
 
-/// The C runtime's errno for a Windows error (its `_dosmaperr`).
+/// The C runtime's errno for a Windows error, as the Universal C Runtime maps it (`_dosmaperr`, its table in
+/// ucrt/misc/errno.cpp): the codes it names, then 19 to 36 EACCES and 188 to 202 ENOEXEC, anything else EINVAL.
 fn errno_of_windows(code: i32) -> i32 {
     match code {
-        2 | 3 | 15 | 18 | 53 | 161 | 206 => 2,
+        1 | 12 | 13 | 87 | 131 => 22,
+        2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => 2,
         4 => 24,
-        5 | 32 | 33 | 19 | 65 | 82 | 108 | 1816 => 13,
-        6 => 9,
-        8 | 14 => 12,
+        5 | 16 | 33 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => 13,
+        6 | 114 | 130 => 9,
+        7 | 8 | 9 | 1816 => 12,
+        10 => 7,
+        11 => 8,
         17 => 18,
         80 | 183 => 17,
+        89 | 164 | 215 => 11,
+        109 => 32,
         112 => 28,
-        267 => 20,
+        128 | 129 => 10,
+        145 => 41,
+        1113 => 42,
+        19..=36 => 13,
+        188..=202 => 8,
         _ => 22,
     }
 }
@@ -1062,6 +1113,18 @@ fn errno_of_kind(kind: io::ErrorKind) -> Option<i32> {
 /// given as `filename`: `[Errno 2] No such file or directory: 'x'`. On Windows the C runtime's errno and words.
 pub fn open_error(error: &io::Error, filename: &str) -> OsError {
     let name = repr(filename);
+    // a NUL in the name: Python refuses it before asking the system
+    if error.raw_os_error().is_none() && filename.contains('\0') {
+        return OsError {
+            class: "ValueError",
+            message: if cfg!(windows) {
+                "embedded null character"
+            } else {
+                "embedded null byte"
+            }
+            .to_string(),
+        };
+    }
     // a folder opened as a file: Windows answers "access denied", and Python says so
     if cfg!(windows) && error.kind() == io::ErrorKind::IsADirectory {
         return OsError {

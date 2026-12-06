@@ -458,8 +458,14 @@ fn test_what_throws_ends_the_steps_with_its_words() {
     assert_eq!(logon(&s, &mut Vec::new()), 0);
     let found = results(&s);
     assert_eq!(found["reached"], json!("the pages"));
+    // the system's own words for a missing program
+    let missing = if cfg!(windows) {
+        "cannot find the file"
+    } else {
+        "No such file or directory"
+    };
     assert!(
-        found["error"].as_str().unwrap().contains("cannot find the file"),
+        found["error"].as_str().unwrap().contains(missing),
         "{:?}",
         found["error"]
     );

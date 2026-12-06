@@ -84,6 +84,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_import_guide_check::INSIDE,
         sandbox_thoron_setup_check::INSIDE,
         sandbox_settings_import_check::INSIDE,
+        sandbox_guides_check::INSIDE,
         sandbox_smartscreen_check::INSIDE,
         sandbox_vivaldi_opera_check::INSIDE,
     ]

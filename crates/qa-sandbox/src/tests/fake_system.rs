@@ -83,6 +83,15 @@ pub struct FakeSystem {
     /// A start whose arguments hold this text makes a thoron.exe process with this id (its command line the
     /// program and its arguments); closing its main window (the window with its id) ends it.
     pub spawns: Vec<(&'static str, u32)>,
+    /// What happens on a start, by its number: the program's own doing (files it writes, a browser it ends).
+    #[allow(clippy::type_complexity)]
+    pub on_start: Vec<(usize, Box<dyn Fn(&FakeSystem)>)>,
+    /// Starts, by their number, that run until they are ended.
+    pub running_starts: Vec<usize>,
+    /// The version resource of programs, by path (the last one given for a path is its own).
+    pub versions: RefCell<Vec<(String, String)>>,
+    /// The scheduled tasks there are, by name: `schtasks.exe /Query /TN <name>` ends with 0 for these, 1 else.
+    pub tasks: RefCell<Vec<String>>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
     /// How many times each program is waited for before it has ended (once for any other).
@@ -102,6 +111,9 @@ pub struct FakeSystem {
     /// Every step, in order.
     pub done: RefCell<Vec<String>>,
 }
+
+/// The made-up SID of the fake's account.
+pub const SID: &str = "S-1-5-21-1000-2000-3000-1001";
 
 impl FakeSystem {
     /// The Sandbox's own account, TEMP and LOCALAPPDATA where Windows Sandbox has them.
@@ -151,6 +163,10 @@ impl FakeSystem {
             statuses: Vec::new(),
             web_texts: Vec::new(),
             spawns: Vec::new(),
+            on_start: Vec::new(),
+            running_starts: Vec::new(),
+            versions: RefCell::new(Vec::new()),
+            tasks: RefCell::new(Vec::new()),
             closes: true,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
@@ -419,6 +435,9 @@ impl System for FakeSystem {
             }
         }
         let start = self.processes.borrow().len();
+        for (_, act) in self.on_start.iter().filter(|(s, _)| *s == start) {
+            act(self);
+        }
         let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
         if let Some(file) = &how.stdout {
             self.put(file, printed.map_or(&[][..], |(_, out, _)| out));
@@ -451,7 +470,7 @@ impl System for FakeSystem {
             .iter()
             .find(|(p, _)| program.ends_with(p))
             .map_or(1, |(_, n)| *n);
-        !self.hanging.contains(&program) && times >= needed
+        !self.hanging.contains(&program) && !self.running_starts.contains(&process) && times >= needed
     }
 
     fn exit_code(&self, process: usize) -> Option<i64> {
@@ -487,7 +506,12 @@ impl System for FakeSystem {
     }
 
     fn running(&self, name: &str) -> bool {
-        name == "thoron" && self.browsers.get() > 0
+        (name == "thoron" && self.browsers.get() > 0)
+            || self
+                .others
+                .borrow()
+                .iter()
+                .any(|other| other.eq_ignore_ascii_case(name))
     }
 
     fn main_windows(&self, name: &str) -> Vec<isize> {
@@ -558,6 +582,59 @@ impl System for FakeSystem {
     fn remove_file(&self, path: &str) {
         self.log(format!("Remove-Item {path}"));
         self.files.borrow_mut().remove(path);
+    }
+
+    fn process_id(&self, process: usize) -> u32 {
+        1000 + process as u32
+    }
+
+    fn subkeys(&self, key: &str) -> io::Result<Vec<String>> {
+        let prefix = format!("{}\\", key.to_lowercase());
+        let registry = self.registry.borrow();
+        let texts = self.texts.borrow();
+        let keys = registry.keys().chain(texts.iter().map(|(k, _, _)| k));
+        let mut names: Vec<String> = Vec::new();
+        for full in keys {
+            if let Some(rest) = full.to_lowercase().strip_prefix(&prefix) {
+                let length = rest.split('\\').next().unwrap_or_default().len();
+                let name = full[prefix.len()..prefix.len() + length].to_string();
+                if !names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                    names.push(name);
+                }
+            }
+        }
+        if names.is_empty() && !registry.keys().any(|k| k.eq_ignore_ascii_case(key)) {
+            return Err(Self::missing(key));
+        }
+        // the registry keeps a key's subkeys in order, case ignored
+        names.sort_by_key(|n| n.to_lowercase());
+        Ok(names)
+    }
+
+    fn user_sid(&self) -> String {
+        SID.into()
+    }
+
+    fn shell_copy_here(&self, zip: &str, folder: &str) -> Result<(), String> {
+        self.log(format!("CopyHere {zip} {folder}"));
+        if !self.files.borrow().contains_key(zip) || !self.exists(folder) {
+            return Err(crate::logon::NULL_METHOD.into());
+        }
+        for (name, bytes) in &self.archive {
+            self.put(&format!("{folder}\\{}", name.replace('/', "\\")), bytes);
+        }
+        Ok(())
+    }
+
+    fn remove_tree(&self, path: &str) {
+        self.log(format!("Remove-Item {path} -Recurse"));
+        let held = format!("{path}\\");
+        self.files
+            .borrow_mut()
+            .retain(|file, _| file != path && !file.starts_with(&held));
+        self.dirs
+            .borrow_mut()
+            .retain(|dir| dir != path && !dir.starts_with(&held));
     }
 
     fn record_cookies(&self, port: u16, file: &str) {
@@ -668,6 +745,16 @@ impl System for FakeSystem {
         Ok(())
     }
 
+    fn file_version(&self, path: &str) -> Option<String> {
+        self.log(format!("version {path}"));
+        if !self.exists(path) {
+            return None;
+        }
+        // a program given no version has no version resource
+        let versions = self.versions.borrow();
+        versions.iter().rev().find(|(p, _)| p == path).map(|(_, v)| v.clone())
+    }
+
     fn main_windows_of(&self, pids: &[u32]) -> Vec<isize> {
         self.log(format!("main windows of {pids:?}"));
         let lines = self.command_lines.borrow();
@@ -743,6 +830,13 @@ impl System for FakeSystem {
         self.log(format!("{program} {}", args.join(" ")));
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
+        }
+        if let ("schtasks.exe", ["/Query", "/TN", name]) = (program, args) {
+            return Ok(if self.tasks.borrow().iter().any(|task| task == name) {
+                0
+            } else {
+                1
+            });
         }
         Ok(self
             .run_codes

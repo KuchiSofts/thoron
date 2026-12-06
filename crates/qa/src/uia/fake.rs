@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use super::{Condition, Desktop, Element, Failure, Rect, Scope, CANNOT_FOCUS, UNSUPPORTED_PATTERN};
+use super::{Condition, Desktop, Element, Failure, Rect, Scope, CANNOT_FOCUS, NO_HANDLE, UNSUPPORTED_PATTERN};
 
 /// An element of the made-up tree.
 #[derive(Clone, Default)]
@@ -33,6 +33,10 @@ pub struct Node {
     pub broken: bool,
     /// It is gone once found: reading its name, its control type or its rectangle fails.
     pub vanished: bool,
+    /// Its window handle (0: none), what `FromHandle` finds it by.
+    pub handle: isize,
+    /// Its TogglePattern's state; none: it has no TogglePattern.
+    pub toggle: Option<i32>,
     pub children: Vec<Rc<Node>>,
 }
 
@@ -112,6 +116,18 @@ impl Node {
 
     pub fn vanished(mut self) -> Node {
         self.vanished = true;
+        self
+    }
+
+    /// A window with this handle.
+    pub fn handle(mut self, handle: isize) -> Node {
+        self.handle = handle;
+        self
+    }
+
+    /// A TogglePattern in this state (0 Off, 1 On, 2 Indeterminate).
+    pub fn toggled(mut self, state: i32) -> Node {
+        self.toggle = Some(state);
         self
     }
 
@@ -304,6 +320,23 @@ impl Element for Fake {
         self.note(format!("value {}={value}", self.node.name));
         Ok(())
     }
+
+    fn toggle_state(&self) -> Result<i32, Failure> {
+        self.node
+            .toggle
+            .ok_or_else(|| Failure::new("GetCurrentPattern", 1, UNSUPPORTED_PATTERN))
+    }
+}
+
+/// The node with this window handle, in the tree's order.
+fn with_handle(node: &Rc<Node>, handle: isize) -> Option<Rc<Node>> {
+    node.children.iter().find_map(|child| {
+        if child.handle == handle {
+            Some(child.clone())
+        } else {
+            with_handle(child, handle)
+        }
+    })
 }
 
 impl Desktop for World {
@@ -317,6 +350,19 @@ impl Desktop for World {
             node: self.root.clone(),
             state: self.state.clone(),
         })
+    }
+
+    fn window_element(&self, window: isize) -> Result<Fake, Failure> {
+        if window == 0 {
+            return Err(Failure::new("FromHandle", 1, NO_HANDLE));
+        }
+        match with_handle(&self.root, window).filter(|node| self.state.clock.get() >= node.from) {
+            Some(node) => Ok(Fake {
+                node,
+                state: self.state.clone(),
+            }),
+            None => Err(Failure::new("FromHandle", 1, "The element is not available.")),
+        }
     }
 
     fn pids(&self, name: &str) -> HashSet<u32> {

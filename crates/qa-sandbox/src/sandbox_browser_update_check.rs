@@ -10,6 +10,10 @@
 //! About page through DevTools; the profile's snapshots are thoron-profile-check's. The stand-in makes its
 //! certificate inside the Sandbox (Windows' SChannel keeps the key where it serves) and writes the hash of its
 //! public key to a file, which the script hands to the browser.
+//!
+//! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `browser-update-logon` of the
+//! same program. The script's functions that no step called (Beat, Line, Evaluate and their Cdp), and its reading
+//! of read_status.js for them, are not carried over: `drive` reads the page.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
@@ -22,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
+use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::Value as ManifestValue;
 use thoron_common::tls;
@@ -32,6 +37,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, py};
 
+use crate::logon::{self, Start, System};
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The stand-in for github.com, on the Sandbox's own 127.0.0.1.
@@ -80,162 +86,369 @@ default the folder of this program).
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;
 
-/// The script that runs in the Sandbox at logon (`@ROUTE@`, `@MODE@`, `@DEVTOOLS@` and `@PORT@` filled in).
-pub const RUN: &str = r#"$ErrorActionPreference = 'Continue'
-$ProgressPreference = 'SilentlyContinue'
-$out = 'C:\ThoronTest\out'
-$r = [ordered]@{}
-function Save { $r | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $out 'results.json') }
-function Trace($text) { Add-Content -Encoding utf8 -Path (Join-Path $out 'trace.txt') -Value "$(Get-Date -Format HH:mm:ss) $text" }
-function Mark($step) { $r.reached = $step; Save; Trace "step: $step" }
-$inside = 'C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe'
-$profileCheck = 'C:\ThoronTest\in\tools\thoron-profile-check.exe'
-$port = @DEVTOOLS@
-$app = Join-Path $env:LOCALAPPDATA 'Thoron\Application'
-$exe = Join-Path $app 'thoron.exe'
-$data = Join-Path $env:LOCALAPPDATA 'Thoron\User Data'
-$read = Get-Content 'C:\ThoronTest\in\read_status.js' -Raw
-# --lang: the Sandbox takes this PC's display language, and the update line is read in English
-# (--ignore-certificate-errors-spki-list is added once the stand-in has made its certificate)
-$flags = @('--no-first-run', '--no-default-browser-check', '--lang=en-US', "--remote-debugging-port=$port",
-           @ROUTE@)
-function Tabs { try { @((Invoke-RestMethod "http://127.0.0.1:$port/json/list" -TimeoutSec 10) | Where-Object { $_.type -eq 'page' }) } catch { @() } }
-function Cdp($target, $method, $params) {
-  $ws = New-Object System.Net.WebSockets.ClientWebSocket
-  $none = [Threading.CancellationToken]::None
-  [void]$ws.ConnectAsync([Uri]$target.webSocketDebuggerUrl, $none).Wait(10000)
-  $msg = @{ id = 1; method = $method; params = $params } | ConvertTo-Json -Compress -Depth 6
-  $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
-  [void]$ws.SendAsync((New-Object 'ArraySegment[byte]' (,$bytes)), 'Text', $true, $none).Wait(10000)
-  $buffer = New-Object byte[] 1048576
-  $got = $ws.ReceiveAsync((New-Object 'ArraySegment[byte]' (,$buffer)), $none)
-  # an answer that does not come in time is no answer: reading .Result of an unfinished receive waits for ever
-  if (-not $got.Wait(30000)) { Trace "no answer to $method"; try { $ws.Abort() } catch {}; $ws.Dispose(); return '' }
-  $text = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Result.Count)
-  $ws.Dispose()
-  return $text
-}
-function Beat($text) {
-  # every 30 s while waiting: what the line says, which programs run, which version folders there are
-  $names = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'thoron|setup|installer' } | ForEach-Object { $_.Name }) | Sort-Object -Unique
-  $folders = @(Get-ChildItem $app -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-  Trace "waiting: line '$text'; running $($names -join ','); folders $($folders -join ','); new_thoron.exe $(Test-Path (Join-Path $app 'new_thoron.exe'))"
-}
-function Evaluate($tab, $expression) {
-  $text = Cdp $tab 'Runtime.evaluate' @{ expression = $expression; returnByValue = $true }
-  try { return (($text | ConvertFrom-Json).result.result.value) } catch { return $null }
-}
-function Running { [bool](Get-Process thoron -ErrorAction SilentlyContinue) }
-function Start-Thoron {
-  Trace "start $exe"
-  Start-Process $exe -ArgumentList $flags | Out-Null
-  $end = (Get-Date).AddSeconds(90)
-  while (-not (Tabs) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 2 }
-  return [bool](Tabs)
-}
-function Drive($what, $seconds) {
-  # the drive command with a hard limit: whatever it saw is in its JSON file, also when it had to be stopped
-  $file = Join-Path $out "drive-$what.json"
-  Trace "drive $what"
-  $p = Start-Process $inside -ArgumentList 'drive', $what, "$port", ('"' + $file + '"') `
-         -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out "drive-$what-err.txt")
-  $null = $p.Handle
-  if (-not $p.WaitForExit(($seconds + 60) * 1000)) { Trace "drive $what stopped after $($seconds + 60) s"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-  try { return (Get-Content $file -Raw -Encoding utf8 | ConvertFrom-Json) } catch { return $null }
-}
-function Stop-Thoron {
-  # a normal exit of the whole browser through DevTools, as from its menu
-  $null = Drive 'close' 30
-  $end = (Get-Date).AddSeconds(90)
-  while ((Running) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
-  $left = Running
-  Start-Sleep -Seconds 5
-  return -not $left
-}
-$script:told = 0
-function Line($tab) {
-  $raw = Cdp $tab 'Runtime.evaluate' @{ expression = $read; returnByValue = $true }
-  $v = $null
-  try { $v = ($raw | ConvertFrom-Json).result.result.value } catch {}
-  try { $s = $v | ConvertFrom-Json; if ($s.shown) { return [string]$s.text } } catch {}
-  # the first few empty readings are kept as they came, so a reader that does not fit the page shows why
-  if ($script:told -lt 3) { $script:told++; Trace "line not read: $($raw.Substring(0, [Math]::Min(600, $raw.Length)))" }
-  return ''
-}
-function Snapshot($name) {
-  $o = Join-Path $out "profile-$name.txt"
-  $p = Start-Process $profileCheck -ArgumentList 'snapshot', ('"' + $data + '"'), '--out', ('"' + (Join-Path $out "profile-$name.json") + '"') `
-         -RedirectStandardOutput $o -RedirectStandardError (Join-Path $out "profile-$name-err.txt") -NoNewWindow -PassThru
-  $null = $p.Handle
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; return 'timeout' }
-  return $p.ExitCode
-}
-try {
-  Mark 'install'
-  $copy = Join-Path $env:TEMP 'installer.exe'
-  Copy-Item (Get-ChildItem 'C:\ThoronTest\in\install' -Filter '*.exe' | Select-Object -First 1).FullName $copy
-  $p = Start-Process $copy -ArgumentList '--silent', '--do-not-launch-chrome' -PassThru
-  $null = $p.WaitForExit(300000)
-  $r.install_exit = $p.ExitCode
-  $r.installed_version = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.FileVersion } else { '' }
+/// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`, with the
+/// way to github.com: `direct` or `ntlm` (through the sign-in proxy).
+pub const LOGON: &str = "browser-update-logon";
 
-  Mark 'server'
-  # the stand-in makes its certificate and writes the hash of its public key, which the browser is told to trust
-  $pin = Join-Path $env:TEMP 'github-spki.txt'
-  $server = Start-Process $inside -ArgumentList 'serve-github', '@PORT@', '@MODE@', ('"' + $pin + '"') -PassThru -WindowStyle Hidden
-  $end = (Get-Date).AddSeconds(60)
-  while (-not (Test-Path $pin) -and -not $server.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500 }
-  Start-Sleep -Seconds 3
-  $spki = "$(Get-Content $pin -Raw -ErrorAction SilentlyContinue)".Trim()
-  $flags += "--ignore-certificate-errors-spki-list=$spki"
-  $r.server_running = (-not $server.HasExited) -and [bool]$spki
+/// A step's outcome: Err is the message of what threw.
+type Step<T> = std::result::Result<T, String>;
 
-  Mark 'first start'
-  $r.first_start = Start-Thoron
-  Start-Sleep -Seconds 10
-  $r.first_closed = Stop-Thoron
-  Set-Content -Encoding utf8 (Join-Path $data 'Default\update-marker.txt') 'kept?'
-  $r.snapshot_before = Snapshot 'before'
-
-  Mark 'update'
-  $r.second_start = Start-Thoron
-  $d = Drive 'update' 900
-  $r.texts = @($d.texts)
-  $r.update_errors = @($d.errors)
-  $r.new_exe_waiting = Test-Path (Join-Path $app 'new_thoron.exe')
-  $r.folders_after_update = @(Get-ChildItem $app -Directory | ForEach-Object { $_.Name })
-
-  Mark 'relaunch'
-  $r.second_closed = Stop-Thoron
-  $r.third_start = Start-Thoron
-  $r.running_version = (Get-Item $exe).VersionInfo.FileVersion
-  $r.new_exe_left = Test-Path (Join-Path $app 'new_thoron.exe')
-  $d = Drive 'after' 90
-  $r.text_after = if ($d -and $d.texts) { [string]@($d.texts)[-1] } else { '' }
-  $r.after_errors = @($d.errors)
-  $r.third_closed = Stop-Thoron
-
-  Mark 'profile'
-  $r.marker_kept = Test-Path (Join-Path $data 'Default\update-marker.txt')
-  $r.snapshot_after = Snapshot 'after'
-  $o = Join-Path $out 'profile-compare.txt'
-  $p = Start-Process $profileCheck -ArgumentList 'compare', ('"' + (Join-Path $out 'profile-before.json') + '"'), ('"' + (Join-Path $out 'profile-after.json') + '"') `
-         -RedirectStandardOutput $o -RedirectStandardError (Join-Path $out 'profile-compare-err.txt') -NoNewWindow -PassThru
-  $null = $p.Handle
-  if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force }
-  $r.compare_exit = $p.ExitCode
-  $r.compare = "$(Get-Content $o -Raw -ErrorAction SilentlyContinue)"
-  $r.proxy = @(Get-Content (Join-Path $out 'proxy.txt') -ErrorAction SilentlyContinue | ForEach-Object { [string]$_ })
-} catch {
-  $r.error = "$_"
+/// The way to the stand-in: github.com mapped to it, or every name refused and the sign-in proxy in front (each
+/// rule as one argument, quoted, as the script wrote it).
+pub fn route_flags(ntlm_proxy: bool) -> Vec<String> {
+    if ntlm_proxy {
+        vec![
+            format!("--proxy-server=http://127.0.0.1:{PROXY_PORT}"),
+            "\"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"".into(),
+        ]
+    } else {
+        vec![format!(
+            "\"--host-resolver-rules=MAP github.com 127.0.0.1:{PORT}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\""
+        )]
+    }
 }
-$r.done = $true
-Save
-Stop-Computer -Force
-"#;
+
+/// The script's `$flags`: Thoron started with no first run, in English (the Sandbox takes this PC's display
+/// language, and the update line is read in English), with its DevTools port and the way to the stand-in.
+pub fn browser_flags(ntlm_proxy: bool) -> Vec<String> {
+    let mut flags = vec![
+        "--no-first-run".to_string(),
+        "--no-default-browser-check".to_string(),
+        "--lang=en-US".to_string(),
+        format!("--remote-debugging-port={DEVTOOLS}"),
+    ];
+    flags.extend(route_flags(ntlm_proxy));
+    flags
+}
+
+/// `browser-update-logon <direct|ntlm>`, what the Sandbox runs at logon (run.ps1 was): the older Thoron
+/// installed; the stand-in for github.com started; Thoron started and closed, the profile marked and its snapshot
+/// taken; the update driven from the About page (`drive update`), Thoron relaunched and read again (`drive
+/// after`); the profile compared. Each step is written to out\results.json as it is reached (its time to
+/// out\trace.txt); a step that threw ends the steps with its message as `error`; then the PC is shut down. Under
+/// any other account than the Sandbox's it stops at once.
+pub fn logon(system: &dyn System, mode: Option<&str>, out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    let ntlm_proxy = match mode {
+        Some("direct") => false,
+        Some("ntlm") => true,
+        _ => {
+            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm>");
+            return 2;
+        }
+    };
+    let mut r = Ps::Ordered(Vec::new());
+    if let Err(error) = steps(system, ntlm_proxy, &mut r) {
+        r.set("error", Ps::Str(error));
+    }
+    r.set("done", Ps::Bool(true));
+    save(system, &r);
+    system.stop_computer();
+    0
+}
+
+fn logon_main(args: &[String]) -> u8 {
+    logon(
+        &logon::Real::default(),
+        args.first().map(String::as_str),
+        &mut io::stdout(),
+    )
+}
+
+fn out_path(name: &str) -> String {
+    logon::inside_path(&["out", name])
+}
+
+/// The script's `Save`: the findings so far, ConvertTo-Json -Depth 6.
+fn save(system: &dyn System, r: &Ps) {
+    logon::save(system, &out_path("results.json"), r, 6);
+}
+
+fn trace(system: &dyn System, text: &str) {
+    logon::trace(system, &logon::inside_path(&["out"]), text);
+}
+
+/// The script's `Mark`: the step reached, saved and traced.
+fn mark(system: &dyn System, r: &mut Ps, step: &str) {
+    r.set("reached", Ps::from(step));
+    save(system, r);
+    trace(system, &format!("step: {step}"));
+}
+
+/// `[bool]$value` of what ConvertFrom-Json gave: a list by its items (none: false, one: that item, more: true).
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(items) => match items.as_slice() {
+            [] => false,
+            [one] => truthy(one),
+            _ => true,
+        },
+        Value::Object(_) => true,
+    }
+}
+
+/// `@($d.<key>)`: a list as itself, one value as a list of it, and a $null `$d` or a missing key as a list of
+/// one $null (measured).
+fn list_at(found: Option<&Value>, key: &str) -> Vec<Value> {
+    match found.and_then(|d| d.get(key)) {
+        Some(Value::Array(items)) => items.clone(),
+        Some(one) => vec![one.clone()],
+        None => vec![Value::Null],
+    }
+}
+
+fn ps_list(values: Vec<Value>) -> Ps {
+    Ps::List(values.iter().map(logon::ps_of_json).collect())
+}
+
+/// The script's `Running`.
+fn running(system: &dyn System) -> bool {
+    system.running("thoron")
+}
+
+/// The script's `Start-Thoron`: Thoron started with the flags, then up to 90 s for a page of it in DevTools;
+/// whether there is one. Err: Start-Process threw.
+fn start_thoron(system: &dyn System, exe: &str, flags: &[String]) -> Step<bool> {
+    trace(system, &format!("start {exe}"));
+    system
+        .start(exe, flags, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    let end = system.now_ms() + 90_000;
+    while logon::page_tabs(system, DEVTOOLS).is_empty() && system.now_ms() < end {
+        system.sleep(2000);
+    }
+    Ok(!logon::page_tabs(system, DEVTOOLS).is_empty())
+}
+
+/// The script's `Drive`: `drive <what>` with a hard limit (its time and 60 s more); whatever it saw is in its
+/// JSON file, also when it had to be stopped. None: no file, or one that is not JSON. Err: it could not start.
+fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Value>> {
+    let file = out_path(&format!("drive-{what}.json"));
+    trace(system, &format!("drive {what}"));
+    let how = Start {
+        no_new_window: true,
+        stderr: Some(out_path(&format!("drive-{what}-err.txt"))),
+        ..Start::default()
+    };
+    let args = [
+        "drive".to_string(),
+        what.to_string(),
+        DEVTOOLS.to_string(),
+        format!("\"{file}\""),
+    ];
+    let p = system
+        .start(&logon::inside_program(), &args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    if !system.wait(p, Some((seconds + 60) * 1000)) {
+        trace(system, &format!("drive {what} stopped after {} s", seconds + 60));
+        system.kill(p);
+    }
+    Ok(logon::read_text(system, &file).and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+/// The script's `Stop-Thoron`: a normal exit of the whole browser through DevTools, as from its menu (`drive
+/// close`), up to 90 s for it to end, then 5 s; whether it ended. Err: the drive could not start.
+fn stop_thoron(system: &dyn System) -> Step<bool> {
+    drive(system, "close", 30)?;
+    let end = system.now_ms() + 90_000;
+    while running(system) && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    let left = running(system);
+    system.sleep(5000);
+    Ok(!left)
+}
+
+/// thoron-profile-check with these arguments, its output and errors to these files in out: its exit code, or
+/// "timeout" when it had not ended after five minutes (then ended). Err: it could not start.
+fn profile_check(system: &dyn System, args: &[String], name: &str) -> Step<(usize, bool)> {
+    let how = Start {
+        no_new_window: true,
+        stdout: Some(out_path(&format!("{name}.txt"))),
+        stderr: Some(out_path(&format!("{name}-err.txt"))),
+        ..Start::default()
+    };
+    let program = logon::inside_path(&["in", "tools", "thoron-profile-check.exe"]);
+    let p = system
+        .start(&program, args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    let ended = system.wait(p, Some(300_000));
+    if !ended {
+        system.kill(p);
+    }
+    Ok((p, ended))
+}
+
+/// The script's `Snapshot`: the profile's snapshot taken (thoron-profile-check snapshot); its exit code, or
+/// "timeout".
+fn snapshot(system: &dyn System, data: &str, name: &str) -> Step<Ps> {
+    let args = [
+        "snapshot".to_string(),
+        format!("\"{data}\""),
+        "--out".to_string(),
+        format!("\"{}\"", out_path(&format!("profile-{name}.json"))),
+    ];
+    let (p, ended) = profile_check(system, &args, &format!("profile-{name}"))?;
+    Ok(if ended {
+        system.exit_code(p).map_or(Ps::Null, Ps::Int)
+    } else {
+        Ps::from("timeout")
+    })
+}
+
+/// `$p.ExitCode`.
+fn exit_of(system: &dyn System, p: usize) -> Ps {
+    system.exit_code(p).map_or(Ps::Null, Ps::Int)
+}
+
+/// `(Get-Item <exe>).VersionInfo.FileVersion`: $null for a program that is not there.
+fn version_of(system: &dyn System, exe: &str) -> Ps {
+    system.file_version(exe).map_or(Ps::Null, Ps::Str)
+}
+
+/// `@(Get-ChildItem <app> -Directory | ForEach-Object { $_.Name })`.
+fn folders_in(system: &dyn System, app: &str) -> Ps {
+    match system.list(app) {
+        Ok(items) => Ps::List(
+            items
+                .into_iter()
+                .filter(|item| item.folder && !item.hidden)
+                .map(|item| Ps::Str(item.name))
+                .collect(),
+        ),
+        Err(e) => {
+            eprintln!("Get-ChildItem : {}", logon::system_message(&e));
+            Ps::List(Vec::new())
+        }
+    }
+}
+
+/// The script's steps, in its order. Err: what threw.
+fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
+    let local = system.env("LOCALAPPDATA");
+    let app = logon::join(&local, r"Thoron\Application");
+    let exe = logon::join(&app, "thoron.exe");
+    let data = logon::join(&local, r"Thoron\User Data");
+    let new_exe = logon::join(&app, "new_thoron.exe");
+    let marker = logon::join(&data, r"Default\update-marker.txt");
+    // --ignore-certificate-errors-spki-list is added once the stand-in has made its certificate
+    let mut flags = browser_flags(ntlm_proxy);
+
+    mark(system, r, "install");
+    let copy = logon::join(&system.env("TEMP"), "installer.exe");
+    let installer =
+        logon::first_named(system, &logon::inside_path(&["in", "install"]), ".exe").ok_or(logon::NULL_PATH)?;
+    if let Err(e) = system.copy(&installer, &copy) {
+        eprintln!("Copy-Item : {}", logon::system_message(&e));
+    }
+    let args = ["--silent", "--do-not-launch-chrome"].map(String::from);
+    let p = system
+        .start(&copy, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(300_000));
+    r.set("install_exit", exit_of(system, p));
+    let installed = if system.exists(&exe) {
+        version_of(system, &exe)
+    } else {
+        Ps::from("")
+    };
+    r.set("installed_version", installed);
+
+    mark(system, r, "server");
+    // the stand-in makes its certificate and writes the hash of its public key, which the browser is told to trust
+    let pin = logon::join(&system.env("TEMP"), "github-spki.txt");
+    let how = Start {
+        hidden: true,
+        ..Start::default()
+    };
+    let args = [
+        "serve-github".to_string(),
+        PORT.to_string(),
+        (if ntlm_proxy { "ntlm" } else { "direct" }).to_string(),
+        format!("\"{pin}\""),
+    ];
+    let server = system
+        .start(&logon::inside_program(), &args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    let end = system.now_ms() + 60_000;
+    while !system.exists(&pin) && !system.wait(server, Some(0)) && system.now_ms() < end {
+        system.sleep(500);
+    }
+    system.sleep(3000);
+    let spki = logon::read_text_default(system, &pin)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
+    let serving = !system.wait(server, Some(0)) && !spki.is_empty();
+    r.set("server_running", Ps::Bool(serving));
+
+    mark(system, r, "first start");
+    r.set("first_start", Ps::Bool(start_thoron(system, &exe, &flags)?));
+    system.sleep(10_000);
+    r.set("first_closed", Ps::Bool(stop_thoron(system)?));
+    if let Err(e) = system.set_content(&marker, "kept?") {
+        eprintln!("Set-Content : {}", logon::system_message(&e));
+    }
+    r.set("snapshot_before", snapshot(system, &data, "before")?);
+
+    mark(system, r, "update");
+    r.set("second_start", Ps::Bool(start_thoron(system, &exe, &flags)?));
+    let d = drive(system, "update", 900)?;
+    r.set("texts", ps_list(list_at(d.as_ref(), "texts")));
+    r.set("update_errors", ps_list(list_at(d.as_ref(), "errors")));
+    r.set("new_exe_waiting", Ps::Bool(system.exists(&new_exe)));
+    r.set("folders_after_update", folders_in(system, &app));
+
+    mark(system, r, "relaunch");
+    r.set("second_closed", Ps::Bool(stop_thoron(system)?));
+    r.set("third_start", Ps::Bool(start_thoron(system, &exe, &flags)?));
+    r.set("running_version", version_of(system, &exe));
+    r.set("new_exe_left", Ps::Bool(system.exists(&new_exe)));
+    let d = drive(system, "after", 90)?;
+    // if ($d -and $d.texts) { [string]@($d.texts)[-1] } else { '' }
+    let texts = d.as_ref().and_then(|d| d.get("texts"));
+    let text_after = if d.as_ref().is_some_and(truthy) && texts.is_some_and(truthy) {
+        let last = list_at(d.as_ref(), "texts").pop().unwrap_or(Value::Null);
+        logon::ps_of_json(&last).text()
+    } else {
+        String::new()
+    };
+    r.set("text_after", Ps::Str(text_after));
+    r.set("after_errors", ps_list(list_at(d.as_ref(), "errors")));
+    r.set("third_closed", Ps::Bool(stop_thoron(system)?));
+
+    mark(system, r, "profile");
+    r.set("marker_kept", Ps::Bool(system.exists(&marker)));
+    r.set("snapshot_after", snapshot(system, &data, "after")?);
+    let args = [
+        "compare".to_string(),
+        format!("\"{}\"", out_path("profile-before.json")),
+        format!("\"{}\"", out_path("profile-after.json")),
+    ];
+    let (p, _) = profile_check(system, &args, "profile-compare")?;
+    r.set("compare_exit", exit_of(system, p));
+    let compare = logon::read_text_default(system, &out_path("profile-compare.txt")).unwrap_or_default();
+    r.set("compare", Ps::Str(compare));
+    let proxy = logon::read_text_default(system, &out_path("proxy.txt"))
+        .map(|text| logon::lines_of(&text))
+        .unwrap_or_default();
+    r.set("proxy", Ps::List(proxy.into_iter().map(Ps::Str).collect()));
+    Ok(())
+}
 
 /// What runs inside the Sandbox for this check.
-pub const INSIDE: &[Inside] = &[("serve-github", serve_github_main), ("drive", drive_main)];
+pub const INSIDE: &[Inside] = &[
+    ("serve-github", serve_github_main),
+    ("drive", drive_main),
+    (LOGON, logon_main),
+];
 
 /// `file_version()`: the Windows file version of a program (the build number of a Thoron installer), as
 /// `(Get-Item -LiteralPath <path>).VersionInfo.FileVersion` printed it: the FileVersion text of its version
@@ -248,8 +461,14 @@ pub fn file_version(path: &Path) -> Result<String> {
 /// A text of a program's version resource (`FileVersion`, `ProductName`, ...) as .NET Framework's FileVersionInfo
 /// reads it: in the language and code page the resource names first (`\VarFileInfo\Translation`; 0409/04E4 when
 /// it names none), else in US English with code page 04B0, 04E4 or 0000, the first that has it; "" when none does.
-#[cfg(windows)]
 pub fn version_resource_text(path: &Path, name: &str) -> String {
+    version_resource(path, name).unwrap_or_default()
+}
+
+/// [`version_resource_text`], with None for a file that has no version resource (or none Windows can read), where
+/// FileVersionInfo's texts stay $null (measured).
+#[cfg(windows)]
+pub fn version_resource(path: &Path, name: &str) -> Option<String> {
     use std::ffi::c_void;
     use windows::core::HSTRING;
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
@@ -260,11 +479,11 @@ pub fn version_resource_text(path: &Path, name: &str) -> String {
     unsafe {
         let size = GetFileVersionInfoSizeW(&file, None);
         if size == 0 {
-            return String::new();
+            return None;
         }
         let mut block = vec![0u64; (size as usize).div_ceil(8)];
         if GetFileVersionInfoW(&file, None, size, block.as_mut_ptr().cast()).is_err() {
-            return String::new();
+            return None;
         }
         let start = block.as_ptr() as usize;
         let end = start + size as usize;
@@ -305,23 +524,23 @@ pub fn version_resource_text(path: &Path, name: &str) -> String {
         };
         let found = text(id);
         if !found.is_empty() {
-            return found;
+            return Some(found);
         }
         for guess in [0x040904B0, 0x040904E4, 0x04090000] {
             if guess != id {
                 let found = text(guess);
                 if !found.is_empty() {
-                    return found;
+                    return Some(found);
                 }
             }
         }
-        String::new()
+        Some(String::new())
     }
 }
 
 /// Elsewhere there is no version resource to read (and there was no `powershell` to start).
 #[cfg(not(windows))]
-pub fn version_resource_text(_path: &Path, _name: &str) -> String {
+pub fn version_resource(_path: &Path, _name: &str) -> Option<String> {
     String::new()
 }
 
@@ -451,23 +670,6 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
     out
 }
 
-/// The route to github.com: the stand-in mapped to, or (through the sign-in proxy) no direct route at all.
-fn route(ntlm_proxy: bool) -> &'static str {
-    if ntlm_proxy {
-        "'--proxy-server=http://127.0.0.1:3128', '\"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"'"
-    } else {
-        "'\"--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"'"
-    }
-}
-
-/// The script with its places filled in.
-pub fn script(ntlm_proxy: bool) -> String {
-    RUN.replace("@ROUTE@", route(ntlm_proxy))
-        .replace("@MODE@", if ntlm_proxy { "ntlm" } else { "direct" })
-        .replace("@DEVTOOLS@", &DEVTOOLS.to_string())
-        .replace("@PORT@", &PORT.to_string())
-}
-
 /// The package entry of the manifest: the newer installer, for an installed copy of the test variant.
 fn packages(package: &Path) -> Result<ManifestValue> {
     let name = package
@@ -517,8 +719,9 @@ pub fn prepare(
     if let Some(tools) = tools {
         shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools")).map_err(|e| Error::Os(e.0))?;
     }
-    shared::write_script(&work.join("in/run.ps1"), &script(ntlm_proxy))?;
-    files::write_text(&work.join("thoron-test.wsb"), &wsb(work))?;
+    let mode = if ntlm_proxy { "ntlm" } else { "direct" };
+    let config = logon::with_logon(&wsb(work), &format!("{LOGON} {mode}"));
+    files::write_text(&work.join("thoron-test.wsb"), &config)?;
     Ok(())
 }
 

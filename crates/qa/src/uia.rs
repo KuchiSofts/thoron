@@ -80,9 +80,13 @@ impl fmt::Display for Failure {
 pub const UNSUPPORTED_PATTERN: &str = "Unsupported Pattern.";
 /// The message of System.Windows.Automation's SetFocus for an element that cannot take the keyboard focus.
 pub const CANNOT_FOCUS: &str = "Target element cannot receive focus.";
+/// The message of `AutomationElement.FromHandle` for the handle 0 (measured).
+pub const NO_HANDLE: &str = "hwnd cannot be IntPtr.Zero or null.";
 
 /// ControlType.Button's ID.
 pub const BUTTON: i32 = 50000;
+/// ControlType.CheckBox's ID.
+pub const CHECK_BOX: i32 = 50002;
 /// ControlType.MenuItem's ID.
 pub const MENU_ITEM: i32 = 50011;
 
@@ -149,6 +153,19 @@ pub trait Element: Sized {
     fn set_focus(&self) -> Result<(), Failure>;
     /// `GetCurrentPattern(ValuePattern.Pattern).SetValue(value)`.
     fn set_value(&self, value: &str) -> Result<(), Failure>;
+    /// `GetCurrentPattern(TogglePattern.Pattern).Current.ToggleState`, as its number ([`toggle_state_name`]).
+    fn toggle_state(&self) -> Result<i32, Failure>;
+}
+
+/// A ToggleState as PowerShell writes it in a text: its name (Off, On, Indeterminate), or its number for one the
+/// enumeration does not name.
+pub fn toggle_state_name(state: i32) -> String {
+    match state {
+        0 => "Off".into(),
+        1 => "On".into(),
+        2 => "Indeterminate".into(),
+        other => other.to_string(),
+    }
 }
 
 /// The rest of what the scripts used: the desktop, the processes, the keyboard and the clock.
@@ -156,6 +173,8 @@ pub trait Desktop {
     type Element: Element;
     /// `AutomationElement.RootElement`: the desktop.
     fn root(&self) -> Result<Self::Element, Failure>;
+    /// `AutomationElement.FromHandle(<window>)`: the element of a window ([`NO_HANDLE`] for the handle 0).
+    fn window_element(&self, window: isize) -> Result<Self::Element, Failure>;
     /// `Get-Process <name> -ErrorAction SilentlyContinue`: the IDs of its processes (none when there are none).
     fn pids(&self, name: &str) -> HashSet<u32>;
     /// `SendKeys.SendWait("{ENTER}")`: Enter to the window in front.
@@ -512,7 +531,7 @@ pub mod com {
     use std::rc::Rc;
 
     use windows::core::{Interface, BSTR};
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Foundation::{CloseHandle, HWND};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -523,16 +542,16 @@ pub mod com {
     use windows::Win32::System::Variant::{VARENUM, VARIANT, VT_ARRAY, VT_R8};
     use windows::Win32::UI::Accessibility::{
         CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationCondition, IUIAutomationElement,
-        IUIAutomationElementArray, IUIAutomationInvokePattern, IUIAutomationValuePattern, TreeScope,
-        TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId,
-        UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_InvokePatternId, UIA_ProcessIdPropertyId,
-        UIA_ValuePatternId, UIA_PROPERTY_ID,
+        IUIAutomationElementArray, IUIAutomationInvokePattern, IUIAutomationTogglePattern, IUIAutomationValuePattern,
+        TreeScope, TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId,
+        UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_InvokePatternId,
+        UIA_ProcessIdPropertyId, UIA_TogglePatternId, UIA_ValuePatternId, UIA_PROPERTY_ID,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_RETURN,
     };
 
-    use super::{Condition, Failure, Rect, Scope, CANNOT_FOCUS, UNSUPPORTED_PATTERN};
+    use super::{Condition, Failure, Rect, Scope, CANNOT_FOCUS, NO_HANDLE, UNSUPPORTED_PATTERN};
 
     /// The words of a COM error: its message, or its code when Windows has none.
     fn words(e: &windows::core::Error) -> String {
@@ -675,6 +694,20 @@ pub mod com {
             // SAFETY: a plain call of the automation object this process made.
             let element = unsafe { self.uia.automation.GetRootElement() }
                 .map_err(|e| Failure::new("get_RootElement", 0, words(&e)))?;
+            Ok(ComElement {
+                element,
+                uia: self.uia.clone(),
+            })
+        }
+
+        fn window_element(&self, window: isize) -> Result<ComElement, Failure> {
+            if window == 0 {
+                return Err(Failure::new("FromHandle", 1, NO_HANDLE));
+            }
+            // SAFETY: a plain call of the automation object this process made; a handle that names no window is
+            // refused by UI Automation with an error.
+            let element = unsafe { self.uia.automation.ElementFromHandle(HWND(window as *mut _)) }
+                .map_err(|e| Failure::new("FromHandle", 1, words(&e)))?;
             Ok(ComElement {
                 element,
                 uia: self.uia.clone(),
@@ -862,6 +895,14 @@ pub mod com {
             let pattern: IUIAutomationValuePattern = self.pattern(UIA_ValuePatternId)?;
             // SAFETY: a plain call of a pattern UI Automation gave, with a BSTR alive for the call.
             unsafe { pattern.SetValue(&BSTR::from(value)) }.map_err(|e| Failure::new("SetValue", 1, words(&e)))
+        }
+
+        fn toggle_state(&self) -> Result<i32, Failure> {
+            let pattern: IUIAutomationTogglePattern = self.pattern(UIA_TogglePatternId)?;
+            // SAFETY: a plain property read of a pattern UI Automation gave.
+            unsafe { pattern.CurrentToggleState() }
+                .map(|state| state.0)
+                .map_err(|e| Failure::new("get_ToggleState", 0, words(&e)))
         }
     }
 }

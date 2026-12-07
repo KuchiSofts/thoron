@@ -880,8 +880,42 @@ pub fn cdp(
         None | Some(thoron_common::pyjson::Value::Null) => return Err(NO_SOCKET.into()),
         Some(url) => ps_of_json(url).text(),
     };
-    let message = thoron_common::py_json!({"id": 1, "method": method, "params": params});
-    system.devtools_message(&socket, &thoron_qa::py::compact(&message), buffer, seconds)
+    system.devtools_message(&socket, &cdp_message(method, &params), buffer, seconds)
+}
+
+/// The order Windows PowerShell 5.1 gave the keys of each `@{}` the scripts' Cdp wrote (a Hashtable keeps its
+/// hash order, measured): `@{ id = 1; method; params }` and each set of parameters the checks send.
+const HASH_ORDERS: &[&[&str]] = &[
+    &["method", "params", "id"],
+    &["expression", "returnByValue"],
+    &["returnByValue", "awaitPromise", "expression"],
+    &["url"],
+    &["value", "name", "domain", "path", "secure", "httpOnly", "expires"],
+];
+
+/// `@{ id = 1; method = $method; params = $params } | ConvertTo-Json -Compress -Depth 6`, the message the scripts'
+/// Cdp sent (as UTF-8, so a lone surrogate went as U+FFFD).
+pub fn cdp_message(method: &str, params: &thoron_common::pyjson::Value) -> String {
+    let message = powershell::Ps::Object(vec![
+        ("id".into(), powershell::Ps::Int(1)),
+        ("method".into(), powershell::Ps::Str(method.into())),
+        ("params".into(), in_hash_order(ps_of_json(params))),
+    ]);
+    powershell::convert_to_json_compressed(&in_hash_order(message), 6)
+}
+
+/// A map's keys in the order [`HASH_ORDERS`] holds for its set of keys (kept as they are for another set).
+fn in_hash_order(value: powershell::Ps) -> powershell::Ps {
+    let powershell::Ps::Object(mut pairs) = value else {
+        return value;
+    };
+    let order = HASH_ORDERS
+        .iter()
+        .find(|order| order.len() == pairs.len() && pairs.iter().all(|(k, _)| order.contains(&k.as_str())));
+    if let Some(order) = order {
+        pairs.sort_by_key(|(k, _)| order.iter().position(|o| o == k));
+    }
+    powershell::Ps::Object(pairs)
 }
 
 /// The scripts' `Evaluate`: Runtime.evaluate in a tab (a promise waited for), through [`cdp`] with that buffer and
@@ -898,53 +932,16 @@ pub fn evaluate(
     Ok(answer_value(&text))
 }
 
-/// The deepest a value may be in what ConvertFrom-Json reads: JavaScriptSerializer's RecursionLimit, every value
-/// counted (measured: 102 empty arrays inside each other, or 101 around a number).
-pub const JSON_RECURSION_LIMIT: usize = 102;
-
-/// `ConvertFrom-Json` of Windows PowerShell 5.1 (measured): NaN, Infinity and whole numbers of any length are read
-/// (a [decimal] or a [double] past [long]), a lone surrogate too (U+FFFD when it is put into a text); past
-/// [`JSON_RECURSION_LIMIT`] it throws. Err: the words of what it threw (Python's for JSON it cannot read).
-pub fn convert_from_json(text: &str) -> Result<thoron_common::pyjson::Value, String> {
-    use thoron_common::pyjson::{self, Read, Value};
-    let too_deep = || format!("RecursionLimit exceeded. ({JSON_RECURSION_LIMIT}): {text}");
-    let read = Read {
-        most_depth: JSON_RECURSION_LIMIT,
-        ..Read::default()
-    };
-    let value = match pyjson::loads_with(text, read) {
-        Ok(value) => value,
-        Err(pyjson::Error::Recursion { .. }) => return Err(too_deep()),
-        Err(e) => return Err(e.to_string()),
-    };
-    // a list or object at the deepest level must be empty: what it holds would be one level past the limit
-    let mut open = vec![(&value, 1)];
-    while let Some((node, depth)) = open.pop() {
-        let inside: Vec<&Value> = match node {
-            Value::List(items) => items.iter().collect(),
-            Value::Map(map) => map.values().collect(),
-            _ => continue,
-        };
-        if !inside.is_empty() && depth >= JSON_RECURSION_LIMIT {
-            return Err(too_deep());
-        }
-        open.extend(inside.into_iter().map(|v| (v, depth + 1)));
-    }
-    Ok(value)
-}
-
-/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw. An empty
-/// text gives $null (ConvertFrom-Json refused it without throwing).
+/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw (an empty
+/// text gives $null).
 pub fn answer_value(text: &str) -> powershell::Ps {
-    if text.trim().is_empty() {
-        return powershell::Ps::Null;
-    }
-    match convert_from_json(text) {
+    match powershell::convert_from_json(text) {
         Ok(reply) => reply
             .get("result")
             .and_then(|r| r.get("result"))
             .and_then(|r| r.get("value"))
-            .map_or(powershell::Ps::Null, ps_of_json),
+            .cloned()
+            .unwrap_or(powershell::Ps::Null),
         Err(_) => powershell::Ps::Str(text.to_string()),
     }
 }
@@ -1074,8 +1071,8 @@ pub fn expand_variables(text: &str, value: &dyn Fn(&str) -> Option<String>) -> S
     out
 }
 
-/// A value of ConvertFrom-Json as PowerShell holds it: an object a `[pscustomobject]`, a whole number an
-/// integer.
+/// A value of DevTools' lists (Invoke-RestMethod's reading, through [`System::rest_json`]) as PowerShell holds
+/// it: an object a `[pscustomobject]`, a whole number an integer. Only their texts are used (Chrome writes them).
 pub fn ps_of_json(value: &thoron_common::pyjson::Value) -> powershell::Ps {
     use powershell::Ps;
     use thoron_common::pyjson::Value;

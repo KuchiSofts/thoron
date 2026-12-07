@@ -9,6 +9,19 @@ use std::collections::BTreeMap;
 
 const APP_PATHS_KEY: &str = LEGACY_APP_PATHS_KEY;
 
+/// This crate's checkout, when [`repositories`] finds it (a git work tree); None for a copy without one (a source
+/// archive), where the repository case cannot be met and `apply` would make the folder in the source tree.
+fn checkout() -> Option<PathBuf> {
+    let here = absolute(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(".."));
+    let found = repositories()
+        .into_iter()
+        .find(|repo| inside(&text(&here), &text(repo)));
+    if found.is_none() {
+        eprintln!("note: no git checkout of this crate was found, so the repository case is skipped");
+    }
+    found
+}
+
 /// In-memory registry and shortcuts, the same interface as the real Windows backend.
 #[derive(Default)]
 struct FakeBackend {
@@ -421,12 +434,9 @@ fn test_backup_must_be_new_and_not_in_a_cloud_or_repo_folder() {
     let p = t.plan().unwrap();
     fs::create_dir_all(&t.backup).unwrap();
     assert!(matches!(apply(&p, &mut t.b, &t.backup), Err(Failure::Refused(_))));
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-    for bad in [
-        t.tmp.join("Google Drive").join("b"),
-        t.tmp.join("OneDrive").join("b"),
-        repo.join("backup-here"),
-    ] {
+    let mut bad_ones = vec![t.tmp.join("Google Drive").join("b"), t.tmp.join("OneDrive").join("b")];
+    bad_ones.extend(checkout().map(|repo| repo.join("backup-here")));
+    for bad in bad_ones {
         assert!(
             matches!(apply(&p, &mut t.b, &bad), Err(Failure::Refused(_))),
             "{}",
@@ -543,11 +553,13 @@ fn test_the_summary_and_the_refusals_in_the_python_tools_words() {
             .to_string(),
         "the backup folder must be on a local drive that is not cloud-synced"
     );
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("backup-here");
-    assert_eq!(
-        apply(&p, &mut t.b, &repo).unwrap_err().to_string(),
-        "the backup folder must not be inside the repository"
-    );
+    if checkout().is_some() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("backup-here");
+        assert_eq!(
+            apply(&p, &mut t.b, &repo).unwrap_err().to_string(),
+            "the backup folder must not be inside the repository"
+        );
+    }
 }
 
 #[test]

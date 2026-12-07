@@ -5,8 +5,10 @@
 
 mod inflate;
 mod net;
+mod netfx;
 mod paths;
 mod powershell;
+mod powershell_from_json;
 mod pyargs;
 mod pyargs_cases;
 mod pyint;

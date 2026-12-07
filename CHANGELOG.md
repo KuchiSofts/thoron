@@ -369,6 +369,10 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the Windows Sandbox checks read every value the way Windows PowerShell 5.1 read it (a number like 1.50 keeps its digits; keys that differ only in case and numbers past a double are refused with PowerShell's words) and send DevTools messages exactly as the scripts sent them.
+- **QA tools:** a benchmark series with no runs is refused with Python's exact words.
+- **Release:** an update manifest holding NaN is refused with Python's exact words.
+- **Import:** `thoron-sessions` and `thoron-firefox-sessions` end exactly as the Python tools did when Local State holds text Python could not write: the last line of its error, exit 1, Local State unchanged.
 - **QA tools:** the test servers report a failed write as Python's servers did, and the update checks name a folder that is not Unicode as Python did, not with U+FFFD.
 - **QA tools:** the browser update check's stand-in update server, its sign-in proxy and the drive of the installed copy stop where the Python check raised (a file that cannot be read or written, a broken sign-in message, a lost connection), with Python's words, where they went on.
 - **Program rename:** `thoron-exe-rename` retargets taskbar pins too, as its guide said; the shortcuts in the hidden `User Pinned` folder were never reached before.

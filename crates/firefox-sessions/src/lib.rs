@@ -31,8 +31,8 @@
 //! - outside Windows a running Firefox is also seen by its `lock` link and the lock on `.parentlock` (the Python
 //!   tool looked for `parent.lock`, which Firefox makes on Windows);
 //! - the JSON printed is UTF-8 on every system (the Python tool wrote the system's code page to a pipe on Windows,
-//!   and stopped with a traceback at a character outside it), and the words of an error the operating system
-//!   reports are Rust's.
+//!   and stopped with a traceback at a character outside it), the words of an error the operating system
+//!   reports are Rust's, and an error the Python tool did not catch is said in the last line of its traceback.
 
 pub mod fuzz;
 
@@ -1128,6 +1128,11 @@ pub fn main_for(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut d
     });
     match done {
         Ok(value) => print(&value, out),
+        // what the Python tool did not catch ended it with a traceback, said here in its last line
+        Err(e @ ImportError::Uncaught { .. }) => {
+            let _ = writeln!(err, "{}", e.traceback_line());
+            1
+        }
         Err(e) => {
             let _ = writeln!(err, "firefox session import: {e}");
             1

@@ -203,6 +203,44 @@ fn test_what_is_deeper_than_the_depth_is_written_as_its_text() {
 }
 
 #[test]
+fn test_an_empty_object_past_the_depth_is_an_empty_text() {
+    // ConvertTo-Json ('{"a":{"b":{}}}' | ConvertFrom-Json) -Depth 1 -Compress: {"a":{"b":""}} (measured)
+    let value = object([("a", object([("b", object(Vec::<(String, Ps)>::new()))]))]);
+    assert_eq!(
+        convert_to_json(&value, 1),
+        "{\r\n    \"a\":  {\r\n              \"b\":  \"\"\r\n          }\r\n}"
+    );
+    assert_eq!(object(Vec::<(String, Ps)>::new()).text(), "");
+    // an [ordered] map is its type all the same
+    let ordered = Ps::ordered([("a", Ps::ordered([("b", Ps::ordered(Vec::<(String, Ps)>::new()))]))]);
+    assert!(convert_to_json(&ordered, 1).contains("\"System.Collections.Specialized.OrderedDictionary\""));
+    // "$list": an item that is an object is nothing, one that is a list its type
+    let items = list([
+        1.into(),
+        object([("a", 1.into())]),
+        list([2.into(), 3.into()]),
+        "x".into(),
+        object(Vec::<(String, Ps)>::new()),
+    ]);
+    assert_eq!(items.text(), "1  System.Object[] x ");
+}
+
+#[test]
+fn test_the_type_field_is_written_first() {
+    // [pscustomobject][ordered]@{a=1; __type=2; b=3} | ConvertTo-Json -Compress: {"__type":2,"a":1,"b":3}
+    let value = object([("a", 1.into()), ("__type", 2.into()), ("b", 3.into())]);
+    assert_eq!(
+        convert_to_json(&value, 2),
+        "{\r\n    \"__type\":  2,\r\n    \"a\":  1,\r\n    \"b\":  3\r\n}"
+    );
+    let ordered = Ps::ordered([("a", 1.into()), ("__type", Ps::Null)]);
+    assert!(convert_to_json(&ordered, 2).starts_with("{\r\n    \"__type\":  null,"));
+    // only a key spelled so
+    let other = object([("a", 1.into()), ("__TYPE", 2.into())]);
+    assert!(convert_to_json(&other, 2).starts_with("{\r\n    \"a\":  1,"));
+}
+
+#[test]
 fn test_keys_are_found_whatever_their_case_and_keep_their_place() {
     let mut map = Ps::ordered([("done", false.into()), ("reached", "start".into())]);
     map.set("Done", true.into());

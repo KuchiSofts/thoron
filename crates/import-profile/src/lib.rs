@@ -94,12 +94,30 @@ pub static STOPPED: AtomicBool = AtomicBool::new(false);
 pub enum ImportError {
     Refused(String),
     VerificationFailed(String),
+    /// An exception the Python tool did not catch: its class (`UnicodeEncodeError`) and its words. A program says
+    /// it as the last line of Python's traceback ([`ImportError::traceback_line`]).
+    Uncaught {
+        kind: String,
+        text: String,
+    },
+}
+
+impl ImportError {
+    /// The last line of the traceback Python printed for it ("UnicodeEncodeError: 'utf-8' codec ...").
+    pub fn traceback_line(&self) -> String {
+        match self {
+            ImportError::Uncaught { kind, text } => format!("{kind}: {text}"),
+            other => other.to_string(),
+        }
+    }
 }
 
 impl fmt::Display for ImportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ImportError::Refused(text) | ImportError::VerificationFailed(text) => f.write_str(text),
+            ImportError::Refused(text) | ImportError::VerificationFailed(text) | ImportError::Uncaught { text, .. } => {
+                f.write_str(text)
+            }
         }
     }
 }

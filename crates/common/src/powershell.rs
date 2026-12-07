@@ -9,6 +9,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use crate::netfx;
+
+mod from_json;
+pub use from_json::{convert_from_json, JSON_RECURSION_LIMIT};
+
 /// A value as a script held it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ps {
@@ -17,6 +22,8 @@ pub enum Ps {
     Bool(bool),
     /// An integer of any of .NET's integer types.
     Int(i64),
+    /// A `[decimal]`, as ConvertFrom-Json reads a number with a fraction (it keeps every digit: 1.50 is not 1.5).
+    Decimal(netfx::Decimal),
     /// A `[double]`.
     Double(f64),
     Str(String),
@@ -38,25 +45,45 @@ impl Ps {
         map
     }
 
-    /// `$map[key] = value`: a key already there (in any case) keeps its place and its spelling.
+    /// `$map[key] = value`: a key already there (in any case, as .NET's OrdinalIgnoreCase) keeps its place and its
+    /// spelling.
     pub fn set(&mut self, key: impl Into<String>, value: Ps) {
         let key = key.into();
         if let Ps::Ordered(pairs) | Ps::Object(pairs) = self {
-            match pairs.iter_mut().find(|(k, _)| k.to_lowercase() == key.to_lowercase()) {
+            match pairs.iter_mut().find(|(k, _)| netfx::equals_ignore_case(k, &key)) {
                 Some((_, old)) => *old = value,
                 None => pairs.push((key, value)),
             }
         }
     }
 
-    /// `$map[key]`.
+    /// `$map[key]`, or `$object.key`: the key in any case (.NET's OrdinalIgnoreCase).
     pub fn get(&self, key: &str) -> Option<&Ps> {
         match self {
             Ps::Ordered(pairs) | Ps::Object(pairs) => pairs
                 .iter()
-                .find(|(k, _)| k.to_lowercase() == key.to_lowercase())
+                .find(|(k, _)| netfx::equals_ignore_case(k, key))
                 .map(|(_, v)| v),
             _ => None,
+        }
+    }
+
+    /// `[bool]$value`: a list by its items (none: false, one: that item, more: true), a map or an object true
+    /// (empty too), NaN true (measured).
+    pub fn truthy(&self) -> bool {
+        match self {
+            Ps::Null => false,
+            Ps::Bool(b) => *b,
+            Ps::Int(n) => *n != 0,
+            Ps::Decimal(d) => !d.is_zero(),
+            Ps::Double(x) => *x != 0.0,
+            Ps::Str(s) => !s.is_empty(),
+            Ps::List(items) => match items.as_slice() {
+                [] => false,
+                [one] => one.truthy(),
+                _ => true,
+            },
+            Ps::Ordered(_) | Ps::Object(_) => true,
         }
     }
 
@@ -67,17 +94,22 @@ impl Ps {
             Ps::Bool(true) => "True".into(),
             Ps::Bool(false) => "False".into(),
             Ps::Int(n) => n.to_string(),
+            Ps::Decimal(d) => d.text(),
             Ps::Double(x) => double_text(*x),
             Ps::Str(s) => s.clone(),
+            // an item that is a list is its type, an object nothing (measured)
             Ps::List(items) => items
                 .iter()
                 .map(|item| match item {
                     Ps::List(_) => "System.Object[]".to_string(),
+                    Ps::Object(_) => String::new(),
                     other => other.text(),
                 })
                 .collect::<Vec<_>>()
                 .join(" "),
             Ps::Ordered(_) => "System.Collections.Specialized.OrderedDictionary".into(),
+            // an empty [pscustomobject] is nothing (measured)
+            Ps::Object(pairs) if pairs.is_empty() => String::new(),
             // its properties not in turn as text (measured): a list is its type, an object nothing
             Ps::Object(pairs) => {
                 let inner: Vec<String> = pairs
@@ -126,23 +158,34 @@ impl From<String> for Ps {
 
 /// `ConvertTo-Json -InputObject value -Depth depth`: Windows PowerShell 5.1's layout (a nested value starts where
 /// its key ends, entries four spaces further in, CRLF line ends, two spaces after a colon), no line end after it.
-/// A list or map deeper than `depth` (the value itself is 0) is written as its text.
+/// A list or map deeper than `depth` (the value itself is 0) is written as its text (an empty `[pscustomobject]`
+/// as ""), and a key spelled exactly `__type` (JavaScriptSerializer's type field) is written first (measured).
 ///
 /// Not modeled: the pipeline's unrolling of a list given as the value (`@(1) | ConvertTo-Json` writes `1`, an
 /// empty one nothing), and the order of a plain `@{}` Hashtable's keys (its hash order; [`Ps::Ordered`] keeps
 /// the order given). The checks pipe an `[ordered]` map, never a list.
 pub fn convert_to_json(value: &Ps, depth: usize) -> String {
     let mut out = String::new();
-    write_value(value, 0, depth, 0, &mut out);
+    write_value(value, 0, depth, Some(0), &mut out);
     out
 }
 
-fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut String) {
+/// `ConvertTo-Json -Compress -InputObject value -Depth depth`: JavaScriptSerializer's text as it is, without
+/// PowerShell's layout (no space, no line end); depth and `__type` as in [`convert_to_json`].
+pub fn convert_to_json_compressed(value: &Ps, depth: usize) -> String {
+    let mut out = String::new();
+    write_value(value, 0, depth, None, &mut out);
+    out
+}
+
+/// One value at `level`; `column` is where it starts on its line, None for the compressed text.
+fn write_value(value: &Ps, level: usize, depth: usize, column: Option<usize>, out: &mut String) {
     let deeper = level > depth;
     match value {
         Ps::Null => out.push_str("null"),
         Ps::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Ps::Int(n) => out.push_str(&n.to_string()),
+        Ps::Decimal(d) => out.push_str(&d.text()),
         Ps::Double(x) => out.push_str(&double_json(*x)),
         Ps::Str(s) => out.push_str(&string_json(s)),
         Ps::List(_) | Ps::Ordered(_) | Ps::Object(_) if deeper => out.push_str(&string_json(&value.text())),
@@ -152,7 +195,7 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
                 .iter()
                 .map(|item| {
                     let mut text = String::new();
-                    write_value(item, level + 1, depth, column + 4, &mut text);
+                    write_value(item, level + 1, depth, column.map(|c| c + 4), &mut text);
                     text
                 })
                 .collect();
@@ -160,11 +203,15 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
         }
         Ps::Ordered(pairs) | Ps::Object(pairs) => {
             out.push('{');
-            let entries: Vec<String> = pairs
-                .iter()
+            let typed = pairs.iter().filter(|(key, _)| key == "__type");
+            let entries: Vec<String> = typed
+                .chain(pairs.iter().filter(|(key, _)| key != "__type"))
                 .map(|(key, item)| {
-                    let mut text = format!("{}:  ", string_json(key));
-                    let at = column + 4 + text.encode_utf16().count();
+                    let mut text = format!("{}:", string_json(key));
+                    if column.is_some() {
+                        text.push_str("  ");
+                    }
+                    let at = column.map(|c| c + 4 + text.encode_utf16().count());
                     write_value(item, level + 1, depth, at, &mut text);
                     text
                 })
@@ -175,8 +222,13 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
 }
 
 /// The entries of a list or a map, one a line four spaces in from `column` (where its opening bracket is), and
-/// the closing bracket under the opening one. An empty one keeps an empty line.
-fn close(entries: Vec<String>, column: usize, bracket: char, out: &mut String) {
+/// the closing bracket under the opening one; an empty one keeps an empty line. Compressed: only commas.
+fn close(entries: Vec<String>, column: Option<usize>, bracket: char, out: &mut String) {
+    let Some(column) = column else {
+        out.push_str(&entries.join(","));
+        out.push(bracket);
+        return;
+    };
     out.push_str("\r\n");
     let pad = " ".repeat(column + 4);
     let lines: Vec<String> = entries.iter().map(|entry| format!("{pad}{entry}")).collect();
@@ -210,68 +262,31 @@ pub fn string_json(text: &str) -> String {
     out
 }
 
-/// A `[double]` as ConvertTo-Json writes it: .NET Framework's round-trip format ("R": 15 digits when they read
-/// back as the same number, else 17), NaN and Infinity as words.
+/// A `[double]` as ConvertTo-Json writes it: .NET Framework's round-trip format ("R": 15 digits when .NET reads
+/// them back as the same number, else 17; [`netfx::double_r`]), NaN and Infinity as words.
 pub fn double_json(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    let short = general(x, 15);
-    if short.parse::<f64>() == Ok(x) {
-        short
-    } else {
-        general(x, 17)
+    match special(x) {
+        Some(word) => word.into(),
+        None => netfx::double_r(x),
     }
 }
 
-/// A `[double]` as PowerShell turns it into text (.NET Framework's `ToString()`, 15 digits).
+/// A `[double]` as PowerShell turns it into text (.NET Framework's `ToString()`, 15 digits; [`netfx::double_g15`]).
 pub fn double_text(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
+    match special(x) {
+        Some(word) => word.into(),
+        None => netfx::double_g15(x),
     }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    general(x, 15)
 }
 
-/// .NET's "G<precision>" format of a finite double: at most `precision` significant digits, no trailing zeros,
-/// scientific (`1.5E-07`, `1E+20`) when the exponent is below -4 or not below the precision. Zero is "0" whatever
-/// its sign, as .NET Framework wrote it.
-fn general(x: f64, precision: usize) -> String {
-    if x == 0.0 {
-        return "0".into();
-    }
-    let scientific = format!("{:.*e}", precision - 1, x);
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let negative = mantissa.starts_with('-');
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let digits = digits.trim_end_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
-    let sign = if negative { "-" } else { "" };
-    if exponent > -5 && exponent < precision as i32 {
-        let point = exponent + 1;
-        let text = if point <= 0 {
-            format!("0.{}{digits}", "0".repeat((-point) as usize))
-        } else if point as usize >= digits.len() {
-            format!("{digits}{}", "0".repeat(point as usize - digits.len()))
-        } else {
-            format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
-        };
-        format!("{sign}{text}")
+/// NaN and the infinities as .NET writes them.
+fn special(x: f64) -> Option<&'static str> {
+    if x.is_nan() {
+        Some("NaN")
+    } else if x.is_infinite() {
+        Some(if x > 0.0 { "Infinity" } else { "-Infinity" })
     } else {
-        let (first, rest) = digits.split_at(1);
-        let fraction = if rest.is_empty() {
-            String::new()
-        } else {
-            format!(".{rest}")
-        };
-        let exp_sign = if exponent < 0 { '-' } else { '+' };
-        format!("{sign}{first}{fraction}E{exp_sign}{:02}", exponent.abs())
+        None
     }
 }
 

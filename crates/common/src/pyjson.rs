@@ -1441,12 +1441,26 @@ pub fn dumps(value: &Value, style: Style) -> String {
     String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
-/// `json.dumps(value, ..., allow_nan=False)`: None (Python's ValueError) for NaN and the infinities.
-pub fn dumps_finite(value: &Value, style: Style) -> Option<String> {
+/// `json.dumps(value, ..., allow_nan=False)`. Err: the first NaN or infinity met, where Python raised ValueError
+/// ([`not_compliant`] gives its words).
+pub fn dumps_finite(value: &Value, style: Style) -> Result<String, f64> {
     write(value, style, true).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn write(value: &Value, style: Style, finite: bool) -> Option<Vec<u8>> {
+/// The words of the ValueError `json.dumps(..., allow_nan=False)` raised for `x`: "Out of range float values are
+/// not JSON compliant: nan" (the float's repr: nan, inf or -inf).
+pub fn not_compliant(x: f64) -> String {
+    let shown = if x.is_nan() {
+        "nan"
+    } else if x > 0.0 {
+        "inf"
+    } else {
+        "-inf"
+    };
+    format!("Out of range float values are not JSON compliant: {shown}")
+}
+
+fn write(value: &Value, style: Style, finite: bool) -> Result<Vec<u8>, f64> {
     enum Frame<'a> {
         List(std::slice::Iter<'a, Value>, bool),
         Map(std::vec::IntoIter<&'a (Text, Value)>, bool),
@@ -1481,7 +1495,7 @@ fn write(value: &Value, style: Style, finite: bool) -> Option<Vec<u8>> {
                 Value::Null => out.extend_from_slice(b"null"),
                 Value::Bool(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
                 Value::Int(digits) => out.extend_from_slice(digits.as_bytes()),
-                Value::Float(f) if !f.is_finite() && finite => return None,
+                Value::Float(f) if !f.is_finite() && finite => return Err(*f),
                 Value::Float(f) if f.is_nan() => out.extend_from_slice(b"NaN"),
                 Value::Float(f) if f.is_infinite() => {
                     out.extend_from_slice(if *f > 0.0 { b"Infinity" } else { b"-Infinity" })
@@ -1527,7 +1541,7 @@ fn write(value: &Value, style: Style, finite: bool) -> Option<Vec<u8>> {
             },
         }
     }
-    Some(out)
+    Ok(out)
 }
 
 /// Python's `repr(value)` of what `json.loads` gives: `{'name': 'x', 'n': [1, True, None, 1.5]}`.

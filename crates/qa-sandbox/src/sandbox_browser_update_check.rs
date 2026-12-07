@@ -24,7 +24,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use thoron_common::powershell::Ps;
+use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::Value as ManifestValue;
 use thoron_common::pyjson::{json, Map, Text, Value};
@@ -182,35 +182,14 @@ fn mark(system: &dyn System, r: &mut Ps, step: &str) {
     trace(system, &format!("step: {step}"));
 }
 
-/// `[bool]$value` of what ConvertFrom-Json gave: a list by its items (none: false, one: that item, more: true).
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Int(digits) => digits.bytes().any(|b| b.is_ascii_digit() && b != b'0'),
-        Value::Float(x) => *x != 0.0,
-        Value::Str(s) => !s.is_empty(),
-        Value::List(items) => match items.as_slice() {
-            [] => false,
-            [one] => truthy(one),
-            _ => true,
-        },
-        Value::Map(_) => true,
-    }
-}
-
 /// `@($d.<key>)`: a list as itself, one value as a list of it, and a $null `$d` or a missing key as a list of
 /// one $null (measured).
-fn list_at(found: Option<&Value>, key: &str) -> Vec<Value> {
+fn list_at(found: Option<&Ps>, key: &str) -> Vec<Ps> {
     match found.and_then(|d| d.get(key)) {
-        Some(Value::List(items)) => items.clone(),
+        Some(Ps::List(items)) => items.clone(),
         Some(one) => vec![one.clone()],
-        None => vec![Value::Null],
+        None => vec![Ps::Null],
     }
-}
-
-fn ps_list(values: Vec<Value>) -> Ps {
-    Ps::List(values.iter().map(logon::ps_of_json).collect())
 }
 
 /// The script's `Running`.
@@ -234,7 +213,7 @@ fn start_thoron(system: &dyn System, exe: &str, flags: &[String]) -> Step<bool> 
 
 /// The script's `Drive`: `drive <what>` with a hard limit (its time and 60 s more); whatever it saw is in its
 /// JSON file, also when it had to be stopped. None: no file, or one that is not JSON. Err: it could not start.
-fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Value>> {
+fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Ps>> {
     let file = out_path(&format!("drive-{what}.json"));
     trace(system, &format!("drive {what}"));
     let how = Start {
@@ -255,7 +234,7 @@ fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Value>> {
         trace(system, &format!("drive {what} stopped after {} s", seconds + 60));
         system.kill(p);
     }
-    Ok(logon::read_text(system, &file).and_then(|text| logon::convert_from_json(&text).ok()))
+    Ok(logon::read_text(system, &file).and_then(|text| powershell::convert_from_json(&text).ok()))
 }
 
 /// The script's `Stop-Thoron`: a normal exit of the whole browser through DevTools, as from its menu (`drive
@@ -407,8 +386,8 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     mark(system, r, "update");
     r.set("second_start", Ps::Bool(start_thoron(system, &exe, &flags)?));
     let d = drive(system, "update", 900)?;
-    r.set("texts", ps_list(list_at(d.as_ref(), "texts")));
-    r.set("update_errors", ps_list(list_at(d.as_ref(), "errors")));
+    r.set("texts", Ps::List(list_at(d.as_ref(), "texts")));
+    r.set("update_errors", Ps::List(list_at(d.as_ref(), "errors")));
     r.set("new_exe_waiting", Ps::Bool(system.exists(&new_exe)));
     r.set("folders_after_update", folders_in(system, &app));
 
@@ -420,14 +399,13 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     let d = drive(system, "after", 90)?;
     // if ($d -and $d.texts) { [string]@($d.texts)[-1] } else { '' }
     let texts = d.as_ref().and_then(|d| d.get("texts"));
-    let text_after = if d.as_ref().is_some_and(truthy) && texts.is_some_and(truthy) {
-        let last = list_at(d.as_ref(), "texts").pop().unwrap_or(Value::Null);
-        logon::ps_of_json(&last).text()
+    let text_after = if d.as_ref().is_some_and(Ps::truthy) && texts.is_some_and(Ps::truthy) {
+        list_at(d.as_ref(), "texts").pop().unwrap_or(Ps::Null).text()
     } else {
         String::new()
     };
     r.set("text_after", Ps::Str(text_after));
-    r.set("after_errors", ps_list(list_at(d.as_ref(), "errors")));
+    r.set("after_errors", Ps::List(list_at(d.as_ref(), "errors")));
     r.set("third_closed", Ps::Bool(stop_thoron(system)?));
 
     mark(system, r, "profile");

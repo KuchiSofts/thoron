@@ -655,8 +655,8 @@ fn is_channel(text: &str) -> bool {
 /// The one way a manifest is written: keys sorted, two spaces a level, LF, ASCII, one LF at the end.
 pub fn canonical(data: &Value) -> Result<Vec<u8>, Error> {
     match pyjson::dumps_finite(data, pyjson::Style::default().indent(2).sort_keys(true)) {
-        Some(text) => Ok(format!("{text}\n").into_bytes()),
-        None => Err(Error::Value("Out of range float values are not JSON compliant".into())),
+        Ok(text) => Ok(format!("{text}\n").into_bytes()),
+        Err(x) => Err(Error::Value(pyjson::not_compliant(x))),
     }
 }
 

@@ -1268,6 +1268,63 @@ fn test_restore_on_next_start() {
 }
 
 #[test]
+fn test_a_local_state_python_could_not_write_ends_as_its_traceback_did() {
+    // a lone surrogate (as an escape: Chromium may write one) makes Python's write_text raise UnicodeEncodeError,
+    // which its `except OSError` let through: Local State unchanged, the temporary file gone, the words its own
+    // (measured with Python 3.12, the position in code points of the text json.dumps made)
+    let t = Import::new("restore-surrogate");
+    let state = t.user_data().join("Local State");
+    for (doc, words) in [
+        (
+            r#"{"profile":{"name":"\ud800x"},"was":{}}"#,
+            "'utf-8' codec can't encode character '\\ud800' in position 20: surrogates not allowed",
+        ),
+        (
+            r#"{"a":"\udc00\ud800","\u00e9\ud83d\ude00":1}"#,
+            "'utf-8' codec can't encode characters in position 6-7: surrogates not allowed",
+        ),
+        (
+            r#"{"was":"x","b":["\udfff"]}"#,
+            "'utf-8' codec can't encode character '\\udfff' in position 32: surrogates not allowed",
+        ),
+    ] {
+        fs::write(&state, doc).unwrap();
+        let e = restore_on_next_start(&t.user_data()).unwrap_err();
+        assert_eq!(e.traceback_line(), format!("UnicodeEncodeError: {words}"));
+        assert_eq!(fs::read_to_string(&state).unwrap(), doc);
+        assert_eq!(names_in(&t.user_data()), ["Default", "Local State"]);
+    }
+}
+
+#[test]
+fn test_the_command_line_ends_on_an_uncaught_error_as_python_did() {
+    let t = Import::new("cli-surrogate");
+    fs::write(
+        t.user_data().join("Local State"),
+        r#"{"profile":{"name":"\ud800x"},"was":{}}"#,
+    )
+    .unwrap();
+    let (src, dst) = (
+        t.src.to_string_lossy().into_owned(),
+        t.dst.to_string_lossy().into_owned(),
+    );
+    let (code, out, err) = run_main(
+        &["import", "--from", &src, "--to", &dst, "--restore-on-next-start"],
+        &quiet(),
+    );
+    // the session was written before, and stays (Python did not take it back); nothing on stdout
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(
+        err,
+        concat!(
+            "UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud800' in position 20: ",
+            "surrogates not allowed\n"
+        )
+    );
+    assert!(!session_files(&t.dst.join("Sessions"), "Session").is_empty());
+}
+
+#[test]
 fn test_the_temporary_local_state_goes_on_failure_too() {
     // threat model I8: the file written before the switch lies beside Local State, inside the destination, and
     // is deleted whether the switch works or not

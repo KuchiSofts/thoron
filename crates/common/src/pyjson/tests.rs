@@ -528,7 +528,24 @@ fn floats_and_values_are_written_as_python_writes_them() {
         dumps_finite(&loads("{\"b\": 1, \"a\": \"\u{e9}\"}").unwrap(), flat).unwrap(),
         "{\"b\": 1, \"a\": \"\\u00e9\"}"
     );
-    assert_eq!(dumps_finite(&Value::Float(f64::NAN), flat), None);
+    assert!(dumps_finite(&Value::Float(f64::NAN), flat).is_err_and(f64::is_nan));
+    // Python's words name the first float it met, in the order it writes (keys sorted: "a" before "b")
+    let sorted = Style::default().indent(2).sort_keys(true);
+    let both = loads("{\"b\": [1, -Infinity], \"a\": Infinity}").unwrap();
+    assert_eq!(dumps_finite(&both, sorted), Err(f64::INFINITY));
+    assert_eq!(dumps_finite(&both, flat), Err(f64::NEG_INFINITY));
+    assert_eq!(
+        not_compliant(f64::NAN),
+        "Out of range float values are not JSON compliant: nan"
+    );
+    assert_eq!(
+        not_compliant(f64::INFINITY),
+        "Out of range float values are not JSON compliant: inf"
+    );
+    assert_eq!(
+        not_compliant(f64::NEG_INFINITY),
+        "Out of range float values are not JSON compliant: -inf"
+    );
 }
 
 // --- from thoron-qa-checks ---------------------------------------------------------------------------------------

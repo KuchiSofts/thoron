@@ -362,18 +362,7 @@ UnicodeDecodeError: {message}"
 /// The first run of lone surrogates in `text`, as Python's UTF-8 encoder refuses it.
 fn encode_error(text: &Text) -> Option<Error> {
     let points: Vec<u32> = text.code_points().collect();
-    let is_surrogate = |cp: u32| (0xD800..0xE000).contains(&cp);
-    let first = points.iter().position(|&cp| is_surrogate(cp))?;
-    let last = first + points[first..].iter().take_while(|&&cp| is_surrogate(cp)).count() - 1;
-    let message = if first == last {
-        format!(
-            "'utf-8' codec can't encode character '\\u{:x}' in position {first}: surrogates not allowed",
-            points[first]
-        )
-    } else {
-        format!("'utf-8' codec can't encode characters in position {first}-{last}: surrogates not allowed")
-    };
-    Some(Error::new("UnicodeEncodeError", message))
+    python::utf8_encode_error(&points).map(|message| Error::new("UnicodeEncodeError", message))
 }
 
 /// `os.replace(src, dst)`'s OSError, which names both files.

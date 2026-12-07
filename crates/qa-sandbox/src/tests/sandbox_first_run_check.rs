@@ -382,7 +382,11 @@ fn test_no_welcome_page_and_no_settings_app_are_what_the_check_reports() {
     let found = results(&s);
     assert_eq!(found["default_settings_opened"], json!(false));
     let done = s.done.borrow();
-    let click = done.iter().position(|l| l.contains("make-default').click()")).unwrap();
+    // the message escapes ' as \u0027 (JavaScriptSerializer)
+    let click = done
+        .iter()
+        .position(|l| l.contains(r"make-default\u0027).click()"))
+        .unwrap();
     let kill = done.iter().position(|l| l == "kill SystemSettings").unwrap();
     let waits = done[click..kill].iter().filter(|l| *l == "sleep 1000").count();
     assert_eq!(waits, 30);

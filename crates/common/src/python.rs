@@ -850,6 +850,23 @@ pub fn utf8_error_at(data: &[u8], start: usize, length: Option<usize>) -> String
     }
 }
 
+/// The words of the UnicodeEncodeError `text.encode("utf-8")` raises for a str of these code points: the first
+/// run of lone surrogates ("character '\ud800' in position 20", or "characters in position 2-3"). None when
+/// there is none.
+pub fn utf8_encode_error(points: &[u32]) -> Option<String> {
+    let is_surrogate = |cp: u32| (0xD800..0xE000).contains(&cp);
+    let first = points.iter().position(|&cp| is_surrogate(cp))?;
+    let last = first + points[first..].iter().take_while(|&&cp| is_surrogate(cp)).count() - 1;
+    Some(if first == last {
+        format!(
+            "'utf-8' codec can't encode character '\\u{:x}' in position {first}: surrogates not allowed",
+            points[first]
+        )
+    } else {
+        format!("'utf-8' codec can't encode characters in position {first}-{last}: surrogates not allowed")
+    })
+}
+
 /// `data.decode("utf-16-le", "replace")`: what is no text becomes U+FFFD.
 pub fn utf16le(data: &[u8]) -> String {
     let units: Vec<u16> = data

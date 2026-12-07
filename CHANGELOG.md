@@ -312,6 +312,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **QA tools:** they read and write JSON as the Python checks did (whole numbers of any length, lone surrogates, NaN and Infinity, nesting as deep as Python reads) and no longer use serde_json; inside Windows Sandbox they read what the scripts gave ConvertFrom-Json as Windows PowerShell 5.1 read it. The test servers open their sockets as Python's servers did, and the Linux update check's stand-in for github.com runs on the shared test server.
 - **QA tools:** each Windows Sandbox check writes its Sandbox configuration with its own command for the program inside; no tool writes PowerShell command text any more. Every configuration is the same as before, byte for byte (all 19 pinned by a test).
 - **Tools:** the help texts, headers and comments of the Rust tools, and the threat model and the build and portable notes, name the Rust programs (`thoron-qa bench`, `thoron-release release prepare`) where they named the Python files they came from. Every command's own help prints as before, and the old script name still works as a command. Upstream's and Chromium's Python, test data and dated notes keep their names.
 - **Tools:** the last known differences from the Python tools are closed: one exact `int()` for every tool at any size, Windows file errors worded as the C runtime words them, folder walks that enter junctions as Python 3.12 does, the test servers report a failed request as Python's did, and the browser checks keep command-line arguments that are not valid Unicode.
@@ -368,6 +369,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the test servers report a failed write as Python's servers did, and the update checks name a folder that is not Unicode as Python did, not with U+FFFD.
 - **QA tools:** the browser update check's stand-in update server, its sign-in proxy and the drive of the installed copy stop where the Python check raised (a file that cannot be read or written, a broken sign-in message, a lost connection), with Python's words, where they went on.
 - **Program rename:** `thoron-exe-rename` retargets taskbar pins too, as its guide said; the shortcuts in the hidden `User Pinned` folder were never reached before.
 - **QA tools:** the native messaging Sandbox check waits until its test page can send a native message before asking the hosts, and reports a question that failed instead of reading it as no answers (it could fail on a fast PC).

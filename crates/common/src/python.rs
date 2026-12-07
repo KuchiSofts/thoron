@@ -1112,9 +1112,19 @@ fn errno_of_kind(kind: io::ErrorKind) -> Option<i32> {
 /// The OSError Python's `open()` (and `Path.read_text`, `write_text`, ...) raises for `error` on the file it was
 /// given as `filename`: `[Errno 2] No such file or directory: 'x'`. On Windows the C runtime's errno and words.
 pub fn open_error(error: &io::Error, filename: &str) -> OsError {
-    let name = repr(filename);
+    open_error_named(error, &repr(filename), filename.contains('\0'))
+}
+
+/// [`open_error`] of a file named by Python's str: any code point, a lone surrogate too (a name that is not Unicode,
+/// as Python reads it).
+pub fn open_error_text(error: &io::Error, filename: &crate::pyjson::Text) -> OsError {
+    open_error_named(error, &filename.repr(), filename.code_points().any(|cp| cp == 0))
+}
+
+/// [`open_error`] of the file whose repr is `name`; `nul`: its name holds a NUL.
+fn open_error_named(error: &io::Error, name: &str, nul: bool) -> OsError {
     // a NUL in the name: Python refuses it before asking the system
-    if error.raw_os_error().is_none() && filename.contains('\0') {
+    if error.raw_os_error().is_none() && nul {
         return OsError {
             class: "ValueError",
             message: if cfg!(windows) {
@@ -1166,6 +1176,37 @@ pub fn os_error(error: &io::Error, filename: &str) -> OsError {
             message: format!("[WinError {code}] {}: {}", system_text(error), repr(filename)),
         },
         _ => open_error(error, filename),
+    }
+}
+
+/// [`os_error`] of a file named by Python's str (a lone surrogate too), or of none: an OSError raised without a
+/// file name (a socket's, `[WinError 10048] Only one usage of each socket address ...` or `[Errno 98] Address
+/// already in use`).
+pub fn os_error_text(error: &io::Error, filename: Option<&crate::pyjson::Text>) -> OsError {
+    match (error.raw_os_error(), filename) {
+        (Some(code), Some(name)) if cfg!(windows) => OsError {
+            class: os_error_class(winerror_to_errno(code)),
+            message: format!("[WinError {code}] {}: {}", system_text(error), name.repr()),
+        },
+        (_, Some(name)) => open_error_text(error, name),
+        (Some(code), None) if cfg!(windows) => OsError {
+            class: os_error_class(winerror_to_errno(code)),
+            message: format!("[WinError {code}] {}", system_text(error)),
+        },
+        (Some(errno), None) => OsError {
+            class: os_error_class(errno),
+            message: format!("[Errno {errno}] {}", system_text(error)),
+        },
+        (None, None) => match errno_of_kind(error.kind()) {
+            Some(errno) => OsError {
+                class: os_error_class(errno),
+                message: format!("[Errno {errno}] {}", errno_text(errno)),
+            },
+            None => OsError {
+                class: "OSError",
+                message: system_text(error),
+            },
+        },
     }
 }
 

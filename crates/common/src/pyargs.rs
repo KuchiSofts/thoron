@@ -15,7 +15,8 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::python::{self, repr};
+use crate::pyjson::Text;
+use crate::python;
 
 /// What an argument keeps (argparse's `action` and `type`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -285,18 +286,45 @@ pub enum Value {
     List(Vec<String>),
 }
 
+/// A value as argparse keeps it: the argument's own text, any code point of it (a lone surrogate too).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Raw {
+    None,
+    Bool(bool),
+    Text(Text),
+    List(Vec<Text>),
+}
+
+impl Raw {
+    /// The value with each text as Rust's String holds it (a lone surrogate as U+FFFD).
+    fn shown(&self) -> Value {
+        match self {
+            Raw::None => Value::None,
+            Raw::Bool(b) => Value::Bool(*b),
+            Raw::Text(text) => Value::Text(text.to_string_lossy()),
+            Raw::List(items) => Value::List(items.iter().map(Text::to_string_lossy).collect()),
+        }
+    }
+}
+
 /// The command line as read (argparse's Namespace): values by `dest`, also found by an option's name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Namespace {
     values: Vec<(String, Value)>,
+    raw: Vec<(String, Raw)>,
     names: Vec<(String, String)>,
 }
 
 impl Namespace {
-    fn set(&mut self, dest: &str, value: Value) {
+    fn set(&mut self, dest: &str, raw: Raw) {
+        let value = raw.shown();
         match self.values.iter_mut().find(|(d, _)| d == dest) {
             Some(slot) => slot.1 = value,
             None => self.values.push((dest.to_string(), value)),
+        }
+        match self.raw.iter_mut().find(|(d, _)| d == dest) {
+            Some(slot) => slot.1 = raw,
+            None => self.raw.push((dest.to_string(), raw)),
         }
     }
 
@@ -309,14 +337,42 @@ impl Namespace {
         self.values.iter().map(|(dest, value)| (dest.as_str(), value))
     }
 
-    /// The value kept under `key`: a `dest`, or the name of an option (`--work`).
-    pub fn value(&self, key: &str) -> Option<&Value> {
-        let dest = self
-            .names
+    fn dest_of<'k>(&'k self, key: &'k str) -> &'k str {
+        self.names
             .iter()
             .find(|(name, _)| name == key)
-            .map_or(key, |(_, dest)| dest.as_str());
+            .map_or(key, |(_, dest)| dest.as_str())
+    }
+
+    /// The value kept under `key`: a `dest`, or the name of an option (`--work`).
+    pub fn value(&self, key: &str) -> Option<&Value> {
+        let dest = self.dest_of(key);
         self.values.iter().find(|(d, _)| d == dest).map(|(_, v)| v)
+    }
+
+    fn raw_value(&self, key: &str) -> Option<&Raw> {
+        let dest = self.dest_of(key);
+        self.raw.iter().find(|(d, _)| d == dest).map(|(_, v)| v)
+    }
+
+    /// The text of `key` as Python's str held it (the last one of a list): any code point, a lone surrogate of a
+    /// command line that was not Unicode too. None when it was not given and has no default.
+    pub fn text(&self, key: &str) -> Option<&Text> {
+        match self.raw_value(key)? {
+            Raw::Text(text) => Some(text),
+            Raw::List(items) => items.last(),
+            Raw::None | Raw::Bool(_) => None,
+        }
+    }
+
+    /// The text of `key` as the OS string Python passes on for it (`os.fsencode`, as a `Path` of it opens it).
+    pub fn os(&self, key: &str) -> Option<std::ffi::OsString> {
+        self.text(key).map(Text::to_os)
+    }
+
+    /// The int of `key`, of any size, as Python's `int()` reads it (`type=int`).
+    pub fn big_int(&self, key: &str) -> Option<crate::pyint::Int> {
+        crate::pyint::int(self.text(key)?).ok()
     }
 
     /// The text of `key` (the last one of a list); None when it was not given and has no default.
@@ -1107,22 +1163,57 @@ fn finish(help: &str) -> String {
 
 // -----------------------------------------------------------------------------------------------------------------
 // Parsing
+//
+// The arguments are Python's str: any code point, a lone surrogate too (an OS string that is not Unicode, as
+// Python reads it). Their texts appear in the errors as Python writes them on stderr (a lone surrogate as \udcxx).
+
+/// The code points of a text.
+fn points(text: &Text) -> Vec<u32> {
+    text.code_points().collect()
+}
 
 /// `^-\d+$|^-\d*\.\d+$`, with Python's digits and `$`.
-fn negative_number(arg: &str) -> bool {
-    let Some(rest) = arg.strip_prefix('-') else {
+fn negative_number(arg: &Text) -> bool {
+    let points = points(arg);
+    let Some(rest) = points.strip_prefix(&[u32::from('-')]) else {
         return false;
     };
-    let rest = rest.strip_suffix('\n').unwrap_or(rest);
-    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| python::digit(c).is_some());
-    match rest.split_once('.') {
+    let rest = rest.strip_suffix(&[u32::from('\n')]).unwrap_or(rest);
+    let digits = |s: &[u32]| !s.is_empty() && s.iter().all(|&c| char::from_u32(c).and_then(python::digit).is_some());
+    match rest.iter().position(|&c| c == u32::from('.')) {
         None => digits(rest),
-        Some((whole, fraction)) => (whole.is_empty() || digits(whole)) && digits(fraction),
+        Some(at) => (at == 0 || digits(&rest[..at])) && digits(&rest[at + 1..]),
     }
 }
 
+/// `text.partition("=")`: the text before the first `=` and the text after it, None without one.
+fn split_eq(text: &Text) -> Option<(Text, Text)> {
+    let bytes = text.as_bytes();
+    let at = bytes.iter().position(|&b| b == b'=')?;
+    Some((
+        Text::from_wtf8(bytes[..at].to_vec()),
+        Text::from_wtf8(bytes[at + 1..].to_vec()),
+    ))
+}
+
+/// The first `n` code points of a text, and the rest.
+fn split_points(text: &Text, n: usize) -> (Text, Text) {
+    let bytes = text.as_bytes();
+    let mut starts = (0..bytes.len()).filter(|&i| bytes[i] & 0xC0 != 0x80);
+    let at = starts.nth(n).unwrap_or(bytes.len());
+    (
+        Text::from_wtf8(bytes[..at].to_vec()),
+        Text::from_wtf8(bytes[at..].to_vec()),
+    )
+}
+
+/// The code point at `index`, if any.
+fn point(text: &Text, index: usize) -> Option<u32> {
+    text.code_points().nth(index)
+}
+
 /// (action, option string, separator, explicit value): one reading of an option string.
-type Reading = (Option<usize>, String, Option<String>, Option<String>);
+type Reading = (Option<usize>, Text, Option<String>, Option<Text>);
 
 /// Why reading a command line stopped, before argparse prints anything ([`Parser::read`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1323,8 +1414,27 @@ impl Parser {
         self.read_for(args, columns).map_err(|halt| self.stop(halt, columns))
     }
 
+    /// [`Parser::parse_for`] of the program's own OS strings as Python reads `sys.argv`: any of them, Unicode or not
+    /// (a byte that is not UTF-8 on Linux, a lone surrogate on Windows), each kept as it came ([`Namespace::text`],
+    /// [`Namespace::os`]) and shown in the errors as Python shows it.
+    pub fn parse_os_for(&self, args: &[std::ffi::OsString], columns: i64) -> Result<Namespace, Stop> {
+        let texts: Vec<Text> = args.iter().map(|arg| Text::from_os(arg)).collect();
+        self.read_texts(&texts, columns)
+            .map_err(|halt| self.stop(halt, columns))
+    }
+
+    /// [`Parser::parse_os_for`] for this terminal.
+    pub fn parse_os(&self, args: &[std::ffi::OsString]) -> Result<Namespace, Stop> {
+        self.parse_os_for(args, terminal_columns())
+    }
+
     /// `parser.parse_known_args(args)`: the namespace and the arguments no argument took.
     pub fn parse_known_for(&self, args: &[String], columns: i64) -> Result<(Namespace, Vec<String>), Stop> {
+        let (namespace, extras) = self.parse_known_texts(&texts_of(args), columns)?;
+        Ok((namespace, extras.iter().map(Text::to_string_lossy).collect()))
+    }
+
+    fn parse_known_texts(&self, args: &[Text], columns: i64) -> Result<(Namespace, Vec<Text>), Stop> {
         self.known(&self.actions(), args, columns)
             .map_err(|halt| self.stop(halt, columns))
     }
@@ -1337,9 +1447,14 @@ impl Parser {
 
     /// [`Parser::read`], a subcommand's texts formatted for a terminal `columns` wide.
     pub fn read_for(&self, args: &[String], columns: i64) -> Result<Namespace, Halt> {
+        self.read_texts(&texts_of(args), columns)
+    }
+
+    fn read_texts(&self, args: &[Text], columns: i64) -> Result<Namespace, Halt> {
         let (namespace, extras) = self.known(&self.actions(), args, columns)?;
         if !extras.is_empty() {
-            return Err(Halt::Error(format!("unrecognized arguments: {}", extras.join(" "))));
+            let shown: Vec<String> = extras.iter().map(Text::backslashreplace).collect();
+            return Err(Halt::Error(format!("unrecognized arguments: {}", shown.join(" "))));
         }
         Ok(namespace)
     }
@@ -1372,69 +1487,64 @@ impl Parser {
     }
 
     /// `_parse_optional`: None for a positional.
-    fn parse_optional(actions: &[Action], arg: &str) -> Option<Vec<Reading>> {
-        if !arg.starts_with('-') {
+    fn parse_optional(actions: &[Action], arg: &Text) -> Option<Vec<Reading>> {
+        if !arg.as_bytes().starts_with(b"-") {
             return None;
         }
-        if let Some(index) = Parser::lookup(actions, arg) {
-            return Some(vec![(Some(index), arg.to_string(), None, None)]);
+        if let Some(index) = arg.as_str().and_then(|arg| Parser::lookup(actions, arg)) {
+            return Some(vec![(Some(index), arg.clone(), None, None)]);
         }
-        if arg.chars().count() == 1 {
+        if arg.len() == 1 {
             return None;
         }
-        if let Some((name, value)) = arg.split_once('=') {
-            if let Some(index) = Parser::lookup(actions, name) {
-                return Some(vec![(
-                    Some(index),
-                    name.to_string(),
-                    Some("=".into()),
-                    Some(value.into()),
-                )]);
+        if let Some((name, value)) = split_eq(arg) {
+            if let Some(index) = name.as_str().and_then(|name| Parser::lookup(actions, name)) {
+                return Some(vec![(Some(index), name, Some("=".into()), Some(value))]);
             }
         }
         let readings = Parser::option_tuples(actions, arg);
         if !readings.is_empty() {
             return Some(readings);
         }
-        if negative_number(arg) || arg.contains(' ') {
+        if negative_number(arg) || arg.as_bytes().contains(&b' ') {
             return None;
         }
-        Some(vec![(None, arg.to_string(), None, None)])
+        Some(vec![(None, arg.clone(), None, None)])
     }
 
     /// `_get_option_tuples`: the options `arg` may abbreviate.
-    fn option_tuples(actions: &[Action], arg: &str) -> Vec<Reading> {
+    fn option_tuples(actions: &[Action], arg: &Text) -> Vec<Reading> {
         let mut result = Vec::new();
-        let (prefix, sep, explicit) = match arg.split_once('=') {
-            Some((prefix, value)) => (prefix, Some("=".to_string()), Some(value.to_string())),
-            None => (arg, None, None),
+        let (prefix, sep, explicit) = match split_eq(arg) {
+            Some((prefix, value)) => (prefix, Some("=".to_string()), Some(value)),
+            None => (arg.clone(), None, None),
         };
-        if arg.chars().nth(1) == Some('-') {
+        let starts = |name: &str| name.as_bytes().starts_with(prefix.as_bytes());
+        if point(arg, 1) == Some(u32::from('-')) {
             for (name, index) in Parser::option_strings(actions) {
-                if name.starts_with(prefix) {
-                    result.push((Some(index), name.to_string(), sep.clone(), explicit.clone()));
+                if starts(name) {
+                    result.push((Some(index), Text::from(name), sep.clone(), explicit.clone()));
                 }
             }
         } else {
-            let split = arg.char_indices().nth(2).map_or(arg.len(), |(i, _)| i);
-            let (short, short_explicit) = arg.split_at(split);
+            let (short, short_explicit) = split_points(arg, 2);
             for (name, index) in Parser::option_strings(actions) {
-                if name == short {
+                if short == name {
                     result.push((
                         Some(index),
-                        name.to_string(),
+                        Text::from(name),
                         Some(String::new()),
-                        Some(short_explicit.into()),
+                        Some(short_explicit.clone()),
                     ));
-                } else if name.starts_with(prefix) {
-                    result.push((Some(index), name.to_string(), sep.clone(), explicit.clone()));
+                } else if starts(name) {
+                    result.push((Some(index), Text::from(name), sep.clone(), explicit.clone()));
                 }
             }
         }
         result
     }
 
-    fn known(&self, actions: &[Action], args: &[String], columns: i64) -> Result<(Namespace, Vec<String>), Halt> {
+    fn known(&self, actions: &[Action], args: &[Text], columns: i64) -> Result<(Namespace, Vec<Text>), Halt> {
         let (groups, group_required) = self.groups(actions);
         let mut conflicts: Vec<Vec<usize>> = vec![Vec::new(); actions.len()];
         for group in &groups {
@@ -1453,9 +1563,9 @@ impl Parser {
                     continue;
                 }
                 let value = match (action.act, &action.default) {
-                    (Act::Flag, _) => Value::Bool(false),
-                    (_, Some(default)) => Value::Text(default.clone()),
-                    (_, None) => Value::None,
+                    (Act::Flag, _) => Raw::Bool(false),
+                    (_, Some(default)) => Raw::Text(Text::from(default.as_str())),
+                    (_, None) => Raw::None,
                 };
                 if !namespace.has(dest) {
                     namespace.set(dest, value);
@@ -1468,7 +1578,7 @@ impl Parser {
         for (i, arg) in args.iter().enumerate() {
             if after_dashes {
                 pattern.push('A');
-            } else if arg == "--" {
+            } else if *arg == "--" {
                 pattern.push('-');
                 after_dashes = true;
             } else if let Some(found) = Parser::parse_optional(actions, arg) {
@@ -1551,13 +1661,13 @@ fn with_text(text: &str, prog: &str) -> String {
 struct State<'p> {
     parser: &'p Parser,
     actions: &'p [Action],
-    args: &'p [String],
+    args: &'p [Text],
     pattern: String,
     readings: BTreeMap<usize, Vec<Reading>>,
     seen: HashSet<usize>,
     seen_non_default: HashSet<usize>,
     conflicts: Vec<Vec<usize>>,
-    extras: Vec<String>,
+    extras: Vec<Text>,
     namespace: Namespace,
     positionals: Vec<usize>,
     columns: i64,
@@ -1583,32 +1693,36 @@ impl State<'_> {
     }
 
     /// `_get_value`: the value checked for its type.
-    fn value(&self, index: usize, text: &str) -> Result<String, Halt> {
+    fn value(&self, index: usize, text: &Text) -> Result<Text, Halt> {
         let action = &self.actions[index];
+        // what the program's own type gets (a lone surrogate as U+FFFD)
+        let shown = text.to_string_lossy();
         let ok = match action.kind {
-            Kind::Int => python::int(text).is_some(),
-            Kind::Float => python::float(text).is_some(),
+            Kind::Int => crate::pyint::int(text).is_ok(),
+            Kind::Float => python::float(&shown).is_some(),
             Kind::Text | Kind::Flag | Kind::List => true,
         };
         if ok {
-            return match action.typed.map(|typed| (typed.name, (typed.check)(text))) {
-                Some((name, Err(None))) => Err(argument_error(action, format!("invalid {name} value: {}", repr(text)))),
+            return match action.typed.map(|typed| (typed.name, (typed.check)(&shown))) {
+                Some((name, Err(None))) => {
+                    Err(argument_error(action, format!("invalid {name} value: {}", text.repr())))
+                }
                 Some((_, Err(Some(why)))) => Err(argument_error(action, why)),
-                _ => Ok(text.to_string()),
+                _ => Ok(text.clone()),
             };
         }
         let kind = if action.kind == Kind::Int { "int" } else { "float" };
-        Err(argument_error(action, format!("invalid {kind} value: {}", repr(text))))
+        Err(argument_error(action, format!("invalid {kind} value: {}", text.repr())))
     }
 
     /// `_check_value`: a value must be one of the choices.
-    fn check(&self, index: usize, value: &str) -> Result<(), Halt> {
+    fn check(&self, index: usize, value: &Text) -> Result<(), Halt> {
         let action = &self.actions[index];
         if let Some(choices) = &action.choices {
-            if !choices.iter().any(|c| c == value) {
+            if !choices.iter().any(|c| *value == c.as_str()) {
                 return Err(argument_error(
                     action,
-                    format!("invalid choice: {} (choose from {})", repr(value), choices.join(", ")),
+                    format!("invalid choice: {} (choose from {})", value.repr(), choices.join(", ")),
                 ));
             }
         }
@@ -1616,54 +1730,55 @@ impl State<'_> {
     }
 
     /// `_get_values`.
-    fn values(&self, index: usize, strings: &[String]) -> Result<Value, Halt> {
+    fn values(&self, index: usize, strings: &[Text]) -> Result<Raw, Halt> {
         let action = &self.actions[index];
         if strings.is_empty() && action.nargs == N::Optional {
             if action.is_option() {
-                return Ok(Value::None);
+                return Ok(Raw::None);
             }
             return match &action.default {
                 Some(default) => {
-                    let value = self.value(index, default)?;
+                    let value = self.value(index, &Text::from(default.as_str()))?;
                     self.check(index, &value)?;
-                    Ok(Value::Text(value))
+                    Ok(Raw::Text(value))
                 }
-                None => Ok(Value::None),
+                None => Ok(Raw::None),
             };
         }
         if strings.is_empty() && action.nargs == N::ZeroOrMore && !action.is_option() {
             return match &action.default {
                 Some(default) => {
-                    self.check(index, default)?;
-                    Ok(Value::Text(default.clone()))
+                    let default = Text::from(default.as_str());
+                    self.check(index, &default)?;
+                    Ok(Raw::Text(default))
                 }
-                None => Ok(Value::List(Vec::new())),
+                None => Ok(Raw::List(Vec::new())),
             };
         }
         if strings.len() == 1 && matches!(action.nargs, N::One | N::Optional) {
             let value = self.value(index, &strings[0])?;
             self.check(index, &value)?;
-            return Ok(Value::Text(value));
+            return Ok(Raw::Text(value));
         }
         match action.nargs {
-            N::Remainder => Ok(Value::List(strings.to_vec())),
+            N::Remainder => Ok(Raw::List(strings.to_vec())),
             N::Parser => {
-                let values: Vec<String> = strings.iter().map(|s| self.value(index, s)).collect::<Result<_, _>>()?;
+                let values: Vec<Text> = strings.iter().map(|s| self.value(index, s)).collect::<Result<_, _>>()?;
                 self.check(index, &values[0])?;
-                Ok(Value::List(values))
+                Ok(Raw::List(values))
             }
             _ => {
-                let values: Vec<String> = strings.iter().map(|s| self.value(index, s)).collect::<Result<_, _>>()?;
+                let values: Vec<Text> = strings.iter().map(|s| self.value(index, s)).collect::<Result<_, _>>()?;
                 for value in &values {
                     self.check(index, value)?;
                 }
-                Ok(Value::List(values))
+                Ok(Raw::List(values))
             }
         }
     }
 
     /// `take_action`.
-    fn take_action(&mut self, index: usize, strings: Vec<String>) -> Result<(), Halt> {
+    fn take_action(&mut self, index: usize, strings: Vec<Text>) -> Result<(), Halt> {
         self.seen.insert(index);
         let value = self.values(index, &strings)?;
         let action = &self.actions[index];
@@ -1679,36 +1794,40 @@ impl State<'_> {
         let dest = action.dest.clone().unwrap_or_default();
         match action.act {
             Act::Help => return Err(Halt::Help),
-            Act::Flag => self.namespace.set(&dest, Value::Bool(true)),
+            Act::Flag => self.namespace.set(&dest, Raw::Bool(true)),
             Act::Store => self.namespace.set(&dest, value),
             Act::Append => {
-                let mut items = match self.namespace.value(&dest) {
-                    Some(Value::List(items)) => items.clone(),
+                let mut items = match self.namespace.raw_value(&dest) {
+                    Some(Raw::List(items)) => items.clone(),
                     _ => Vec::new(),
                 };
                 match value {
-                    Value::Text(text) => items.push(text),
-                    Value::List(more) => items.extend(more),
-                    Value::None | Value::Bool(_) => {}
+                    Raw::Text(text) => items.push(text),
+                    Raw::List(more) => items.extend(more),
+                    Raw::None | Raw::Bool(_) => {}
                 }
-                self.namespace.set(&dest, Value::List(items));
+                self.namespace.set(&dest, Raw::List(items));
             }
             Act::Commands => {
-                let Value::List(values) = value else {
+                let Raw::List(values) = value else {
                     return Ok(());
                 };
                 let name = &values[0];
                 if action.dest.is_some() {
-                    self.namespace.set(&dest, Value::Text(name.clone()));
+                    self.namespace.set(&dest, Raw::Text(name.clone()));
                 }
                 let commands = self.parser.commands.as_ref().expect("a parser with subcommands");
-                let command = commands.list.iter().find(|c| c.name == name).expect("a checked choice");
+                let command = commands
+                    .list
+                    .iter()
+                    .find(|c| *name == c.name)
+                    .expect("a checked choice");
                 let (inner, more) = command
                     .parser
-                    .parse_known_for(&values[1..], self.columns)
+                    .parse_known_texts(&values[1..], self.columns)
                     .map_err(Halt::Done)?;
-                for (key, value) in inner.values {
-                    self.namespace.set(&key, value);
+                for (key, raw) in inner.raw {
+                    self.namespace.set(&key, raw);
                 }
                 self.namespace.names.extend(inner.names);
                 self.extras.extend(more);
@@ -1723,14 +1842,14 @@ impl State<'_> {
         let counts = self.match_partial(&selected);
         let taken: Vec<usize> = self.positionals[..counts.len()].to_vec();
         for (index, count) in taken.into_iter().zip(counts.iter().copied()) {
-            let mut values: Vec<String> = self.args[start..start + count].to_vec();
+            let mut values: Vec<Text> = self.args[start..start + count].to_vec();
             let nargs = self.actions[index].nargs;
             if nargs == N::Parser {
                 if self.pattern.as_bytes().get(start) == Some(&b'-') {
                     values.remove(0);
                 }
             } else if nargs != N::Remainder && self.pattern[start..start + count].contains('-') {
-                if let Some(at) = values.iter().position(|v| v == "--") {
+                if let Some(at) = values.iter().position(|v| *v == "--") {
                     values.remove(at);
                 }
             }
@@ -1767,15 +1886,15 @@ impl State<'_> {
     fn consume_optional(&mut self, start: usize) -> Result<usize, Halt> {
         let readings = self.readings[&start].clone();
         if readings.len() > 1 {
-            let names: Vec<&str> = readings.iter().map(|r| r.1.as_str()).collect();
+            let names: Vec<String> = readings.iter().map(|r| r.1.backslashreplace()).collect();
             return Err(Halt::Error(format!(
                 "ambiguous option: {} could match {}",
-                self.args[start],
+                self.args[start].backslashreplace(),
                 names.join(", ")
             )));
         }
         let (mut action, mut option, mut sep, mut explicit) = readings.into_iter().next().expect("a reading");
-        let mut taken: Vec<(usize, Vec<String>)> = Vec::new();
+        let mut taken: Vec<(usize, Vec<Text>)> = Vec::new();
         let stop;
         loop {
             let Some(index) = action else {
@@ -1784,33 +1903,36 @@ impl State<'_> {
             };
             if let Some(value) = explicit.clone() {
                 let count = self.match_argument(index, "A")?;
-                let second_is_dash = option.chars().nth(1) == Some('-');
+                let second_is_dash = point(&option, 1) == Some(u32::from('-'));
                 if count == 0 && !second_is_dash && !value.is_empty() {
-                    if sep.as_deref().is_some_and(|s| !s.is_empty()) || value.starts_with('-') {
+                    if sep.as_deref().is_some_and(|s| !s.is_empty()) || value.as_bytes().starts_with(b"-") {
                         return Err(argument_error(
                             &self.actions[index],
-                            format!("ignored explicit argument {}", repr(&value)),
+                            format!("ignored explicit argument {}", value.repr()),
                         ));
                     }
                     taken.push((index, Vec::new()));
-                    let dash = option.chars().next().expect("an option");
-                    let first = value.chars().next().expect("a value");
-                    option = format!("{dash}{first}");
-                    if let Some(next) = Parser::lookup(self.actions, &option) {
+                    // option_string = char + explicit_arg[0]
+                    let (dash, _) = split_points(&option, 1);
+                    let (first, rest) = split_points(&value, 1);
+                    option = dash.clone();
+                    option.push_text(&first);
+                    if let Some(next) = option.as_str().and_then(|o| Parser::lookup(self.actions, o)) {
                         action = Some(next);
-                        let rest = &value[first.len_utf8()..];
                         if rest.is_empty() {
                             sep = None;
                             explicit = None;
-                        } else if let Some(after) = rest.strip_prefix('=') {
+                        } else if rest.as_bytes().starts_with(b"=") {
                             sep = Some("=".into());
-                            explicit = Some(after.to_string());
+                            explicit = Some(split_points(&rest, 1).1);
                         } else {
                             sep = Some(String::new());
-                            explicit = Some(rest.to_string());
+                            explicit = Some(rest);
                         }
                     } else {
-                        self.extras.push(format!("{dash}{value}"));
+                        let mut unknown = dash;
+                        unknown.push_text(&value);
+                        self.extras.push(unknown);
                         stop = start + 1;
                         break;
                     }
@@ -1821,7 +1943,7 @@ impl State<'_> {
                 } else {
                     return Err(argument_error(
                         &self.actions[index],
-                        format!("ignored explicit argument {}", repr(&value)),
+                        format!("ignored explicit argument {}", value.repr()),
                     ));
                 }
             } else {
@@ -1837,6 +1959,11 @@ impl State<'_> {
         }
         Ok(stop)
     }
+}
+
+/// Rust's strings as Python's str.
+fn texts_of(args: &[String]) -> Vec<Text> {
+    args.iter().map(Text::from).collect()
 }
 
 // -----------------------------------------------------------------------------------------------------------------

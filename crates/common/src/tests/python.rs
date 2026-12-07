@@ -1327,3 +1327,76 @@ fn max_and_min_keep_pythons_first_and_its_nan() {
     assert_eq!(max(&[]), None);
     assert_eq!(min(&[]), None);
 }
+
+// --- Python's str of an OS string, and back -----------------------------------------------------------------------
+
+/// `os.fsdecode` and `os.fsencode` as Python 3.12 has them: Windows' UTF-16 with a lone surrogate kept; elsewhere
+/// UTF-8 with each byte that is not UTF-8 as U+DC80 to U+DCFF, and back to the same OS string.
+#[test]
+fn texts_of_os_strings_are_python_s_and_go_back_unchanged() {
+    use crate::pyjson::Text;
+    use std::ffi::OsString;
+    #[cfg(windows)]
+    let odd = {
+        use std::os::windows::ffi::OsStringExt;
+        // "a", a lone low surrogate, "b", a pair (U+1F600), a lone high surrogate
+        OsString::from_wide(&[0x61, 0xDC80, 0x62, 0xD83D, 0xDE00, 0xD800])
+    };
+    #[cfg(windows)]
+    let points: Vec<u32> = vec![0x61, 0xDC80, 0x62, 0x1F600, 0xD800];
+    #[cfg(not(windows))]
+    let odd = {
+        use std::os::unix::ffi::OsStringExt;
+        // "a", the byte 0x80, "b", U+1F600 in UTF-8, the byte 0xFF
+        OsString::from_vec(vec![0x61, 0x80, 0x62, 0xF0, 0x9F, 0x98, 0x80, 0xFF])
+    };
+    #[cfg(not(windows))]
+    let points: Vec<u32> = vec![0x61, 0xDC80, 0x62, 0x1F600, 0xDCFF];
+    let text = Text::from_os(&odd);
+    assert_eq!(text.code_points().collect::<Vec<_>>(), points);
+    assert_eq!(text.to_os(), odd);
+    // on stderr (backslashreplace) a lone surrogate is its escape
+    let shown = text.backslashreplace();
+    assert!(shown.starts_with("a\\udc80b\u{1f600}"), "{shown}");
+    assert_eq!(Text::from_os(&OsString::from("caf\u{e9}")), Text::from("caf\u{e9}"));
+    assert_eq!(Text::from("caf\u{e9}").to_os(), OsString::from("caf\u{e9}"));
+    assert_eq!(Text::from("plain").backslashreplace(), "plain");
+}
+
+/// The OSErrors of a file named by Python's str: the name's repr with its lone surrogate, as Python shows it.
+#[test]
+fn os_errors_name_a_file_whose_name_is_not_unicode() {
+    use crate::pyjson::Text;
+    use std::io;
+    let name = Text::from_code_points([0x78, 0xDC80]);
+    let missing = io::Error::from_raw_os_error(if cfg!(windows) { 3 } else { 2 });
+    let opened = open_error_text(&missing, &name).to_string();
+    assert_eq!(
+        opened,
+        r"FileNotFoundError: [Errno 2] No such file or directory: 'x\udc80'"
+    );
+    let listed = os_error_text(&missing, Some(&name)).to_string();
+    if cfg!(windows) {
+        assert_eq!(
+            listed,
+            r"FileNotFoundError: [WinError 3] The system cannot find the path specified: 'x\udc80'"
+        );
+    } else {
+        assert_eq!(
+            listed,
+            r"FileNotFoundError: [Errno 2] No such file or directory: 'x\udc80'"
+        );
+    }
+    // without a name: a socket's error
+    let refused = io::Error::from_raw_os_error(if cfg!(windows) { 10061 } else { 111 });
+    let shown = os_error_text(&refused, None).to_string();
+    if cfg!(windows) {
+        assert_eq!(
+            shown,
+            "ConnectionRefusedError: [WinError 10061] No connection could be made because the target machine \
+             actively refused it"
+        );
+    } else {
+        assert_eq!(shown, "ConnectionRefusedError: [Errno 111] Connection refused");
+    }
+}

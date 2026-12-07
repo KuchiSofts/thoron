@@ -5,7 +5,7 @@
 //! answered in HTTP/1.0, its request line and headers read as BaseHTTPRequestHandler reads them, its error pages,
 //! and the path split and its query read as urlsplit and parse_qs read them.
 
-use crate::value::{split_whitespace, PyStr};
+use crate::value::{split_whitespace, Text};
 use std::io::{self, BufRead, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -192,7 +192,7 @@ pub fn read_request(reader: &mut impl BufRead, out: &mut impl Write) -> io::Resu
             Some((parts[0].parse().ok()?, parts[1].parse().ok()?))
         });
         let Some(number) = number else {
-            let message = format!("Bad request version ({})", PyStr::from(given.as_str()).repr());
+            let message = format!("Bad request version ({})", Text::from(given.as_str()).repr());
             send_error(out, &version, "", 400, Some(&message), None)?;
             return Ok(None);
         };
@@ -211,14 +211,14 @@ pub fn read_request(reader: &mut impl BufRead, out: &mut impl Write) -> io::Resu
         version = given.clone();
     }
     if !(2..=3).contains(&words.len()) {
-        let message = format!("Bad request syntax ({})", PyStr::from(line).repr());
+        let message = format!("Bad request syntax ({})", Text::from(line).repr());
         send_error(out, &version, "", 400, Some(&message), None)?;
         return Ok(None);
     }
     let command = words[0].clone();
     let mut path = words[1].clone();
     if words.len() == 2 && command != "GET" {
-        let message = format!("Bad HTTP/0.9 request type ({})", PyStr::from(command.as_str()).repr());
+        let message = format!("Bad HTTP/0.9 request type ({})", Text::from(command.as_str()).repr());
         send_error(out, &version, "", 400, Some(&message), None)?;
         return Ok(None);
     }
@@ -245,7 +245,7 @@ pub fn read_request(reader: &mut impl BufRead, out: &mut impl Write) -> io::Resu
         }
     }
     if command != "GET" && command != "POST" {
-        let message = format!("Unsupported method ({})", PyStr::from(command.as_str()).repr());
+        let message = format!("Unsupported method ({})", Text::from(command.as_str()).repr());
         send_error(out, &version, &command, 501, Some(&message), None)?;
         return Ok(None);
     }

@@ -182,7 +182,7 @@ fn launch(browser: &Path, profile: &Path, port: u16, log: Option<&Path>) -> Resu
 /// The ad test server's latest page result (Python's dict), read as JSON.
 fn posted(server: &TestServer) -> Option<Value> {
     let dict = server.posted()?;
-    let text = thoron_browser_checks::value::dumps(&dict.into()).ok()?;
+    let text = thoron_browser_checks::value::dumps(&dict).ok()?;
     py::loads(&text).ok()
 }
 

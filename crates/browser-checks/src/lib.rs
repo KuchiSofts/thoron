@@ -6,7 +6,6 @@
 //! What Python would have stopped with (an exception the tool did not catch) ends the program with the last line
 //! of its traceback on stderr and exit status 1.
 
-pub mod args;
 pub mod html;
 pub mod http;
 pub mod mv2_check;
@@ -15,10 +14,11 @@ pub mod system;
 mod tables;
 pub mod value;
 
-use args::{Kind, Opt, Outcome, Parser};
 use mv2_check::Mode;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use thoron_common::pyargs::{Namespace, Opt, Parser, Stop};
+use thoron_common::pyjson::Text;
 use value::Int;
 
 /// What Python would have stopped with: an exception nobody caught. The text is the last line of its traceback.
@@ -27,115 +27,37 @@ pub struct Uncaught(pub String);
 
 pub const PROGRAM: &str = "thoron-browser-checks";
 
-const HELP: Opt = Opt {
-    strings: &["-h", "--help"],
-    dest: "help",
-    kind: Kind::Help,
-    required: false,
-    help: Some("show this help message and exit"),
-};
-
 /// The smoke test's command line (smoke.py's argparse).
-pub const SMOKE: Parser = Parser {
-    prog: "thoron-browser-checks smoke",
-    description: smoke::DOC,
-    opts: &[
-        HELP,
-        Opt {
-            strings: &["--browser"],
-            dest: "browser",
-            kind: Kind::Path,
-            required: true,
-            help: None,
-        },
-        Opt {
-            strings: &["--work"],
-            dest: "work",
-            kind: Kind::Path,
-            required: true,
-            help: None,
-        },
-        Opt {
-            strings: &["--jxl-sample"],
-            dest: "jxl_sample",
-            kind: Kind::Path,
-            required: false,
-            help: None,
-        },
-        Opt {
-            strings: &["--timeout"],
-            dest: "timeout",
-            kind: Kind::Int(90),
-            required: false,
-            help: None,
-        },
-    ],
-};
+pub fn smoke_parser() -> Parser {
+    Parser::new(
+        "thoron-browser-checks smoke",
+        smoke::DOC,
+        vec![
+            Opt::value("--browser").required(),
+            Opt::value("--work").required(),
+            Opt::value("--jxl-sample"),
+            Opt::value("--timeout").int().default("90"),
+        ],
+    )
+}
 
 /// The Manifest V2 check's command line (mv2_check.py's argparse).
-pub const MV2_CHECK: Parser = Parser {
-    prog: "thoron-browser-checks mv2-check",
-    description: mv2_check::DOC,
-    opts: &[
-        HELP,
-        Opt {
-            strings: &["--browser"],
-            dest: "browser",
-            kind: Kind::Path,
-            required: true,
-            help: None,
-        },
-        Opt {
-            strings: &["--extension"],
-            dest: "extension",
-            kind: Kind::Path,
-            required: false,
-            help: Some("unpacked extension folder (not with --bundled)"),
-        },
-        Opt {
-            strings: &["--native"],
-            dest: "native",
-            kind: Kind::Flag,
-            required: false,
-            help: Some("test Thoron's native ad-blocking engine (no extension) instead of --extension"),
-        },
-        Opt {
-            strings: &["--bundled"],
-            dest: "bundled",
-            kind: Kind::Flag,
-            required: false,
-            help: Some("test the browser's own built-in uBlock Origin instead of --extension"),
-        },
-        Opt {
-            strings: &["--work"],
-            dest: "work",
-            kind: Kind::Path,
-            required: true,
-            help: None,
-        },
-        Opt {
-            strings: &["--timeout"],
-            dest: "timeout",
-            kind: Kind::Int(120),
-            required: false,
-            help: None,
-        },
-        Opt {
-            strings: &["--headed"],
-            dest: "headed",
-            kind: Kind::Flag,
-            required: false,
-            help: Some("a real window (off-screen) instead of headless: needed for cosmetic filtering"),
-        },
-        Opt {
-            strings: &["--visible"],
-            dest: "visible",
-            kind: Kind::Flag,
-            required: false,
-            help: Some("a normal window on the screen (for a minute or two), as a person sees it"),
-        },
-    ],
-};
+pub fn mv2_check_parser() -> Parser {
+    Parser::new(
+        "thoron-browser-checks mv2-check",
+        mv2_check::DOC,
+        vec![
+            Opt::value("--browser").required(),
+            Opt::value("--extension").help("unpacked extension folder (not with --bundled)"),
+            Opt::flag("--native").help("test Thoron's native ad-blocking engine (no extension) instead of --extension"),
+            Opt::flag("--bundled").help("test the browser's own built-in uBlock Origin instead of --extension"),
+            Opt::value("--work").required(),
+            Opt::value("--timeout").int().default("120"),
+            Opt::flag("--headed").help("a real window (off-screen) instead of headless: needed for cosmetic filtering"),
+            Opt::flag("--visible").help("a normal window on the screen (for a minute or two), as a person sees it"),
+        ],
+    )
+}
 
 const USAGE: &str = "usage: thoron-browser-checks [-h] {smoke,mv2-check} ...\n";
 
@@ -185,12 +107,22 @@ fn done(code: u8, stdout: String, stderr: String) -> Parse {
     Parse::Done { code, stdout, stderr }
 }
 
-fn finished(outcome: Outcome, then: impl FnOnce(args::Parsed) -> Parse) -> Parse {
-    match outcome {
-        Outcome::Help(text) => done(0, text, String::new()),
-        Outcome::Error(text) => done(2, String::new(), text),
-        Outcome::Parsed(parsed) => then(parsed),
+fn finished(read: Result<Namespace, Stop>, then: impl FnOnce(Namespace) -> Parse) -> Parse {
+    match read {
+        Ok(namespace) => then(namespace),
+        Err(Stop::Help(text)) => done(0, text, String::new()),
+        Err(Stop::Error(text)) => done(2, String::new(), text),
     }
+}
+
+/// A path option as `Path(value)` holds it (pathlib's spelling), or None when it was not given.
+fn path(namespace: &Namespace, dest: &str) -> Option<PathBuf> {
+    namespace.os(dest).map(|value| system::pathlib(&value))
+}
+
+/// An int option (`type=int`), of any size; its default when it was not given.
+fn int(namespace: &Namespace, dest: &str, default: i64) -> Int {
+    namespace.big_int(dest).unwrap_or_else(|| Int::from(default))
 }
 
 /// The command line (the program's own name left out), formatted for a terminal `columns` wide.
@@ -202,29 +134,29 @@ pub fn parse(args: &[OsString], columns: i64) -> Parse {
     let rest = &args[1..];
     match first.to_string_lossy().as_ref() {
         "-h" | "--help" => done(0, TOP_HELP.into(), String::new()),
-        "smoke" => finished(SMOKE.parse(rest, columns), |parsed| {
+        "smoke" => finished(smoke_parser().parse_os_for(rest, columns), |parsed| {
             Parse::Run(Command::Smoke {
-                browser: parsed.path("browser").unwrap_or_default(),
-                work: parsed.path("work").unwrap_or_default(),
-                timeout: parsed.int("timeout").unwrap_or_else(|| Int::from(90i64)),
-                jxl_sample: parsed.path("jxl_sample"),
+                browser: path(&parsed, "browser").unwrap_or_default(),
+                work: path(&parsed, "work").unwrap_or_default(),
+                timeout: int(&parsed, "timeout", 90),
+                jxl_sample: path(&parsed, "jxl_sample"),
             })
         }),
-        "mv2-check" => finished(MV2_CHECK.parse(rest, columns), |parsed| {
+        "mv2-check" => finished(mv2_check_parser().parse_os_for(rest, columns), |parsed| {
             let given = [
-                parsed.path("extension").is_some(),
+                parsed.text("extension").is_some(),
                 parsed.flag("bundled"),
                 parsed.flag("native"),
             ];
             if given.iter().filter(|given| **given).count() != 1 {
                 let message = "give exactly one of --extension, --bundled and --native";
-                return done(2, String::new(), MV2_CHECK.error(message, columns));
+                return done(2, String::new(), mv2_check_parser().error_for(message, columns));
             }
             Parse::Run(Command::Mv2Check {
-                browser: parsed.path("browser").unwrap_or_default(),
-                extension: parsed.path("extension"),
-                work: parsed.path("work").unwrap_or_default(),
-                timeout: parsed.int("timeout").unwrap_or_else(|| Int::from(120i64)),
+                browser: path(&parsed, "browser").unwrap_or_default(),
+                extension: path(&parsed, "extension"),
+                work: path(&parsed, "work").unwrap_or_default(),
+                timeout: int(&parsed, "timeout", 120),
                 mode: Mode {
                     headed: parsed.flag("headed"),
                     bundled: parsed.flag("bundled"),
@@ -234,7 +166,7 @@ pub fn parse(args: &[OsString], columns: i64) -> Parse {
             })
         }),
         _ => {
-            let choice = system::os_to_py(first).repr();
+            let choice = Text::from_os(first).repr();
             let error =
                 format!("{USAGE}{PROGRAM}: error: argument command: invalid choice: {choice} (choose from 'smoke', 'mv2-check')\n");
             done(2, String::new(), error)

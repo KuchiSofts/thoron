@@ -9,8 +9,8 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use thoron_browser_checks::system::{mkdtemp, py_to_os, rmtree};
-use thoron_browser_checks::value::{loads, Int, Value, MOST_DEPTH};
+use thoron_browser_checks::system::{mkdtemp, rmtree};
+use thoron_browser_checks::value::{index, int_value, loads, Int, Value, MOST_DEPTH};
 use thoron_browser_checks::{parse, Command as Check, Parse};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-browser-checks");
@@ -77,20 +77,20 @@ fn the_command_lines_read_as_python_argparse_read_them() {
     // the module text's command line as here), what they printed and their exit status; for the command lines
     // they accepted, the values they ran with
     let fixture = loads(include_str!("data/argparse.json"), MOST_DEPTH).unwrap();
-    let Value::List(cases) = fixture else { panic!("a list") };
-    for case in &cases {
-        let field = |key: &str| case.index(key).unwrap();
+    let cases = fixture.as_list().expect("a list");
+    for case in cases {
+        let field = |key: &str| index(case, key).unwrap();
         let Value::List(argv) = field("argv") else {
             panic!("argv")
         };
         let mut args: Vec<OsString> = vec![text(field("cmd")).into()];
         args.extend(argv.iter().map(|arg| match arg {
-            Value::Str(arg) => py_to_os(arg),
+            Value::Str(arg) => arg.to_os(),
             other => panic!("{other:?}"),
         }));
         let shown = format!("{args:?} at {} columns", text(field("columns")));
         match field("code") {
-            Value::None => {
+            Value::Null => {
                 let Value::List(ran) = field("ran") else { panic!("ran") };
                 let Parse::Run(check) = parse(&args, 80) else {
                     panic!("{shown} is not read")
@@ -104,8 +104,8 @@ fn the_command_lines_read_as_python_argparse_read_them() {
                     } => {
                         assert_eq!(browser, spelled(&ran[0]), "{shown}");
                         assert_eq!(work, spelled(&ran[1]), "{shown}");
-                        assert_eq!(Value::Int(timeout), ran[2], "{shown}");
-                        assert_eq!(jxl_sample, (ran[3] != Value::None).then(|| spelled(&ran[3])), "{shown}");
+                        assert_eq!(int_value(&timeout), ran[2], "{shown}");
+                        assert_eq!(jxl_sample, (ran[3] != Value::Null).then(|| spelled(&ran[3])), "{shown}");
                     }
                     Check::Mv2Check {
                         browser,
@@ -115,9 +115,9 @@ fn the_command_lines_read_as_python_argparse_read_them() {
                         mode,
                     } => {
                         assert_eq!(browser, spelled(&ran[0]), "{shown}");
-                        assert_eq!(extension.is_some(), ran[1] != Value::None, "{shown}");
+                        assert_eq!(extension.is_some(), ran[1] != Value::Null, "{shown}");
                         assert_eq!(work, spelled(&ran[2]), "{shown}");
-                        assert_eq!(Value::Int(timeout), ran[3], "{shown}");
+                        assert_eq!(int_value(&timeout), ran[3], "{shown}");
                         let flags = [mode.headed, mode.bundled, mode.native, mode.visible].map(Value::Bool);
                         assert_eq!(flags.to_vec(), ran[4..8].to_vec(), "{shown}");
                     }
@@ -128,7 +128,7 @@ fn the_command_lines_read_as_python_argparse_read_them() {
                 let (got, stdout, stderr) = run_in(None, &args, Some(&text(field("columns"))));
                 assert_eq!(
                     got.map(|c| Int::from(i64::from(c))),
-                    Some(code.clone()),
+                    Int::from_decimal(code),
                     "{shown}: {stderr}"
                 );
                 assert_eq!(stdout, text(field("stdout")), "{shown}");
@@ -211,16 +211,10 @@ fn a_manifest_v2_check_with_the_stand_in_browser() {
     );
     let report = out.strip_suffix("MV2 CHECK: WORKS\n").expect("the verdict line");
     let report = loads(report, MOST_DEPTH).unwrap();
-    let page = report.index("with_extension").unwrap().index("page").unwrap();
-    assert_eq!(page.index("ad_element_hidden").unwrap(), &Value::Bool(true));
-    assert_eq!(
-        report
-            .index("with_extension")
-            .unwrap()
-            .index("late_ad_requests")
-            .unwrap(),
-        &Value::int(0)
-    );
+    let with_extension = index(&report, "with_extension").unwrap();
+    let page = index(with_extension, "page").unwrap();
+    assert!(matches!(index(page, "ad_element_hidden").unwrap(), Value::Bool(true)));
+    assert!(matches!(index(with_extension, "late_ad_requests").unwrap(), Value::Int(n) if n == "0"));
     // the throwaway profiles are gone
     assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
 }

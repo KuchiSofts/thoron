@@ -9,7 +9,7 @@
 mod http_client;
 
 use crate::system;
-use crate::value::{Dict, Int, Value};
+use crate::value::{index, int_value, str_text, Int, Text, Value};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,8 +40,8 @@ fn fake(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("examples/{file} is missing: `cargo test` builds examples/{name}.rs"))
 }
 
-fn dict(pairs: Vec<(&str, Value)>) -> Dict {
-    let mut out = Dict::new();
+fn dict(pairs: Vec<(&str, Value)>) -> Value {
+    let mut out = Value::Map(Vec::new());
     for (key, value) in pairs {
         out.set(key, value);
     }
@@ -231,7 +231,7 @@ mod smoke_tests {
     }
 
     fn argv_has(entry: &Value, arg: &str) -> bool {
-        matches!(entry.index("argv"), Ok(Value::List(items)) if items.contains(&Value::text(arg)))
+        matches!(index(entry, "argv"), Ok(Value::List(items)) if items.contains(&Value::str(arg)))
     }
 
     #[test]
@@ -337,9 +337,9 @@ mod smoke_tests {
         let [first, second] = logged.as_slice() else {
             panic!("two runs logged: {logged:?}");
         };
-        assert_ne!(first.index("profile").unwrap(), second.index("profile").unwrap());
-        assert_eq!(first.index("profile_initial").unwrap(), &Value::List(Vec::new()));
-        assert_eq!(second.index("profile_initial").unwrap(), &Value::List(Vec::new()));
+        assert_ne!(index(first, "profile").unwrap(), index(second, "profile").unwrap());
+        assert_eq!(index(first, "profile_initial").unwrap(), &Value::List(Vec::new()));
+        assert_eq!(index(second, "profile_initial").unwrap(), &Value::List(Vec::new()));
     }
 
     // the Rust port's own
@@ -367,7 +367,7 @@ mod smoke_tests {
             "{text}"
         );
         let result = t.run_mode("crash");
-        assert_eq!(result.crash_dumps, vec!["x.dmp".into()]);
+        assert_eq!(result.crash_dumps, vec![Text::from("x.dmp")]);
         assert_eq!(failures(&result), ["crash dump(s) written: x.dmp"]);
     }
 
@@ -397,7 +397,7 @@ mod smoke_tests {
         // a sample that is not there: Python's open() error, before the browser starts
         let missing = t.tmp.0.join("nope.jxl");
         let error = smoke::run_smoke_with(&t.shim, &work, &Int::from(60i64), Some(&missing), &hooks).unwrap_err();
-        let shown = system::os_to_py(missing.as_os_str()).repr();
+        let shown = Text::from_os(missing.as_os_str()).repr();
         assert_eq!(
             error,
             Uncaught(format!(
@@ -589,7 +589,7 @@ mod mv2_tests {
             ("loaded", Value::int(0)),
             ("ad_element_hidden", Value::Bool(true)),
         ]);
-        assert_eq!(parse_result(dom).unwrap(), Some(Value::Dict(expected)));
+        assert_eq!(parse_result(dom).unwrap(), Some(expected));
         assert_eq!(parse_result("<html>no result</html>").unwrap(), None);
     }
 
@@ -673,12 +673,12 @@ mod mv2_tests {
                 ("frame", Value::Bool(self.frame)),
                 ("ad_element_hidden", Value::Bool(self.hidden)),
             ]);
-            Value::Dict(dict(vec![
+            dict(vec![
                 ("ok", Value::Bool(true)),
                 ("ad_requests", Value::int(self.hits)),
                 ("late_ad_requests", Value::int(self.late)),
-                ("page", Value::Dict(page)),
-            ]))
+                ("page", page),
+            ])
         }
     }
 
@@ -734,10 +734,7 @@ mod mv2_tests {
 
     #[test]
     fn test_invalid_when_a_run_failed() {
-        let failed = Value::Dict(dict(vec![
-            ("ok", Value::Bool(false)),
-            ("error", Value::text("timeout")),
-        ]));
+        let failed = dict(vec![("ok", Value::Bool(false)), ("error", Value::str("timeout"))]);
         assert_eq!(verdict_of(&failed, &control()), "invalid");
     }
 
@@ -826,14 +823,14 @@ mod mv2_tests {
     }
 
     fn at<'a>(report: &'a Value, path: &[&str]) -> &'a Value {
-        path.iter().fold(report, |value, key| value.index(key).unwrap())
+        path.iter().fold(report, |value, key| index(value, key).unwrap())
     }
 
     #[test]
     fn test_working_extension() {
         let t = FakeBrowser::new();
         let report = t.run_both();
-        assert_eq!(at(&report, &["verdict"]), &Value::text("works"), "{}", report.repr());
+        assert_eq!(at(&report, &["verdict"]), &Value::str("works"), "{}", report.repr());
         let hits: Vec<Value> = (0..ATTEMPTS).map(Value::int).collect();
         assert_eq!(at(&report, &["control", "ad_hits"]), &Value::List(hits));
         assert_eq!(at(&report, &["with_extension", "ad_requests"]), &Value::int(0));
@@ -845,8 +842,10 @@ mod mv2_tests {
         let t = FakeBrowser::new();
         fs::write(t.ext.join("SLOW"), "x").unwrap();
         let report = t.run_both();
-        assert!(matches!(at(&report, &["with_extension", "ad_requests"]), Value::Int(n) if *n > Int::from(0i64)));
-        assert_eq!(at(&report, &["verdict"]), &Value::text("works"), "{}", report.repr());
+        assert!(
+            matches!(at(&report, &["with_extension", "ad_requests"]), Value::Int(n) if Int::from_decimal(n).unwrap() > Int::from(0i64))
+        );
+        assert_eq!(at(&report, &["verdict"]), &Value::str("works"), "{}", report.repr());
     }
 
     #[test]
@@ -854,7 +853,7 @@ mod mv2_tests {
         let t = FakeBrowser::new();
         fs::write(t.ext.join("BROKEN"), "x").unwrap();
         let report = t.run_both();
-        assert_eq!(at(&report, &["verdict"]), &Value::text("fails"), "{}", report.repr());
+        assert_eq!(at(&report, &["verdict"]), &Value::str("fails"), "{}", report.repr());
     }
 
     // the Rust port's own
@@ -884,13 +883,13 @@ mod mv2_tests {
         }
         .value();
         let (_, problems) = verdict(&control(), &stopped).unwrap();
-        assert_eq!(problems, vec!["extension run made 4 of 10 attempts".into()]);
-        let failed = Value::Dict(dict(vec![("ok", Value::Bool(false))]));
+        assert_eq!(problems, vec![Text::from("extension run made 4 of 10 attempts")]);
+        let failed = dict(vec![("ok", Value::Bool(false))]);
         let (_, problems) = verdict(&failed, &failed).unwrap();
         assert_eq!(
             problems,
             vec![
-                "control run failed: unknown error".into(),
+                Text::from("control run failed: unknown error"),
                 "extension run failed: unknown error".into()
             ]
         );
@@ -898,24 +897,19 @@ mod mv2_tests {
 
     #[test]
     fn a_page_python_could_not_add_up_stops_the_check_as_python_did() {
-        let mut page = dict(vec![("attempts", Value::text("10")), ("loaded", Value::text("x"))]);
-        let run = |page: &Dict| {
-            Value::Dict(dict(vec![
-                ("ok", Value::Bool(true)),
-                ("page", Value::Dict(page.clone())),
-            ]))
-        };
+        let mut page = dict(vec![("attempts", Value::str("10")), ("loaded", Value::str("x"))]);
+        let run = |page: &Value| dict(vec![("ok", Value::Bool(true)), ("page", page.clone())]);
         assert_eq!(
             verdict(&run(&page), &control()).unwrap_err().0,
             "TypeError: unsupported operand type(s) for +: 'int' and 'str'"
         );
         page.set("loaded", Value::Float(0.5));
-        page.set("errors", Value::None);
+        page.set("errors", Value::Null);
         assert_eq!(
             verdict(&run(&page), &control()).unwrap_err().0,
             "TypeError: unsupported operand type(s) for +: 'float' and 'NoneType'"
         );
-        let list_page = Value::Dict(dict(vec![("ok", Value::Bool(true)), ("page", Value::List(Vec::new()))]));
+        let list_page = dict(vec![("ok", Value::Bool(true)), ("page", Value::List(Vec::new()))]);
         assert_eq!(
             verdict(&list_page, &control()).unwrap_err().0,
             "AttributeError: 'list' object has no attribute 'get'"
@@ -928,11 +922,8 @@ mod mv2_tests {
             ("errors", Value::Float(4.5)),
             ("frame", Value::Bool(true)),
         ]);
-        assert_eq!(mc::run_problems("control", &run(&page)).unwrap(), Vec::new());
-        let page = dict(vec![
-            ("attempts", Value::text("ten")),
-            ("frame", Value::Int(Int::from(1i64))),
-        ]);
+        assert_eq!(mc::run_problems("control", &run(&page)).unwrap(), Vec::<Text>::new());
+        let page = dict(vec![("attempts", Value::str("ten")), ("frame", Value::int(1))]);
         let problems: Vec<String> = mc::run_problems("control", &run(&page))
             .unwrap()
             .iter()
@@ -948,7 +939,7 @@ mod mv2_tests {
     }
 
     /// Bytes of a fixture string (each character one byte, as ISO-8859-1).
-    fn latin1_bytes(text: &crate::value::PyStr) -> Vec<u8> {
+    fn latin1_bytes(text: &crate::value::Text) -> Vec<u8> {
         text.code_points().map(|cp| cp as u8).collect()
     }
 
@@ -958,7 +949,7 @@ mod mv2_tests {
         // the Server and Date headers left out (they are checked after send_response's status line here)
         let fixture = crate::value::loads(include_str!("../tests/data/server.json"), crate::value::MOST_DEPTH).unwrap();
         let server = TestServer::start(&std::env::temp_dir()).unwrap();
-        let Value::List(answers) = fixture.index("answers").unwrap() else {
+        let Value::List(answers) = index(&fixture, "answers").unwrap() else {
             panic!("answers")
         };
         for pair in answers {
@@ -989,10 +980,10 @@ mod mv2_tests {
             );
         }
         let hits: Vec<String> = server.ad_hits().iter().map(Int::to_string).collect();
-        let Value::List(expected) = fixture.index("hits").unwrap() else {
+        let Value::List(expected) = index(&fixture, "hits").unwrap() else {
             panic!("hits")
         };
-        let expected: Vec<String> = expected.iter().map(|h| h.to_py_str().to_string_lossy()).collect();
+        let expected: Vec<String> = expected.iter().map(|h| str_text(h).to_string_lossy()).collect();
         assert_eq!(hits, expected);
     }
 
@@ -1098,9 +1089,13 @@ mod mv2_tests {
 mod python_tests {
     use super::*;
     use crate::html::unescape;
-    use crate::value::{
-        dumps, dumps_compact, float_repr, loads, py_int, py_sum, LoadError, PyStr, MOST_DEPTH, MOST_DEPTH_IN_HANDLER,
-    };
+    use crate::value::{dumps, dumps_compact, loads, py_sum, LoadError, Text, MOST_DEPTH, MOST_DEPTH_IN_HANDLER};
+    use thoron_common::python::float_repr;
+
+    /// Python's int() of a str (thoron-common's).
+    fn py_int(text: &Text) -> Result<Int, String> {
+        thoron_common::pyint::int(text)
+    }
 
     /// Probes made with Python 3.12 (`json.loads`, `json.dumps(..., indent=2)`, `json.dumps`, `repr`).
     #[test]
@@ -1228,7 +1223,7 @@ mod python_tests {
         ];
         for (text, number) in ok {
             assert_eq!(
-                py_int(&PyStr::from(text)).map(|n| n.to_string()),
+                py_int(&Text::from(text)).map(|n| n.to_string()),
                 Ok(number.to_string()),
                 "{text:?}"
             );
@@ -1237,14 +1232,14 @@ mod python_tests {
             "\x1c5", " 5\x1c", "1__0", "_1", "1_", "-_1", "- 1", "+-1", "\x7f1", "5\0", "\u{b2}", "1 1", "0x10", " ",
             "",
         ] {
-            let expected = format!("invalid literal for int() with base 10: {}", PyStr::from(text).repr());
-            assert_eq!(py_int(&PyStr::from(text)), Err(expected), "{text:?}");
+            let expected = format!("invalid literal for int() with base 10: {}", Text::from(text).repr());
+            assert_eq!(py_int(&Text::from(text)), Err(expected), "{text:?}");
         }
-        assert!(py_int(&PyStr::from(format!("{}x", "1".repeat(4301)).as_str()))
+        assert!(py_int(&Text::from(format!("{}x", "1".repeat(4301)).as_str()))
             .unwrap_err()
             .starts_with("invalid"));
         assert_eq!(
-            py_int(&PyStr::from(format!("{} ", "1".repeat(4301)).as_str())),
+            py_int(&Text::from(format!("{} ", "1".repeat(4301)).as_str())),
             Err(
                 "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use \
                  sys.set_int_max_str_digits() to increase the limit"
@@ -1252,10 +1247,10 @@ mod python_tests {
             )
         );
         assert_eq!(
-            py_int(&PyStr::from("1_".repeat(2200) + "1")).map(|n| n.to_string().len()),
+            py_int(&Text::from("1_".repeat(2200) + "1")).map(|n| n.to_string().len()),
             Ok(2201)
         );
-        let long = py_int(&PyStr::from(format!("-{}", "9".repeat(40)).as_str())).unwrap();
+        let long = py_int(&Text::from(format!("-{}", "9".repeat(40)).as_str())).unwrap();
         assert_eq!(long.add(&Int::from(1i64)).to_string(), format!("-{}8", "9".repeat(39)));
     }
 
@@ -1287,7 +1282,7 @@ mod python_tests {
             sum(vec![Value::int(0), f(0.1), f(0.7), Value::int(3)]),
             Ok("3.8".into())
         );
-        let big = Value::Int(py_int(&PyStr::from("1".repeat(400).as_str())).unwrap());
+        let big = int_value(&py_int(&Text::from("1".repeat(400).as_str())).unwrap());
         assert_eq!(
             sum(vec![f(1.5), big]),
             Err(crate::Uncaught(
@@ -1295,13 +1290,13 @@ mod python_tests {
             ))
         );
         assert_eq!(
-            sum(vec![Value::int(0), Value::text("x")]),
+            sum(vec![Value::int(0), Value::str("x")]),
             Err(crate::Uncaught(
                 "TypeError: unsupported operand type(s) for +: 'int' and 'str'".into()
             ))
         );
         assert_eq!(
-            sum(vec![f(0.5), Value::Dict(Dict::new())]),
+            sum(vec![f(0.5), Value::Map(Vec::new())]),
             Err(crate::Uncaught(
                 "TypeError: unsupported operand type(s) for +: 'float' and 'dict'".into()
             ))
@@ -1401,12 +1396,12 @@ mod python_tests {
 
     #[test]
     fn strings_are_shown_as_python_shows_them() {
-        let lone = PyStr::from_code_points([0x61, 0xD800, 0x27, 0xDC80]);
+        let lone = Text::from_code_points([0x61, 0xD800, 0x27, 0xDC80]);
         assert_eq!(lone.repr(), "\"a\\ud800'\\udc80\"");
-        assert_eq!(Value::Str(lone.clone()).to_py_str(), lone);
+        assert_eq!(str_text(&Value::Str(lone.clone())), lone);
         assert_eq!(dumps_compact(&Value::Str(lone)), "\"a\\ud800'\\udc80\"");
-        assert_eq!(system::py_to_os(&PyStr::from("caf\u{e9}")), OsString::from("caf\u{e9}"));
-        assert_eq!(system::os_to_py("caf\u{e9}".as_ref()), PyStr::from("caf\u{e9}"));
+        assert_eq!(Text::from("caf\u{e9}").to_os(), OsString::from("caf\u{e9}"));
+        assert_eq!(Text::from_os("caf\u{e9}".as_ref()), Text::from("caf\u{e9}"));
     }
 
     #[test]
@@ -1441,7 +1436,7 @@ mod python_tests {
 fn the_reports_read_as_the_python_tools_printed_them() {
     use crate::smoke::{self, Hooks};
     let reports = crate::value::loads(include_str!("../tests/data/reports.json"), crate::value::MOST_DEPTH).unwrap();
-    let expected = |key: &str| reports.index(key).unwrap().to_py_str().to_string_lossy();
+    let expected = |key: &str| str_text(index(&reports, key).unwrap()).to_string_lossy();
     let shim = fake("fake_browser");
     for mode in [
         "ok",

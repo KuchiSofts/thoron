@@ -75,6 +75,77 @@ impl Text {
         units
     }
 
+    /// Python's str of an OS string (`os.fsdecode`, what `sys.argv` and `os.listdir` give): on Windows its UTF-16
+    /// with any lone surrogate kept; elsewhere UTF-8, each byte that is not UTF-8 as U+DC80 to U+DCFF
+    /// (surrogateescape).
+    pub fn from_os(text: &std::ffi::OsStr) -> Text {
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            let units: Vec<u16> = text.encode_wide().collect();
+            Text::from_utf16(&units)
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let mut bytes = text.as_bytes();
+            let mut out = Text::new();
+            loop {
+                match std::str::from_utf8(bytes) {
+                    Ok(valid) => {
+                        out.push_str(valid);
+                        return out;
+                    }
+                    Err(error) => {
+                        let (valid, rest) = bytes.split_at(error.valid_up_to());
+                        out.push_str(std::str::from_utf8(valid).unwrap_or_default());
+                        let bad = error.error_len().unwrap_or(rest.len());
+                        for byte in &rest[..bad] {
+                            out.push(0xDC00 + u32::from(*byte));
+                        }
+                        bytes = &rest[bad..];
+                    }
+                }
+            }
+        }
+    }
+
+    /// The OS string Python passes on for this str (`os.fsencode`, the reverse of [`Text::from_os`]): on Windows
+    /// UTF-16 with a lone surrogate as itself; elsewhere UTF-8 with U+DC80 to U+DCFF back as their bytes (another
+    /// lone surrogate, which Python refuses to encode, as U+FFFD).
+    pub fn to_os(&self) -> std::ffi::OsString {
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt;
+            std::ffi::OsString::from_wide(&self.to_utf16())
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let mut bytes = Vec::with_capacity(self.0.len());
+            for (cp, raw) in self.code_points_with_bytes() {
+                if (0xDC80..=0xDCFF).contains(&cp) {
+                    bytes.push((cp - 0xDC00) as u8);
+                } else if (0xD800..0xE000).contains(&cp) {
+                    bytes.extend_from_slice("\u{fffd}".as_bytes());
+                } else {
+                    bytes.extend_from_slice(raw);
+                }
+            }
+            std::ffi::OsString::from_vec(bytes)
+        }
+    }
+
+    /// The text as Python writes it on stderr (UTF-8, errors="backslashreplace"): a lone surrogate as `\udcxx`.
+    pub fn backslashreplace(&self) -> String {
+        if let Some(plain) = self.as_str() {
+            return plain.to_string();
+        }
+        self.code_points()
+            .map(|cp| char::from_u32(cp).map_or_else(|| format!("\\u{cp:04x}"), String::from))
+            .collect()
+    }
+
     /// Adds one code point (a surrogate too).
     pub fn push(&mut self, cp: u32) {
         push_code_point(&mut self.0, cp);

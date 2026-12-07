@@ -9,7 +9,7 @@
 
 use std::io::{self, Write};
 
-use thoron_common::powershell::Ps;
+use thoron_common::powershell::{self, Ps};
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_guides_check::NO_FILE_PATH;
@@ -696,10 +696,10 @@ impl<'a> Script<'a> {
         // how the browser last ended, as it wrote it: "SessionEnded" when it saved its session and exited,
         // "Crashed" while it runs or when it was ended from outside
         let exit_type = logon::read_text_default(system, &logon::join(&self.data, r"Default\Preferences"))
-            .and_then(|text| logon::convert_from_json(&text).ok())
+            .and_then(|text| powershell::convert_from_json(&text).ok())
             .map(|prefs| {
                 let kind = prefs.get("profile").and_then(|profile| profile.get("exit_type"));
-                kind.map(|kind| logon::ps_of_json(kind).text()).unwrap_or_default()
+                kind.map(Ps::text).unwrap_or_default()
             });
         r.set("update_exit_type", exit_type.clone().map_or(Ps::Null, Ps::Str));
         self.trace(&format!(

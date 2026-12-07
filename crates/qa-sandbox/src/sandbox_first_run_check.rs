@@ -13,7 +13,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use thoron_common::powershell::Ps;
+use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::Result;
@@ -147,8 +147,8 @@ pub fn evaluate(system: &dyn System, tab: &Value, expression: &str) -> std::resu
 }
 
 /// The value an answer of [`evaluate`] carries.
-pub(crate) fn value_of(answer: &str) -> Option<Value> {
-    let reply = logon::convert_from_json(answer).ok()?;
+pub(crate) fn value_of(answer: &str) -> Option<Ps> {
+    let reply = powershell::convert_from_json(answer).ok()?;
     reply.get("result")?.get("result")?.get("value").cloned()
 }
 
@@ -156,7 +156,7 @@ pub(crate) fn value_of(answer: &str) -> Option<Value> {
 /// (DevTools lists a page before its scripts have run; then the page goes on as before).
 fn wait_loaded(system: &dyn System, tab: &Value) -> std::result::Result<(), String> {
     let end = system.now_ms() + LOAD_LIMIT;
-    while !matches!(value_of(&evaluate(system, tab, LOADED)?), Some(Value::Bool(true))) && system.now_ms() < end {
+    while !matches!(value_of(&evaluate(system, tab, LOADED)?), Some(Ps::Bool(true))) && system.now_ms() < end {
         system.sleep(500);
     }
     Ok(())

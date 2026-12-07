@@ -123,30 +123,10 @@ pub fn expected(system: &dyn System, path: &str) -> std::result::Result<(String,
     if text.is_empty() {
         return Ok((String::new(), String::new()));
     }
-    let value = logon::convert_from_json(&text)?;
-    // a text, a number or true/false, as PowerShell puts them into a text
-    let text_of = |key: &str| match value.get(key) {
-        Some(Value::Str(s)) => s.to_string_lossy(),
-        Some(Value::Bool(b)) => if *b { "True" } else { "False" }.to_string(),
-        Some(Value::Int(digits)) => whole_number_text(digits),
-        Some(Value::Float(x)) => powershell::double_text(*x),
-        _ => String::new(),
-    };
+    let value = powershell::convert_from_json(&text)?;
+    // as PowerShell puts each into a text
+    let text_of = |key: &str| value.get(key).map(Ps::text).unwrap_or_default();
     Ok((text_of("passphrase"), text_of("port")))
-}
-
-/// A whole number of JSON as JavaScriptSerializer holds it, in a text: an [int], [long] or [decimal] while it
-/// fits one (every digit), else a [double].
-fn whole_number_text(digits: &str) -> String {
-    const MOST_DECIMAL: &str = "79228162514264337593543950335";
-    if let Ok(n) = digits.parse::<i64>() {
-        return n.to_string();
-    }
-    let bare = digits.trim_start_matches('-');
-    if bare.len() < MOST_DECIMAL.len() || (bare.len() == MOST_DECIMAL.len() && bare <= MOST_DECIMAL) {
-        return digits.to_string();
-    }
-    powershell::double_text(digits.parse().unwrap_or(f64::INFINITY))
 }
 
 /// `[uri]::EscapeDataString(<text>)` in Windows PowerShell 5.1 (measured): every byte of its UTF-8 as `%XX`

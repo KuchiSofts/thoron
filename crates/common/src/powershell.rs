@@ -11,6 +11,9 @@ use std::path::Path;
 
 use crate::netfx;
 
+mod from_json;
+pub use from_json::{convert_from_json, JSON_RECURSION_LIMIT};
+
 /// A value as a script held it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ps {
@@ -19,6 +22,8 @@ pub enum Ps {
     Bool(bool),
     /// An integer of any of .NET's integer types.
     Int(i64),
+    /// A `[decimal]`, as ConvertFrom-Json reads a number with a fraction (it keeps every digit: 1.50 is not 1.5).
+    Decimal(netfx::Decimal),
     /// A `[double]`.
     Double(f64),
     Str(String),
@@ -40,25 +45,45 @@ impl Ps {
         map
     }
 
-    /// `$map[key] = value`: a key already there (in any case) keeps its place and its spelling.
+    /// `$map[key] = value`: a key already there (in any case, as .NET's OrdinalIgnoreCase) keeps its place and its
+    /// spelling.
     pub fn set(&mut self, key: impl Into<String>, value: Ps) {
         let key = key.into();
         if let Ps::Ordered(pairs) | Ps::Object(pairs) = self {
-            match pairs.iter_mut().find(|(k, _)| k.to_lowercase() == key.to_lowercase()) {
+            match pairs.iter_mut().find(|(k, _)| netfx::equals_ignore_case(k, &key)) {
                 Some((_, old)) => *old = value,
                 None => pairs.push((key, value)),
             }
         }
     }
 
-    /// `$map[key]`.
+    /// `$map[key]`, or `$object.key`: the key in any case (.NET's OrdinalIgnoreCase).
     pub fn get(&self, key: &str) -> Option<&Ps> {
         match self {
             Ps::Ordered(pairs) | Ps::Object(pairs) => pairs
                 .iter()
-                .find(|(k, _)| k.to_lowercase() == key.to_lowercase())
+                .find(|(k, _)| netfx::equals_ignore_case(k, key))
                 .map(|(_, v)| v),
             _ => None,
+        }
+    }
+
+    /// `[bool]$value`: a list by its items (none: false, one: that item, more: true), a map or an object true
+    /// (empty too), NaN true (measured).
+    pub fn truthy(&self) -> bool {
+        match self {
+            Ps::Null => false,
+            Ps::Bool(b) => *b,
+            Ps::Int(n) => *n != 0,
+            Ps::Decimal(d) => !d.is_zero(),
+            Ps::Double(x) => *x != 0.0,
+            Ps::Str(s) => !s.is_empty(),
+            Ps::List(items) => match items.as_slice() {
+                [] => false,
+                [one] => one.truthy(),
+                _ => true,
+            },
+            Ps::Ordered(_) | Ps::Object(_) => true,
         }
     }
 
@@ -69,6 +94,7 @@ impl Ps {
             Ps::Bool(true) => "True".into(),
             Ps::Bool(false) => "False".into(),
             Ps::Int(n) => n.to_string(),
+            Ps::Decimal(d) => d.text(),
             Ps::Double(x) => double_text(*x),
             Ps::Str(s) => s.clone(),
             Ps::List(items) => items
@@ -145,6 +171,7 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
         Ps::Null => out.push_str("null"),
         Ps::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Ps::Int(n) => out.push_str(&n.to_string()),
+        Ps::Decimal(d) => out.push_str(&d.text()),
         Ps::Double(x) => out.push_str(&double_json(*x)),
         Ps::Str(s) => out.push_str(&string_json(s)),
         Ps::List(_) | Ps::Ordered(_) | Ps::Object(_) if deeper => out.push_str(&string_json(&value.text())),

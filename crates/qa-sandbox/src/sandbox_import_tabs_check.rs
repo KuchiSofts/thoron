@@ -16,7 +16,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use thoron_common::powershell::Ps;
+use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::files;
@@ -644,30 +644,29 @@ fn navigate(system: &dyn System, tab: &Value, url: &str) -> std::result::Result<
 /// `Get-Content C:\ThoronTest\in\sources.json -Raw | ConvertFrom-Json`: the browsers (one that is not in a list
 /// is still one). None: the file could not be read, so nothing came down the pipe. Err: it is not JSON (the PC
 /// side writes it, so this is not met).
-pub(crate) fn read_sources(system: &dyn System) -> std::result::Result<Option<Vec<Value>>, String> {
+pub(crate) fn read_sources(system: &dyn System) -> std::result::Result<Option<Vec<Ps>>, String> {
     let path = logon::inside_path(&["in", "sources.json"]);
     let Some(text) = logon::read_text_default(system, &path) else {
         eprintln!("Get-Content : Cannot find path '{path}' because it does not exist.");
         return Ok(None);
     };
-    match logon::convert_from_json(&text).map(Value::try_list) {
-        Ok(Ok(sources)) => Ok(Some(sources)),
-        Ok(Err(Value::Null)) => Ok(Some(Vec::new())),
-        Ok(Err(one)) => Ok(Some(vec![one])),
-        Err(e) => Err(format!("Invalid JSON primitive: {e}")),
+    match powershell::convert_from_json(&text)? {
+        Ps::List(sources) => Ok(Some(sources)),
+        Ps::Null => Ok(Some(Vec::new())),
+        one => Ok(Some(vec![one])),
     }
 }
 
 /// `"$($s.<key>)"`.
-fn field(source: &Value, key: &str) -> String {
-    logon::ps_of_json(source.get(key).unwrap_or(&Value::Null)).text()
+fn field(source: &Ps, key: &str) -> String {
+    source.get(key).map(Ps::text).unwrap_or_default()
 }
 
 /// `[Environment]::ExpandEnvironmentVariables($s.user_data)`. Err: it was $null.
-fn user_data(system: &dyn System, source: &Value) -> std::result::Result<String, String> {
+fn user_data(system: &dyn System, source: &Ps) -> std::result::Result<String, String> {
     match source.get("user_data") {
-        None | Some(Value::Null) => Err(EXPAND_NULL.into()),
-        Some(value) => Ok(logon::expand_variables(&logon::ps_of_json(value).text(), &|name| {
+        None | Some(Ps::Null) => Err(EXPAND_NULL.into()),
+        Some(value) => Ok(logon::expand_variables(&value.text(), &|name| {
             let value = system.env(name);
             (!value.is_empty()).then_some(value)
         })),

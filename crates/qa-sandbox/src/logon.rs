@@ -898,53 +898,16 @@ pub fn evaluate(
     Ok(answer_value(&text))
 }
 
-/// The deepest a value may be in what ConvertFrom-Json reads: JavaScriptSerializer's RecursionLimit, every value
-/// counted (measured: 102 empty arrays inside each other, or 101 around a number).
-pub const JSON_RECURSION_LIMIT: usize = 102;
-
-/// `ConvertFrom-Json` of Windows PowerShell 5.1 (measured): NaN, Infinity and whole numbers of any length are read
-/// (a [decimal] or a [double] past [long]), a lone surrogate too (U+FFFD when it is put into a text); past
-/// [`JSON_RECURSION_LIMIT`] it throws. Err: the words of what it threw (Python's for JSON it cannot read).
-pub fn convert_from_json(text: &str) -> Result<thoron_common::pyjson::Value, String> {
-    use thoron_common::pyjson::{self, Read, Value};
-    let too_deep = || format!("RecursionLimit exceeded. ({JSON_RECURSION_LIMIT}): {text}");
-    let read = Read {
-        most_depth: JSON_RECURSION_LIMIT,
-        ..Read::default()
-    };
-    let value = match pyjson::loads_with(text, read) {
-        Ok(value) => value,
-        Err(pyjson::Error::Recursion { .. }) => return Err(too_deep()),
-        Err(e) => return Err(e.to_string()),
-    };
-    // a list or object at the deepest level must be empty: what it holds would be one level past the limit
-    let mut open = vec![(&value, 1)];
-    while let Some((node, depth)) = open.pop() {
-        let inside: Vec<&Value> = match node {
-            Value::List(items) => items.iter().collect(),
-            Value::Map(map) => map.values().collect(),
-            _ => continue,
-        };
-        if !inside.is_empty() && depth >= JSON_RECURSION_LIMIT {
-            return Err(too_deep());
-        }
-        open.extend(inside.into_iter().map(|v| (v, depth + 1)));
-    }
-    Ok(value)
-}
-
-/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw. An empty
-/// text gives $null (ConvertFrom-Json refused it without throwing).
+/// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw (an empty
+/// text gives $null).
 pub fn answer_value(text: &str) -> powershell::Ps {
-    if text.trim().is_empty() {
-        return powershell::Ps::Null;
-    }
-    match convert_from_json(text) {
+    match powershell::convert_from_json(text) {
         Ok(reply) => reply
             .get("result")
             .and_then(|r| r.get("result"))
             .and_then(|r| r.get("value"))
-            .map_or(powershell::Ps::Null, ps_of_json),
+            .cloned()
+            .unwrap_or(powershell::Ps::Null),
         Err(_) => powershell::Ps::Str(text.to_string()),
     }
 }
@@ -1074,8 +1037,8 @@ pub fn expand_variables(text: &str, value: &dyn Fn(&str) -> Option<String>) -> S
     out
 }
 
-/// A value of ConvertFrom-Json as PowerShell holds it: an object a `[pscustomobject]`, a whole number an
-/// integer.
+/// A value of DevTools' lists (Invoke-RestMethod's reading, through [`System::rest_json`]) as PowerShell holds
+/// it: an object a `[pscustomobject]`, a whole number an integer. Only their texts are used (Chrome writes them).
 pub fn ps_of_json(value: &thoron_common::pyjson::Value) -> powershell::Ps {
     use powershell::Ps;
     use thoron_common::pyjson::Value;

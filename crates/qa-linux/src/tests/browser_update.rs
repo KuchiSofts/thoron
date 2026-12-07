@@ -282,3 +282,21 @@ fn test_the_stand_in_serves_the_release_files_by_name() {
          404 /KuchiSofts/thoron/releases/latest/download/\n"
     );
 }
+
+#[test]
+fn test_the_beats_name_a_folder_as_pythons_str_of_it() {
+    let tmp = Temp::new("beat-folders");
+    let app = tmp.path().join("app");
+    std::fs::create_dir_all(app.join("2.0")).unwrap();
+    std::fs::write(app.join("thoron"), b"").unwrap();
+    #[cfg(unix)]
+    {
+        // a byte that is not UTF-8: Python's str has U+DC80 to U+DCFF for it, json.dumps writes \udcXX
+        use std::os::unix::ffi::OsStrExt;
+        std::fs::create_dir_all(app.join(std::ffi::OsStr::from_bytes(b"1\xff"))).unwrap();
+        let folders = app_folders(&app).unwrap();
+        assert_eq!(thoron_qa::py::dumps(&json!(folders)), r#"["1\udcff", "2.0"]"#);
+    }
+    #[cfg(windows)]
+    assert_eq!(thoron_qa::py::dumps(&json!(app_folders(&app).unwrap())), r#"["2.0"]"#);
+}

@@ -11,7 +11,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use thoron_common::pyargs::{Kind, Opt};
-use thoron_common::pyjson::{json, Value};
+use thoron_common::pyjson::{json, Text, Value};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
@@ -463,6 +463,18 @@ fn line(port: u16, read: &str) -> Result<String> {
     })
 }
 
+/// `sorted(p.name for p in APP.iterdir() if p.is_dir())`: each name as Python's str of it (a byte that is not
+/// UTF-8 as U+DC80 to U+DCFF, which json.dumps writes `\udcXX`), in code point order.
+pub fn app_folders(app: &Path) -> io::Result<Vec<Text>> {
+    let mut folders: Vec<Text> = fs::read_dir(app)?
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| Text::from_os(&e.file_name()))
+        .collect();
+    folders.sort();
+    Ok(folders)
+}
+
 /// `drive`: `update` asks the About page to look and waits for the relaunch request, `close` ends the browser as
 /// from its menu; what it saw goes to `out`.
 pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) -> Result<()> {
@@ -503,12 +515,7 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
                     save(&found)?;
                 }
                 if py::time() >= beat {
-                    let mut folders: Vec<String> = fs::read_dir(app)?
-                        .flatten()
-                        .filter(|e| e.path().is_dir())
-                        .map(|e| e.file_name().to_string_lossy().into_owned())
-                        .collect();
-                    folders.sort();
+                    let folders = app_folders(app)?;
                     push(&mut found, "beats", json!({"line": text, "folders": folders}));
                     save(&found)?;
                     beat = py::time() + 30.0;

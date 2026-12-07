@@ -27,7 +27,7 @@ use base64::Engine;
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::Value as ManifestValue;
-use thoron_common::pyjson::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
@@ -1122,6 +1122,23 @@ pub fn release_file(path: &str, www: &Path) -> Result<Option<PathBuf>> {
     Ok((is_file && file.parent() == Some(www)).then_some(file))
 }
 
+/// `sorted(p.name for p in APP.iterdir() if p.is_dir()) if APP.is_dir() else []`: each name as Python's str of
+/// it, a lone surrogate kept (json.dumps writes it `\udXXX`), in code point order.
+pub(crate) fn app_folders(app: &Path) -> Result<Vec<Text>> {
+    let mut folders = Vec::new();
+    if stat(app)?.is_some_and(|meta| meta.is_dir()) {
+        let listed = |e: io::Error| files::os_error(&e, app);
+        for entry in fs::read_dir(app).map_err(listed)? {
+            let entry = entry.map_err(listed)?;
+            if stat(&entry.path())?.is_some_and(|meta| meta.is_dir()) {
+                folders.push(Text::from_os(&entry.file_name()));
+            }
+        }
+    }
+    folders.sort();
+    Ok(folders)
+}
+
 /// `stat` as pathlib's `is_file()` and `is_dir()` use it: None for "not there", any other error raised.
 fn stat(path: &Path) -> Result<Option<fs::Metadata>> {
     match fs::metadata(path) {
@@ -1610,18 +1627,7 @@ impl Drive {
                 self.save()?;
             }
             if py::time() >= beat {
-                // sorted(p.name for p in APP.iterdir() if p.is_dir()) if APP.is_dir() else []
-                let mut folders: Vec<String> = Vec::new();
-                if stat(&self.app)?.is_some_and(|meta| meta.is_dir()) {
-                    let listed = |e: io::Error| files::os_error(&e, &self.app);
-                    for entry in fs::read_dir(&self.app).map_err(listed)? {
-                        let entry = entry.map_err(listed)?;
-                        if stat(&entry.path())?.is_some_and(|meta| meta.is_dir()) {
-                            folders.push(entry.file_name().to_string_lossy().into_owned());
-                        }
-                    }
-                }
-                folders.sort();
+                let folders = app_folders(&self.app)?;
                 let at = clock();
                 let new_exe = stat(&self.app.join("new_thoron.exe"))?.is_some_and(|meta| meta.is_file());
                 list_of(&mut self.found, "beats").push(json!({

@@ -969,3 +969,27 @@ fn test_a_programs_version_is_read_from_its_resource_without_powershell() {
         assert!(first.parse::<u32>().is_ok() && found.contains('.'), "{found}");
     }
 }
+
+// the Sandbox is Windows: a name there is UTF-16
+#[cfg(windows)]
+#[test]
+fn test_the_beats_name_a_folder_as_pythons_str_of_it() {
+    use std::os::windows::ffi::OsStringExt;
+    let tmp = Temp::new("beat-folders");
+    let app = tmp.path().join("Application");
+    assert!(crate::sandbox_browser_update_check::app_folders(&app)
+        .unwrap()
+        .is_empty());
+    // a lone surrogate in a folder's name: Python's str keeps it, json.dumps writes it \udXXX
+    let lone = std::ffi::OsString::from_wide(&[0x31, 0xd800]);
+    for name in [
+        std::ffi::OsString::from("2.0"),
+        lone,
+        std::ffi::OsString::from("\u{e9}"),
+    ] {
+        fs::create_dir_all(app.join(name)).unwrap();
+    }
+    fs::write(app.join("thoron.exe"), b"").unwrap();
+    let folders = crate::sandbox_browser_update_check::app_folders(&app).unwrap();
+    assert_eq!(thoron_qa::py::dumps(&json!(folders)), r#"["1\ud800", "2.0", "\u00e9"]"#);
+}

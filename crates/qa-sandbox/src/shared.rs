@@ -114,14 +114,6 @@ pub fn copy_tools(tools: &Path, programs: &[(&str, &str)], dest: &Path) -> Resul
     Ok(())
 }
 
-/// `path.write_text(text, encoding="utf-8-sig", newline="\r\n")`: UTF-8 with a BOM and CRLF line ends, as Windows
-/// PowerShell reads a script best.
-pub fn write_script(path: &Path, text: &str) -> io::Result<()> {
-    let mut bytes = vec![0xef, 0xbb, 0xbf];
-    bytes.extend_from_slice(text.replace('\n', "\r\n").as_bytes());
-    std::fs::write(path, bytes)
-}
-
 /// `subprocess.Popen([SANDBOX, config])`: Windows Sandbox started with a configuration.
 pub fn start(config: &Path) -> io::Result<()> {
     Command::new(SANDBOX).arg(config).spawn().map(|_| ())

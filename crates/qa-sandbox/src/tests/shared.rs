@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks share: the help, the script written for the Sandbox, the programs copied in.
+//! What the checks share: the help and the programs copied in.
 
 use std::fs;
 
@@ -15,14 +15,6 @@ fn test_the_help_names_this_program() {
         doc(text, "sandbox_smartscreen_check.py", "sandbox-smartscreen-check"),
         "    thoron-qa-sandbox sandbox-smartscreen-check --installer <x> --work <scratch>"
     );
-}
-
-#[test]
-fn test_the_script_has_a_bom_and_crlf_line_ends() {
-    let temp = Temp::new("script");
-    let file = temp.path().join("run.ps1");
-    write_script(&file, "a\nb\n").unwrap();
-    assert_eq!(fs::read(&file).unwrap(), b"\xef\xbb\xbfa\r\nb\r\n");
 }
 
 #[test]

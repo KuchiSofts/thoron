@@ -68,8 +68,6 @@ extern "system" {
     fn GetWindowThreadProcessId(hwnd: Hwnd, pid: *mut u32) -> u32;
     fn IsWindowVisible(hwnd: Hwnd) -> i32;
     fn GetClassNameW(hwnd: Hwnd, name: *mut u16, size: i32) -> i32;
-    fn GetWindowTextW(hwnd: Hwnd, text: *mut u16, size: i32) -> i32;
-    fn GetWindowTextLengthW(hwnd: Hwnd) -> i32;
     fn GetWindowRect(hwnd: Hwnd, rect: *mut Rect) -> i32;
     fn ScreenToClient(hwnd: Hwnd, point: *mut Point) -> i32;
     fn PostMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> i32;
@@ -147,16 +145,6 @@ pub fn class_name(hwnd: Hwnd) -> String {
     // SAFETY: the buffer and its size in characters are passed together.
     let n = unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) };
     String::from_utf16_lossy(&name[..n.max(0) as usize])
-}
-
-/// A window's title.
-pub fn window_text(hwnd: Hwnd) -> String {
-    // SAFETY: plain call on a window handle.
-    let length = unsafe { GetWindowTextLengthW(hwnd) }.max(0) as usize;
-    let mut text = vec![0u16; length + 1];
-    // SAFETY: the buffer and its size in characters are passed together.
-    let n = unsafe { GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32) };
-    String::from_utf16_lossy(&text[..n.max(0) as usize])
 }
 
 /// Where a window is on the screen.

@@ -448,16 +448,16 @@ fn line(port: u16, read: &str) -> Result<String> {
     let reply = ws.call("Runtime.evaluate", json!({"expression": read, "returnByValue": true}));
     ws.close();
     let reply = reply?;
-    let value = reply
-        .get("result")
-        .ok_or_else(|| Error::key("result"))?
-        .get("value")
-        .filter(|v| py::truthy(v))
-        .map(py::str)
-        .unwrap_or_else(|| "{}".into());
-    let status = py::loads(&value)?;
-    Ok(if py::truthy_of(status.get("shown")) {
-        status.get("text").map(py::str).unwrap_or_default()
+    // `value = ...["result"].get("value") or "{}"`, `status = json.loads(value)`, then
+    // `status.get("text", "") if status.get("shown") else ""`
+    let result = py::index_of(&reply, "result")?;
+    let value = py::or_else(
+        py::get_of(result, "value")?.cloned().unwrap_or(Value::Null),
+        json!("{}"),
+    );
+    let status = py::loads_of(&value)?;
+    Ok(if py::truthy_of(py::get_of(&status, "shown")?) {
+        py::str(py::get_of(&status, "text")?.unwrap_or(&json!("")))
     } else {
         String::new()
     })

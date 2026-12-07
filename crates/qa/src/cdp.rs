@@ -361,7 +361,8 @@ impl Pump {
 
 /// The page's text and picture.
 pub struct Inspected {
-    pub text: String,
+    /// The page's text as the page gave it (`.get("value", "")`: a text from a real page).
+    pub text: Value,
     /// The PNG; empty when the screenshot took too long.
     pub png: Vec<u8>,
 }
@@ -407,8 +408,9 @@ pub fn inspect(
                 "Runtime.evaluate",
                 json!({"expression": TEXT_JS, "returnByValue": true}),
             )?;
-            let value = reply.get("result").ok_or_else(|| Error::key("result"))?.get("value");
-            let text = value.map(py::str).unwrap_or_default();
+            // `ws.call(...)["result"].get("value", "")`
+            let result = py::index_of(&reply, "result")?;
+            let text = py::get_of(result, "value")?.cloned().unwrap_or_else(|| json!(""));
             // the picture is for a person to look at; on a busy machine it can take too long, and the text,
             // which the checks read, is not lost for that
             let png = match ws.call("Page.captureScreenshot", json!({"format": "png"})) {
@@ -471,12 +473,17 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     } else {
         let _ = writeln!(err, "cdp: no picture (the screenshot took too long)");
     }
+    // `a.text.write_text(result["text"])` needs a text (TypeError "data must be str, not int"); print shows any
     if let Some(path) = text {
-        if let Err(e) = files::write_text(path, &result.text) {
+        let Value::Str(page_text) = &result.text else {
+            let _ = writeln!(err, "TypeError: data must be str, not {}", result.text.type_name());
+            return 1;
+        };
+        if let Err(e) = files::write_text(path, &page_text.to_string_lossy()) {
             let _ = writeln!(err, "OSError: {}", crate::error::os_text(&e));
             return 1;
         }
     }
-    let _ = writeln!(out, "{}", result.text);
+    let _ = writeln!(out, "{}", py::str(&result.text));
     0
 }

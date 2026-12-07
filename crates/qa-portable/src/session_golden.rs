@@ -464,11 +464,7 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str, gesture: bool) -> Result<V
         let text = description.or_else(|| detail.get("text"));
         return Err(Error::Runtime(format!("the script failed: {}", py::str_of(text))));
     }
-    Ok(reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    py::result_value(&reply)
 }
 
 fn text_of(target: &Value, key: &str) -> String {

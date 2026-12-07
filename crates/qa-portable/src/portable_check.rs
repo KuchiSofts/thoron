@@ -618,11 +618,7 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
     )?;
-    Ok(reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    py::result_value(&reply)
 }
 
 /// The value of `expression` once `good` takes it, asked every 0.3 s for up to `limit_s`.

@@ -91,11 +91,7 @@ fn evaluate(target: &Value, expression: &str) -> Result<Value> {
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     );
     ws.close();
-    Ok(got?
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    py::result_value(&got?)
 }
 
 /// Start the package through its launcher, read where the browser runs from and its home page, maybe set the home

@@ -200,8 +200,9 @@ pub fn added_problems(seen: &Value) -> Vec<String> {
     if !py::eq_of(get("text"), &json!(LIST_TEXT.trim_end_matches('\n'))) {
         out.push(format!("added: it shows {}", py::repr_of(get("text"))));
     }
-    let about = shared::text_of(seen, "about");
-    if !about.contains("Expires: 2 days") || !about.contains("Homepage: ") {
+    // `"Expires: 2 days" not in seen.get("about", "")`: Python's `in` on what the page gave
+    let about = get("about").cloned().unwrap_or(json!(""));
+    if !shared::is_in("Expires: 2 days", &about) || !shared::is_in("Homepage: ", &about) {
         out.push(format!(
             "added: what the list says of itself is {}",
             py::repr_of(get("about"))

@@ -19,7 +19,7 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
 
-use crate::common::{self, get, get_text, open_tab};
+use crate::common::{self, get, open_tab};
 use crate::Options;
 use thoron_qa::adblock_earlyhints_check::ad_host;
 
@@ -89,7 +89,8 @@ pub fn native_problems(seen: &Value, hosts: &[(String, String)]) -> Vec<String> 
                 "the {kind} page was opened (title {})",
                 py::repr_of(get(&page, "title"))
             ));
-        } else if !get_text(&page, "text").contains(named) {
+        // `hosts[kind] not in page.get("text", "")`: Python's `in` on what the page gave
+        } else if !py::text_in(named, get(&page, "text").unwrap_or(&json!(""))).unwrap_or(false) {
             out.push(format!("the blocked {kind} page does not name its site {named}"));
         }
         if asked.iter().any(|(name, _)| name == named) {

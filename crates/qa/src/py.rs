@@ -169,6 +169,43 @@ pub fn contains(list: &[Value], value: &Value) -> bool {
     list.iter().any(|item| eq(item, value))
 }
 
+/// `text in value` as Python tests it: a substring of a str, an item (by `==`) of a list, a key of a dict. None
+/// where Python raises TypeError ("argument of type 'int' is not iterable").
+pub fn text_in(text: &str, value: &Value) -> Option<bool> {
+    match value {
+        Value::Str(s) => Some(s.contains_text(&pyjson::Text::from(text))),
+        Value::List(items) => Some(items.iter().any(|item| eq(item, &Value::Str(text.into())))),
+        Value::Map(map) => Some(map.get(text).is_some()),
+        _ => None,
+    }
+}
+
+/// `value.get(key)` as Python runs it on what a page or a probe gave: None for a missing key of a dict, and
+/// AttributeError ("'list' object has no attribute 'get'") for anything that is not a dict.
+pub fn get_of<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
+    match value {
+        Value::Map(map) => Ok(map.get(key)),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'get'",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `value[:n]` as Python runs it: a text's first n characters, a list's first n items; a dict is a KeyError of
+/// the slice, anything else is not subscriptable (TypeError).
+pub fn slice_to(value: &Value, n: usize) -> Result<Value> {
+    match value {
+        Value::Str(text) => Ok(Value::Str(pyjson::Text::from_code_points(text.code_points().take(n)))),
+        Value::List(items) => Ok(Value::List(items.iter().take(n).cloned().collect())),
+        Value::Map(_) => Err(Error::Key(format!("slice(None, {n}, None)"))),
+        other => Err(Error::Type(format!(
+            "'{}' object is not subscriptable",
+            other.type_name()
+        ))),
+    }
+}
+
 /// `d.get(key)` of an object; None for a missing key or anything that is not an object.
 pub fn get<'a>(map: &'a Map, key: &str) -> Option<&'a Value> {
     map.get(key)

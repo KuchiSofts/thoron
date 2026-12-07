@@ -11,7 +11,8 @@ use crate::portable_passphrase_check as pp;
 #[test]
 fn test_a_string_in_this_process_is_found_and_only_its_place_is_told() {
     let planted = format!("planted {}", pp::token_hex(8));
-    let keep: Vec<u16> = planted.encode_utf16().collect(); // UTF-16, as a window's text is
+    // UTF-16, as a window's text is; black_box keeps the compiler from dropping it before the search
+    let keep: Vec<u16> = std::hint::black_box(planted.encode_utf16().collect());
     let found = pm::find_in_process(std::process::id(), &[("UTF-16".into(), pm::utf16le(&planted))]).unwrap();
     assert!(!found.is_empty(), "the planted text was not found");
     assert!(found.iter().all(|line| line.contains("UTF-16 in ")), "{found:?}");
@@ -19,7 +20,7 @@ fn test_a_string_in_this_process_is_found_and_only_its_place_is_told() {
         !found.iter().any(|line| line.contains(&planted)),
         "a found line holds the text itself"
     );
-    drop(keep);
+    drop(std::hint::black_box(keep));
 }
 
 #[cfg(windows)]

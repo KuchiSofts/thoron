@@ -9,9 +9,11 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
+use thoron_common::pyjson::{Text, Value};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
 use thoron_qa::process::{self, Output};
+use thoron_qa::py;
 use thoron_qa::wsl_test_vm as vm;
 
 /// What failed, step by step, in the order the steps run (Python's dict of lists).
@@ -163,6 +165,77 @@ pub fn print_steps(out: &mut dyn Write, steps: &Steps) -> usize {
         failed += issues.len();
     }
     failed
+}
+
+/// The report the checks printed of their probe's results, as Python ran it (the probe writes the file, so any
+/// shape can come back from a broken one):
+///
+/// ```text
+/// notes = found.get("notes", {})
+/// for step, issues in found.get("problems", {}).items():
+///     print(f"{'PASS' if not issues else 'FAIL'}  {step}: {notes.get(step, '')[:width]}")
+///     for issue in issues:
+///         print(f"      {issue}")
+///     failed += len(issues)
+/// ```
+///
+/// The problems counted, and the notes. Err: what Python raised where it raised it (the lines before it printed).
+pub fn report_steps(found: &Value, width: usize, out: &mut dyn Write) -> Result<(usize, Value)> {
+    let empty = Value::Map(Default::default());
+    let notes = attr_get(found, "notes")?.unwrap_or(&empty).clone();
+    let problems = match attr_get(found, "problems")?.unwrap_or(&empty) {
+        Value::Map(map) => map.clone(),
+        other => return Err(no_attribute(other, "items")),
+    };
+    let mut failed = 0;
+    for (step, issues) in problems.iter() {
+        let note = sliced(
+            attr_get(&notes, &step.to_string_lossy())?.unwrap_or(&Value::Str("".into())),
+            width,
+        )?;
+        let verdict = if py::truthy(issues) { "FAIL" } else { "PASS" };
+        let _ = writeln!(out, "{verdict}  {}: {note}", step.to_string_lossy());
+        let items: Vec<Value> = match issues {
+            Value::List(items) => items.clone(),
+            Value::Str(text) => text
+                .code_points()
+                .map(|cp| Value::Str(Text::from_code_points([cp])))
+                .collect(),
+            Value::Map(map) => map.keys().map(|k| Value::Str(k.clone())).collect(),
+            other => return Err(Error::Type(format!("'{}' object is not iterable", other.type_name()))),
+        };
+        for issue in &items {
+            let _ = writeln!(out, "      {}", py::str(issue));
+        }
+        failed += items.len();
+    }
+    Ok((failed, notes))
+}
+
+/// `d.get(key)` of what must be a dict: AttributeError for anything else.
+pub fn attr_get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
+    match value {
+        Value::Map(map) => Ok(map.get(key)),
+        other => Err(no_attribute(other, "get")),
+    }
+}
+
+fn no_attribute(value: &Value, name: &str) -> Error {
+    Error::Attribute(format!("'{}' object has no attribute '{name}'", value.type_name()))
+}
+
+/// `value[:n]` as an f-string shows it: a text's first n characters, a list's first n items (its repr); a dict is
+/// a KeyError of the slice, anything else not subscriptable.
+fn sliced(value: &Value, n: usize) -> Result<String> {
+    match value {
+        Value::Str(text) => Ok(Text::from_code_points(text.code_points().take(n)).to_string_lossy()),
+        Value::List(items) => Ok(py::str(&Value::List(items.iter().take(n).cloned().collect()))),
+        Value::Map(_) => Err(Error::Key(format!("slice(None, {n}, None)"))),
+        other => Err(Error::Type(format!(
+            "'{}' object is not subscriptable",
+            other.type_name()
+        ))),
+    }
 }
 
 /// The last line: `<title>: PASSED`, or FAILED with the number of problems; the exit code.

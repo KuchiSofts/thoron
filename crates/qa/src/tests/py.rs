@@ -98,3 +98,44 @@ fn test_gmtime_and_unquote_are_python_s() {
     assert_eq!(gmtime(-0.5), tm(1969, 12, 31, 23, 59, 59));
     assert_eq!(unquote("caf%C3%A9 %FF"), "caf\u{e9} \u{fffd}");
 }
+
+/// `value.get(key)` and `value[:n]` on what a page gave, with Python 3.12's own errors (recorded).
+#[test]
+fn test_get_and_a_slice_of_a_page_s_value_fail_as_python_failed() {
+    use crate::py::{get_of, slice_to};
+    use thoron_common::pyjson::{json, Value};
+    let line = |r: crate::error::Result<Value>| r.map_err(|e| e.line());
+    assert_eq!(line(slice_to(&json!("abcdef"), 3)), Ok(json!("abc")));
+    assert_eq!(line(slice_to(&json!([1, 2, 3, 4]), 3)), Ok(json!([1, 2, 3])));
+    assert_eq!(
+        line(slice_to(&json!(true), 3)),
+        Err("TypeError: 'bool' object is not subscriptable".into())
+    );
+    assert_eq!(
+        line(slice_to(&json!(5), 3)),
+        Err("TypeError: 'int' object is not subscriptable".into())
+    );
+    assert_eq!(
+        line(slice_to(&json!(2.5), 3)),
+        Err("TypeError: 'float' object is not subscriptable".into())
+    );
+    assert_eq!(
+        line(slice_to(&Value::Null, 3)),
+        Err("TypeError: 'NoneType' object is not subscriptable".into())
+    );
+    assert_eq!(
+        line(slice_to(&json!({"a": 1}), 3)),
+        Err("KeyError: slice(None, 3, None)".into())
+    );
+    assert_eq!(get_of(&json!({"x": 1}), "x").unwrap(), Some(&json!(1)));
+    assert_eq!(get_of(&json!({}), "x").unwrap(), None);
+    for (v, name) in [
+        (json!([1]), "list"),
+        (json!("a"), "str"),
+        (json!(true), "bool"),
+        (Value::Null, "NoneType"),
+    ] {
+        let e = get_of(&v, "x").unwrap_err().line();
+        assert_eq!(e, format!("AttributeError: '{name}' object has no attribute 'get'"));
+    }
+}

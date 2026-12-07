@@ -676,22 +676,10 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(found) => found,
         Err(e) => return machine::stopped(err, &e),
     };
-    let mut failed = 0;
-    let notes = found.get("notes").cloned().unwrap_or_else(|| json!({}));
-    for (step, issues) in found.get("problems").and_then(Value::as_object).into_iter().flatten() {
-        let issues = issues.as_array().cloned().unwrap_or_default();
-        let note = notes.get(step).map(py::str).unwrap_or_default();
-        let _ = writeln!(
-            out,
-            "{}  {step}: {}",
-            if issues.is_empty() { "PASS" } else { "FAIL" },
-            head(&note, 150)
-        );
-        for issue in &issues {
-            let _ = writeln!(out, "      {}", py::str(issue));
-        }
-        failed += issues.len();
-    }
+    let failed = match machine::report_steps(&found, 150, out) {
+        Ok((failed, _)) => failed,
+        Err(e) => return machine::stopped(err, &e),
+    };
     machine::verdict(out, "LINUX APT REPO CHECK", failed)
 }
 

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
 use thoron_qa::py;
@@ -20,7 +20,7 @@ use thoron_qa::wsl_test_vm as vm;
 
 use crate::cli;
 use crate::dark_mode::probe_results;
-use crate::machine::{self, head, list_repr, tail};
+use crate::machine::{self, list_repr, tail};
 
 pub use crate::texts::{
     PORTABLE_LOCK_DOC as DOC, PORTABLE_LOCK_FAKE_ZENITY as FAKE_ZENITY, PORTABLE_LOCK_SCRIPT as SCRIPT,
@@ -1286,6 +1286,29 @@ pub struct Options {
     pub linux_tools: PathBuf,
 }
 
+/// One machine's report ([`machine::report_steps`]), then, as the Python check went on with the problems counted
+/// so far (`failed`, over every machine): `if failed and notes.get("launcher"): print("launcher output (end):\n" +
+/// notes["launcher"])`. The problems counted now. Err: what Python raised.
+pub(crate) fn report(found: &Value, failed: usize, out: &mut dyn Write) -> Result<usize> {
+    let (counted, notes) = machine::report_steps(found, 160, out)?;
+    let failed = failed + counted;
+    if failed > 0 {
+        match machine::attr_get(&notes, "launcher")? {
+            Some(Value::Str(text)) if !text.is_empty() => {
+                let _ = writeln!(out, "launcher output (end):\n{}", text.to_string_lossy());
+            }
+            Some(other) if py::truthy(other) => {
+                let shown = other.type_name();
+                return Err(Error::Type(format!(
+                    "can only concatenate str (not \"{shown}\") to str"
+                )));
+            }
+            _ => {}
+        }
+    }
+    Ok(failed)
+}
+
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut failed = 0;
     for name in machine::machines(&a.machines) {
@@ -1302,25 +1325,10 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Ok(found) => found,
             Err(e) => return machine::stopped(err, &e),
         };
-        let notes = found.get("notes").cloned().unwrap_or_else(|| json!({}));
-        for (step, issues) in found.get("problems").and_then(Value::as_object).into_iter().flatten() {
-            let issues = issues.as_array().cloned().unwrap_or_default();
-            let note = notes.get(step).map(py::str).unwrap_or_default();
-            let _ = writeln!(
-                out,
-                "{}  {step}: {}",
-                if issues.is_empty() { "PASS" } else { "FAIL" },
-                head(&note, 160)
-            );
-            for issue in &issues {
-                let _ = writeln!(out, "      {}", py::str(issue));
-            }
-            failed += issues.len();
-        }
-        let launcher = notes.get("launcher").filter(|l| py::truthy(l)).map(py::str);
-        if let (true, Some(launcher)) = (failed > 0, launcher) {
-            let _ = writeln!(out, "launcher output (end):\n{launcher}");
-        }
+        failed = match report(&found, failed, out) {
+            Ok(failed) => failed,
+            Err(e) => return machine::stopped(err, &e),
+        };
     }
     machine::verdict(out, "LINUX PORTABLE LOCK CHECK", failed)
 }

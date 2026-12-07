@@ -36,12 +36,13 @@ pub fn crashed_in_error(message: &str) -> bool {
     message.to_lowercase().contains("crash")
 }
 
-/// What one address did: whether the page crashed, and the last title and address it showed.
+/// What one address did: whether the page crashed, and the last title and address it showed (as the page gave
+/// it: a text from a real page, anything from another).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Watched {
     pub url: String,
     pub crashed: bool,
-    pub title: String,
+    pub title: Value,
 }
 
 /// One address in a real window, watched for `seconds`.
@@ -64,7 +65,7 @@ pub fn one(browser: &Path, url: &str, seconds: f64, work: &Path) -> Result<Watch
         port = Some(found);
         let mut ws = util::first_page(found)?;
         let mut crashed = false;
-        let mut title = String::new();
+        let mut title = json!("");
         let looked = (|| -> Result<()> {
             ws.call("Page.enable", Value::Null)?;
             ws.call("Page.navigate", json!({"url": url}))?;
@@ -72,10 +73,12 @@ pub fn one(browser: &Path, url: &str, seconds: f64, work: &Path) -> Result<Watch
             while py::monotonic() < end && !crashed {
                 py::sleep(3.0);
                 match util::evaluate(&mut ws, "document.title + ' | ' + location.href") {
+                    // `title = got.get("result", {}).get("value") or title`
                     Ok(got) => {
-                        let value = util::result_value(&got);
-                        if py::truthy(&value) {
-                            title = py::str(&value);
+                        let empty = json!({});
+                        let result = py::get_of(&got, "result")?.unwrap_or(&empty);
+                        if let Some(value) = py::get_of(result, "value")?.filter(|v| py::truthy(v)) {
+                            title = value.clone();
                         }
                     }
                     // "Target crashed"; anything else is a page being replaced
@@ -89,10 +92,11 @@ pub fn one(browser: &Path, url: &str, seconds: f64, work: &Path) -> Result<Watch
         })();
         ws.close();
         looked?;
+        // `title[:120]`: what is not a text or a list ends the check, as it ended Python's
         Ok(Watched {
             url: url.to_string(),
             crashed,
-            title: util::head(&title, 120),
+            title: py::slice_to(&title, 120)?,
         })
     })();
     util::close_or_stop(port, &mut proc, &profile)?;
@@ -132,7 +136,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             "{}  {}: {}",
             if r.crashed { "CRASHED" } else { "ok" },
             r.url,
-            r.title
+            py::str(&r.title)
         );
     }
     let bad = results.iter().filter(|r| r.crashed).count();

@@ -296,12 +296,20 @@ pub fn problems(found: &Value) -> Steps {
         .filter(|n| py::truthy(n))
         .cloned()
         .unwrap_or_else(|| json!([]));
-    let listed: Vec<String> = names
-        .as_array()
-        .map(|n| n.iter().map(py::str).collect())
-        .unwrap_or_default();
-    if !listed.iter().any(|n| n == "Thorium") || listed.iter().any(|n| n.contains("Thoron")) {
-        push(&mut out, "listed", format!("the dialog lists {}", py::repr(&names)));
+    // `"Thorium" not in names or any("Thoron" in n for n in names)`: Python's `in` on what names is (a list's
+    // items, a dict's keys, a text's characters)
+    let items: Vec<Value> = match &names {
+        Value::List(items) => items.clone(),
+        Value::Map(map) => map.keys().map(|k| Value::Str(k.clone())).collect(),
+        Value::Str(text) => text
+            .code_points()
+            .map(|cp| Value::Str(Text::from_code_points([cp])))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let thoron = items.iter().any(|n| py::text_in("Thoron", n).unwrap_or(false));
+    if !py::text_in("Thorium", &names).unwrap_or(false) || thoron {
+        push(&mut out, "listed", format!("the dialog lists {}", py::str(&names)));
     }
     let status = import.get("status");
     if !py::eq_of(status, &json!("succeeded")) {
@@ -337,17 +345,18 @@ pub fn problems(found: &Value) -> Steps {
                 "cookie",
                 format!(
                     "{when} the cookie is not in Thoron's jar as it was: {}",
-                    py::repr_of(get(key))
+                    py::str_of(get(key))
                 ),
             );
         }
     }
     // Chromium puts imported bookmarks straight onto an empty bookmarks bar, into a folder of their own otherwise
+    // `BOOKMARK not in (found.get("bookmarks") or "")`
     let bookmarks = get("bookmarks")
         .filter(|b| py::truthy(b))
-        .map(py::str)
-        .unwrap_or_default();
-    if !bookmarks.contains(BOOKMARK) {
+        .cloned()
+        .unwrap_or_else(|| json!(""));
+    if !py::text_in(BOOKMARK, &bookmarks).unwrap_or(false) {
         push(&mut out, "the data", "the bookmark is not in Thoron's bookmarks");
     }
     if !py::eq_of(get("history"), &json!([HISTORY])) {
@@ -356,12 +365,16 @@ pub fn problems(found: &Value) -> Steps {
             "the data",
             format!(
                 "the history entry is not in Thoron's history: {}",
-                py::repr_of(get("history"))
+                py::str_of(get("history"))
             ),
         );
     }
-    let text = get("report").filter(|r| py::truthy(r)).map(py::str).unwrap_or_default();
-    if text.is_empty() {
+    // `text = found.get("report") or ""`, then `secret in text`: Python's `in` on what the report is
+    let text = get("report")
+        .filter(|r| py::truthy(r))
+        .cloned()
+        .unwrap_or_else(|| json!(""));
+    if !py::truthy(&text) {
         push(&mut out, "the report", "there is no import report");
     } else {
         for secret in [
@@ -372,7 +385,7 @@ pub fn problems(found: &Value) -> Steps {
             COOKIE.value,
             KEYRING_PASSWORD.username,
         ] {
-            if text.contains(secret) {
+            if py::text_in(secret, &text).unwrap_or(false) {
                 push(
                     &mut out,
                     "the report",
@@ -380,7 +393,7 @@ pub fn problems(found: &Value) -> Steps {
                 );
             }
         }
-        if !text.contains("Thorium") {
+        if !py::text_in("Thorium", &text).unwrap_or(false) {
             push(&mut out, "the report", "the report does not name Thorium");
         }
     }
@@ -394,7 +407,13 @@ pub fn problems(found: &Value) -> Steps {
             .collect();
         let changed: Vec<String> = keys
             .into_iter()
-            .filter(|k| before.get(k) != after.get(k))
+            // `.get(k)`: a missing key is None, so a key that is null on one side only did not change
+            .filter(|k| {
+                !py::eq(
+                    before.get(k).unwrap_or(&Value::Null),
+                    after.get(k).unwrap_or(&Value::Null),
+                )
+            })
             .map(|k| k.repr())
             .collect();
         push(

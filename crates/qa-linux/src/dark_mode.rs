@@ -161,7 +161,7 @@ pub fn problems(found: &Value) -> Vec<String> {
             Some(step) if step.get("seen") != Some(&json!({"page": want, "settings": want})) => {
                 out.push(format!(
                     "{name}: wanted {want}, the page and Settings saw {}",
-                    py::repr_of(step.get("seen"))
+                    py::str_of(step.get("seen"))
                 ));
             }
             Some(_) => {}

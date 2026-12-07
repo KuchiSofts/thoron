@@ -181,12 +181,15 @@ fn to_json(entries: &[Entry]) -> String {
         entries
             .iter()
             .map(|e| {
-                Value::Map(vec![
-                    ("path".into(), Value::str(&e.path)),
-                    ("state".into(), Value::str(&e.state)),
-                    ("gained".into(), pairs(&e.gained)),
-                    ("lost".into(), pairs(&e.lost)),
-                ])
+                Value::Map(
+                    vec![
+                        ("path".into(), Value::str(&e.path)),
+                        ("state".into(), Value::str(&e.state)),
+                        ("gained".into(), pairs(&e.gained)),
+                        ("lost".into(), pairs(&e.lost)),
+                    ]
+                    .into(),
+                )
             })
             .collect(),
     );

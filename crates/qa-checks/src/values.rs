@@ -104,7 +104,7 @@ pub fn num(value: &Value) -> Option<Num> {
 macro_rules! dict {
     ($($key:expr => $value:expr),* $(,)?) => {{
         #[allow(unused_mut)]
-        let mut d = thoron_common::pyjson::Value::Map(Vec::new());
+        let mut d = thoron_common::pyjson::Value::Map(Default::default());
         $(d.set($key, thoron_common::pyjson::Value::from($value));)*
         d
     }};

@@ -244,7 +244,7 @@ fn interrupted() -> Value {
     crate::dict! {
         "version" => "1",
         "engine" => false,
-        "lists" => Value::Map(Vec::new()),
+        "lists" => Value::Map(Default::default()),
         "last_check" => 1.0,
         "result" => format!("{}\n", uc::INTERRUPTED),
     }

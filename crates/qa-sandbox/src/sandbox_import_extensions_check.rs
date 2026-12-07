@@ -72,7 +72,7 @@ fn setdefault<'a>(value: &'a mut pyjson::Value, key: &str) -> Result<&'a mut pyj
     let at = match pairs.iter().position(|(k, _)| *k == key) {
         Some(at) => at,
         None => {
-            pairs.push((key.into(), pyjson::Value::Map(Vec::new())));
+            pairs.push((key.into(), pyjson::Value::Map(Default::default())));
             pairs.len() - 1
         }
     };
@@ -118,7 +118,7 @@ fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
     let mut data = if prefs.is_file() {
         read_json(&prefs)?
     } else {
-        pyjson::Value::Map(Vec::new())
+        pyjson::Value::Map(Default::default())
     };
     if mode == "write" {
         let settings = setdefault(setdefault(&mut data, "extensions")?, "settings")?;
@@ -151,7 +151,7 @@ fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
     }
     // on Windows Chromium keeps the extensions' settings in Secure Preferences; a written entry is in Preferences
     let none = pyjson::Value::Null;
-    let empty = pyjson::Value::Map(Vec::new());
+    let empty = pyjson::Value::Map(Default::default());
     let mut entry = pyjson::Value::Null;
     for name in ["Secure Preferences", "Preferences"] {
         let file = profile.join(name);

@@ -2434,10 +2434,13 @@ mod network_gate_tests {
     }
 
     fn runs(hosts: &[(&str, i128)]) -> Value {
-        Value::List(vec![Value::Map(vec![(
-            "hosts".into(),
-            Value::map(hosts.iter().map(|(h, n)| (h.to_string(), Value::from(*n)))),
-        )])])
+        Value::List(vec![Value::Map(
+            vec![(
+                "hosts".into(),
+                Value::map(hosts.iter().map(|(h, n)| (h.to_string(), Value::from(*n)))),
+            )]
+            .into(),
+        )])
     }
 
     #[test]

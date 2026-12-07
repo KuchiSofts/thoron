@@ -78,7 +78,12 @@ fn to_py(value: &Value) -> pyjson::Value {
         Value::Number(n) => pyjson::Value::Int(n.to_string()),
         Value::String(s) => pyjson::Value::str(s),
         Value::Array(items) => pyjson::Value::List(items.iter().map(to_py).collect()),
-        Value::Object(map) => pyjson::Value::Map(map.iter().map(|(k, v)| (k.into(), to_py(v))).collect()),
+        Value::Object(map) => pyjson::Value::Map(
+            map.iter()
+                .map(|(k, v)| (pyjson::Text::from(k), to_py(v)))
+                .collect::<Vec<_>>()
+                .into(),
+        ),
     }
 }
 

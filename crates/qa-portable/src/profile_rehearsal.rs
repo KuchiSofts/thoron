@@ -64,7 +64,7 @@ impl Default for Rehearsal {
         Rehearsal {
             problems: Vec::new(),
             notes: Vec::new(),
-            before: Value::Map(Vec::new()),
+            before: Value::Map(Default::default()),
             after: None,
         }
     }
@@ -708,7 +708,7 @@ fn on_copy(
         Err(Failure::Refused(text)) => {
             return Ok(Rehearsal {
                 problems: vec![text],
-                before: Value::Map(Vec::new()),
+                before: Value::Map(Default::default()),
                 ..Rehearsal::default()
             })
         }
@@ -782,7 +782,7 @@ pub fn rehearse(
     let result = match (h.copytree)(user_data, &copy) {
         Err(e) => Ok(Rehearsal {
             problems: vec![not_copied(&e)],
-            before: Value::Map(Vec::new()),
+            before: Value::Map(Default::default()),
             ..Rehearsal::default()
         }),
         Ok(()) => on_copy(h, browser, &copy, seconds, headless, close_timeout, runner, say),

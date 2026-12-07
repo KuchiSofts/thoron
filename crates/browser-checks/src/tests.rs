@@ -41,7 +41,7 @@ fn fake(name: &str) -> PathBuf {
 }
 
 fn dict(pairs: Vec<(&str, Value)>) -> Value {
-    let mut out = Value::Map(Vec::new());
+    let mut out = Value::Map(Default::default());
     for (key, value) in pairs {
         out.set(key, value);
     }
@@ -1296,7 +1296,7 @@ mod python_tests {
             ))
         );
         assert_eq!(
-            sum(vec![f(0.5), Value::Map(Vec::new())]),
+            sum(vec![f(0.5), Value::Map(Default::default())]),
             Err(crate::Uncaught(
                 "TypeError: unsupported operand type(s) for +: 'float' and 'dict'".into()
             ))

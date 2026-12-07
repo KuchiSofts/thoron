@@ -258,13 +258,13 @@ fn in_sandbox(
         .map_err(|e| crate::process::not_started(SANDBOX.as_ref(), &e))?;
     let started = Instant::now();
     let in_time = |since: Instant, seconds: f64| since.elapsed().as_secs_f64() < seconds;
-    let mut found = Value::Map(Vec::new());
+    let mut found = Value::Map(Default::default());
     while in_time(started, timeout) && !found.get("done").is_some_and(Value::truthy) {
         std::thread::sleep(Duration::from_secs(10));
         found = py::read_text_as(&out.join("results.json"), true, false)
             .ok()
             .and_then(|text| pyjson::loads(&text).ok())
-            .unwrap_or_else(|| Value::Map(Vec::new()));
+            .unwrap_or_else(|| Value::Map(Default::default()));
     }
     let grace = Instant::now();
     while in_time(grace, 90.0) && sandbox_open()? {

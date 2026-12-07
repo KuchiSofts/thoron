@@ -176,7 +176,7 @@ pub fn read_result(out: &Path) -> Value {
         .ok()
         .and_then(|text| pyjson::loads(&text).ok())
         .filter(Value::is_map)
-        .unwrap_or(Value::Map(Vec::new()))
+        .unwrap_or(Value::Map(Default::default()))
 }
 
 /// `getpass.getuser()`: the first of LOGNAME, USER, LNAME and USERNAME that is set.
@@ -498,7 +498,7 @@ pub fn main_with_machine(argv: &[String], out: &mut dyn Write, err: &mut dyn Wri
     } else if copies.is_empty() {
         let _ = writeln!(out, "Copy the backup to a second place.");
     }
-    let public = found.get("public").cloned().unwrap_or(Value::Map(Vec::new()));
+    let public = found.get("public").cloned().unwrap_or(Value::Map(Default::default()));
     let _ = writeln!(out, "{}", crate::where_they_go(&public).join("\n"));
     0
 }

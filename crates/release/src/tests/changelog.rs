@@ -128,7 +128,7 @@ fn test_every_problem_of_a_security_list_is_named() {
     );
     for wrong in [
         Value::List(vec![]),
-        Value::Map(vec![]),
+        Value::Map(Default::default()),
         Value::Null,
         Value::str("CVE-2026-1"),
         good.clone(),

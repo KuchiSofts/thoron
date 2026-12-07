@@ -803,7 +803,7 @@ pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path
             .get("hosts")
             .filter(|h| h.truthy())
             .cloned()
-            .unwrap_or(Value::Map(Vec::new()));
+            .unwrap_or(Value::Map(Default::default()));
         for host in iterate(&hosts)? {
             if matches!(host, Value::List(_) | Value::Map(_)) {
                 return Err(Error::Crash(format!(

@@ -855,88 +855,89 @@ fn print_report(section: &str, r: &Report, out: &mut dyn Write) -> std::io::Resu
 
 fn to_json(r: &Report) -> String {
     let pair = |k: &str, v: &str| (pyjson::Text::from(k), Value::str(v));
-    let value = Value::Map(vec![
-        (
-            "binaries".into(),
-            Value::List(
-                r.binaries
-                    .iter()
-                    .map(|(p, s, n)| {
-                        Value::Map(vec![
-                            pair("path", p),
-                            pair("status", s),
-                            ("size".into(), Value::from(*n)),
-                        ])
-                    })
-                    .collect(),
+    let value = Value::Map(
+        vec![
+            (
+                "binaries".into(),
+                Value::List(
+                    r.binaries
+                        .iter()
+                        .map(|(p, s, n)| {
+                            Value::Map(
+                                vec![pair("path", p), pair("status", s), ("size".into(), Value::from(*n))].into(),
+                            )
+                        })
+                        .collect(),
+                ),
             ),
-        ),
-        (
-            "submodules".into(),
-            Value::List(
-                r.submodules
-                    .iter()
-                    .map(|(p, o, n)| Value::Map(vec![pair("path", p), pair("old", o), pair("new", n)]))
-                    .collect(),
+            (
+                "submodules".into(),
+                Value::List(
+                    r.submodules
+                        .iter()
+                        .map(|(p, o, n)| Value::Map(vec![pair("path", p), pair("old", o), pair("new", n)].into()))
+                        .collect(),
+                ),
             ),
-        ),
-        ("gitmodules_changed".into(), Value::Bool(r.gitmodules_changed)),
-        (
-            "ci_workflows".into(),
-            Value::List(
-                r.ci_changes
-                    .iter()
-                    .map(|(p, s)| Value::Map(vec![pair("path", p), pair("status", s)]))
-                    .collect(),
+            ("gitmodules_changed".into(), Value::Bool(r.gitmodules_changed)),
+            (
+                "ci_workflows".into(),
+                Value::List(
+                    r.ci_changes
+                        .iter()
+                        .map(|(p, s)| Value::Map(vec![pair("path", p), pair("status", s)].into()))
+                        .collect(),
+                ),
             ),
-        ),
-        (
-            "endpoints".into(),
-            Value::Map(
-                r.endpoints
-                    .items
-                    .iter()
-                    .map(|(h, f)| {
-                        (
-                            pyjson::Text::from(h),
-                            Value::List(f.iter().map(|x| Value::str(x)).collect()),
-                        )
-                    })
-                    .collect(),
+            (
+                "endpoints".into(),
+                Value::Map(
+                    r.endpoints
+                        .items
+                        .iter()
+                        .map(|(h, f)| {
+                            (
+                                pyjson::Text::from(h),
+                                Value::List(f.iter().map(|x| Value::str(x)).collect()),
+                            )
+                        })
+                        .collect(),
+                ),
             ),
-        ),
-        (
-            "patterns".into(),
-            Value::Map(
-                r.patterns
-                    .items
-                    .iter()
-                    .map(|(k, v)| {
-                        let hits = v
-                            .iter()
-                            .map(|(p, t)| Value::Map(vec![pair("path", p), pair("line", t)]))
-                            .collect();
-                        (pyjson::Text::from(k), Value::List(hits))
-                    })
-                    .collect(),
+            (
+                "patterns".into(),
+                Value::Map(
+                    r.patterns
+                        .items
+                        .iter()
+                        .map(|(k, v)| {
+                            let hits = v
+                                .iter()
+                                .map(|(p, t)| Value::Map(vec![pair("path", p), pair("line", t)].into()))
+                                .collect();
+                            (pyjson::Text::from(k), Value::List(hits))
+                        })
+                        .collect(),
+                ),
             ),
-        ),
-        (
-            "security".into(),
-            Value::Map(
-                r.security
-                    .items
-                    .iter()
-                    .map(|(p, lines)| {
-                        (
-                            pyjson::Text::from(p),
-                            Value::List(lines.iter().map(|x| Value::str(x)).collect()),
-                        )
-                    })
-                    .collect(),
+            (
+                "security".into(),
+                Value::Map(
+                    r.security
+                        .items
+                        .iter()
+                        .map(|(p, lines)| {
+                            (
+                                pyjson::Text::from(p),
+                                Value::List(lines.iter().map(|x| Value::str(x)).collect()),
+                            )
+                        })
+                        .collect(),
+                ),
             ),
-        ),
-    ]);
+        ]
+        .into(),
+    );
     pyjson::dumps(&value, Style::default().indent(1))
 }
 

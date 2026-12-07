@@ -53,7 +53,7 @@ fn object(pairs: Vec<(String, Value)>) -> Value {
 }
 
 fn empty() -> Value {
-    Value::Map(Vec::new())
+    Value::Map(Default::default())
 }
 
 fn unhex(text: &str) -> Vec<u8> {

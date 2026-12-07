@@ -551,7 +551,7 @@ pub fn run_smoke_with(
     let page = render_page(work_dir, jxl_sample)?;
     let (exit_code, output, profile) = open_page(browser, work_dir, &page, timeout_s, &[], hooks.env)?;
     let mut failures: Vec<Text> = Vec::new();
-    let mut results = Value::Map(Vec::new());
+    let mut results = Value::Map(Default::default());
     if exit_code.is_none() {
         failures.push(format!("timed out after {timeout_s} s").into());
     }
@@ -569,7 +569,7 @@ pub fn run_smoke_with(
     }
     if found.is_some() && !results.is_map() {
         failures.push(format!("smoke result is not an object: {}", results.repr()).into());
-        results = Value::Map(Vec::new());
+        results = Value::Map(Default::default());
     }
     let empty = |results: &Value| results.as_map().is_none_or(<[_]>::is_empty);
     if found.is_some() && empty(&results) {

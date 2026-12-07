@@ -439,48 +439,54 @@ pub fn collect(i: &Inputs) -> Result<Value> {
             .collect(),
     );
     let (system, release, cpus) = host();
-    let info = Value::Map(vec![
-        ("schema".into(), Value::int(1)),
-        ("product".into(), Value::str("Thoron")),
-        ("variant".into(), Value::str(i.variant)),
-        ("chromium_version".into(), Value::from(chromium_version(i.src)?)),
-        ("chromium_tag".into(), Value::from(chromium_tag(i.src)?)),
-        ("source_tag".into(), optional(source_tag(i.src)?)),
-        (
-            "thoron_commit".into(),
-            optional(git(i.thoron_repo, &["rev-parse", "HEAD"])?),
-        ),
-        (
-            "thoron_dirty".into(),
-            Value::Bool(git(i.thoron_repo, &["status", "--porcelain"])?.is_some_and(|s| !s.is_empty())),
-        ),
-        ("upstream_ref".into(), Value::str(i.upstream_ref)),
-        (
-            "depot_tools_commit".into(),
-            if depot.is_dir() {
-                optional(git(&depot, &["rev-parse", "HEAD"])?)
-            } else {
-                Value::Null
-            },
-        ),
-        ("gn_args_sha256".into(), Value::from(gn_args_digest(i.args_text))),
-        (
-            "gn_args".into(),
-            Value::List(arg_lines(i.args_text).into_iter().map(Value::from).collect()),
-        ),
-        ("toolchain".into(), toolchain),
-        (
-            "host".into(),
-            Value::Map(vec![
-                ("os".into(), Value::from(system)),
-                ("release".into(), Value::from(release)),
-                ("cpus".into(), cpus.map_or(Value::Null, |n| Value::int(n.into()))),
-            ]),
-        ),
-        ("started_utc".into(), Value::from(utc(i.started)?)),
-        ("finished_utc".into(), Value::from(utc(i.finished)?)),
-        ("duration_s".into(), whole_seconds(i.finished - i.started)?),
-    ]);
+    let info = Value::Map(
+        vec![
+            ("schema".into(), Value::int(1)),
+            ("product".into(), Value::str("Thoron")),
+            ("variant".into(), Value::str(i.variant)),
+            ("chromium_version".into(), Value::from(chromium_version(i.src)?)),
+            ("chromium_tag".into(), Value::from(chromium_tag(i.src)?)),
+            ("source_tag".into(), optional(source_tag(i.src)?)),
+            (
+                "thoron_commit".into(),
+                optional(git(i.thoron_repo, &["rev-parse", "HEAD"])?),
+            ),
+            (
+                "thoron_dirty".into(),
+                Value::Bool(git(i.thoron_repo, &["status", "--porcelain"])?.is_some_and(|s| !s.is_empty())),
+            ),
+            ("upstream_ref".into(), Value::str(i.upstream_ref)),
+            (
+                "depot_tools_commit".into(),
+                if depot.is_dir() {
+                    optional(git(&depot, &["rev-parse", "HEAD"])?)
+                } else {
+                    Value::Null
+                },
+            ),
+            ("gn_args_sha256".into(), Value::from(gn_args_digest(i.args_text))),
+            (
+                "gn_args".into(),
+                Value::List(arg_lines(i.args_text).into_iter().map(Value::from).collect()),
+            ),
+            ("toolchain".into(), toolchain),
+            (
+                "host".into(),
+                Value::Map(
+                    vec![
+                        ("os".into(), Value::from(system)),
+                        ("release".into(), Value::from(release)),
+                        ("cpus".into(), cpus.map_or(Value::Null, |n| Value::int(n.into()))),
+                    ]
+                    .into(),
+                ),
+            ),
+            ("started_utc".into(), Value::from(utc(i.started)?)),
+            ("finished_utc".into(), Value::from(utc(i.finished)?)),
+            ("duration_s".into(), whole_seconds(i.finished - i.started)?),
+        ]
+        .into(),
+    );
     // every string, at any depth, GN args included
     Ok(scrub_all(&info, &root))
 }

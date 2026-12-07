@@ -379,6 +379,12 @@ fn to_value(value: &Out) -> crate::pyjson::Value {
         Out::Int(value) => Value::from(*value),
         Out::Text(text) => Value::str(text),
         Out::List(items) => Value::List(items.iter().map(to_value).collect()),
-        Out::Map(pairs) => Value::Map(pairs.iter().map(|(key, item)| (key.into(), to_value(item))).collect()),
+        Out::Map(pairs) => Value::Map(
+            pairs
+                .iter()
+                .map(|(key, item)| (crate::pyjson::Text::from(key), to_value(item)))
+                .collect::<Vec<_>>()
+                .into(),
+        ),
     }
 }

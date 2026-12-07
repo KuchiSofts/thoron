@@ -1,0 +1,28 @@
+Thoron's signed APT repository (ROADMAP P2.10, design 7.5a): a flat repository in one rolling release.
+
+A Chromium-based `.deb` is over 100 MB, more than a GitHub Pages site or a git repository may hold, so the
+repository is a *flat* one (`docs/release/APT.md`): its index (`Packages`, `Packages.gz`), its `Release`, the
+signed `InRelease` and the detached `Release.gpg` sit beside the packages as the assets of one release that is
+replaced at each version (tag `apt`), and apt fetches them from
+
+    https://github.com/<owner>/<repo>/releases/download/apt/InRelease
+
+(the source names `.../releases/download/` and the suite `apt/`, so no request holds a `./`, which a strict
+server refuses; the packages' paths in the index are `apt/<file>`), following GitHub's redirect to its file
+host. apt checks `InRelease` against the keyring named in the source
+(`Signed-By`), and every package against the hashes in the signed index; `Valid-Until` stops an old index from
+being served again for good (a replay).
+
+Two x64 builds share one architecture (amd64), so the SSE4.2 build is the package `thoron-browser-sse4`, and the
+AVX2 build `thoron-browser`; each conflicts with the other, so `apt upgrade` never swaps one for the other (the
+AVX2 build would stop on a processor without AVX2). `variant_deb()` writes the release's own `.deb` that way.
+
+    thoron-release apt-repo build --deb <thoron-...-linux-x64-avx2.deb> --deb <...-sse4.deb>
+        --deb <...-arm64-armv8.deb> --out <folder> --gnupg-home <dir> --key <fingerprint> [--valid-days 30]
+    thoron-release apt-repo resign --repo <folder> --gnupg-home <dir> --key <fingerprint>
+        (the same packages signed again, before the index's Valid-Until passes)
+    thoron-release apt-repo sources --repo KuchiSofts/thoron     (the person's .sources file)
+The signing key is the owner's APT key (P2.11); a test makes a throwaway one.
+
+The renamed package's control.tar.xz is packed by the system's liblzma (Windows' own tar.exe, xz on Linux),
+single-threaded at preset 9, as Python's lzma module packed it.

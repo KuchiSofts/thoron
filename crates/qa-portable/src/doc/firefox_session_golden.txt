@@ -1,0 +1,16 @@
+A golden Firefox session file for the Firefox session reader (ROADMAP P4.8), made by real Firefox. Windows only.
+
+Firefox starts headless (no window on the screen) with a throwaway profile. Every connection that is not to
+127.0.0.1 goes to a proxy that is not there, so it asks nothing of the network. It is driven through its own
+remote protocol (Marionette, from Firefox's chrome code), and it builds the same session as
+`session-golden` builds in Chromium browsers:
+two windows, the second one minimized; a pinned tab; a group "Work" (blue, two tabs), a collapsed group "Later"
+(red) and, in the second window, a group whose title has accented letters; tabs with several pages of history,
+one of them taken back a page; a chosen tab in each window; and a closed tab. Pages come from a local server on
+127.0.0.1. Then Firefox quits the normal way, so it writes `sessionstore.jsonlz4`, which is copied out as it is
+together with its reading (`expected.json`, made by thoron-firefox-sessions).
+
+The profile is deleted afterwards. The file holds only what this run made (the local pages, their titles and
+Firefox's own bookkeeping); the check refuses one that names a user folder.
+    thoron-qa-portable firefox-session-golden --firefox "C:\Program Files\Mozilla Firefox\firefox.exe"
+        --work <scratch dir> --out tools/migrate/tests/data/sessions/firefox

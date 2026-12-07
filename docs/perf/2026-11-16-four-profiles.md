@@ -16,5 +16,5 @@ The three are within each other's spread: the slow start of #803 does not show h
 version behind Thoron's 158; P5.10 asks for the same version, so it is measured again then.
 
 Not measured: a start that opens the four profiles' windows at once. A headless browser opens only the profile
-that was used last, so that case needs a visible window. `tools/qa/bench.py --profiles` takes this measure
+that was used last, so that case needs a visible window. `thoron-qa bench --profiles` takes this measure
 (`startup_4_profiles_ms`).

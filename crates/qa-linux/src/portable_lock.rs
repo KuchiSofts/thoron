@@ -1,0 +1,1366 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! `thoron-qa-linux linux-portable-lock-check`: a Linux portable copy locked with a passphrase, end to end (ROADMAP
+//! P4.9 on Linux), run on Windows. Its whole description, its help, is [`DOC`]; `probe` is the part that runs inside
+//! the test machine (Linux only).
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use thoron_common::pyargs::{Kind, Opt};
+use thoron_qa::error::Result;
+use thoron_qa::linux_keyring_check::SavedPassword;
+use thoron_qa::linux_package_check::{read, wsl_path};
+use thoron_qa::py;
+use thoron_qa::wsl_test_vm as vm;
+
+use crate::cli;
+use crate::dark_mode::probe_results;
+use crate::machine::{self, head, list_repr, tail};
+
+pub use crate::texts::{
+    PORTABLE_LOCK_DOC as DOC, PORTABLE_LOCK_FAKE_ZENITY as FAKE_ZENITY, PORTABLE_LOCK_SCRIPT as SCRIPT,
+};
+/// The second password (Chromium's fixed key, "v10"), as the settings import check writes it into Login Data.
+pub use thoron_qa::linux_settings_import_check::FIXED_PASSWORD;
+
+pub const STEPS: [&str; 14] = [
+    "seed", "lock", "wrong", "unlock", "second", "recovery", "remember", "change", "tampered", "forged", "remove",
+    "relock", "taken", "missing",
+];
+pub const PASSPHRASE: &str = "violet harbour lantern seven";
+pub const NEW_PASSPHRASE: &str = "quiet orchard copper ninety";
+pub const KEY_FILE: &str = "Thoron Portable Key";
+pub const BACKUP_SUFFIX: &str = ".thoron-before-lock";
+pub const KEYRING_PASSWORD: SavedPassword<'static> = SavedPassword {
+    url: "https://example.org/login",
+    username: "thoron-lock-keyring",
+    password: "made-up-lock-keyring-secret",
+};
+pub const COOKIE_NAME: &str = "thoron_lock";
+pub const COOKIE_VALUE: &str = "made-up-lock-cookie-value";
+pub const COOKIE_DOMAIN: &str = "example.org";
+pub const ARGS: [&str; 9] = [
+    "--headless=new",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--password-store=gnome-libsecret",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=0",
+    "about:blank",
+];
+pub const PAGE_URL: &str = "chrome://thoron-portable/";
+/// Where Chromium keeps the encrypted values (components/thoron_portable_key/reencrypt_linux.cc).
+pub const VALUES: [(&str, &str, &str); 4] = [
+    ("Login Data", "logins", "password_value"),
+    ("Login Data", "password_notes", "value"),
+    ("Network/Cookies", "cookies", "encrypted_value"),
+    ("Cookies", "cookies", "encrypted_value"),
+];
+
+/// The programs of the Linux build that go into the machine.
+pub const PROGRAMS: [&str; 1] = ["thoron-qa-linux"];
+
+// ----- pure parts, tested on Windows ------------------------------------------------------------------------------
+
+/// The three bytes before an encrypted value: "v10", "v11" (Chromium's keys) or "t10" (the copy's own).
+pub fn tag_of(value: &[u8]) -> String {
+    if value.len() <= 3 {
+        return String::new();
+    }
+    value[..3]
+        .iter()
+        .map(|&b| if b < 128 { b as char } else { '\u{fffd}' })
+        .collect()
+}
+
+/// Values whose tag is not one of `want`, by database column.
+pub fn tags_problems(tags: &[(String, Vec<String>)], want: &[&str]) -> Vec<String> {
+    let mut sorted: Vec<&(String, Vec<String>)> = tags.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    let wanted: BTreeSet<String> = want.iter().map(|w| w.to_string()).collect();
+    let mut out = Vec::new();
+    for (place, found) in sorted {
+        let have: BTreeSet<String> = found.iter().cloned().collect();
+        if have.difference(&wanted).next().is_some() {
+            let have: Vec<String> = have.into_iter().collect();
+            let wanted: Vec<String> = wanted.iter().cloned().collect();
+            out.push(format!(
+                "{place}: {} value(s), tags {}, not {}",
+                found.len(),
+                list_repr(&have),
+                list_repr(&wanted)
+            ));
+        }
+    }
+    out
+}
+
+/// How many times the stand-in zenity was asked for `kind` (--entry, --error, --question).
+pub fn asked(zenity_log: &[String], kind: &str) -> usize {
+    let mark = format!("[{kind}]");
+    zenity_log.iter().filter(|line| line.contains(&mark)).count()
+}
+
+/// The key file with one bit changed inside the passphrase lock's salt.
+pub fn flipped(data: &[u8], at: usize) -> Vec<u8> {
+    let mut changed = data.to_vec();
+    changed[at] ^= 0x01;
+    changed
+}
+
+// ----- inside the test machine ------------------------------------------------------------------------------------
+
+#[cfg(unix)]
+pub use probe::probe;
+
+#[cfg(unix)]
+mod probe {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    use serde_json::{json, Map, Value};
+    use thoron_common::sqlite::{self, Connection};
+    use thoron_qa::error::{Error, Result};
+    use thoron_qa::files;
+    use thoron_qa::linux_keyring_check::{evaluate, Browser};
+    use thoron_qa::linux_settings_import_check::{add_fixed_password, call, page};
+    use thoron_qa::process::{self, Process};
+    use thoron_qa::py;
+
+    use super::*;
+    use crate::dark_mode::named;
+    use crate::keyring::{readable_has, site};
+    use crate::machine::{repr, tail};
+
+    fn db_error(e: sqlite::Error) -> Error {
+        Error::Runtime(format!("sqlite3.{}", e.python_name()))
+    }
+
+    /// The unpacked portable package and its launcher, started with the stand-in zenity.
+    pub struct Copy {
+        pub package: PathBuf,
+        pub data: PathBuf,
+        bin: PathBuf,
+        typed: PathBuf,
+        zenity_log: PathBuf,
+        pub output: PathBuf,
+    }
+
+    /// A browser the launcher started: DevTools on its password page.
+    pub fn opened(proc: Process, profile: &Path) -> Result<Browser> {
+        let text = files::read_text(&profile.join("DevToolsActivePort"))?;
+        let first = py::split(&text).first().map(|s| s.to_string()).unwrap_or_default();
+        let port = py::int(&first)
+            .and_then(|p| u16::try_from(p).ok())
+            .ok_or_else(|| Error::Value(format!("invalid literal for int() with base 10: {}", repr(&first))))?;
+        py::sleep(3.0);
+        let target = thoron_qa::http::put_json(
+            &format!("http://127.0.0.1:{port}/json/new?chrome://password-manager/passwords"),
+            10.0,
+        )?;
+        py::sleep(4.0);
+        Ok(Browser {
+            profile: profile.to_path_buf(),
+            proc,
+            port,
+            page: target,
+        })
+    }
+
+    fn cookies(b: &Browser) -> Result<Vec<Value>> {
+        let found = call(&b.page, "Network.getAllCookies", 30.0, json!({}))?;
+        Ok(found
+            .get("cookies")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| c.get("name").is_some_and(|n| n == COOKIE_NAME))
+            .map(|c| c.get("value").cloned().unwrap_or(Value::Null))
+            .collect())
+    }
+
+    impl Copy {
+        pub fn new(package: &Path, work: &Path) -> Result<Copy> {
+            let bin = work.join("fake-bin");
+            fs::create_dir_all(&bin)?;
+            files::write_text(&bin.join("zenity"), FAKE_ZENITY)?;
+            fs::set_permissions(bin.join("zenity"), fs::Permissions::from_mode(0o755))?;
+            let copy = Copy {
+                package: package.to_path_buf(),
+                data: package.join("User Data"),
+                bin,
+                typed: work.join("typed"),
+                zenity_log: work.join("zenity.log"),
+                output: work.join("launcher.log"),
+            };
+            files::write_text(&copy.zenity_log, "")?;
+            Ok(copy)
+        }
+
+        pub fn launch(&self, typed: &[&str]) -> Result<Process> {
+            let lines: String = typed.iter().map(|t| format!("{t}\n")).collect();
+            files::write_text(&self.typed, &lines)?;
+            let _ = fs::remove_file(self.data.join("DevToolsActivePort"));
+            let log = fs::OpenOptions::new().create(true).append(true).open(&self.output)?;
+            let mut command = Command::new(self.package.join("thoron"));
+            command
+                .args(ARGS)
+                .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()))
+                .env("DISPLAY", ":99")
+                .env("TYPED", &self.typed)
+                .env("ZENITY_LOG", &self.zenity_log)
+                .stdout(log.try_clone()?)
+                .stderr(log)
+                .stdin(Stdio::null());
+            use std::os::unix::process::CommandExt;
+            // SAFETY: setsid is async-signal-safe and touches nothing of the parent; it runs in the child between
+            // fork and exec.
+            unsafe {
+                command.pre_exec(|| {
+                    libc::setsid();
+                    Ok(())
+                });
+            }
+            Process::spawn(&mut command)
+        }
+
+        /// True once the browser runs (DevTools is up), False when the launcher ended first.
+        pub fn started(&self, proc: &mut Process, timeout: f64) -> Result<bool> {
+            let end = py::monotonic() + timeout;
+            while py::monotonic() < end {
+                let port = self.data.join("DevToolsActivePort");
+                if port.is_file() && !py::split(&files::read_text(&port).unwrap_or_default()).is_empty() {
+                    return Ok(true);
+                }
+                if proc.poll().is_some() {
+                    return Ok(false);
+                }
+                py::sleep(0.5);
+            }
+            Err(Error::Runtime("the browser neither started nor ended".into()))
+        }
+
+        pub fn zenity(&self) -> Vec<String> {
+            let text = files::read_text_lossy(&self.zenity_log).unwrap_or_default();
+            py::splitlines(&text).into_iter().map(String::from).collect()
+        }
+
+        pub fn open(&self, typed: &[&str]) -> Result<Browser> {
+            let mut proc = self.launch(typed)?;
+            if !self.started(&mut proc, 240.0)? {
+                let code = proc.poll().map(|c| c.to_string()).unwrap_or_else(|| "None".into());
+                return Err(Error::Runtime(format!("the copy did not start (exit {code})")));
+            }
+            opened(proc, &self.data)
+        }
+
+        pub fn values(&self) -> Result<Vec<(String, Vec<Vec<u8>>)>> {
+            let mut out = Vec::new();
+            for (file, table, column) in VALUES {
+                let path = self.data.join("Default").join(file);
+                if !path.is_file() {
+                    continue;
+                }
+                let db = Connection::open(&path, true).map_err(db_error)?;
+                let there = db
+                    .rows(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                        &[table.into()],
+                    )
+                    .map_err(db_error)?;
+                if !there.is_empty() {
+                    let rows = db
+                        .rows(&format!("SELECT {column} FROM {table}"), &[])
+                        .map_err(db_error)?;
+                    let found: Vec<Vec<u8>> = rows
+                        .into_iter()
+                        .filter_map(|r| match r.into_iter().next() {
+                            Some(sqlite::Value::Blob(b)) if !b.is_empty() => Some(b),
+                            Some(sqlite::Value::Text(t)) if !t.is_empty() => Some(t.into_bytes()),
+                            _ => None,
+                        })
+                        .collect();
+                    out.push((format!("{file}:{table}.{column}"), found));
+                }
+            }
+            Ok(out)
+        }
+
+        pub fn tags(&self) -> Result<Vec<(String, Vec<String>)>> {
+            Ok(self
+                .values()?
+                .into_iter()
+                .map(|(place, found)| (place, found.iter().map(|v| tag_of(v)).collect()))
+                .collect())
+        }
+
+        pub fn local_state(&self) -> Result<Value> {
+            let state = py::loads(&files::read_text(&self.data.join("Local State"))?)?;
+            Ok(state.get("thoron_portable").cloned().unwrap_or_else(|| json!({})))
+        }
+
+        /// What someone holding the drive can do: Local State is plain JSON.
+        pub fn edit_local_state(&self, changes: &[(&str, Value)]) -> Result<()> {
+            let path = self.data.join("Local State");
+            let mut state = py::loads(&files::read_text(&path)?)?;
+            if let Value::Object(map) = &mut state {
+                let portable = map.entry("thoron_portable").or_insert_with(|| json!({}));
+                if let Value::Object(portable) = portable {
+                    for (key, value) in changes {
+                        portable.insert(key.to_string(), value.clone());
+                    }
+                }
+            }
+            files::write_text(&path, &py::dumps(&state))?;
+            Ok(())
+        }
+
+        /// The copy's "remember this PC" items in the user's keyring.
+        pub fn keyring_items(&self) -> Result<usize> {
+            // bytes: secret-tool also prints each item's secret, which here is a random key, not text
+            let found = process::run(
+                Command::new("secret-tool").args(["search", "--all", "application", "thoron-portable"]),
+                Some(30.0),
+            )?;
+            let mut all = found.stdout.clone();
+            all.extend_from_slice(&found.stderr);
+            Ok(all
+                .split(|&b| b == b'\n' || b == b'\r')
+                .filter(|line| line.starts_with(b"[/"))
+                .count())
+        }
+
+        pub fn leftovers(&self) -> Vec<String> {
+            let mut found = Vec::new();
+            walk(&self.data, &mut |p| {
+                if p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().ends_with(BACKUP_SUFFIX))
+                {
+                    if let Ok(relative) = p.strip_prefix(&self.data) {
+                        found.push(relative.display().to_string());
+                    }
+                }
+            });
+            found.sort();
+            found
+        }
+
+        pub fn plain_in_files(&self) -> Vec<String> {
+            let secrets = [KEYRING_PASSWORD.password, FIXED_PASSWORD.password, COOKIE_VALUE];
+            let mut out = std::collections::BTreeSet::new();
+            for (file, _, _) in VALUES {
+                let (folder, start) = match file.rsplit_once('/') {
+                    Some((folder, name)) => (self.data.join("Default").join(folder), name),
+                    None => (self.data.join("Default"), file),
+                };
+                for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    let path = entry.path();
+                    if !name.starts_with(start) || !path.is_file() {
+                        continue;
+                    }
+                    let data = fs::read(&path).unwrap_or_default();
+                    if secrets.iter().any(|s| data.windows(s.len()).any(|w| w == s.as_bytes())) {
+                        out.insert(name);
+                    }
+                }
+            }
+            out.into_iter().collect()
+        }
+    }
+
+    fn walk(folder: &Path, each: &mut dyn FnMut(&Path)) {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            each(&path);
+            if fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
+                walk(&path, each);
+            }
+        }
+    }
+
+    fn wait_text(run: &dyn Fn(&str) -> Result<Value>, element: &str, want: &str, timeout: f64) -> Result<String> {
+        let end = py::monotonic() + timeout;
+        let mut text = String::new();
+        let expression = format!(
+            "(document.getElementById({}) || {{}}).textContent || ''",
+            py::dumps(&json!(element))
+        );
+        while py::monotonic() < end {
+            let value = run(&expression)?;
+            text = if py::truthy(&value) {
+                py::str(&value)
+            } else {
+                String::new()
+            };
+            if text.contains(want) {
+                return Ok(text);
+            }
+            py::sleep(0.5);
+        }
+        Ok(text)
+    }
+
+    fn lock_form(pass: &str, recovery: bool) -> String {
+        format!(
+            "(() => {{ document.getElementById('pass').value = {p};\n                document.getElementById('repeat').value = {p};\n                document.getElementById('with-recovery').checked = {r};\n                document.getElementById('next').click(); }})()",
+            p = py::dumps(&json!(pass)),
+            r = if recovery { "true" } else { "false" }
+        )
+    }
+
+    fn tags_json(tags: &[(String, Vec<String>)]) -> String {
+        let map: Map<String, Value> = tags.iter().map(|(p, t)| (p.clone(), json!(t))).collect();
+        py::dumps(&Value::Object(map))
+    }
+
+    fn tag_list<'a>(tags: &'a [(String, Vec<String>)], place: &str) -> &'a [String] {
+        tags.iter()
+            .find(|(p, _)| p == place)
+            .map(|(_, t)| t.as_slice())
+            .unwrap_or(&[])
+    }
+
+    type Problems = Vec<(String, Vec<String>)>;
+
+    fn add(problems: &mut Problems, step: &str, issue: String) {
+        crate::machine::push(problems, step, issue);
+    }
+
+    fn readable_password(readable: &Value) -> bool {
+        readable
+            .as_object()
+            .is_some_and(|m| m.values().any(|t| *t == KEYRING_PASSWORD.password))
+    }
+
+    /// Every step inside the test machine, as the user tester in a D-Bus session with GNOME's keyring.
+    pub fn probe(_tools: &Path, package: &Path, out: &Path) -> Result<u8> {
+        let work = out.parent().unwrap_or(Path::new("/")).join("lock-work");
+        files::rmtree(&work);
+        fs::create_dir_all(&work)?;
+        let copy = Copy::new(package, &work)?;
+        let mut problems: Problems = crate::machine::steps(&STEPS);
+        let mut notes = Map::new();
+        let key_file = copy.data.join(KEY_FILE);
+        let mut b: Option<Browser> = None;
+        let done = (|| -> Result<()> {
+            // seed
+            b = Some(copy.open(&[])?);
+            let browser = b.as_mut().ok_or_else(|| Error::Runtime("no browser".into()))?;
+            let added = browser.add(&KEYRING_PASSWORD)?;
+            let set_cookie = call(
+                &browser.page,
+                "Network.setCookie",
+                30.0,
+                json!({"name": COOKIE_NAME, "value": COOKIE_VALUE, "domain": COOKIE_DOMAIN, "path": "/",
+                       "secure": true, "httpOnly": true, "expires": py::time() + 30.0 * 86400.0}),
+            )?
+            .get("success")
+            .cloned()
+            .unwrap_or(Value::Null);
+            py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds
+            close(&mut b);
+            add_fixed_password(&copy.data)?;
+            let seeded = copy.tags()?;
+            notes.insert("seed".into(), json!(tags_json(&seeded)));
+            if added != "added" || set_cookie != json!(true) {
+                add(
+                    &mut problems,
+                    "seed",
+                    format!("password {}, cookie {}", py::repr(&added), py::repr(&set_cookie)),
+                );
+            }
+            let mut logins = tag_list(&seeded, "Login Data:logins.password_value").to_vec();
+            logins.sort();
+            if logins != ["v10", "v11"] {
+                add(
+                    &mut problems,
+                    "seed",
+                    format!(
+                        "the passwords are not one v10 and one v11: {}",
+                        crate::machine::list_repr(&logins)
+                    ),
+                );
+            }
+            if !seeded
+                .iter()
+                .any(|(place, found)| place.ends_with("cookies.encrypted_value") && !found.is_empty())
+            {
+                add(&mut problems, "seed", "no cookie in the database".into());
+            }
+
+            // lock
+            b = Some(copy.open(&[])?);
+            let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
+            let tab = page(browser.port, PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run(&lock_form(PASSPHRASE, true))?;
+            py::sleep(2.0);
+            let recovery = run("document.getElementById('recovery-key').textContent")?;
+            let recovery = if py::truthy(&recovery) {
+                py::str(&recovery)
+            } else {
+                String::new()
+            };
+            run(&format!(
+                "(() => {{ document.getElementById('last-group').value = {};\n                document.getElementById('lock').click(); }})()",
+                py::dumps(&json!(tail(&recovery, 4)))
+            ))?;
+            let said = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
+            close(&mut b);
+            let state = copy.local_state()?;
+            notes.insert("lock".into(), json!(crate::machine::head(&said, 200)));
+            if !said.contains("locked with your passphrase") {
+                add(&mut problems, "lock", format!("the page said {}", repr(&said)));
+            }
+            if recovery.replace('-', "").chars().count() != 32 {
+                add(
+                    &mut problems,
+                    "lock",
+                    format!("no recovery key shown ({})", repr(&recovery)),
+                );
+            }
+            if !key_file.is_file() {
+                add(&mut problems, "lock", "no key file".into());
+            }
+            if state.get("locked") != Some(&json!(true)) || state.get("reencrypt_pending") != Some(&json!(true)) {
+                add(&mut problems, "lock", format!("Local State: {}", py::repr(&state)));
+            }
+            if copy.tags()? != seeded {
+                add(
+                    &mut problems,
+                    "lock",
+                    format!(
+                        "the values changed before the next start: {}",
+                        py::repr(&tags_value(&copy.tags()?))
+                    ),
+                );
+            }
+
+            // wrong
+            let before_key = if key_file.is_file() {
+                fs::read(&key_file)?
+            } else {
+                Vec::new()
+            };
+            let before_values = copy.values()?;
+            let mut proc = copy.launch(&["not the passphrase at all"])?;
+            let ran = copy.started(&mut proc, 240.0)?;
+            let code = if ran { None } else { Some(proc.wait_timeout(120.0)?) };
+            notes.insert(
+                "wrong".into(),
+                json!(format!(
+                    "exit {}, asked {} time(s)",
+                    code_text(code),
+                    asked(&copy.zenity(), "--entry")
+                )),
+            );
+            if ran {
+                add(
+                    &mut problems,
+                    "wrong",
+                    "the browser started with a wrong passphrase".into(),
+                );
+                opened(proc, &copy.data)?.close();
+            }
+            if code != Some(0) {
+                add(
+                    &mut problems,
+                    "wrong",
+                    format!(
+                        "quitting the question did not end the launcher with 0 (exit {})",
+                        code_text(code)
+                    ),
+                );
+            }
+            if asked(&copy.zenity(), "--entry") != 2 {
+                add(
+                    &mut problems,
+                    "wrong",
+                    format!(
+                        "the launcher did not ask again: {}",
+                        crate::machine::list_repr(&copy.zenity())
+                    ),
+                );
+            }
+            if fs::read(&key_file)? != before_key || copy.values()? != before_values {
+                add(&mut problems, "wrong", "the key file or a database changed".into());
+            }
+
+            // unlock
+            b = Some(copy.open(&[PASSPHRASE])?);
+            let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
+            let readable = browser.readable()?;
+            let jar = cookies(browser)?;
+
+            // second
+            let entries = asked(&copy.zenity(), "--entry");
+            let singleton = copy.data.join("SingletonLock");
+            let lock_link = if fs::symlink_metadata(&singleton).is_ok_and(|m| m.file_type().is_symlink()) {
+                fs::read_link(&singleton)?.display().to_string()
+            } else {
+                String::new()
+            };
+            let mut second = copy.launch(&[])?;
+            let second_code = match second.wait_timeout(120.0) {
+                Ok(code) => Some(code),
+                Err(Error::Expired(_)) => {
+                    thoron_qa::bench::kill_tree(&mut second);
+                    None
+                }
+                Err(e) => return Err(e),
+            };
+            notes.insert(
+                "second".into(),
+                json!(format!(
+                    "exit {}, singleton lock {}",
+                    code_text(second_code),
+                    if lock_link.is_empty() { "missing" } else { "there" }
+                )),
+            );
+            if asked(&copy.zenity(), "--entry") != entries {
+                add(
+                    &mut problems,
+                    "second",
+                    "the second start asked for the passphrase".into(),
+                );
+            }
+            // Chromium's own answer: 0 when the open browser took the start, 21 (profile in use) when it did not
+            // answer it (a headless one opens no window); never a second browser on the same profile
+            if !matches!(second_code, Some(0) | Some(21)) {
+                add(
+                    &mut problems,
+                    "second",
+                    format!("the second start ended with {}", code_text(second_code)),
+                );
+            }
+            py::sleep(40.0);
+            close(&mut b);
+            let tags = copy.tags()?;
+            notes.insert("unlock".into(), json!(tags_json(&tags)));
+            for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
+                if !readable_has(&readable, &entry) {
+                    add(
+                        &mut problems,
+                        "unlock",
+                        format!("{} is not readable: {}", site(&entry), py::repr(&readable)),
+                    );
+                }
+            }
+            if !jar.iter().any(|v| *v == COOKIE_VALUE) {
+                add(
+                    &mut problems,
+                    "unlock",
+                    format!("the cookie is not readable: {}", py::repr(&Value::Array(jar.clone()))),
+                );
+            }
+            for issue in tags_problems(&tags, &["t10"]) {
+                add(&mut problems, "unlock", issue);
+            }
+            if tag_list(&tags, "Login Data:logins.password_value").is_empty() {
+                add(&mut problems, "unlock", "no password left in Login Data".into());
+            }
+            if !copy.leftovers().is_empty() {
+                add(
+                    &mut problems,
+                    "unlock",
+                    format!("checked copies left: {}", crate::machine::list_repr(&copy.leftovers())),
+                );
+            }
+            if copy.local_state()?.get("reencrypt_pending") != Some(&json!(false)) {
+                add(
+                    &mut problems,
+                    "unlock",
+                    format!("still pending: {}", py::repr(&copy.local_state()?)),
+                );
+            }
+            if !copy.plain_in_files().is_empty() {
+                add(
+                    &mut problems,
+                    "unlock",
+                    format!(
+                        "a value is in a file as it is: {}",
+                        crate::machine::list_repr(&copy.plain_in_files())
+                    ),
+                );
+            }
+
+            // recovery
+            let typed = recovery.replace('-', "").to_lowercase();
+            b = Some(copy.open(&[&typed])?);
+            let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
+            close(&mut b);
+            let listed = readable.as_object().map(|m| m.len()).unwrap_or(0);
+            notes.insert("recovery".into(), json!(format!("{listed} password(s) listed")));
+            if !readable_password(&readable) {
+                add(
+                    &mut problems,
+                    "recovery",
+                    format!("the password is not readable: {}", py::repr(&readable)),
+                );
+            }
+
+            // remember
+            b = Some(copy.open(&[PASSPHRASE])?);
+            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run("document.getElementById('remember-pc').click()")?;
+            let remembered = wait_text(&run, "message", "remembered", 120.0)?;
+            close(&mut b);
+            let items_remembered = copy.keyring_items()?;
+            let entries = asked(&copy.zenity(), "--entry");
+            b = Some(copy.open(&[])?);
+            let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
+            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run("document.getElementById('forget-pc').click()")?;
+            let forgotten = wait_text(&run, "message", "forgotten", 120.0)?;
+            close(&mut b);
+            let items_forgotten = copy.keyring_items()?;
+            let asked_remembered = asked(&copy.zenity(), "--entry") - entries;
+            let entries = asked(&copy.zenity(), "--entry");
+            b = Some(copy.open(&[PASSPHRASE])?);
+            close(&mut b);
+            notes.insert(
+                "remember".into(),
+                json!(format!(
+                    "{} / {} / keyring items {items_remembered}, then {items_forgotten}",
+                    crate::machine::head(&remembered, 90),
+                    crate::machine::head(&forgotten, 60)
+                )),
+            );
+            if items_remembered != 1 || items_forgotten != 0 {
+                add(
+                    &mut problems,
+                    "remember",
+                    format!(
+                        "the keyring held {items_remembered} item(s) once remembered and {items_forgotten} once \
+                         forgotten (want 1, then 0)"
+                    ),
+                );
+            }
+            if !remembered.contains("keyring") {
+                add(
+                    &mut problems,
+                    "remember",
+                    format!("the page said {}", repr(&remembered)),
+                );
+            }
+            if asked_remembered != 0 {
+                add(
+                    &mut problems,
+                    "remember",
+                    "a remembered PC was asked for the passphrase".into(),
+                );
+            }
+            if !readable_password(&readable) {
+                add(
+                    &mut problems,
+                    "remember",
+                    format!("the password is not readable: {}", py::repr(&readable)),
+                );
+            }
+            if !forgotten.contains("forgotten") || asked(&copy.zenity(), "--entry") - entries != 1 {
+                add(
+                    &mut problems,
+                    "remember",
+                    format!(
+                        "after forgetting this PC the copy did not ask again ({})",
+                        repr(&forgotten)
+                    ),
+                );
+            }
+
+            // change
+            b = Some(copy.open(&[PASSPHRASE])?);
+            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run(&format!(
+                "(() => {{ document.getElementById('current').value = {};\n                document.getElementById('fresh').value = {n};\n                document.getElementById('fresh-repeat').value = {n};\n                document.getElementById('change').click(); }})()",
+                py::dumps(&json!(PASSPHRASE)),
+                n = py::dumps(&json!(NEW_PASSPHRASE))
+            ))?;
+            let changed = wait_text(&run, "message", "changed", 120.0)?;
+            close(&mut b);
+            let entries = asked(&copy.zenity(), "--entry");
+            b = Some(copy.open(&[PASSPHRASE, NEW_PASSPHRASE])?);
+            let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
+            close(&mut b);
+            notes.insert("change".into(), json!(crate::machine::head(&changed, 200)));
+            if !changed.contains("changed") {
+                add(&mut problems, "change", format!("the page said {}", repr(&changed)));
+            }
+            if asked(&copy.zenity(), "--entry") - entries != 2 {
+                add(&mut problems, "change", "the old passphrase was not refused".into());
+            }
+            if !readable_password(&readable) {
+                add(
+                    &mut problems,
+                    "change",
+                    format!("the password is not readable: {}", py::repr(&readable)),
+                );
+            }
+
+            // tampered
+            let good = fs::read(&key_file)?;
+            fs::write(&key_file, flipped(&good, 30))?;
+            let entries = asked(&copy.zenity(), "--entry");
+            let mut proc = copy.launch(&[NEW_PASSPHRASE])?;
+            let ran = copy.started(&mut proc, 240.0)?;
+            let flipped_code = if ran { None } else { Some(proc.wait_timeout(120.0)?) };
+            if ran {
+                opened(proc, &copy.data)?.close();
+                add(&mut problems, "tampered", "a changed key file opened the copy".into());
+            }
+            if asked(&copy.zenity(), "--entry") - entries != 2 || flipped_code != Some(0) {
+                add(
+                    &mut problems,
+                    "tampered",
+                    format!("a changed key file was not refused (exit {})", code_text(flipped_code)),
+                );
+            }
+            fs::write(&key_file, &good[..good.len().min(40)])?; // cut short: damaged
+            let mut proc = copy.launch(&[NEW_PASSPHRASE])?;
+            let ran = copy.started(&mut proc, 240.0)?;
+            let code = if ran { None } else { Some(proc.wait_timeout(120.0)?) };
+            if ran {
+                opened(proc, &copy.data)?.close();
+            }
+            fs::write(&key_file, &good)?;
+            let errors: Vec<String> = copy.zenity().into_iter().filter(|l| l.contains("[--error]")).collect();
+            let shown = errors
+                .last()
+                .map(|e| crate::machine::head(e, 160).to_string())
+                .unwrap_or_else(|| "nothing shown".into());
+            notes.insert(
+                "tampered".into(),
+                json!(format!(
+                    "changed: exit {}; damaged: exit {}, {shown}",
+                    code_text(flipped_code),
+                    code_text(code)
+                )),
+            );
+            if ran || code != Some(82) {
+                let what = if ran {
+                    "started".to_string()
+                } else {
+                    format!("ended with {}", code_text(code))
+                };
+                add(
+                    &mut problems,
+                    "tampered",
+                    format!("a damaged key file: the browser {what}"),
+                );
+            }
+            if errors.last().is_none_or(|e| !e.contains("key file")) {
+                add(
+                    &mut problems,
+                    "tampered",
+                    format!("the launcher did not show why: {}", crate::machine::list_repr(&errors)),
+                );
+            }
+            if copy.data.join("Thoron Unlock Problem").exists() {
+                add(&mut problems, "tampered", "the problem file was left".into());
+            }
+
+            // forged
+            let locked_tags = copy.tags()?;
+            copy.edit_local_state(&[("remove_pending", json!(true)), ("remove_proof", json!("AAAA"))])?;
+            b = Some(copy.open(&[NEW_PASSPHRASE])?);
+            let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
+            close(&mut b);
+            let state = copy.local_state()?;
+            let shown: Map<String, Value> = state
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(k, _)| *k != "former_key")
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            notes.insert("forged".into(), json!(py::dumps(&Value::Object(shown))));
+            if !key_file.is_file() {
+                add(&mut problems, "forged", "an edited Local State removed the lock".into());
+            }
+            if copy.tags()? != locked_tags {
+                add(
+                    &mut problems,
+                    "forged",
+                    format!("the values changed: {}", py::repr(&tags_value(&copy.tags()?))),
+                );
+            }
+            if state.get("remove_pending") != Some(&json!(false)) || py::truthy_of(state.get("remove_proof")) {
+                add(
+                    &mut problems,
+                    "forged",
+                    format!("the request was not dropped: {}", py::repr(&state)),
+                );
+            }
+            if !readable_password(&readable) {
+                add(
+                    &mut problems,
+                    "forged",
+                    format!("the password is not readable: {}", py::repr(&readable)),
+                );
+            }
+
+            // remove
+            b = Some(copy.open(&[NEW_PASSPHRASE])?);
+            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run(&format!(
+                "(() => {{ document.getElementById('check-pass').value = {};\n                document.getElementById('remove').click(); }})()",
+                py::dumps(&json!(NEW_PASSPHRASE))
+            ))?;
+            let removed = wait_text(&run, "message", "next start", 120.0)?;
+            close(&mut b);
+            let pending = copy.local_state()?;
+            b = Some(copy.open(&[NEW_PASSPHRASE])?); // the start that takes the lock away
+            close(&mut b);
+            let back = copy.tags()?;
+            let state = copy.local_state()?;
+            let entries = asked(&copy.zenity(), "--entry");
+            b = Some(copy.open(&[])?);
+            let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
+            let readable = browser.readable()?;
+            let jar = cookies(browser)?;
+            close(&mut b);
+            notes.insert(
+                "remove".into(),
+                json!(format!("{} / {}", crate::machine::head(&removed, 90), tags_json(&back))),
+            );
+            if !removed.contains("next start") || pending.get("remove_pending") != Some(&json!(true)) {
+                add(
+                    &mut problems,
+                    "remove",
+                    format!("the page said {}; Local State {}", repr(&removed), py::repr(&pending)),
+                );
+            }
+            // Chromium's fixed key, which every Linux build reads, even with GNOME's keyring there
+            for issue in tags_problems(&back, &["v10"]) {
+                add(&mut problems, "remove", issue);
+            }
+            if key_file.exists()
+                || state.get("locked") != Some(&json!(false))
+                || state.get("remove_pending") != Some(&json!(false))
+            {
+                add(
+                    &mut problems,
+                    "remove",
+                    format!(
+                        "the lock is still there: key file {}, Local State {}",
+                        if key_file.exists() { "True" } else { "False" },
+                        py::repr(&state)
+                    ),
+                );
+            }
+            let former = state
+                .get("former_key")
+                .filter(|v| py::truthy(v))
+                .map(py::str)
+                .unwrap_or_default();
+            if former.chars().count() != 44 {
+                // 32 bytes in base64
+                add(
+                    &mut problems,
+                    "remove",
+                    "the copy's key was not kept for reading".into(),
+                );
+            }
+            if !py::truthy_of(pending.get("remove_proof")) {
+                add(&mut problems, "remove", "the page's request carries no proof".into());
+            }
+            if asked(&copy.zenity(), "--entry") != entries {
+                add(&mut problems, "remove", "the copy still asks for a passphrase".into());
+            }
+            for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
+                if !readable_has(&readable, &entry) {
+                    add(
+                        &mut problems,
+                        "remove",
+                        format!(
+                            "{} is not readable after the removal: {}",
+                            site(&entry),
+                            py::repr(&readable)
+                        ),
+                    );
+                }
+            }
+            if !jar.iter().any(|v| *v == COOKIE_VALUE) {
+                add(
+                    &mut problems,
+                    "remove",
+                    format!(
+                        "the cookie is not readable after the removal: {}",
+                        py::repr(&Value::Array(jar.clone()))
+                    ),
+                );
+            }
+            if !copy.leftovers().is_empty() {
+                add(
+                    &mut problems,
+                    "remove",
+                    format!("checked copies left: {}", crate::machine::list_repr(&copy.leftovers())),
+                );
+            }
+
+            // relock
+            let former = copy.local_state()?.get("former_key").cloned();
+            b = Some(copy.open(&[])?);
+            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run(&lock_form(PASSPHRASE, false))?;
+            py::sleep(2.0);
+            run("document.getElementById('lock').click()")?;
+            let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
+            close(&mut b);
+            let after_lock = copy.local_state()?;
+            b = Some(copy.open(&[PASSPHRASE])?);
+            let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
+            let readable = browser.readable()?;
+            let jar = cookies(browser)?;
+            py::sleep(5.0);
+            close(&mut b);
+            let tags = copy.tags()?;
+            notes.insert(
+                "relock".into(),
+                json!(format!(
+                    "{} / {}",
+                    crate::machine::head(&relocked, 60),
+                    tags_json(&tags)
+                )),
+            );
+            if !relocked.contains("locked with your passphrase") || !key_file.is_file() {
+                add(&mut problems, "relock", format!("the page said {}", repr(&relocked)));
+            }
+            if !former.as_ref().is_some_and(py::truthy) || py::truthy_of(after_lock.get("former_key")) {
+                add(
+                    &mut problems,
+                    "relock",
+                    "the former key was not there before, or stayed in Local State beside the lock".into(),
+                );
+            }
+            for issue in tags_problems(&tags, &["t10"]) {
+                add(&mut problems, "relock", issue);
+            }
+            for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
+                if !readable_has(&readable, &entry) {
+                    add(
+                        &mut problems,
+                        "relock",
+                        format!(
+                            "{} is not readable after locking again: {}",
+                            site(&entry),
+                            py::repr(&readable)
+                        ),
+                    );
+                }
+            }
+            if !jar.iter().any(|v| *v == COOKIE_VALUE) {
+                add(
+                    &mut problems,
+                    "relock",
+                    format!(
+                        "the cookie is not readable after locking again: {}",
+                        py::repr(&Value::Array(jar.clone()))
+                    ),
+                );
+            }
+
+            // taken
+            let taken = package
+                .parent()
+                .unwrap_or(Path::new("/"))
+                .join(format!("{KEY_FILE}.taken"));
+            fs::rename(&key_file, &taken)?;
+            copy.edit_local_state(&[("locked", json!(false))])?;
+            let questions = copy.zenity().iter().filter(|l| l.contains("[--question]")).count();
+            // the browser finds the lock's values and stops (82); the launcher asks at once, with its reason, and
+            // the stand-in answers "start without them"
+            b = Some(copy.open(&[])?);
+            close(&mut b);
+            let asked_now: Vec<String> = copy
+                .zenity()
+                .into_iter()
+                .filter(|l| l.contains("[--question]"))
+                .skip(questions)
+                .collect();
+            let mut aside: Vec<String> = fs::read_dir(copy.data.join("Default"))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.contains(".thoron-without-key"))
+                .collect();
+            aside.sort();
+            let last = asked_now
+                .last()
+                .map(|l| crate::machine::head(l, 160).to_string())
+                .unwrap_or_else(|| "nothing".into());
+            notes.insert(
+                "taken".into(),
+                json!(format!(
+                    "asked: {last}; set aside {}",
+                    crate::machine::list_repr(&aside)
+                )),
+            );
+            if asked_now.len() != 1 || !asked_now[0].contains("key file") {
+                add(
+                    &mut problems,
+                    "taken",
+                    format!(
+                        "the launcher did not ask, with the browser's reason: {}",
+                        crate::machine::list_repr(&asked_now)
+                    ),
+                );
+            }
+            if !aside.iter().any(|n| n == "Login Data.thoron-without-key") {
+                add(
+                    &mut problems,
+                    "taken",
+                    format!(
+                        "the locked databases were not set aside: {}",
+                        crate::machine::list_repr(&aside)
+                    ),
+                );
+            }
+            if copy.local_state()?.get("locked") != Some(&json!(false)) {
+                add(
+                    &mut problems,
+                    "taken",
+                    format!("the copy is still marked as locked: {}", py::repr(&copy.local_state()?)),
+                );
+            }
+            let _ = fs::remove_file(&taken);
+
+            // missing
+            b = Some(copy.open(&[])?);
+            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let run = |expression: &str| evaluate(&tab, expression);
+            run(&lock_form(PASSPHRASE, false))?;
+            py::sleep(2.0); // the page's confirm step, here without a recovery key
+            run("document.getElementById('lock').click()")?;
+            let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
+            close(&mut b);
+            if !relocked.contains("locked with your passphrase") {
+                add(
+                    &mut problems,
+                    "missing",
+                    format!("locking again: the page said {}", repr(&relocked)),
+                );
+            }
+            // kept beside the package, on the same drive
+            fs::rename(&key_file, package.parent().unwrap_or(Path::new("/")).join(KEY_FILE))?;
+            let questions = asked(&copy.zenity(), "--question");
+            b = Some(copy.open(&[])?);
+            close(&mut b);
+            notes.insert("missing".into(), json!(py::dumps(&copy.local_state()?)));
+            if asked(&copy.zenity(), "--question") != questions + 1 {
+                add(
+                    &mut problems,
+                    "missing",
+                    "the launcher did not ask before starting without the key file".into(),
+                );
+            }
+            if copy.local_state()?.get("locked") != Some(&json!(false)) {
+                add(
+                    &mut problems,
+                    "missing",
+                    format!("the copy is still marked as locked: {}", py::repr(&copy.local_state()?)),
+                );
+            }
+            Ok(())
+        })();
+        if let Err(e) = done {
+            // the reason goes into the results; the host reads it
+            crate::machine::push(&mut problems, "error", named(&e));
+            // the steps after the one that stopped never ran
+            if let Some(stopped) = STEPS.iter().position(|s| !notes.contains_key(*s)) {
+                for step in &STEPS[stopped + 1..] {
+                    add(&mut problems, step, "not reached".into());
+                }
+            }
+        }
+        close(&mut b);
+        let launcher = if copy.output.is_file() {
+            files::read_text_lossy(&copy.output).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        notes.insert("launcher".into(), json!(tail(&launcher, 1500)));
+        let problems: Map<String, Value> = problems.into_iter().map(|(s, i)| (s, json!(i))).collect();
+        files::write_text(out, &py::dumps(&json!({"problems": problems, "notes": notes})))?;
+        Ok(0)
+    }
+
+    fn close(b: &mut Option<Browser>) {
+        if let Some(mut browser) = b.take() {
+            browser.close();
+        }
+    }
+
+    fn code_text(code: Option<i64>) -> String {
+        code.map(|c| c.to_string()).unwrap_or_else(|| "None".into())
+    }
+
+    fn tags_value(tags: &[(String, Vec<String>)]) -> Value {
+        Value::Object(tags.iter().map(|(p, t)| (p.clone(), json!(t))).collect())
+    }
+}
+
+/// The probe runs inside a Linux test machine only.
+#[cfg(not(unix))]
+pub fn probe(_tools: &Path, _package: &Path, _out: &Path) -> Result<u8> {
+    Err(thoron_qa::error::Error::Os(
+        "the probe runs inside a Linux test machine".into(),
+    ))
+}
+
+// ----- on Windows -------------------------------------------------------------------------------------------------
+
+/// One machine: put back to its clean state, the package unpacked, the probe run in a D-Bus session.
+pub fn run_machine(
+    name: &str,
+    root: &Path,
+    work: &Path,
+    archive: &Path,
+    deb: &Path,
+    linux_tools: &Path,
+) -> Result<Value> {
+    vm::restore(root, name)?;
+    let folder = work.join(name);
+    // files the test machine left read-only are made writable
+    machine::remove_writable(&folder)?;
+    machine::make(&folder)?;
+    let script = folder.join("check.sh");
+    fs::write(&script, SCRIPT)?;
+    let tools = folder.join("tools");
+    machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
+    let args = vec![
+        "bash".to_string(),
+        wsl_path(&script)?,
+        wsl_path(&folder)?,
+        wsl_path(archive)?,
+        wsl_path(deb)?,
+        wsl_path(&tools)?,
+    ];
+    let done = machine::as_root(name, &args, 3600.0)?;
+    machine::keep(&folder.join("run-output.txt"), &done)?;
+    let out = folder.join("out");
+    if read(&out, "deps_exit") != "0" {
+        return Ok(json!({"problems": {"setup": [format!(
+            "the libraries did not install: {}",
+            tail(&read(&out, "apt-deps.txt"), 400)
+        )]}}));
+    }
+    let found = probe_results(&read(&out, "probe.json"));
+    if !py::truthy(&found) {
+        return Ok(json!({"problems": {"probe": [format!(
+            "the probe wrote nothing: {}",
+            tail(&read(&out, "probe.txt"), 400)
+        )]}}));
+    }
+    Ok(found)
+}
+
+/// The command line.
+pub struct Options {
+    pub archive: PathBuf,
+    pub deb: PathBuf,
+    pub root: PathBuf,
+    pub work: PathBuf,
+    pub machines: Vec<String>,
+    pub linux_tools: PathBuf,
+}
+
+pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let mut failed = 0;
+    for name in machine::machines(&a.machines) {
+        let _ = writeln!(out, "== {name}");
+        let found = run_machine(
+            &name,
+            &a.root,
+            &machine::resolve(&a.work),
+            &machine::resolve(&a.archive),
+            &machine::resolve(&a.deb),
+            &a.linux_tools,
+        );
+        let found = match found {
+            Ok(found) => found,
+            Err(e) => return machine::stopped(err, &e),
+        };
+        let notes = found.get("notes").cloned().unwrap_or_else(|| json!({}));
+        for (step, issues) in found.get("problems").and_then(Value::as_object).into_iter().flatten() {
+            let issues = issues.as_array().cloned().unwrap_or_default();
+            let note = notes.get(step).map(py::str).unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "{}  {step}: {}",
+                if issues.is_empty() { "PASS" } else { "FAIL" },
+                head(&note, 160)
+            );
+            for issue in &issues {
+                let _ = writeln!(out, "      {}", py::str(issue));
+            }
+            failed += issues.len();
+        }
+        let launcher = notes.get("launcher").filter(|l| py::truthy(l)).map(py::str);
+        if let (true, Some(launcher)) = (failed > 0, launcher) {
+            let _ = writeln!(out, "launcher output (end):\n{launcher}");
+        }
+    }
+    machine::verdict(out, "LINUX PORTABLE LOCK CHECK", failed)
+}
+
+pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let opts = [
+        Opt::new("--archive", Kind::Text),
+        Opt::new("--deb", Kind::Text),
+        Opt::new("--root", Kind::Text),
+        Opt::new("--work", Kind::Text),
+        Opt::new("--machine", Kind::List),
+        Opt::new("--linux-tools", Kind::Text).help(cli::LINUX_TOOLS),
+    ];
+    let probe_opts = [
+        Opt::new("--tools", Kind::Text).required(),
+        Opt::new("--package", Kind::Text).required(),
+        Opt::new("--out", Kind::Text).required(),
+    ];
+    let prog = format!("{} linux-portable-lock-check", cli::PROGRAM);
+    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
+    if is_probe {
+        return probe(&path("--tools"), &path("--package"), &path("--out"))
+            .unwrap_or_else(|e| machine::stopped(err, &e));
+    }
+    let needed = ["--archive", "--deb", "--root", "--work", "--linux-tools"];
+    if needed.iter().any(|n| a.get(n).is_none()) {
+        return cli::error(
+            &cli::usage_with_probe(&prog, &opts),
+            &prog,
+            "--archive, --deb, --root, --work and --linux-tools are needed",
+            err,
+        );
+    }
+    let options = Options {
+        archive: path("--archive"),
+        deb: path("--deb"),
+        root: path("--root"),
+        work: path("--work"),
+        machines: a.list("--machine"),
+        linux_tools: path("--linux-tools"),
+    };
+    main(&options, out, err)
+}

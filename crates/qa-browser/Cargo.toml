@@ -1,0 +1,23 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-browser"
+version = "0.1.0"
+description = "Thoron's checks of browser features and performance: online suites, the soak test, the sandbox, codecs, video, Safe Browsing, credits, Gemini, language detection, cookies, site crashes, passwords"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-qa-browser"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+crc32fast = "1"
+flate2 = "1"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+thoron-browser-checks = { path = "../browser-checks" }
+thoron-common = { path = "../common" }
+thoron-qa = { path = "../qa" }

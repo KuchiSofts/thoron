@@ -1,0 +1,20 @@
+Release notes for a Thoron release (ROADMAP P2.13, D.4, D.10, design section 8).
+
+Sections, in this order: highlights (optional, written by hand), the Chromium version change and its
+security fixes, Thoron's changes, upstream Thorium commits credited by author, patches added, removed and
+refreshed, fixed issues, downloads with SHA-256, the source and the licences (when given), credits.
+Everything comes from git and local files; nothing is fetched. Author names are used, never emails.
+
+Thoron's changes are the lines of the short changelog: with --changelog, the section of --thoron-version
+when CHANGELOG.md has one, else what waits under [Unreleased]. A changelog that is not in its short form
+(per version, one line per change under Added, Changed, Fixed, Removed and Security), or that lists no
+change for the release, is refused. Without --changelog the commits since --since are grouped by their
+prefix (CONTRIBUTING.md) instead. From the changelog, the lines for the people who build and check Thoron
+(their labels are BEHIND_THE_SCENES) are folded into one closed block at the end, except in Security, and a
+label with more than MOST_SHOWN_PER_LABEL lines in a section into a closed block of its own; nothing is left out.
+    thoron-release changelog --version 158.0.8127.3000 --chromium-old 156.0.8078.80
+        --chromium-new 158.0.8127.30 --repo . --since <last release tag>
+        [--changelog CHANGELOG.md] [--thoron-version 0.1.2]
+        [--upstream <upstream tree> --upstream-since <commit>] [--series-old <tree> --series-new <tree>]
+        [--security security.json] [--sha256sums SHA256SUMS] [--highlights highlights.md] --out NOTES.md
+security.json is a list of {"cve", "severity", "title"} taken from the Chrome Releases post.

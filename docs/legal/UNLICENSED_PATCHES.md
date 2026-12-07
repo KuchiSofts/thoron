@@ -371,7 +371,7 @@ in GN; there is no program code. The designed part is Thorium's own: one setting
 - What a user would notice is unknown. Inferred: a small difference in either direction. Only a
   measurement can tell: two release builds from one tree, one without the 36 lines, on the same PC with
   nothing else running; Speedometer 3, JetStream 2 and MotionMark (the suite of ROADMAP **Q.1**),
-  start-up and memory with `tools/qa/bench.py`, the size of `chrome.dll`, the link time. A difference
+  start-up and memory with `thoron-qa bench`, the size of `chrome.dll`, the link time. A difference
   inside the suite's own spread from run to run counts as none.
 
 **The way out: ask the author.** It is the owner's to send. Reasons to ask here and nowhere else:
@@ -439,7 +439,7 @@ patches of the series, against the four repositories above and the two others wi
 showed:
 
 1. The release script does not stop on a patch without a licence. Its gate asks only that every
-   licence in the inventory is named in `NOTICE` (`tools/release/release.py`, lines 393-396), and
+   licence in the inventory is named in `NOTICE` (`tools/release/release.py` (now `thoron-release`), lines 393-396), and
    `NOTICE` names "NOT STATED" (line 51). Nothing in it looks at the withheld files.
    `patch_licenses.py` does fail on such a row, but it is run by hand. The new check below closes this
    once the release script calls it.
@@ -483,15 +483,15 @@ showed:
 
 ## The check
 
-[`tools/legal/unlicensed_patches.py`](../../tools/legal/unlicensed_patches.py) keeps four records in
+`thoron-legal unlicensed-patches` ([`crates/legal`](../../crates/legal/src/unlicensed.rs)) keeps four records in
 step: the inventory's rows marked NOT STATED, the research, the withheld files of `source/`, and the
 sections of this page. It fails when a patch without a licence is not withheld, is in the overlay, or
 has no section here; when anything else is withheld without a known reason; and when the inventory
 holds an UNKNOWN.
 
 ```powershell
-py -3 -I tools/legal/unlicensed_patches.py check
-py -3 -I tools/legal/unlicensed_patches.py check --tree <series tree> --release
+cargo run -q -p thoron-legal -- unlicensed-patches check
+cargo run -q -p thoron-legal -- unlicensed-patches check --tree <series tree> --release
 ```
 
 With `--tree` it also reads the series: every patch has a row, and a header says NOT STATED for exactly
@@ -529,5 +529,5 @@ In this order. The only wait, the author's answer, starts first and runs beside 
 8. Records: make the inventory again; export `source/` with the credentials patch as the only
    withheld file; correct `PATCH_ORIGINS.md`, `CREDITS.md`, `NOTICE` and `source/README.md` (findings
    4 to 7, and the six patches' new state).
-9. Close L.1 when `unlicensed_patches.py check --tree <series tree> --release` prints
+9. Close L.1 when `thoron-legal unlicensed-patches check --tree <series tree> --release` prints
    `0 problem(s)` and `NOTICE` has no component without a licence.

@@ -1,0 +1,17 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-adopt-portable"
+version = "0.1.0"
+description = "Takes an upstream Thorium portable folder over into a Thoron portable copy, its key protected at once"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-adopt-portable"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+thoron-import-profile = { path = "../import-profile" }

@@ -133,7 +133,7 @@ out. Someone with administrator rights installs it with the installer ([Install]
   for you. Close it, every window, and choose **Try again**.
 - The command-line tools ask you to try again right after you closed a browser. A browser can still be
   writing its profile in the first half minute after closing. Wait and run the command again.
-- `import_profile.py` refuses because Thoron's folder already holds a profile. It works only into an empty
+- `thoron-import-profile.exe` refuses because Thoron's folder already holds a profile. It works only into an empty
   profile. Close Thoron, rename its `User Data` folder (for example to `User Data before import`) and run it
   again.
 - Chrome's cookies did not come over. They cannot: Chrome locks them to itself. Sign in to your sites again.

@@ -1,0 +1,26 @@
+A portable copy updated from its release's package, end to end and offline (ROADMAP P3.20, P3.12).
+
+The release's package is made by thoron-release portable from a build, with the launcher and the updater given.
+A portable copy one version older is made from the same package (its version folder renamed, so which version a
+start runs is told by the folder chrome://version names), or, with --previous, the last release's own portable
+package is the older copy, so that the updater which runs is the one people have (THREAT_MODEL U14). In a folder with spaces, accented, Cyrillic and Chinese
+letters:
+
+    start     Thoron.exe starts the older version; a setting is changed
+    update    the older copy's own updater: thoron_update --apply-package <release .zip> --version <newer>; it
+              unpacks only the newer version's folder, hands the apply to the updater in it, puts the version in
+              place and refreshes the launcher (its output says each)
+    again     Thoron.exe starts the newer version, the setting kept
+    status    thoron_update --status names the newer version as current and the older as the one before
+    refused   a version the package does not have, and a file that is not a package, switch nothing
+    rollback  after a setting changed in the newer version: `--rollback` without `--confirm` only says what it
+              would do; with `--confirm --restore-profile` it puts the profile back from the snapshot the
+              update took (`--snapshot-profile`), byte for byte, and switches back; the older version's folder
+              is byte for byte what it was before the update, and the next start runs it with the setting
+              from before the update
+
+Nothing leaves the PC: the browser runs headless with every outside name unresolvable.
+    thoron-qa-portable portable-update-check --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
+        --updater <thoron_update.exe> --work <scratch dir> [--previous <last release's portable .zip>]
+        [--report <file for thoron-release release prepare --update-check>]
+Exit status 0 only when every step passes.

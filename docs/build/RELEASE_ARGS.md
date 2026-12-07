@@ -2,14 +2,14 @@
 
 A Thoron release `args.gn` is upstream Thorium's args file for the platform
 (`other/AVX2/win_AVX2_args.gn` on Windows, `other/AVX2/AVX2_args.gn` on Linux) with Thoron's
-deliberate choices applied by [`tools/build/release_args.py`](../../tools/build/release_args.py).
+deliberate choices applied by [`thoron-build release-args`](../../crates/build-tools/src/release_args.rs).
 The tool writes each reason as a `# Thoron:` comment on the line it sets, and `check` refuses an
 args file that differs from these choices or carries Google API keys:
 
 ```powershell
-py -3 -I tools/build/release_args.py compose --upstream <upstream>\other\AVX2\win_AVX2_args.gn `
+thoron-build release-args compose --upstream <upstream>\other\AVX2\win_AVX2_args.gn `
     --platform win --source "gz83 <commit> other/AVX2/win_AVX2_args.gn" --out out\<dir>\args.gn
-py -3 -I tools/build/release_args.py check --args out\<dir>\args.gn --platform win
+thoron-build release-args check --args out\<dir>\args.gn --platform win
 ```
 
 Reviewed on 2026-11-09 against Chromium 158.0.8127.30 with the upstream Thorium 156.0.8078.80
@@ -35,7 +35,7 @@ args, using the values GN resolves for the release output folder (`gn args <out>
 | `enable_hangout_services_extension` | `false` | No hidden component extension that gives Google Meet pages extra system information. |
 | `disable_fieldtrial_testing_config` | `true` | No Google field-trial configuration is compiled in; features keep their coded defaults. |
 | `google_api_key`, `google_default_client_id`, `google_default_client_secret` | not set | `check` refuses any non-empty value. |
-| `symbol_level`, `v8_symbol_level`, `blink_symbol_level` | `0` | The Windows build still writes a `.pdb` per program with function names (no source lines), which `release.py prepare` keeps beside the release folder for crash triage (`docs/qa/CRASH_TRIAGE.md`, section 7). |
+| `symbol_level`, `v8_symbol_level`, `blink_symbol_level` | `0` | The Windows build still writes a `.pdb` per program with function names (no source lines), which `thoron-release release prepare` keeps beside the release folder for crash triage (`docs/qa/CRASH_TRIAGE.md`, section 7). |
 
 ## Google API keys compiled in by a patch
 

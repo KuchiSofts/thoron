@@ -1,9 +1,9 @@
 # What still carries Thorium's name (ROADMAP B.3)
 
-The identity step ([`tools/build/thoron_identity.py`](../../tools/build/thoron_identity.py)) renames
+The identity step ([`thoron-identity`](../../crates/identity/src/lib.rs)) renames
 Thorium to Thoron wherever a person reads the product's name. Three kinds of "Thorium" are left in a
 Thoron build on purpose. This page lists them, says why, and proposes how the first kind can change.
-[`tools/qa/identity_check.py`](../../tools/qa/identity_check.py) reads a build and its installer and
+`thoron-identity-check` ([`crates/qa-checks`](../../crates/qa-checks)) reads a build and its installer and
 reports every "Thorium" that is on none of these lists.
 
 Checked against the patched Chromium 158 tree and the installer of build 158.0.8127.3010 on 2026-11-16.
@@ -96,10 +96,11 @@ Kept, and meant to stay:
 ## Checking a build
 
 ```powershell
-py -3 -I tools\qa\identity_check.py --build <Chrome-bin> --installer <mini installer> `
+target\release\thoron-identity-check.exe --build <Chrome-bin> --installer <mini installer> `
     --sevenzip <7za.exe> --brotli <brotli.exe> --work <scratch dir>
 ```
 
+`cargo build --release -p thoron-qa-checks` builds the program into `target\release`.
 `7za.exe` is in the Chromium tree (`third_party\lzma_sdk\bin\win64`), `brotli.exe` in the build's
 output folder. Without them the setup program inside the installer and the pages packed with brotli are
 not read, and the report says so. The check sorts every "Thorium" it finds into `seen` (to fix),

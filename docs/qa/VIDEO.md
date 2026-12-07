@@ -1,12 +1,13 @@
 # Video and audio playback (ROADMAP Q.8)
 
-`tools/qa/video_check.py` plays every common format to its end in a test browser and counts the frames it
+`thoron-qa-browser video-check` (crates/qa-browser) plays every common format to its end in a test browser and
+counts the frames it
 drops. The clips are made on the PC with ffmpeg (a moving test pattern and a tone), 4 seconds each at 60
 frames a second, and a local server serves them. A clip passes when it plays to its end and drops under 1 %
 of its frames.
 
 ```
-py -3 -I tools/qa/video_check.py --browser <out>\thoron.exe --work <scratch dir> [--out report.json]
+thoron-qa-browser video-check --browser <out>\thoron.exe --work <scratch dir> [--out report.json]
 ```
 
 ## Results, 2026-12-02

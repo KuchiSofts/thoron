@@ -1,0 +1,19 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-browser-checks"
+version = "0.1.0"
+description = "Checks of a built browser: the smoke test and the Manifest V2 ad-blocking check"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-browser-checks"
+path = "src/main.rs"
+
+[dependencies]
+thoron-common = { path = "../common" }
+thoron-win32-process = { path = "../win32-process" }
+regex = "1"
+base64 = "0.22"

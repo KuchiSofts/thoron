@@ -1,0 +1,654 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! `thoron-qa-browser codec-check`: video plays, with a picture and without dropped frames, on each graphics adapter
+//! (ROADMAP P5.7: upstream #1271 and #1285); see [`DOC`].
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use thoron_qa::adblock_site_switch_check::devtools_port;
+use thoron_qa::cdp::WebSocket;
+use thoron_qa::error::{Error, Result};
+use thoron_qa::http::Server;
+use thoron_qa::{files, process, py};
+
+use crate::online_bench::KEEP_RENDERING;
+use crate::{static_files, util};
+
+/// The module's docstring: the help of `thoron-qa-browser codec-check`.
+pub const DOC: &str = r#"Video plays, with a picture and without dropped frames, on each graphics adapter (ROADMAP P5.7: upstream #1271,
+HEVC and AV1 that play black, and #1285, frames dropped on NVIDIA graphics with hardware acceleration).
+
+Plays every clip of --media in a real window on a throwaway profile, hardware acceleration on as by default, from
+a local server on 127.0.0.1, and counts --seconds of each from its second second on (not its start, not the jump
+back of the loop). For each clip it records:
+
+    frames    how many frames were shown and how many dropped (the page's getVideoPlaybackQuality)
+    picture   the mean brightness of the frame, drawn into a small canvas: a black picture is #1271
+    decoder   the decoder the browser chose, from DevTools' Media domain (kVideoDecoderName; a platform decoder
+              is the graphics adapter's own, in hardware)
+
+A clip passes when it plays without an error, about as many frames as its rate are shown, its picture is not
+black, and at most --drops percent of its frames are dropped. With --adapter all it runs once on every graphics
+adapter chrome://gpu lists (--use-adapter-luid), so a PC with integrated and discrete graphics tests both.
+
+The clips are made with ffmpeg from its moving test pattern (--make-media writes them: H.264, HEVC 8 and 10 bit,
+AV1 and VP9, at 1080p and 2160p, 60 frames a second); nothing comes from the network.
+    thoron-qa-browser codec-check --browser <out>\thoron.exe --work <scratch dir> --media <clip folder>
+        [--make-media [--ffmpeg ffmpeg]] [--adapter all|default] [--seconds 5] [--drops 1] [--json <file>]
+"#;
+
+pub const FPS: f64 = 60.0;
+/// Seconds of each clip before frames are counted.
+pub const WARMUP: f64 = 2.0;
+pub const VENDORS: [(&str, &str); 4] = [
+    ("10de", "NVIDIA"),
+    ("1002", "AMD"),
+    ("8086", "Intel"),
+    ("1414", "Microsoft (software)"),
+];
+/// (file, ffmpeg's hardware encoder, its software one, what else ffmpeg is told)
+pub const MEDIA: [(&str, &str, &str, &[&str]); 5] = [
+    (
+        "h264-{h}p60.mp4",
+        "h264_nvenc",
+        "libx264",
+        &["-profile:v", "high", "-pix_fmt", "yuv420p"],
+    ),
+    (
+        "hevc-{h}p60.mp4",
+        "hevc_nvenc",
+        "libx265",
+        &["-profile:v", "main", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+    ),
+    (
+        "hevc10-{h}p60.mp4",
+        "hevc_nvenc",
+        "libx265",
+        &["-profile:v", "main10", "-pix_fmt", "p010le", "-tag:v", "hvc1"],
+    ),
+    ("av1-{h}p60.mp4", "av1_nvenc", "libaom-av1", &["-pix_fmt", "yuv420p"]),
+    (
+        "vp9-{h}p60.webm",
+        "libvpx-vp9",
+        "libvpx-vp9",
+        &["-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1"],
+    ),
+];
+pub const SIZES: [(&str, &str); 2] = [("1920x1080", "12M"), ("3840x2160", "40M")];
+pub const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>codec check</title>
+<body style="margin:0;background:#000">
+<video id="v" muted loop autoplay playsinline style="width:960px" src="/media/%s"></video>
+<canvas id="c" width="64" height="36" hidden></canvas>
+<script>
+window.result = () => {
+  const v = document.getElementById('v');
+  const q = v.getVideoPlaybackQuality();
+  let bright = -1;
+  try {
+    const c = document.getElementById('c').getContext('2d', {willReadFrequently: true});
+    c.drawImage(v, 0, 0, 64, 36);
+    const d = c.getImageData(0, 0, 64, 36).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+    bright = sum / (d.length / 4) / 3;
+  } catch (e) {}
+  return JSON.stringify({total: q.totalVideoFrames, dropped: q.droppedVideoFrames, bright,
+                         width: v.videoWidth, height: v.videoHeight,
+                         error: v.error ? v.error.code + ' ' + (v.error.message || '') : ''});
+};
+</script>"#;
+
+fn regex(cell: &'static std::sync::OnceLock<Regex>, pattern: &str) -> &'static Regex {
+    cell.get_or_init(|| Regex::new(pattern).expect("the pattern is valid"))
+}
+
+/// The video decoder the Media domain's events name, and whether it is the platform's (hardware) one.
+pub fn decoder_of(events: &[Value]) -> Map<String, Value> {
+    let mut found = Map::new();
+    for e in events {
+        if !py::eq_of(e.get("method"), &json!("Media.playerPropertiesChanged")) {
+            continue;
+        }
+        let properties = e
+            .get("params")
+            .and_then(|p| p.get("properties"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        for prop in &properties {
+            let name = prop.get("name");
+            let value = py::str_of(prop.get("value"));
+            let value = value.trim_matches('"');
+            if py::eq_of(name, &json!("kVideoDecoderName")) {
+                found.insert("decoder".into(), json!(value));
+            } else if py::eq_of(name, &json!("kIsPlatformVideoDecoder")) {
+                found.insert("hardware".into(), json!(value.to_lowercase() == "true"));
+            }
+        }
+    }
+    found
+}
+
+fn number(value: Option<&Value>, default: f64) -> f64 {
+    match value {
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(v) => v.as_f64().unwrap_or(default),
+        None => default,
+    }
+}
+
+/// `f"{x:.{digits}f}"` of a number from the page.
+fn fixed(value: f64, digits: usize) -> String {
+    format!("{value:.digits$}")
+}
+
+/// What is wrong with one clip's playback (`got`: what the page said, None when it could not be read).
+pub fn clip_problems(name: &str, got: Option<&Map<String, Value>>, seconds: f64, drops_pct: f64) -> Vec<String> {
+    let Some(got) = got.filter(|g| !g.is_empty()) else {
+        return vec![format!("{name}: the page could not be read")];
+    };
+    if py::truthy_of(got.get("error")) {
+        return vec![format!("{name}: the video failed ({})", py::str_of(got.get("error")))];
+    }
+    let mut out = Vec::new();
+    let zero = json!(0);
+    let (total_value, dropped_value) = (got.get("total").unwrap_or(&zero), got.get("dropped").unwrap_or(&zero));
+    let (total, dropped) = (number(Some(total_value), 0.0), number(Some(dropped_value), 0.0));
+    if total < FPS * seconds * 0.8 {
+        out.push(format!(
+            "{name}: {} frames in {} s, not about {}",
+            py::str(total_value),
+            py::format_g(seconds),
+            py::format_g(FPS * seconds)
+        ));
+    }
+    if total != 0.0 && dropped * 100.0 / total > drops_pct {
+        out.push(format!(
+            "{name}: {} of {} frames dropped ({} %)",
+            py::str(dropped_value),
+            py::str(total_value),
+            fixed(dropped * 100.0 / total, 1)
+        ));
+    }
+    let bright = number(got.get("bright"), -1.0);
+    if bright < 8.0 {
+        out.push(format!(
+            "{name}: the picture is black (brightness {})",
+            fixed(bright, 1)
+        ));
+    }
+    out
+}
+
+/// The graphics adapters chrome://gpu lists: vendor, device, LUID (for --use-adapter-luid), in use or not.
+///
+/// chrome://gpu's text of one adapter: "GPU0 :VENDOR= 0x10de, DEVICE=0x...., ..., LUID={0,1234}, ... *ACTIVE*",
+/// one after the other with nothing between them. Python's pattern ends with a look-ahead to the next adapter or
+/// the end, which this finds by a second search.
+pub fn adapters(gpu_text: &str) -> Vec<Map<String, Value>> {
+    static HEAD: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static NEXT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let head = regex(
+        &HEAD,
+        r"(?is)GPU(\d+)\s*:\s*VENDOR\s*=\s*0x([0-9a-f]{4}),\s*DEVICE\s*=\s*0x([0-9a-f]{4}).*?LUID\s*=\s*\{(-?\d+),\s*(\d+)\}",
+    );
+    let next = regex(&NEXT, r"(?i)GPU\d+\s*:\s*VENDOR");
+    // `$` without MULTILINE: the end, or just before a last \n
+    let dollar = if gpu_text.ends_with('\n') {
+        gpu_text.len() - 1
+    } else {
+        gpu_text.len()
+    };
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at <= gpu_text.len() {
+        let Some(m) = head.captures_at(gpu_text, at) else {
+            break;
+        };
+        let end = m.get(0).map_or(at, |g| g.end());
+        let rest_end = match next.find_at(gpu_text, end) {
+            Some(n) if n.start() < dollar.max(end) => n.start(),
+            _ => dollar.max(end),
+        };
+        let rest = &gpu_text[end..rest_end.min(gpu_text.len())];
+        let vendor = m[2].to_lowercase();
+        let name = VENDORS
+            .iter()
+            .find(|(id, _)| *id == vendor)
+            .map_or_else(|| format!("0x{vendor}"), |(_, n)| n.to_string());
+        let mut adapter = Map::new();
+        adapter.insert("gpu".into(), json!(m[1].parse::<i64>().unwrap_or(0)));
+        adapter.insert("vendor".into(), json!(name));
+        adapter.insert("device".into(), json!(&m[3]));
+        adapter.insert("luid".into(), json!(format!("{},{}", &m[4], &m[5])));
+        adapter.insert("active".into(), json!(rest.to_uppercase().contains("ACTIVE")));
+        out.push(adapter);
+        at = rest_end.max(end);
+    }
+    out
+}
+
+/// A program that ran with `check=True`: CalledProcessError when it failed.
+fn checked(command: &mut Command) -> Result<()> {
+    let status = command.status()?;
+    if status.success() {
+        return Ok(());
+    }
+    let words: Vec<String> = std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(|a| thoron_common::python::repr(&a.to_string_lossy()))
+        .collect();
+    Err(Error::Os(format!(
+        "Command '[{}]' returned non-zero exit status {}.",
+        words.join(", "),
+        status.code().unwrap_or(1)
+    )))
+}
+
+/// Writes the clips with ffmpeg's test pattern; a hardware encoder when ffmpeg has it, else the software one.
+pub fn make_media(folder: &Path, ffmpeg: &str) -> Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(folder)?;
+    let listed = process::run(Command::new(ffmpeg).args(["-hide_banner", "-encoders"]), None)?.text();
+    let mut made = Vec::new();
+    for (size, rate) in SIZES {
+        let height = size.split('x').nth(1).unwrap_or("");
+        for (pattern, hardware, software, extra) in MEDIA {
+            let target = folder.join(pattern.replace("{h}", height));
+            let named = Regex::new(&format!(r"\s{}\s", regex::escape(hardware))).expect("an escaped name is valid");
+            let encoder = if named.is_match(&listed) { hardware } else { software };
+            let mut command = Command::new(ffmpeg);
+            command.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i"]);
+            command.arg(format!("testsrc2=size={size}:rate={}:duration=8", FPS as i64));
+            command.args(["-c:v", encoder, "-b:v", rate]).args(extra);
+            if target.extension().is_some_and(|e| e == "mp4") {
+                command.args(["-movflags", "+faststart"]);
+            }
+            command.arg(&target);
+            checked(&mut command)?;
+            made.push(target);
+        }
+    }
+    Ok(made)
+}
+
+/// The local site: /play/<clip> is the page that plays it, /media/<clip> the clip itself.
+pub struct Site {
+    server: Server,
+    pub port: u16,
+}
+
+impl Site {
+    pub fn new(media: &Path) -> Result<Site> {
+        let directory = media.to_path_buf();
+        let server = Server::start_handling(0, static_files::SIMPLE, move |request, reply| {
+            let head_only = match request.method.as_str() {
+                "GET" => false,
+                "HEAD" => true,
+                other => {
+                    let _ = reply.send_error(501, Some(&format!("Unsupported method ('{other}')")));
+                    return;
+                }
+            };
+            if head_only {
+                // do_HEAD is the one of SimpleHTTPRequestHandler: the path as it came
+                static_files::serve(
+                    &request.path,
+                    &directory,
+                    &static_files::EXTENSIONS,
+                    true,
+                    &request.headers,
+                    reply,
+                );
+                return;
+            }
+            if let Some(clip) = request.path.strip_prefix("/play/") {
+                let body = PAGE.replacen("%s", clip, 1);
+                reply.send_response(200);
+                reply.send_header("Content-Type", "text/html; charset=utf-8");
+                reply.send_header("Content-Length", &body.len().to_string());
+                if reply.end_headers().is_ok() {
+                    let _ = reply.write(body.as_bytes());
+                }
+                return;
+            }
+            if let Some(rest) = request.path.strip_prefix("/media") {
+                if rest.starts_with('/') {
+                    static_files::serve(
+                        rest,
+                        &directory,
+                        &static_files::EXTENSIONS,
+                        false,
+                        &request.headers,
+                        reply,
+                    );
+                    return;
+                }
+            }
+            let _ = reply.send_error(404, None);
+        })?;
+        let port = server.port();
+        Ok(Site { server, port })
+    }
+
+    pub fn shutdown(&mut self) {
+        self.server.shutdown();
+    }
+}
+
+fn launch_args(browser: &Path, profile: &Path, luid: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        util::text(browser),
+        format!("--user-data-dir={}", util::text(profile)),
+        "--no-first-run".into(),
+        "--no-default-browser-check".into(),
+        "--disable-extensions".into(),
+        "--autoplay-policy=no-user-gesture-required".into(),
+        "--mute-audio".into(),
+    ];
+    args.extend(KEEP_RENDERING.iter().map(|s| s.to_string()));
+    if let Some(luid) = luid {
+        args.push(format!("--use-adapter-luid={luid}"));
+    }
+    args.extend([
+        "--window-position=40,40".into(),
+        "--window-size=1100,700".into(),
+        "--remote-debugging-port=0".into(),
+        "about:blank".into(),
+    ]);
+    args
+}
+
+fn value(ws: &mut WebSocket, expression: &str) -> Result<Value> {
+    Ok(util::result_value(&util::evaluate_awaited(ws, expression)?))
+}
+
+/// chrome://gpu's text, waited for until it names a vendor (20 s at most).
+pub fn gpu_page(port: u16) -> Result<String> {
+    let mut ws = util::open_tab(port, "chrome://gpu")?;
+    let read = (|| -> Result<String> {
+        let mut text = String::new();
+        for _ in 0..20 {
+            py::sleep(1.0);
+            // the page's text is inside its <info-view>'s shadow tree
+            let got = value(
+                &mut ws,
+                "(document.querySelector('info-view') || {}).shadowRoot ? \
+                 document.querySelector('info-view').shadowRoot.textContent : ''",
+            )?;
+            text = if py::truthy(&got) { py::str(&got) } else { String::new() };
+            if text.contains("VENDOR") {
+                break;
+            }
+        }
+        Ok(text)
+    })();
+    ws.close();
+    read
+}
+
+/// `x - y` of two numbers from the page, an int when both are.
+fn minus(x: &Value, y: &Value) -> Value {
+    match (x.as_i64(), y.as_i64()) {
+        (Some(a), Some(b)) => json!(a - b),
+        _ => json!(number(Some(x), 0.0) - number(Some(y), 0.0)),
+    }
+}
+
+fn read_result(ws: &mut WebSocket) -> Result<Option<Map<String, Value>>> {
+    let raw = value(ws, "window.result ? window.result() : ''")?;
+    if !py::truthy(&raw) {
+        return Ok(None);
+    }
+    match util::loads_or(&raw, "null")? {
+        Value::Object(map) => Ok(Some(map)),
+        Value::Null => Ok(None),
+        other => Err(Error::Value(format!("not an object: {}", py::repr(&other)))),
+    }
+}
+
+/// One clip in a tab of its own; what the page said, with the decoder.
+fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Option<Map<String, Value>>> {
+    let target = thoron_qa::adblock_site_switch_check::open(port, "about:blank")?;
+    let address = target
+        .get("webSocketDebuggerUrl")
+        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
+    let mut ws = WebSocket::new(&py::str(address))?;
+    ws.keep_events = true;
+    let played = (|| -> Result<Option<Map<String, Value>>> {
+        ws.call("Media.enable", Value::Null)?;
+        ws.call(
+            "Page.navigate",
+            json!({"url": format!("http://127.0.0.1:{site_port}/play/{clip}")}),
+        )?;
+        // counted from WARMUP s on, so that neither the start nor the jump back of the loop (the clips are 8 s)
+        // is in it: what is measured is steady playback
+        py::sleep(WARMUP);
+        let first = read_result(&mut ws)?;
+        py::sleep(seconds);
+        let mut got = read_result(&mut ws)?;
+        if let (Some(got), Some(first)) = (got.as_mut(), first.as_ref()) {
+            let zero = json!(0);
+            for key in ["total", "dropped"] {
+                let now = got.get(key).cloned().ok_or_else(|| Error::key(key))?;
+                got.insert(key.into(), minus(&now, first.get(key).unwrap_or(&zero)));
+            }
+        }
+        if let Some(got) = got.as_mut() {
+            got.extend(decoder_of(&ws.events));
+        }
+        Ok(got)
+    })();
+    ws.close();
+    match played {
+        Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Value(_)) => {
+            let mut failed = Map::new();
+            failed.insert("error".into(), json!(format!("the page failed ({e})")));
+            Ok(Some(failed))
+        }
+        other => other,
+    }
+}
+
+/// One run of every clip on one adapter (None: the browser's own choice).
+#[allow(clippy::too_many_arguments)]
+pub fn run_adapter(
+    browser: &Path,
+    work: &Path,
+    site: &Site,
+    clips: &[String],
+    seconds: f64,
+    drops: f64,
+    luid: Option<&str>,
+    out: &mut dyn Write,
+) -> Result<Map<String, Value>> {
+    let profile = files::mkdtemp("codec-", work)?;
+    let mut proc = util::start(&launch_args(browser, &profile, luid))?;
+    let mut port = None;
+    let mut result = Map::new();
+    result.insert("luid".into(), luid.map_or(Value::Null, |l| json!(l)));
+    result.insert("clips".into(), json!({}));
+    result.insert("problems".into(), json!([]));
+    let ran = (|| -> Result<()> {
+        let found = devtools_port(&profile)?;
+        port = Some(found);
+        let listed = adapters(&gpu_page(found)?);
+        let active = listed
+            .iter()
+            .find(|a| py::truthy_of(a.get("active")))
+            .map_or(Value::Null, |a| Value::Object(a.clone()));
+        result.insert(
+            "adapters".into(),
+            Value::Array(listed.into_iter().map(Value::Object).collect()),
+        );
+        result.insert("active".into(), active);
+        for clip in clips {
+            let got = play(found, site.port, clip, seconds)?;
+            let problems = clip_problems(clip, got.as_ref(), seconds, drops);
+            if let Some(Value::Object(all)) = result.get_mut("clips") {
+                all.insert(clip.clone(), got.clone().map_or(Value::Null, Value::Object));
+            }
+            if let Some(Value::Array(all)) = result.get_mut("problems") {
+                all.extend(problems.iter().map(|p| json!(p)));
+            }
+            let shown = got.unwrap_or_default();
+            let said = |key: &str| shown.get(key).map_or_else(|| "?".to_string(), py::str);
+            let _ = writeln!(
+                out,
+                "  {}  {clip}: {}{}, {} of {} frames dropped, brightness {}",
+                if problems.is_empty() { "PASS" } else { "FAIL" },
+                said("decoder"),
+                if py::truthy_of(shown.get("hardware")) {
+                    " (hardware)"
+                } else {
+                    ""
+                },
+                said("dropped"),
+                said("total"),
+                fixed(number(shown.get("bright"), -1.0), 0)
+            );
+            for f in &problems {
+                let _ = writeln!(out, "        {f}");
+            }
+            let _ = out.flush();
+        }
+        Ok(())
+    })();
+    if let Err(e) = ran {
+        if !(e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))) {
+            util::close_or_stop(port, &mut proc, &profile)?;
+            files::rmtree(&profile);
+            return Err(e);
+        }
+        if let Some(Value::Array(all)) = result.get_mut("problems") {
+            all.push(json!(format!("the run failed: {e}")));
+        }
+    }
+    util::close_or_stop(port, &mut proc, &profile)?;
+    files::rmtree(&profile);
+    Ok(result)
+}
+
+/// The command line.
+pub struct Options {
+    pub browser: PathBuf,
+    pub work: PathBuf,
+    pub media: PathBuf,
+    pub make_media: bool,
+    pub ffmpeg: String,
+    pub adapter: String,
+    pub seconds: f64,
+    pub drops: f64,
+    pub json: Option<PathBuf>,
+}
+
+fn clip_names(media: &Path) -> Result<Vec<String>> {
+    let mut clips = Vec::new();
+    for entry in std::fs::read_dir(media)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // Path.suffix: from the last dot, unless the name starts or ends there
+        let suffix = match name.rfind('.') {
+            Some(i) if i > 0 && i + 1 < name.len() => &name[i..],
+            _ => "",
+        };
+        if suffix == ".mp4" || suffix == ".webm" {
+            clips.push(name);
+        }
+    }
+    clips.sort();
+    Ok(clips)
+}
+
+/// `main()` once the command line is read: every clip on every adapter; the exit code.
+pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match run_main(a, out) {
+        Ok(code) => code,
+        Err(e) => util::complain(err, &e),
+    }
+}
+
+fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
+    std::fs::create_dir_all(&a.work)?;
+    if a.make_media {
+        make_media(&a.media, &a.ffmpeg)?;
+    }
+    let clips = clip_names(&a.media)?;
+    if clips.is_empty() {
+        writeln!(
+            out,
+            "CODEC CHECK: FAILED (no clips in --media; --make-media writes them)"
+        )?;
+        return Ok(1);
+    }
+    let mut runs: Vec<Map<String, Value>> = Vec::new();
+    let mut site = Site::new(&a.media)?;
+    let ran = (|| -> Result<()> {
+        writeln!(out, "adapter: the browser's own choice")?;
+        let first = run_adapter(&a.browser, &a.work, &site, &clips, a.seconds, a.drops, None, out)?;
+        runs.push(first.clone());
+        if a.adapter == "all" {
+            let listed = first
+                .get("adapters")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let active_luid = first
+                .get("active")
+                .filter(|a| py::truthy(a))
+                .and_then(|a| a.get("luid"))
+                .cloned();
+            for adapter in listed {
+                let luid = adapter.get("luid").cloned().unwrap_or(Value::Null);
+                if active_luid.as_ref().is_some_and(|l| py::eq(l, &luid)) {
+                    continue;
+                }
+                let vendor = py::str_of(adapter.get("vendor"));
+                if vendor.starts_with("Microsoft") {
+                    continue;
+                }
+                let luid = py::str(&luid);
+                writeln!(out, "adapter: {vendor} (LUID {luid})")?;
+                runs.push(run_adapter(
+                    &a.browser,
+                    &a.work,
+                    &site,
+                    &clips,
+                    a.seconds,
+                    a.drops,
+                    Some(&luid),
+                    out,
+                )?);
+            }
+        }
+        Ok(())
+    })();
+    site.shutdown();
+    ran?;
+    if let Some(path) = &a.json {
+        let all = Value::Array(runs.iter().cloned().map(Value::Object).collect());
+        files::write_text(path, &py::dumps_indent(&all, 1))?;
+    }
+    let mut problems = Vec::new();
+    for r in &runs {
+        let active = r.get("active").filter(|a| py::truthy(a));
+        let who = match active.and_then(|a| a.get("vendor")) {
+            Some(vendor) => py::str(vendor),
+            None => py::str_of(r.get("luid")),
+        };
+        for p in r.get("problems").and_then(Value::as_array).into_iter().flatten() {
+            problems.push(format!("{who}: {}", py::str(p)));
+        }
+    }
+    let verdict = if problems.is_empty() {
+        "PASSED".to_string()
+    } else {
+        format!("FAILED ({} problem(s))", problems.len())
+    };
+    writeln!(out, "CODEC CHECK: {verdict}")?;
+    Ok(if problems.is_empty() { 0 } else { 1 })
+}

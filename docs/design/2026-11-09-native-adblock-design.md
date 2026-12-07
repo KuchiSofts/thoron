@@ -27,7 +27,7 @@ limits:
 - G2. It reads the same filter lists people already trust (EasyList, EasyPrivacy, uBlock filters,
   malware lists), with the same syntax.
 - G3. Faster page loads and lower CPU and memory than uBlock Origin alone, measured with
-  `tools/qa/bench.py` on ad-heavy local test pages.
+  `thoron-qa bench` on ad-heavy local test pages.
 - G4. It keeps working on every Chromium version, with no dependency on Manifest V2.
 - G5. Per-site switch ("block ads on this site": on/off) in the page info bubble, kept across updates.
 
@@ -115,7 +115,7 @@ a real page (it becomes P5.14's first step).
 - `adblock` **0.13.3**: Chromium's crate tooling refuses versions younger than 14 days (supply-chain rule), so
   0.13.5 waits.
 - Crates come from Chromium's own `gnrt` (vendor, then gen), pinned and checksummed in `Cargo.lock`;
-  `tools/build/rust_crates.py` repeats it on Windows (where `gnrt` passes paths git and `gn` reject).
+  `thoron-build rust-crates` repeats it on Windows (where `gnrt` passes paths git and `gn` reject).
 - `regex` outside tests: Chromium lists the Rust `regex` crate for tests only and uses RE2 in C++.
   `adblock` always needs it. Thoron allows it (with `aho-corasick`): memory-safe Rust with guaranteed
   linear-time matching, so a hostile list cannot cause catastrophic backtracking. Recorded in
@@ -132,7 +132,7 @@ end with `ERR_BLOCKED_BY_CLIENT`. It is off unless the `ThoronNativeAdblock` fea
 (6.9 MB) are taken at build time from the pinned uBlock Origin CRX and shipped next to the browser; the
 engine is built from them on a background thread at the first page load.
 
-On the local ad test page of `tools/build/mv2_check.py --native` (offline, fresh profile, no extension),
+On the local ad test page of `thoron-browser-checks mv2-check --native` (offline, fresh profile, no extension),
 the engine alone blocked **all 10** ad requests; none reached the server. uBlock Origin on the same page
 blocks 9 of 10 (its first request goes out while it starts). Cosmetic filtering stays uBlock Origin's job.
 
@@ -171,7 +171,7 @@ per list: where it came from, its rule count and what happened) are written atom
 start the saved engine is used when this browser version wrote it; after a browser update the shipped
 engine is used until the next check. Profiles and browsing data are never touched.
 
-Tested offline with `tools/qa/adblock_update_check.py` (a local list server, throwaway profiles, the
+Tested offline with `thoron-adblock-update-check` (a local list server, throwaway profiles, the
 browser accepts a test list address only on loopback): a good update is used within about 2 seconds and
 blocks a new test host; after a restart the saved engine blocks it from the first request with no
 download; a shrunken list, a list with `@@*`, a web page instead of a list, and an update that drops
@@ -195,7 +195,7 @@ everywhere. Chromium's own abusive-ads filter reads the same setting, so the two
 - Page info shows the Ads row on every site while native blocking is on (upstream shows it only after
   Chromium's abusive-ads filter acted on the site).
 
-Tested offline with `tools/qa/adblock_site_switch_check.py`, which makes the choice through the
+Tested offline with `thoron-qa-adblock-engine adblock-site-switch-check`, which makes the choice through the
 Settings page's own handlers: with no choice all 10 ad requests are blocked; ads allowed on the test
 site, or allowed by default, let all 10 through; after a normal browser exit and a new start the choice
 is kept and all 10 still load.
@@ -259,7 +259,7 @@ Chromium a Rust panic ends the process. The check was only put on record after t
 read, so a list that made the parser abort would have ended the browser 2 minutes after every start, for
 as long as the list host served it. Now the check is recorded first, with the result "interrupted", and
 the final result replaces it; after an abort the next attempt is 4 days away and the previous engine stays
-in use. `tools/qa/adblock_update_check.py` tests it by serving a valid but very long list and killing the
+in use. `thoron-adblock-update-check` tests it by serving a valid but very long list and killing the
 browser the moment the record appears: the record is there, and the next start downloads nothing, keeps
 the previous engine and stays up (8 scenarios pass). Not done: a fuzz run of the parser itself (P5.17).
 
@@ -315,7 +315,7 @@ the previous engine and stays up (8 scenarios pass). Not done: a fuzz run of the
 
 ## 9. Proof that it is better (measured, not claimed)
 
-Before it is turned on by default, with `tools/qa/bench.py` and new ad-heavy local test pages (copies
+Before it is turned on by default, with `thoron-qa bench` and new ad-heavy local test pages (copies
 of typical news and recipe page structures with ad and tracker requests, served on 127.0.0.1):
 
 | Measure | Target |
@@ -328,7 +328,7 @@ of typical news and recipe page structures with ad and tracker requests, served 
 
 ### 9.1 First measurement (P5.17, 2026-11-10, offline part)
 
-`tools/qa/adblock_proof.py` loads three ad-heavy local test pages (news, recipe and blog structures: 48 ad and
+`thoron-qa-adblock-lists adblock-proof` loads three ad-heavy local test pages (news, recipe and blog structures: 48 ad and
 tracker requests in all, some added by the ad scripts themselves as real ones do, plus third-party libraries,
 fonts and images a page needs) in four configurations on fresh throwaway profiles: no blocker, uBlock Origin
 1.75 alone, the native engine alone, and both. It is fully offline: the real ad and tracker host names are sent
@@ -385,7 +385,7 @@ is repeated when they are in.
 Measured in turns (2026-11-11, evening). The tool used to measure one configuration from start to end
 before the next. On a desktop that is also used for other things that is not a fair comparison: if the
 machine gets busier half way, only the later configurations pay, and the same build gave the native
-blocker 10.2 % in one run and 8.6 % in the next. `tools/qa/adblock_proof.py --turns N` now starts all
+blocker 10.2 % in one run and 8.6 % in the next. `thoron-qa-adblock-lists adblock-proof --turns N` now starts all
 browsers first and takes the measured loads in N turns, one configuration after the other in each turn
 (a different one first each time), counting each turn's CPU on its own. With three turns, on the build
 with everything up to P5.25 (`docs/perf/2026-11-11-native-adblock-proof-turns.md`):
@@ -403,7 +403,7 @@ afternoon. The 10 % load target is not met. Later comparisons should use `--turn
 
 ### 9.2 Breakage on popular sites (P5.17, 2026-11-11)
 
-`tools/qa/adblock_breakage.py` loads real sites: 99 of the first 100 domains of the Tranco research ranking
+`thoron-qa-adblock-lists adblock-breakage` loads real sites: 99 of the first 100 domains of the Tranco research ranking
 (list Y895G, 2026-11-10) whose home page is a real page on the same site (`tools/qa/sites/`; one is left out
 because the repository's content rules do not allow its name). Each is loaded with
 uBlock Origin alone, the native engine alone, and both, in throwaway profiles. A site is flagged when a
@@ -562,11 +562,11 @@ network would have marked a real answer (same-site, CORS or opaque), and nothing
 `redirect-rule` filter only supplies its stand-in when another filter blocks the request. Checked:
 - 16 engine tests, among them the stand-in rules, a list that is not allowed trusted scriptlets, and a
   saved engine that keeps its rules' trust but needs its resources given again;
-- on the offline test pages (`tools/qa/adblock_proof.py`, which now tells a stand-in from a real load and
+- on the offline test pages (`thoron-qa-adblock-lists adblock-proof`, which now tells a stand-in from a real load and
   from a block) the native engine answers the same 12 blocked scripts with stand-ins as uBlock Origin,
   with nothing let through and nothing needed blocked;
 - the page's blocked count includes requests answered with a stand-in
-  (`tools/qa/adblock_site_switch_check.py`: 10 stand-ins, count 10).
+  (`thoron-qa-adblock-engine adblock-site-switch-check`: 10 stand-ins, count 10).
 
 ### 12.3 In the page
 
@@ -599,7 +599,7 @@ As built (P5.20, 2026-11-11):
 - Besides a site's own rules the engine returns the generic rules that cannot be looked up by class or
   id (uBlock Origin's "highly generic" set): 546 selectors, about 22 KB, for every document that has no
   `generichide` exception. Rules that can be looked up by class or id are P5.21.
-- Checked with `tools/qa/adblock_cosmetic_check.py`, which picks a site from the bundled lists that has
+- Checked with `thoron-qa-adblock-engine adblock-cosmetic-check`, which picks a site from the bundled lists that has
   both a simple scriptlet rule and a simple hide rule and serves a page under its name from a local
   server: with blocking on, the scriptlet ran before the page's first script and the element is hidden,
   in the page and inside a frame; with blocking off, or ads allowed on that site, nothing is touched.
@@ -626,7 +626,7 @@ Generic hide rules as built (P5.21, 2026-11-11). The lists hold about 13,000 rul
 - A rule stays in force once inserted, so elements that arrive later with an already reported class are
   hidden at once. What is missed: a class name that first appears more than 15 seconds after load. A
   mutation observer would catch those and is left for later, if the breakage and blocking checks ask for it.
-- Checked with `tools/qa/adblock_cosmetic_check.py`: an element with a generic rule's class that is there
+- Checked with `thoron-qa-adblock-engine adblock-cosmetic-check`: an element with a generic rule's class that is there
   from the start and one the page adds a second after load are both hidden, in the page and in a frame,
   and neither is with blocking off or ads allowed on the site.
 - Cost: none that the measurement shows. With generic rules in, the test pages load in 306.8 ms (306.9
@@ -803,7 +803,7 @@ Checked (2026-11-11, on the build with all of it):
 - 47 unit tests in the engine crate: 12 for the selector compiler, 7 for the `$removeparam` forms, 10 new
   ones for the bridge (clean addresses, the dropped forms before and after saving, policies, rules for
   the runner, a saved engine of another layout).
-- `tools/qa/adblock_syntax_check.py`, offline, on throwaway profiles. It runs the runner on a fixture
+- `thoron-qa-adblock-engine adblock-syntax-check`, offline, on throwaway profiles. It runs the runner on a fixture
   page with 25 hand-written rules, one per operator and action, and again after the page changes (a
   watched attribute, a new element, text that no longer matches). Then it takes the first simple real
   rule of each kind from the bundled lists and serves a page under that rule's site name: an element
@@ -861,7 +861,7 @@ Documents (a page, a frame in one).
   would not load at all.
 
 Checked (2026-11-11):
-- `tools/qa/adblock_redirect_check.py`, offline, on throwaway profiles. A page whose requests all meet
+- `thoron-qa-adblock-engine adblock-redirect-check`, offline, on throwaway profiles. A page whose requests all meet
   a redirect first: a script, an image, a fetch, a frame and a script through two redirects that lead to
   an ad host never reach it, and the script does not run; a fetch and a frame redirected to an address
   with a parameter are asked for at the clean address; a script and an image redirected within the site
@@ -914,7 +914,7 @@ Chromium fetches some things through loaders of their own. Each kind, and what i
   itself does not run: when the page asks for it, that request is blocked.
 
 Checked (2026-11-11):
-- `tools/qa/adblock_worker_check.py`, offline, on throwaway profiles, with a page on 127.0.0.1 (a service
+- `thoron-qa-adblock-engine adblock-worker-check`, offline, on throwaway profiles, with a page on 127.0.0.1 (a service
   worker needs a trustworthy address). A worker and a shared worker whose script has a path the lists
   block on every site (the first plain rule of that kind in the bundled lists) are not fetched and do
   not start; the site's own service worker registers, and the script it imports from an ad host is not
@@ -953,7 +953,7 @@ blocks such connections; the native blocker did not.
   for testing are not added to a WebSocket's handshake while native blocking is on.
 
 Checked (2026-11-11):
-- `tools/qa/adblock_worker_check.py` (which now also opens sockets; its server answers a real WebSocket
+- `thoron-qa-adblock-engine adblock-worker-check` (which now also opens sockets; its server answers a real WebSocket
   handshake): with blocking on, a WebSocket to an ad host is not opened and the server never hears of
   it, while a WebSocket to the site itself opens; with blocking off, or ads allowed on the site, both
   open.
@@ -1006,7 +1006,7 @@ the browser's own resources, and no markup made from text (the page is built wit
 messages are checked for shape and size before anything is done. The page exists only while the
 `ThoronNativeAdblock` feature is on.
 
-Checked with `tools/qa/adblock_settings_check.py`, offline, in 14 steps that work the page like a person:
+Checked with `thoron-qa-adblock-ui adblock-settings-check`, offline, in 14 steps that work the page like a person:
 own rules block; a rule that allows everything is refused and the box keeps the text; an added list
 blocks, shows its title, and its rule that asks for trust is not carried out; a web page and an address
 that is not secure are refused; a list switched off stops blocking and blocks again when switched on, with
@@ -1052,7 +1052,7 @@ Coverage: 240 of the 241 lines. The one left out is a rule for a podcast's audio
 is not a navigation.
 
 Checked: 15 engine tests (every step, the parsing of rules with options before and after the steps, trust
-by list id, saving, `-blocked`), and `tools/qa/adblock_urlskip_check.py`, offline, with two real rules of
+by list id, saving, `-blocked`), and `thoron-qa-adblock-engine adblock-urlskip-check`, offline, with two real rules of
 the lists: one that reads the destination from a parameter and one that also decodes it from base64. With
 native blocking on, the destination is reached and the redirector is never asked; a form sent with POST and
 a frame go to the redirector; with native blocking off nothing is skipped.
@@ -1093,7 +1093,7 @@ Coverage: all 11 lines.
 
 Checked: 5 engine tests (the rewriting, what is left out, the policy of a page and of a frame, exceptions,
 trust by list id, saving, and a `$removeparam` rule of an untrusted list that names the other options too),
-and two new cases in `tools/qa/adblock_syntax_check.py`, offline, with the real rules: a page whose own
+and two new cases in `thoron-qa-adblock-engine adblock-syntax-check`, offline, with the real rules: a page whose own
 header keeps every feature for the site, and a page on the site of the exception. With native blocking on,
 every feature the rules name that this build has is off for the first page (6 of the 10; the other four,
 for ad auctions, interest groups, attribution reporting and private aggregation, are not in a plain http
@@ -1149,10 +1149,10 @@ an address with `&header=` in it, not a rule of this kind.
 
 Checked: 17 engine tests (the value syntax, the opposite, regular expressions and wildcards, splitting
 the options, `to=`, `strict1p`, exceptions and `important`, types passed over, saving, the method), and
-`tools/qa/adblock_header_check.py`, offline, with four real rules of the lists: a header by name, a header
+`thoron-qa-adblock-engine adblock-header-check`, offline, with four real rules of the lists: a header by name, a header
 by value, a redirect to a known address, and a frame. Each has an answer with the header and one without:
 with native blocking on, only the first is stopped; with blocking off, and with ads allowed on the site,
-both load. `tools/qa/adblock_syntax_check.py` has a case for `method=` with a real rule: a `POST` to the
+both load. `thoron-qa-adblock-engine adblock-syntax-check` has a case for `method=` with a real rule: a `POST` to the
 tracker is stopped and a `GET` to the same address is not.
 
 Security review. Nothing new is sent anywhere; an answer can only end its own request. The values are
@@ -1178,7 +1178,7 @@ bundled lists hold 16 such lines.
   before `$urlskip` and the removal of tracking parameters, as in uBlock Origin. Any other request is sent to
   the new address without the page being told, so only to another address of the same origin.
 - Coverage: 16 of the 16 lines. Checked by 9 engine tests and
-  `tools/qa/adblock_uritransform_check.py`, offline, with two real rules (a page whose address is rewritten, a
+  `thoron-qa-adblock-engine adblock-uritransform-check`, offline, with two real rules (a page whose address is rewritten, a
   script fetched from its rewritten address): with native blocking on only the new address is asked for; with
   blocking off, and with ads allowed on the site, only the old one.
 
@@ -1195,7 +1195,7 @@ reach. `:shadow(selector)` looks inside: `[id^="outbrain_widget_"]:has(:shadow(a
   an element it marks inside a shadow tree the declarations of its mark in its own style while it is marked,
   and gives the old style back when the mark goes.
 - Coverage: both lines of the bundled lists. Checked by two engine tests, a rule of the runner battery (an element
-  in an open shadow tree is hidden) and a case of `tools/qa/adblock_syntax_check.py` with the real rule: a widget
+  in an open shadow tree is hidden) and a case of `thoron-qa-adblock-engine adblock-syntax-check` with the real rule: a widget
   whose shadow tree holds the sponsored link is marked whether the tree is open or closed, one without it is not.
 
 ### 12.19 Preloads announced by "103 Early Hints" (P5.28, 2026-11-12)
@@ -1207,7 +1207,7 @@ throttles for browser requests (`CreateURLLoaderThrottles`), so a throttle of th
 not made, a redirect is checked again, and an answer that gives an ad server away is ended (`$header`). It looks
 only at scripts, style sheets, fonts, images, tracks and media; documents, worker scripts and downloads are left
 to the pieces that handle them. No change to Chromium's navigation code was needed. Checked by
-`tools/qa/adblock_earlyhints_check.py`, offline (with Chromium's switch for early hints over HTTP/1.1, as the
+`thoron-qa-adblock-engine adblock-earlyhints-check`, offline (with Chromium's switch for early hints over HTTP/1.1, as the
 local server speaks it): with native blocking on the ad host is never asked and the plain host is; with
 blocking off, and with ads allowed on the site, both are.
 
@@ -1247,7 +1247,7 @@ menu, the count on the icon, and blocking of elements.
   tabs of the profile, the newest first, per tab, with a filter (kept in memory with each page; nothing is
   stored or sent).
 
-Checked by `tools/qa/adblock_menu_check.py`, offline, on a test page: the menu names the site and counts
+Checked by `thoron-qa-adblock-ui adblock-menu-check`, offline, on a test page: the menu names the site and counts
 and lists the blocked ad host; each switch has its effect while on and none while off (the font is not
 asked for, the large sound fails, a generic hide rule hides nothing, the ad host is asked for); the picker,
 driven by mouse and Enter, puts a rule for the site into My filters and the element is hidden after a
@@ -1264,7 +1264,7 @@ reload; the zapper removes one element and keeps the rest.
   an error page in a frame). The blocker now ends such a request with Chromium's flag for it
   (`should_collapse_initiator`, which Chromium's own ad filter uses), so the element is collapsed and the page
   closes up, as uBlock Origin's "hide placeholders of blocked elements" does. It applies to the request
-  proxy, to redirects and to frames. Checked by `tools/qa/adblock_menu_check.py`: a blocked 300x250 ad image
+  proxy, to redirects and to frames. Checked by `thoron-qa-adblock-ui adblock-menu-check`: a blocked 300x250 ad image
   and ad frame take up no space.
 
 ### 12.23 Pop-ups (P5.36, 2026-11-12)
@@ -1286,7 +1286,7 @@ reload; the zapper removes one element and keeps the rest.
 - "No pop-ups". The menu's switch was Chromium's pop-up setting, which still lets a click open a window.
   It is now the blocker's own, as in uBlock Origin: every window the site opens is stopped, also one a click
   opens. It is kept with the other switches (site-switches.json) and listed under Sites on `chrome://adblock`.
-- Checked by `tools/qa/adblock_popup_check.py`: with blocking off the ad window opens; with it on,
+- Checked by `thoron-qa-adblock-ui adblock-popup-check`: with blocking off the ad window opens; with it on,
   `window.open()` of the ad address returns null and the ad host is never asked, a link to it opens nothing,
   a blank window sent to it is closed, a plain window opens, the menu counts the three, and with "no pop-ups"
   on neither a window nor a link to the plain host opens; with ads allowed on the site the ad window opens.
@@ -1314,7 +1314,7 @@ reload; the zapper removes one element and keeps the rest.
   made, so the server is never reached; the page is Chromium's error page with Thoron's own text (plain
   HTML, no scripts, every address escaped). Nothing happens on a site where ads are allowed. No new data:
   the saved engine stays as it was.
-- Checked by `tools/qa/adblock_strict_check.py`: with blocking off every page opens; with it on, pages
+- Checked by `thoron-qa-adblock-engine adblock-strict-check`: with blocking off every page opens; with it on, pages
   on a host rule of EasyList, a `$doc` and an `$all` host of the badware list are not opened (the server is
   never asked) and the page names the site, a plain page opens, a redirect to a blocked host ends on the
   blocked page, a blocked redirector offers where it sends on to and the link opens it; with ads allowed on
@@ -1340,7 +1340,7 @@ reload; the zapper removes one element and keeps the rest.
   menu changes it for one site: a site where the default is on can be kept out (stored as `-fonts` and so
   on, listed under Sites as "remote fonts allowed"). A switch is stored for a site only when it differs
   from what the site would have without it.
-- Checked by `tools/qa/adblock_options_check.py`: the defaults read as uBlock Origin's; with every
+- Checked by `thoron-qa-adblock-ui adblock-options-check`: the defaults read as uBlock Origin's; with every
   setting on, the CSP report is not sent, the element of a generic rule is shown, the font is not asked
   for; the menu's switch keeps one site out of the font default and chrome://adblock lists it; "disable
   JavaScript" stops the page's script; off again, every setting reads off.
@@ -1353,7 +1353,7 @@ reload; the zapper removes one element and keeps the rest.
   registered (`example.co.uk`), or the host for an IP address.
 - Every request the blocker lets through is counted with its page as well (`BlockedCount::Allowed`), in
   memory only, like the blocked ones: at most 500 domains a page, nothing stored or sent.
-- Checked by `tools/qa/adblock_menu_check.py`: the share reads as a percentage, and the domains connected
+- Checked by `thoron-qa-adblock-ui adblock-menu-check`: the share reads as a percentage, and the domains connected
   are at least one and fewer than all (the ad's domain is never reached).
 
 ### 12.27 Back up, restore, reset (P5.40, 2026-11-12)
@@ -1370,7 +1370,7 @@ reload; the zapper removes one element and keeps the rest.
   check those messages do still applies (an added list is downloaded and checked like any; own rules at
   most 1 MB). Two messages are new: one allows a site by the pattern the site settings wrote (never every
   site at once), one sets a host's switches (only known names, at most 16).
-- Checked by `tools/qa/adblock_backup_check.py`: settings, own rules, an allowed site, switches and a
+- Checked by `thoron-qa-adblock-lists adblock-backup-check`: settings, own rules, an allowed site, switches and a
   list switched off are all in the saved file; after a reset each is at its default; after restoring the
   file each is as it was.
 
@@ -1385,7 +1385,7 @@ reload; the zapper removes one element and keeps the rest.
   element there the way a click in the picker does. The picker is the one of the menu, with the same
   limits on what it may add to My filters. The item is counted in Chromium's context-menu histogram like
   every item (a value of its own).
-- Checked by `tools/qa/adblock_context_check.py` (Windows): a browser with a window, off the screen,
+- Checked by `thoron-qa-adblock-lists adblock-context-check` (Windows): a browser with a window, off the screen,
   is right-clicked on an element of a test page, the item is chosen with UI Automation, Enter creates the
   rule, and after a reload the element is hidden.
 
@@ -1400,7 +1400,7 @@ reload; the zapper removes one element and keeps the rest.
   also from a tab in the background, where Chromium may slow it to about once a minute; 90 seconds after
   the last question nothing more is kept, so pages carry no extra memory once the logger is closed. A rule from a button goes into My filters the way the element picker's does: one
   line, at most 2,000 characters, and it is in use at once.
-- Checked by `tools/qa/adblock_logger_check.py`: an ad image is listed as blocked and a plain one as let
+- Checked by `thoron-qa-adblock-ui adblock-logger-check`: an ad image is listed as blocked and a plain one as let
   through, the filter shows one kind, "Allow" makes the ad host asked again, and "Block" stops the plain one.
 
 ### 12.30 Third-party scripts and frames: uBlock Origin's "medium mode" (P5.43, 2026-11-12)
@@ -1436,7 +1436,7 @@ reload; the zapper removes one element and keeps the rest.
   page and left out); the browser keeps it in `<store>/my-rules.txt` (at most 1 MB, UTF-8 only) and asks it
   before the lists for every request the blocker sees. A backup holds the rules too. Eight engine tests
   cover reading and precedence.
-- Checked by `tools/qa/adblock_rules_check.py`: without rules the lists decide; with
+- Checked by `thoron-qa-adblock-engine adblock-rules-check`: without rules the lists decide; with
   `* * 3p-script block`, `<page> <ad host> * allow` and `<page> * inline-script block`, the other site's
   script is not asked for, the ad image is (the rule beats EasyList), the page's script does not run, and a
   line that is not a rule is named; `<page> * 3p-script noop` gives the other site's script back to the
@@ -1467,7 +1467,7 @@ reload; the zapper removes one element and keeps the rest.
 - Fixed on the way. The blocker's folder in the profile is made when a setting is written: on a new
   profile nothing had made it yet, so switches, settings, the counter and My rules set before the first
   list update were not kept.
-- Checked by `tools/qa/adblock_grid_check.py`: the rows; "Block" for another site's host on this site
+- Checked by `thoron-qa-adblock-ui adblock-grid-check`: the rows; "Block" for another site's host on this site
   stops its script after a reload but is not on disk; Save puts it on disk; "Allow" for the ad host lets
   the ad through; Revert takes that back and keeps the saved block; a block for every site shows light
   in the cell for this site; with the saved rule taken out and saved, the script is asked for again.
@@ -1489,9 +1489,9 @@ reload; the zapper removes one element and keeps the rest.
 - Not taken over. "Purge all caches": "Update now" already downloads every list in use, checks each and
   keeps the previous copy of one that fails, which is what uBlock Origin's purge and update do together.
   Color-blind colors, a theme of its own and an accent color: the pages follow the browser's theme.
-- Checked by `tools/qa/adblock_advanced_check.py` (with auto-update off no list is downloaded on its
+- Checked by `thoron-qa-adblock-ui adblock-advanced-check` (with auto-update off no list is downloaded on its
   own and "Update now" downloads them; the grid hides and shows with its setting; an 86 kB sound is
-  blocked at 50 kB and loads at 200 kB; `options.json` has both) and by `adblock_context_check.py` (with
+  blocked at 50 kB and loads at 200 kB; `options.json` has both) and by `adblock-context-check` (with
   the setting off, a right-click opens the menu without "Block element...").
 
 ### 12.34 The logger's "Why?" (P5.47, 2026-11-13)
@@ -1511,7 +1511,7 @@ reload; the zapper removes one element and keeps the rest.
 - Bounds. Only web and WebSocket addresses are explained; a type is lower-case letters and "_" (else
   "other"); at most 200 answers are kept on the page. A request blocked by something that is not a rule of
   the lists (strict blocking, a pop-up rule) is named as such.
-- Checked by `tools/qa/adblock_logger_check.py`: "Why?" on the blocked ad image names the EasyList rule;
+- Checked by `thoron-qa-adblock-ui adblock-logger-check`: "Why?" on the blocked ad image names the EasyList rule;
   after "Allow", on the ad image let through, the exception from My filters and the rule it wins over. Two
   new engine tests (118 in all).
 
@@ -1529,7 +1529,7 @@ reload; the zapper removes one element and keeps the rest.
 - Security. Off unless the person turns it on, with a note what it allows. A backup never turns it on:
   it is not in the backup file, and only the switch on the page changes it. A downloaded list never gets
   it (its id is always worked out from its address).
-- Checked by `tools/qa/adblock_trust_check.py`: My filters hold a plain scriptlet and one that needs
+- Checked by `thoron-qa-adblock-lists adblock-trust-check`: My filters hold a plain scriptlet and one that needs
   trust; off, only the plain one works; on, both; off again, only the plain one.
 
 ### 12.36 Opening a page strict blocking stopped (P5.49, 2026-11-13)
@@ -1546,7 +1546,7 @@ reload; the zapper removes one element and keeps the rest.
 - How. `EngineService::StrictOff` (hosts opened for now, kept only in memory, and the switch), asked by
   `PageBlockThrottle` before it blocks. The menu acts only when the tab shows an error page for an address
   the lists block as a whole.
-- Checked by `tools/qa/adblock_proceed_check.py` with the first `$doc` and `$all` hosts of uBlock
+- Checked by `thoron-qa-adblock-engine adblock-proceed-check` with the first `$doc` and `$all` hosts of uBlock
   Origin's badware list: blocked and offered; "Open it now" opens it and saves no switch; another blocked
   site stays blocked; "Always on this site" opens it and saves `no-strict` for it.
 
@@ -1562,7 +1562,7 @@ reload; the zapper removes one element and keeps the rest.
   (`BrowserWebContentsDelegate::PreHandleKeyboardEvent` calls `HandleShortcut`); a key press that is a
   shortcut does not reach the page, any other does. The keys are written the same way in the page and in
   the browser ("Ctrl+Alt+Z") and kept in `options.json`; what the file holds is checked as when it is set.
-- Checked by `tools/qa/adblock_shortcuts_check.py`: two shortcuts set by pressing keys in their boxes;
+- Checked by `thoron-qa-adblock-ui adblock-shortcuts-check`: two shortcuts set by pressing keys in their boxes;
   the zapper's starts the zapper (an element clicked is gone); JavaScript's reloads the page without its
   script and, again, with it; a key press that is no shortcut reaches the page, and so does a cleared one.
 
@@ -1580,7 +1580,7 @@ reload; the zapper removes one element and keeps the rest.
   language written right to left, rules and addresses stay left to right.
 - Safe to serve. Like the page's own script, `i18n.js` makes no HTML from text (it only changes text
   nodes and attributes), and the pages still run no inline script (an engine test checks both).
-- Checked by `tools/qa/adblock_i18n_check.py`: with the browser in English the pages are as written;
+- Checked by `thoron-qa-adblock-lists adblock-i18n-check`: with the browser in English the pages are as written;
   in each of the five languages both pages say so and no text they show is still one of the English texts,
   beyond names, rules and addresses (the menu with its counts and grid included).
 
@@ -1596,9 +1596,9 @@ reload; the zapper removes one element and keeps the rest.
   to picking another element without closing.
 - The zapper, after taking out an element, lets the page scroll again when something had locked it (a
   cookie wall or a sign-up box sets `overflow: hidden` on the page), as uBlock Origin's zapper does.
-- Checked by `tools/qa/adblock_icon_check.py` (a real window, off the screen: the icon shows after an ad
+- Checked by `thoron-qa-adblock-lists adblock-icon-check` (a real window, off the screen: the icon shows after an ad
   host was stopped; a click on it with Windows UI Automation opens the menu) and by a new step of
-  `adblock_menu_check.py` (a page locked as a cookie wall locks it can scroll after the zapper).
+  `adblock-menu-check` (a page locked as a cookie wall locks it can scroll after the zapper).
 
 ### 12.40 Subscribe links and the frame picker (P5.53, 2026-11-14)
 
@@ -1613,8 +1613,8 @@ reload; the zapper removes one element and keeps the rest.
   against the frame's address, as for a page). Both follow "Make use of the context menu".
 - The picker in a small frame. Its hint lets clicks through to the page (only its button takes them),
   and its panel is never taller than the frame (it scrolls).
-- Checked by `tools/qa/adblock_subscribe_check.py` (a click on each kind of link opens the question;
-  "Add the list" adds it; without a click nothing opens) and by `adblock_context_check.py` (the item on a
+- Checked by `thoron-qa-adblock-ui adblock-subscribe-check` (a click on each kind of link opens the question;
+  "Add the list" adds it; without a click nothing opens) and by `adblock-context-check` (the item on a
   subscribe link opens the question; in a frame of another site the picker makes a rule for that site).
 
 ### 12.41 The tools of the settings page (P5.54, 2026-11-14)
@@ -1637,7 +1637,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   or of a site allowed is in it. It goes to the clipboard, or to a file when the clipboard is not offered.
 - Color-blind friendly, as uBlock Origin's: the menu's grid of rules in blue and orange instead of green
   and red (also in the dark theme). Off by default; a backup keeps it.
-- Checked by `tools/qa/adblock_tools_check.py`: each tool on a test page, with the saved files read back,
+- Checked by `thoron-qa-adblock-ui adblock-tools-check`: each tool on a test page, with the saved files read back,
   and the troubleshooting info checked for addresses it must not hold.
 
 ### 12.42 The list viewer (P5.55, 2026-11-14)
@@ -1652,7 +1652,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   (one helper, `CopyInUse`), on the background sequence. The page asks with a list id only (lowercase
   letters, digits and `-`, at most 64): no path or address comes from the page. A list switched off, or
   an id of no list, gives nothing; only valid UTF-8 text reaches the page, which shows it as text.
-- Checked by `tools/qa/adblock_viewer_check.py`: EasyList's rules and its own "Expires" line, the
+- Checked by `thoron-qa-adblock-ui adblock-viewer-check`: EasyList's rules and its own "Expires" line, the
   find box, a list added from a local server shown exactly, no "View" for a list switched off, and
   nothing for an unknown id or a path.
 
@@ -1671,7 +1671,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
 - Safety kept. Before any list is read, the lists being looked for are put on record as not due for
   4 days: a list that stopped the browser while it was read is not fetched again at every start. Every
   check an update must pass (size, shrinking, allow-all, probes) is unchanged.
-- Checked by `tools/qa/adblock_update_check.py`: after the "good" update each list's next time is what
+- Checked by `thoron-adblock-update-check`: after the "good" update each list's next time is what
   its Expires line says; with only EasyList's time passed, only EasyList is downloaded (new "due-one"
   step); every earlier scenario still passes. The reading of the Expires line has engine tests.
 
@@ -1683,8 +1683,8 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   expression may anchor at the end of the address. Matching is done in the page, on what is shown.
 - First or third party. The browser marks each request to another site than the tab's ("3p"), by
   registrable domain as uBlock Origin does; the logger shows the mark, filters by it and exports it.
-- Checked by `tools/qa/adblock_logger_check.py` (new steps "party" and "words", with an image of the
-  page's own site on the test page) and `adblock_tools_check.py` (the export's party column).
+- Checked by `thoron-qa-adblock-ui adblock-logger-check` (new steps "party" and "words", with an image of the
+  page's own site on the test page) and `adblock-tools-check` (the export's party column).
 
 ### 12.45 uBlock Origin's switch lines in My rules (P5.58, 2026-11-14)
 
@@ -1700,7 +1700,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
 - JavaScript of a site. The menu's JavaScript switch and `no-scripting: <host> true` are the same
   site setting, now for the host and the hosts under it, whatever the scheme, as uBlock Origin's switch
   (before, only the one address). Off takes back both forms. `thoron_adblock_site_javascript.cc`.
-- Checked by `tools/qa/adblock_switchlines_check.py`: uBlock Origin's text applied, the sites'
+- Checked by `thoron-qa-adblock-ui adblock-switchlines-check`: uBlock Origin's text applied, the sites'
   switches and settings, the lines without meaning named, scripts stopped on the host and a host under
   it, the export, and the menu's switch letting the scripts run again.
 
@@ -1710,7 +1710,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   choice is kept with the options (`theme` in options.json: none, `light` or `dark`). Both pages are served
   with it in `<html data-theme>`, so they open in its colours; the menu follows a change the next time it
   opens. The colours: the system's (`prefers-color-scheme`) unless `data-theme` says otherwise.
-- Checked by `tools/qa/adblock_theme_check.py`: as the system with a light and a dark system (emulated),
+- Checked by `thoron-qa-adblock-ui adblock-theme-check`: as the system with a light and a dark system (emulated),
   "Light" with a dark system, "Dark" with a light one, for both pages, and the choice after a restart.
 
 ### 12.47 Address rules in My rules (P5.60, 2026-11-14)
@@ -1721,7 +1721,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   the longest address decides, then the most specific source (a host covers the hosts under it), then a
   named type; `noop` leaves the request to the lists. At most 5,000; the last line for the same source,
   address and type wins. The logger's "Why?" names the address rule that decided.
-- Checked by `tools/qa/adblock_urlrules_check.py` (block, allow over a host's block, noop, "Why?",
+- Checked by `thoron-qa-adblock-engine adblock-urlrules-check` (block, allow over a host's block, noop, "Why?",
   lines that are no rule) and by engine tests (precedence, types, the host in lower case).
 
 ### 12.48 Hide rules in the logger (P5.61, 2026-11-14)
@@ -1733,7 +1733,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   and reports each once (`DocumentHost.ReportHidden`). The rows are text in the logger only: nothing is
   counted or changed by them; a report is bounded (200 selectors of at most 1,000 characters) and taken only
   while the logger is open.
-- Checked by `tools/qa/adblock_tools_check.py` (new step: a site's and a generic hide rule that hid an
+- Checked by `thoron-qa-adblock-ui adblock-tools-check` (new step: a site's and a generic hide rule that hid an
   element are listed, one that hid nothing is not).
 
 ### 12.49 Temporarily allow large media (P5.62, 2026-11-14)
@@ -1744,7 +1744,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   in the isolated world, which the browser sends only to documents whose site blocks large media. Its call
   (`thoronAllowMedia`) exists only in that world; the renderer and the browser each take it only with the
   person's click (transient user activation), and the browser only where large media is blocked.
-- Checked by `tools/qa/adblock_largemedia_check.py`: the bar after a stopped video, nothing from the
+- Checked by `thoron-qa-adblock-engine adblock-largemedia-check`: the bar after a stopped video, nothing from the
   page's own world or its own click, a person's click letting the video through, another site still
   stopped.
 
@@ -1754,7 +1754,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   under "Changed in the menu for now" (`+` a rule in force, not saved; `-` a saved rule taken out for now),
   with "Save them" (the rules in force become My rules) and "Revert them" (My rules as saved are in force
   again). The section shows only when there is a change.
-- Checked by `tools/qa/adblock_grid_check.py` (new step: a block made in the grid shows on the settings
+- Checked by `thoron-qa-adblock-ui adblock-grid-check` (new step: a block made in the grid shows on the settings
   page, "Save them" saves it and the section goes).
 
 ### 12.51 Temporarily allow large media elements, in the context menu (P5.64, 2026-11-14)
@@ -1764,7 +1764,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
   browser closes, and every frame of the page loads the media its bar was put after again (media.js,
   `thoronReloadMedia`, run in the isolated world by the browser's message). The browser's own menu is the
   person's choice, so no click on the page is needed.
-- Checked by `tools/qa/adblock_context_check.py` (new step: the item is in the menu, the bar goes and the
+- Checked by `thoron-qa-adblock-lists adblock-context-check` (new step: the item is in the menu, the bar goes and the
   video is let through).
 
 ### 12.52 Scriptlets and procedural rules in the logger (P5.65, 2026-11-14)
@@ -1780,7 +1780,7 @@ What uBlock Origin's dashboard and logger have, and the settings page had not ye
 - Procedural rules. Each rule the runner gets carries its text (`"r"`); the runner names a rule to
   the browser the first time it finds an element, through `thoronReportHit`, which its isolated world has
   only while the logger is open. The runner's own random marks are not reported as hide rules.
-- Checked by `tools/qa/adblock_tools_check.py` (the scriptlet listed, and it ran; the procedural rule
+- Checked by `thoron-qa-adblock-ui adblock-tools-check` (the scriptlet listed, and it ran; the procedural rule
   listed) and engine tests.
 
 ### 12.53 HTML filtering, response headers and `$replace`, in every page (P5.66, 2026-11-14)
@@ -1806,7 +1806,7 @@ response's body. Thoron is the browser, so it does it for every page:
   request's by its response watcher; a transformer reads the whole body (up to 16 MB; a larger one
   passes unchanged), applies the rules and writes the result, and the end of the answer follows the
   rewritten text. The logger lists the rules that changed an answer.
-- Checked by `tools/qa/adblock_htmlfilter_check.py` (a script taken out, a meta refresh and a Refresh
+- Checked by `thoron-qa-adblock-engine adblock-htmlfilter-check` (a script taken out, a meta refresh and a Refresh
   header gone, a text replaced in a page and its script, the logger rows, another site untouched, an
   exception) and engine tests.
 
@@ -1817,7 +1817,7 @@ response's body. Thoron is the browser, so it does it for every page:
   profile (`thoron_adblock.cloud_backup`, in the browser's list of syncable preferences). The browser's own
   sync carries it to the person's other computers when it is on for settings; without sync it stays on
   this computer. It is written only when the person chooses "Send to cloud storage".
-- Checked by `tools/qa/adblock_backup_check.py` (new step: send, reset, restore from cloud storage).
+- Checked by `thoron-qa-adblock-lists adblock-backup-check` (new step: send, reset, restore from cloud storage).
 
 ### 12.55 HTML filters on the page's structure (P5.68, 2026-11-14)
 
@@ -1827,7 +1827,7 @@ response's body. Thoron is the browser, so it does it for every page:
   document from its start and takes out what they find as soon as the parser adds it: the parser lets
   pending observers run before it runs a script it added, and a script taken out by then never runs. With
   12.53, every HTML filter of the bundled lists is applied (357 on the text, 29 by the runner).
-- Checked by `tools/qa/adblock_htmlfilter_check.py` (new step: two such rules keep their scripts from
+- Checked by `thoron-qa-adblock-engine adblock-htmlfilter-check` (new step: two such rules keep their scripts from
   running where their conditions hold, and let them run where they do not) and engine tests.
 
 ### 12.56 The last of uBlock Origin's settings (P5.69, 2026-11-14)
@@ -1840,7 +1840,7 @@ response's body. Thoron is the browser, so it does it for every page:
 - The logger's "Reload": reloads the tab the logger shows, as uBlock Origin's logger.
 - "Update now" downloads every list again, with no saved copy reused: uBlock Origin's "Purge all caches"
   and "Update now" in one; the page says so.
-- Checked by `tools/qa/adblock_tools_check.py` (new step "look") and `adblock_backup_check.py` (the
+- Checked by `thoron-qa-adblock-ui adblock-tools-check` (new step "look") and `adblock-backup-check` (the
   accent colour is taken back by a reset).
 
 ### 12.57 Off and on at any time, for every site (P5.70, 2026-11-15)
@@ -1861,8 +1861,8 @@ response's body. Thoron is the browser, so it does it for every page:
 - The lists, smarter: a check that could download no list (no network) is made again 20 seconds after
   the network is back instead of an hour later, and one is made a minute after the computer wakes up, so
   a list that fell due while it slept is not late.
-- Checked by `tools/qa/adblock_power_check.py` (on, off, back, menu, shortcut, while, kept), and the
-  updates by `tools/qa/adblock_live_update_check.py`: online, unlike the other checks, it has a
+- Checked by `thoron-qa-adblock-ui adblock-power-check` (on, off, back, menu, shortcut, while, kept), and the
+  updates by `thoron-qa-adblock-lists adblock-live-update-check`: online, unlike the other checks, it has a
   throwaway profile ask for "Update now" from the lists' real servers (the requests the browser makes by
   itself every few days) and wants every list in use downloaded, checked and taken in.
 
@@ -1896,9 +1896,9 @@ response's body. Thoron is the browser, so it does it for every page:
   When both are on, the menu says so, with "Open extensions" (the extensions page at uBlock Origin) and
   "Keep both" (not shown again).
 - The QA tools that compare with uBlock Origin alone or with no blocker now turn the native engine off
-  themselves (`adblock_breakage.py`, `adblock_proof.py`, `adblock_cosmetic_check.py`,
-  `adblock_syntax_check.py`).
-- Checked by `tools/qa/adblock_handover_check.py` (default, off, kept, both) with the browser started as
+  themselves (`adblock-breakage`, `adblock-proof`, `adblock-cosmetic-check`,
+  `adblock-syntax-check`).
+- Checked by `thoron-qa-adblock-engine adblock-handover-check` (default, off, kept, both) with the browser started as
   a person starts it.
 
 ### 12.60 Rules nested too deeply (P5.17, 2026-11-15)
@@ -1941,9 +1941,9 @@ response's body. Thoron is the browser, so it does it for every page:
 - The filter lists in the menu, as on `chrome://adblock`: each list with its rule count, a switch for
   each built-in list, a way to remove a list that was added, "Update now", and a list added by its address;
   every change is in use at once, and the section says what it did and when the lists were last looked for.
-- Checked by `tools/qa/adblock_icon_check.py` (the shield before anything is blocked, its count, the
+- Checked by `thoron-qa-adblock-lists adblock-icon-check` (the shield before anything is blocked, its count, the
   menu from it, six clicks in a row with the mouse messages a click sends) and the new
-  `adblock_menulists_check.py` (shown, off, update, add); online, `adblock_live_update_check.py` does the
+  `adblock-menulists-check` (shown, off, update, add); online, `adblock-live-update-check` does the
   same in the menu with the real servers (switch, add: a list of the catalog by its address, and removed).
 
 ### 12.61 Google Docs, the start, the name, where the shield is, a faster menu (P5.72, 2026-11-15)
@@ -1990,7 +1990,7 @@ response's body. Thoron is the browser, so it does it for every page:
   is after 250 ms if it does not). The bubble's page is told where it is (`?bubble=warm` or `open`) and when
   the menu closes: loaded ahead, or kept after the menu closed, it asks the browser nothing until it is shown
   again; open, and as a tab, it is brought up to date every second as before.
-- Checked by `tools/qa/adblock_fakes_check.py` (page, worker, plain), by the icon check's new steps (where
+- Checked by `thoron-qa-adblock-engine adblock-fakes-check` (page, worker, plain), by the icon check's new steps (where
   the shield is; how long each opening of the menu took, more than a second fails) and an engine test.
 
 ### 12.62 The shield's size and position, flags, finding a list or a setting (P5.73, 2026-11-15)
@@ -2015,7 +2015,7 @@ response's body. Thoron is the browser, so it does it for every page:
   languages (`Intl.Locale(...).maximize()`; nothing is added by itself, nothing leaves the browser). "Find a
   list, a country or a language" and "Find a setting" keep only what holds the words typed, under their
   headings, in the page's language.
-- Checked by `tools/qa/adblock_catalog_check.py` (flags, suggest, find, setting, preview; the browser in
+- Checked by `thoron-qa-adblock-ui adblock-catalog-check` (flags, suggest, find, setting, preview; the browser in
   German) and the icon check's new steps (size: each shield on the line of its neighbours within 1 px and as
   tall within 2 px, measured on a picture; position: each of the six positions by the order of the buttons).
 
@@ -2037,7 +2037,7 @@ response's body. Thoron is the browser, so it does it for every page:
   prompt's own thread (`SWP_ASYNCWINDOWPOS`), so the browser never waits on it. Other windows are never moved.
   One watch covers every case: the browser's own requests and a password manager's (whose desktop program asks
   Windows).
-- Checked by `tools/qa/windows_security_check.py`, which opens a stand-in window of that class behind an
+- Checked by `thoron-qa-adblock-lists windows-security-check`, which opens a stand-in window of that class behind an
   off-screen test browser and an ordinary window the same way: the first is brought in front, the second stays.
   No real prompt is opened. The icon check measures the new shield on a picture of the window.
 
@@ -2064,7 +2064,7 @@ response's body. Thoron is the browser, so it does it for every page:
   page), "Tell me of new mail" and "Look every"; in es/fr/de/pt/ru as well, times in the browser's language.
 - Settings: `thoron_mail.notify` and `thoron_mail.interval_minutes`, the profile's. The flag
   `thoron-mail-notifier` turns it off.
-- Checked by `tools/qa/mail_check.py`: a local server stands in for Gmail (a switch only a local server is
+- Checked by `thoron-qa-mail mail-check`: a local server stands in for Gmail (a switch only a local server is
   accepted for) with made-up accounts: two accounts found, a new message, a link off Gmail dropped, no sign-in,
   and a feed that is not XML. Outlook/Hotmail, Yahoo and Proton Mail come next.
 
@@ -2096,9 +2096,9 @@ response's body. Thoron is the browser, so it does it for every page:
 - No leak, smooth: each envelope observes the service with a scoped observation (it ends with the view);
   timers are one-shot and stop with their owner; the remembered times keep only the accounts there are (50 at
   most); a look is one request at a time; the menu draws with the browser's own elements, no HTML strings.
-- Checked by `tools/qa/mail_check.py`: also that what was there at the first look is not new, a new
+- Checked by `thoron-qa-mail mail-check`: also that what was there at the first look is not new, a new
   message counts and is marked, opening the inbox resets the count, a setting changes and an unknown value is
-  refused, and an account not watched is not counted; `tools/qa/mail_place_check.py` (a window off the
+  refused, and an account not watched is not counted; `thoron-qa-mail mail-place-check` (a window off the
   screen, Windows UI Automation): the envelope in the toolbar, the address bar or both, what it says as mail
   comes and the inbox is opened, and each position.
 
@@ -2127,7 +2127,7 @@ response's body. Thoron is the browser, so it does it for every page:
   names" (Privacy, on by default, as uBlock Origin's on Firefox) turns it off. Measured (the check's cost
   step, 30 images of each host in turns): 0.9 ms in the middle for an answer with a canonical name that is
   looked at and let through, 0.8 ms for one without.
-- Checked by `tools/qa/adblock_cname_check.py`: a switch the browser accepts only for answers from
+- Checked by `thoron-qa-adblock-engine adblock-cname-check`: a switch the browser accepts only for answers from
   127.0.0.1 gives the canonical names DNS would; the hidden tracker is blocked, its next request never leaves,
   a name no list names, one of the site's own and an excepted host load, and the setting turns it off and on.
   The engine's part is unit-tested (`a_tracker_under_a_site_s_own_name_is_found_by_its_canonical_name`).
@@ -2139,7 +2139,7 @@ response's body. Thoron is the browser, so it does it for every page:
   opens `chrome://adblock` in a new tab (the same kind of link as "Extensions": not a page of Settings, so
   the menu neither selects it nor stops its click). It is shown while the built-in blocker is on
   (`thoronAdblock`, given by the strings of Settings); its name is a name and is not translated.
-- Checked by `tools/qa/adblock_settings_link_check.py`: the entry shown with its name and address, a click
+- Checked by `thoron-qa-adblock-ui adblock-settings-link-check`: the entry shown with its name and address, a click
   of the mouse opens the page in a new tab, and with the blocker off the entry is hidden. The check found that
   the menu stopped every click but the one on "Extensions"; Thoron's is let through as well.
 
@@ -2153,7 +2153,7 @@ response's body. Thoron is the browser, so it does it for every page:
   the id grit gives the English text (computed with grit itself from the messages, so a changed English text
   needs its translations again). Plurals in ICU form, with Russian's four forms. "ads.example (3)" reads the
   same in every language and is not translated.
-- Checked by `tools/qa/adblock_strings_check.py`: the browser started in each language shows the
+- Checked by `thoron-qa-adblock-ui adblock-strings-check`: the browser started in each language shows the
   translated heading and description of the setting in Settings, not the English (a translation whose id
   does not match is silently left out).
 
@@ -2177,15 +2177,15 @@ response's body. Thoron is the browser, so it does it for every page:
   (ROADMAP P2.11, `docs/release/KEYS.md`); a build without it asks for no update.
   Until then nothing is asked for and only the shipped copy is used. For the offline check a switch gives a
   key made for that run, honoured only while the lists come from a local server.
-- Making one: `tools/release/adblock_resources.py keygen` makes the key (offline; the private key goes to a
+- Making one: `thoron-adblock-resources keygen` (`crates/adblock-resources`) makes the key (offline; the private key goes to a
   file outside the repository, the public key is printed as the C++ array), `sign` signs a resource list with
   a serial, `verify` checks a file as the browser does.
-- With a release: `tools/release/release.py prepare --adblock-key <private key file> --adblock-public-key
+- With a release: `thoron-release release prepare --adblock-key <private key file> --adblock-public-key
   <base64> --adblock-serial <YYYYMMDDNN>` signs the `thoron_adblock_resources.json` of the build it packages
   and writes `thoron_adblock_resources.signed` into the release folder, once it verifies with the key copies
   hold. Without the key the step is left out. The file is not part of the draft: copies ask the release tagged
   `adblock-resources` for it, and the owner uploads it there.
-- Checked by `tools/qa/adblock_resources_check.py`: no update, a forged update (changed after signing),
+- Checked by `thoron-qa-adblock-lists adblock-resources-check`: no update, a forged update (changed after signing),
   a signed newer one (in use at once), an older one (refused), a restart (the stored copy is checked again
   and used), another key and no key (the shipped copy; with no key nothing is asked for).
 
@@ -2218,11 +2218,11 @@ response's body. Thoron is the browser, so it does it for every page:
 - The pages: the M-Notifier's menu and Thoron adblock's menu and settings read the browser theme's colours
   (`chrome://theme/colors.css`) and use them, with their old colours as the fallback; a person's own theme or
   accent on `chrome://adblock` still wins. A kept menu reads the colours again each time it is shown.
-- Checked by `mail_check.py` (as it comes: a sound and no notice for new mail; with the notice on and the
-  sound off, a notice and no sound; the checks count the sound and do not make it), `mail_place_check.py` (the
+- Checked by `mail-check` (as it comes: a sound and no notice for new mail; with the notice on and the
+  sound off, a notice and no sound; the checks count the sound and do not make it), `mail-place-check` (the
   envelope dragged past the shield and back, and from the menu to the address bar's end; for the time of a
   drag the check tells the test browser's own input thread that the button is held, since the browser asks
-  Windows, and no other program sees it) and `adblock_icon_check.py` (the shield's places, size and menu).
+  Windows, and no other program sees it) and `adblock-icon-check` (the shield's places, size and menu).
 
 ### 12.71 Mailboxes by address and password, what is counted, a backup (P5.77, 2026-11-16)
 
@@ -2272,11 +2272,11 @@ response's body. Thoron is the browser, so it does it for every page:
   the file keeps the one it has here, or is left out. The file is saved where the person chooses (a folder
   that is synced, Google Drive's for one, keeps it in the cloud). Thoron does not sign in to Google Drive
   itself: it has no Google API keys by design.
-- Checked by `tools/qa/mail_imap_check.py` (a local stand-in mail server; a switch that takes only a
+- Checked by `thoron-qa-mail mail-imap-check` (a local stand-in mail server; a switch that takes only a
   loopback address sends every look there in plain text): a refused password, a mailbox added and read with
   its words decoded, the password nowhere in the profile's files as it is nor given to the page, new mail and
   its sound, the count reset, a restart, and the backup (sealed, bare, with passwords; the mailbox removed and
-  brought back; a wrong passphrase, none, and a changed file refused), and by `tools/qa/mail_check.py` (what of
+  brought back; a wrong passphrase, none, and a changed file refused), and by `thoron-qa-mail mail-check` (what of
   Gmail is counted).
 
 ### 12.72 chrome://adblock as a dashboard with tabs (P5.79, 2026-11-16)
@@ -2324,7 +2324,7 @@ response's body. Thoron is the browser, so it does it for every page:
   `[------]`. The info line and the account lines are encrypted with the passphrase: AES in counter mode,
   the first 8 bytes where the counter starts, in base64; the key is the passphrase's first 32 bytes
   encrypted once with themselves. Only the form is used, none of X-notifier's code;
-  `tools/qa/xn_file.py` writes and reads it for the checks.
+  thoron-qa-checks' `xn_file` writes and reads it for the checks.
 - Where it is read: in the M-Notifier's page, with the browser's own cryptography for pages. The
   browser process is given the accounts, never the file: a file from outside is not parsed where a mistake
   would cost most. A wrong passphrase is known by the token (it is not digits), and a line that does not
@@ -2347,7 +2347,7 @@ response's body. Thoron is the browser, so it does it for every page:
 - Thirty accounts: the M-Notifier asked Gmail for at most 10 accounts; a person with more had the rest
   left out without a word. It is 30 now.
 - Backup: the M-Notifier's own backup (12.71) holds the list: without passwords, with them, or sealed.
-- Checked: `mail_xn_check.py`, with a made-up file and stand-ins for Gmail and a mail server: a wrong
+- Checked: `thoron-qa-mail mail-xn-check`, with a made-up file and stand-ins for Gmail and a mail server: a wrong
   passphrase, the reading, no password as text in the profile or in what the page is told, counted or
   not, twelve accounts, the sign-in page only for an address of the list, the list after a restart, and
   the backup.
@@ -2368,7 +2368,7 @@ response's body. Thoron is the browser, so it does it for every page:
   itself. As in uBlock Origin, a pattern that happens to look like a host name ("banner.gif") is read as
   a host; lists write such patterns with a separator.
 - Checked: two engine tests (the page, another name of the host, a request in a page; a page that
-  only mentions the host stays open) and `adblock_hosts_check.py` end to end, with the server not asked
+  only mentions the host stays open) and `adblock-hosts-check` end to end, with the server not asked
   for a stopped page.
 
 ### 12.75 The accounts' order, editing, and a backup the browser writes (P5.81, 2026-11-19)
@@ -2396,7 +2396,7 @@ response's body. Thoron is the browser, so it does it for every page:
   `--thoron-mail-backup-file-for-testing` names the file instead of the dialog, as `--thoron-mail-feeds-for-testing`
   stands in for Gmail: it changes only where a backup the person asked for goes, and needs the command line,
   which already reaches the profile.
-- Checked: `mail_manage_check.py`, offline with a stand-in mail server.
+- Checked: `mail-manage-check`, offline with a stand-in mail server.
 
 ### 12.76 The page in tabs, one list of accounts, sounds (P5.82, 2026-11-19)
 
@@ -2423,8 +2423,8 @@ response's body. Thoron is the browser, so it does it for every page:
   looking at it); and Windows' own answer to "may I disturb now" (`SHQueryUserNotificationState`: a full-screen
   program, a Direct3D game, presentation mode, a full-screen app). The offline checks do not ask Windows, so a
   full-screen window on the PC cannot change their result.
-- Checked: `mail_settings_check.py` (tabs, the Settings button, one list, every sound, an account's own
-  sound, quiet hours, the backup) and `mail_manage_check.py` again on the new list.
+- Checked: `mail-settings-check` (tabs, the Settings button, one list, every sound, an account's own
+  sound, quiet hours, the backup) and `mail-manage-check` again on the new list.
 
 ### 12.77 A backup written by itself into a chosen folder (P5.77, 2026-11-19)
 
@@ -2445,7 +2445,7 @@ response's body. Thoron is the browser, so it does it for every page:
   newest `keep` of exactly those names stay, and no other file of the folder is read, changed or deleted.
 - Errors: a folder that is gone, a file that cannot be written or read back, and a passphrase that cannot
   be decrypted here are kept and shown on the Backup tab; the next look tries again.
-- Checked: `mail_auto_backup_check.py` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
+- Checked: `mail-auto-backup-check` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
   with the browser told to look every few seconds and given the folder.
 
 ### 12.78 Proton Mail through Proton Mail Bridge (P5.77, 2026-11-20)
@@ -2469,7 +2469,7 @@ response's body. Thoron is the browser, so it does it for every page:
 - The form: Proton's addresses (`proton.me`, `protonmail.com`, `protonmail.ch`, `pm.me`) fill in
   `127.0.0.1` and `1143` and say to use Bridge's password; Proton's mail page opens from the menu.
 - What stays open: a run against the real Bridge with a Proton account (the owner's), and Outlook/Hotmail.
-- Checked: `mail_bridge_check.py` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
+- Checked: `mail-bridge-check` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
   the run): the form, both ways in, a wrong password, a server here without TLS (no password sent), a new
   certificate (shown, no password sent), trusting it again, an edit that keeps the pin, a restart.
 

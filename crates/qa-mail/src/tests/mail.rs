@@ -1,0 +1,304 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The tests of `thoron-qa-mail mail-check` and `mail-imap-check`: the checks' verdicts (the feeds made up, the
+//! mail server and the date as IMAP writes it are tested with thoron-qa).
+
+use serde_json::{json, Map, Value};
+
+use super::with;
+use crate::mail_check as mc;
+use crate::mail_imap_check as mi;
+
+fn account(email: &str, unread: i64, latest: Value, new: i64, watched: bool) -> Value {
+    json!({"email": email, "unread": unread, "latest": latest, "new": new, "watched": watched})
+}
+
+fn good() -> Value {
+    json!({"accounts": [account("alice@example.com", 3, json!([{"from": "Sender 1", "link": "https://mail.google.com/x"},
+                                                              {"from": "Sender 2", "link": "https://mail.google.com/y"}]),
+                                0, true),
+                        account("bob@example.com", 0, json!([]), 0, true)],
+           "total": 3, "totalNew": 0, "problem": "", "choices": mc::DEFAULT_CHOICES.clone(), "notify": false})
+}
+
+#[test]
+fn test_accounts() {
+    let good = good();
+    assert!(mc::accounts_problems(&good).unwrap().is_empty());
+    let one = with(&good, &[("accounts", json!([good["accounts"][0].clone()]))]);
+    assert!(mc::accounts_problems(&one).unwrap()[0].contains("found"));
+    assert!(!mc::accounts_problems(&with(&good, &[("total", json!(5))]))
+        .unwrap()
+        .is_empty());
+    assert!(mc::accounts_problems(&with(&good, &[("totalNew", json!(2))])).unwrap()[0].contains("first look"));
+    let both = with(&good, &[("choices", mc::choices_with(&[("place", "both")]))]);
+    assert!(mc::accounts_problems(&both).unwrap()[0].contains("settings"));
+}
+
+#[test]
+fn test_new() {
+    let mut state = json!({"accounts": [account("alice@example.com", 4, json!([{"isNew": true}, {}, {}]), 1, true)],
+                           "totalNew": 1});
+    assert!(mc::new_problems(&state).unwrap().is_empty());
+    assert!(!mc::new_problems(&good()).unwrap().is_empty());
+    assert!(!mc::new_problems(&with(&state, &[("totalNew", json!(0))]))
+        .unwrap()
+        .is_empty());
+    state["accounts"][0]["latest"][1]["isNew"] = json!(true);
+    assert!(!mc::new_problems(&state).unwrap().is_empty());
+}
+
+#[test]
+fn test_notices_are_off_until_asked_for() {
+    assert!(mc::accounts_problems(&with(&good(), &[("notify", json!(true))])).unwrap()[0].contains("notices"));
+}
+
+#[test]
+fn test_alerts() {
+    let first = json!({"sounds": 1, "notices": 0});
+    let (quiet, loud) = (json!({"sounds": 1, "notices": 0}), json!({"sounds": 1, "notices": 1}));
+    assert!(mc::alerts_problems(&first, &quiet, &loud).unwrap().is_empty());
+    assert!(!mc::alerts_problems(&json!({"sounds": 0, "notices": 1}), &quiet, &loud)
+        .unwrap()
+        .is_empty());
+    assert!(
+        !mc::alerts_problems(&first, &quiet, &json!({"sounds": 2, "notices": 1}))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !mc::alerts_problems(&first, &quiet, &json!({"sounds": 1, "notices": 0}))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn test_which() {
+    let state =
+        |unread: i64, latest: Value| json!({"accounts": [account("alice@example.com", unread, latest, 0, true)]});
+    let spam = json!([{"subject": "Winner", "spam": true}, {"subject": "Prize", "spam": true}, {"subject": "Hello"}]);
+    assert!(mc::which_problems(
+        &state(1, json!([])),
+        &state(7, spam.clone()),
+        &state(5, json!([])),
+        &state(5, json!([{"subject": "Hello"}]))
+    )
+    .unwrap()
+    .is_empty());
+    assert_eq!(
+        mc::which_problems(
+            &state(5, json!([])),
+            &state(5, json!([])),
+            &state(1, json!([])),
+            &state(7, spam)
+        )
+        .unwrap()
+        .len(),
+        4
+    );
+}
+
+#[test]
+fn test_seen() {
+    let seen = json!({"accounts": [account("alice@example.com", 4, json!([{}, {}, {}]), 0, true)], "totalNew": 0});
+    assert!(mc::seen_problems(&seen).unwrap().is_empty());
+    assert!(!mc::seen_problems(&with(&seen, &[("totalNew", json!(1))]))
+        .unwrap()
+        .is_empty());
+    let three = json!({"accounts": [account("alice@example.com", 3, json!([]), 0, true)], "totalNew": 0});
+    assert!(!mc::seen_problems(&three).unwrap().is_empty());
+}
+
+#[test]
+fn test_settings() {
+    let changed = json!({"choices": mc::choices_with(&[("place", "address"), ("count", "unread")])});
+    let unwatched = json!({"accounts": [account("alice@example.com", 4, json!([]), 0, false)], "total": 0,
+                           "totalNew": 0});
+    let back = json!({"choices": mc::DEFAULT_CHOICES.clone(), "total": 4});
+    assert!(mc::settings_problems(&changed, &changed, &unwatched, &back).is_empty());
+    let plain = json!({"choices": mc::DEFAULT_CHOICES.clone()});
+    assert!(!mc::settings_problems(&plain, &changed, &unwatched, &back).is_empty());
+    let nowhere = json!({"choices": with(&changed["choices"], &[("place", json!("nowhere"))])});
+    assert!(!mc::settings_problems(&changed, &nowhere, &unwatched, &back).is_empty());
+    assert!(!mc::settings_problems(&changed, &changed, &with(&unwatched, &[("total", json!(4))]), &back).is_empty());
+    assert!(!mc::settings_problems(&changed, &changed, &unwatched, &with(&back, &[("total", json!(0))])).is_empty());
+}
+
+#[test]
+fn test_links() {
+    let mut state = json!({"accounts": [account("alice@example.com", 1, json!([{"subject": "Elsewhere", "link": ""}]),
+                                                0, true)]});
+    assert!(mc::links_problems(&state).unwrap().is_empty());
+    state["accounts"][0]["latest"][0]["link"] = json!("https://ads.example.test/x");
+    assert!(!mc::links_problems(&state).unwrap().is_empty());
+}
+
+#[test]
+fn test_out_and_broken() {
+    assert!(mc::out_problems(&json!({"accounts": [], "problem": "signed-out"}))
+        .unwrap()
+        .is_empty());
+    assert!(!mc::out_problems(&good()).unwrap().is_empty());
+    assert!(mc::broken_problems(&json!({"accounts": []}), &good()).is_empty());
+    assert_eq!(mc::broken_problems(&good(), &json!({"accounts": []})).len(), 2);
+}
+
+#[test]
+fn test_the_messages_are_python_s() {
+    let state = json!({"accounts": [account("alice@example.com", 2, json!([{"from": "x"}]), 1, true)], "total": 2,
+                       "totalNew": 1, "choices": {"place": "both"}, "notify": null});
+    assert_eq!(
+        mc::accounts_problems(&state).unwrap(),
+        [
+            "accounts: found [('alice@example.com', 2, 1)], not [('alice@example.com', 3, 2), ('bob@example.com', 0, 0)]",
+            "accounts: the total is 2, not 3",
+            "accounts: the first message reads {'from': 'x'}",
+            "accounts: mail there at the first look counts as new (1)",
+            "accounts: the settings are {'place': 'both'}, not {'sound': 'on', 'count': 'new', 'open': 'reuse', \
+             'messages': 'off', 'which': 'inbox', 'place': 'toolbar', 'toolbar-position': 'extensions', \
+             'address-position': 'icons'}",
+            "accounts: notices are None before anyone asked for them",
+        ]
+    );
+    assert_eq!(
+        mc::new_problems(
+            &json!({"accounts": [account("alice@example.com", 4, json!([{"isNew": true}, {"isNew": 1}, {}]),
+                                                       1, true)], "totalNew": 1})
+        )
+        .unwrap(),
+        ["new: 1 new (1 in all), marked [True, True, False], not 1 and [True, False, False]"]
+    );
+    assert_eq!(
+        mc::out_problems(&json!({"accounts": [{"email": "a"}], "problem": "offline"})).unwrap(),
+        ["out: without a sign-in: 1 account(s), problem 'offline'"]
+    );
+    // an account without an address is the KeyError Python's check stops at
+    assert!(matches!(
+        mc::seen_problems(&json!({"accounts": [{"unread": 1}]})),
+        Err(thoron_qa::error::Error::Key(_))
+    ));
+}
+
+fn mailbox(unread: i64, new: i64, problem: &str, latest: Option<Value>) -> Value {
+    json!({"imap": true, "email": mi::EMAIL, "unread": unread, "new": new, "problem": problem,
+           "latest": latest.unwrap_or_else(|| json!([
+               {"from": "Dana \u{2713}", "fromEmail": "dana@example.com", "subject": "Caf\u{e9} plans"},
+               {"from": "Eli", "fromEmail": "eli@example.org", "subject": "Pr\u{e9}sentation"},
+               {"from": "", "fromEmail": "frank@example.net", "subject": "Plain subject"}]))})
+}
+
+fn boxes(found: &[Value]) -> Value {
+    json!({"accounts": found})
+}
+
+#[test]
+fn test_refused() {
+    assert!(mi::refused_problems(&json!("sign-in"), &boxes(&[])).is_empty());
+    assert!(!mi::refused_problems(&json!(""), &boxes(&[])).is_empty());
+    assert!(!mi::refused_problems(&json!("sign-in"), &boxes(&[mailbox(3, 0, "", None)])).is_empty());
+}
+
+#[test]
+fn test_added() {
+    let state = |found: Value| json!({"accounts": [found], "problem": ""});
+    assert!(mi::added_problems(&json!(""), &state(mailbox(3, 0, "", None)))
+        .unwrap()
+        .is_empty());
+    assert!(!mi::added_problems(&json!("offline"), &boxes(&[])).unwrap().is_empty());
+    assert!(!mi::added_problems(&json!(""), &state(mailbox(2, 0, "", None)))
+        .unwrap()
+        .is_empty());
+    assert!(
+        !mi::added_problems(&json!(""), &state(mailbox(3, 0, "", Some(json!([])))))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!mi::added_problems(&json!(""), &state(mailbox(3, 3, "", None)))
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        mi::added_problems(
+            &json!(""),
+            &state(mailbox(3, 0, "", Some(json!([{"from": "Eli", "subject": "x"}]))))
+        )
+        .unwrap(),
+        [
+            "added: its messages read [('Eli', None, 'x')], not [('', 'frank@example.net', 'Plain subject'), \
+          ('Dana \u{2713}', 'dana@example.com', 'Caf\u{e9} plans'), ('Eli', 'eli@example.org', 'Pr\u{e9}sentation')]"
+        ]
+    );
+}
+
+#[test]
+fn test_secret() {
+    assert!(mi::secret_problems("{}", "{}").is_empty());
+    assert_eq!(mi::secret_problems(mi::PASSWORD, mi::PASSWORD).len(), 2);
+}
+
+#[test]
+fn test_new_seen_restart() {
+    let after = json!({"sounds": 1, "accounts": [mailbox(4, 1, "", None)]});
+    assert!(mi::new_problems(&json!({"sounds": 0}), &after).unwrap().is_empty());
+    let quiet = json!({"sounds": 0, "accounts": [mailbox(3, 0, "", None)]});
+    assert_eq!(mi::new_problems(&json!({"sounds": 0}), &quiet).unwrap().len(), 2);
+    assert!(mi::seen_problems(&boxes(&[mailbox(4, 0, "", None)])).is_empty());
+    assert!(!mi::seen_problems(&boxes(&[mailbox(4, 1, "", None)])).is_empty());
+    assert!(mi::restart_problems(&boxes(&[mailbox(4, 0, "", None)])).is_empty());
+    assert_eq!(
+        mi::restart_problems(&boxes(&[])),
+        ["restart: after a restart the mailbox is None"]
+    );
+    assert_eq!(
+        mi::restart_problems(&boxes(&[mailbox(4, 0, "sign-in", None)])),
+        ["restart: after a restart the mailbox is (4, 'sign-in')"]
+    );
+}
+
+#[test]
+fn test_backup() {
+    let sealed = json!({"sealed": true, "data": "AAAA"}).to_string();
+    let bare = json!({"sealed": false, "accounts": [{"email": mi::EMAIL}]}).to_string();
+    let plain = json!({"sealed": false, "accounts": [{"email": mi::EMAIL, "password": mi::PASSWORD}]}).to_string();
+    let answers = json!({"removed": false, "wrong": "wrong", "none": "passphrase", "changed": "wrong", "bare": "",
+                         "bare_boxes": 0, "right": "", "right_boxes": 1});
+    let answers: Map<String, Value> = answers.as_object().unwrap().clone();
+    let back = boxes(&[mailbox(4, 0, "", None)]);
+    assert!(mi::backup_problems(&sealed, &bare, &plain, &answers, &back)
+        .unwrap()
+        .is_empty());
+    assert!(!mi::backup_problems(&plain, &bare, &plain, &answers, &back)
+        .unwrap()
+        .is_empty());
+    assert!(!mi::backup_problems(&sealed, &plain, &plain, &answers, &back)
+        .unwrap()
+        .is_empty());
+    assert!(!mi::backup_problems(&sealed, &bare, &bare, &answers, &back)
+        .unwrap()
+        .is_empty());
+    let mut wrong = answers.clone();
+    wrong.insert("wrong".into(), json!(""));
+    assert_eq!(
+        mi::backup_problems(&sealed, &bare, &plain, &wrong, &back).unwrap(),
+        ["backup: wrong is '', not 'wrong'"]
+    );
+    assert!(!mi::backup_problems(&sealed, &bare, &plain, &answers, &boxes(&[]))
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        mi::backup_problems("not json", &bare, &plain, &answers, &back).unwrap(),
+        ["backup: an export is not JSON"]
+    );
+}
+
+#[test]
+fn test_a_sealed_backup_is_changed_at_its_end() {
+    let sealed = json!(json!({"sealed": true, "data": "QUJDREVGR0g="}).to_string());
+    assert_eq!(
+        mi::changed_backup(&sealed).unwrap(),
+        "{\"sealed\": true, \"data\": \"QUJDREAAAAAA\"}"
+    );
+    let ends = json!(json!({"data": "xxAAAAAA"}).to_string());
+    assert_eq!(mi::changed_backup(&ends).unwrap(), "{\"data\": \"xxBBBBBB\"}");
+}

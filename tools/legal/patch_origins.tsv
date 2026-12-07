@@ -1,6 +1,6 @@
 patch	origin	license	evidence
 # L.1 research for the Thoron series on Chromium 158.0.8127.30 (from Thorium 156.0.8078.80). Method and sources: docs/legal/PATCH_ORIGINS.md.
-# A row here overrides docs/PATCHES.md; a patch header still wins. Licence ids: see LICENCE_IDS in patch_licenses.py.
+# A row here overrides docs/PATCHES.md; a patch header still wins. Licence ids: see LICENCE_IDS in crates/legal/src/licenses.rs.
 add-flag-for-encrypted-client-hello.patch	Thorium (Alex313031, gz83)	BSD-3-Clause	no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md)
 add-flag-for-hover-activate-tab.patch	Thorium (Alex313031, gz83)	BSD-3-Clause	no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md)
 add-flag-for-incognito-themes.patch	Thorium (Alex313031, gz83)	BSD-3-Clause	no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md)

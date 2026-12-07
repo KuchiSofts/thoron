@@ -7,9 +7,11 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Release:** a release carries the tools a person runs beside Thoron next to the installer, in `thoron-<version>-win-x64-tools.zip` (`.tar.xz` for Linux, an archive of its own for ARM64): the import guide's five programs, and on Windows the portable takeover and the program rename; listed in `SHA256SUMS`, signed with Authenticode when the release is, and refused when a program is missing, built for another processor or fails `--help` (`docs/release/TOOLS.md`).
+- **Release:** a release of several variants can be combined when it is signed: ThoronSetup.exe, which each build makes on its own, and the tools come from one variant (`prepare --without-setup` for the others), and `combine` says so when they differ.
 - **Native messaging:** Thoron finds the helpers programs register for it, for Thorium and for Chromium, as well as Chrome's, so a password manager or a download manager reaches it; its own key comes first.
 - **QA tools:** a check that plays every common video and audio format to its end, at 1080p and 4K, and counts dropped frames; and a Windows Sandbox check of native messaging.
-- **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `tools/docs/demo/record.py`.
+- **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `thoron-demo`.
 - **Windows ARM64:** an installer and a portable package for Windows on ARM, cross-compiled; every program and library in them checked to be ARM64.
 - **QA tools:** a portable copy on a write-protected drive, and a drive pulled out while Thoron runs, checked in Windows Sandbox.
 - **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
@@ -304,13 +306,19 @@ Explanations live in the design docs under `docs/design/`.
 - **QA tools:** `adblock_menu_check.py` drives the menu, its switches, the picker and the zapper offline.
 - **QA tools:** `fuzz_lists` feeds changed filter list lines to the engine to check that list reading survives any text.
 - **Docs:** README, `ROADMAP.md`, `SECURITY.md` and `CONTRIBUTING.md` describe Thoron; designs live in `docs/design/`.
-- **Docs:** build guides cover Windows 11 and Linux with measured build times; `win_env.ps1` prepares a build window.
+- **Docs:** build guides cover Windows 11 and Linux with measured build times; `thoron-build win-env` prepares a build window.
 - **Docs:** `check_docs.py` checks the docs for broken links, house style and private data.
 - **Docs:** release program: Thoron versions from 0.1.1, GitHub releases, self-update, one installer, first run.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
-- **Import:** the Chrome passwords guide is a small Rust program, `thoron-chrome-passwords.exe`, and no longer needs Python. It checks, guides and wipes as before, also on Ctrl+C.
+- **QA tools:** each Windows Sandbox check writes its Sandbox configuration with its own command for the program inside; no tool writes PowerShell command text any more. Every configuration is the same as before, byte for byte (all 19 pinned by a test).
+- **Tools:** the help texts, headers and comments of the Rust tools, and the threat model and the build and portable notes, name the Rust programs (`thoron-qa bench`, `thoron-release release prepare`) where they named the Python files they came from. Every command's own help prints as before, and the old script name still works as a command. Upstream's and Chromium's Python, test data and dated notes keep their names.
+- **Tools:** the last known differences from the Python tools are closed: one exact `int()` for every tool at any size, Windows file errors worded as the C runtime words them, folder walks that enter junctions as Python 3.12 does, the test servers report a failed request as Python's did, and the browser checks keep command-line arguments that are not valid Unicode.
+- **Tools:** no tool starts PowerShell on the PC any more: the program rename reads and writes shortcuts through Windows' shortcut interface (names in any language now kept, where PowerShell lost them), and the checks that list running programs ask WMI directly.
+- **Tools:** what the Rust tools copy of Python's own behaviour is in one place each: urlsplit and parse_qs, Python's sort for floats and exact number comparisons, max and min, dates, exit codes and OS error texts, folder making, rglob and path order; the QA checks share thoron-qa's helpers.
+- **QA tools:** ten Windows Sandbox checks no longer run PowerShell inside the Sandbox (native messaging, SSE4 under SDE, policy netlog, portable drive, portable traces, ThoronSetup, the import guide, the portable passphrase, SmartScreen, the first run, the Chrome and Firefox import, the extensions import, the open tabs import, Vivaldi and Opera, Settings' import, the installed-update check, the user guides check and the installer check): the Sandbox starts `thoron-qa-sandbox-inside` (`thoron-sandbox-sse4-sde-inside` for SSE4), copied in from `--tools`, which takes the same steps, so no Sandbox check runs PowerShell any more; the browser update check reads an installer's version from its version resource instead of asking PowerShell. Each was run in a real Sandbox. The first run, extensions, open tabs and Settings' import checks wait for their page or dialog to load before using it.
+- **Tools:** every tool of the repository is a Rust program now, with the same commands, output and files as the Python one it replaced, and none needs Python: the import guide (`thoron-detect`, `thoron-import-profile`, `thoron-sessions`, `thoron-firefox-sessions`, `thoron-chrome-passwords`), the portable takeover, the release and update tools (`thoron-release`, `thoron-update-manifest`, `thoron-key-ceremony`), the build, audit, docs and licence tools (upstream's `setup.py` too, as `thoron-build setup`), and the QA checks, which reach UI Automation and Windows' signature check through Windows' own interfaces instead of PowerShell. The profile import is about twice as fast. The checks workflow runs on Rust alone; Chromium's own build still uses Python.
 - **Docs:** the guides agree with each other and with what is built: profile snapshots and rollback (a portable copy's command line today), each filter list's own update schedule, Safe Browsing without a key, and the scope of the first release (Windows x64).
 - **Repository:** bug reports and ideas are GitHub forms that ask for the version, the system and the steps, and remind not to attach anything from a profile.
 - **Brand:** the 16, 24 and 32 px icons have a wider white ring and a clearer core, so the logo stays sharp in tabs, the taskbar and the address bar.
@@ -360,6 +368,13 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the browser update check's stand-in update server, its sign-in proxy and the drive of the installed copy stop where the Python check raised (a file that cannot be read or written, a broken sign-in message, a lost connection), with Python's words, where they went on.
+- **Program rename:** `thoron-exe-rename` retargets taskbar pins too, as its guide said; the shortcuts in the hidden `User Pinned` folder were never reached before.
+- **QA tools:** the native messaging Sandbox check waits until its test page can send a native message before asking the hosts, and reports a question that failed instead of reading it as no answers (it could fail on a fast PC).
+- **Import:** a portable copy that takes over an upstream Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
+- **Checks:** the ad blocking backup check stopped as its Python did where it could pass by mistake.
+- **Release:** a minisign key inside the repository, the build tree or the release folder is refused before anything is packaged, as the other keys already were.
+- **Import:** the import report said no database of the copy could be read when the destination's path held a `#` (such as `Backup #1`); it counts them now.
 - **Import:** the Chrome passwords guide wipes the exported file however it ends (an error, Ctrl+C, a program that does not start), and only touches copies of that file, never other files with a similar name.
 - **Release tools:** the speed check of a release no longer lets idle CPU rise from zero unnoticed, and refuses a benchmark measured another way than its baseline.
 - **Release tools:** security lines of the release notes are never folded away.
@@ -403,6 +418,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** links broken by the house style cleanup work again.
 
 ### Removed
+- **QA tools:** code nothing called after the Sandbox checks moved to Rust (the Sandbox script writer, two benchmark wrappers, a window text reader).
 
 - **Privacy:** the first start no longer opens Thorium's website.
 - **Build:** three patches whose author publishes no licence and that Thoron does not need; a part of a fourth.
@@ -412,6 +428,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** the unused copy of the upstream Thorium M138 tree and the Sponsor button are gone; credits stay.
 
 ### Security
+- **Tools:** every Rust tool makes its temporary and private folders usable only by their owner, SYSTEM and the Administrators on Windows, as Python 3.12.4 and later do (CVE-2024-4030), and reads deflate, zip and gzip data with zlib's own checks, so damaged data is refused where zlib refuses it.
+- **Release:** combining and publishing a release verify its signed `SHA256SUMS` first, and a Linux package refuses member names that lead out of its folder.
 - **Chromium 159.0.8154.34** (from 159.0.8154.13): Chrome's stable update of 2026-11-25, taken the same day. Chrome's early-stable posts name no fixes; Chrome names them when 159 reaches its full stable post.
 - **Upstream:** Thorium's 37 commits after Thoron's base audited (`docs/security/UPSTREAM_AUDIT_M158_2.md`): nothing hidden; its GDI font rendering is left out because it weakens the renderer sandbox.
 - **Portable passphrase:** fixes from a separate read of the lock's code. On Linux only someone who opened the copy can have its lock removed, cards and sign-in tokens are locked too, nothing saved while locked is lost when the lock goes, a value read with another PC's keyring key is never re-encrypted as garbage, a taken key file is noticed and "Forget this PC" deletes the keyring entry; on both systems a locked copy's crash reports stay off its drive (on Windows it writes none) and a damaged key file no longer costs the good copy beside it.

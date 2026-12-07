@@ -1,0 +1,39 @@
+The Linux portable package (ROADMAP P2.9, P3.12): a folder, and a .tar.xz of it, that runs Thoron without
+installing, in the same layout as the Windows one (thoron-release portable):
+
+    ThoronPortable/
+        thoron              the launcher: a POSIX shell script (Linux has no window to hide)
+        README.txt
+        variant             "linux-x64-avx2", "linux-x64-sse4" or "linux-arm64-armv8" (as update manifests name them) and a line feed
+        Application/
+            current         the version that starts, and a line feed
+            <version>/      the files the .deb installs into /opt/kuchisofts/thoron, as they are
+        User Data/          the profile: never in the package, made by the launcher at the first start
+
+The files come from the release's own .deb (read with this module's own `ar` and tar reading, nothing is run), so
+the portable copy and the installed one are the same build. The launcher finds the package from its own path
+(symbolic links followed), checks the processor against `variant` (avx2 or sse4_2 in /proc/cpuinfo, or an
+AArch64 machine) and starts nothing on one the build cannot run on (exit 3), reads `current` (a version and
+nothing else, or exit 4), makes `User Data` (or exit 5), keeps the crash reports in it too (Chromium on Linux
+puts them beside the default profile otherwise: BREAKPAD_DUMP_LOCATION) and replaces itself with
+`Application/<current>/thoron --user-data-dir=<package>/User Data` and its own arguments as it got them: no
+argument is read by a shell a second time, so spaces and any letters in the folder's name or the arguments are
+kept. It never turns the sandbox off. Where Ubuntu (23.10 and later) lets only programs named in an AppArmor
+profile make user namespaces, a portable copy has no profile of its own (only an administrator can install one):
+the launcher says so and how, and starts the browser all the same, which then says it cannot sandbox and stops.
+
+    thoron-release portable-linux build --deb <thoron-browser_*.deb> --variant linux-x64-avx2 --dist <folder>
+        [--updater <out>/thoron_update]
+    thoron-release portable-linux audit --archive <dist>/thoron-<version>-linux-x64-avx2-portable.tar.xz
+    thoron-release portable-linux update-zip --archive <the .tar.xz> --dist <folder>
+
+The browser's own updater opens .zip packages only (components/thoron_update/portable_package.cc, the same code on
+Windows and Linux), so a release has, beside the .tar.xz people download, `thoron-<version>-<variant>-update.zip`:
+the version folder of the same package (`ThoronPortable/Application/<version>/...`), in the .tar.xz's order,
+dated 1980-01-01, the Unix modes kept, and no links (the updater refuses them). The update manifest's `portable`
+entry of a Linux variant names that file (ROADMAP P3.23); `update-zip` checks it holds the .tar.xz's files byte
+for byte.
+
+The .tar.xz is packed by the system's liblzma (Windows' own tar.exe, xz on Linux), single-threaded at preset 9:
+the encoder Python's lzma module used, so the bytes are Python's where that liblzma encodes as the one Python
+shipped (a test holds a package the Python made); it is read by thoron-common's own decoder.

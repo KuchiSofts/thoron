@@ -1,0 +1,176 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! What the Python checks printed and read, done as Python does it: floats as `repr` and `format(x, "g")` give
+//! them, `round`, `statistics.median`, Python's idea of white space and of line ends, its text files (CRLF on
+//! Windows), its error texts, and paths as pathlib writes them.
+
+use std::ffi::OsStr;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use thoron_common::python;
+pub use thoron_common::python::repr;
+use thoron_qa::error::os_kind;
+
+/// What ended a check the way an uncaught Python exception or `SystemExit` ended it: the text it printed to
+/// stderr, and exit status 1.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Crash(pub String);
+
+impl Crash {
+    pub fn new(text: impl Into<String>) -> Crash {
+        Crash(text.into())
+    }
+}
+
+impl std::fmt::Display for Crash {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+pub use thoron_common::python::{
+    float_repr, format_g, head as prefix, is_space, lstrip, median, native_newlines, round as round_to, round_whole,
+    split as split_words, strip, universal_newlines, utf16le, write_text,
+};
+
+/// `str.splitlines(keepends)`: lines ended by any of Python's line breaks.
+pub fn splitlines(text: &str, keepends: bool) -> Vec<&str> {
+    if keepends {
+        thoron_common::python::splitlines_keepends(text)
+    } else {
+        thoron_common::python::splitlines(text)
+    }
+}
+
+/// Bytes decoded as UTF-8 strictly, or the text of Python's UnicodeDecodeError.
+pub fn utf8(bytes: &[u8]) -> Result<&str, String> {
+    thoron_common::python::decode_utf8(bytes)
+}
+
+/// Why reading a text file failed, as Python says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    /// OSError: the text of the exception.
+    Os(String),
+    /// UnicodeDecodeError (a ValueError): its text.
+    Decode(String),
+}
+
+impl ReadError {
+    /// The exception's text, as `str(exc)` gives it.
+    pub fn text(&self) -> &str {
+        match self {
+            ReadError::Os(text) | ReadError::Decode(text) => text,
+        }
+    }
+
+    /// The last line of Python's traceback for it (the OSError's class from its number, as thoron-qa names it).
+    pub fn crash(&self) -> Crash {
+        match self {
+            ReadError::Os(text) => Crash(format!("{}: {text}", os_kind(text).unwrap_or("OSError"))),
+            ReadError::Decode(text) => Crash(format!("UnicodeDecodeError: {text}")),
+        }
+    }
+}
+
+/// `Path.read_text(encoding=...)`: the file as text, its line ends read as "\n". `sig`: a UTF-8 byte order mark at
+/// the start is dropped ("utf-8-sig"); `replace`: bytes that are no UTF-8 read as U+FFFD (errors="replace").
+pub fn read_text_as(path: &Path, sig: bool, replace: bool) -> Result<String, ReadError> {
+    let read = match (sig, replace) {
+        (false, false) => python::read_text(path),
+        (true, false) => python::read_text_sig(path),
+        (false, true) => python::read_text_lossy(path),
+        (true, true) => fs::read(path).map(|data| {
+            let data = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data);
+            universal_newlines(&String::from_utf8_lossy(data))
+        }),
+    };
+    read.map_err(|err| {
+        if python::is_decode_error(&err) {
+            ReadError::Decode(err.to_string())
+        } else {
+            ReadError::Os(os_error(&err, path))
+        }
+    })
+}
+
+/// `Path.read_text(encoding="utf-8")`.
+pub fn read_text(path: &Path) -> Result<String, ReadError> {
+    read_text_as(path, false, false)
+}
+
+/// The bytes Python writes for `text` in a text file.
+pub fn text_file(text: &str) -> Vec<u8> {
+    native_newlines(text).into_bytes()
+}
+
+/// The text of the OSError Python raises for `err` on `path`: `[Errno 2] No such file or directory: 'x'`.
+pub fn os_error(err: &io::Error, path: &Path) -> String {
+    thoron_common::python::open_error(err, &path.to_string_lossy()).message
+}
+
+/// A path as `pathlib.Path(text)` writes it: "." parts and doubled or trailing separators gone, and on Windows
+/// every separator a backslash.
+pub fn path(text: impl AsRef<OsStr>) -> PathBuf {
+    PathBuf::from(thoron_common::paths::path_str(&text.as_ref().to_string_lossy()))
+}
+
+/// `str(path)`.
+pub fn text_of(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// `path.name`.
+pub fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The entries of a folder whose names `matches` (a pattern of one folder level, as `Path.glob` takes it: on
+/// Windows without regard to case), in the order the folder lists them.
+pub fn glob(folder: &Path, matches: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            matches(&if cfg!(windows) { name.to_lowercase() } else { name })
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// The key pathlib sorts paths by: their parts, without regard to case on Windows.
+pub use thoron_common::paths::sort_key;
+
+/// `Path.suffix`: the last dot and what follows it in the name, or nothing.
+pub fn suffix(path: &Path) -> String {
+    let name = name_of(path);
+    match name.rfind('.') {
+        Some(at) if at > 0 && at < name.len() - 1 => name[at..].to_string(),
+        _ => String::new(),
+    }
+}
+
+/// `Path.relative_to(base).as_posix()`.
+pub use thoron_common::paths::relative_posix;
+
+/// Every file under `folder`, as `sorted(p for p in folder.rglob("*") if p.is_file())` lists them.
+pub use thoron_common::paths::files_below as files_under;
+
+/// `shutil.copy2`: the file and its times.
+pub use thoron_qa::files::copy2;
+
+pub use thoron_common::python::mkdtemp;
+
+/// `shutil.rmtree(path, ignore_errors=True)`.
+pub use thoron_qa::files::rmtree as rmtree_quiet;
+
+/// `time.time()`.
+pub use thoron_qa::py::time as now;

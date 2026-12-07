@@ -1,0 +1,263 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! `thoron-qa-browser online-bench`: the online benchmark suites (ROADMAP Q.1), Speedometer 3.0, JetStream 2.1 and
+//! MotionMark 1.3.1 from browserbench.org, in a real window, each run with a throwaway profile of its own.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use thoron_qa::adblock_site_switch_check::devtools_port;
+use thoron_qa::error::{Error, Result};
+use thoron_qa::{files, py};
+
+use crate::util;
+
+/// The module's docstring: the help of `thoron-qa-browser online-bench`.
+pub const DOC: &str = r#"The online benchmark suites (ROADMAP Q.1): Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1, as published on
+browserbench.org, in a real window on the screen (they measure frames as a person sees them), each with a
+throwaway profile of its own.
+
+    speedometer3   ?startAutomatically=true; the score is #result-number (runs per minute, higher is better)
+    jetstream2     JetStream.start() once its Start button is there; the score is the one in #result-summary
+                   (higher is better); never ?report=true, which posts the results to the site
+    motionmark     benchmarkController.startBenchmark(); the score is #results-score (higher is better)
+
+This is an online measurement: the pages come from browserbench.org; nothing is sent but the requests for them.
+Run nothing else on the PC meanwhile (the numbers are only comparable between quiet runs).
+    thoron-qa-browser online-bench --browser <out>\thoron.exe --label "Thoron 158" --work <scratch dir>
+        [--runs 3] [--suite speedometer3 --suite jetstream2 --suite motionmark] [--json <file>]
+"#;
+
+/// A window that another window covers, or that is not in front, is slowed down by Chromium (fewer frames,
+/// slower timers): the suites, which count frames, would then measure the desktop. These keep every run the same.
+pub const KEEP_RENDERING: [&str; 4] = [
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-background-timer-throttling",
+    "--disable-features=CalculateNativeWinOcclusion",
+];
+
+/// One suite: its address, what starts it (None: it starts by itself), what reads its score, and how long it may
+/// take.
+pub struct Suite {
+    pub url: &'static str,
+    pub start: Option<&'static str>,
+    pub done: &'static str,
+    pub minutes: i64,
+}
+
+/// The suites, in the order they run by default.
+pub const SUITES: [(&str, Suite); 3] = [
+    (
+        "speedometer3",
+        Suite {
+            url: "https://browserbench.org/Speedometer3.0/?startAutomatically=true",
+            start: None,
+            done: "(() => { const s = document.getElementById('summary'); const n = document.getElementById(\
+                   'result-number'); return s && n && getComputedStyle(s).display !== 'none' && n.textContent.trim() \
+                   ? n.textContent.trim() : ''; })()",
+            minutes: 12,
+        },
+    ),
+    (
+        "jetstream2",
+        Suite {
+            url: "https://browserbench.org/JetStream2.1/",
+            // started only once its own "Start Test" button is there (its resources are loaded); never with
+            // ?report=true, which would post the results to the site
+            start: Some(
+                "document.querySelector('#status a.button') && typeof JetStream !== 'undefined' ? \
+                 (JetStream.start(), 'started') : ''",
+            ),
+            done: "(() => { const r = document.querySelector('#result-summary .score'); return r && r.textContent.\
+                   trim() ? r.textContent.trim() : ''; })()",
+            minutes: 20,
+        },
+    ),
+    (
+        "motionmark",
+        Suite {
+            url: "https://browserbench.org/MotionMark1.3.1/",
+            start: Some(
+                "typeof benchmarkController !== 'undefined' ? (benchmarkController.startBenchmark(), 'started') : ''",
+            ),
+            done: "(() => { const r = document.getElementById('results-score'); return r && r.textContent.trim() && \
+                   /[0-9]/.test(r.textContent) ? r.textContent.trim() : ''; })()",
+            minutes: 20,
+        },
+    ),
+];
+
+/// The names of the suites, sorted (the choices of --suite).
+pub const SUITE_NAMES: [&str; 3] = ["jetstream2", "motionmark", "speedometer3"];
+
+/// The suite of that name.
+pub fn suite(name: &str) -> Result<&'static Suite> {
+    SUITES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, s)| s)
+        .ok_or_else(|| Error::key(name))
+}
+
+/// The score in what a suite shows: the first number (a "± ..." after it is left out).
+pub fn score_of(text: &str) -> Option<f64> {
+    static NUMBER: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let number = NUMBER.get_or_init(|| Regex::new(r"\d+(?:\.\d+)?").expect("the pattern is valid"));
+    // a comma groups thousands
+    let plain = text.replace(',', "");
+    number.find(&plain).and_then(|m| m.as_str().parse().ok())
+}
+
+fn value_text(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other if !py::truthy(other) => String::new(),
+        other => py::str(other),
+    }
+}
+
+/// One run of a suite; its score. [`Error::Runtime`] when it could not be started or gave no score in time.
+pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> Result<f64> {
+    let suite = suite(name)?;
+    let profile = files::mkdtemp(&format!("{name}-"), work)?;
+    let mut args = vec![
+        util::text(browser),
+        format!("--user-data-dir={}", util::text(&profile)),
+        "--no-first-run".into(),
+        "--no-default-browser-check".into(),
+        "--disable-background-networking".into(),
+        "--disable-component-update".into(),
+        "--disable-extensions".into(),
+    ];
+    args.extend(KEEP_RENDERING.iter().map(|s| s.to_string()));
+    args.extend(extra.iter().cloned());
+    args.extend([
+        "--window-position=40,40".into(),
+        "--window-size=1280,900".into(),
+        "--remote-debugging-port=0".into(),
+        suite.url.into(),
+    ]);
+    let mut proc = util::start(&args)?;
+    let mut port = None;
+    let result = (|| -> Result<f64> {
+        let found = devtools_port(&profile)?;
+        port = Some(found);
+        let mut ws = util::first_page(found)?;
+        let measured = (|| -> Result<f64> {
+            let end = py::monotonic() + 60.0;
+            if let Some(start) = suite.start {
+                // the page loads, then the suite is started
+                let mut started = false;
+                while py::monotonic() < end {
+                    let got = util::evaluate(&mut ws, start)?;
+                    if py::eq(&util::result_value(&got), &json!("started")) {
+                        started = true;
+                        break;
+                    }
+                    py::sleep(1.0);
+                }
+                if !started {
+                    return Err(Error::Runtime(format!("{name} could not be started")));
+                }
+            }
+            let end = py::monotonic() + suite.minutes as f64 * 60.0;
+            while py::monotonic() < end {
+                py::sleep(5.0);
+                let got = util::evaluate(&mut ws, suite.done)?;
+                if let Some(value) = score_of(&value_text(&util::result_value(&got))) {
+                    return Ok(value);
+                }
+            }
+            Err(Error::Runtime(format!(
+                "{name} gave no score within {} minutes",
+                suite.minutes
+            )))
+        })();
+        ws.close();
+        measured
+    })();
+    util::close_or_stop(port, &mut proc, &profile)?;
+    files::rmtree(&profile);
+    result
+}
+
+/// The median of the runs, how far they spread around it (percent), their number and the values.
+pub fn summarise(values: &[f64]) -> Map<String, Value> {
+    let middle = py::median(values);
+    let spread = if middle != 0.0 {
+        100.0 * py::range(values) / middle
+    } else {
+        0.0
+    };
+    let mut out = Map::new();
+    out.insert("median".into(), json!(py::round(middle, 2)));
+    out.insert("spread_pct".into(), json!(py::round(spread, 1)));
+    out.insert("runs".into(), json!(values.len()));
+    out.insert(
+        "values".into(),
+        Value::Array(values.iter().map(|v| json!(py::round(*v, 2))).collect()),
+    );
+    out
+}
+
+/// The command line.
+pub struct Options {
+    pub browser: PathBuf,
+    pub label: String,
+    pub work: PathBuf,
+    pub runs: i64,
+    /// --suite, each time it was given (empty: all three).
+    pub suites: Vec<String>,
+    pub json: Option<PathBuf>,
+    pub switches: Vec<String>,
+}
+
+/// `main()`: every run of every suite, the summary printed (and written to --json); the exit code.
+pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if let Err(e) = std::fs::create_dir_all(&a.work) {
+        return util::complain(err, &e.into());
+    }
+    let mut results = Map::new();
+    results.insert("browser".into(), json!(a.label));
+    let names: Vec<String> = if a.suites.is_empty() {
+        SUITES.iter().map(|(n, _)| n.to_string()).collect()
+    } else {
+        a.suites.clone()
+    };
+    for name in &names {
+        let mut values = Vec::new();
+        for n in 0..a.runs.max(0) {
+            match run_suite(&a.browser, name, &a.work, &a.switches) {
+                Ok(value) => {
+                    values.push(value);
+                    let _ = writeln!(out, "{name} run {}: {}", n + 1, py::format_g(value));
+                    let _ = out.flush();
+                }
+                Err(Error::Runtime(text)) => {
+                    let _ = writeln!(err, "{name} run {}: {text}", n + 1);
+                    let _ = err.flush();
+                }
+                Err(e) => return util::complain(err, &e),
+            }
+        }
+        if !values.is_empty() {
+            results.insert(name.clone(), Value::Object(summarise(&values)));
+        }
+    }
+    let text = py::dumps_indent(&Value::Object(results.clone()), 1);
+    if let Some(path) = &a.json {
+        if let Err(e) = files::write_text(path, &format!("{text}\n")) {
+            return util::complain(err, &e.into());
+        }
+    }
+    let _ = writeln!(out, "{text}");
+    if names.iter().all(|name| results.contains_key(name)) {
+        0
+    } else {
+        1
+    }
+}

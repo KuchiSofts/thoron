@@ -1,0 +1,51 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-checks"
+version = "0.1.0"
+description = "Thoron's QA checks that stand on their own, one program each, as the Python checks were"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thoron-common = { path = "../common" }
+thoron-qa = { path = "../qa" }
+thoron-release = { path = "../release" }
+regex = "1"
+
+[[bin]]
+name = "thoron-updater-handoff-check"
+path = "src/bin/updater_handoff_check.rs"
+
+[[bin]]
+name = "thoron-delta-apply-check"
+path = "src/bin/delta_apply_check.rs"
+
+[[bin]]
+name = "thoron-perf-gate"
+path = "src/bin/perf_gate.rs"
+
+[[bin]]
+name = "thoron-cpu-trace"
+path = "src/bin/cpu_trace.rs"
+
+[[bin]]
+name = "thoron-sandbox-sse4-sde-check"
+path = "src/bin/sandbox_sse4_sde_check.rs"
+
+[[bin]]
+name = "thoron-sandbox-sse4-sde-inside"
+path = "src/bin/sandbox_sse4_sde_inside.rs"
+
+[[bin]]
+name = "thoron-profile-check"
+path = "src/bin/profile_check.rs"
+
+[[bin]]
+name = "thoron-adblock-update-check"
+path = "src/bin/adblock_update_check.rs"
+
+[[bin]]
+name = "thoron-identity-check"
+path = "src/bin/identity_check.rs"

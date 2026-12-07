@@ -1,0 +1,21 @@
+Thoron's version numbers (ROADMAP P2.14).
+
+A Thoron version is Chromium's four numbers with the last one widened:
+    PATCH = Chromium patch * 100 + rebuild      (rebuild 0-99)
+so Thoron 158.0.8127.3000 is the first build of Chromium 158.0.8127.30, 158.0.8127.3001 its first
+rebuild, and a newer Chromium (158.0.8127.4500) always sorts above every rebuild of an older one. Each
+part stays within the Windows version resource limit (65535), so the installer and the updater compare
+versions as usual. The older plain numbers (Thoron 156.0.8078.28) sort below the new ones.
+
+That four-part number is the build number: websites, extensions, the installer and the updater compare
+it. People see Thoron's own version instead (THORON_VERSION, three numbers, "0.1.1"): the About page,
+chrome://version, chrome://flags, the Windows list of apps and the files' product version. Every release
+published gets the next one: PATCH plus one, or MINOR plus one with PATCH 0 for a new Chromium major version
+or a headline feature. The first release is 0.1.1. The releases are the tags of the repository (`v0.1.1`),
+so fetch the tags before asking for the next number.
+    thoron-release version set --src <chromium src> --rebuild 0
+    thoron-release version rebuild --src <chromium src> --to 1
+    thoron-release version next --repo .
+    thoron-release version thoron --src <chromium src> --to 0.1.1
+    thoron-release version check --new-thoron 0.1.2 --previous-thoron 0.1.1
+    thoron-release version check --new 158.0.8127.3001 --previous 158.0.8127.3000

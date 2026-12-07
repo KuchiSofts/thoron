@@ -1,0 +1,31 @@
+The Windows portable package, started for real and offline (ROADMAP P2.8, P3.12). Windows only.
+
+The package is built from a build's Chrome-bin folder, its launcher and its updater (thoron-release portable)
+and its .zip is unpacked into folders whose names are hard on a launcher. The browser is started there through
+the launcher Thoron.exe only, as a double click starts it: headless, with DevTools on 127.0.0.1, with no network
+(every host name resolves to nothing), and with its temporary folder pointed into the scratch folder, so that
+what it leaves there can be seen. The launcher's messages go to a file in the scratch folder instead of a
+window. Steps:
+
+    package   the package is built, the folder and its .zip pass their audits, and nothing is started from one
+              that does not
+  in a folder with spaces, one named in several scripts (accented Latin, Cyrillic, CJK) and one with & % ! ^ ( )
+  and %TEMP%:
+    first     the .zip unpacks to the package's files; the launcher ends at once and the browser runs; its
+              program (the version `Application\current` names) and its profile are in the folder (the browser
+              says so, Windows says so, and the DevTools port file, Local State and Preferences are there); the
+              profile is new, and a setting is changed
+    again     a second start reads the setting back
+    moved     the folder moved and renamed: the same profile, the setting still there
+    folder    nothing appeared beside the package, in the working directory or in the browser's own folder
+  then:
+    root      with --drive-root: the package as the root of a drive letter that `subst` puts on its own folder
+              (no real drive is touched; a real USB drive cannot be tested by a program)
+    host      nothing new in the PC's own Thoron folders (names are compared, nothing is opened; a name that
+              the PC's own browser makes meanwhile shows here too); the registry key the browser engine uses
+              and the temporary folder are reported
+
+Only a process whose program file is inside the scratch folder is ever closed, and everything made is removed.
+    thoron-qa-portable portable-check --chrome-bin <out>\Chrome-bin --launcher <out>\thoron_launcher.exe
+        --updater <out>\thoron_update.exe --work <scratch dir> [--drive-root]
+Exit status 0 only when every step passes (or the check does not apply, on another system).

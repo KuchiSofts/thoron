@@ -14,7 +14,9 @@ otherwise.
   folder (Google Drive, OneDrive, Dropbox and so on), and its path must not contain spaces. The
   examples use `C:\thoron-build`; set `THORON_BUILD_ROOT` to use another folder.
 - 32 GB of RAM at least; 64 GB is recommended.
-- Git for Windows and Python 3 with the `py` launcher.
+- Git for Windows. Chromium's build runs Python (gn, grit and its scripts); depot_tools brings its own
+  (step 3). Thoron's own tools need no Python.
+- Rust (rustup's stable toolchain), for Thoron's own build tools.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components
     (`Microsoft.VisualStudio.Workload.NativeDesktop`);
@@ -95,10 +97,20 @@ switch the rule to audit mode or turn it off.
 
 ## 3. depot_tools and the build environment
 
-`tools/build/win_env.ps1` prepares the current PowerShell window only; it changes nothing
-machine-wide. It:
+Thoron's own build tools are Rust programs in this repository (`crates/`). Build them once with Rust's own
+toolchain (rustup, stable) and put them on the window's `PATH`; the steps below run them by name:
 
-- sets `THORON_BUILD_ROOT` (default `C:\thoron-build`);
+```powershell
+cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks
+$env:PATH = "$PWD\target\release;$env:PATH"
+```
+
+`thoron-build win-env` prepares the current PowerShell window only; it changes nothing
+machine-wide. A program cannot set the variables of the window that started it, so it prints the
+PowerShell lines that do, and `Invoke-Expression` runs them. When it cannot make a folder or write
+the git config, it prints nothing for the window and says why. It:
+
+- sets `THORON_BUILD_ROOT` (default `C:\thoron-build`, or `--build-root <folder>`);
 - moves `TEMP` and `TMP` into the build folder, to keep build files off the system drive;
 - puts depot_tools first on `PATH`;
 - uses the installed Visual Studio (`DEPOT_TOOLS_WIN_TOOLCHAIN=0`, `vs2026_install`);
@@ -108,7 +120,7 @@ machine-wide. It:
   `core.longpaths=true`, `core.preloadindex=true`, `core.fscache=true`.
 
 ```powershell
-. .\tools\build\win_env.ps1
+thoron-build win-env | Invoke-Expression
 git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git $env:THORON_BUILD_ROOT\depot_tools
 gclient --version
 ```
@@ -119,7 +131,7 @@ The first `gclient` run downloads its own tools (CIPD client, Python, Git) and s
 ## 4. Preflight
 
 ```powershell
-py -3 -I tools\build\pipeline.py preflight --root $env:THORON_BUILD_ROOT --need-gb 250
+thoron-build pipeline preflight --root $env:THORON_BUILD_ROOT --need-gb 250
 ```
 
 Expected: `preflight: OK`. It checks free space, cloud-synced paths and drives, and spaces in the
@@ -142,7 +154,7 @@ solutions = [
 target_os = ["win"]
 ```
 
-Then, in the same `win_env` window:
+Then, in the same `win-env` window:
 
 ```powershell
 cd $env:THORON_BUILD_ROOT\chromium
@@ -170,14 +182,14 @@ Expected: `Done. Made ... targets`.
 
 Phase P1 first reproduces upstream Thorium M156: tag `M156.0.8078.28` of
 [gz83/thorium](https://github.com/gz83/thorium), commit `de9a1bc6`. Check it out into its own folder
-as a local worktree of your Thoron clone; nothing from it is ever pushed. Run these in the `win_env`
+as a local worktree of your Thoron clone; nothing from it is ever pushed. Run these in the `win-env`
 window, so the patches keep their LF line endings:
 
 ```powershell
 git fetch --no-tags https://github.com/gz83/thorium.git refs/tags/M156.0.8078.28
 git worktree add --detach $env:THORON_BUILD_ROOT\upstream-M156 FETCH_HEAD
 git -C $env:THORON_BUILD_ROOT\upstream-M156 rev-parse HEAD
-py -3 -I tools\build\pipeline.py apply --tree $env:THORON_BUILD_ROOT\upstream-M156 `
+thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\upstream-M156 `
     --src $env:THORON_BUILD_ROOT\chromium\src --profile avx2 --log $env:THORON_BUILD_ROOT\logs\apply-M156-win.log
 ```
 
@@ -196,8 +208,8 @@ ID, ProgIDs, COM class IDs) and stops without changing anything if an expected s
 Running it again changes nothing.
 
 ```powershell
-py -3 -I tools\build\thoron_identity.py --src $env:THORON_BUILD_ROOT\chromium\src --dry-run
-py -3 -I tools\build\thoron_identity.py --src $env:THORON_BUILD_ROOT\chromium\src
+thoron-identity --src $env:THORON_BUILD_ROOT\chromium\src --dry-run
+thoron-identity --src $env:THORON_BUILD_ROOT\chromium\src
 ```
 
 Expected on M156: about 610 files (575 string and translation files, 24 icons, the install modes,
@@ -218,7 +230,7 @@ the Windows browser and installer, and no Linux package ([`M159_REBASE.md`](M159
 ## 8. Build
 
 The release configuration is upstream's `other\AVX2\win_AVX2_args.gn` with Thoron's privacy
-choices applied by `tools/build/release_args.py` (no RLZ tracking library, no bundled Widevine,
+choices applied by `thoron-build release-args` (no RLZ tracking library, no bundled Widevine,
 no Google API keys in `args.gn`; every choice and its reason is in [`RELEASE_ARGS.md`](RELEASE_ARGS.md),
 which also covers the keys upstream's patch compiles in, ROADMAP L.8).
 Widevine itself stays enabled, and the browser downloads it from Google when a site needs it.
@@ -229,11 +241,10 @@ installer's archive step signs what it packs ([`docs/release/SIGNING.md`](../rel
 cd $env:THORON_BUILD_ROOT\chromium\src
 $outDir = 'out\thoron-m156-avx2'
 New-Item -ItemType Directory -Force $outDir | Out-Null
-$repo = 'C:\path\to\thoron'   # this repository
-py -3 -I "$repo\tools\build\release_args.py" compose --platform win `
+thoron-build release-args compose --platform win `
     --upstream $env:THORON_BUILD_ROOT\upstream-M156\other\AVX2\win_AVX2_args.gn `
     --source "gz83 <commit> other/AVX2/win_AVX2_args.gn" --out "$outDir\args.gn"
-py -3 -I "$repo\tools\build\release_args.py" check --platform win --args "$outDir\args.gn"
+thoron-build release-args check --platform win --args "$outDir\args.gn"
 gn gen $outDir
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 autoninja -j 12 -C $outDir chrome mini_installer
@@ -258,10 +269,11 @@ them.
 per user into `%LOCALAPPDATA%\Thoron` without asking, with its own folder, program file, registry
 key, `App Paths` entry and ProgIDs, so Thorium is left exactly as it was and either one can be
 uninstalled without affecting the other. To bring your Thorium profile over, close both browsers
-and copy it with a verified copy:
+and copy it with a verified copy (`cargo build --release -p thoron-import-profile` builds the program into
+`target\release`):
 
 ```powershell
-py -3 -I tools\migrate\import_profile.py --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
+.\thoron-import-profile.exe --from "$env:LOCALAPPDATA\Thorium\User Data" --to "$env:LOCALAPPDATA\Thoron\User Data"
 ```
 
 Then use Thoron and keep Thorium closed as a backup: two copies of a profile used online at the
@@ -270,11 +282,12 @@ same time can make sites sign one of them out, and both sync as the same device.
 **Bringing the open tabs of another browser.** The whole-profile copy above already brings
 Thorium's windows and tabs. From another browser of the Chromium family (Chrome, for example), the
 open windows, tabs, tab groups and each tab's history can be copied into a Thoron profile that has
-started once. Close both browsers first; the other browser's files are only read:
+started once (`cargo build --release -p thoron-sessions` builds the program into `target\release`). Close
+both browsers first; the other browser's files are only read:
 
 ```powershell
-py -3 -I tools\migrate\sessions.py read --profile "$env:LOCALAPPDATA\Google\Chrome\User Data\Default"
-py -3 -I tools\migrate\sessions.py import --from "$env:LOCALAPPDATA\Google\Chrome\User Data\Default" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
+.\thoron-sessions.exe read --profile "$env:LOCALAPPDATA\Google\Chrome\User Data\Default"
+.\thoron-sessions.exe import --from "$env:LOCALAPPDATA\Google\Chrome\User Data\Default" --to "$env:LOCALAPPDATA\Thoron\User Data\Default" --set-aside --restore-on-next-start
 ```
 
 `read` prints what would come over, as JSON. `import` keeps Thoron's own last session in a folder
@@ -286,19 +299,21 @@ with its own session.
 
 **Moving over an install made before the rename.** Thoron builds from before ROADMAP **P2.20**
 installed `thorium.exe` and took over Thorium's `App Paths` entry. After installing a newer build
-over such an install (with Thoron closed and backed up), run this once:
+over such an install (with Thoron closed and backed up), run this once (the program is in a release's
+tools file, `thoron-<version>-win-x64-tools.zip`; `cargo build --release -p thoron-exe-rename` builds it
+into `target\release`):
 
 ```powershell
-py -3 -I tools\migrate\exe_rename.py plan
-py -3 -I tools\migrate\exe_rename.py apply --backup-dir "$env:USERPROFILE\ThoriumBackups\<date>_exe-rename"
+.\thoron-exe-rename.exe plan
+.\thoron-exe-rename.exe apply --backup-dir "$env:USERPROFILE\ThoriumBackups\<date>_exe-rename"
 ```
 
 The installer itself already updates Thoron's own shortcuts and registry entries. `plan` only shows
 what is left to change. `apply` retargets any other shortcuts (desktop, Start menu, taskbar
 pins, keeping their arguments), updates Thoron's own registry values, gives `App Paths\thorium.exe`
 back to Thorium, and moves the old `thorium.exe` and the other Thorium-named leftovers into the
-backup folder. It never touches `User Data` or Thorium. `exe_rename.py restore --backup-dir <same
-folder>` undoes it.
+backup folder. It never touches `User Data` or Thorium. `thoron-exe-rename.exe restore --backup-dir
+<same folder>` undoes it.
 
 **Upgrading an existing Thorium.** A profile used by a newer version cannot be opened by an older
 one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q.7**):
@@ -307,16 +322,17 @@ one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q
    half a minute: it can still be writing to its profile for some seconds after its windows closed,
    and a backup taken in that moment is not a clean one.
 2. Back up the whole `%LOCALAPPDATA%\Thorium` folder (program and `User Data`) and verify the copy.
-3. Rehearse the update on a copy of the profile:
+3. Rehearse the update on a copy of the profile (`cargo build --release -p thoron-qa-portable` builds the
+   program into `target\release`):
 
    ```powershell
-   py -3 -I tools\qa\profile_rehearsal.py --browser <out dir>\thoron.exe `
+   target\release\thoron-qa-portable.exe profile-rehearsal --browser <out dir>\thoron.exe `
        --user-data "$env:LOCALAPPDATA\Thorium\User Data" --work <private local folder> `
        --before-out <private local folder>\before.json
    ```
 
    The tool copies `User Data` to a new folder under the work folder, snapshots the copy
-   (`tools\qa\profile_check.py`: counts only, nothing is decrypted), opens the copy with the new
+   (as `thoron-profile-check` does: counts only, nothing is decrypted), opens the copy with the new
    build **fully offline**, so it can neither sync nor make websites rotate your login cookies (which
    could sign out the real browser), lets it run for a minute, closes it the normal way, snapshots
    again and compares. A window with your tabs opens and closes by itself: do not use it. The last
@@ -328,9 +344,10 @@ one, so going back means restoring a backup. Never skip these steps (ROADMAP **Q
 4. Only then install over the real Thorium. The installer first asks "Do you want to install
    Thorium?".
 5. When you have used the new version and closed it again, compare the real profile with the
-   snapshot from before:
-   `py -3 -I tools\qa\profile_check.py snapshot "$env:LOCALAPPDATA\Thorium\User Data" --out after.json`,
-   then `py -3 -I tools\qa\profile_check.py compare before.json after.json` must report 1:1.
+   snapshot from before (`cargo build --release -p thoron-qa-checks` builds the program into
+   `target\release`):
+   `target\release\thoron-profile-check.exe snapshot "$env:LOCALAPPDATA\Thorium\User Data" --out after.json`,
+   then `target\release\thoron-profile-check.exe compare before.json after.json` must report 1:1.
 
 The tool refuses to start while the browser of that profile runs or the profile was written a moment
 ago, or when the work folder is inside
@@ -339,7 +356,7 @@ groups are compared for a profile that is set to continue where you left off. Wi
 a start opens a new tab page and the earlier tabs are not expected back, so they are not compared;
 with `--headless` (no window) they are not compared either. In both cases the tools say so. To look
 at the copy yourself instead, copy
-`User Data` by hand, take the two snapshots with `profile_check.py`, and open the copy with:
+`User Data` by hand, take the two snapshots with `thoron-profile-check`, and open the copy with:
 
 ```powershell
 & <out dir>\thoron.exe --user-data-dir="<copy>\User Data" --no-first-run --no-default-browser-check `
@@ -357,7 +374,7 @@ your cookies and saved passwords.
 Write the build record. It holds no personal paths; check it before sharing it.
 
 ```powershell
-py -3 -I tools\build\pipeline.py buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_BUILD_ROOT\chromium\src `
+thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_BUILD_ROOT\chromium\src `
     --repo . --upstream-ref "gz83 M156.0.8078.28 de9a1bc6" --variant win-x64-avx2 `
     --args <out dir>\args.gn --toolchain toolchain.json --started <epoch> --finished <epoch> `
     --out <out dir>\BUILDINFO.json
@@ -369,21 +386,22 @@ Then run the smoke test. It starts the browser with a fresh, throwaway profile, 
 sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed:
 
 ```powershell
-py -3 -I tools\build\smoke.py --browser <out dir>\thoron.exe --work $env:THORON_BUILD_ROOT\smoke\win `
+thoron-browser-checks smoke --browser <out dir>\thoron.exe --work $env:THORON_BUILD_ROOT\smoke\win `
     --jxl-sample $env:THORON_BUILD_ROOT\chromium\src\third_party\blink\web_tests\external\wpt\jpegxl\resources\3x3_srgb_lossless.jxl
 ```
 
 Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
 
 **The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\args_SSE4.2.gn` composed the
-same way into its own out folder. `tools\qa\sandbox_sse4_sde_check.py` runs it in Windows Sandbox with no
-network under Intel SDE emulating a Westmere (SSE4.2, no AVX). SDE follows every child process and logs each
+same way into its own out folder. `thoron-sandbox-sse4-sde-check` (`cargo build --release -p thoron-qa-checks`
+builds it into `target\release`) runs it in Windows Sandbox with no network under Intel SDE emulating a Westmere
+(SSE4.2, no AVX). SDE follows every child process and logs each
 instruction the emulated processor lacks, one file per process; the AVX2 build is the control and must log some.
 SDE is free for any use under the Intel Simplified Software License: download it from Intel's page, check its
 SHA-256 there, and unpack it as data; it only runs inside the Sandbox.
 
 ```powershell
-py -3 -I tools\qa\sandbox_sse4_sde_check.py --sde <sde-external-...-win folder> `
+target\release\thoron-sandbox-sse4-sde-check.exe --sde <sde-external-...-win folder> `
     --sse4 <SSE4 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin `
     --avx2 <AVX2 out dir>\gen\chrome\installer\mini_installer\mini_installer\temp_installer_archive\Chrome-bin
 ```

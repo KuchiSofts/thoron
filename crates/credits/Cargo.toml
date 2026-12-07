@@ -1,0 +1,17 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-credits"
+version = "0.1.0"
+description = "The upstream-contributor list in CREDITS.md, regenerated from GitHub"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-credits"
+path = "src/main.rs"
+
+[dependencies]
+regex = "1"
+thoron-common = { path = "../common" }

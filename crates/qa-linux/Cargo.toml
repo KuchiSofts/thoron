@@ -1,0 +1,32 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-qa-linux"
+version = "0.1.0"
+description = "Thoron's Linux packages checked on throwaway Ubuntu test machines, and the programs that run inside them"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# the checks' texts (their --help) are the crate's docs; their indented command lines are no Rust
+[lib]
+doctest = false
+
+[[bin]]
+name = "thoron-qa-linux"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+num-bigint = "0.4"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+thoron-common = { path = "../common" }
+thoron-key-ceremony = { path = "../key-ceremony" }
+thoron-qa = { path = "../qa" }
+thoron-qa-mail = { path = "../qa-mail" }
+thoron-release = { path = "../release" }
+thoron-update-manifest = { path = "../update-manifest" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

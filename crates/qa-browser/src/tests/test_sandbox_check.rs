@@ -1,0 +1,702 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The tests of `thoron-qa-browser sandbox-check`: sandbox verification (ROADMAP S.5), the three witnesses and the
+//! negative control.
+
+use thoron_qa::error::Result;
+
+use super::Temp;
+use crate::sandbox_check::{self as sc, Facts, Found, Proc, Row, Seen};
+
+const LOCKED: [&str; 4] = [
+    "strict handle checks",
+    "win32k lockdown",
+    "no extension points",
+    "no child processes",
+];
+const NETWORK: &str = "thoron.exe --type=utility --utility-sub-type=network.mojom.NetworkService \
+                       --service-sandbox-type=none";
+const STORAGE: &str = "thoron.exe --type=utility --utility-sub-type=storage.mojom.StorageService \
+                       --service-sandbox-type=service";
+
+fn facts() -> Facts {
+    Facts {
+        integrity: Some(0x0000),
+        restricted: true,
+        appcontainer: false,
+        privileges: 0,
+        in_job: true,
+        mitigations: LOCKED.iter().map(|m| m.to_string()).collect(),
+    }
+}
+
+fn proc(pid: u64, kind: &str, cmd: &str, facts: Facts) -> Proc {
+    Proc {
+        pid,
+        kind: kind.into(),
+        cmd: cmd.into(),
+        facts: Some(facts),
+    }
+}
+
+/// A process with the browser's own rights: what every child is without the sandbox.
+fn free(pid: u64, kind: &str, cmd: &str, in_job: bool) -> Proc {
+    proc(
+        pid,
+        kind,
+        cmd,
+        Facts {
+            integrity: Some(0x2000),
+            restricted: false,
+            privileges: 5,
+            in_job,
+            mitigations: Vec::new(),
+            ..facts()
+        },
+    )
+}
+
+const HEADER: [&str; 9] = [
+    "Process",
+    "Type",
+    "Name",
+    "Sandbox",
+    "Lockdown",
+    "Integrity",
+    "Mitigations",
+    "Component Filter",
+    "Lowbox/AppContainer",
+];
+
+fn table(rows: &[&[&str]]) -> Vec<Vec<String>> {
+    rows.iter().map(|r| r.iter().map(|c| c.to_string()).collect()).collect()
+}
+
+fn sandbox_on() -> Seen {
+    let procs = vec![
+        free(10, "browser", "thoron.exe --headless=new about:blank", false),
+        free(11, "other", "thoron.exe --type=crashpad-handler", false),
+        proc(
+            12,
+            "gpu",
+            "thoron.exe --type=gpu-process",
+            Facts {
+                integrity: Some(0x1000),
+                privileges: 1,
+                mitigations: vec!["no extension points".into()],
+                ..facts()
+            },
+        ),
+        free(13, "utility", NETWORK, true),
+        proc(14, "utility", STORAGE, facts()),
+        proc(15, "renderer", "thoron.exe --type=renderer", facts()),
+        proc(
+            16,
+            "renderer",
+            "thoron.exe --type=renderer --extension-process",
+            facts(),
+        ),
+    ];
+    let rows = table(&[
+        &HEADER,
+        &[
+            "12",
+            "GPU",
+            "GPU",
+            "GPU",
+            "Limited",
+            "S-1-16-4096 Low",
+            "0111",
+            "0001",
+            "",
+        ],
+        &["13", "Utility", "Network Service", "Not Sandboxed", "", "", "", "", ""],
+        &[
+            "14",
+            "Utility",
+            "Storage Service",
+            "Service",
+            "Lockdown",
+            "S-1-16-0 Untrusted",
+            "0111",
+            "0001",
+            "",
+        ],
+        &[
+            "15",
+            "Renderer",
+            "",
+            "Renderer",
+            "Lockdown",
+            "S-1-16-0 Untrusted",
+            "0111",
+            "0001",
+            "",
+        ],
+        &[
+            "16",
+            "Renderer",
+            "",
+            "Renderer",
+            "Lockdown",
+            "S-1-16-0 Untrusted",
+            "0111",
+            "0001",
+            "",
+        ],
+    ]);
+    Seen {
+        procs,
+        rows: sc::parse_rows(&rows),
+        gpu: Some(true),
+        browser: "Thoron/1.2.3".into(),
+        features: vec!["NetworkServiceSandbox: off".into()],
+    }
+}
+
+fn sandbox_off() -> Seen {
+    let switch = " --no-sandbox";
+    let procs = vec![
+        free(
+            10,
+            "browser",
+            "thoron.exe --headless=new --no-sandbox about:blank",
+            false,
+        ),
+        free(12, "gpu", &format!("thoron.exe --type=gpu-process{switch}"), false),
+        free(13, "utility", &format!("{NETWORK}{switch}"), true),
+        free(14, "utility", &format!("{STORAGE}{switch}"), false),
+        free(15, "renderer", &format!("thoron.exe --type=renderer{switch}"), false),
+    ];
+    let mut rows = vec![HEADER.iter().map(|c| c.to_string()).collect::<Vec<String>>()];
+    for (pid, kind) in [(12, "GPU"), (13, "Utility"), (14, "Utility"), (15, "Renderer")] {
+        let row = [pid.to_string(), kind.into(), String::new(), "Not Sandboxed".into()];
+        rows.push(row.into_iter().chain(std::iter::repeat_n(String::new(), 5)).collect());
+    }
+    Seen {
+        procs,
+        rows: sc::parse_rows(&rows),
+        gpu: Some(false),
+        browser: "Thoron/1.2.3".into(),
+        features: Vec::new(),
+    }
+}
+
+fn changed(pid: u64, change: impl Fn(&mut Facts)) -> Seen {
+    let mut seen = sandbox_on();
+    let p = seen.procs.iter_mut().find(|p| p.pid == pid).unwrap();
+    change(p.facts.as_mut().unwrap());
+    seen
+}
+
+fn judge(seen: &Seen) -> Found {
+    sc::judge(seen, sc::windows_problems)
+}
+
+#[test]
+fn test_table_of_the_sandbox_page() {
+    let rows = sandbox_on().rows;
+    assert_eq!(rows.iter().map(|r| r.pid).collect::<Vec<_>>(), [12, 13, 14, 15, 16]);
+    assert_eq!(
+        rows[0],
+        Row {
+            pid: 12,
+            kind: "GPU".into(),
+            name: "GPU".into(),
+            sandbox: "GPU".into(),
+            lockdown: "Limited".into(),
+            integrity: "S-1-16-4096 Low".into(),
+            rid: Some(0x1000),
+        }
+    );
+    assert_eq!((rows[1].sandbox.as_str(), rows[1].rid), ("Not Sandboxed", None));
+    assert_eq!(rows[3].rid, Some(0));
+}
+
+#[test]
+fn test_table_with_other_columns_or_nothing() {
+    let moved = table(&[
+        &["Integrity", "Sandbox", "Process"],
+        &["S-1-16-0 Untrusted", "Renderer", "7"],
+        &["", "", "total"],
+    ]);
+    assert_eq!(
+        sc::parse_rows(&moved),
+        [Row {
+            pid: 7,
+            kind: "".into(),
+            name: "".into(),
+            sandbox: "Renderer".into(),
+            lockdown: "".into(),
+            integrity: "S-1-16-0 Untrusted".into(),
+            rid: Some(0),
+        }]
+    );
+    assert_eq!(sc::parse_rows(&[]), []);
+    assert_eq!(sc::parse_rows(&table(&[&HEADER])), []);
+    assert_eq!(sc::parse_rows(&table(&[&HEADER, &["15"]]))[0].sandbox, "");
+}
+
+#[test]
+fn test_features() {
+    let raw = "features: [\n  {\"enabled\": false, \"name\": \"NetworkServiceSandbox\"},\n  \
+               {\"enabled\": true, \"name\": \"WinSboxZeroAppShim\"}\n]\npolicies: [{\"processId\": 1}]";
+    assert_eq!(
+        sc::parse_features(raw),
+        ["NetworkServiceSandbox: off", "WinSboxZeroAppShim: on"]
+    );
+    assert_eq!(
+        sc::parse_features("features: [oops]\npolicies: []"),
+        Vec::<String>::new()
+    );
+    assert_eq!(sc::parse_features(""), Vec::<String>::new());
+}
+
+#[test]
+fn test_gpu_page() {
+    // the page's text has the name, the colon and the value on lines of their own
+    assert_eq!(
+        sc::gpu_sandboxed(&["Driver Information", "Sandboxed", ":", "true", "GPU0"].join("\n")),
+        Some(true)
+    );
+    assert_eq!(sc::gpu_sandboxed("Sandboxed: false"), Some(false));
+    assert_eq!(
+        sc::gpu_sandboxed("unable to reset the D3D device in the GPU process sandbox"),
+        None
+    );
+}
+
+#[test]
+fn test_mitigations() {
+    assert_eq!(
+        sc::mitigation_names(&[(4, 0x5), (6, 0x1), (10, 0x3), (13, 0x0)]),
+        [
+            "win32k lockdown",
+            "no extension points",
+            "no remote images",
+            "no low-integrity images"
+        ]
+    );
+    assert_eq!(sc::mitigation_names(&[(4, 0x4)]), Vec::<String>::new()); // another bit of that policy
+    assert_eq!(sc::mitigation_names(&[]), Vec::<String>::new());
+    let all: Vec<&str> = sc::MITIGATIONS
+        .iter()
+        .flat_map(|(_, bits)| bits.iter().map(|(_, n)| *n))
+        .collect();
+    assert!(all.contains(&sc::RENDERER_MUST_HAVE[0]));
+}
+
+#[test]
+fn test_what_a_command_line_says() {
+    let declared: Vec<String> = [NETWORK, STORAGE, "thoron.exe"]
+        .iter()
+        .map(|c| sc::declared(c))
+        .collect();
+    assert_eq!(declared, ["none", "service", ""]);
+    assert!(sc::by_design("utility", NETWORK));
+    assert!(sc::by_design("utility", "x --service-sandbox-type=none_and_elevated"));
+    assert!(!sc::by_design("utility", STORAGE));
+    assert!(!sc::by_design(
+        "renderer",
+        "x --type=renderer --service-sandbox-type=none"
+    ));
+    assert_eq!(
+        sc::who(13, "utility", NETWORK),
+        "utility 13 (network.mojom.NetworkService)"
+    );
+    assert_eq!(sc::who(15, "renderer", "x"), "renderer 15");
+}
+
+#[test]
+#[cfg(windows)]
+fn test_reads_this_process_from_windows() {
+    let mine = sc::windows_facts(u64::from(std::process::id())).unwrap();
+    // an ordinary process is not sandboxed
+    assert!([Some(0x2000), Some(0x3000), Some(0x4000)].contains(&mine.integrity));
+    assert!(!mine.appcontainer);
+    assert!(mine.privileges > 0);
+    assert!(!mine.mitigations.iter().any(|m| m == "win32k lockdown"));
+    let level = sc::level(mine.integrity);
+    let one = [proc(1, "renderer", "", mine)];
+    assert_eq!(
+        sc::windows_problems(&one)[0],
+        format!("renderer 1 runs at {level} integrity (not sandboxed)")
+    );
+}
+
+#[test]
+fn test_the_sandbox_on_passes_every_witness() {
+    assert_eq!(judge(&sandbox_on()), Found::default());
+    assert_eq!(sc::WITNESSES, ["switch", "system", "pages"]);
+    fn other(_: &[Proc]) -> Vec<String> {
+        vec!["said by another system's rules".into()]
+    }
+    assert_eq!(
+        sc::judge(&sandbox_on(), other).system,
+        ["said by another system's rules"]
+    );
+    // SYSTEMS["nt"]: Windows' facts and rules
+    #[cfg(windows)]
+    {
+        let system = sc::system().unwrap();
+        assert_eq!(
+            (system.rules)(&sandbox_off().procs),
+            sc::windows_problems(&sandbox_off().procs)
+        );
+    }
+}
+
+#[test]
+fn test_switch() {
+    let mut seen = sandbox_on();
+    seen.procs[5].cmd.push_str(" --no-sandbox --lang=en");
+    assert_eq!(judge(&seen).switch, ["renderer 15 runs with --no-sandbox"]);
+    seen.procs[5].cmd = "thoron.exe --type=renderer --no-sandbox-zygote".into();
+    assert_eq!(judge(&seen).switch, Vec::<String>::new());
+}
+
+/// A change to one process's facts.
+type Change = fn(&mut Facts);
+
+#[test]
+fn test_windows_on_a_renderer() {
+    let cases: [(Change, &str); 6] = [
+        (
+            |f| f.integrity = Some(0x2000),
+            "renderer 15 runs at Medium integrity (not sandboxed)",
+        ),
+        (
+            |f| f.integrity = None,
+            "renderer 15 runs at unknown integrity (not sandboxed)",
+        ),
+        (|f| f.restricted = false, "renderer 15: its token is not restricted"),
+        (
+            |f| f.privileges = 5,
+            "renderer 15 holds 5 privileges, no fewer than the browser itself",
+        ),
+        (|f| f.in_job = false, "renderer 15 is in no job object"),
+        (
+            |f| f.mitigations = vec!["no extension points".into()],
+            "renderer 15: win32k lockdown is off",
+        ),
+    ];
+    for (change, said) in cases {
+        let found = judge(&changed(15, change));
+        assert_eq!(found.system, [said]);
+        assert_eq!(found.switch, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn test_windows_on_the_other_processes() {
+    assert_eq!(
+        judge(&changed(12, |f| f.integrity = Some(0x2000))).system,
+        ["gpu 12 runs at Medium integrity (not sandboxed)"]
+    );
+    assert_eq!(
+        judge(&changed(14, |f| f.restricted = false)).system,
+        ["utility 14 (storage.mojom.StorageService): its token is not restricted"]
+    );
+    // only a renderer must be in a job, hold fewer privileges and have win32k shut off
+    let loose = changed(12, |f| {
+        f.in_job = false;
+        f.privileges = 9;
+        f.mitigations = Vec::new();
+    });
+    assert_eq!(judge(&loose).system, Vec::<String>::new());
+    // an AppContainer does the work of a restricted token
+    let boxed = changed(14, |f| {
+        f.restricted = false;
+        f.appcontainer = true;
+        f.integrity = Some(0x1000);
+    });
+    assert_eq!(judge(&boxed).system, Vec::<String>::new());
+    // the network service declares that it has no sandbox: named in the notes, not a problem
+    assert_eq!(
+        judge(&changed(13, |f| f.integrity = Some(0x3000))).system,
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn test_windows_could_not_look() {
+    let mut seen = sandbox_on();
+    seen.procs[5].facts = None;
+    assert_eq!(
+        judge(&seen).system,
+        ["renderer 15: its security token could not be read"]
+    );
+    seen.procs.truncate(5);
+    assert_eq!(
+        judge(&seen).system,
+        ["no renderer process found, so the sandbox could not be checked"]
+    );
+}
+
+#[test]
+fn test_pages() {
+    let mut seen = sandbox_on();
+    seen.rows[3].sandbox = "Not Sandboxed".into();
+    seen.rows[3].rid = None;
+    assert_eq!(judge(&seen).pages, ["chrome://sandbox: renderer 15 is not sandboxed"]);
+    let mut seen = sandbox_on();
+    seen.rows[2].sandbox = "Not Sandboxed".into();
+    seen.rows[2].rid = None;
+    assert_eq!(
+        judge(&seen).pages,
+        ["chrome://sandbox: utility 14 (storage.mojom.StorageService) is not sandboxed"]
+    );
+    assert_eq!(
+        judge(&Seen {
+            gpu: Some(false),
+            ..sandbox_on()
+        })
+        .pages,
+        ["chrome://gpu says the GPU process is not sandboxed"]
+    );
+    assert_eq!(
+        judge(&Seen {
+            gpu: None,
+            ..sandbox_on()
+        })
+        .pages,
+        ["chrome://gpu does not say whether the GPU process is sandboxed"]
+    );
+    assert_eq!(
+        judge(&Seen {
+            rows: Vec::new(),
+            ..sandbox_on()
+        })
+        .pages,
+        ["chrome://sandbox lists no process"]
+    );
+}
+
+#[test]
+fn test_pages_and_windows_must_agree() {
+    let found = judge(&changed(15, |f| f.integrity = Some(0x1000)));
+    assert_eq!(found.system, Vec::<String>::new()); // Low is below Medium
+    assert_eq!(
+        found.pages,
+        ["renderer 15: chrome://sandbox says S-1-16-0 Untrusted, Windows says Low integrity"]
+    );
+    let mut seen = sandbox_on();
+    seen.rows.truncate(3); // the page lists none of the renderers
+    assert_eq!(
+        judge(&seen).pages,
+        ["no renderer is both in chrome://sandbox and in the process tree: nothing was compared"]
+    );
+    let mut late = sandbox_on();
+    late.rows.truncate(4); // one renderer started after the page was read
+    assert_eq!(judge(&late).pages, Vec::<String>::new());
+}
+
+fn missed(name: &str) -> String {
+    format!("negative control: the {name} witness did not notice a browser started with --no-sandbox")
+}
+
+#[test]
+fn test_negative_control() {
+    let control = sandbox_off();
+    let caught = judge(&control);
+    let counts: Vec<usize> = sc::WITNESSES.iter().map(|name| caught.get(name).len()).collect();
+    assert_eq!(counts, [5, 9, 4]);
+    assert_eq!(sc::control_problems(&control, &caught), Vec::<String>::new());
+    assert!(caught
+        .system
+        .contains(&"renderer 15 runs at Medium integrity (not sandboxed)".to_string()));
+    assert!(caught
+        .pages
+        .contains(&"chrome://gpu says the GPU process is not sandboxed".to_string()));
+    for name in sc::WITNESSES {
+        assert_eq!(
+            sc::control_problems(&control, &caught.with(name, Vec::new())),
+            [missed(name)],
+            "silent {name}"
+        );
+    }
+    assert_eq!(sc::control_problems(&sandbox_on(), &judge(&sandbox_on())).len(), 3);
+}
+
+#[test]
+fn test_negative_control_must_be_caught_for_the_right_reason() {
+    // a control browser that showed no renderer: "no renderer found" is a report, not the control caught
+    let mut empty = sandbox_off();
+    empty.procs.truncate(4);
+    let found = judge(&empty);
+    assert!(!found.system.is_empty() && !found.pages.is_empty());
+    assert_eq!(
+        sc::control_problems(&empty, &found),
+        [missed("system"), missed("pages")]
+    );
+    // reports about the GPU process alone do not show that an unsandboxed renderer is seen
+    let control = sandbox_off();
+    let found = judge(&control);
+    let gpu_only = Found {
+        system: found.system.iter().filter(|r| r.starts_with("gpu")).cloned().collect(),
+        pages: found
+            .pages
+            .iter()
+            .filter(|r| !r.contains("renderer"))
+            .cloned()
+            .collect(),
+        ..found.clone()
+    };
+    assert_eq!(
+        sc::control_problems(&control, &gpu_only),
+        [missed("system"), missed("pages")]
+    );
+    // the system must name every renderer; the pages may have been read before the last one started
+    let mut two = sandbox_off();
+    two.procs
+        .push(free(150, "renderer", "thoron.exe --type=renderer --no-sandbox", false));
+    let found = judge(&two);
+    assert_eq!(sc::control_problems(&two, &found), Vec::<String>::new());
+    let about_15: Vec<String> = found
+        .system
+        .iter()
+        .filter(|r| !r.starts_with("renderer 150"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        sc::control_problems(&two, &found.with("system", about_15)),
+        [missed("system")]
+    );
+}
+
+#[test]
+fn test_evidence_text() {
+    let mut seen = sandbox_on();
+    seen.procs[0].facts.as_mut().unwrap().integrity = Some(0x3000);
+    assert_eq!(
+        sc::notes(&seen),
+        [
+            "utility 13 (network.mojom.NetworkService) is not sandboxed by design (--service-sandbox-type=none)",
+            "the browser itself runs at High integrity: it was started from an elevated shell"
+        ]
+    );
+    assert_eq!(sc::notes(&sandbox_on()).len(), 1);
+    let text = sc::describe("Sandbox on", &seen);
+    assert!(text.starts_with("Sandbox on (Thoron/1.2.3)\n"));
+    assert!(text.contains(
+        "    renderer 15: Untrusted integrity, token restricted, 0 privileges, in a job; sandbox mitigations: \
+         strict handle checks, win32k lockdown, no extension points, no child processes"
+    ));
+    assert!(text.contains(
+        "    browser 10: High integrity, token not restricted, 5 privileges, in no job; sandbox mitigations: none"
+    ));
+    assert!(text.contains("    13 Utility Network Service: Not Sandboxed\n"));
+    assert!(text.contains("    15 Renderer: Renderer, Lockdown, S-1-16-0 Untrusted\n"));
+    assert!(text.contains("    features: NetworkServiceSandbox: off\n"));
+    assert!(text.contains("  chrome://gpu shows: Sandboxed: true\n"));
+    assert!(text.contains("  note: the browser itself runs"));
+    let mut unread = seen.clone();
+    unread.procs[5].facts = None;
+    let bare = Seen {
+        rows: Vec::new(),
+        gpu: None,
+        ..unread.clone()
+    };
+    assert!(sc::describe("x", &bare).contains("    renderer 15: token could not be read"));
+    let barer = Seen {
+        features: Vec::new(),
+        ..bare
+    };
+    assert!(sc::describe("x", &barer)
+        .contains("  chrome://sandbox shows:\n    nothing\n  chrome://gpu shows: Sandboxed: not said"));
+}
+
+/// What `run_with` gives: the problems, the text, what was said, and the switches each start was given.
+type Ran = (Vec<String>, String, Vec<String>, Vec<Vec<String>>);
+
+/// `sc.run()` with `observe` answering `seen` in turn: (problems, text, what was said, the switches each start
+/// was given).
+fn run_with(seen: Vec<Seen>, switches: &[&str]) -> Ran {
+    let mut said = Vec::new();
+    let mut started = Vec::new();
+    let mut answers = seen.into_iter();
+    let mut observe = |extra: &[String]| -> Result<Seen> {
+        started.push(extra.to_vec());
+        Ok(answers.next().unwrap())
+    };
+    let switches: Vec<String> = switches.iter().map(|s| s.to_string()).collect();
+    let (problems, text) = sc::run(&mut observe, sc::windows_problems, &switches, &mut |line| {
+        said.push(line.to_string())
+    })
+    .unwrap();
+    (problems, text, said, started)
+}
+
+#[test]
+fn test_sandbox_on_and_control_caught() {
+    let (problems, text, said, started) = run_with(vec![sandbox_on(), sandbox_off()], &[]);
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(started, [Vec::<String>::new(), vec!["--no-sandbox".to_string()]]);
+    let verdicts: Vec<&String> = said
+        .iter()
+        .filter(|l| l.starts_with("PASS") || l.starts_with("FAIL"))
+        .collect();
+    assert_eq!(
+        verdicts,
+        [
+            "PASS  the browser's sandbox: no witness reports a problem",
+            "PASS  negative control: switch 5 report(s), system 9 report(s), pages 4 report(s)"
+        ]
+    );
+    assert!(text.starts_with("Sandbox on (Thoron/1.2.3)\n"));
+    assert!(text.contains("\n\nNegative control, started with --no-sandbox (Thoron/1.2.3)\n"));
+    assert!(text.ends_with("every witness reported the browser started with --no-sandbox."));
+}
+
+#[test]
+fn test_a_browser_without_its_sandbox_fails() {
+    let (problems, text, said, _) = run_with(vec![sandbox_off(), sandbox_off()], &[]);
+    assert_eq!(problems.len(), 18);
+    assert!(said.contains(&"FAIL  the browser's sandbox: 18 problem(s)".to_string()));
+    assert!(text.ends_with(&problems.join("\n")));
+}
+
+#[test]
+fn test_a_control_that_is_not_caught_fails() {
+    let (problems, _, said, _) = run_with(vec![sandbox_on(), sandbox_on()], &[]);
+    let expected: Vec<String> = sc::WITNESSES.iter().map(|name| missed(name)).collect();
+    assert_eq!(problems, expected);
+    assert!(
+        said.contains(&"FAIL  negative control: switch 0 report(s), system 0 report(s), pages 0 report(s)".to_string())
+    );
+}
+
+#[test]
+fn test_a_system_that_is_not_checked_yet_is_not_a_pass() {
+    let tmp = Temp::new("sandbox");
+    let work = tmp.0.join("never-made");
+    let options = sc::Options {
+        browser: "thoron.exe".into(),
+        work: work.clone(),
+        evidence: None,
+        switches: Vec::new(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(sc::main(None, &options, &mut out, &mut err), 2);
+    assert!(String::from_utf8(out).unwrap().contains("SANDBOX CHECK: NOT RUN"));
+    assert!(!work.exists());
+}
+
+#[test]
+fn test_a_weakened_browser_is_named() {
+    let weak = changed(12, |f| {
+        f.integrity = Some(0x2000);
+        f.restricted = false;
+    });
+    let (problems, text, _, started) = run_with(vec![weak, sandbox_off()], &["--disable-gpu-sandbox"]);
+    assert_eq!(started[0], ["--disable-gpu-sandbox"]);
+    assert!(text.starts_with("Started with --disable-gpu-sandbox (Thoron/1.2.3)\n"));
+    assert_eq!(
+        problems[..2],
+        [
+            "gpu 12 runs at Medium integrity (not sandboxed)",
+            "gpu 12: its token is not restricted"
+        ]
+    );
+}

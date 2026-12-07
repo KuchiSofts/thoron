@@ -40,7 +40,7 @@ Other steps, measured on the same machine:
   may hold other work too. With a 44 GB WSL limit and 16 jobs, Windows itself ran low on
   memory because WSL kept its file cache. What worked: a 36 GB limit, 32 GB of swap on the build
   drive, `autoMemoryReclaim=dropCache` (WSL returns its cache to Windows) and 10 jobs, all set
-  only for the build and restored afterwards (`tools/build/wslconfig.py`).
+  only for the build and restored afterwards (`thoron-build wslconfig`).
 - The upstream build needs the network once. It downloads the bundled uBlock Origin package
   from GitHub (pinned by SHA-256). When GitHub answered HTTP 504, the build stopped; a copy with
   the pinned hash, placed in the output folder, let it continue. Thoron will bundle a local,

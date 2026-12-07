@@ -1,0 +1,22 @@
+What happens to a portable copy on a USB drive that is write-protected, or pulled out while Thoron runs
+(ROADMAP P2.8, P3.12). Windows only, as an administrator, and only in a throwaway Windows: it makes, attaches and
+detaches a virtual disk with diskpart. thoron-qa-sandbox sandbox-portable-drive-check runs it in Windows Sandbox.
+
+The package is built from a build and unpacked to a virtual disk formatted FAT32 (drive letter W:); started once
+through its launcher, a setting changed, closed normally. Then:
+
+    protected   the disk attached again write-protected, and the launcher started: it must refuse with its
+                message (exit 4) and start nothing, and nothing may be written on the computer instead (the
+                computer's own Thoron folders are compared)
+    pulled      the disk writable again; Thoron started, a setting changed, and the disk detached while Thoron
+                runs: its drive letter must be gone. Whether Thoron then ended is looked at by process number
+                for 30 s and reported, not judged. The browser is closed, the disk attached again, and before
+                Thoron starts again the profile must still read (Local State and Preferences are whole JSON) and
+                hold the key it had before the pull; then Thoron starts on it and finds a setting from before
+
+The disk is made with diskpart, and diskpart's exit status and the file system Windows reports for W: tell that
+it worked. diskpart's words are never read: they are in Windows' language.
+
+    thoron-qa-portable portable-drive-events --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
+        --updater <thoron_update.exe> --work <scratch dir on the system drive>
+Exit status 0 only when every step passes.

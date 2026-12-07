@@ -4,7 +4,7 @@ Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 gets no sec
 out, so Thoron's first release is built on 159. Upstream Thorium (gz83) was still on M158 (its last commit
 2026-11-20), so Thoron moved the series itself, as it did for 158 ([M158_REBASE.md](M158_REBASE.md)). When
 upstream publishes its own M159 series, it is audited like every upstream change and compared with this one
-patch by patch (`tools/audit/patch_delta.py`).
+patch by patch (`thoron-audit patch-delta`).
 
 ## Method
 
@@ -109,8 +109,8 @@ the person's profile folder when no window could, and says so when none was made
 ## Changing a patch on 159
 
 The generator that made Thoron's patches from the 158 tree (`make_ks_adblock_hook.py`, on the build machine)
-removed Thoron's known pieces from each file, so it does not fit the 159 text. `tools/build/patch_edit.py` takes
-its place, for any patch of the series: `snapshot` records the built tree (`refs/thoron/built`, HEAD and the
+removed Thoron's known pieces from each file, so it does not fit the 159 text. `thoron-build patch-edit` takes its
+place, for any patch of the series: `snapshot` records the built tree (`refs/thoron/built`, HEAD and the
 index untouched); after a change, `push --patch <series path>` merges only that change into the file as the
 series has it right after that patch, checks that every later patch still applies, and writes the patch again.
 The tree's identity step and the other patches' changes stay out of it.

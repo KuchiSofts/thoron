@@ -4,9 +4,11 @@ The update manifest is the one file that tells a copy of Thoron what the newest 
 packages are. It is signed. This page is the format and the rules for reading it, written for whoever
 builds the updater in the browser (P3.3) and the small installer (P3.19).
 
-The reference is [`tools/update/manifest.py`](../../tools/update/manifest.py): it builds, checks, signs and
-verifies manifests, and its tests ([`tools/update/tests/test_manifest.py`](../../tools/update/tests/test_manifest.py))
-hold this page and the code together. The C++ side gives the same answer as `check_update()` there for
+The reference is the program `thoron-update-manifest` ([`crates/update-manifest`](../../crates/update-manifest)),
+which the release program uses too; it makes the bytes and signatures the Python tool `tools/update/manifest.py`
+made before it. It builds, checks, signs and verifies manifests, and its tests
+([`crates/update-manifest/src/tests.rs`](../../crates/update-manifest/src/tests.rs)) hold this page and the
+code together. The C++ side gives the same answer as `check_update()` there for
 every input. Where this page and the reference differ, that is a bug in one of them.
 
 Background: [design, section 7](../design/2026-11-07-thoron-design.md) and the
@@ -44,7 +46,7 @@ address of its own, because "the newest release" can only be one channel's.
 | Unknown keys are refused at every level | A key the updater does not know is a key it cannot check. Growth goes through a new schema (section 1) |
 | Times are text in UTC (`2026-12-01T12:00:00Z`), not numbers | Readable in review, one spelling, and no 32-bit limit in 2038 |
 | `serial` is the UTC day of `published` plus a two-digit count | It only goes up, and it cannot run ahead of the calendar: a manifest dated in the future is refused before its serial is stored, so no mistake can use up the serials that later manifests need |
-| The build version (four numbers) decides what is newer; the Thoron version is for people | It is the version Windows, the installer and Chromium compare, see [`tools/release/version.py`](../../tools/release/version.py). `chromium_version` must agree with it, so the three cannot drift apart |
+| The build version (four numbers) decides what is newer; the Thoron version is for people | It is the version Windows, the installer and Chromium compare, see [`thoron-release version`](../../crates/release/src/version.rs). `chromium_version` must agree with it, so the three cannot drift apart |
 | `min_updater_version` is a build version | The updater is built with the browser, so its version is the build it came with. No second counter to keep |
 | A manifest is good for 30 days by default and never for more than 90; the clock may be off by 24 hours | The expiry bounds how long a copy can be kept on an old release by replaying an old manifest. 24 hours covers a wrongly set time zone and is small next to 30 days |
 | The same version is "up to date"; a lower one is refused; the same serial is accepted | A copy that checks daily fetches the same manifest most days. Only something newer is ever installed, and only a manifest at least as new as the last accepted one is believed |
@@ -75,7 +77,7 @@ The written form:
 - A boolean is `true` or `false`.
 - The file ends with one LF after the last `}`. Line ends are LF.
 
-A valid manifest holds no list, no null, no empty object and no zero. In Python the form is
+A valid manifest holds no list, no null, no empty object and no zero. The form is Python's
 `json.dumps(data, indent=2, sort_keys=True) + "\n"`; the example in section 8 shows it byte for byte.
 
 ## 4. The fields
@@ -141,7 +143,7 @@ chose it, and an AVX-512 copy whose release has no AVX-512 package gets `no_pack
 | `portable` | The portable archive (`.zip`) | The update `.zip` (`thoron-<version>-<variant>-update.zip`) |
 
 On Linux both copies that update themselves, a portable copy and the per-user install, take `portable`. Its file
-is the version folder of the portable package as a `.zip` (`tools/release/portable_linux.py update-zip`), not
+is the version folder of the portable package as a `.zip` (`thoron-release portable-linux update-zip`), not
 the `.tar.xz` people download: the updater opens `.zip` packages only, the same code on Windows and Linux. A
 copy installed from the `.deb` is updated by APT; its About page reads this manifest only to say what is out.
 
@@ -173,7 +175,7 @@ it from the caller, and the command line defaults to `github.com`.
 - Public key: 32 bytes, compiled into the updater and into the small installer of a release build (GN `thoron_update_public_key`, [KEYS.md](../release/KEYS.md), section 1a).
 - Private key: the release key of the key ceremony (P2.11). It is never in the repository, the
   build tree or a log. The tool reads it from a file holding the 32 bytes in base64, the form the ad
-  blocker's tool ([`tools/release/adblock_resources.py`](../../tools/release/adblock_resources.py)) uses.
+  blocker's tool (`thoron-adblock-resources`, [`crates/adblock-resources`](../../crates/adblock-resources)) uses.
 
 The check is the strict one: a signature whose S is not below the group order is refused (BoringSSL's
 `ED25519_verify` does this). The prefix belongs to this schema; a later schema signs under another one.
@@ -266,7 +268,7 @@ current, and says so. The wording on the page is P3.9's.
 
 ## 8. An example
 
-Made by `py -3 -I tools/update/manifest.py example`. The packages and their hashes are made up.
+Made by `thoron-update-manifest example`. The packages and their hashes are made up.
 
 ```json
 {
@@ -383,13 +385,13 @@ does not.
 ## 10. Making and signing a manifest
 
 The release script makes the manifest with the release.
-[`tools/release/release.py prepare`](../../tools/release/release.py) calls the tool's functions: `file_entry`
+[`thoron-release release prepare`](../../crates/release/src/release/mod.rs) calls the tool's functions: `file_entry`
 (the size and hash of each package as it lies in the release folder), `build` (the bytes of the manifest,
 with the next serial) and `sign`.
 
 ```
-py -3 -I tools/release/release.py prepare <the release's options> --manifest-key <private key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron --previous-manifest <the last update.json>
-py -3 -I tools/release/release.py publish --dist <release folder> --version <Thoron version> --gh-repo KuchiSofts/thoron --manifest-public-key <base64>
+thoron-release release prepare <the release's options> --manifest-key <private key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron --previous-manifest <the last update.json>
+thoron-release release publish --dist <release folder> --version <Thoron version> --gh-repo KuchiSofts/thoron --manifest-public-key <base64> [--repo <repository>]
 ```
 
 - `prepare` takes the build version and Thoron's version from the build tree (`chrome/VERSION`), and
@@ -414,15 +416,16 @@ py -3 -I tools/release/release.py publish --dist <release folder> --version <Tho
 - `update.json` is not listed in `SHA256SUMS`. It carries its own signature, and it is replaced by a
   newer one while its release is still the newest.
 
-For signing and for checking by hand there is a command line:
+For signing and for checking by hand there is a command line (`cargo build --release -p
+thoron-update-manifest` builds it into `target\release`):
 
 ```
-py -3 -I tools/update/manifest.py validate update.json
-py -3 -I tools/update/manifest.py sign update.json --key <private key file> --public-key <base64> --previous <the last update.json>
-py -3 -I tools/update/manifest.py renew update.json --out update-renewed.json [--valid-days 30]
-py -3 -I tools/update/manifest.py verify update.json --public-key <base64>
-py -3 -I tools/update/manifest.py verify update.json --public-key <base64> --installed 158.0.8127.3000 --variant win-x64-avx2 --kind installed
-py -3 -I tools/update/manifest.py example --out example.json
+thoron-update-manifest validate update.json
+thoron-update-manifest sign update.json --key <private key file> --public-key <base64> --previous <the last update.json>
+thoron-update-manifest renew update.json --out update-renewed.json [--valid-days 30]
+thoron-update-manifest verify update.json --public-key <base64>
+thoron-update-manifest verify update.json --public-key <base64> --installed 158.0.8127.3000 --variant win-x64-avx2 --kind installed
+thoron-update-manifest example --out example.json
 ```
 
 - `validate` lists every problem of a manifest. `verify` checks the signature first, then the manifest,
@@ -438,7 +441,7 @@ py -3 -I tools/update/manifest.py example --out example.json
   - a right clock: it refuses a manifest whose `published` is more than 10 minutes ahead of it, and one
     that has expired.
 - `--host` (repeatable) sets the allowed hosts; the default is `github.com`.
-- `sign` and `verify` need the Python package `cryptography`; `example` and `validate` do not.
+- `sign` and `verify` use Ed25519 of Thoron's own code (`thoron-common`); nothing else is installed.
 - The tool never overwrites a file. Of a file that is no manifest (another file given by mistake), a
   message names at most the keys, never the content.
 - A manifest is good for 30 days. Sign a new one (the same release, new dates, the next serial) at every
@@ -455,13 +458,13 @@ py -3 -I tools/update/manifest.py example --out example.json
 
 - P3.3, P3.19: the C++ reader. It keeps the highest accepted serial per channel outside the profile,
   caps the fetch, and sends no cookies or identifiers.
-- P3.2, P2.12: `release.py prepare` packages one variant at a time, so its manifest names one variant.
+- P3.2, P2.12: `thoron-release release prepare` packages one variant at a time, so its manifest names one variant.
   A release of several variants needs the build matrix of P2.12 first. Signing the manifest of the same
   release again before it expires (section 10) has no command of its own yet.
 - P4.2: schema 1 lists deltas that lead straight to `version`. A chain over releases in between
   would need their deltas too.
-- P4.1, 2026-11-16: `release.py prepare --delta-from <older Chrome-bin>` (up to 3) makes the portable
-  package's deltas (`thoron-<older>-to-<version>-<variant>-portable.delta`, `tools/release/delta.py`), lists
+- P4.1, 2026-11-16: `thoron-release release prepare --delta-from <older Chrome-bin>` (up to 3) makes the portable
+  package's deltas (`thoron-<older>-to-<version>-<variant>-portable.delta`, `thoron-release delta`), lists
   them in `SHA256SUMS`, names them in the manifest under the portable package's `deltas`, and writes their
   sizes in the notes. Installed copies get the full installer; a delta for them would be Chromium's
   differential installer, which is not made yet.
@@ -484,8 +487,9 @@ py -3 -I tools/update/manifest.py example --out example.json
   key then trusts the new one too, and keeps it; statements are followed as a chain, at most 8; a statement
   no trusted key signed, or one that introduces no key (section 5), is ignored. The purpose prefix keeps a
   statement from ever being taken for a manifest's signature, and the other way round.
-  `manifest.py key-statement` writes one, `check-key-statement` checks it; the drill is
-  `tools/update/tests/test_key_rotation.py`, and the updater's own check reads a statement made by the tool
+  `thoron-update-manifest key-statement` writes one, `check-key-statement` checks it; the drill is
+  in `crates/update-manifest/src/tests.rs` (before, `tools/update/tests/test_key_rotation.py`), and the
+  updater's own check reads a statement made by the tool
   (`components/thoron_update/key_rotation_unittest.cc`).
 - `critical` speaks for this release only. A copy two releases behind does not learn that the release
   it skipped was critical.

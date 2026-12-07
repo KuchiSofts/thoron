@@ -1,0 +1,74 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Values written the way Python 3.12 writes them (each expected text is what Python printed).
+
+use serde_json::json;
+
+use crate::py::*;
+
+#[test]
+fn test_sum_is_compensated_as_in_312() {
+    // sum([0.1] * 10) is 1.0 in Python 3.12 (0.9999999999999999 before it)
+    assert_eq!(sum(vec![0.1; 10]), 1.0);
+    assert_eq!(sum([1e100, 1.0, -1e100, 1.0]), 2.0);
+    assert_eq!(sum([1.0, 0.5, 0.25, 0.25]), 2.0);
+}
+
+#[test]
+fn test_dumps_is_json_dumps() {
+    let value = json!({"a": 1, "b": [1.0, "\u{e9}\u{1f600}", null, true], "c": {}, "d": [], "e": "x\"\\\n\u{7f}"});
+    assert_eq!(
+        dumps(&value),
+        r#"{"a": 1, "b": [1.0, "\u00e9\ud83d\ude00", null, true], "c": {}, "d": [], "e": "x\"\\\n\u007f"}"#
+    );
+    assert_eq!(
+        dumps_indent(&json!({"a": [1, {"b": 2.5}], "c": []}), 2),
+        "{\n  \"a\": [\n    1,\n    {\n      \"b\": 2.5\n    }\n  ],\n  \"c\": []\n}"
+    );
+    assert_eq!(dumps_indent(&json!({"a": 1}), 1), "{\n \"a\": 1\n}");
+}
+
+#[test]
+fn test_repr_and_str_of_loaded_values() {
+    let value = json!({"code": -32000, "message": "it's", "data": [1.5, null, false]});
+    assert_eq!(
+        repr(&value),
+        r#"{'code': -32000, 'message': "it's", 'data': [1.5, None, False]}"#
+    );
+    assert_eq!(str(&json!("text")), "text");
+    assert_eq!(str(&json!(["158.0.8127.3010", "1"])), "['158.0.8127.3010', '1']");
+    assert_eq!(str_of(None), "None");
+}
+
+#[test]
+fn test_eq_and_truth_are_pythons() {
+    assert!(eq(&json!(0), &json!(false)));
+    assert!(eq(&json!(1.0), &json!(1)));
+    assert!(eq(&json!(true), &json!(1)));
+    assert!(!eq(&json!("0"), &json!(0)));
+    assert!(eq(&json!({"a": [1, 2], "b": null}), &json!({"b": null, "a": [1.0, 2]})));
+    assert!(eq_of(None, &json!(null)));
+    assert!(!truthy(&json!(0.0)));
+    assert!(!truthy(&json!("")));
+    assert!(truthy(&json!("0")));
+    assert!(!truthy(&json!({})));
+}
+
+#[test]
+fn test_gmtime_and_unquote_are_python_s() {
+    use crate::py::{gmtime, Tm};
+    let tm = |year, month, day, hour, minute, second| Tm {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+    };
+    assert_eq!(gmtime(0.0), tm(1970, 1, 1, 0, 0, 0));
+    assert_eq!(gmtime(1794823200.9), tm(2026, 11, 16, 10, 0, 0));
+    // a fraction is dropped toward the past, as time.gmtime() floors it
+    assert_eq!(gmtime(-0.5), tm(1969, 12, 31, 23, 59, 59));
+    assert_eq!(unquote("caf%C3%A9 %FF"), "caf\u{e9} \u{fffd}");
+}

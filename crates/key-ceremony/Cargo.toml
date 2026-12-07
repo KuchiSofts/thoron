@@ -1,0 +1,23 @@
+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+[package]
+name = "thoron-key-ceremony"
+version = "0.1.0"
+description = "Thoron's release keys: made offline, kept in an encrypted backup, restore-tested and unlocked for a release"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "thoron-key-ceremony"
+path = "src/main.rs"
+
+[[bin]]
+name = "thoron-key-ceremony-sandbox"
+path = "src/sandbox_main.rs"
+
+[dependencies]
+# Unicode's own NFC normalization: the backup's passphrase is normalized before scrypt, as the Python tool did
+icu_normalizer = "2"
+thoron-common = { path = "../common" }
+thoron-update-manifest = { path = "../update-manifest" }

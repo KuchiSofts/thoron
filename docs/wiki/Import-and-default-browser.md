@@ -90,7 +90,7 @@ password in plain text while it exists.
 
 Use an installed Thoron for this, not a portable copy ([why](Portable#usb-drives-and-other-pcs)).
 
-The tool needs Python 3.11 or newer and a copy of Thoron's repository. The full steps are in
+The tool is a small program, `thoron-chrome-passwords.exe`, that needs nothing else installed. The full steps are in
 [IMPORT.md, section 4](https://github.com/KuchiSofts/thoron/blob/main/docs/user/IMPORT.md#4-chromes-saved-passwords).
 The guide goes like this:
 
@@ -116,7 +116,7 @@ ever in such a place.
   Firefox, open `chrome://settings/importData`, choose Mozilla Firefox and what to bring. It reads the
   passwords with Firefox's own security library, so a Firefox primary password is asked for if you set one.
   Thoron's tests do not cover that importer yet.
-- Open windows, tabs and tab groups come over with a command-line tool, `firefox_sessions.py`. It reads
+- Open windows, tabs and tab groups come over with a command-line program, `thoron-firefox-sessions.exe`. It reads
   Firefox's `sessionstore.jsonlz4`, writes the same windows into Thoron as a session file of Thoron's own,
   and reads that file back to check it. Only web pages come over (addresses that start with `http`, `https`,
   `ftp` or `file`), at most 50 pages of each tab's history, and Firefox's recently closed tabs do not. It
@@ -124,9 +124,9 @@ ever in such a place.
 
 ## A whole Thorium profile
 
-To bring everything from Thorium in one go, including saved passwords and cookies, the tool
-`import_profile.py` copies Thorium's whole `User Data` folder into Thoron. It works only into an empty
-Thoron profile, so do it before Thoron's first start.
+To bring everything from Thorium in one go, including saved passwords and cookies, the program
+`thoron-import-profile.exe` copies Thorium's whole `User Data` folder into Thoron. It works only into an
+empty Thoron profile, so do it before Thoron's first start.
 
 - It copies every file and compares each copy with the original (SHA-256).
 - It checks that Thorium's files were the same before and after, and every database of the copy with
@@ -146,7 +146,7 @@ The command, for an installed Thoron and for a portable copy, is in
 ## Open tabs from the command line
 
 Settings' import brings the open tabs of the Chromium family with Thoron running. With both browsers closed,
-`sessions.py` does the same from Chrome, Thorium or Thoron into a Thoron profile that has started once: the
+`thoron-sessions.exe` does the same from Chrome, Thorium or Thoron into a Thoron profile that has started once: the
 tab order, pinned tabs, tab groups with their names, colours and collapsed state, each tab's history and the
 recently closed tabs. It was tested with Chrome 157, Edge 157, Brave 1.97, Vivaldi 8.3, Opera, Thorium 156
 and Thoron 158.

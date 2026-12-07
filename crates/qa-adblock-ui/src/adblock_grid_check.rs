@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
@@ -112,7 +112,7 @@ pub fn rows_problems(grid: &Value, host: &str) -> Vec<String> {
     if hosts.is_empty() || !py::eq(&hosts[0], &json!(PAGE_HOST)) {
         out.push(format!(
             "rows: the page's own host is not the first ({})",
-            py::repr(&Value::Array(hosts.iter().take(3).cloned().collect()))
+            py::repr(&Value::List(hosts.iter().take(3).cloned().collect()))
         ));
     }
     let (other, ad) = (row_of(grid, OTHER_HOST), row_of(grid, host));
@@ -391,14 +391,14 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn reload_and_see(&mut self, row: &str) -> Result<Map<String, Value>> {
+    fn reload_and_see(&mut self, row: &str) -> Result<Map> {
         self.server.clear();
         self.click("#grid-reload")?;
         py::sleep(SETTLE_S + 1.0);
         self.see(row)
     }
 
-    fn see(&mut self, row: &str) -> Result<Map<String, Value>> {
+    fn see(&mut self, row: &str) -> Result<Map> {
         py::sleep(1.5);
         let grid = self.grid()?;
         let cells = row_of(&grid, row).unwrap_or(json!({}));
@@ -472,12 +472,12 @@ pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Resu
             } else {
                 run.see(row)?
             };
-            let seen = Value::Object(seen);
+            let seen = Value::Map(seen);
             let mut found = step_problems(name, &seen, host)?;
             if missing > 0 {
                 found.push(format!("{name}: {missing} button(s) not found or not enabled"));
             }
-            let shown: Map<String, Value> = seen
+            let shown: Map = seen
                 .as_object()
                 .map(|m| {
                     m.iter()
@@ -486,7 +486,7 @@ pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Resu
                         .collect()
                 })
                 .unwrap_or_default();
-            let _ = writeln!(out, "{}  {name}: {}", verdict(&found), py::repr(&Value::Object(shown)));
+            let _ = writeln!(out, "{}  {name}: {}", verdict(&found), py::repr(&Value::Map(shown)));
             problems.extend(found);
             Ok(())
         };

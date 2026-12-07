@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::bench::Proc;
 use thoron_qa::py;
 
@@ -218,7 +218,7 @@ fn mode(reached: i64, load: f64, cpu: f64, mem1: f64, mem20: f64, missing: i64) 
            "cpu_s_per_load": cpu, "memory_mb_1": mem1, "memory_mb_20": mem20})
 }
 
-fn met(rows: &[Value]) -> Map<String, Value> {
+fn met(rows: &[Value]) -> Map {
     rows.iter()
         .map(|t| (t["target"].as_str().unwrap().to_string(), t["met"].clone()))
         .collect()
@@ -341,7 +341,7 @@ fn report_mode() -> Value {
 #[test]
 fn test_markdown_names_every_mode_and_target_and_uses_only_short_dashes() {
     let m = report_mode();
-    let modes: Map<String, Value> = ap::MODES.iter().map(|k| (k.to_string(), m.clone())).collect();
+    let modes: Map = ap::MODES.iter().map(|k| (k.to_string(), m.clone())).collect();
     let results = json!({"browser_version": "158.0.0.0", "runs": 5, "remote_delay_ms": 40, "modes": modes,
                          "verdicts": {"native": ap::verdict(&m, &m).unwrap(), "native+ubo": ap::verdict(&m, &m).unwrap()}});
     let md = ap::to_markdown(&results).unwrap();
@@ -400,11 +400,11 @@ fn test_the_texts_are_the_python_checks() {
                          "verdicts": {}});
     assert_eq!(ap::to_markdown(&results).unwrap(), golden::PROOF_MD_PLAIN);
     assert_eq!(
-        py::dumps(&Value::Array(ap::verdict(&native, &m).unwrap())),
+        py::dumps(&Value::List(ap::verdict(&native, &m).unwrap())),
         golden::PROOF_VERDICT
     );
     let count = ap::count("news", &set(&["gpt", "dc-pixel", "jquery", "fonts"]));
-    assert_eq!(py::dumps(&Value::Object(count)), golden::PROOF_COUNT);
+    assert_eq!(py::dumps(&Value::Map(count)), golden::PROOF_COUNT);
 }
 
 #[test]

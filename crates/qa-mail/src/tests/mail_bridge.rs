@@ -5,7 +5,7 @@
 //! Bridge spoken to over STARTTLS and over TLS from the start, as the browser speaks to it, with the certificate's
 //! fingerprint checked (Windows' TLS: Windows only).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::mail_bridge_check::*;
 
@@ -60,7 +60,7 @@ fn test_counted() {
 #[test]
 fn test_pins() {
     let carol = carol();
-    let backup = json!({"accounts": [{"email": carol, "pin": PIN}]}).to_string();
+    let backup = thoron_qa::py::compact(&json!({"accounts": [{"email": carol, "pin": PIN}]}));
     assert_eq!(pin_of(&backup, &carol).unwrap(), json!(PIN));
     assert_eq!(pin_of("not json", &carol).unwrap(), json!(""));
     assert!(pinned_problems("x", &json!(PIN), PIN).unwrap().is_empty());
@@ -94,7 +94,7 @@ fn test_the_form_is_filled_in_as_the_python_check_fills_it_in() {
             .replace("CAROL", &carol)
     );
     assert_eq!(
-        bridge_box(&carol, 1143, BRIDGE_PASSWORD, "", WEBMAIL).to_string(),
+        thoron_qa::py::compact(&bridge_box(&carol, 1143, BRIDGE_PASSWORD, "", WEBMAIL)),
         format!(
             "{{\"before\":\"\",\"email\":\"{carol}\",\"password\":\"made-up-bridge-pass-1\",\"host\":\"127.0.0.1\",\
              \"port\":1143,\"user\":\"\",\"webmail\":\"https://mail.proton.me/\"}}"

@@ -20,6 +20,11 @@ use std::fmt;
 
 pub use crate::json::{MOST_DEPTH, MOST_NODES};
 
+mod access;
+/// `json!` for these values ([`py_json!`](crate::py_json)).
+pub use crate::py_json as json;
+pub use access::{Entry, Locate, Map, MapKey, ToValue, NULL};
+
 /// The longest integer Python reads (`sys.get_int_max_str_digits()`).
 use crate::python::MOST_INT_DIGITS;
 /// Objects with more keys than this get an index while they are read and compared.
@@ -338,12 +343,12 @@ pub enum Value {
     Str(Text),
     List(Vec<Value>),
     /// An object: each key once, in the order it first came.
-    Map(Vec<(Text, Value)>),
+    Map(Map),
 }
 
 /// The pairs of an object, a key given twice keeping its first place and its last value.
 pub fn pairs<K: Into<Text>>(list: impl IntoIterator<Item = (K, Value)>) -> Vec<(Text, Value)> {
-    let mut out = Value::Map(Vec::new());
+    let mut out = Value::Map(Map::new());
     for (key, value) in list {
         out.set(key, value);
     }
@@ -362,13 +367,12 @@ impl Value {
     /// An object of these keys and values, in this order (a key given twice keeps its first place and its last
     /// value, as a Python dict does).
     pub fn map<K: Into<Text>>(list: impl IntoIterator<Item = (K, Value)>) -> Value {
-        Value::Map(pairs(list))
+        Value::Map(Map::from(pairs(list)))
     }
 
-    /// The value of `key` in an object; None for anything else (Python's `dict.get`).
-    pub fn get(&self, key: &str) -> Option<&Value> {
-        let Value::Map(pairs) = self else { return None };
-        pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+    /// The value of a key in an object (Python's `dict.get`), or of a place in a list; None for anything else.
+    pub fn get<I: Locate>(&self, index: I) -> Option<&Value> {
+        index.locate(self)
     }
 
     pub fn get_text(&self, key: &Text) -> Option<&Value> {
@@ -376,28 +380,22 @@ impl Value {
         pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
-    pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
-        let Value::Map(pairs) = self else { return None };
-        pairs.iter_mut().find(|(k, _)| *k == key).map(|(_, v)| v)
+    pub fn get_mut<I: Locate>(&mut self, index: I) -> Option<&mut Value> {
+        index.locate_mut(self)
     }
 
     /// `value[key] = item` on an object: a key that is there keeps its place, a new one comes last. False (and
     /// nothing done) for anything else.
     pub fn set(&mut self, key: impl Into<Text>, item: Value) -> bool {
         let Value::Map(pairs) = self else { return false };
-        let key = key.into();
-        match pairs.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, v)) => *v = item,
-            None => pairs.push((key, item)),
-        }
+        pairs.insert(key.into(), item);
         true
     }
 
-    /// `del value[key]` (or `pop`) on an object.
-    pub fn remove(&mut self, key: &str) -> Option<Value> {
+    /// `del value[key]` (or `pop`) on an object: the keys after it keep their order.
+    pub fn remove<K: MapKey + ?Sized>(&mut self, key: &K) -> Option<Value> {
         let Value::Map(pairs) = self else { return None };
-        let at = pairs.iter().position(|(k, _)| *k == key)?;
-        Some(pairs.remove(at).1)
+        pairs.remove(key)
     }
 
     pub fn is_null(&self) -> bool {
@@ -440,14 +438,14 @@ impl Value {
 
     pub fn as_map(&self) -> Option<&[(Text, Value)]> {
         match self {
-            Value::Map(pairs) => Some(pairs),
+            Value::Map(pairs) => Some(pairs.as_slice()),
             _ => None,
         }
     }
 
     pub fn as_map_mut(&mut self) -> Option<&mut Vec<(Text, Value)>> {
         match self {
-            Value::Map(pairs) => Some(pairs),
+            Value::Map(pairs) => Some(pairs.pairs_mut()),
             _ => None,
         }
     }
@@ -626,7 +624,8 @@ impl Clone for Value {
                 }
                 Step::Map(pairs) => {
                     let values = made.split_off(made.len() - pairs.len());
-                    made.push(Value::Map(pairs.iter().map(|(k, _)| k.clone()).zip(values).collect()));
+                    let pairs: Vec<(Text, Value)> = pairs.iter().map(|(k, _)| k.clone()).zip(values).collect();
+                    made.push(Value::Map(Map::from(pairs)));
                 }
             }
         }
@@ -824,6 +823,11 @@ pub fn loads(text: &str) -> Result<Value, Error> {
 /// `json.loads(text, ...)` with the hooks of `read`.
 pub fn loads_with(text: &str, read: Read) -> Result<Value, Error> {
     parse(text.as_bytes(), read)
+}
+
+/// `json.loads(text)` of a str that may hold a lone surrogate.
+pub fn loads_text(text: &Text) -> Result<Value, Error> {
+    parse(text.as_bytes(), Read::default())
 }
 
 /// `json.loads(data)` of bytes: their encoding found as `json.detect_encoding` finds it (UTF-8 unless a BOM or
@@ -1083,7 +1087,7 @@ impl Reader<'_> {
                     if b.get(j) == Some(&close) {
                         (
                             if object {
-                                Value::Map(Vec::new())
+                                Value::Map(Map::new())
                             } else {
                                 Value::List(Vec::new())
                             },
@@ -1136,7 +1140,7 @@ impl Reader<'_> {
                             Some(Open::List(items)) => Value::List(items),
                             Some(Open::Map { pairs, repeated, .. }) => match repeated {
                                 Some(key) if self.read.single_keys => return Err(Error::Duplicate(key)),
-                                _ => Value::Map(pairs),
+                                _ => Value::Map(Map::from(pairs)),
                             },
                             None => Value::Null,
                         };

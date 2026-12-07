@@ -8,7 +8,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 use thoron_qa::error::Result;
 use thoron_qa::mail_check::Gmail;
 use thoron_qa::mail_imap_check::{headers, imap_date, profile_text, ImapServer, Page};
@@ -86,7 +86,7 @@ pub fn added_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
         json!(["Eli", "eli@example.org", "Pr\u{e9}sentation"]),
         json!(["", "frank@example.net", "Plain subject"]),
     ])?;
-    if !py::eq(&Value::Array(read.clone()), &Value::Array(want.clone())) {
+    if !py::eq(&Value::List(read.clone()), &Value::List(want.clone())) {
         out.push(format!(
             "added: its messages read {}, not {}",
             tuples(&read),
@@ -171,13 +171,7 @@ pub fn restart_problems(state: &Value) -> Vec<String> {
 
 /// `backup_problems(sealed, bare, plain, answers, back)`: what each export holds, how each import was answered,
 /// and the mailbox read back.
-pub fn backup_problems(
-    sealed: &str,
-    bare: &str,
-    plain: &str,
-    answers: &Map<String, Value>,
-    back: &Value,
-) -> Result<Vec<String>> {
+pub fn backup_problems(sealed: &str, bare: &str, plain: &str, answers: &Map, back: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let (Ok(sealed_file), Ok(bare_file), Ok(plain_file)) = (loads(sealed), loads(bare), loads(plain)) else {
         return Ok(vec!["backup: an export is not JSON".into()]);
@@ -204,7 +198,7 @@ pub fn backup_problems(
     let want = json!({"removed": false, "wrong": "wrong", "none": "passphrase", "changed": "wrong", "bare": "",
                       "bare_boxes": 0, "right": "", "right_boxes": 1});
     for (name, value) in want.as_object().into_iter().flatten() {
-        let given = answers.get(name).unwrap_or(&Value::Null);
+        let given = answers.get(name).unwrap_or(&NULL);
         if !py::eq(given, value) {
             out.push(format!(
                 "backup: {name} is {}, not {}",
@@ -348,13 +342,13 @@ fn steps(
     answers.insert("right_boxes".into(), boxes);
     let back = p.look()?;
     let found = backup_problems(
-        json_text(&sealed)?,
-        json_text(&bare)?,
-        json_text(&plain)?,
+        &json_text(&sealed)?,
+        &json_text(&bare)?,
+        &json_text(&plain)?,
         &answers,
         &back,
     )?;
-    steps.report("backup", found, &py::repr(&Value::Object(answers)));
+    steps.report("backup", found, &py::repr(&Value::Map(answers)));
     if let Some(p) = page.take() {
         p.close()?;
     }

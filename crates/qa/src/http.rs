@@ -13,13 +13,13 @@
 //! socketserver's `handle_error` reports it, the exception's last line in place of its traceback.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 
 use crate::error::{Error, Result};
 use crate::py;
@@ -393,6 +393,8 @@ pub struct Responder {
     close: bool,
     /// The handler raised, in Python: nothing more is sent, and the connection ends.
     failed: bool,
+    /// `close_connection` as it was when a write failed, for [`Responder::caught`].
+    close_at_failure: bool,
     /// What was raised, as the last line of its traceback, for `handle_error()` to report.
     raised: Option<String>,
     /// The Server header ([`Handling::server`]).
@@ -603,23 +605,39 @@ impl Responder {
             self.head.extend_from_slice(b"\r\n");
             let head = std::mem::take(&mut self.head);
             if let Err(e) = self.input.get_mut().write_all(&head) {
-                self.abort();
+                self.write_failed(&e);
                 return Err(e);
             }
         }
         Ok(())
     }
 
-    /// `wfile.write(bytes)`: written as it is, at once.
+    /// `wfile.write(bytes)`: written as it is, at once. What a failed write raises ends the answer and is
+    /// reported as Python's server reports it, unless the handler catches it ([`Responder::caught`]).
     pub fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
         if self.failed {
             return Err(given_up());
         }
         let written = self.input.get_mut().write_all(bytes);
-        if written.is_err() {
-            self.abort();
+        if let Err(e) = &written {
+            self.write_failed(e);
         }
         written
+    }
+
+    /// A write to the connection failed: Python raised its OSError there.
+    fn write_failed(&mut self, error: &io::Error) {
+        self.close_at_failure = self.close;
+        self.fail_os(error);
+    }
+
+    /// `except OSError: pass` around writes, one of which failed: the error is let go, so nothing is reported and
+    /// the connection stays as it was (a kept one has its next request read, and what that read raises is
+    /// reported); a later write is tried again. Only for right after a failed write.
+    pub fn caught(&mut self) {
+        self.failed = false;
+        self.close = self.close_at_failure;
+        self.raised = None;
     }
 
     /// `wfile.flush()`.
@@ -860,13 +878,38 @@ impl Server {
         Server::start_tcp_at(address, port, move |stream| serve(stream, handling, &*handler))
     }
 
-    /// [`Server::start_tcp`] on `address`.
+    /// A `socketserver.ThreadingTCPServer` (`allow_reuse_address` off, unlike `http.server`'s servers) with an
+    /// `http.server` handler: [`Server::start`] without SO_REUSEADDR.
+    pub fn start_without_reuse(
+        handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let handler: Arc<Handler> = Arc::new(handler);
+        let handling = Handling::default();
+        Server::start_tcp_reuse("127.0.0.1", 0, false, move |stream| serve(stream, handling, &*handler))
+    }
+
+    /// [`Server::start_tcp`] on `address`, SO_REUSEADDR set as `http.server`'s servers set it.
     pub fn start_tcp_at(
         address: &str,
         port: u16,
         handler: impl Fn(TcpStream) + Send + Sync + 'static,
     ) -> io::Result<Server> {
-        let listener = TcpListener::bind((address, port))?;
+        Server::start_tcp_reuse(address, port, true, handler)
+    }
+
+    /// [`Server::start_tcp`] on `address` (its first address, as `getaddrinfo` gives them), its socket made as
+    /// `socketserver.TCPServer` makes it: SO_REUSEADDR when `reuse_address`, `listen(5)`.
+    pub fn start_tcp_reuse(
+        address: &str,
+        port: u16,
+        reuse_address: bool,
+        handler: impl Fn(TcpStream) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let first = (address, port)
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "could not resolve to any addresses"))?;
+        let listener = thoron_common::net::tcp_server(first, reuse_address)?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let handler: Arc<dyn Fn(TcpStream) + Send + Sync> = Arc::new(handler);
@@ -942,6 +985,11 @@ fn serve(stream: TcpStream, handling: Handling, handler: &Handler) {
 /// [`Server`]'s answering of one connection, for a server that sets the connection up itself (TLS first, as an
 /// `ssl` wrapped server socket): its requests read and answered as `handling` says, until it is closed.
 pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handler) {
+    serve_connection_reporting(conn, handling, handler, &mut io::stderr());
+}
+
+/// [`serve_connection`] with what was raised reported on `report` (the error stream there).
+pub fn serve_connection_reporting(conn: Box<dyn Conn>, handling: Handling, handler: &Handler, report: &mut dyn Write) {
     let Ok(client) = conn.tcp().peer_addr() else { return };
     let mut reply = Responder {
         input: BufReader::new(conn),
@@ -951,6 +999,7 @@ pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handl
         method: String::new(),
         close: true,
         failed: false,
+        close_at_failure: true,
         raised: None,
         server: handling.server,
         log: handling.log,
@@ -966,7 +1015,7 @@ pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handl
     let _ = reply.input.get_mut().flush();
     if let Some(raised) = reply.raised.take() {
         if !handling.quiet_errors {
-            let _ = io::stderr().write_all(error_report(client, &raised).as_bytes());
+            let _ = report.write_all(error_report(client, &raised).as_bytes());
         }
     }
     let _ = reply.input.get_ref().tcp().shutdown(Shutdown::Write);

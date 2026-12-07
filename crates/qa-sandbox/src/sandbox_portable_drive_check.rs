@@ -15,9 +15,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
@@ -466,7 +466,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         }
     }
     logs.insert("events".into(), read_log(&work.join("out").join("events.txt")));
-    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Object(found.clone()), 1));
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Map(found.clone()), 1));
     if !py::truthy_of(found.get("done")) {
         let error = found.get("error").map(py::str).unwrap_or_default();
         let _ = writeln!(out, "PORTABLE DRIVE CHECK: NOT FINISHED ({error})");

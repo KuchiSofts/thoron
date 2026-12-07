@@ -56,7 +56,7 @@ fn main() {
             loaded += 1;
         }
     }
-    let mut result = Value::Map(Vec::new());
+    let mut result = Value::Map(Default::default());
     result.set("attempts", Value::from(attempts));
     result.set("loaded", Value::from(loaded));
     result.set("stand_ins", Value::from(0i64));

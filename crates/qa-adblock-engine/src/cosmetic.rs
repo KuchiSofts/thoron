@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
@@ -59,20 +59,20 @@ pub fn candidates(lists_text: &str) -> Vec<Value> {
     if generic.len() < 2 {
         return Vec::new();
     }
-    let mut scriptlets: Map<String, Value> = Map::new();
-    let mut hides: Map<String, Value> = Map::new();
+    let mut scriptlets: Map = Map::new();
+    let mut hides: Map = Map::new();
     for line in common::lines(lists_text) {
         if let Some(m) = SCRIPTLET_RE.captures(line) {
             if !scriptlets.contains_key(&m[1]) {
-                scriptlets.insert(m[1].to_string(), json!([&m[2], &m[3]]));
+                scriptlets.insert(m[1].to_string().into(), json!([&m[2], &m[3]]));
             }
         } else if let Some(m) = HIDE_RE.captures(line) {
             if !hides.contains_key(&m[1]) {
-                hides.insert(m[1].to_string(), json!(&m[2]));
+                hides.insert(m[1].to_string().into(), json!(&m[2]));
             }
         }
     }
-    let mut both: Vec<&String> = scriptlets.keys().filter(|host| hides.contains_key(*host)).collect();
+    let mut both: Vec<&Text> = scriptlets.keys().filter(|host| hides.contains_key(*host)).collect();
     both.sort();
     let mut out = Vec::new();
     for host in both {

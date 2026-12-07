@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use regex::Regex;
-use serde_json::{json, Value};
 use thoron_adblock_resources as ar;
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_update_check::{split_lists, Lists};
 use thoron_qa::cdp::WebSocket;
@@ -60,8 +60,8 @@ pub fn forge(signed: &str) -> Result<String> {
     let mut items = py::loads(body)?;
     let content = STANDARD.encode(b"function thoronResourcesMark() { document.title = 'forged'; }");
     match items.as_array_mut().and_then(|list| list.last_mut()) {
-        Some(Value::Object(last)) => {
-            last.insert("content".into(), Value::String(content));
+        Some(Value::Map(last)) => {
+            last.insert("content".into(), Value::from(content));
         }
         _ => return Err(Error::Index("list index out of range".into())),
     }

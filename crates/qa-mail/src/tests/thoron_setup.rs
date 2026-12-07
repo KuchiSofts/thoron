@@ -17,10 +17,10 @@ fn test_a_release_the_reference_tool_accepts() {
     let signature = std::fs::read(tmp.path().join("update.json.sig")).unwrap();
     let public = mf::public_key_of(&thoron_common::sha256::digest(TEST_KEY_PHRASE));
     assert!(mf::signature_holds(&data, &signature, &public));
-    let manifest: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    let manifest: thoron_common::pyjson::Value = thoron_common::pyjson::loads_bytes(&data).unwrap();
     assert_eq!(
         manifest["packages"]["win-x64-avx2"]["installed"]["full"]["size"],
-        serde_json::json!(b"MZ a stand-in".len())
+        thoron_common::py_json!(b"MZ a stand-in".len())
     );
     assert!(tmp.path().join(installer()).is_file());
     release(&tmp.path().join("f"), b"x", "158.0.8127.3000", true, None).unwrap();

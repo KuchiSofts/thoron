@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use indexmap::IndexMap;
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::error::{Error, Result};
 use crate::files;
@@ -330,44 +330,43 @@ enum Key {
     Null,
     Int(i128),
     Float(u64),
-    Text(String),
+    Text(thoron_common::pyjson::Text),
 }
 
 fn key(value: &Value) -> Option<Key> {
     match value {
         Value::Null => Some(Key::Null),
         Value::Bool(b) => Some(Key::Int(i128::from(*b))),
-        Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                Some(Key::Int(i128::from(i)))
-            } else if let Some(u) = n.as_u64() {
-                Some(Key::Int(i128::from(u)))
+        // an int past 128 bits is taken as the float nearest it
+        Value::Int(digits) => Some(match digits.parse::<i128>() {
+            Ok(i) => Key::Int(i),
+            Err(_) => Key::Float(digits.parse::<f64>().unwrap_or(f64::NAN).to_bits()),
+        }),
+        Value::Float(x) => {
+            let x = *x;
+            if x.is_finite() && x.fract() == 0.0 && x.abs() < 1.7e38 {
+                Some(Key::Int(x as i128))
             } else {
-                let x = n.as_f64()?;
-                if x.is_finite() && x.fract() == 0.0 && x.abs() < 1.7e38 {
-                    Some(Key::Int(x as i128))
-                } else {
-                    Some(Key::Float(x.to_bits()))
-                }
+                Some(Key::Float(x.to_bits()))
             }
         }
-        Value::String(s) => Some(Key::Text(s.clone())),
-        Value::Array(_) | Value::Object(_) => None,
+        Value::Str(s) => Some(Key::Text(s.clone())),
+        Value::List(_) | Value::Map(_) => None,
     }
 }
 
-fn object(value: Option<&Value>) -> Map<String, Value> {
+fn object(value: Option<&Value>) -> Map {
     match value {
-        Some(Value::Object(map)) => map.clone(),
+        Some(Value::Map(map)) => map.clone(),
         _ => Map::new(),
     }
 }
 
 /// `{v: k for k, v in table.items()}` of a table of the log's constants.
-fn names_of(table: &Map<String, Value>) -> HashMap<Key, String> {
+fn names_of(table: &Map) -> HashMap<Key, String> {
     table
         .iter()
-        .filter_map(|(k, v)| key(v).map(|v| (v, k.clone())))
+        .filter_map(|(k, v)| key(v).map(|v| (v, k.to_string_lossy())))
         .collect()
 }
 
@@ -375,7 +374,7 @@ fn names_of(table: &Map<String, Value>) -> HashMap<Key, String> {
 /// look-up nor the start of a connection are skipped unparsed (most of a log is QUIC packets); a line cut off
 /// mid-way is skipped.
 pub struct Events<'a> {
-    pub constants: Map<String, Value>,
+    pub constants: Map,
     lines: std::vec::IntoIter<&'a str>,
     wanted_source: Option<Value>,
     wanted_types: Vec<Value>,
@@ -390,7 +389,7 @@ pub fn events(log_text: &str) -> Events<'_> {
         log_text[..start].trim_end_matches(py::is_space).trim_end_matches(',')
     );
     let constants = match py::loads(&head) {
-        Ok(Value::Object(top)) => object(top.get("constants")),
+        Ok(top) => object(top.get("constants")),
         _ => Map::new(),
     };
     // None (missing, or null) leaves every line to be parsed
@@ -413,9 +412,9 @@ pub fn events(log_text: &str) -> Events<'_> {
 }
 
 impl Iterator for Events<'_> {
-    type Item = Map<String, Value>;
+    type Item = Map;
 
-    fn next(&mut self) -> Option<Map<String, Value>> {
+    fn next(&mut self) -> Option<Map> {
         for line in self.lines.by_ref() {
             let mut line = py::strip(line).trim_end_matches(',');
             if let Some(rest) = line.strip_suffix(']') {
@@ -437,7 +436,7 @@ impl Iterator for Events<'_> {
                     }
                 }
             }
-            let Ok(Value::Object(event)) = py::loads(line) else {
+            let Some(event) = py::loads(line).ok().and_then(Value::into_object) else {
                 continue;
             };
             if event.get("source").is_some_and(Value::is_object) && event.contains_key("type") {
@@ -452,11 +451,11 @@ impl Iterator for Events<'_> {
 /// `int(x)` of a log's value: a text as Python reads it, a number cut to its whole part; None where Python raises.
 fn int_of(value: &Value) -> Option<i64> {
     match value {
-        Value::String(s) => py::int(s),
+        Value::Str(s) => s.as_str().and_then(py::int),
         Value::Bool(b) => Some(i64::from(*b)),
-        Value::Number(n) => n
-            .as_i64()
-            .or_else(|| n.as_f64().filter(|x| x.is_finite()).map(|x| x.trunc() as i64)),
+        // an int past 64 bits is held to the range of i64
+        Value::Int(_) => value.int_value(),
+        Value::Float(x) => x.is_finite().then(|| x.trunc() as i64),
         _ => None,
     }
 }
@@ -464,9 +463,9 @@ fn int_of(value: &Value) -> Option<i64> {
 /// `float(x)` of a log's value; None where Python raises.
 fn float_of(value: &Value) -> Option<f64> {
     match value {
-        Value::String(s) => thoron_common::python::float(s),
+        Value::Str(s) => s.as_str().and_then(thoron_common::python::float),
         Value::Bool(b) => Some(f64::from(u8::from(*b))),
-        Value::Number(n) => n.as_f64(),
+        Value::Int(_) | Value::Float(_) => value.as_f64(),
         _ => None,
     }
 }
@@ -517,7 +516,7 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
         .unwrap_or(json!(1));
     let mut zero: Option<Zero> = None;
     let mut state: HashMap<Option<Key>, Source> = HashMap::new();
-    let mut requests: Vec<Map<String, Value>> = Vec::new();
+    let mut requests: Vec<Map> = Vec::new();
     let mut looked: IndexMap<String, i64> = IndexMap::new();
     let mut ahead: Vec<Value> = Vec::new();
     let empty = String::new();
@@ -539,8 +538,8 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
         let params = object(event.get("params"));
         let is_begin = py::eq_of(event.get("phase"), &begin);
         if kind == "HOST_RESOLVER_MANAGER_REQUEST" {
-            if let (true, Some(Value::String(host))) = (is_begin, params.get("host")) {
-                let host = clean(host);
+            if let (true, Some(Value::Str(host))) = (is_begin, params.get("host")) {
+                let host = clean(&host.to_string_lossy());
                 if !host.is_empty() {
                     let shown = if host.contains('.') || host == "wpad" || host == LOCAL_NETWORK {
                         host
@@ -553,7 +552,7 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
             continue;
         }
         if kind == "HTTP_STREAM_JOB_CONTROLLER" {
-            if is_begin && params.get("is_preconnect") == Some(&Value::Bool(true)) {
+            if is_begin && matches!(params.get("is_preconnect"), Some(Value::Bool(true))) {
                 let host = url_parts(params.get("url")).0;
                 if !host.is_empty() {
                     ahead.push(json!({"host": host, "at": zero.seconds(ticks)}));
@@ -587,7 +586,7 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
                 let request = json!({"host": host, "at": zero.seconds(ticks), "asked_by": asked_by,
                                      "method": method, "path": path_shown(&path), "initiator": initiator,
                                      "sent": false, "answer": ""});
-                if let Value::Object(request) = request {
+                if let Some(request) = request.into_object() {
                     requests.push(request);
                 }
                 mine.request = Some(requests.len() - 1);
@@ -598,8 +597,8 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
                 request.insert("sent".into(), Value::Bool(true));
             } else if kind == "HTTP_TRANSACTION_READ_RESPONSE_HEADERS" && py::truthy_of(params.get("headers")) {
                 let first = match params.get("headers") {
-                    Some(Value::Array(items)) => items.first().map(py::str),
-                    Some(Value::String(text)) => text.chars().next().map(String::from),
+                    Some(Value::List(items)) => items.first().map(py::str),
+                    Some(Value::Str(text)) => text.to_string_lossy().chars().next().map(String::from),
                     _ => None,
                 };
                 if let Some(first) = first {
@@ -620,7 +619,7 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
         .iter()
         .map(|r| r.get("host").map(py::str).unwrap_or_default())
         .collect();
-    let lookups: Map<String, Value> = looked
+    let lookups: Map = looked
         .into_iter()
         .filter(|(host, _)| !asked.contains(host))
         .map(|(host, n)| (host, json!(n)))
@@ -630,31 +629,31 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
 
 /// `seed_prefs(profile, prefs)`: preferences a profile starts with ("a.b.c" names a value inside dictionaries), as
 /// a changed default would give them: written before the browser first runs.
-pub fn seed_prefs(profile: &Path, prefs: &Map<String, Value>) -> Result<()> {
+pub fn seed_prefs(profile: &Path, prefs: &Map) -> Result<()> {
     let mut tree = Map::new();
     for (name, value) in prefs {
-        let parts: Vec<&str> = name.split('.').collect();
-        let (last, parents) = parts.split_last().unwrap_or((&"", &[]));
+        let parts = name.split(".");
+        let Some((last, parents)) = parts.split_last() else {
+            continue;
+        };
         let mut node = &mut tree;
         for part in parents {
-            let child = node
-                .entry(part.to_string())
-                .or_insert_with(|| Value::Object(Map::new()));
+            let child = node.entry(part).or_insert_with(|| Value::Map(Map::new()));
             node = match child {
-                Value::Object(map) => map,
+                Value::Map(map) => map,
                 other => {
                     return Err(Error::Value(format!(
                         "{} names a value inside {}, which is not a dictionary",
-                        thoron_common::python::repr(name),
+                        name.repr(),
                         py::repr(other)
                     )))
                 }
             };
         }
-        node.insert(last.to_string(), value.clone());
+        node.insert(last.clone(), value.clone());
     }
     let folder = profile.join("Default");
     std::fs::create_dir_all(&folder)?;
-    files::write_text(&folder.join("Preferences"), &py::dumps(&Value::Object(tree)))?;
+    files::write_text(&folder.join("Preferences"), &py::dumps(&Value::Map(tree)))?;
     Ok(())
 }

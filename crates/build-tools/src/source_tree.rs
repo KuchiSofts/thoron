@@ -244,22 +244,25 @@ pub fn export(
         }
     }
     executable.sort();
-    let info = Value::Map(vec![
-        ("repository".into(), Value::str(repository)),
-        ("commit".into(), Value::str(&commit)),
-        ("chromium".into(), Value::str(chromium)),
-        (
-            "tree".into(),
-            Value::from(text(tree, &["rev-parse", "HEAD^{tree}"], &[])?),
-        ),
-        (
-            "executable".into(),
-            Value::List(executable.into_iter().map(Value::from).collect()),
-        ),
-        ("withheld".into(), Value::Map(withheld)),
-        ("changed".into(), Value::from(ours.len())),
-        ("removed".into(), Value::from(removed.len())),
-    ]);
+    let info = Value::Map(
+        vec![
+            ("repository".into(), Value::str(repository)),
+            ("commit".into(), Value::str(&commit)),
+            ("chromium".into(), Value::str(chromium)),
+            (
+                "tree".into(),
+                Value::from(text(tree, &["rev-parse", "HEAD^{tree}"], &[])?),
+            ),
+            (
+                "executable".into(),
+                Value::List(executable.into_iter().map(Value::from).collect()),
+            ),
+            ("withheld".into(), Value::Map(withheld.into())),
+            ("changed".into(), Value::from(ours.len())),
+            ("removed".into(), Value::from(removed.len())),
+        ]
+        .into(),
+    );
     py::write_bytes(
         &out.join(UPSTREAM),
         (pyjson::dumps(&info, Style::default().indent(2)) + "\n").as_bytes(),
@@ -360,7 +363,7 @@ pub fn read(source: &Path) -> Result<(Info, Vec<String>, Vec<String>)> {
         safe(&path)?;
     }
     if !contains(&info, "withheld")? {
-        info.set("withheld", Value::Map(Vec::new()));
+        info.set("withheld", Value::Map(Default::default()));
     }
     let withheld = index(&info, "withheld")?;
     let Value::Map(pairs) = withheld else {

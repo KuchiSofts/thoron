@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-tools-check`: native ad blocking, the tools of chrome://adblock: the
 //! offline check (ROADMAP P5.54).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_tools_check as tc;
 

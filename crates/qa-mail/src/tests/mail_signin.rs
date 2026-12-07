@@ -4,8 +4,8 @@
 //! The tests of `thoron-qa-mail mail-signin-check`: Thoron M-Notifier asks Gmail only with a Google sign-in (ROADMAP
 //! S.15).
 
-use serde_json::json;
 use thoron_common::base64;
+use thoron_common::pyjson::json;
 
 use crate::mail_signin_check::*;
 
@@ -55,7 +55,7 @@ fn test_into_the_preferences() {
         .get("gaia_cookie")
         .is_some());
     // the keys keep their places, as a Python dict keeps them
-    let keys: Vec<&String> = after.as_object().unwrap().keys().collect();
+    let keys: Vec<&thoron_common::pyjson::Text> = after.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["gaia_cookie", "profile"]);
 }
 

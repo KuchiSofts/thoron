@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 use thoron_qa::error::Result;
 use thoron_qa::mail_check::{feed, Gmail, MENU_URL};
 use thoron_qa::mail_imap_check::{profile_text, ImapServer, Page};
@@ -122,7 +122,7 @@ pub fn read_problems(said: &str, state: &Value) -> Result<Vec<String>> {
     let listed = wanted(state)?;
     let keys = sorted(listed.iter().map(|(k, _)| k.clone()).collect())?;
     let want = sorted(vec![json!(LISTED), json!(bare()), json!(BOX)])?;
-    if !py::eq(&Value::Array(keys.clone()), &Value::Array(want.clone())) {
+    if !py::eq(&Value::List(keys.clone()), &Value::List(want.clone())) {
         out.push(format!("read: the list holds {}, not {}", reprs(&keys), reprs(&want)));
     } else {
         let alias = get_none(find(&listed, LISTED).unwrap_or(&EMPTY), "alias");
@@ -142,7 +142,7 @@ pub fn read_problems(said: &str, state: &Value) -> Result<Vec<String>> {
         .filter(|a| py::truthy(get_none(a, "imap")))
         .collect();
     let emails: Vec<Value> = boxes.iter().map(|a| at(a, "email").cloned()).collect::<Result<_>>()?;
-    if !py::eq(&Value::Array(emails.clone()), &json!([BOX])) {
+    if !py::eq(&Value::List(emails.clone()), &json!([BOX])) {
         out.push(format!(
             "read: the mailboxes are {}, not [{}]",
             reprs(&emails),
@@ -258,7 +258,7 @@ pub fn kept_problems(state: &Value) -> Result<Vec<String>> {
 fn google_of(backup: &Value) -> Option<Vec<(Value, Value)>> {
     let data = loads(backup.as_str()?).ok()?;
     let entries = attr_get(&data, "google").ok()?.unwrap_or(&NO_ITEMS).clone();
-    let Value::Array(entries) = entries else { return None };
+    let entries = entries.into_list()?;
     let mut out: Vec<(Value, Value)> = Vec::new();
     for g in entries {
         let key = at(&g, "email").ok()?.clone();
@@ -303,7 +303,7 @@ pub fn backup_problems(
     if find(&wanted(after_remove)?, LISTED).is_some() {
         out.push("backup: the account was not removed".into());
     }
-    let error = attr_get(answer, "error")?.unwrap_or(&Value::Null);
+    let error = attr_get(answer, "error")?.unwrap_or(&NULL);
     if py::truthy(error) {
         out.push(format!("backup: reading the backup said {}", py::repr(error)));
     }
@@ -422,11 +422,11 @@ fn steps(
         }
     }
     let detail = if shown.is_empty() {
-        py::str(&Value::Object(counted))
+        py::str(&Value::Map(counted))
     } else {
         let mut all: Vec<String> = counted
             .iter()
-            .map(|(k, v)| format!("{}: {}", thoron_common::python::repr(k), py::repr(v)))
+            .map(|(k, v)| format!("{}: {}", k.repr(), py::repr(v)))
             .collect();
         all.extend(shown);
         format!("{{{}}}", all.join(", "))

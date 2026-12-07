@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
@@ -42,7 +42,7 @@ fn count_true(log: &[Value]) -> usize {
 }
 
 fn list(log: &[Value]) -> String {
-    py::repr(&Value::Array(log.to_vec()))
+    py::repr(&Value::List(log.to_vec()))
 }
 
 /// `blocked_problems()`: `log` holds, for each request of the video in the logger, whether it was blocked. A
@@ -129,7 +129,9 @@ fn media_server() -> Result<(Server, Full)> {
             let chunk = [0u8; 4096];
             for _ in 0..VIDEO_BYTES / 4096 {
                 if reply.write(&chunk).is_err() {
-                    return; // the browser stopped it
+                    // except OSError: pass (the browser stopped it)
+                    reply.caught();
+                    return;
                 }
             }
             // every byte was taken

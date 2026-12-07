@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
@@ -469,7 +469,7 @@ pub fn run(
 
 /// What the run found, printed (and the report written to `md`); the exit status.
 pub fn report_run(found: &Results, left: &Traces, md: Option<&Path>, out: &mut dyn Write) -> Result<u8> {
-    let _ = writeln!(out, "{}", py::dumps(&Value::Object(found.clone())));
+    let _ = writeln!(out, "{}", py::dumps(&Value::Map(found.clone())));
     if py::truthy_of(found.get("error")) || !py::truthy_of(found.get("done")) || !py::truthy_of(found.get("profile")) {
         let why = match found.get("error").filter(|e| py::truthy(e)) {
             Some(error) => py::str(error),

@@ -11,9 +11,9 @@ use std::process::Command;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::{sha1, sha256};
-use thoron_qa::about_updater_states_check::{manifest_error, manifest_value};
+use thoron_qa::about_updater_states_check::manifest_error;
 use thoron_qa::error::Result;
 use thoron_qa::{files, process, py};
 use thoron_update_manifest as mf;
@@ -54,7 +54,7 @@ pub fn manifests() -> Result<Vec<Vec<u8>>> {
                 thoron_version: "0.1.2".into(),
                 critical: (i % 2 == 1).into(),
                 min_updater_version: "158.0.8127.3000".into(),
-                packages: manifest_value(packages),
+                packages: packages.clone(),
                 published: PUBLISHED,
                 valid_days: mf::DEFAULT_VALID_DAYS,
                 previous: None,

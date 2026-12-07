@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -108,7 +108,7 @@ fn regex(cell: &'static std::sync::OnceLock<Regex>, pattern: &str) -> &'static R
 }
 
 /// The video decoder the Media domain's events name, and whether it is the platform's (hardware) one.
-pub fn decoder_of(events: &[Value]) -> Map<String, Value> {
+pub fn decoder_of(events: &[Value]) -> Map {
     let mut found = Map::new();
     for e in events {
         if !py::eq_of(e.get("method"), &json!("Media.playerPropertiesChanged")) {
@@ -148,7 +148,7 @@ fn fixed(value: f64, digits: usize) -> String {
 }
 
 /// What is wrong with one clip's playback (`got`: what the page said, None when it could not be read).
-pub fn clip_problems(name: &str, got: Option<&Map<String, Value>>, seconds: f64, drops_pct: f64) -> Vec<String> {
+pub fn clip_problems(name: &str, got: Option<&Map>, seconds: f64, drops_pct: f64) -> Vec<String> {
     let Some(got) = got.filter(|g| !g.is_empty()) else {
         return vec![format!("{name}: the page could not be read")];
     };
@@ -190,7 +190,7 @@ pub fn clip_problems(name: &str, got: Option<&Map<String, Value>>, seconds: f64,
 /// chrome://gpu's text of one adapter: "GPU0 :VENDOR= 0x10de, DEVICE=0x...., ..., LUID={0,1234}, ... *ACTIVE*",
 /// one after the other with nothing between them. Python's pattern ends with a look-ahead to the next adapter or
 /// the end, which this finds by a second search.
-pub fn adapters(gpu_text: &str) -> Vec<Map<String, Value>> {
+pub fn adapters(gpu_text: &str) -> Vec<Map> {
     static HEAD: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     static NEXT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let head = regex(
@@ -399,27 +399,27 @@ fn minus(x: &Value, y: &Value) -> Value {
     }
 }
 
-fn read_result(ws: &mut WebSocket) -> Result<Option<Map<String, Value>>> {
+fn read_result(ws: &mut WebSocket) -> Result<Option<Map>> {
     let raw = value(ws, "window.result ? window.result() : ''")?;
     if !py::truthy(&raw) {
         return Ok(None);
     }
-    match util::loads_or(&raw, "null")? {
-        Value::Object(map) => Ok(Some(map)),
-        Value::Null => Ok(None),
-        other => Err(Error::Value(format!("not an object: {}", py::repr(&other)))),
+    match util::loads_or(&raw, "null")?.try_object() {
+        Ok(map) => Ok(Some(map)),
+        Err(Value::Null) => Ok(None),
+        Err(other) => Err(Error::Value(format!("not an object: {}", py::repr(&other)))),
     }
 }
 
 /// One clip in a tab of its own; what the page said, with the decoder.
-fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Option<Map<String, Value>>> {
+fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Option<Map>> {
     let target = thoron_qa::adblock_site_switch_check::open(port, "about:blank")?;
     let address = target
         .get("webSocketDebuggerUrl")
         .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
     let mut ws = WebSocket::new(&py::str(address))?;
     ws.keep_events = true;
-    let played = (|| -> Result<Option<Map<String, Value>>> {
+    let played = (|| -> Result<Option<Map>> {
         ws.call("Media.enable", Value::Null)?;
         ws.call(
             "Page.navigate",
@@ -465,7 +465,7 @@ pub fn run_adapter(
     drops: f64,
     luid: Option<&str>,
     out: &mut dyn Write,
-) -> Result<Map<String, Value>> {
+) -> Result<Map> {
     let profile = files::mkdtemp("codec-", work)?;
     let mut proc = util::start(&launch_args(browser, &profile, luid))?;
     let mut port = None;
@@ -480,19 +480,19 @@ pub fn run_adapter(
         let active = listed
             .iter()
             .find(|a| py::truthy_of(a.get("active")))
-            .map_or(Value::Null, |a| Value::Object(a.clone()));
+            .map_or(Value::Null, |a| Value::Map(a.clone()));
         result.insert(
             "adapters".into(),
-            Value::Array(listed.into_iter().map(Value::Object).collect()),
+            Value::List(listed.into_iter().map(Value::Map).collect()),
         );
         result.insert("active".into(), active);
         for clip in clips {
             let got = play(found, site.port, clip, seconds)?;
             let problems = clip_problems(clip, got.as_ref(), seconds, drops);
-            if let Some(Value::Object(all)) = result.get_mut("clips") {
-                all.insert(clip.clone(), got.clone().map_or(Value::Null, Value::Object));
+            if let Some(Value::Map(all)) = result.get_mut("clips") {
+                all.insert(clip.as_str().into(), got.clone().map_or(Value::Null, Value::Map));
             }
-            if let Some(Value::Array(all)) = result.get_mut("problems") {
+            if let Some(Value::List(all)) = result.get_mut("problems") {
                 all.extend(problems.iter().map(|p| json!(p)));
             }
             let shown = got.unwrap_or_default();
@@ -524,7 +524,7 @@ pub fn run_adapter(
             files::rmtree(&profile);
             return Err(e);
         }
-        if let Some(Value::Array(all)) = result.get_mut("problems") {
+        if let Some(Value::List(all)) = result.get_mut("problems") {
             all.push(json!(format!("the run failed: {e}")));
         }
     }
@@ -585,7 +585,7 @@ fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
         )?;
         return Ok(1);
     }
-    let mut runs: Vec<Map<String, Value>> = Vec::new();
+    let mut runs: Vec<Map> = Vec::new();
     let mut site = Site::new(&a.media)?;
     let ran = (|| -> Result<()> {
         writeln!(out, "adapter: the browser's own choice")?;
@@ -630,7 +630,7 @@ fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
     site.shutdown();
     ran?;
     if let Some(path) = &a.json {
-        let all = Value::Array(runs.iter().cloned().map(Value::Object).collect());
+        let all = Value::List(runs.iter().cloned().map(Value::Map).collect());
         files::write_text(path, &py::dumps_indent(&all, 1))?;
     }
     let mut problems = Vec::new();

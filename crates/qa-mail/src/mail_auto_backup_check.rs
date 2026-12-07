@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 use thoron_qa::error::Result;
 use thoron_qa::mail_check::Gmail;
 use thoron_qa::mail_imap_check::{profile_text, ImapServer};
@@ -77,7 +77,7 @@ pub fn plain_problems(name: &str, text: &str, state: &Value) -> Result<Vec<Strin
     let want = sorted(want.to_vec())?;
     if !py::eq(get_none(&backup, "format"), &json!("thoron-m-notifier-backup"))
         || py::truthy(get_none(&backup, "sealed"))
-        || !py::eq(&Value::Array(boxes.clone()), &Value::Array(want))
+        || !py::eq(&Value::List(boxes.clone()), &Value::List(want))
     {
         out.push(format!(
             "plain: {name} holds the mailboxes {}",
@@ -116,7 +116,7 @@ pub fn changed_problems(before: &[String], after: &[String], text: &str) -> Resu
     let settings = attr_get(&data, "settings")?.unwrap_or(&EMPTY);
     let order = attr_get(settings, "accountOrder")?.unwrap_or(&NO_ITEMS);
     let first_two: Vec<Value> = items(order).iter().take(2).cloned().collect();
-    if py::eq(&Value::Array(first_two), &json!([B, A])) {
+    if py::eq(&Value::List(first_two), &json!([B, A])) {
         Ok(Vec::new())
     } else {
         Ok(vec![format!("changed: the new file's order is {}", py::str(order))])
@@ -125,17 +125,11 @@ pub fn changed_problems(before: &[String], after: &[String], text: &str) -> Resu
 
 /// `sealed_problems(answers, name, text, profile, state)`: a kept passphrase seals the next file, which shows
 /// nothing and opens with that passphrase only.
-pub fn sealed_problems(
-    answers: &Map<String, Value>,
-    name: &str,
-    text: &str,
-    profile: &str,
-    state: &str,
-) -> Result<Vec<String>> {
+pub fn sealed_problems(answers: &Map, name: &str, text: &str, profile: &str, state: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let want = json!({"short": "short", "kept": "", "opened": "", "wrong": "wrong"});
     for (key, value) in want.as_object().into_iter().flatten() {
-        let given = answers.get(key).unwrap_or(&Value::Null);
+        let given = answers.get(key).unwrap_or(&NULL);
         if !py::eq(given, value) {
             out.push(format!(
                 "sealed: {key} was answered {}, not {}",
@@ -473,7 +467,7 @@ fn steps(page: &mut Option<AutoPage>, r: &Run, gmail: &Gmail, imap: &ImapServer,
         found,
         &format!(
             "answers {}, file {}",
-            py::str(&Value::Object(answers)),
+            py::str(&Value::Map(answers)),
             thoron_common::python::repr(&name)
         ),
     );

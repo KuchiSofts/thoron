@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Text, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_update_check::{split_lists, Lists};
@@ -236,7 +236,7 @@ pub fn blocked(results: &Value) -> Value {
         };
         out.insert(key.into(), answer);
     }
-    Value::Object(out)
+    Value::Map(out)
 }
 
 /// The state file as it is while the lists for the present settings are being read.
@@ -247,14 +247,14 @@ pub fn interrupted(state: &Value) -> Value {
         shared::get(state, "settings").cloned().unwrap_or(json!("")),
     );
     faked.insert("settings".into(), json!("the settings before"));
-    Value::Object(faked)
+    Value::Map(faked)
 }
 
 /// The state file as another version of the browser would have left it.
 pub fn other_version(state: &Value) -> Value {
     let mut changed = state.as_object().cloned().unwrap_or_default();
     changed.insert("version".into(), json!("0.0.0.1"));
-    Value::Object(changed)
+    Value::Map(changed)
 }
 
 fn blocked_text(value: bool) -> &'static str {
@@ -272,12 +272,14 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     let got_get = |key: &str| shared::get(got, key);
     let items = |value: Option<&Value>| value.and_then(Value::as_object).cloned().unwrap_or_default();
     for (key, expected) in items(want_get("first")) {
+        let key = key.to_string_lossy();
         let actual = shared::get(got_get("first").unwrap_or(&empty), &key);
         if !py::eq_of(actual, &expected) {
             found.push(format!("right after the start {} is not blocked", host(&key)));
         }
     }
     for (key, expected) in items(want_get("blocked")) {
+        let key = key.to_string_lossy();
         let actual = shared::get(got_get("blocked").unwrap_or(&empty), &key);
         match actual {
             None | Some(Value::Null) => found.push(format!("the test page has no answer for {}", host(&key))),
@@ -346,6 +348,7 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
         }
     }
     for (list_id, expected) in items(want_get("checked")) {
+        let list_id = list_id.to_string_lossy();
         let actual = shared::get(got_get("checked").unwrap_or(&empty), &list_id);
         if !py::eq_of(actual, &expected) {
             let shown = match actual {
@@ -618,9 +621,9 @@ impl Browser {
             || {
                 let results = shared::loads(&Browser::eval(self.page(), results_js)?)?;
                 let n = match &results {
-                    Value::Object(map) => map.len(),
-                    Value::Array(items) => items.len(),
-                    Value::String(text) => text.chars().count(),
+                    Value::Map(map) => map.len(),
+                    Value::List(items) => items.len(),
+                    Value::Str(text) => text.len(),
                     other => {
                         return Err(Error::Value(format!(
                             "object of type '{}' has no len()",
@@ -726,9 +729,12 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
             got.insert("cookie".into(), cookie);
             got.insert("still_marked".into(), json!(shared::is_in("building", &b.state())));
             got.insert("first".into(), first);
-            let got = Value::Object(got);
+            let got = Value::Map(got);
             let found = step_problems(step.name, &step.want, &got);
-            let mut pairs: Vec<(&String, &Value)> = results.as_object().map(|m| m.iter().collect()).unwrap_or_default();
+            let mut pairs: Vec<(&Text, &Value)> = results
+                .as_object()
+                .map(|m| m.iter().map(|(k, v)| (k, v)).collect())
+                .unwrap_or_default();
             pairs.sort_by(|a, b| a.0.cmp(b.0));
             let shown: Vec<String> = pairs.iter().map(|(k, v)| format!("{k} {}", py::str(v))).collect();
             let _ = writeln!(

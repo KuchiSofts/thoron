@@ -55,6 +55,11 @@ impl Error {
         Error::Key(thoron_common::python::repr(key))
     }
 
+    /// A KeyError for a key read from JSON (a lone surrogate shown as Python shows it).
+    pub fn key_text(key: &thoron_common::pyjson::Text) -> Error {
+        Error::Key(key.repr())
+    }
+
     /// The Python class name, as the last line of a traceback starts. An OSError is named as Python names it by
     /// its error number (FileNotFoundError for "[Errno 2] ..." or "[WinError 2] ...", and so on).
     pub fn kind(&self) -> &'static str {

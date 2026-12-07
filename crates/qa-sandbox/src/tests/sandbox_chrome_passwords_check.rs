@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::{object, Temp};
 use crate::sandbox_chrome_passwords_check::*;
@@ -198,7 +198,7 @@ fn main_with_sandbox(sandbox: PathBuf, running: bool) -> (u8, String) {
         calls.set(calls.get() + 1);
         Ok(())
     };
-    let run = |_: &Path, _: f64| -> Map<String, Value> {
+    let run = |_: &Path, _: f64| -> Map {
         calls.set(calls.get() + 1);
         Map::new()
     };
@@ -242,7 +242,7 @@ fn test_a_folder_of_something_else_stops_the_check() {
     let prepare = |_: &Path, _: &Path, _: &Path, _: &Path| -> Result<(), Refused> {
         Err(Refused::NotAWorkFolder("not ours".into()))
     };
-    let run = |_: &Path, _: f64| -> Map<String, Value> {
+    let run = |_: &Path, _: f64| -> Map {
         runs.set(runs.get() + 1);
         Map::new()
     };

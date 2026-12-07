@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use base64::Engine;
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Server};
@@ -73,7 +73,7 @@ pub const SCENARIOS: [Scenario; 4] = [
 ];
 
 /// `cases()`: the first usable rule of each kind in the lists. A kind without one is left out.
-pub fn cases(lists_text: &str) -> Map<String, Value> {
+pub fn cases(lists_text: &str) -> Map {
     let mut out = Map::new();
     for line in common::lines(lists_text) {
         if let Some(m) = PARAM_RE.captures(line).filter(|_| !out.contains_key("param")) {
@@ -95,7 +95,7 @@ pub fn cases(lists_text: &str) -> Map<String, Value> {
 }
 
 /// `hosts()`: the rules' site names and the destination's, sorted.
-pub fn hosts(found: &Map<String, Value>) -> Vec<String> {
+pub fn hosts(found: &Map) -> Vec<String> {
     let mut names: Vec<String> = found.values().map(|case| get_text(case, "host")).collect();
     names.push(DEST.into());
     names.sort();
@@ -215,13 +215,7 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16, names: &[String
 }
 
 /// `run_mode()`: every scenario with native blocking on or off; a line for each, and the problems.
-pub fn run_mode(
-    browser: &Path,
-    work: &Path,
-    found: &Map<String, Value>,
-    native: bool,
-    out: &mut dyn Write,
-) -> Result<Vec<String>> {
+pub fn run_mode(browser: &Path, work: &Path, found: &Map, native: bool, out: &mut dyn Write) -> Result<Vec<String>> {
     let mut found_problems: Vec<String> = Vec::new();
     let profile = common::mkdtemp("urlskip-", work)?;
     let (server, seen) = skip_server()?;

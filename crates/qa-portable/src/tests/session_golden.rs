@@ -3,7 +3,7 @@
 
 //! `thoron-qa-portable session-golden`'s reading of the session it built, against what the Python tool said of it.
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::session_golden::{expected_plan, plan_problems};
 

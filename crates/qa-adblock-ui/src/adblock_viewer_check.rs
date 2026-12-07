@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
@@ -125,7 +125,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
     }
     let count = match get("count") {
         None => String::new(),
-        Some(Value::String(text)) => text.clone(),
+        Some(Value::Str(text)) => text.to_string_lossy(),
         Some(other) => {
             return Err(Error::Value(format!(
                 "expected string or bytes-like object, got '{}'",
@@ -140,7 +140,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
         out.push("builtin: EasyList is said to have more lines than are shown".into());
     }
     let about = get("about").cloned().unwrap_or(json!(""));
-    if matches!(about, Value::Null | Value::Bool(_) | Value::Number(_)) {
+    if matches!(about, Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_)) {
         return Err(Error::Type(format!(
             "argument of type '{}' is not iterable",
             shared::type_name(&about)
@@ -238,7 +238,7 @@ pub fn refused_problems(answers: &[Value]) -> Vec<String> {
     } else {
         vec![format!(
             "refused: the answers are {}",
-            py::repr(&Value::Array(answers.to_vec()))
+            py::repr(&Value::List(answers.to_vec()))
         )]
     }
 }
@@ -299,7 +299,7 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<()> {
     let deadline = py::monotonic() + seconds;
     while py::monotonic() < deadline {
         let text = eval_checked(ws, "document.getElementById('message').textContent")?;
-        if shared::is_in(words, if py::truthy(&text) { &text } else { &Value::Null }) {
+        if shared::is_in(words, if py::truthy(&text) { &text } else { &NULL }) {
             return Ok(());
         }
         py::sleep(0.5);
@@ -329,11 +329,11 @@ pub fn ask(action: &str) -> String {
 
 /// `{k: seen.get(k) for k in keys}`.
 fn pick(seen: &Value, keys: &[&str]) -> Value {
-    let map: Map<String, Value> = keys
+    let map: Map = keys
         .iter()
         .map(|k| (k.to_string(), shared::get(seen, k).cloned().unwrap_or(Value::Null)))
         .collect();
-    Value::Object(map)
+    Value::Map(map)
 }
 
 fn time_now() -> f64 {
@@ -424,7 +424,7 @@ fn steps_on(page: &mut WebSocket, server_port: u16, steps: &mut Steps) -> Result
         page,
         &format!("!!document.querySelector('[data-id={off}] button.view')"),
     )?;
-    let found = if has == Value::Bool(false) {
+    let found = if matches!(has, Value::Bool(false)) {
         Vec::new()
     } else {
         vec![format!("off: {LIST_OFF} switched off still has View")]
@@ -441,7 +441,7 @@ fn steps_on(page: &mut WebSocket, server_port: u16, steps: &mut Steps) -> Result
     steps.report(
         "refused",
         refused_problems(&answers),
-        &py::repr(&Value::Array(answers.clone())),
+        &py::repr(&Value::List(answers.clone())),
     );
     Ok(())
 }

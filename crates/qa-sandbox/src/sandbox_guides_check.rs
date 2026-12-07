@@ -15,9 +15,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::sha256;
 use thoron_qa::error::Result;
 use thoron_qa::files;
@@ -579,7 +579,7 @@ pub fn problems(r: &Results) -> Problems {
             out[at].1.push(text);
         }
     };
-    let mut errors: Vec<&String> = r.keys().filter(|k| k.starts_with("error")).collect();
+    let mut errors: Vec<&thoron_common::pyjson::Text> = r.keys().filter(|k| k.starts_with("error")).collect();
     errors.sort();
     for key in errors {
         check("script", false, format!("{key}: {}", py::str_of(r.get(key))));
@@ -669,13 +669,13 @@ pub fn problems(r: &Results) -> Problems {
     // `boxes = r.get("remove_boxes") or []`, a text made a list; a dict is gone through by its keys and printed
     // as it is
     let shown = match r.get("remove_boxes").filter(|b| py::truthy(b)) {
-        Some(Value::String(b)) => Value::Array(vec![Value::String(b.clone())]),
+        Some(Value::Str(b)) => Value::List(vec![Value::Str(b.clone())]),
         Some(other) => other.clone(),
-        None => Value::Array(Vec::new()),
+        None => Value::List(Vec::new()),
     };
     let boxes: Vec<Value> = match &shown {
-        Value::Array(items) => items.clone(),
-        Value::Object(map) => map.keys().map(|k| Value::String(k.clone())).collect(),
+        Value::List(items) => items.clone(),
+        Value::Map(map) => map.keys().map(|k| Value::Str(k.clone())).collect(),
         _ => Vec::new(),
     };
     check(
@@ -777,7 +777,7 @@ pub fn run(
 /// What the run found (`json.dumps(found, indent=1)`), then each step's verdict and problems and the total; the
 /// exit status.
 pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
-    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Object(found.clone()), 1));
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Map(found.clone()), 1));
     if !py::truthy_of(found.get("done")) {
         let error = found.get("error").map(py::str).unwrap_or_default();
         let _ = writeln!(

@@ -18,7 +18,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::error::{Error, Result};
 use crate::files;
@@ -341,8 +341,7 @@ pub fn run_machine(
     fs::write(folder.join("run-output.txt"), output)?;
     let out = folder.join("out");
     let found = problems(&out, online);
-    let by_step: serde_json::Map<String, Value> =
-        found.into_iter().map(|(step, issues)| (step, json!(issues))).collect();
+    let by_step: thoron_common::pyjson::Map = found.into_iter().map(|(step, issues)| (step, json!(issues))).collect();
     Ok(json!({
         "machine": name,
         "version": read(&out, "version.txt"),
@@ -386,7 +385,7 @@ pub fn report(results: &[Value], json_path: Option<&Path>, out: &mut dyn Write) 
         }
     }
     if let Some(path) = json_path {
-        files::write_text(path, &py::dumps_indent(&Value::Array(results.to_vec()), 1))?;
+        files::write_text(path, &py::dumps_indent(&Value::List(results.to_vec()), 1))?;
     }
     let verdict = if failed == 0 {
         "PASSED".to_string()

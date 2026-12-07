@@ -1403,13 +1403,16 @@ fn create_private(path: &Path) -> io::Result<fs::File> {
 
 /// The list of the files this setup writes, put in place whole (written beside it first).
 pub fn write_setup_manifest(path: &Path, files: &BTreeSet<String>) -> Done<()> {
-    let payload = Value::Map(vec![
-        ("version".into(), Value::int(1)),
-        (
-            "files".into(),
-            Value::List(files.iter().map(|file| Value::str(file)).collect()),
-        ),
-    ]);
+    let payload = Value::Map(
+        vec![
+            ("version".into(), Value::int(1)),
+            (
+                "files".into(),
+                Value::List(files.iter().map(|file| Value::str(file)).collect()),
+            ),
+        ]
+        .into(),
+    );
     let text = pyjson::dumps(&payload, Style::default().indent(2)) + "\n";
     let cannot = |why: String| failed(format!("failed to write setup manifest {}: {why}", py::show(path)));
     let folder = path.parent().unwrap_or(Path::new(""));

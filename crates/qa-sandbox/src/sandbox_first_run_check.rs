@@ -13,9 +13,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
@@ -147,8 +147,8 @@ pub fn evaluate(system: &dyn System, tab: &Value, expression: &str) -> std::resu
 }
 
 /// The value an answer of [`evaluate`] carries.
-fn value_of(answer: &str) -> Option<Value> {
-    let reply: Value = serde_json::from_str(answer).ok()?;
+pub(crate) fn value_of(answer: &str) -> Option<Value> {
+    let reply = logon::convert_from_json(answer).ok()?;
     reply.get("result")?.get("result")?.get("value").cloned()
 }
 
@@ -156,7 +156,7 @@ fn value_of(answer: &str) -> Option<Value> {
 /// (DevTools lists a page before its scripts have run; then the page goes on as before).
 fn wait_loaded(system: &dyn System, tab: &Value) -> std::result::Result<(), String> {
     let end = system.now_ms() + LOAD_LIMIT;
-    while value_of(&evaluate(system, tab, LOADED)?) != Some(json!(true)) && system.now_ms() < end {
+    while !matches!(value_of(&evaluate(system, tab, LOADED)?), Some(Value::Bool(true))) && system.now_ms() < end {
         system.sleep(500);
     }
     Ok(())
@@ -292,9 +292,9 @@ pub type Problems = Vec<(String, Vec<String>)>;
 /// `_list()`: a list of tabs as the script saved it (PowerShell can turn a list of one into a string).
 fn list(value: Option<&Value>) -> Vec<Value> {
     match value {
-        Some(Value::String(s)) => vec![Value::String(s.clone())],
-        Some(Value::Array(items)) => items.clone(),
-        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
+        Some(Value::Str(s)) => vec![Value::Str(s.clone())],
+        Some(Value::List(items)) => items.clone(),
+        Some(Value::Map(map)) => map.keys().map(|k| Value::Str(k.clone())).collect(),
         _ => Vec::new(),
     }
 }
@@ -336,7 +336,7 @@ pub fn problems(r: &Results) -> Problems {
         !first.is_empty() && starts(&first[0], WELCOME),
         format!(
             "the first tab is not the welcome page: {}",
-            py::repr(&Value::Array(first.clone()))
+            py::repr(&Value::List(first.clone()))
         ),
     );
     let state = r.get("default_state").map(py::str).unwrap_or_default();
@@ -368,7 +368,7 @@ pub fn problems(r: &Results) -> Problems {
         tabs.iter().any(|t| starts(t, IMPORT)),
         format!(
             "Settings' import dialog did not open: {}",
-            py::repr(&Value::Array(tabs.clone()))
+            py::repr(&Value::List(tabs.clone()))
         ),
     );
     let second = list(r.get("second_tabs"));
@@ -377,7 +377,7 @@ pub fn problems(r: &Results) -> Problems {
         !second.is_empty() && !second.iter().any(|t| starts(t, WELCOME)),
         format!(
             "the welcome page came again, or the browser did not start: {}",
-            py::repr(&Value::Array(second.clone()))
+            py::repr(&Value::List(second.clone()))
         ),
     );
     check(

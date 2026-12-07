@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-browser codec-check`: the parts of the check that do not need a browser.
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::py;
 
 use crate::codec_check as cc;
@@ -32,7 +32,7 @@ fn test_the_adapters_chrome_gpu_lists() {
         ]
     );
     // the model's name is never kept
-    let all = Value::Array(found.into_iter().map(Value::Object).collect());
+    let all = Value::List(found.into_iter().map(Value::Map).collect());
     assert!(!py::repr(&all).contains("card"));
 }
 
@@ -51,7 +51,7 @@ fn test_the_decoder_from_the_media_domain() {
     assert_eq!(cc::decoder_of(&[]), Map::new());
 }
 
-fn with(changes: Value) -> Map<String, Value> {
+fn with(changes: Value) -> Map {
     let mut good = json!({"total": 301, "dropped": 2, "bright": 127, "error": ""});
     for (k, v) in changes.as_object().unwrap() {
         good[k] = v.clone();

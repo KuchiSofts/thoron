@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -709,11 +709,13 @@ impl Pages {
         let pictures: Vec<Vec<u8>> = (0..4).map(|seed| png(IMAGE_SIDE, IMAGE_SIDE, seed)).collect();
         let done: Done = Arc::new((Mutex::new(0), Condvar::new()));
         let counted = done.clone();
-        // a BaseHTTPRequestHandler with protocol_version "HTTP/1.1" and do_GET alone, which reads no body
+        // a BaseHTTPRequestHandler with protocol_version "HTTP/1.1" and do_GET alone, which reads no body; the
+        // server's handle_error() does nothing (a tab closed while its page was still loading)
         let handling = http::Handling {
             protocol: http::Protocol::Http11,
             methods: Some(&["GET"]),
             read_body: false,
+            quiet_errors: true,
             ..http::Handling::default()
         };
         let server = Server::start_handling(0, handling, move |request, reply| {
@@ -1179,10 +1181,9 @@ fn close_tab(port: u16, target: &str) -> Result<()> {
 }
 
 fn targets(port: u16) -> Result<Vec<Value>> {
-    match get(port, "list")? {
-        Value::Array(items) => Ok(items),
-        other => Err(Error::Value(format!("not a list: {}", py::repr(&other)))),
-    }
+    get(port, "list")?
+        .try_list()
+        .map_err(|other| Error::Value(format!("not a list: {}", py::repr(&other))))
 }
 
 /// Bring the browser to its resting state: every tab but the first closed, garbage collected in that tab, a

@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
@@ -95,17 +95,17 @@ pub fn accounts_problems(state: &Value) -> Result<Vec<String>> {
         let first = nth(accounts.unwrap_or(&NO_ITEMS), 0)?;
         get_or(first, "latest", &NO_ITEMS).clone()
     } else {
-        Value::Array(Vec::new())
+        Value::List(Vec::new())
     };
     if py::truthy(&latest) {
         let first = nth(&latest, 0)?;
         let wrong = !eq(get_none(first, "from"), &json!("Sender 1")) || {
-            match get(first, "link").cloned().unwrap_or(json!("")) {
-                Value::String(link) => !link.starts_with("https://"),
+            match get(first, "link").unwrap_or(&json!("")) {
+                Value::Str(link) => !link.starts_with("https://"),
                 other => {
                     return Err(type_error(format!(
                         "'{}' object has no attribute 'startswith'",
-                        type_name(&other)
+                        type_name(other)
                     )))
                 }
             }
@@ -130,7 +130,7 @@ pub fn accounts_problems(state: &Value) -> Result<Vec<String>> {
             py::str(&DEFAULT_CHOICES)
         ));
     }
-    if get(state, "notify") != Some(&Value::Bool(false)) {
+    if !matches!(get(state, "notify"), Some(Value::Bool(false))) {
         out.push(format!(
             "accounts: notices are {} before anyone asked for them",
             py::str(get_none(state, "notify"))
@@ -249,7 +249,7 @@ pub fn settings_problems(changed: &Value, refused: &Value, unwatched: &Value, ba
         .and_then(|a| a.as_array())
         .and_then(|a| a.first())
         .unwrap_or(&EMPTY);
-    if get(first, "watched") != Some(&Value::Bool(false))
+    if !matches!(get(first, "watched"), Some(Value::Bool(false)))
         || !eq(get_none(unwatched, "total"), &json!(0))
         || !eq(get_none(unwatched, "totalNew"), &json!(0))
     {
@@ -284,7 +284,7 @@ fn spam_is_prize_and_winner(spam: &[Value]) -> Result<bool> {
     let mut sorted: Vec<String> = Vec::new();
     for s in spam {
         match s {
-            Value::String(text) => sorted.push(text.clone()),
+            Value::Str(text) => sorted.push(text.to_string_lossy()),
             other if spam.len() > 1 => {
                 return Err(type_error(format!(
                     "'<' not supported between instances of '{}' and 'str'",

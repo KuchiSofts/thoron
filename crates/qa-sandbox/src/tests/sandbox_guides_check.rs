@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map};
 use thoron_common::sha256;
 use thoron_qa::uia;
 use thoron_qa::uia::fake::{Node, World};
@@ -16,7 +16,7 @@ use super::{merge, object, Temp};
 use crate::logon::{self, System};
 use crate::sandbox_guides_check::*;
 
-fn good() -> Map<String, Value> {
+fn good() -> Map {
     object(
         json!({"readonly_result": "Image: x | Text: Thoron could not be installed | Text: 109 | Pane: ",
         "readonly_exit": 109, "install_question_found": true, "install_done_found": true, "install_exit": 0,
@@ -114,9 +114,9 @@ fn test_each_step_that_differs_from_its_guide() {
     ];
     for (change, name, words) in cases {
         let found = problems(&merge(&[&good(), &object(change.clone())]));
-        assert_eq!(step(&found, name).len(), 1, "{change}: {found:?}");
-        assert!(step(&found, name)[0].contains(words), "{change}: {found:?}");
-        assert_eq!(count(&found), 1, "{change}: {found:?}");
+        assert_eq!(step(&found, name).len(), 1, "{change:?}: {found:?}");
+        assert!(step(&found, name)[0].contains(words), "{change:?}: {found:?}");
+        assert_eq!(count(&found), 1, "{change:?}: {found:?}");
     }
 }
 
@@ -244,8 +244,8 @@ fn results_text(s: &FakeSystem) -> String {
         .to_string()
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(&results_text(s)).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(&results_text(s)).unwrap())
 }
 
 #[test]

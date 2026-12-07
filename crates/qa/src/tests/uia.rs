@@ -5,7 +5,7 @@
 //! words of a failed call, the parameters of the guide's commands, and the searches the checks and the demo ran as
 //! PowerShell scripts, with what each printed.
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::uia::fake::{Node, World};
 use crate::uia::*;
@@ -44,7 +44,7 @@ fn browser(children: Vec<Node>) -> World {
 
 /// The values as `ConvertTo-Json -Compress` wrote them (with their keys in PowerShell's order).
 fn printed(values: &[Value]) -> String {
-    serde_json::to_string(values).unwrap()
+    crate::py::compact(&Value::List(values.to_vec()))
 }
 
 #[test]

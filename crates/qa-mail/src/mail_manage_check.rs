@@ -9,7 +9,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::mail_check::Gmail;
 use thoron_qa::mail_imap_check::{profile_text, ImapServer};
@@ -163,7 +163,7 @@ pub fn renamed_problems(answer: &Value, state: &Value) -> Vec<String> {
             "renamed: the mailbox's password did not come along: {}",
             unread_and_problem(found)
         ));
-    } else if get(found, "watched") != Some(&Value::Bool(false)) {
+    } else if !matches!(get(found, "watched"), Some(Value::Bool(false))) {
         out.push("renamed: the mailbox was not watched, and is watched under its new address".into());
     }
     if !are(&listed, &[B, RENAMED]) {
@@ -207,11 +207,11 @@ fn by_email(accounts: &[Value]) -> Vec<(Value, Value)> {
 
 /// `list_problems(answers, state, backup)`: an account of the list edited, another's address refused, an app
 /// password that makes it a mailbox.
-pub fn list_problems(answers: &Map<String, Value>, state: &Value, backup: &str) -> Result<Vec<String>> {
+pub fn list_problems(answers: &Map, state: &Value, backup: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let want = json!({"imported": 2, "renamed": "", "taken": "exists", "app": ""});
     for (name, value) in want.as_object().into_iter().flatten() {
-        let given = answers.get(name).unwrap_or(&Value::Null);
+        let given = answers.get(name).unwrap_or(&NULL);
         if !py::eq(given, value) {
             out.push(format!("list: {name} is {}, not {}", py::repr(given), py::repr(value)));
         }
@@ -237,10 +237,8 @@ pub fn list_problems(answers: &Map<String, Value>, state: &Value, backup: &str) 
         }
     }
     let boxes = match loads(backup) {
-        Ok(data) => attr_get(&data, "accounts")?
-            .cloned()
-            .unwrap_or(Value::Array(Vec::new())),
-        Err(_) => Value::Array(Vec::new()),
+        Ok(data) => attr_get(&data, "accounts")?.cloned().unwrap_or(Value::List(Vec::new())),
+        Err(_) => Value::List(Vec::new()),
     };
     let made = items(&boxes).iter().any(|b| {
         py::eq(get_none(b, "email"), &json!(erin_w())) && py::eq(get_none(b, "host"), &json!("imap.gmail.com"))
@@ -280,7 +278,7 @@ pub fn saved_problems(answer: &Value, text: &str, page_answer: &str, sealed: &st
     let settings = attr_get(&backup, "settings")?.unwrap_or(&EMPTY);
     let order = attr_get(settings, "accountOrder")?.unwrap_or(&NO_ITEMS);
     let first_two: Vec<Value> = match order {
-        Value::Array(order) => order.iter().take(2).cloned().collect(),
+        Value::List(order) => order.iter().take(2).cloned().collect(),
         other => {
             return Err(crate::common::type_error(format!(
                 "'{}' object is not subscriptable",
@@ -446,8 +444,8 @@ fn steps(
     answers.insert("app".into(), app);
     let state = p.state()?;
     let backup = p.ask("exportBackup", &[json!(false), json!("")])?;
-    let found = list_problems(&answers, &state, json_text(&backup)?)?;
-    report.report("list", found, &py::str(&Value::Object(answers)));
+    let found = list_problems(&answers, &state, &json_text(&backup)?)?;
+    report.report("list", found, &py::str(&Value::Map(answers)));
 
     let answer = p.ask("saveBackup", &[json!(false), json!("")])?;
     let text = read_if_there(saved)?;

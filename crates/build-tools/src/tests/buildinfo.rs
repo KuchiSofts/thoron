@@ -140,7 +140,7 @@ fn test_the_source_of_a_release_build_is_named_by_its_two_tags() {
             "x",
             "v",
             "",
-            &Value::Map(vec![]),
+            &Value::Map(Default::default()),
             (1.0, 2.0),
         )
     };
@@ -194,10 +194,13 @@ fn test_collect_has_schema_and_no_personal_paths() {
     let repo = GitRepo::new();
     repo.write("a.txt", b"x\n");
     repo.commit("init");
-    let toolchain = Value::Map(vec![
-        ("vs".into(), Value::str("C:\\Users\\Someone\\VS")), // privacy-check: allow
-        ("sdk".into(), Value::str("10.0.28000.0")),
-    ]);
+    let toolchain = Value::Map(
+        vec![
+            ("vs".into(), Value::str("C:\\Users\\Someone\\VS")), // privacy-check: allow
+            ("sdk".into(), Value::str("10.0.28000.0")),
+        ]
+        .into(),
+    );
     let info = collect(
         tmp.path(),
         &make_src(tmp.path()),
@@ -239,10 +242,13 @@ fn test_paths_anywhere_in_any_string_are_scrubbed() {
     );
     let note = "InstalledDir: C:\\Users\\Someone\\VS"; // privacy-check: allow
     let home = "/home/someone/sdk"; // privacy-check: allow
-    let toolchain = Value::Map(vec![
-        ("vs".into(), Value::Map(vec![("note".into(), Value::str(note))])),
-        ("paths".into(), Value::List(vec![Value::str(home), Value::str("ok")])),
-    ]);
+    let toolchain = Value::Map(
+        vec![
+            ("vs".into(), Value::Map(vec![("note".into(), Value::str(note))].into())),
+            ("paths".into(), Value::List(vec![Value::str(home), Value::str("ok")])),
+        ]
+        .into(),
+    );
     let src = make_src(tmp.path());
     let info = collect(tmp.path(), &src, tmp.path(), "x", "v", &args, &toolchain, (1.0, 2.0));
     let dumped = pyjson::dumps(&info, Style::default().indent(0));
@@ -257,7 +263,7 @@ fn test_paths_anywhere_in_any_string_are_scrubbed() {
 fn test_write_refuses_a_personal_path() {
     let tmp = Temp::new("thoron-test-");
     let out = tmp.path().join("BUILDINFO.json");
-    let info = Value::Map(vec![("note".into(), Value::str("copied from C:\\Users\\Someone\\x"))]); // privacy-check: allow
+    let info = Value::Map(vec![("note".into(), Value::str("copied from C:\\Users\\Someone\\x"))].into()); // privacy-check: allow
     assert!(bi::write(&out, &info).is_err_and(|f| f.is("ValueError")));
     assert!(!out.exists());
 }
@@ -266,7 +272,7 @@ fn test_write_refuses_a_personal_path() {
 fn test_written_record_is_sorted_and_ends_with_a_newline() {
     let tmp = Temp::new("thoron-test-");
     let out = tmp.path().join("BUILDINFO.json");
-    let info = Value::Map(vec![("b".into(), Value::int(1)), ("a".into(), Value::Float(0.5))]);
+    let info = Value::Map(vec![("b".into(), Value::int(1)), ("a".into(), Value::Float(0.5))].into());
     bi::write(&out, &info).unwrap();
     assert_eq!(
         std::fs::read_to_string(&out).unwrap(),

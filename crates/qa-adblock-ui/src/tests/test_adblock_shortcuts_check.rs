@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-shortcuts-check`: native ad blocking, keyboard shortcuts: the offline
 //! check (ROADMAP P5.50).
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::adblock_shortcuts_check as sc;
 

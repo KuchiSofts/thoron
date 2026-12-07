@@ -12,8 +12,8 @@ use std::io::Write;
 use std::path::Path;
 
 #[cfg(windows)]
-use serde_json::json;
-use serde_json::Value;
+use thoron_common::pyjson::json;
+use thoron_common::pyjson::Value;
 use thoron_common::{pysort, python};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::error::{Error, Result};

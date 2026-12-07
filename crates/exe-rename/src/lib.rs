@@ -568,7 +568,7 @@ fn values_json(values: &Option<Values>) -> Result<Value, Failure> {
             Value::List(vec![reg_json(value)?, Value::Int(kind.to_string())]),
         ));
     }
-    Ok(Value::Map(pairs))
+    Ok(Value::Map(pairs.into()))
 }
 
 fn map(pairs: Vec<(&str, Value)>) -> Value {

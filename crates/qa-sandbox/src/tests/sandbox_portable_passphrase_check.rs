@@ -6,8 +6,8 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Value};
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::{json, Value};
 
 use super::fake_system::FakeSystem;
 use super::Temp;
@@ -98,9 +98,9 @@ fn logged_on(make: &dyn Fn() -> FakeSystem, change: impl FnOnce(&mut FakeSystem)
 fn ps_of(value: &Value) -> Ps {
     match value {
         Value::Bool(b) => Ps::Bool(*b),
-        Value::String(s) => Ps::Str(s.clone()),
-        Value::Object(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.clone(), ps_of(v))).collect()),
-        other => panic!("not written by the logon: {other}"),
+        Value::Str(s) => Ps::Str(s.to_string_lossy()),
+        Value::Map(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of(v))).collect()),
+        other => panic!("not written by the logon: {other:?}"),
     }
 }
 
@@ -109,7 +109,7 @@ fn results(system: &FakeSystem) -> Ps {
     let text = system.text(RESULTS).expect("results.json");
     let text = text.strip_prefix('\u{feff}').expect("a BOM first");
     let text = text.strip_suffix("\r\n").expect("a CRLF last");
-    let ps = ps_of(&serde_json::from_str(text).unwrap());
+    let ps = ps_of(&thoron_common::pyjson::loads(text).unwrap());
     assert_eq!(powershell::convert_to_json(&ps, 5), text);
     ps
 }

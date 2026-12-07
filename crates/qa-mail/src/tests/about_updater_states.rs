@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 use thoron_qa::about_updater_states_check::{bump, entry, signed, test_key, GH_REPO, VARIANT};
 use thoron_release::zip;
 use thoron_update_manifest as mf;

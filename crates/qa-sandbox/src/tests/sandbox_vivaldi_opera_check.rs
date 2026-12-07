@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::fake_system::FakeSystem;
 use super::{object, Temp};
@@ -17,7 +17,7 @@ use crate::xml;
 
 fn reading(urls: &[&str]) -> String {
     let tabs: Vec<Value> = urls.iter().map(|u| json!({"navigations": [{"url": u}]})).collect();
-    json!({"session": {"windows": [{"tabs": tabs}]}}).to_string()
+    thoron_qa::py::compact(&json!({"session": {"windows": [{"tabs": tabs}]}}))
 }
 
 fn steps<'a>(found: &'a [(String, Vec<String>)], name: &str) -> &'a Vec<String> {
@@ -27,7 +27,7 @@ fn steps<'a>(found: &'a [(String, Vec<String>)], name: &str) -> &'a Vec<String> 
 #[test]
 fn test_both_found_and_read() {
     let found = object(json!({"vivaldi_installed": true, "opera_installed": true,
-        "detect": json!([{"browser": "Vivaldi"}, {"browser": "Opera"}]).to_string(),
+        "detect": thoron_qa::py::compact(&json!([{"browser": "Vivaldi"}, {"browser": "Opera"}])),
         "vivaldi_tabs": reading(&["http://127.0.0.1:47640/p/thoron-tab-one", "http://127.0.0.1:47640/p/thoron-tab-two"]),
         "opera_tabs": reading(&["http://127.0.0.1:47640/p/thoron-tab-two", "http://127.0.0.1:47640/p/thoron-tab-one"])}));
     assert_eq!(
@@ -39,7 +39,7 @@ fn test_both_found_and_read() {
 #[test]
 fn test_missing_pieces_are_named() {
     let found = object(
-        json!({"vivaldi_installed": true, "detect": json!([{"browser": "Vivaldi"}]).to_string(),
+        json!({"vivaldi_installed": true, "detect": thoron_qa::py::compact(&json!([{"browser": "Vivaldi"}])),
         "vivaldi_tabs": reading(&["http://127.0.0.1:47640/p/thoron-tab-one"]), "opera_tabs": "not json"}),
     );
     let result = problems(&found);
@@ -92,7 +92,7 @@ fn test_a_missing_program_is_refused_before_anything_is_started() {
 fn test_the_report_names_vivaldis_version() {
     let found = object(
         json!({"vivaldi_installed": true, "opera_installed": true, "vivaldi_version": "7.1",
-        "detect": json!([{"browser": "Vivaldi"}, {"browser": "Opera"}]).to_string(),
+        "detect": thoron_qa::py::compact(&json!([{"browser": "Vivaldi"}, {"browser": "Opera"}])),
         "vivaldi_tabs": reading(&["/p/thoron-tab-one", "/p/thoron-tab-two"]),
         "opera_tabs": reading(&["/p/thoron-tab-one"]), "opera_session_files": ["Session_1"]}),
     );
@@ -147,7 +147,7 @@ fn sandbox() -> FakeSystem {
         b"s",
     );
     // the page server, Vivaldi's setup, Vivaldi, Opera's setup, Opera, the two golden runs, detect, two readings
-    let detect = json!([{"browser": "Vivaldi"}, {"browser": "Opera"}]).to_string();
+    let detect = thoron_qa::py::compact(&json!([{"browser": "Vivaldi"}, {"browser": "Opera"}]));
     s.printed_by_start = vec![
         (5, b"golden: 2 tabs\r\n".to_vec(), Vec::new()),
         (6, b"golden: 2 tabs\r\n".to_vec(), b"a note\r\n".to_vec()),
@@ -158,8 +158,8 @@ fn sandbox() -> FakeSystem {
     s
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn test_both_browsers_are_installed_opened_and_read() {
     let s = sandbox();
     assert_eq!(logon(&s, &mut Vec::new()), 0);
     let found = results(&s);
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    let keys: Vec<String> = found.keys().map(|k| k.to_string_lossy()).collect();
     assert_eq!(
         keys,
         [

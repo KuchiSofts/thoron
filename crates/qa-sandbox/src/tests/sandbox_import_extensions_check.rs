@@ -8,8 +8,8 @@ use std::cell::Cell;
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::sandbox_install_check::Results;
 use thoron_qa::uia::fake::{Node, World};
 
@@ -21,14 +21,14 @@ use crate::sandbox_import_extensions_check::*;
 fn good() -> Results {
     object(json!({
         "installed": true, "done": true,
-        "thorium_before": json!({"listed": true, "disable_reasons": null, "state": 1}).to_string(),
+        "thorium_before": thoron_qa::py::compact(&json!({"listed": true, "disable_reasons": null, "state": 1})),
         "status": "succeeded",
-        "report": json!({"format": 1, "source": "Thorium", "imported": {"extensions_to_install_from_the_store": 1},
-                         "left_out": {}}).to_string(),
-        "extension": json!([{"name": "Dark Reader", "state": "DISABLED", "location": "FROM_STORE"}]).to_string(),
-        "thoron_after": json!({"listed": true, "disable_reasons": [REMOTE_INSTALL], "state": null}).to_string(),
+        "report": thoron_qa::py::compact(&json!({"format": 1, "source": "Thorium", "imported": {"extensions_to_install_from_the_store": 1},
+                         "left_out": {}})),
+        "extension": thoron_qa::py::compact(&json!([{"name": "Dark Reader", "state": "DISABLED", "location": "FROM_STORE"}])),
+        "thoron_after": thoron_qa::py::compact(&json!({"listed": true, "disable_reasons": [REMOTE_INSTALL], "state": null})),
         "menu": ["Dark Reader was added remotely"], "bubble": [],
-        "thorium_after": json!({"listed": true, "disable_reasons": null, "state": 1}).to_string(),
+        "thorium_after": thoron_qa::py::compact(&json!({"listed": true, "disable_reasons": null, "state": 1})),
     }))
 }
 
@@ -46,13 +46,16 @@ fn test_a_good_run_passes() {
 
 #[test]
 fn test_an_extension_that_is_on_fails() {
-    let found = failures(json!({"extension": json!([{"name": "Dark Reader", "state": "ENABLED"}]).to_string()}));
+    let found =
+        failures(json!({"extension": thoron_qa::py::compact(&json!([{"name": "Dark Reader", "state": "ENABLED"}]))}));
     assert!(found.iter().any(|f| f.contains("not off")), "{found:?}");
 }
 
 #[test]
 fn test_another_disable_reason_is_not_enough() {
-    let found = failures(json!({"thoron_after": json!({"listed": true, "disable_reasons": [1 << 2]}).to_string()}));
+    let found = failures(
+        json!({"thoron_after": thoron_qa::py::compact(&json!({"listed": true, "disable_reasons": [1 << 2]}))}),
+    );
     assert!(found.iter().any(|f| f.contains("remote install")), "{found:?}");
 }
 
@@ -71,7 +74,7 @@ fn test_the_menu_must_name_the_extension() {
 
 #[test]
 fn test_no_extension_from_the_store_and_no_count_fail() {
-    let found = failures(json!({"extension": "[]", "report": json!({"imported": {}}).to_string()}));
+    let found = failures(json!({"extension": "[]", "report": thoron_qa::py::compact(&json!({"imported": {}}))}));
     assert!(
         found.iter().any(|f| f.contains("did not come from the store")),
         "{found:?}"
@@ -81,7 +84,7 @@ fn test_no_extension_from_the_store_and_no_count_fail() {
 
 #[test]
 fn test_the_source_must_keep_it() {
-    let found = failures(json!({"thorium_after": json!({"listed": false}).to_string()}));
+    let found = failures(json!({"thorium_after": thoron_qa::py::compact(&json!({"listed": false}))}));
     assert!(
         found.iter().any(|f| f.contains("Thorium's profile no longer lists")),
         "{found:?}"
@@ -138,7 +141,7 @@ fn test_the_entry_is_written_and_read_as_data_py_did() {
     );
     // Secure Preferences comes first, where Chromium keeps the entry on Windows
     let secure = json!({"extensions": {"settings": {EXTENSION: {"disable_reasons": [REMOTE_INSTALL], "state": 0}}}});
-    fs::write(profile.join("Secure Preferences"), secure.to_string()).unwrap();
+    fs::write(profile.join("Secure Preferences"), thoron_qa::py::compact(&secure)).unwrap();
     assert_eq!(
         data(&["read", &root]),
         (
@@ -266,14 +269,12 @@ const MENU_ITEM: i32 = 50011;
 const ADDED_REMOTELY: &str = "Dark Reader was added remotely";
 
 fn thorium_reading() -> Vec<u8> {
-    json!({"listed": true, "disable_reasons": null, "state": 1})
-        .to_string()
-        .into_bytes()
+    thoron_qa::py::compact(&json!({"listed": true, "disable_reasons": null, "state": 1})).into_bytes()
 }
 
 /// DevTools' answer to Runtime.evaluate, as Chrome sends it.
 fn answer(value: Value) -> String {
-    json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}).to_string()
+    thoron_qa::py::compact(&json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}))
 }
 
 /// The Sandbox after the installer: Thoron's program, a browser on the import's profile and one on another,
@@ -288,7 +289,7 @@ fn sandbox() -> FakeSystem {
                         "left_out": {}});
     s.put(
         &format!(r"{local}\Thoron\Import test\Default\Thoron import report.json"),
-        report.to_string().as_bytes(),
+        thoron_qa::py::compact(&report).as_bytes(),
     );
     s.window_programs = vec![r"Application\thoron.exe"];
     s.statuses = vec![(STORE_URL, 200)];
@@ -297,8 +298,7 @@ fn sandbox() -> FakeSystem {
         (r"Thorium\User Data", thorium_reading()),
         (
             "Import test",
-            json!({"listed": true, "disable_reasons": [REMOTE_INSTALL], "state": null})
-                .to_string()
+            thoron_qa::py::compact(&json!({"listed": true, "disable_reasons": [REMOTE_INSTALL], "state": null}))
                 .into_bytes(),
         ),
     ];
@@ -337,11 +337,11 @@ fn sandbox() -> FakeSystem {
             tabs.push(json!({"type": "page", "url": "chrome://extensions/",
                              "webSocketDebuggerUrl": "ws://127.0.0.1:9334/devtools/page/2"}));
         }
-        Ok(Value::Array(tabs))
+        Ok(Value::List(tabs))
     }));
     let (dialog_asked, status_asked, info_asked) = (Cell::new(0), Cell::new(0), Cell::new(0));
     s.devtools = Some(Box::new(move |s: &FakeSystem, _: &str, message: &str| {
-        let message: Value = serde_json::from_str(message).unwrap();
+        let message: Value = thoron_common::pyjson::loads(message).unwrap();
         assert_eq!(message["params"]["awaitPromise"], json!(true));
         let expression = message["params"]["expression"].as_str().unwrap().to_string();
         Ok(if expression == GO {
@@ -368,9 +368,9 @@ fn sandbox() -> FakeSystem {
             if info_asked.get() < 2 {
                 answer(json!("[]"))
             } else {
-                answer(json!(
-                    json!([{"name": "Dark Reader", "state": "DISABLED", "location": "FROM_STORE"}]).to_string()
-                ))
+                answer(json!(thoron_qa::py::compact(
+                    &json!([{"name": "Dark Reader", "state": "DISABLED", "location": "FROM_STORE"}])
+                )))
             }
         } else {
             panic!("unexpected {expression}")
@@ -406,8 +406,8 @@ fn desktop() -> World {
     ])
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
 }
 
 #[test]
@@ -416,7 +416,7 @@ fn test_the_import_the_store_and_the_menu_are_followed() {
     let world = desktop();
     assert_eq!(logon(&s, &world, &mut Vec::new()), 0);
     let found = results(&s);
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    let keys: Vec<String> = found.keys().map(|k| k.to_string_lossy()).collect();
     assert_eq!(
         keys,
         [

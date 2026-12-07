@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::mail_imap_check::{headers, imap_date, ImapServer};
 use thoron_qa::process::{self, Process};
@@ -119,10 +119,8 @@ pub fn devtools_port(profile: &Path, timeout: f64) -> Result<u16> {
 
 /// `targets(port)`: what DevTools lists.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    match http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0).map_err(urlopen_error)? {
-        Value::Array(items) => Ok(items),
-        _ => Ok(Vec::new()),
-    }
+    let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0).map_err(urlopen_error)?;
+    Ok(listed.into_list().unwrap_or_default())
 }
 
 fn ws_url(target: &Value, prefix: &str) -> Option<String> {
@@ -596,7 +594,7 @@ pub fn mail(browser: &Path, work: &Path, target: &Path, keep: bool, out: &mut dy
         let answer = evaluate(&mut settings, &ask("\"getMailState\""))?;
         let text = match &answer {
             Value::Null => "{}".to_string(),
-            Value::String(text) if text.is_empty() => "{}".to_string(),
+            Value::Str(text) if text.is_empty() => "{}".to_string(),
             other => py::str(other),
         };
         let state = py::loads(&text)?;

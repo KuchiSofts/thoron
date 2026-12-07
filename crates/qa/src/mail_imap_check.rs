@@ -12,7 +12,7 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_site_switch_check::{close_browser, devtools_port, open};
 use crate::bench;
@@ -456,7 +456,7 @@ pub fn send_expression(name: &str, args: &[Value]) -> String {
     format!(
         "chrome.send({}, {}); 1",
         py::dumps(&json!(name)),
-        py::dumps(&Value::Array(args.to_vec()))
+        py::dumps(&Value::List(args.to_vec()))
     )
 }
 

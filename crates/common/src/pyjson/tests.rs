@@ -651,19 +651,22 @@ fn test_json_reads_as_python() {
     let v = loads(r#"{"a": 1, "b": [true, null, 2.5, "\u00e9\ud83d\ude00"], "a": 3, "c": -0}"#).unwrap();
     assert_eq!(
         v,
-        Value::Map(vec![
-            ("a".into(), Value::int(3)),
-            (
-                "b".into(),
-                Value::List(vec![
-                    Value::Bool(true),
-                    Value::Null,
-                    Value::Float(2.5),
-                    Value::str("\u{e9}\u{1f600}")
-                ])
-            ),
-            ("c".into(), Value::int(0)),
-        ])
+        Value::Map(
+            vec![
+                ("a".into(), Value::int(3)),
+                (
+                    "b".into(),
+                    Value::List(vec![
+                        Value::Bool(true),
+                        Value::Null,
+                        Value::Float(2.5),
+                        Value::str("\u{e9}\u{1f600}")
+                    ])
+                ),
+                ("c".into(), Value::int(0)),
+            ]
+            .into()
+        )
     );
     let error = |text: &str| loads(text).unwrap_err().to_string();
     assert_eq!(error(""), "Expecting value: line 1 column 1 (char 0)");
@@ -694,14 +697,17 @@ fn test_json_reads_as_python() {
 
 #[test]
 fn test_json_writes_as_python() {
-    let v = Value::Map(vec![
-        (
-            "b".into(),
-            Value::List(vec![Value::int(1), Value::Float(1e16), Value::str("\u{e9}\"\u{1f600}")]),
-        ),
-        ("a".into(), Value::Map(vec![])),
-        ("c".into(), Value::List(vec![])),
-    ]);
+    let v = Value::Map(
+        vec![
+            (
+                "b".into(),
+                Value::List(vec![Value::int(1), Value::Float(1e16), Value::str("\u{e9}\"\u{1f600}")]),
+            ),
+            ("a".into(), Value::Map(Default::default())),
+            ("c".into(), Value::List(vec![])),
+        ]
+        .into(),
+    );
     assert_eq!(
         dumps(&v, Style::default().indent(2)),
         "{\n  \"b\": [\n    1,\n    1e+16,\n    \"\\u00e9\\\"\\ud83d\\ude00\"\n  ],\n  \"a\": {},\n  \"c\": []\n}"
@@ -784,7 +790,7 @@ fn values_are_built_changed_and_read_as_python_dicts_are() {
     assert_eq!(Value::Int("-12".into()).as_int(), Some(-12));
     assert_eq!(Value::Int("99999999999999999999".into()).int_value(), Some(i64::MAX));
     assert_eq!(
-        (Value::Null.type_name(), Value::Map(Vec::new()).type_name()),
+        (Value::Null.type_name(), Value::Map(Default::default()).type_name()),
         ("NoneType", "dict")
     );
     let lone = loads("\"it's \\ud800\"").unwrap();

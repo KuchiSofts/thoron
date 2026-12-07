@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-grid-check`: native ad blocking, the menu's grid of rules: the offline
 //! check (ROADMAP P5.45).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_grid_check as gc;
 

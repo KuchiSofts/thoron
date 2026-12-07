@@ -10,7 +10,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
@@ -89,11 +89,11 @@ pub fn changed_problems(step: &str, got: &Value) -> Vec<String> {
     let mut out = Vec::new();
     let settings = object(get(got, "settings")).cloned().unwrap_or(json!({}));
     for name in TURNED_ON {
-        if get(&settings, name) != Some(&Value::Bool(true)) {
+        if !matches!(get(&settings, name), Some(Value::Bool(true))) {
             out.push(format!("{step}: the setting {name} is not on"));
         }
     }
-    if get(&settings, "badge") != Some(&Value::Bool(true)) {
+    if !matches!(get(&settings, "badge"), Some(Value::Bool(true))) {
         out.push(format!("{step}: the badge setting is not on"));
     }
     if !py::eq_of(get(got, "myFilters"), &json!(MINE)) {
@@ -125,7 +125,10 @@ pub fn default_problems(got: &Value) -> Vec<String> {
         .cloned()
         .unwrap_or_default();
     for (name, on) in &settings {
-        if ["shortcuts", "version", "blocking", "blocking-back"].contains(&name.as_str()) {
+        if ["shortcuts", "version", "blocking", "blocking-back"]
+            .iter()
+            .any(|k| *name == **k)
+        {
             // keyboard shortcuts are not settings a reset takes back (in uBlock Origin, the browser's); the
             // browser's version (P5.54, for the troubleshooting info) is no setting; the switch for every site
             // (P5.70) is not in a backup and a reset leaves it as it is, as switching uBlock Origin off is
@@ -156,7 +159,7 @@ pub fn default_problems(got: &Value) -> Vec<String> {
                     thoron_common::python::repr(want)
                 ));
             }
-        } else if !py::eq(on, &json!(DEFAULT_ON.contains(&name.as_str()))) {
+        } else if !py::eq(on, &json!(DEFAULT_ON.iter().any(|k| *name == **k))) {
             out.push(format!(
                 "reset: the setting {name} is {}",
                 if py::truthy(on) { "on" } else { "off" }
@@ -243,7 +246,7 @@ pub fn ublock_problems(got: &Value, message: &str) -> Vec<String> {
     if any_contains(&allowed, "scheme") {
         out.push(format!(
             "ublock: uBlock Origin's own entries came over: {}",
-            py::str(&Value::Array(allowed.clone()))
+            py::str(&Value::List(allowed.clone()))
         ));
     }
     let switches = object(get(got, "switches")).and_then(|s| get(s, UBO_POPUPS));
@@ -298,7 +301,7 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<bool> {
 /// `json.loads(value)`: the page's answer read as JSON.
 fn loads(value: &Value) -> Result<Value> {
     match value {
-        Value::String(text) => py::loads(text),
+        Value::Str(text) => py::loads_text(text),
         other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             common::type_name(other)

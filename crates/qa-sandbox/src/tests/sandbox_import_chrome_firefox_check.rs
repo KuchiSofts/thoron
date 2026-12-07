@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
@@ -23,11 +23,11 @@ fn tabs() -> Vec<Value> {
 }
 
 fn chrome_reading() -> String {
-    json!({"session": {"windows": [{"tabs": tabs()}]}}).to_string()
+    thoron_qa::py::compact(&json!({"session": {"windows": [{"tabs": tabs()}]}}))
 }
 
 fn firefox_reading() -> String {
-    json!({"format": 1, "source": "firefox", "windows": [{"tabs": tabs()}]}).to_string()
+    thoron_qa::py::compact(&json!({"format": 1, "source": "firefox", "windows": [{"tabs": tabs()}]}))
 }
 
 fn good() -> Results {
@@ -128,13 +128,13 @@ fn sandbox() -> FakeSystem {
         }
         let mut targets: Vec<Value> = pages().iter().map(|u| json!({"type": "page", "url": u})).collect();
         targets.push(json!({"type": "service_worker", "url": "chrome-extension://x/sw.js"}));
-        Ok(Value::Array(targets))
+        Ok(Value::List(targets))
     }));
     s
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
 }
 
 /// The steps that matter, in order.
@@ -221,7 +221,7 @@ fn test_the_browsers_are_installed_and_the_guide_followed() {
     let resolved = s.done.borrow().iter().filter(|l| *l == "resolve dl.google.com").count();
     assert_eq!(resolved, 3);
     let found = results(&s);
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    let keys: Vec<String> = found.keys().map(|k| k.to_string_lossy()).collect();
     assert_eq!(
         keys,
         [

@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-engine adblock-cosmetic-check`, but for the tests thoron-qa has already (the warm-up
 //! page and the two https-first features).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::cosmetic::*;
 

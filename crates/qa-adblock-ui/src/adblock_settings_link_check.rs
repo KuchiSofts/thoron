@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;

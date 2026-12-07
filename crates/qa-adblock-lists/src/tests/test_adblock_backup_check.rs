@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-lists adblock-backup-check`: native ad blocking, back up, reset and restore: the
 //! offline check (ROADMAP P5.40).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::py;
 
 use super::{golden, repr};

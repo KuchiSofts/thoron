@@ -10,8 +10,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::sha256;
 use thoron_qa::error::Result;
 use thoron_qa::files;
@@ -311,8 +311,8 @@ pub fn probe(out: &Path, debs: &[(String, PathBuf)], real_home: Option<&Path>, r
     let mut notes = Map::new();
     let serve_root = work.join("serve");
     let mut server: Option<Server> = None;
-    let add = |found: &mut Map<String, Value>, step: &str, issue: String| {
-        if let Some(Value::Array(issues)) = found.get_mut(step) {
+    let add = |found: &mut Map, step: &str, issue: String| {
+        if let Some(Value::List(issues)) = found.get_mut(step) {
             issues.push(json!(issue));
         }
     };
@@ -580,7 +580,7 @@ pub fn probe(out: &Path, debs: &[(String, PathBuf)], real_home: Option<&Path>, r
     if let Err(why) = done {
         // the reason goes into the results; the host reads it
         let errors = found.entry("error").or_insert_with(|| json!([]));
-        if let Value::Array(errors) = errors {
+        if let Value::List(errors) = errors {
             errors.push(json!(why));
         }
     }

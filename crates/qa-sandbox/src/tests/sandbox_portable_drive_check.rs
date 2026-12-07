@@ -10,15 +10,15 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::sandbox_install_check::read_results;
 
 use super::fake_system::FakeSystem;
 use super::{merge, object, Temp};
 use crate::sandbox_portable_drive_check::*;
 
-fn passed() -> Map<String, Value> {
+fn passed() -> Map {
     object(
         json!({"done": true, "exfat_disk": "0", "exfat_fs": "exFAT", "exfat_letter": true, "portable_exfat": "0",
         "update_exfat": "0", "fat32_disk": "0", "fat32_fs": "FAT32", "fat32_letter": true,
@@ -45,7 +45,7 @@ fn with_log(name: &str, text: &str) -> Logs {
     logs
 }
 
-fn changed(change: Value) -> Map<String, Value> {
+fn changed(change: Value) -> Map {
     merge(&[&passed(), &object(change)])
 }
 
@@ -335,7 +335,7 @@ fn logged_on(make: &dyn Fn() -> FakeSystem, change: impl FnOnce(&mut FakeSystem)
 fn results(system: &FakeSystem) -> Ps {
     let text = system.text(RESULTS).expect("results.json");
     let text = text.strip_prefix('\u{feff}').unwrap().strip_suffix("\r\n").unwrap();
-    let value: Value = serde_json::from_str(text).unwrap();
+    let value: Value = thoron_common::pyjson::loads(text).unwrap();
     let ps = ps_of(&value);
     // the text ConvertTo-Json -Depth 5 writes for it
     assert_eq!(powershell::convert_to_json(&ps, 5), text);
@@ -346,10 +346,10 @@ fn ps_of(value: &Value) -> Ps {
     match value {
         Value::Null => Ps::Null,
         Value::Bool(b) => Ps::Bool(*b),
-        Value::Number(n) => n.as_i64().map_or_else(|| Ps::Double(n.as_f64().unwrap()), Ps::Int),
-        Value::String(s) => Ps::Str(s.clone()),
-        Value::Array(items) => Ps::List(items.iter().map(ps_of).collect()),
-        Value::Object(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.clone(), ps_of(v))).collect()),
+        n @ (Value::Int(_) | Value::Float(_)) => n.as_i64().map_or_else(|| Ps::Double(n.as_f64().unwrap()), Ps::Int),
+        Value::Str(s) => Ps::Str(s.to_string_lossy()),
+        Value::List(items) => Ps::List(items.iter().map(ps_of).collect()),
+        Value::Map(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of(v))).collect()),
     }
 }
 

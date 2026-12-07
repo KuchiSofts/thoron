@@ -6,8 +6,8 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Value};
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::sandbox_install_check::read_results;
 
 use super::fake_system::FakeSystem;
@@ -128,7 +128,7 @@ fn results(system: &FakeSystem) -> Ps {
     let text = system.text(RESULTS).expect("results.json");
     let text = text.strip_prefix('\u{feff}').expect("a BOM first");
     let text = text.strip_suffix("\r\n").expect("a CRLF last");
-    let value: Value = serde_json::from_str(text).unwrap();
+    let value: Value = thoron_common::pyjson::loads(text).unwrap();
     // the same text as ConvertTo-Json -Depth 4 writes for the value it holds
     let ps = ps_of(&value);
     assert_eq!(powershell::convert_to_json(&ps, 4), text);
@@ -139,10 +139,10 @@ fn ps_of(value: &Value) -> Ps {
     match value {
         Value::Null => Ps::Null,
         Value::Bool(b) => Ps::Bool(*b),
-        Value::Number(n) => n.as_i64().map_or_else(|| Ps::Double(n.as_f64().unwrap()), Ps::Int),
-        Value::String(s) => Ps::Str(s.clone()),
-        Value::Array(items) => Ps::List(items.iter().map(ps_of).collect()),
-        Value::Object(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.clone(), ps_of(v))).collect()),
+        n @ (Value::Int(_) | Value::Float(_)) => n.as_i64().map_or_else(|| Ps::Double(n.as_f64().unwrap()), Ps::Int),
+        Value::Str(s) => Ps::Str(s.to_string_lossy()),
+        Value::List(items) => Ps::List(items.iter().map(ps_of).collect()),
+        Value::Map(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of(v))).collect()),
     }
 }
 

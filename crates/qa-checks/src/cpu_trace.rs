@@ -191,7 +191,7 @@ pub fn runaways(points: &[Point], limit: f64, sustain: f64) -> Vec<Runaway> {
 
 /// How long, how many processes, and each kind's share of a core (median, 95th percentile, most).
 pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
-    let mut by_kind = Value::Map(Vec::new());
+    let mut by_kind = Value::Map(Default::default());
     let kinds: BTreeSet<&str> = points.iter().map(|p| p.kind).collect();
     for kind in kinds {
         // the kind's share in each interval: its processes together
@@ -224,7 +224,7 @@ pub fn summary(samples: &[Sample], points: &[Point]) -> Value {
     };
     let processes = match (counts.iter().min(), counts.iter().max()) {
         (Some(fewest), Some(most)) => crate::dict! {"fewest" => *fewest, "most" => *most},
-        _ => Value::Map(Vec::new()),
+        _ => Value::Map(Default::default()),
     };
     crate::dict! {
         "minutes" => minutes,

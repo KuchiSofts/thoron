@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
@@ -205,7 +205,7 @@ pub fn zapper_problems(result: &Value) -> Vec<String> {
     if !py::truthy_of(shared::get(result, "kept")) {
         out.push("the zapper took more than the element".into());
     }
-    if shared::get(result, "locked") != Some(&Value::Bool(false)) {
+    if !matches!(shared::get(result, "locked"), Some(Value::Bool(false))) {
         out.push("the page cannot scroll after the zapper took out what had locked it".into());
     }
     out
@@ -351,7 +351,7 @@ impl<'a> Run<'a> {
     }
 
     /// What the page and the server saw after the menu reloaded the page.
-    fn after_reload(&mut self) -> Result<Map<String, Value>> {
+    fn after_reload(&mut self) -> Result<Map> {
         self.server.clear();
         py::sleep(SETTLE_S + 1.0);
         let mut seen = shared::dict(self.read_page()?)?;
@@ -434,7 +434,7 @@ pub fn run(browser: &Path, work: &Path, host: &str, generic: &str, out: &mut dyn
         ] {
             for on in [true, false] {
                 run.click_menu(selector)?;
-                let seen = Value::Object(run.after_reload()?);
+                let seen = Value::Map(run.after_reload()?);
                 let found = switch_problems(name, on, &seen);
                 let _ = writeln!(
                     out,

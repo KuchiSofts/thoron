@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
@@ -96,7 +96,7 @@ pub fn sites_problems(sites: &Value, settings: &Value) -> Vec<String> {
             .cloned()
             .unwrap_or_default();
         names.sort_by_key(py::str);
-        got.insert(shared::text_of(s, "host"), Value::Array(names));
+        got.insert(shared::text_of(s, "host").into(), Value::List(names));
     }
     for (host, names) in WANT_SWITCHES {
         let want = json!(names);
@@ -116,7 +116,7 @@ pub fn sites_problems(sites: &Value, settings: &Value) -> Vec<String> {
         ));
     }
     for name in ["block-csp-reports", "default-cosmetic"] {
-        if shared::get(settings, name) != Some(&Value::Bool(true)) {
+        if !matches!(shared::get(settings, name), Some(Value::Bool(true))) {
             out.push(format!("sites: the setting {name} is not on"));
         }
     }
@@ -140,7 +140,7 @@ pub fn unknown_problems(message: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn script_problems(titles: &Map<String, Value>) -> Vec<String> {
+pub fn script_problems(titles: &Map) -> Vec<String> {
     titles
         .iter()
         .filter(|(_, title)| !py::eq(title, &json!("still")))
@@ -265,7 +265,7 @@ fn steps_on(settings: &mut WebSocket, port: u16, downloads: &Path, steps: &mut S
     steps.report(
         "script",
         script_problems(&titles),
-        &py::repr(&Value::Object(titles.clone())),
+        &py::repr(&Value::Map(titles.clone())),
     );
 
     eval_checked(settings, "document.getElementById('export-rules').click(); 1")?;

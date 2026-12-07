@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_syntax_check::launch;
@@ -176,7 +176,7 @@ pub fn types_problems(options: &Value, rows: &[Value], script_rows: &[Value]) ->
     let script = format!("//{PLAIN_HOST}/plain.js");
     if script_rows.is_empty() || script_rows.iter().any(|r| !is(r, "type", "script")) {
         let types: Vec<Value> = script_rows.iter().map(|r| field(r, "type")).collect();
-        out.push(format!("types: 'script' shows {}", py::repr(&Value::Array(types))));
+        out.push(format!("types: 'script' shows {}", py::repr(&Value::List(types))));
     } else if !script_rows.iter().any(|r| text_of(r, "url").contains(&script)) {
         out.push("types: 'script' does not show the page's script".into());
     }
@@ -227,7 +227,7 @@ pub fn hidden_problems(rows: &[Value], ran: &Value) -> Vec<String> {
     }
     if cosmetic.iter().any(|r| !is(r, "shown", "hidden")) {
         let shown = sorted_set(cosmetic.iter().map(|r| field(r, "shown")));
-        out.push(format!("hidden: they are shown as {}", py::repr(&Value::Array(shown))));
+        out.push(format!("hidden: they are shown as {}", py::repr(&Value::List(shown))));
     }
     out
 }
@@ -337,9 +337,9 @@ pub fn colorblind_problems(on: bool, seen: &Value) -> Vec<String> {
     let class = shared::get(seen, "class");
     let allow = is_colorblind_allow(&text_of(seen, "allow"));
     let ok = if on {
-        class == Some(&Value::Bool(true)) && allow
+        matches!(class, Some(Value::Bool(true))) && allow
     } else {
-        class == Some(&Value::Bool(false)) && !allow
+        matches!(class, Some(Value::Bool(false))) && !allow
     };
     if ok {
         Vec::new()
@@ -493,9 +493,9 @@ fn pick_file(ws: &mut WebSocket, selector: &str, path: &Path) -> Result<()> {
 }
 
 fn rows(ws: &mut WebSocket) -> Result<Vec<Value>> {
-    match shared::loads_or(&eval_checked(ws, READ_ROWS)?, "[]")? {
-        Value::Array(rows) => Ok(rows),
-        other => Ok(vec![other]),
+    match shared::loads_or(&eval_checked(ws, READ_ROWS)?, "[]")?.try_list() {
+        Ok(rows) => Ok(rows),
+        Err(other) => Ok(vec![other]),
     }
 }
 
@@ -582,7 +582,7 @@ fn steps_on(
     steps.report(
         "clear",
         clear_problems(&cleared, &after),
-        &format!("{} then {}", cleared.len(), py::repr(&Value::Array(urls))),
+        &format!("{} then {}", cleared.len(), py::repr(&Value::List(urls))),
     );
 
     // export: what is shown, one request a line
@@ -673,7 +673,7 @@ fn steps_on(
     py::sleep(SETTLE_S);
     let now = eval_checked(page, "performance.timeOrigin")?;
     seen.insert("reloaded".into(), json!(!py::eq(&now, &before)));
-    let seen = Value::Object(seen);
+    let seen = Value::Map(seen);
     steps.report("look", look_problems(&seen), &py::repr(&seen));
     // back as they were, for the troubleshooting info
     eval_checked(settings, "document.getElementById('accent-default').click(); 1")?;

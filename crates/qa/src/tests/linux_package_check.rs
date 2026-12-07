@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use super::Temp;
 use crate::files;

@@ -10,8 +10,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -129,14 +129,14 @@ pub fn probe(browser: &Path, out: &Path) -> Result<u8> {
         }
         Ok(())
     })();
-    results.insert("steps".into(), Value::Object(steps));
+    results.insert("steps".into(), Value::Map(steps));
     if let Err(e) = done {
-        results.insert("error".into(), Value::String(named(&e)));
+        results.insert("error".into(), Value::from(named(&e)));
     } else if no_page {
-        results.insert("error".into(), Value::String("StopIteration: ".into()));
+        results.insert("error".into(), Value::str("StopIteration: "));
     }
     bench::stop(&mut proc, &work);
-    files::write_text(out, &py::dumps(&Value::Object(results)))?;
+    files::write_text(out, &py::dumps(&Value::Map(results)))?;
     Ok(0)
 }
 

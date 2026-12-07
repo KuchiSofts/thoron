@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::safe_browsing_check::{self as sb, Visit};
 

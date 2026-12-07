@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-adblock-engine adblock-uritransform-check`.
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::uritransform::*;
 

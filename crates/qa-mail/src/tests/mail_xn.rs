@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-mail mail-xn-check`: Thoron M-Notifier reads X-notifier's file of accounts (ROADMAP P5.80).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa_checks::xn_file;
 
 use crate::mail_xn_check::*;
@@ -116,7 +116,7 @@ fn test_read() {
 
 #[test]
 fn test_secret() {
-    assert!(secret_problems("{}", &plain_state().to_string()).is_empty());
+    assert!(secret_problems("{}", &thoron_qa::py::compact(&plain_state())).is_empty());
     assert_eq!(secret_problems(&format!("x {}", PASSWORDS[0]), "{}").len(), 1);
     assert_eq!(secret_problems("{}", "abcdefghijklmnop").len(), 1);
 }
@@ -191,8 +191,12 @@ fn test_kept() {
 
 #[test]
 fn test_backup() {
-    let bare = json!(json!({"google": [{"email": LISTED, "alias": "Work"}]}).to_string());
-    let plain = json!(json!({"google": [{"email": LISTED, "alias": "Work", "password": PASSWORDS[0]}]}).to_string());
+    let bare = json!(thoron_qa::py::compact(
+        &json!({"google": [{"email": LISTED, "alias": "Work"}]})
+    ));
+    let plain = json!(thoron_qa::py::compact(
+        &json!({"google": [{"email": LISTED, "alias": "Work", "password": PASSWORDS[0]}]})
+    ));
     let sealed = json!("c2VhbGVk");
     // the first one removed
     let gone = state(Some(default_listed()[1..].to_vec()), &[(BOX, "")], 0);

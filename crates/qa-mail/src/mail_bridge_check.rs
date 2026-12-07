@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sha256;
 use thoron_common::tls::{self, Certificate, Name};
 use thoron_qa::error::Result;
@@ -137,7 +137,7 @@ pub fn counted_problems(name: &str, answer: &Value, state: &Value, email: &str, 
 /// `text[:12]!r`: the first 12 characters of a text; a TypeError for anything else.
 fn first12(value: &Value) -> Result<String> {
     match value {
-        Value::String(text) => Ok(thoron_common::python::repr(&text.chars().take(12).collect::<String>())),
+        Value::Str(text) => Ok(thoron_common::pyjson::Text::from_code_points(text.code_points().take(12)).repr()),
         other => Err(type_error(format!(
             "'{}' object is not subscriptable",
             type_name(other)
@@ -204,7 +204,7 @@ struct Servers {
 
 fn backup_pin(page: &mut Page, email: &str) -> Result<Value> {
     let backup = page.ask("exportBackup", &[json!(false), json!("")])?;
-    pin_of(json_text(&backup)?, email)
+    pin_of(&json_text(&backup)?, email)
 }
 
 fn steps(

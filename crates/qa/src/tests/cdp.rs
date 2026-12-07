@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::cdp::*;
 use crate::error::Error;
@@ -58,7 +58,7 @@ fn read_message(stream: &mut TcpStream) -> Option<Value> {
     for (i, b) in payload.iter_mut().enumerate() {
         *b ^= mask[i % 4];
     }
-    serde_json::from_slice(&payload).ok()
+    crate::py::loads_bytes(&payload).ok()
 }
 
 /// A DevTools stand-in for one connection: `answer` gives the bytes to send back for each message.

@@ -27,7 +27,7 @@ fn main() {
             names.sort();
             Value::List(names.into_iter().map(Value::from).collect())
         });
-        let mut entry = Value::Map(Vec::new());
+        let mut entry = Value::Map(Default::default());
         entry.set(
             "argv",
             Value::List(argv.iter().map(|a| Value::from(a.as_str())).collect()),
@@ -48,7 +48,7 @@ fn main() {
     if mode == "exit1" {
         std::process::exit(1);
     }
-    let mut results = Value::Map(Vec::new());
+    let mut results = Value::Map(Default::default());
     for key in ["js", "webgl", "h264", "hevc", "av1", "jxl"] {
         // missing: no jxl at all
         if !(mode == "missing" && key == "jxl") {
@@ -62,7 +62,7 @@ fn main() {
     }
     let results = match mode.as_str() {
         // the page script never ran: the DOM keeps its initial {}
-        "empty" => Value::Map(Vec::new()),
+        "empty" => Value::Map(Default::default()),
         "null" => Value::Null,
         "list" => Value::List(Vec::new()),
         _ => results,

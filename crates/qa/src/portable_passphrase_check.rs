@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_site_switch_check::{close_browser, devtools_port, open};
 use crate::cdp::WebSocket;
@@ -41,7 +41,8 @@ impl CookieServer {
         files::urandom(&mut random)?;
         let value: String = random.iter().map(|b| format!("{b:02x}")).collect();
         let cookie = format!("thoronportable={value}; Max-Age=864000; Path=/");
-        let server = http::Server::start(move |request, reply| {
+        // a socketserver.ThreadingTCPServer: no SO_REUSEADDR
+        let server = http::Server::start_without_reuse(move |request, reply| {
             if http::unsupported(request, reply, &["GET"]) {
                 return;
             }

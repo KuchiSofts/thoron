@@ -3,7 +3,7 @@
 
 //! Values written the way Python 3.12 writes them (each expected text is what Python printed).
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::py::*;
 
@@ -39,6 +39,32 @@ fn test_repr_and_str_of_loaded_values() {
     assert_eq!(str(&json!("text")), "text");
     assert_eq!(str(&json!(["158.0.8127.3010", "1"])), "['158.0.8127.3010', '1']");
     assert_eq!(str_of(None), "None");
+}
+
+#[test]
+fn test_what_serde_json_could_not_hold_reads_and_writes_as_python_does() {
+    // integers past 64 bits keep every digit
+    let long = loads("[123456789012345678901234567890, -98765432109876543210]").unwrap();
+    assert_eq!(dumps(&long), "[123456789012345678901234567890, -98765432109876543210]");
+    assert_eq!(repr(&long), "[123456789012345678901234567890, -98765432109876543210]");
+    assert!(eq(&long[0], &loads("123456789012345678901234567890").unwrap()));
+    // a lone surrogate: json.dumps writes it as \ud800, repr as Python shows it
+    let lone = loads(r#""a\ud800""#).unwrap();
+    assert_eq!(dumps(&lone), r#""a\ud800""#);
+    assert_eq!(repr(&lone), r"'a\ud800'");
+    // json.loads of a str that holds the surrogate itself (a value read from JSON)
+    let inner = thoron_common::pyjson::Text::from_code_points([0x22, 0xd800, 0x22]);
+    assert_eq!(dumps(&loads_text(&inner).unwrap()), r#""\ud800""#);
+    // NaN and Infinity
+    let odd = loads("[NaN, Infinity, -Infinity]").unwrap();
+    assert_eq!(dumps(&odd), "[NaN, Infinity, -Infinity]");
+    assert_eq!(repr(&odd), "[nan, inf, -inf]");
+    assert!(truthy(&odd[0]));
+    // nesting deeper than 128 reads; past Python's own limit it is a RecursionError
+    let deep = "[".repeat(500) + &"]".repeat(500);
+    assert_eq!(compact(&loads(&deep).unwrap()), deep);
+    let too_deep = "[".repeat(3000) + &"]".repeat(3000);
+    assert!(loads(&too_deep).is_err());
 }
 
 #[test]

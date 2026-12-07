@@ -13,8 +13,8 @@ use std::sync::OnceLock;
 
 use base64::Engine;
 use regex::Regex;
-use serde_json::{Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{Map, Value};
 use thoron_common::tar;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
@@ -42,7 +42,7 @@ pub const MACHINE: &str = "thoron-test-2404";
 pub const PROGRAMS: [&str; 2] = ["thoron-qa", "thoron-qa-linux"];
 
 /// The files the VM sent on its second serial port (a gzipped tar in base64 between the markers), by name.
-pub fn results(serial: &str) -> Result<Map<String, Value>> {
+pub fn results(serial: &str) -> Result<Map> {
     let mut out = Map::new();
     if !serial.contains(BEGIN) || !serial.contains(END) {
         return Ok(out);
@@ -64,18 +64,18 @@ pub fn results(serial: &str) -> Result<Map<String, Value>> {
     for (item, bytes) in tar::members(&data).map_err(|e| Error::Value(e.to_string()))? {
         let name = item.name.trim_start_matches(['.', '/']).to_string();
         if item.is_file() && !name.contains('/') {
-            out.insert(name, Value::String(String::from_utf8_lossy(bytes).into_owned()));
+            out.insert(name.into(), Value::from(String::from_utf8_lossy(bytes).into_owned()));
         }
     }
     Ok(out)
 }
 
-fn text<'a>(found: &'a Map<String, Value>, name: &str) -> &'a str {
+fn text<'a>(found: &'a Map, name: &str) -> &'a str {
     found.get(name).and_then(Value::as_str).unwrap_or("")
 }
 
 /// What failed, by step.
-pub fn problems(found: &Map<String, Value>) -> Steps {
+pub fn problems(found: &Map) -> Steps {
     let mut out = machine::steps(&STEPS);
     let system = text(found, "system.txt");
     if !system.contains("restrict=1") {
@@ -132,7 +132,7 @@ pub fn problems(found: &Map<String, Value>) -> Steps {
 }
 
 /// The release's sandbox evidence (thoron-release's `sandbox_evidence_problems`, platform linux).
-pub fn evidence_text(found: &Map<String, Value>, version: &str, failed: usize) -> String {
+pub fn evidence_text(found: &Map, version: &str, failed: usize) -> String {
     let part = |title: &str, name: &str, lines: usize| -> String {
         let kept: Vec<&str> = py::splitlines(text(found, name)).into_iter().take(lines).collect();
         format!("== {title}\n{}\n", kept.join("\n"))
@@ -183,7 +183,7 @@ pub fn run_machine(
     deb: &Path,
     archive: &Path,
     linux_tools: &Path,
-) -> Result<(Steps, Map<String, Value>)> {
+) -> Result<(Steps, Map)> {
     vm::restore(root, name)?;
     let folder = work.join(name);
     prepare(&folder, linux_tools)?;
@@ -223,7 +223,7 @@ pub fn run_machine(
     }
     files::write_text(
         &folder.join("results.json"),
-        &py::dumps_indent(&Value::Object(found.clone()), 1),
+        &py::dumps_indent(&Value::Map(found.clone()), 1),
     )?;
     Ok((problems(&found), found))
 }

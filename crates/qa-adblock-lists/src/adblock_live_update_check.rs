@@ -10,7 +10,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
@@ -35,7 +35,7 @@ fn used(lists: &[Value]) -> Vec<&Value> {
 /// The "update" step: "Update now" answered `answer` ("" when all went well), the lists as the page has them.
 pub fn update_problems(answer: &Value, lists: &[Value]) -> Vec<String> {
     let mut out = Vec::new();
-    if !matches!(answer, Value::String(s) if s.is_empty()) {
+    if !matches!(answer, Value::Str(s) if s.is_empty()) {
         out.push(format!("update: \"Update now\" answered {}", py::repr(answer)));
     }
     let used = used(lists);
@@ -92,13 +92,13 @@ pub fn switch_problems(menu: &Value, off: &Value, on: &Value) -> Vec<String> {
     if !py::eq_of(state, &json!("EasyPrivacy is switched off.")) {
         out.push(format!("switch: the menu says {}", py::repr_of(state)));
     }
-    if *off != Value::Bool(false) {
+    if !matches!(off, Value::Bool(false)) {
         out.push(format!(
             "switch: switched off in the menu, EasyPrivacy is {} for the blocker",
             py::repr(off)
         ));
     }
-    if *on != Value::Bool(true) {
+    if !matches!(on, Value::Bool(true)) {
         out.push(format!(
             "switch: switched on again, EasyPrivacy is {} for the blocker",
             py::repr(on)
@@ -117,7 +117,7 @@ pub fn add_problems(state: &Value, new: &[Value], gone: Option<bool>) -> Vec<Str
     if new.len() != 1 || !py::truthy_of(get(&new[0], "remove")) {
         out.push(format!(
             "add: the menu shows {} as the new list",
-            py::repr(&Value::Array(new.to_vec()))
+            py::repr(&Value::List(new.to_vec()))
         ));
     }
     if gone != Some(true) {
@@ -187,7 +187,7 @@ fn steps(port: u16, steps: &mut Steps) -> Result<()> {
         }
         let seen = json!({"seconds": took, "lists": used});
         steps.report("update", update_problems(&answer, &lists), &py::repr(&seen));
-        steps.report("rules", rules_problems(&lists), &py::repr(&Value::Object(rules)));
+        steps.report("rules", rules_problems(&lists), &py::repr(&Value::Map(rules)));
 
         // the menu, opened as a tab (it works on the tab before it), with its lists shown
         let mut menu = common::connect(port, MENU_URL)?;

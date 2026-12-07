@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, MapKey, Value};
 use thoron_qa::adblock_site_switch_check::open;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -150,9 +150,9 @@ pub fn activate(port: u16, id: &str) -> Result<()> {
 
 /// The browser's targets (DevTools' /json/list).
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    match http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)? {
-        Value::Array(items) => Ok(items),
-        other => Ok(vec![other]),
+    match http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?.try_list() {
+        Ok(items) => Ok(items),
+        Err(other) => Ok(vec![other]),
     }
 }
 
@@ -162,7 +162,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
         return py::loads(default);
     }
     match value {
-        Value::String(text) => py::loads(text),
+        Value::Str(text) => py::loads_text(text),
         other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -172,26 +172,18 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
 
 /// Python's name of the type of what `json.loads` gives.
 pub fn type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
+    value.type_name()
 }
 
 /// `d.get(key)` of a dict; None for anything that is not one.
-pub fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+pub fn get<'a, K: MapKey + ?Sized>(value: &'a Value, key: &K) -> Option<&'a Value> {
     value.as_object().and_then(|map| map.get(key))
 }
 
 /// `d.get(key, [])` or `d.get(key) or []` as a list: the items of a list, nothing for anything else.
 pub fn items(value: Option<&Value>) -> Vec<Value> {
     match value {
-        Some(Value::Array(items)) => items.clone(),
+        Some(Value::List(items)) => items.clone(),
         _ => Vec::new(),
     }
 }
@@ -205,7 +197,7 @@ pub fn text_of(value: Option<&Value>) -> String {
 pub fn int_of(value: &Value) -> Option<i64> {
     match value {
         Value::Bool(b) => Some(i64::from(*b)),
-        Value::Number(n) if !n.is_f64() => n.as_i64(),
+        n @ Value::Int(_) => n.as_i64(),
         _ => None,
     }
 }
@@ -214,16 +206,15 @@ pub fn int_of(value: &Value) -> Option<i64> {
 pub fn number_of(value: &Value) -> Option<f64> {
     match value {
         Value::Bool(b) => Some(f64::from(u8::from(*b))),
-        Value::Number(n) => n.as_f64(),
+        n @ Value::Int(_) => n.as_f64(),
+        Value::Float(x) => Some(*x),
         _ => None,
     }
 }
 
 /// A float for JSON (`round()` results and the like), as Python writes it.
 pub fn float(x: f64) -> Value {
-    serde_json::Number::from_f64(x)
-        .map(Value::Number)
-        .unwrap_or(Value::Null)
+    Value::Float(x)
 }
 
 /// `repr()` of a list of texts.
@@ -245,8 +236,8 @@ pub fn repr_ints(items: &[i64]) -> String {
 
 /// A dict of `{key: value}` built in order, as Python's dict comprehension builds one (a key given again keeps
 /// its place and takes the new value).
-pub fn insert(map: &mut Map<String, Value>, key: &Value, value: Value) {
-    map.insert(py::str(key), value);
+pub fn insert(map: &mut Map, key: &Value, value: Value) {
+    map.insert(py::str(key).into(), value);
 }
 
 /// `values[:limit or None]`: the first `limit` (from the end when negative), all for 0.

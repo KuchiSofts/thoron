@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value};
+use thoron_common::pyjson::{Map, Value};
 use thoron_qa::adblock_site_switch_check::close_browser;
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -20,10 +20,10 @@ use thoron_qa::process::Process;
 use thoron_qa::py;
 
 /// `{}`, for `d.get(key, {})`.
-pub static EMPTY: LazyLock<Value> = LazyLock::new(|| Value::Object(Map::new()));
+pub static EMPTY: LazyLock<Value> = LazyLock::new(|| Value::Map(Map::new()));
 
 /// `[]`, for `d.get(key, [])`.
-pub static NO_ITEMS: Value = Value::Array(Vec::new());
+pub static NO_ITEMS: Value = Value::List(Vec::new());
 
 /// None.
 pub static NONE: Value = Value::Null;
@@ -41,7 +41,7 @@ pub fn get_or<'a>(value: &'a Value, key: &str, default: &'a Value) -> &'a Value 
 /// `d.get(key)` of what must be an object: Python's AttributeError (a TypeError here) for anything else.
 pub fn attr_get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
     match value {
-        Value::Object(map) => Ok(map.get(key)),
+        Value::Map(map) => Ok(map.get(key)),
         other => Err(type_error(format!(
             "'{}' object has no attribute 'get'",
             type_name(other)
@@ -57,22 +57,14 @@ pub fn get_none<'a>(value: &'a Value, key: &str) -> &'a Value {
 /// The items of a list (`for x in d.get(key, [])`): none for anything else.
 pub fn items(value: &Value) -> &[Value] {
     match value {
-        Value::Array(items) => items,
+        Value::List(items) => items,
         _ => &[],
     }
 }
 
 /// The name of a value's type, as Python names it.
 pub fn type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
+    value.type_name()
 }
 
 /// Python's TypeError with its text.
@@ -83,9 +75,9 @@ pub fn type_error(text: impl Into<String>) -> Error {
 /// `value[key]`: a KeyError for a missing key, a TypeError for anything that is not an object.
 pub fn at<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
     match value {
-        Value::Object(map) => map.get(key).ok_or_else(|| Error::key(key)),
-        Value::String(_) => Err(type_error("string indices must be integers, not 'str'")),
-        Value::Array(_) => Err(type_error("list indices must be integers or slices, not str")),
+        Value::Map(map) => map.get(key).ok_or_else(|| Error::key(key)),
+        Value::Str(_) => Err(type_error("string indices must be integers, not 'str'")),
+        Value::List(_) => Err(type_error("list indices must be integers or slices, not str")),
         other => Err(type_error(format!(
             "'{}' object is not subscriptable",
             type_name(other)
@@ -96,11 +88,11 @@ pub fn at<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
 /// `value[index]` of a list: an IndexError past its end.
 pub fn nth(value: &Value, index: usize) -> Result<&Value> {
     match value {
-        Value::Array(items) => items
+        Value::List(items) => items
             .get(index)
             .ok_or_else(|| Error::Index("list index out of range".into())),
-        Value::Object(_) => Err(Error::Key(index.to_string())),
-        Value::String(_) => Err(type_error("string index is not a list's here")),
+        Value::Map(_) => Err(Error::Key(index.to_string())),
+        Value::Str(_) => Err(type_error("string index is not a list's here")),
         other => Err(type_error(format!(
             "'{}' object is not subscriptable",
             type_name(other)
@@ -111,9 +103,9 @@ pub fn nth(value: &Value, index: usize) -> Result<&Value> {
 /// `len(value)`: a text's characters, a list's items, an object's keys; a TypeError for anything else.
 pub fn len(value: &Value) -> Result<usize> {
     match value {
-        Value::String(s) => Ok(s.chars().count()),
-        Value::Array(items) => Ok(items.len()),
-        Value::Object(map) => Ok(map.len()),
+        Value::Str(s) => Ok(s.code_points().count()),
+        Value::List(items) => Ok(items.len()),
+        Value::Map(map) => Ok(map.len()),
         other => Err(type_error(format!(
             "object of type '{}' has no len()",
             type_name(other)
@@ -160,7 +152,7 @@ pub fn count(value: &Value, key: &str) -> Result<i64> {
     match get(value, key) {
         None => Ok(0),
         Some(Value::Bool(b)) => Ok(*b as i64),
-        Some(Value::Number(n)) if n.as_i64().is_some() => Ok(n.as_i64().unwrap_or(0)),
+        Some(n @ Value::Int(_)) if n.as_i64().is_some() => Ok(n.as_i64().unwrap_or(0)),
         Some(other) => Err(type_error(format!(
             "unsupported operand type(s) for -: '{}' and 'int'",
             type_name(other)
@@ -171,7 +163,7 @@ pub fn count(value: &Value, key: &str) -> Result<i64> {
 fn number(value: &Value) -> Option<f64> {
     match value {
         Value::Bool(b) => Some(*b as i64 as f64),
-        Value::Number(n) => n.as_f64(),
+        Value::Int(_) | Value::Float(_) => value.as_f64(),
         _ => None,
     }
 }
@@ -179,24 +171,26 @@ fn number(value: &Value) -> Option<f64> {
 /// Python's `a < b` of what JSON gives: numbers (a bool as an int), texts, lists (and tuples) item by item; a
 /// TypeError for anything else.
 pub fn lt(a: &Value, b: &Value) -> Result<bool> {
-    if let (Some(x), Some(y)) = (number(a), number(b)) {
-        return Ok(x < y);
-    }
-    match (a, b) {
-        (Value::String(x), Value::String(y)) => Ok(x < y),
-        (Value::Array(x), Value::Array(y)) => {
-            for (p, q) in x.iter().zip(y) {
-                if !py::eq(p, q) {
-                    return lt(p, q);
-                }
-            }
-            Ok(x.len() < y.len())
+    let (mut a, mut b) = (a, b);
+    loop {
+        if let (Some(x), Some(y)) = (number(a), number(b)) {
+            return Ok(x < y);
         }
-        _ => Err(type_error(format!(
-            "'<' not supported between instances of '{}' and '{}'",
-            type_name(a),
-            type_name(b)
-        ))),
+        match (a, b) {
+            (Value::Str(x), Value::Str(y)) => return Ok(x < y),
+            // lists by their first items that differ (a loop, so that no nesting can use up the stack)
+            (Value::List(x), Value::List(y)) => match x.iter().zip(y).find(|(p, q)| !py::eq(p, q)) {
+                Some((p, q)) => (a, b) = (p, q),
+                None => return Ok(x.len() < y.len()),
+            },
+            _ => {
+                return Err(type_error(format!(
+                    "'<' not supported between instances of '{}' and '{}'",
+                    type_name(a),
+                    type_name(b)
+                )))
+            }
+        }
     }
 }
 
@@ -292,7 +286,7 @@ pub fn loads(text: &str) -> Result<Value> {
 /// `json.loads(value)` of what a page answered: a TypeError when it is not a text.
 pub fn loads_value(value: &Value) -> Result<Value> {
     match value {
-        Value::String(text) => py::loads(text),
+        Value::Str(text) => py::loads_text(text),
         other => Err(type_error(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -301,9 +295,9 @@ pub fn loads_value(value: &Value) -> Result<Value> {
 }
 
 /// A text a page answered that `json.loads` is given: a TypeError when it is not a text.
-pub fn json_text(value: &Value) -> Result<&str> {
+pub fn json_text(value: &Value) -> Result<String> {
     match value {
-        Value::String(text) => Ok(text),
+        Value::Str(text) => Ok(text.to_string_lossy()),
         other => Err(type_error(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -312,9 +306,9 @@ pub fn json_text(value: &Value) -> Result<&str> {
 }
 
 /// A text a page answered, where Python uses it as a text (`x in text`): a TypeError when it is not one.
-pub fn text_of(value: &Value) -> Result<&str> {
+pub fn text_of(value: &Value) -> Result<String> {
     match value {
-        Value::String(text) => Ok(text),
+        Value::Str(text) => Ok(text.to_string_lossy()),
         other => Err(type_error(format!(
             "argument of type '{}' is not iterable",
             type_name(other)

@@ -355,7 +355,7 @@ fn set_in(state: &mut Value, outer: &str, key: &str, value: Value) -> Result<(),
         )));
     }
     if state.get(outer).is_none() {
-        state.set(outer, Value::Map(Vec::new()));
+        state.set(outer, Value::Map(Default::default()));
     }
     let Some(inner) = state.get_mut(outer) else {
         unreachable!("set above")

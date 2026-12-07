@@ -9,7 +9,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_update_check::{split_lists, ListServer};
 use thoron_qa::cdp::WebSocket;
@@ -52,7 +52,7 @@ pub fn row(seen: &Value, name: &str) -> Value {
     items(get(seen, "rows"))
         .into_iter()
         .find(|r| py::eq_of(get(r, "name"), &json!(name)))
-        .unwrap_or_else(|| Value::Object(Map::new()))
+        .unwrap_or_else(|| Value::Map(Map::new()))
 }
 
 /// `_eval()`: the value of `expression`; [`Error::Runtime`] with what the page threw.
@@ -140,7 +140,7 @@ fn menu_steps(menu: &mut WebSocket, server: &ListServer, steps: &mut Steps) -> R
         let off_state = enabled_now(menu, "easyprivacy")?;
         let mine = row(&off, "EasyPrivacy");
         // `is not False`: only False itself passes
-        if get(&mine, "on") != Some(&Value::Bool(false)) || off_state != Value::Bool(false) {
+        if !matches!(get(&mine, "on"), Some(Value::Bool(false))) || !matches!(off_state, Value::Bool(false)) {
             found.push(format!(
                 "off: EasyPrivacy is {} in the menu, {} for the blocker",
                 py::repr(&mine),
@@ -153,7 +153,7 @@ fn menu_steps(menu: &mut WebSocket, server: &ListServer, steps: &mut Steps) -> R
         eval(menu, CLICK)?;
         py::sleep(SETTLE_S + 2.0);
         let on_state = enabled_now(menu, "easyprivacy")?;
-        if on_state == Value::Bool(false) {
+        if matches!(on_state, Value::Bool(false)) {
             found.push("off: EasyPrivacy did not come back on".into());
         }
         off_state_line = get(&off, "state").cloned().unwrap_or(Value::Null);

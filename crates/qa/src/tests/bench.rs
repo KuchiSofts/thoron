@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::Temp;
 use crate::bench::*;
@@ -83,7 +83,7 @@ fn test_a_cycle_of_reused_ids_ends() {
     );
 }
 
-fn number(s: &Map<String, Value>, key: &str) -> f64 {
+fn number(s: &Map, key: &str) -> f64 {
     s[key].as_f64().unwrap()
 }
 
@@ -115,7 +115,7 @@ fn test_near_zero_measure_uses_its_floor() {
     // 0.4 points apart
 }
 
-fn results(entries: Vec<(&str, Value)>) -> Map<String, Value> {
+fn results(entries: Vec<(&str, Value)>) -> Map {
     entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
@@ -124,10 +124,7 @@ fn test_markdown_names_the_floor() {
     let md = to_markdown(&results(vec![
         ("browser", json!("thoron")),
         ("version", json!("158")),
-        (
-            "idle_cpu_pct",
-            Value::Object(summarise(&[0.10, 0.14, 0.12], 0.1).unwrap()),
-        ),
+        ("idle_cpu_pct", Value::Map(summarise(&[0.10, 0.14, 0.12], 0.1).unwrap())),
     ]));
     assert!(md.contains("within 0.1 of each other (they were within 0.04)"), "{md}");
 }
@@ -176,7 +173,7 @@ fn test_the_report_shows_both_spreads() {
         ("version", json!("")),
         (
             "startup_ms",
-            Value::Object(
+            Value::Map(
                 summarise_series(
                     &[
                         vec![250.0, 252.0, 255.0],
@@ -335,12 +332,12 @@ fn test_markdown_and_json() {
         ("version", json!("158.0.8127.30")),
         (
             "startup_ms",
-            Value::Object(summarise(&[500.0, 505.0, 495.0], 0.0).unwrap()),
+            Value::Map(summarise(&[500.0, 505.0, 495.0], 0.0).unwrap()),
         ),
     ]);
     let md = to_markdown(&results);
     assert!(md.contains("| startup_ms | 500.0 | 2.0 % | 3 | yes |"), "{md}");
-    py::loads(&py::dumps(&Value::Object(results))).unwrap();
+    py::loads(&py::dumps(&Value::Map(results))).unwrap();
 }
 
 fn options(work: &Path, out: &Path, runs: i64, startup_runs: i64, warmup: i64) -> Options {
@@ -481,13 +478,13 @@ fn test_the_picker_is_told_by_its_address() {
 #[test]
 fn test_four_windows_are_four_pages() {
     let pages = vec![json!({"type": "page", "url": "chrome://newtab/"}); 3];
-    assert!(!profile_windows_ready(&Value::Array(pages.clone())));
+    assert!(!profile_windows_ready(&Value::List(pages.clone())));
     let mut more = pages.clone();
     more.push(json!({"type": "service_worker", "url": "x"}));
-    assert!(!profile_windows_ready(&Value::Array(more)));
+    assert!(!profile_windows_ready(&Value::List(more)));
     let mut four = pages;
     four.push(json!({"type": "page", "url": "about:blank"}));
-    assert!(profile_windows_ready(&Value::Array(four)));
+    assert!(profile_windows_ready(&Value::List(four)));
 }
 
 #[test]

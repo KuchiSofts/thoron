@@ -285,7 +285,7 @@ fn count_bookmarks(node: &Value) -> Result<i64, Crash> {
 /// Parsed JSON: an empty object when the file does not exist, None when it exists but cannot be read.
 fn json_file(path: &Path) -> Option<Value> {
     if !path.is_file() {
-        return Some(Value::Map(Vec::new()));
+        return Some(Value::Map(Default::default()));
     }
     let value = py::read_text(path).ok().and_then(|text| pyjson::loads(&text).ok())?;
     value.is_map().then_some(value)
@@ -355,8 +355,8 @@ fn mtime(path: &Path) -> Result<f64, Crash> {
 
 /// Counts for one profile. A value that could not be read is None (or {"unreadable": True}), never 0.
 pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
-    let mut out = Value::Map(Vec::new());
-    let empty = Value::Map(Vec::new());
+    let mut out = Value::Map(Default::default());
+    let empty = Value::Map(Default::default());
     let bookmarks = match json_file(&profile.join("Bookmarks")) {
         None => Value::Null,
         Some(file) => match get_or(&file, "roots", &empty)? {
@@ -444,7 +444,7 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
     };
     out.set("cookies", cookies);
 
-    let mut settings = Value::Map(Vec::new());
+    let mut settings = Value::Map(Default::default());
     let mut readable = true;
     let mut startup: Option<Value> = None;
     // the second is the protected one, and wins
@@ -551,7 +551,7 @@ pub fn snapshot(user_data: &Path) -> Result<Value, Failure> {
             )))
         }
     };
-    let empty = Value::Map(Vec::new());
+    let empty = Value::Map(Default::default());
     let os_crypt = get_or(&state, "os_crypt", &empty)?;
     let profile = get_or(&state, "profile", &empty)?;
     let listed: Vec<String> = match get_or(profile, "info_cache", &empty)? {
@@ -579,7 +579,7 @@ pub fn snapshot(user_data: &Path) -> Result<Value, Failure> {
         "app_bound_key" => key("app_bound_encrypted_key")?,
     };
     let last_active = as_list(get_or(profile, "last_active_profiles", &Value::List(Vec::new()))?)?;
-    let mut profiles = Value::Map(Vec::new());
+    let mut profiles = Value::Map(Default::default());
     for name in &names {
         profiles.set(name, profile_summary(&user_data.join(name))?);
     }
@@ -723,7 +723,7 @@ pub fn notes(before: &Value) -> Result<Vec<String>, Crash> {
         if !no_restore {
             continue;
         }
-        let empty = Value::Map(Vec::new());
+        let empty = Value::Map(Default::default());
         if get(get_or(p, "session", &empty)?, "tabs")?.is_some_and(Value::truthy) {
             out.push(format!(
                 "{name}: tabs and tab groups not compared: this profile does not continue where it left off, so a \

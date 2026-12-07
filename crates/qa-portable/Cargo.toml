@@ -20,7 +20,6 @@ path = "src/main.rs"
 base64 = "0.22"
 crc32fast = "1.5"
 regex = "1.13"
-serde_json = { version = "1", features = ["preserve_order"] }
 thoron-adopt-portable = { path = "../adopt-portable" }
 thoron-common = { path = "../common" }
 thoron-firefox-sessions = { path = "../firefox-sessions" }

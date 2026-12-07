@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-mail mail-auto-backup-check`: the check's verdicts (ROADMAP P5.77); the browser itself is
 //! driven only by the check.
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::mail_manage_check::{A, B, PASSWORD_A};
 
 use super::Temp;
@@ -25,9 +25,10 @@ fn backup(order: [&str; 2], passwords: bool, sealed: bool) -> String {
             b
         })
         .collect();
-    json!({"format": "thoron-m-notifier-backup", "version": 1, "sealed": sealed, "accounts": boxes,
-           "settings": {"accountOrder": order}})
-    .to_string()
+    thoron_qa::py::compact(
+        &json!({"format": "thoron-m-notifier-backup", "version": 1, "sealed": sealed, "accounts": boxes,
+           "settings": {"accountOrder": order}}),
+    )
 }
 
 fn plain() -> String {
@@ -122,7 +123,7 @@ fn test_no_new_file_or_the_old_order() {
     );
 }
 
-fn good() -> Map<String, Value> {
+fn good() -> Map {
     json!({"short": "short", "kept": "", "opened": "", "wrong": "wrong"})
         .as_object()
         .unwrap()
@@ -130,7 +131,7 @@ fn good() -> Map<String, Value> {
 }
 
 fn sealed_text() -> String {
-    json!({"format": "thoron-m-notifier-backup", "sealed": true, "data": "c2VhbGVk"}).to_string()
+    thoron_qa::py::compact(&json!({"format": "thoron-m-notifier-backup", "sealed": true, "data": "c2VhbGVk"}))
 }
 
 #[test]

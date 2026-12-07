@@ -742,7 +742,7 @@ impl SessionReading {
     }
 
     pub fn to_value(&self) -> Value {
-        Value::Map(self.pairs())
+        Value::Map(self.pairs().into())
     }
 
     fn pairs(&self) -> Vec<(Text, Value)> {
@@ -1404,7 +1404,7 @@ impl ClosedReading {
     }
 
     pub fn to_value(&self) -> Value {
-        Value::Map(self.pairs())
+        Value::Map(self.pairs().into())
     }
 
     fn pairs(&self) -> Vec<(Text, Value)> {
@@ -1991,7 +1991,7 @@ pub fn read_profile(profile: &Path) -> Value {
         (Some(path), Some(pairs)) => {
             let mut all = vec![(Text::from("file"), Value::str(&name_of(&path)))];
             all.extend(pairs);
-            Value::Map(all)
+            Value::Map(all.into())
         }
         _ => Value::Null,
     };
@@ -2398,7 +2398,7 @@ pub fn restore_on_next_start_with(
         return Err(refused("Local State is not what a browser writes; it was not changed"));
     }
     if !state.get("was").is_some_and(Value::is_map) {
-        state.set("was", Value::Map(Vec::new()));
+        state.set("was", Value::Map(Default::default()));
     }
     if let Some(was) = state.get_mut("was") {
         was.set("restarted", Value::Bool(true));

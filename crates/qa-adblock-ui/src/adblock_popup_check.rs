@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
@@ -199,7 +199,7 @@ impl Server {
     /// `sorted(server.asked)`, as JSON pairs.
     fn sorted(&self) -> Value {
         let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        Value::Array(asked.iter().map(|(name, path)| json!([name, path])).collect())
+        Value::List(asked.iter().map(|(name, path)| json!([name, path])).collect())
     }
 
     pub fn shutdown(&mut self) {
@@ -258,7 +258,7 @@ fn digits_of(text: &str) -> Result<i64> {
         .map_err(|_| Error::Value(format!("invalid literal for int() with base 10: '{digits}'")))
 }
 
-fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &mut Map<String, Value>) -> Result<()> {
+fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &mut Map) -> Result<()> {
     let mut menu = shared::open_ws(port, MENU_URL)?;
     let result = (|| -> Result<()> {
         activate(port, page)?;
@@ -280,7 +280,7 @@ fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &
                 leftover.push(url.clone());
             }
         }
-        seen.insert("leftover".into(), Value::Array(leftover));
+        seen.insert("leftover".into(), Value::List(leftover));
         activate(port, page)?;
         py::sleep(1.5); // the menu reads the page's count every second
         let count = menu.call(
@@ -289,7 +289,7 @@ fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &
         )?;
         let value = shared::value_of(&count);
         let text = match &value {
-            Value::String(s) => s.clone(),
+            Value::Str(s) => s.to_string_lossy(),
             other if !py::truthy(other) => String::new(),
             other => {
                 return Err(Error::Value(format!(
@@ -354,7 +354,7 @@ pub fn run_mode(browser: &Path, work: &Path, host: &str, mode: &str, out: &mut d
         ws.close();
         steps?;
         seen.insert("asked".into(), server.sorted());
-        let seen = Value::Object(seen.clone());
+        let seen = Value::Map(seen.clone());
         Ok(if mode == "native" {
             native_problems(&seen, host)
         } else {
@@ -388,7 +388,7 @@ pub fn run_mode(browser: &Path, work: &Path, host: &str, mode: &str, out: &mut d
         out,
         "{}  {mode}: {}{tail}",
         verdict(&found),
-        py::dumps(&Value::Object(seen))
+        py::dumps(&Value::Map(seen))
     );
     Ok(found.into_iter().map(|p| format!("{mode}: {p}")).collect())
 }

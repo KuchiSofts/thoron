@@ -8,8 +8,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::pyjson::{self as spyjson, Style};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::{sha256, urllib};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
@@ -223,7 +223,7 @@ pub fn compare(
         let (added, kept) = after.split_at(cut);
         let same = kept.len() == before.len() && kept.iter().zip(&before).all(|(a, b)| a.eq(b));
         let only_windows = added.iter().all(|key| match key {
-            Part::Tuple(parts) => matches!(parts.first(), Some(Part::Value(Value::String(kind))) if kind == "window"),
+            Part::Tuple(parts) => matches!(parts.first(), Some(Part::Value(Value::Str(kind))) if kind == "window"),
             Part::Value(_) => false,
         });
         if !same || !only_windows {
@@ -343,7 +343,7 @@ pub fn states_repr(states: &[Option<String>]) -> String {
         .iter()
         .map(|s| s.as_ref().map_or(Value::Null, |s| json!(s)))
         .collect();
-    py::repr(&Value::Array(items))
+    py::repr(&Value::List(items))
 }
 
 /// A Firefox session file with its windows moved off the screen and none maximized (so none shows).

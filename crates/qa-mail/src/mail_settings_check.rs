@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::mail_check::{Gmail, MENU_URL};
 use thoron_qa::mail_imap_check::{headers, imap_date, loads_or, ImapServer};
@@ -88,7 +88,7 @@ pub fn list_problems(rows: &[Value], text: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let got = sorted(rows.to_vec())?;
     let want = sorted(vec![json!(A), json!(B), json!(LISTED)])?;
-    if !py::eq(&Value::Array(got), &Value::Array(want)) {
+    if !py::eq(&Value::List(got), &Value::List(want)) {
         out.push(format!(
             "one list: the list holds {}, not each of {} once",
             list(&rows.iter().map(py::repr).collect::<Vec<_>>()),
@@ -111,7 +111,7 @@ fn sound(state: &Value) -> &Value {
 
 /// `sounds_problems(state, heard, kept)`: Windows' own sound and the ten made ones each heard; the sound and its
 /// volume kept.
-pub fn sounds_problems(state: &Value, heard: &Map<String, Value>, kept: &Value) -> Result<Vec<String>> {
+pub fn sounds_problems(state: &Value, heard: &Map, kept: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let names = attr_get(sound(state), "names")?.unwrap_or(&NO_ITEMS);
     if !py::eq(names, &json!(MADE)) {
@@ -122,7 +122,7 @@ pub fn sounds_problems(state: &Value, heard: &Map<String, Value>, kept: &Value) 
         ));
     }
     for name in std::iter::once("system").chain(MADE) {
-        let last = heard.get(name).unwrap_or(&Value::Null);
+        let last = heard.get(name).unwrap_or(&NULL);
         if !py::eq(last, &json!(name)) {
             out.push(format!(
                 "sounds: asked to play {name}, the last sound was {}",
@@ -131,7 +131,7 @@ pub fn sounds_problems(state: &Value, heard: &Map<String, Value>, kept: &Value) 
         }
     }
     let (name, volume) = (attr_get(kept, "name")?, attr_get(kept, "volume")?);
-    let (name, volume) = (name.unwrap_or(&Value::Null), volume.unwrap_or(&Value::Null));
+    let (name, volume) = (name.unwrap_or(&NULL), volume.unwrap_or(&NULL));
     if !(py::eq(name, &json!("bell")) && py::eq(volume, &json!(40))) {
         out.push(format!(
             "sounds: the sound chosen is kept as ({}, {}), not ('bell', 40)",
@@ -209,7 +209,7 @@ pub fn backup_problems(backup: &str) -> Result<Vec<String>> {
     for key in ["name", "volume", "accounts"] {
         got.insert(key.into(), attr_get(sound, key)?.cloned().unwrap_or(Value::Null));
     }
-    let got = Value::Object(got);
+    let got = Value::Map(got);
     let mut out = Vec::new();
     if !py::eq(&got, &want) {
         out.push(format!(
@@ -219,7 +219,7 @@ pub fn backup_problems(backup: &str) -> Result<Vec<String>> {
         ));
     }
     let keys: Vec<Value> = match sound {
-        Value::Object(map) => map.keys().map(|k| json!(k)).collect(),
+        Value::Map(map) => map.keys().map(|k| json!(k)).collect(),
         _ => Vec::new(),
     };
     let rules = ["quietFullscreen", "quietInFront", "quietFrom", "quietTo"];
@@ -463,7 +463,7 @@ fn steps(
     let backup = p.ask("exportBackup", &[json!(false), json!("")])?;
     report.report(
         "backup",
-        backup_problems(json_text(&backup)?)?,
+        backup_problems(&json_text(&backup)?)?,
         "the sound settings in the backup",
     );
     if let Some(p) = page.take() {

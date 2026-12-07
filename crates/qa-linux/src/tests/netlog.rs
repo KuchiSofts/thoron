@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::error::Error;
 use thoron_qa::netlog_hosts::{annotation_hash, annotations, digest, LOCAL_NETWORK};
 use thoron_qa::process::Process;
@@ -57,7 +57,7 @@ fn event(kind: &str, source: i64, ticks: i64, phase: i64, source_type: &str, par
     );
     line.insert("time".into(), json!(ticks.to_string()));
     line.insert("type".into(), c["logEventTypes"][kind].clone());
-    serde_json::to_string(&Value::Object(line)).unwrap()
+    thoron_qa::py::compact(&Value::Map(line))
 }
 
 fn request(kind: &str, source: i64, ticks: i64, phase: i64, params: Value) -> String {
@@ -67,7 +67,7 @@ fn request(kind: &str, source: i64, ticks: i64, phase: i64, params: Value) -> St
 fn log(lines: &[String], cut: bool) -> String {
     let text = format!(
         "{{\"constants\":{},\n\"events\": [\n{}",
-        serde_json::to_string(&constants()).unwrap(),
+        thoron_qa::py::compact(&constants()),
         lines.join(",\n")
     );
     text + if cut {
@@ -200,7 +200,7 @@ fn requests() -> Vec<String> {
     ]
 }
 
-fn map(value: Value) -> Map<String, Value> {
+fn map(value: Value) -> Map {
     value.as_object().cloned().unwrap()
 }
 
@@ -299,13 +299,13 @@ fn test_table_of_a_chromium_checkout() {
 fn test_nothing_of_the_log_that_names_the_pc_is_in_the_report() {
     let text = log(&requests(), false);
     let mut run = Map::new();
-    run.insert("hosts".into(), Value::Object(hosts(&text)));
-    if let Value::Object(parts) = digest(&text, None, None) {
+    run.insert("hosts".into(), Value::Map(hosts(&text)));
+    if let Some(parts) = digest(&text, None, None).into_object() {
         run.extend(parts);
     }
     run.insert("arrived".into(), json!({}));
-    let run = Value::Object(run);
-    let shown = serde_json::to_string(&run).unwrap() + &detail_markdown(&[run]);
+    let run = Value::Map(run);
+    let shown = thoron_qa::py::compact(&run) + &detail_markdown(&[run]);
     for private in [EXTENSION, "10.0.0.5", "thispc", "gpsia", "x=1"] {
         assert!(!shown.contains(private), "{private}");
     }
@@ -360,7 +360,7 @@ fn hooks(seen: Rc<RefCell<Seen>>, write_log: bool) -> Hooks {
             s.args = args.to_vec();
             s.prefs = std::fs::read_to_string(profile.join("Default").join("Preferences"))
                 .ok()
-                .and_then(|t| serde_json::from_str(&t).ok())
+                .and_then(|t| thoron_common::pyjson::loads(&t).ok())
                 .unwrap_or(Value::Null);
             if write_log {
                 let written = args.iter().find_map(|a| a.strip_prefix("--log-net-log=")).unwrap();
@@ -651,7 +651,7 @@ fn test_the_measurement_is_written_run_by_run() {
     let saved_to = tmp.path().join("out").join("hosts.json");
     let report = tmp.path().join("hosts.md");
     let (status, _, _, _) = main_of(&["--json", saved_to.to_str().unwrap(), "--md", report.to_str().unwrap()]);
-    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&saved_to).unwrap()).unwrap();
+    let saved: Value = thoron_common::pyjson::loads(&std::fs::read_to_string(&saved_to).unwrap()).unwrap();
     assert!(std::fs::read_to_string(&report)
         .unwrap()
         .starts_with("# Hosts contacted"));

@@ -16,10 +16,10 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson;
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{wsb as sandbox_wsb, Results};
@@ -72,7 +72,7 @@ fn setdefault<'a>(value: &'a mut pyjson::Value, key: &str) -> Result<&'a mut pyj
     let at = match pairs.iter().position(|(k, _)| *k == key) {
         Some(at) => at,
         None => {
-            pairs.push((key.into(), pyjson::Value::Map(Vec::new())));
+            pairs.push((key.into(), pyjson::Value::Map(Default::default())));
             pairs.len() - 1
         }
     };
@@ -118,7 +118,7 @@ fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
     let mut data = if prefs.is_file() {
         read_json(&prefs)?
     } else {
-        pyjson::Value::Map(Vec::new())
+        pyjson::Value::Map(Default::default())
     };
     if mode == "write" {
         let settings = setdefault(setdefault(&mut data, "extensions")?, "settings")?;
@@ -151,7 +151,7 @@ fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
     }
     // on Windows Chromium keeps the extensions' settings in Secure Preferences; a written entry is in Preferences
     let none = pyjson::Value::Null;
-    let empty = pyjson::Value::Map(Vec::new());
+    let empty = pyjson::Value::Map(Default::default());
     let mut entry = pyjson::Value::Null;
     for name in ["Secure Preferences", "Preferences"] {
         let file = profile.join(name);
@@ -174,9 +174,9 @@ fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
 /// dict's keys.
 fn names(value: Option<&Value>) -> Vec<Value> {
     match value {
-        Some(Value::String(text)) => vec![Value::String(text.clone())],
-        Some(Value::Array(items)) => items.clone(),
-        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
+        Some(Value::Str(text)) => vec![Value::Str(text.clone())],
+        Some(Value::List(items)) => items.clone(),
+        Some(Value::Map(map)) => map.keys().map(|k| Value::Str(k.clone())).collect(),
         _ => Vec::new(),
     }
 }
@@ -184,9 +184,9 @@ fn names(value: Option<&Value>) -> Vec<Value> {
 /// `part in s` of Python for what `_names()` gives: a part of a text, an item of a list, a key of a dict.
 fn within(part: &str, s: &Value) -> bool {
     match s {
-        Value::String(text) => text.contains(part),
-        Value::Array(items) => items.iter().any(|item| item.as_str() == Some(part)),
-        Value::Object(map) => map.contains_key(part),
+        Value::Str(text) => text.contains(part),
+        Value::List(items) => items.iter().any(|item| item.as_str() == Some(part)),
+        Value::Map(map) => map.contains_key(part),
         _ => false,
     }
 }
@@ -207,7 +207,7 @@ pub fn problems(r: &Results) -> Steps {
     check(
         &mut out,
         "setup",
-        py::truthy_of(r.get("installed")) && get(&before, "listed") == Some(&Value::Bool(true)),
+        py::truthy_of(r.get("installed")) && matches!(get(&before, "listed"), Some(Value::Bool(true))),
         || {
             format!(
                 "Thoron was not installed, or the Thorium profile does not list the extension: {}",
@@ -235,10 +235,7 @@ pub fn problems(r: &Results) -> Steps {
             repr(&head(&py::str_of(r.get("report")), 200))
         )
     });
-    let found = match json_of(r.get("extension"), json!([])) {
-        Value::Array(items) => items,
-        _ => Vec::new(),
-    };
+    let found = json_of(r.get("extension"), json!([])).into_list().unwrap_or_default();
     let first_name = found.first().and_then(|f| get(f, "name"));
     check(
         &mut out,
@@ -254,15 +251,15 @@ pub fn problems(r: &Results) -> Steps {
     );
     let after = json_of(r.get("thoron_after"), json!({}));
     let reasons: Vec<Value> = match get(&after, "disable_reasons") {
-        Some(Value::Array(items)) => items.clone(),
-        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => vec![Value::Number(n.clone())],
+        Some(Value::List(items)) => items.clone(),
+        Some(n @ Value::Int(_)) => vec![n.clone()],
         Some(Value::Bool(b)) => vec![Value::Bool(*b)],
         _ => Vec::new(),
     };
     let mut bits = 0i64;
     for reason in &reasons {
         bits |= match reason {
-            Value::Number(n) => n.as_i64().unwrap_or(0),
+            n @ Value::Int(_) => n.as_i64().unwrap_or(0),
             Value::Bool(b) => i64::from(*b),
             _ => 0,
         };
@@ -308,7 +305,7 @@ pub fn problems(r: &Results) -> Steps {
             format!(
                 "no menu entry names {} as added remotely: {}",
                 repr(&name),
-                py::repr(&Value::Array(seen.clone()))
+                py::repr(&Value::List(seen.clone()))
             )
         },
     );
@@ -316,7 +313,7 @@ pub fn problems(r: &Results) -> Steps {
     check(
         &mut out,
         "the source",
-        get(&source, "listed") == Some(&Value::Bool(true)),
+        matches!(get(&source, "listed"), Some(Value::Bool(true))),
         || {
             format!(
                 "Thorium's profile no longer lists the extension: {}",

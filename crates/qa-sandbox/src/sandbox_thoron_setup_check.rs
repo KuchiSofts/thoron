@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::Value as Manifest;
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::about_updater_states_check as st;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{self as sb, Results};
@@ -666,11 +666,11 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         }
     };
     let found = run(hooks, &work, timeout);
-    let shown: Map<String, Value> = STEPS
+    let shown: Map = STEPS
         .iter()
         .map(|k| (k.to_string(), found.get(*k).cloned().unwrap_or(Value::Null)))
         .collect();
-    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Object(shown), 1));
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Map(shown), 1));
     if !py::truthy_of(found.get("done")) {
         let error = found.get("error").map(py::str).unwrap_or_default();
         let _ = writeln!(out, "THORON SETUP CHECK: NOT FINISHED ({error})");

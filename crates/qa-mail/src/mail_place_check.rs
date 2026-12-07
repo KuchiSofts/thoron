@@ -54,7 +54,7 @@ mod imp {
     use std::io::Write;
     use std::path::Path;
 
-    use serde_json::{json, Value};
+    use thoron_common::pyjson::{json, Value};
     use thoron_qa::adblock_icon_check::{menu_window, row, toolbar_buttons, windows};
     use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
     use thoron_qa::cdp::WebSocket;

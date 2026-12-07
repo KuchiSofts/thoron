@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
@@ -283,7 +283,7 @@ impl<'a> Run<'a> {
         seen.insert("report".into(), json!(self.server.has("/csp-report")));
         let id = shared::item(&self.page_target, "id")?.clone();
         seen.insert("title".into(), title(self.port, &id)?);
-        Ok(Value::Object(seen))
+        Ok(Value::Map(seen))
     }
 
     fn fonts_switch_off_for_the_site(&mut self) -> Result<()> {

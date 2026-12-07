@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-adblock-engine adblock-header-check`.
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::header::*;
 
@@ -17,7 +17,7 @@ const LISTS: &str = r"! thoron-list: ublock-filters
 /^https:\/\/www\.[a-z]{8,14}\.com\/[a-z]{1,4}\.js$/$script,3p,match-case,header=x-powered-by:Express
 ";
 
-fn found() -> Map<String, Value> {
+fn found() -> Map {
     cases(LISTS)
 }
 
@@ -99,7 +99,7 @@ fn test_the_frame_case_fits_the_rules_own_expression_and_its_sites() {
     assert_eq!(frame["without"]["headers"], json!({}));
     // the rule is for pages of sites under ".info" (the first it names)
     assert_eq!(page_host(&found), "hdr-check.info");
-    let only_name: Map<String, Value> = [("name".to_string(), found["name"].clone())].into_iter().collect();
+    let only_name: Map = [("name".to_string(), found["name"].clone())].into_iter().collect();
     assert_eq!(page_host(&only_name), "hdr-check.info");
 }
 
@@ -182,17 +182,17 @@ fn test_anything_else_is_not_found() {
     assert_eq!(answer(&found, "with-name.cdn.example", "/other.js").unwrap().0, 404);
 }
 
-fn all_loaded(found: &Map<String, Value>) -> Value {
+fn all_loaded(found: &Map) -> Value {
     let mut out = Map::new();
     for kind in found.keys() {
         for side in SIDES {
-            out.insert(format!("{kind}:{side}"), json!("loaded"));
+            out.insert(format!("{kind}:{side}").into(), json!("loaded"));
         }
     }
-    Value::Object(out)
+    Value::Map(out)
 }
 
-fn acted(found: &Map<String, Value>) -> Value {
+fn acted(found: &Map) -> Value {
     let mut out = all_loaded(found);
     for kind in found.keys() {
         out[format!("{kind}:with")] = json!("blocked");

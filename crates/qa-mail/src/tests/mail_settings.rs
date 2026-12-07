@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-mail mail-settings-check`: the check's verdicts (ROADMAP P5.82); the browser itself is
 //! driven only by the check.
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::with;
 use crate::mail_settings_check::*;
@@ -75,7 +75,7 @@ fn test_each_address_once() {
     );
 }
 
-fn heard() -> Map<String, Value> {
+fn heard() -> Map {
     std::iter::once("system")
         .chain(MADE)
         .map(|n| (n.to_string(), json!(n)))
@@ -146,11 +146,11 @@ fn test_the_backup_holds_the_sound() {
     let good = json!({"settings": {"sound": {"name": "bell", "volume": 40, "accounts": {A: "off", B: "pop"},
                                              "quietFullscreen": true, "quietInFront": true, "quietFrom": -1,
                                              "quietTo": -1}}});
-    assert!(backup_problems(&good.to_string()).unwrap().is_empty());
+    assert!(backup_problems(&thoron_qa::py::compact(&good)).unwrap().is_empty());
     let mut partial = good.clone();
     partial["settings"]["sound"].as_object_mut().unwrap().remove("quietTo");
     assert_eq!(
-        backup_problems(&partial.to_string()).unwrap(),
+        backup_problems(&thoron_qa::py::compact(&partial)).unwrap(),
         ["backup: the quiet rules are not in it (['accounts', 'name', 'quietFrom', 'quietFullscreen', 'quietInFront', \
           'volume'])"]
     );

@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-menu-check`: native ad blocking, the toolbar menu and the element picker:
 //! the offline check (ROADMAP P5.31).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_menu_check as mc;
 
@@ -56,7 +56,13 @@ fn test_each_switch_has_its_effect_and_only_while_on() {
                     "power": {"ad": true}, "3p-script": {"3p-script": false}, "3p-frame": {"3p-frame": false}});
     let off = json!({"fonts": {"font": true}, "media": {"sound": "loaded"}, "cosmetic": {"generic": "hidden"},
                      "power": {"ad": false}, "3p-script": {"3p-script": true}, "3p-frame": {"3p-frame": true}});
-    for name in on.as_object().unwrap().keys() {
+    for name in &on
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|k| k.to_string_lossy())
+        .collect::<Vec<_>>()
+    {
         assert_eq!(
             mc::switch_problems(name, true, &on[name]),
             Vec::<String>::new(),

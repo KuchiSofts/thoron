@@ -26,7 +26,7 @@ use crate::Uncaught;
 use regex::Regex;
 use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -164,7 +164,9 @@ pub struct TestServer {
 
 impl TestServer {
     pub fn start(_work_dir: &Path) -> Result<TestServer, Uncaught> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| system::os_error(&error, None))?;
+        // a ThreadingHTTPServer's socket: SO_REUSEADDR, listen(5)
+        let listener = thoron_common::net::tcp_server(SocketAddr::from(([127, 0, 0, 1], 0)), true)
+            .map_err(|error| system::os_error(&error, None))?;
         let port = listener
             .local_addr()
             .map_err(|error| system::os_error(&error, None))?
@@ -493,7 +495,7 @@ fn hits(server: &TestServer) -> (Vec<Int>, usize) {
 }
 
 fn timed_out(timeout_s: &Int, server: &TestServer) -> Value {
-    let mut result = Value::Map(Vec::new());
+    let mut result = Value::Map(Default::default());
     result.set("ok", Value::from(false));
     result.set("error", Value::from(format!("timed out after {timeout_s} s")));
     result.set("ad_requests", int(server.ad_requests()));
@@ -559,7 +561,7 @@ fn run_in(
             return Ok(timed_out(timeout_s, &server));
         };
         let (hits, late) = hits(&server);
-        let mut result = Value::Map(Vec::new());
+        let mut result = Value::Map(Default::default());
         result.set("ok", Value::from(page.is_some()));
         result.set("exit_code", Value::from(code));
         result.set("ad_requests", int(hits.len()));
@@ -576,7 +578,7 @@ fn run_in(
     let (hits, late) = hits(&server);
     let ok = code == 0 && page.is_some();
     let missing = page.is_none();
-    let mut result = Value::Map(Vec::new());
+    let mut result = Value::Map(Default::default());
     result.set("ok", Value::from(ok));
     result.set("exit_code", Value::from(code));
     result.set("ad_requests", int(hits.len()));
@@ -723,7 +725,7 @@ pub fn run_both(
     let extension = if mode.bundled || mode.native { None } else { extension };
     let with_ext = run_once(browser, work_dir, extension, timeout_s, mode)?;
     let (result, reasons) = verdict(&control, &with_ext)?;
-    let mut report = Value::Map(Vec::new());
+    let mut report = Value::Map(Default::default());
     report.set("verdict", Value::from(result));
     report.set("reasons", Value::List(reasons.into_iter().map(Value::Str).collect()));
     report.set("control", control);

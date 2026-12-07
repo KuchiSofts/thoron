@@ -11,7 +11,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Text, Value};
 use thoron_qa::error::Result;
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -21,7 +21,7 @@ use thoron_qa::wsl_test_vm as vm;
 use crate::cli;
 use crate::dark_mode::probe_results;
 use crate::keyring::{self, check_opts, or_empty, probe_opts, readable_has, site, KDE_SCRIPT, KDE_SESSION};
-use crate::machine::{self, head, list_repr, push, tail, Steps};
+use crate::machine::{self, head, push, tail, Steps};
 
 pub use crate::texts::{
     SETTINGS_IMPORT_DOC as DOC, SETTINGS_IMPORT_IMPORT_JS as IMPORT_JS, SETTINGS_IMPORT_SCRIPT as SCRIPT,
@@ -83,7 +83,7 @@ pub fn chromium_now() -> i64 {
 pub fn bookmarks_text(now: i64) -> String {
     let node = json!({"date_added": now.to_string(), "guid": "6f1e2d3c-4b5a-4968-8776-655443322110", "id": "5",
                       "name": "Thoron import bookmark", "type": "url", "url": BOOKMARK});
-    let mut roots = serde_json::Map::new();
+    let mut roots = thoron_common::pyjson::Map::new();
     let folders = [
         ("bookmark_bar", "0bc5d13f-2cba-5d74-951f-3f233fe6c908", "Bookmarks bar"),
         ("other", "82b081ec-3dd3-529c-8475-ab6c344590dd", "Other bookmarks"),
@@ -111,7 +111,7 @@ pub use probe::probe;
 mod probe {
     use std::path::Path;
 
-    use serde_json::{json, Map, Value};
+    use thoron_common::pyjson::{json, Map, Value};
     use thoron_common::sha256;
     use thoron_common::sqlite::{self, Connection};
     use thoron_qa::error::{Error, Result};
@@ -148,7 +148,7 @@ mod probe {
                 out.insert(name.into(), json!(sha256::hex(&sha256::file(&path)?)));
             }
         }
-        Ok(Value::Object(out))
+        Ok(Value::Map(out))
     }
 
     fn cookies(browser: &Browser) -> Result<Value> {
@@ -165,10 +165,10 @@ mod probe {
                 for k in ["name", "value", "domain", "secure", "httpOnly"] {
                     kept.insert(k.into(), c.get(k).cloned().unwrap_or(Value::Null));
                 }
-                Value::Object(kept)
+                Value::Map(kept)
             })
             .collect();
-        Ok(Value::Array(found))
+        Ok(Value::List(found))
     }
 
     /// Run in the machine's D-Bus session: Thorium's profile made, Thoron's import of it, what came over.
@@ -240,7 +240,7 @@ mod probe {
                 .map(|r| json!(r.first().and_then(|v| v.as_text()).unwrap_or_default()))
                 .collect();
             drop(db);
-            found.insert("history".into(), Value::Array(urls));
+            found.insert("history".into(), Value::List(urls));
             let report = thoron.join("Default").join("Thoron import report.json");
             let text = if report.is_file() {
                 files::read_text(&report)?
@@ -251,9 +251,9 @@ mod probe {
             Ok(())
         })();
         if let Err(e) = done {
-            found.insert("error".into(), Value::String(named(&e)));
+            found.insert("error".into(), Value::from(named(&e)));
         }
-        files::write_text(out, &py::dumps(&Value::Object(found)))?;
+        files::write_text(out, &py::dumps(&Value::Map(found)))?;
         Ok(0)
     }
 }
@@ -279,7 +279,7 @@ pub fn problems(found: &Value) -> Steps {
             format!("the probe stopped: {}", py::str_of(get("error"))),
         );
     }
-    if !py::eq_of(get("source_added"), &json!("added")) || get("source_cookie") != Some(&json!(true)) {
+    if !py::eq_of(get("source_added"), &json!("added")) || !matches!(get("source_cookie"), Some(Value::Bool(true))) {
         push(
             &mut out,
             "source",
@@ -387,16 +387,20 @@ pub fn problems(found: &Value) -> Steps {
     let before = or_empty(found, "before");
     let after = or_empty(found, "after");
     if !py::truthy_of(get("before")) || !py::eq(&before, &after) {
-        let keys: BTreeSet<String> = [&before, &after]
+        let keys: BTreeSet<Text> = [&before, &after]
             .iter()
             .filter_map(|m| m.as_object())
             .flat_map(|m| m.keys().cloned())
             .collect();
-        let changed: Vec<String> = keys.into_iter().filter(|k| before.get(k) != after.get(k)).collect();
+        let changed: Vec<String> = keys
+            .into_iter()
+            .filter(|k| before.get(k) != after.get(k))
+            .map(|k| k.repr())
+            .collect();
         push(
             &mut out,
             "untouched",
-            format!("Thorium's files changed: {}", list_repr(&changed)),
+            format!("Thorium's files changed: [{}]", changed.join(", ")),
         );
     }
     out

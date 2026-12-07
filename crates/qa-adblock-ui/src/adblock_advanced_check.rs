@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
@@ -69,7 +69,7 @@ pub fn autoupdate_problems(before: i64, setting: &Value, after: i64) -> Vec<Stri
             "autoupdate: {before} list(s) downloaded on their own with auto-update off"
         ));
     }
-    if *setting != Value::Bool(false) {
+    if !matches!(setting, Value::Bool(false)) {
         out.push(format!("autoupdate: the setting reads {}, not off", py::repr(setting)));
     }
     if after == 0 {
@@ -80,7 +80,7 @@ pub fn autoupdate_problems(before: i64, setting: &Value, after: i64) -> Vec<Stri
 
 pub fn grid_problems(shown: &[Value]) -> Vec<String> {
     let want = json!([true, false, true]);
-    let shown = Value::Array(shown.to_vec());
+    let shown = Value::List(shown.to_vec());
     if py::eq(&shown, &want) {
         Vec::new()
     } else {
@@ -118,7 +118,7 @@ pub fn saved_problems(options: &Value) -> Vec<String> {
             py::repr_of(shared::get(options, "media-kb"))
         ));
     }
-    if shared::get(options, "auto-update") != Some(&Value::Bool(false)) {
+    if !matches!(shared::get(options, "auto-update"), Some(Value::Bool(false))) {
         out.push(format!(
             "saved: options.json has auto-update {}, not false",
             py::repr_of(shared::get(options, "auto-update"))
@@ -293,7 +293,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             out,
             "{}  grid: shown {}",
             verdict(&found),
-            py::repr(&Value::Array(shown))
+            py::repr(&Value::List(shown))
         );
         problems.extend(found);
 

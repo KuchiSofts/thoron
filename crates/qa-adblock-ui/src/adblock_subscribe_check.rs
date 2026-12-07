@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
@@ -163,7 +163,7 @@ pub const READ_ASK: &str = "JSON.stringify({shown: !document.getElementById('sub
 /// `box["x"] + 10`: an int stays an int.
 fn plus_ten(value: &Value) -> Result<Value> {
     match value {
-        Value::Number(n) if n.is_i64() => Ok(json!(n.as_i64().unwrap_or(0) + 10)),
+        n @ Value::Int(_) if n.is_i64() => Ok(json!(n.as_i64().unwrap_or(0) + 10)),
         other => shared::number(Some(other)).map(|x| json!(x + 10.0)).ok_or_else(|| {
             Error::Type(format!(
                 "unsupported operand type(s) for +: '{}' and 'int'",

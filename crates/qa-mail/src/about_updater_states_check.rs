@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::{sha256, tls};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{
@@ -138,11 +138,13 @@ fn answer(request: &http::Request, reply: &mut http::Responder, served: &Mutex<S
     // except (ConnectionError, OSError): pass
     match body {
         Body::Bytes(bytes) => {
-            let _ = reply.write(&bytes);
+            if reply.write(&bytes).is_err() {
+                reply.caught();
+            }
         }
         Body::File(path) => {
             let Ok(mut file) = std::fs::File::open(path) else {
-                return reply.abort();
+                return;
             };
             let mut block = vec![0u8; 1 << 20];
             loop {
@@ -151,6 +153,7 @@ fn answer(request: &http::Request, reply: &mut http::Responder, served: &Mutex<S
                     Ok(n) => n,
                 };
                 if reply.write(&block[..n]).is_err() {
+                    reply.caught();
                     break;
                 }
                 if rate != 0 {

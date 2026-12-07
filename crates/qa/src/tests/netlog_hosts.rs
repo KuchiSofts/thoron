@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::netlog_hosts::*;
 
@@ -41,7 +41,7 @@ fn event(kind: &str, source: i64, ticks: i64, phase: i64, source_type: &str, par
     );
     line.insert("time".into(), json!(ticks.to_string()));
     line.insert("type".into(), c["logEventTypes"][kind].clone());
-    serde_json::to_string(&Value::Object(line)).unwrap()
+    crate::py::compact(&Value::Map(line))
 }
 
 fn request_event(kind: &str, source: i64, ticks: i64, phase: i64, params: Value) -> String {
@@ -51,7 +51,7 @@ fn request_event(kind: &str, source: i64, ticks: i64, phase: i64, params: Value)
 fn log(lines: &[String], cut: bool) -> String {
     let text = format!(
         "{{\"constants\":{},\n\"events\": [\n{}",
-        serde_json::to_string(&constants()).unwrap(),
+        crate::py::compact(&constants()),
         lines.join(",\n")
     );
     text + if cut {
@@ -297,7 +297,12 @@ fn test_names_only_looked_up() {
     let found = digest(&log(&requests(), false), None, None);
     let want = json!({"wpad": 1, SINGLE_LABEL: 1, LOCAL_NETWORK: 1, "www.google.com": 1});
     assert_eq!(found["lookups"], want);
-    let order: Vec<&String> = found["lookups"].as_object().unwrap().keys().collect();
+    let order: Vec<String> = found["lookups"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|k| k.to_string())
+        .collect();
     assert_eq!(order, ["wpad", SINGLE_LABEL, LOCAL_NETWORK, "www.google.com"]);
 }
 
@@ -379,12 +384,12 @@ fn test_nothing_of_the_log_that_names_the_pc_is_in_the_report() {
 #[test]
 fn test_preferences_a_profile_starts_with() {
     let tmp = super::Temp::new("netlog-prefs");
-    let prefs: Map<String, Value> =
-        serde_json::from_value(json!({"signin.allowed_on_next_startup": false, "signin.allowed": false, "plain": 2}))
-            .unwrap();
+    let prefs: Map = json!({"signin.allowed_on_next_startup": false, "signin.allowed": false, "plain": 2})
+        .into_object()
+        .unwrap();
     seed_prefs(tmp.path(), &prefs).unwrap();
     let text = std::fs::read_to_string(tmp.path().join("Default").join("Preferences")).unwrap();
-    let data: Value = serde_json::from_str(&text).unwrap();
+    let data: Value = crate::py::loads(&text).unwrap();
     assert_eq!(
         data,
         json!({"signin": {"allowed_on_next_startup": false, "allowed": false}, "plain": 2})
@@ -400,11 +405,12 @@ fn test_preferences_a_profile_starts_with() {
 #[test]
 fn preferences_are_seeded_as_a_tree() {
     let tmp = super::Temp::new("prefs");
-    let prefs: Map<String, Value> = serde_json::from_value(json!({
+    let prefs: Map = json!({
         "download.default_directory": "x",
         "download.prompt_for_download": false,
         "safebrowsing.enabled": false,
-    }))
+    })
+    .into_object()
     .unwrap();
     seed_prefs(tmp.path(), &prefs).unwrap();
     let text = std::fs::read_to_string(tmp.path().join("Default").join("Preferences")).unwrap();

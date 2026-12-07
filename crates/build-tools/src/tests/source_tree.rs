@@ -186,7 +186,9 @@ fn test_a_withheld_file_is_recorded_by_hash_and_never_written() {
     let blob = f.repo.git(&["rev-parse", "HEAD:other/change.patch"]);
     assert_eq!(
         info.get("withheld"),
-        Some(&Value::Map(vec![("other/change.patch".into(), Value::from(blob))]))
+        Some(&Value::Map(
+            vec![("other/change.patch".into(), Value::from(blob))].into()
+        ))
     );
     let everything: Vec<u8> = py::rglob(&f.source)
         .into_iter()

@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate};
@@ -55,12 +55,12 @@ fn sides(kind: &str, site: &str, path: &str, headers: Value, other_headers: Valu
 
 fn header_map(name: &str, value: &str) -> Value {
     let mut map = Map::new();
-    map.insert(name.to_string(), json!(value));
-    Value::Object(map)
+    map.insert(name.to_string().into(), json!(value));
+    Value::Map(map)
 }
 
 /// `cases()`: the first usable rule of each kind in the lists, as the two requests to make for it.
-pub fn cases(lists_text: &str) -> Map<String, Value> {
+pub fn cases(lists_text: &str) -> Map {
     let mut out = Map::new();
     for line in common::lines(lists_text) {
         if let Some(m) = NAME_RE.captures(line).filter(|_| !out.contains_key("name")) {
@@ -125,7 +125,7 @@ pub fn cases(lists_text: &str) -> Map<String, Value> {
 }
 
 /// `page_host()`: the site of the page that asks: one the frame rule is for.
-pub fn page_host(found: &Map<String, Value>) -> String {
+pub fn page_host(found: &Map) -> String {
     let site = found
         .get("frame")
         .and_then(|frame| get(frame, "site"))
@@ -135,7 +135,7 @@ pub fn page_host(found: &Map<String, Value>) -> String {
 }
 
 /// `hosts()`: the page's site and both sides' names of every case.
-pub fn hosts(found: &Map<String, Value>) -> Vec<String> {
+pub fn hosts(found: &Map) -> Vec<String> {
     let mut out = vec![page_host(found)];
     for case in found.values() {
         for side in SIDES {
@@ -147,7 +147,7 @@ pub fn hosts(found: &Map<String, Value>) -> Vec<String> {
 
 /// `page_html()`: the page on another site that asks for both sides of every case and reports what became of
 /// them.
-pub fn page_html(found: &Map<String, Value>) -> String {
+pub fn page_html(found: &Map) -> String {
     let mut asks = String::new();
     for (kind, case) in found {
         for side in SIDES {
@@ -186,9 +186,10 @@ pub type Headers = Vec<(String, String)>;
 fn merge(headers: &mut Headers, more: &Value) {
     for (name, value) in more.as_object().into_iter().flatten() {
         let value = py::str(value);
-        match headers.iter_mut().find(|(k, _)| k == name) {
+        let name = name.to_string_lossy();
+        match headers.iter_mut().find(|(k, _)| *k == name) {
             Some(slot) => slot.1 = value,
-            None => headers.push((name.clone(), value)),
+            None => headers.push((name, value)),
         }
     }
 }
@@ -199,11 +200,7 @@ fn of(pairs: &[(&str, &str)]) -> Headers {
 
 /// `answer()`: what the local server answers a request with: the status, the headers and the body; Err with the
 /// ValueError's words for a target (or a redirect it is compared with) urlsplit refuses.
-pub fn answer(
-    found: &Map<String, Value>,
-    host: &str,
-    target: &str,
-) -> std::result::Result<(u16, Headers, Vec<u8>), String> {
+pub fn answer(found: &Map, host: &str, target: &str) -> std::result::Result<(u16, Headers, Vec<u8>), String> {
     let (path, _) = common::urlsplit(target)?;
     let html = [("Content-Type", "text/html; charset=utf-8")];
     let script = [("Content-Type", "text/javascript")];
@@ -249,7 +246,7 @@ pub fn answer(
 
 /// `problems()`: the cases whose two sides did not end as the mode wants; a ValueError for a mode that is not
 /// one.
-pub fn problems(mode: &str, found: &Map<String, Value>, results: Option<&Value>) -> Result<Vec<String>> {
+pub fn problems(mode: &str, found: &Map, results: Option<&Value>) -> Result<Vec<String>> {
     if !MODES.contains(&mode) {
         return Err(Error::Value(mode.to_string()));
     }
@@ -295,7 +292,7 @@ fn send(reply: &mut thoron_qa::http::Responder, status: u16, headers: &Headers, 
 
 type Posted = Arc<Mutex<Option<Value>>>;
 
-fn header_server(found: &Map<String, Value>) -> Result<(Server, Posted)> {
+fn header_server(found: &Map) -> Result<(Server, Posted)> {
     let posted: Posted = Arc::new(Mutex::new(None));
     let (found, results) = (found.clone(), posted.clone());
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
@@ -333,7 +330,7 @@ fn header_server(found: &Map<String, Value>) -> Result<(Server, Posted)> {
 pub fn run_mode(
     browser: &Path,
     work: &Path,
-    found: &Map<String, Value>,
+    found: &Map,
     mode: &str,
     out: &mut dyn Write,
     err: &mut dyn Write,

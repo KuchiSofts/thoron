@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-mail mail-check` and `mail-imap-check`: the checks' verdicts (the feeds made up, the
 //! mail server and the date as IMAP writes it are tested with thoron-qa).
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::with;
 use crate::mail_check as mc;
@@ -258,12 +258,13 @@ fn test_new_seen_restart() {
 
 #[test]
 fn test_backup() {
-    let sealed = json!({"sealed": true, "data": "AAAA"}).to_string();
-    let bare = json!({"sealed": false, "accounts": [{"email": mi::EMAIL}]}).to_string();
-    let plain = json!({"sealed": false, "accounts": [{"email": mi::EMAIL, "password": mi::PASSWORD}]}).to_string();
+    let sealed = thoron_qa::py::compact(&json!({"sealed": true, "data": "AAAA"}));
+    let bare = thoron_qa::py::compact(&json!({"sealed": false, "accounts": [{"email": mi::EMAIL}]}));
+    let plain =
+        thoron_qa::py::compact(&json!({"sealed": false, "accounts": [{"email": mi::EMAIL, "password": mi::PASSWORD}]}));
     let answers = json!({"removed": false, "wrong": "wrong", "none": "passphrase", "changed": "wrong", "bare": "",
                          "bare_boxes": 0, "right": "", "right_boxes": 1});
-    let answers: Map<String, Value> = answers.as_object().unwrap().clone();
+    let answers: Map = answers.as_object().unwrap().clone();
     let back = boxes(&[mailbox(4, 0, "", None)]);
     assert!(mi::backup_problems(&sealed, &bare, &plain, &answers, &back)
         .unwrap()
@@ -294,11 +295,31 @@ fn test_backup() {
 
 #[test]
 fn test_a_sealed_backup_is_changed_at_its_end() {
-    let sealed = json!(json!({"sealed": true, "data": "QUJDREVGR0g="}).to_string());
+    let sealed = json!(thoron_qa::py::compact(&json!({"sealed": true, "data": "QUJDREVGR0g="})));
     assert_eq!(
         mi::changed_backup(&sealed).unwrap(),
         "{\"sealed\": true, \"data\": \"QUJDREAAAAAA\"}"
     );
-    let ends = json!(json!({"data": "xxAAAAAA"}).to_string());
+    let ends = json!(thoron_qa::py::compact(&json!({"data": "xxAAAAAA"})));
     assert_eq!(mi::changed_backup(&ends).unwrap(), "{\"data\": \"xxBBBBBB\"}");
+}
+
+#[test]
+fn test_lists_compare_as_python_compares_them_at_any_depth() {
+    use crate::common::lt;
+    assert!(lt(&json!([1, [2, "a"]]), &json!([1, [2, "b"]])).unwrap());
+    assert!(!lt(&json!([1, 2]), &json!([1, 2])).unwrap());
+    assert!(lt(&json!([1]), &json!([1, 0])).unwrap());
+    assert!(lt(&json!([[1], "x"]), &json!([[1], 2])).is_err());
+    // as deep as pyjson reads, on the 1 MB stack of a Windows program's main thread
+    let depth = thoron_common::json::MOST_DEPTH;
+    let deep = |inner: &str| thoron_common::pyjson::loads(&("[".repeat(depth - 1) + inner + &"]".repeat(depth - 1)));
+    let (a, b) = (deep("1").unwrap(), deep("2").unwrap());
+    let less = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || lt(&a, &b).unwrap())
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(less);
 }

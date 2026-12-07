@@ -422,7 +422,7 @@ fn test_the_made_up_site_and_its_ads_over_https() {
 fn test_every_name_on_the_site_is_made_up() {
     let page = std::str::from_utf8(ARTICLE).unwrap();
     assert!(!page.contains("http://")); // all over HTTPS, as real sites are
-    assert!(thoron_qa::py::dumps(&serde_json::json!(NEWS)).contains("news.example"));
+    assert!(thoron_qa::py::dumps(&thoron_common::py_json!(NEWS)).contains("news.example"));
     assert!(MAIL_USER.ends_with("@example.com"));
 }
 

@@ -9,8 +9,8 @@
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use serde_json::{Map, Value};
 use thoron_common::pyjson;
+use thoron_common::pyjson::{Map, Value};
 
 use crate::error::{Error, Result};
 
@@ -63,95 +63,51 @@ pub fn int(text: &str) -> Option<i64> {
     thoron_common::python::int64(text)
 }
 
-// --- JSON: thoron-common's pyjson, on the checks' serde_json values ---------------------------------------------
-
-/// The deepest nesting the checks read: serde_json's own limit, kept because its values drop and convert by
-/// recursion (Python reads up to `pyjson::MOST_DEPTH`).
-const MOST_SERDE_DEPTH: usize = 128;
-
-/// A serde_json value as `json.loads` would have given it, for Python's writing, showing and comparing.
-fn to_py(value: &Value) -> pyjson::Value {
-    match value {
-        Value::Null => pyjson::Value::Null,
-        Value::Bool(b) => pyjson::Value::Bool(*b),
-        Value::Number(n) if n.is_f64() => pyjson::Value::Float(n.as_f64().unwrap_or(0.0)),
-        Value::Number(n) => pyjson::Value::Int(n.to_string()),
-        Value::String(s) => pyjson::Value::str(s),
-        Value::Array(items) => pyjson::Value::List(items.iter().map(to_py).collect()),
-        Value::Object(map) => pyjson::Value::Map(map.iter().map(|(k, v)| (k.into(), to_py(v))).collect()),
-    }
-}
-
-/// What `json.loads` gave, as a serde_json value: an integer past 64 bits becomes a float (serde_json's own way),
-/// a lone surrogate U+FFFD; NaN and Infinity, which serde_json cannot hold, are refused.
-fn to_serde(value: &pyjson::Value) -> Result<Value> {
-    Ok(match value {
-        pyjson::Value::Null => Value::Null,
-        pyjson::Value::Bool(b) => Value::Bool(*b),
-        pyjson::Value::Int(digits) => match (digits.parse::<i64>(), digits.parse::<u64>()) {
-            (Ok(n), _) => Value::from(n),
-            (_, Ok(n)) => Value::from(n),
-            _ => float_value(digits.parse::<f64>().unwrap_or(f64::NAN))?,
-        },
-        pyjson::Value::Float(x) => float_value(*x)?,
-        pyjson::Value::Str(text) => Value::String(text.to_string_lossy()),
-        pyjson::Value::List(items) => Value::Array(items.iter().map(to_serde).collect::<Result<_>>()?),
-        pyjson::Value::Map(pairs) => Value::Object(
-            pairs
-                .iter()
-                .map(|(k, v)| Ok((k.to_string_lossy(), to_serde(v)?)))
-                .collect::<Result<Map<String, Value>>>()?,
-        ),
-    })
-}
-
-fn float_value(x: f64) -> Result<Value> {
-    serde_json::Number::from_f64(x)
-        .map(Value::Number)
-        .ok_or_else(|| Error::Value(format!("{} cannot be held in a JSON value here", float_repr(x))))
-}
+// --- JSON: thoron-common's pyjson, the values as Python holds them ----------------------------------------------
 
 fn json_error(error: pyjson::Error) -> Error {
     Error::Value(error.to_string())
 }
 
-const SERDE_READ: pyjson::Read = pyjson::Read {
-    most_depth: MOST_SERDE_DEPTH,
-    whole_numbers: false,
-    single_keys: false,
-};
-
-/// `json.loads(text)`.
+/// `json.loads(text)`: integers of any length, lone surrogates, NaN and Infinity kept, and nesting read as deep as
+/// Python reads it.
 pub fn loads(text: &str) -> Result<Value> {
-    to_serde(&pyjson::loads_with(text, SERDE_READ).map_err(json_error)?)
+    pyjson::loads(text).map_err(json_error)
+}
+
+/// `json.loads(text)` of a str that may hold a lone surrogate (a value read from JSON).
+pub fn loads_text(text: &pyjson::Text) -> Result<Value> {
+    pyjson::loads_text(text).map_err(json_error)
 }
 
 /// `json.loads(bytes)`: their encoding as json finds it (UTF-8 unless a BOM or zero bytes say otherwise).
 pub fn loads_bytes(bytes: &[u8]) -> Result<Value> {
-    to_serde(&pyjson::loads_bytes_with(bytes, SERDE_READ).map_err(json_error)?)
+    pyjson::loads_bytes(bytes).map_err(json_error)
 }
 
 /// `json.dumps(value)`: on one line, ", " between items and ": " after keys, ASCII only.
 pub fn dumps(value: &Value) -> String {
-    pyjson::dumps(&to_py(value), pyjson::Style::default())
+    pyjson::dumps(value, pyjson::Style::default())
+}
+
+/// `json.dumps(value, separators=(",", ":"), ensure_ascii=False)`: the shortest form, the text as it is.
+pub fn compact(value: &Value) -> String {
+    pyjson::dumps(value, pyjson::Style::default().separators(",", ":").ensure_ascii(false))
 }
 
 /// `json.dumps(value, indent=indent)`: an item a line, "," at the end of a line, ASCII only.
 pub fn dumps_indent(value: &Value, indent: usize) -> String {
-    pyjson::dumps(&to_py(value), pyjson::Style::default().indent(indent))
+    pyjson::dumps(value, pyjson::Style::default().indent(indent))
 }
 
 /// `repr()` of what `json.loads` gives: None, True, 'text', [1, 2], {'key': 'value'}.
 pub fn repr(value: &Value) -> String {
-    to_py(value).repr()
+    value.repr()
 }
 
 /// `str()` of what `json.loads` gives: a text as it is, anything else as `repr()`.
 pub fn str(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        other => to_py(other).py_str(),
-    }
+    value.py_str()
 }
 
 /// `str()` of a value that may be missing (`d.get(key)`): None when it is.
@@ -166,12 +122,7 @@ pub fn repr_of(value: Option<&Value>) -> String {
 
 /// Whether Python counts the value as true.
 pub fn truthy(value: &Value) -> bool {
-    // a container's truth is its length alone: it is not copied whole for that
-    match value {
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(map) => !map.is_empty(),
-        scalar => to_py(scalar).truthy(),
-    }
+    value.truthy()
 }
 
 /// Whether a value that may be missing counts as true (`d.get(key)` is None when it is missing).
@@ -182,18 +133,19 @@ pub fn truthy_of(value: Option<&Value>) -> bool {
 /// `a == b` as Python compares what `json.loads` gives: numbers and booleans by value (True == 1 == 1.0),
 /// lists item by item, objects key by key whatever their order.
 pub fn eq(a: &Value, b: &Value) -> bool {
-    to_py(a) == to_py(b)
+    a == b
 }
 
-/// What `json.loads` gave as a Python number: an int (a bool as 0 or 1) or a float; None for anything else.
+/// What `json.loads` gave as a Python number: an int (a bool as 0 or 1) or a float; None for anything else. An
+/// int past 128 bits is taken as the float nearest it.
 pub fn number(value: &Value) -> Option<Number> {
     match value {
         Value::Bool(b) => Some(Number::Int(i128::from(*b))),
-        Value::Number(n) => Some(match (n.as_i64(), n.as_u64()) {
-            (Some(i), _) => Number::Int(i128::from(i)),
-            (_, Some(u)) => Number::Int(i128::from(u)),
-            _ => Number::Float(n.as_f64().unwrap_or(f64::NAN)),
+        Value::Int(digits) => Some(match digits.parse::<i128>() {
+            Ok(n) => Number::Int(n),
+            Err(_) => Number::Float(digits.parse::<f64>().unwrap_or(f64::NAN)),
         }),
+        Value::Float(x) => Some(Number::Float(*x)),
         _ => None,
     }
 }
@@ -209,7 +161,7 @@ pub fn contains(list: &[Value], value: &Value) -> bool {
 }
 
 /// `d.get(key)` of an object; None for a missing key or anything that is not an object.
-pub fn get<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+pub fn get<'a>(map: &'a Map, key: &str) -> Option<&'a Value> {
     map.get(key)
 }
 

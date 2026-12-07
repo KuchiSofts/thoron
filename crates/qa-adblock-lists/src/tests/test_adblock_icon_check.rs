@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-lists adblock-icon-check`: Thoron adblock, its shield in the address bar and the
 //! toolbar: the offline check (ROADMAP P5.52, P5.71, P5.72).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use super::{golden, repr};
 use crate::adblock_icon_check::{self as ic, Picture};

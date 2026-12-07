@@ -15,7 +15,6 @@ path = "src/main.rs"
 [dependencies]
 base64 = "0.22"
 regex = "1"
-serde_json = { version = "1", features = ["preserve_order"] }
 thoron-browser-checks = { path = "../browser-checks" }
 thoron-common = { path = "../common" }
 thoron-qa = { path = "../qa" }

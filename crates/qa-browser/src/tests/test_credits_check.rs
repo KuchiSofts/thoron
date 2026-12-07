@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-browser credits-check`: chrome://credits lists what Thoron is built from, the offline check
 //! (ROADMAP P2.5).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::credits_check as cc;
 

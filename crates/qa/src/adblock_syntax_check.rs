@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use crate::adblock_site_switch_check::open;

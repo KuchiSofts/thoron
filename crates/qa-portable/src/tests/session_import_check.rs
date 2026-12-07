@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_sessions::{self as sessions, Pickle, PickleWriter};
 
 use crate::session_golden as golden;
@@ -21,7 +21,7 @@ pub fn golden_folder() -> PathBuf {
 
 fn reading(browser: &str) -> Value {
     let text = fs::read_to_string(golden_folder().join(browser).join("expected.json")).unwrap();
-    serde_json::from_str(&text).unwrap()
+    thoron_common::pyjson::loads(&text).unwrap()
 }
 
 #[test]

@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::Temp;
 use crate::sandbox_install_check::*;
@@ -15,10 +15,7 @@ const OLD: &str = "158.0.8127.3010";
 const NEW: &str = "158.0.8127.6500";
 
 fn object(value: Value) -> Results {
-    match value {
-        Value::Object(map) => map,
-        _ => Map::new(),
-    }
+    value.into_object().unwrap_or_default()
 }
 
 /// `{**a, **b}`.
@@ -102,9 +99,9 @@ fn test_each_failure_lands_in_its_step() {
     ];
     for (change, name, words) in cases {
         let found = problems(&merge(&[&good(), &object(change.clone())]));
-        assert_eq!(step(&found, name).len(), 1, "{change}: {found:?}");
-        assert!(step(&found, name)[0].contains(words), "{change}: {found:?}");
-        assert_eq!(count(&found), 1, "{change}: {found:?}");
+        assert_eq!(step(&found, name).len(), 1, "{change:?}: {found:?}");
+        assert!(step(&found, name)[0].contains(words), "{change:?}: {found:?}");
+        assert_eq!(count(&found), 1, "{change:?}: {found:?}");
     }
     let found = problems(&merge(&[
         &good(),
@@ -187,7 +184,7 @@ fn test_what_an_in_use_update_can_get_wrong() {
     ];
     for (change, words) in cases {
         let found = update_problems(&merge(&[&updated(), &object(change.clone())]));
-        assert!(found.iter().any(|f| f.contains(&words)), "{change}: {found:?}");
+        assert!(found.iter().any(|f| f.contains(&words)), "{change:?}: {found:?}");
     }
 }
 
@@ -299,8 +296,8 @@ fn test_what_the_task_can_get_wrong() {
     ];
     for (change, words) in cases {
         let found = task_problems(&merge(&[&good(), &task(), &object(change.clone())]));
-        assert_eq!(found.len(), 1, "{change}: {found:?}");
-        assert!(found[0].contains(words), "{change}: {found:?}");
+        assert_eq!(found.len(), 1, "{change:?}: {found:?}");
+        assert!(found[0].contains(words), "{change:?}: {found:?}");
     }
     let found = task_problems(&merge(&[
         &good(),
@@ -381,8 +378,8 @@ fn test_what_a_delta_can_get_wrong() {
     ];
     for (change, words) in cases {
         let found = delta_problems(&merge(&[&delta_good(), &object(change.clone())]));
-        assert_eq!(found.len(), 1, "{change}: {found:?}");
-        assert!(found[0].contains(&words), "{change}: {found:?}");
+        assert_eq!(found.len(), 1, "{change:?}: {found:?}");
+        assert!(found[0].contains(&words), "{change:?}: {found:?}");
     }
 }
 

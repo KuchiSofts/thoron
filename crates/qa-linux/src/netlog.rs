@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_qa::bench::{self, Pages, PingServer};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
@@ -84,7 +84,7 @@ pub fn build_of(log_text: &str) -> Option<String> {
 }
 
 /// Every host other than the local machine that appears in the log, with how often.
-pub fn hosts(log_text: &str) -> Map<String, Value> {
+pub fn hosts(log_text: &str) -> Map {
     static URL: OnceLock<Regex> = OnceLock::new();
     static HOST: OnceLock<Regex> = OnceLock::new();
     static PAIR: OnceLock<Regex> = OnceLock::new();
@@ -102,7 +102,7 @@ pub fn hosts(log_text: &str) -> Map<String, Value> {
             let h = clean(&c[1]);
             if h.contains('.') || h == LOCAL_NETWORK {
                 let n = found.get(&h).and_then(Value::as_i64).unwrap_or(0);
-                found.insert(h, json!(n + 1));
+                found.insert(h.into(), json!(n + 1));
             }
         }
     }
@@ -116,7 +116,7 @@ fn component_parts(path: &Path) -> Vec<String> {
 }
 
 /// The components a profile holds: each folder of the user data directory with a versioned manifest.
-pub fn arrived(user_data: &Path) -> Map<String, Value> {
+pub fn arrived(user_data: &Path) -> Map {
     let mut manifests = Vec::new();
     for first in std::fs::read_dir(user_data).into_iter().flatten().flatten() {
         if !first.path().is_dir() {
@@ -145,7 +145,7 @@ pub fn arrived(user_data: &Path) -> Map<String, Value> {
                 .and_then(Path::file_name)
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            found.insert(name, json!(py::str_of(data.get("version"))));
+            found.insert(name.into(), json!(py::str_of(data.get("version"))));
         }
     }
     found
@@ -196,7 +196,7 @@ pub struct Capture {
     pub work: PathBuf,
     pub seconds: f64,
     pub switches: Vec<String>,
-    pub prefs: Map<String, Value>,
+    pub prefs: Map,
     pub names: Option<HashMap<i64, String>>,
     pub keep_log: bool,
     pub page: Option<String>,
@@ -250,16 +250,13 @@ fn one(
         return Err(Error::Runtime("the browser wrote no network log".into()));
     }
     let mut run = Map::new();
-    run.insert("hosts".into(), Value::Object(hosts(&text)));
-    run.insert(
-        "build".into(),
-        build_of(&text).map(Value::String).unwrap_or(Value::Null),
-    );
-    if let Value::Object(parts) = digest(&text, names, Some(launched)) {
+    run.insert("hosts".into(), Value::Map(hosts(&text)));
+    run.insert("build".into(), build_of(&text).map(Value::from).unwrap_or(Value::Null));
+    if let Some(parts) = digest(&text, names, Some(launched)).into_object() {
         run.extend(parts);
     }
-    run.insert("arrived".into(), Value::Object(held));
-    Ok(Value::Object(run))
+    run.insert("arrived".into(), Value::Map(held));
+    Ok(Value::Map(run))
 }
 
 /// One fresh profile; with `again` also a later start of the same profile, under "again".
@@ -313,7 +310,7 @@ pub fn capture(hooks: &Hooks, c: &Capture, err: &mut dyn Write) -> Result<Value>
             );
             match later {
                 Ok(later) => {
-                    if let Value::Object(map) = &mut result {
+                    if let Value::Map(map) = &mut result {
                         map.insert("again".into(), later);
                     }
                 }
@@ -341,20 +338,20 @@ fn number(value: Option<&Value>) -> f64 {
     value.and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-fn count(map: &mut Map<String, Value>, key: &str) {
+fn count(map: &mut Map, key: &str) {
     let n = map.get(key).and_then(Value::as_i64).unwrap_or(0);
-    map.insert(key.to_string(), json!(n + 1));
+    map.insert(key.to_string().into(), json!(n + 1));
 }
 
 /// Per host over all runs: in how many runs, requests per run, when first, who asked, for what, answers.
-pub fn by_host(runs: &[Value]) -> Map<String, Value> {
+pub fn by_host(runs: &[Value]) -> Map {
     struct Host {
         runs: BTreeSet<usize>,
         requests: BTreeMap<usize, i64>,
         first: BTreeMap<usize, f64>,
-        asked_by: Map<String, Value>,
-        paths: Map<String, Value>,
-        answers: Map<String, Value>,
+        asked_by: Map,
+        paths: Map,
+        answers: Map,
     }
     let mut order: Vec<String> = Vec::new();
     let mut table: HashMap<String, Host> = HashMap::new();
@@ -398,7 +395,7 @@ pub fn by_host(runs: &[Value]) -> Map<String, Value> {
         let h = &table[&host];
         let first: Vec<Value> = h.runs.iter().map(|i| json!(h.first[i])).collect();
         out.insert(
-            host.clone(),
+            host.clone().into(),
             json!({"runs": h.runs.len(), "requests": h.runs.iter().map(|i| h.requests[i]).collect::<Vec<_>>(),
                    "first": first, "asked_by": h.asked_by, "paths": h.paths, "answers": h.answers}),
         );
@@ -416,8 +413,8 @@ fn span(values: &[f64]) -> String {
     }
 }
 
-fn top(counted: &Map<String, Value>, most: usize) -> String {
-    let mut ranked: Vec<(&String, i64)> = counted
+fn top(counted: &Map, most: usize) -> String {
+    let mut ranked: Vec<(&Text, i64)> = counted
         .iter()
         .map(|(name, n)| (name, n.as_i64().unwrap_or(0)))
         .collect();
@@ -436,7 +433,7 @@ fn top(counted: &Map<String, Value>, most: usize) -> String {
 }
 
 /// The hosts of a measurement as a table, most mentioned first.
-pub fn to_markdown(found: &Map<String, Value>, label: &str, seconds: f64, page: &str) -> String {
+pub fn to_markdown(found: &Map, label: &str, seconds: f64, page: &str) -> String {
     let mut out = vec![
         format!("# Hosts contacted by a fresh {label} profile"),
         String::new(),
@@ -448,7 +445,7 @@ pub fn to_markdown(found: &Map<String, Value>, label: &str, seconds: f64, page: 
         "| Host | Log entries |".into(),
         "|---|---|".into(),
     ];
-    let mut rows: Vec<(&String, i64)> = found.iter().map(|(h, n)| (h, n.as_i64().unwrap_or(0))).collect();
+    let mut rows: Vec<(&Text, i64)> = found.iter().map(|(h, n)| (h, n.as_i64().unwrap_or(0))).collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
     out.extend(rows.iter().map(|(h, n)| format!("| {h} | {n} |")));
     if found.is_empty() {
@@ -477,7 +474,7 @@ pub fn detail_markdown(runs: &[Value]) -> String {
         "|---|---|---|---|---|---|---|".into(),
     ];
     let table = by_host(runs);
-    let mut hosts: Vec<(&String, &Value)> = table.iter().collect();
+    let mut hosts: Vec<(&Text, &Value)> = table.iter().map(|(k, v)| (k, v)).collect();
     // key=lambda kv: (statistics.median(kv[1]["first"]), kv[0]): the tuples compared as Python compares them
     thoron_common::pysort::sort_by_key(
         &mut hosts,
@@ -510,7 +507,7 @@ pub fn detail_markdown(runs: &[Value]) -> String {
             .flatten()
             .map(|(h, _)| h)
         {
-            *looked.entry(host.clone()).or_insert(0) += 1;
+            *looked.entry(host.to_string_lossy()).or_insert(0) += 1;
         }
     }
     if !looked.is_empty() {
@@ -564,7 +561,7 @@ pub fn detail_markdown(runs: &[Value]) -> String {
             .flatten()
             .map(|(n, _)| n)
         {
-            *held.entry(name.clone()).or_insert(0) += 1;
+            *held.entry(name.to_string_lossy()).or_insert(0) += 1;
         }
     }
     if !held.is_empty() {
@@ -589,7 +586,7 @@ pub fn contacted(runs: &[Value], names: &[String]) -> Vec<String> {
             .flatten()
             .map(|(h, _)| h)
         {
-            seen.insert(host.clone());
+            seen.insert(host.to_string_lossy());
         }
         for r in run.get("requests").and_then(Value::as_array).into_iter().flatten() {
             seen.insert(py::str_of(r.get("host")));
@@ -615,7 +612,7 @@ fn pref_type(text: &str) -> std::result::Result<(), Option<String>> {
     pref(text).map(|_| ()).map_err(Some)
 }
 
-fn add_hosts(into: &mut Map<String, Value>, from: Option<&Value>) {
+fn add_hosts(into: &mut Map, from: Option<&Value>) {
     for (h, n) in from.and_then(Value::as_object).into_iter().flatten() {
         let have = into.get(h).and_then(Value::as_i64).unwrap_or(0);
         into.insert(h.clone(), json!(have + n.as_i64().unwrap_or(0)));
@@ -666,7 +663,7 @@ pub fn main_with(
     // type=_pref: argparse checked each one as it read it
     let mut prefs = Map::new();
     for (name, value) in a.list("--pref").iter().filter_map(|text| pref(text).ok()) {
-        prefs.insert(name, value);
+        prefs.insert(name.into(), value);
     }
     let seconds = a.float("--seconds").unwrap_or(120.0);
     let label = a.get("--label").unwrap_or("browser").to_string();

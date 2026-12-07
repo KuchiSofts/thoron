@@ -7,8 +7,8 @@
 
 use std::fs;
 
-use serde_json::{json, Value};
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::{json, Value};
 
 use super::fake_system::FakeSystem;
 use super::{merge, object, Temp};
@@ -72,8 +72,8 @@ fn test_each_step_that_differs_from_the_guide() {
     ];
     for (change, name) in cases {
         let found = problems(&merge(&[&good(), &object(change.clone())]));
-        assert_eq!(step(&found, name).len(), 1, "{change}: {found:?}");
-        assert_eq!(count(&found), 1, "{change}: {found:?}");
+        assert_eq!(step(&found, name).len(), 1, "{change:?}: {found:?}");
+        assert_eq!(count(&found), 1, "{change:?}: {found:?}");
     }
 }
 
@@ -243,10 +243,10 @@ fn logged_on(make: &dyn Fn() -> FakeSystem, change: impl FnOnce(&mut FakeSystem)
 fn ps_of(value: &Value) -> Ps {
     match value {
         Value::Bool(b) => Ps::Bool(*b),
-        Value::String(s) => Ps::Str(s.clone()),
-        Value::Number(n) => Ps::Int(n.as_i64().expect("an integer")),
-        Value::Object(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.clone(), ps_of(v))).collect()),
-        other => panic!("not written by the logon: {other}"),
+        Value::Str(s) => Ps::Str(s.to_string_lossy()),
+        n @ (Value::Int(_) | Value::Float(_)) => Ps::Int(n.as_i64().expect("an integer")),
+        Value::Map(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of(v))).collect()),
+        other => panic!("not written by the logon: {other:?}"),
     }
 }
 
@@ -255,7 +255,7 @@ fn results(system: &FakeSystem) -> Ps {
     let text = system.text(RESULTS).expect("results.json");
     let text = text.strip_prefix('\u{feff}').expect("a BOM first");
     let text = text.strip_suffix("\r\n").expect("a CRLF last");
-    let value: Value = serde_json::from_str(text).unwrap();
+    let value: Value = thoron_common::pyjson::loads(text).unwrap();
     let ps = ps_of(&value);
     assert_eq!(powershell::convert_to_json(&ps, 5), text);
     ps

@@ -4,11 +4,11 @@
 //! The tests of `thoron-qa-browser video-check`: the video check's own judgement; playing the clips needs a build and
 //! ffmpeg.
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::video_check as vc;
 
-fn results(items: Value) -> Map<String, Value> {
+fn results(items: Value) -> Map {
     items.as_object().unwrap().clone()
 }
 

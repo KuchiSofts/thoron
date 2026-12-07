@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::sandbox_install_check::Results;
 use thoron_qa::uia::fake::{Node, World};
 
@@ -108,8 +108,8 @@ fn test_each_step_that_goes_wrong() {
     ];
     for (change, name) in cases {
         let found = problems(&merge(&[&good(), &object(change.clone())]));
-        assert_eq!(step(&found, name).len(), 1, "{change}: {found:?}");
-        assert_eq!(count(&found), 1, "{change}: {found:?}");
+        assert_eq!(step(&found, name).len(), 1, "{change:?}: {found:?}");
+        assert_eq!(count(&found), 1, "{change:?}: {found:?}");
     }
 }
 
@@ -167,7 +167,7 @@ fn test_the_made_up_data_is_written_and_read_as_data_py_did() {
         data(&["read", &root]),
         (0, "{\"bookmark\": true, \"history\": true}\n".to_string())
     );
-    let marks: Value = serde_json::from_str(&fs::read_to_string(profile.join("Bookmarks")).unwrap()).unwrap();
+    let marks: Value = thoron_common::pyjson::loads(&fs::read_to_string(profile.join("Bookmarks")).unwrap()).unwrap();
     assert_eq!(marks["roots"]["bookmark_bar"]["children"][0]["url"], BOOKMARK);
     assert_eq!(marks["roots"]["synced"]["name"], "Mobile bookmarks");
     let db = thoron_common::sqlite::Connection::open(&profile.join("History"), true).unwrap();
@@ -275,20 +275,21 @@ fn sandbox() -> FakeSystem {
     }));
     let (dialog_asked, status_asked, named_asked) = (Cell::new(0), Cell::new(0), Cell::new(0));
     s.devtools = Some(Box::new(move |_: &FakeSystem, _: &str, message: &str| {
-        let message: Value = serde_json::from_str(message).unwrap();
-        let answer =
-            |value: Value| json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}).to_string();
+        let message: Value = thoron_common::pyjson::loads(message).unwrap();
+        let answer = |value: Value| {
+            thoron_qa::py::compact(&json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}))
+        };
         match message["method"].as_str().unwrap() {
             "Network.setCookie" => {
                 assert_eq!(message["params"]["name"], json!("thoron_import"));
                 assert!(message["params"]["expires"].as_i64().unwrap() > 1_764_763_200);
-                return Ok(json!({"id": 1, "result": {}}).to_string());
+                return Ok(thoron_qa::py::compact(&json!({"id": 1, "result": {}})));
             }
-            "Page.navigate" => return Ok(json!({"id": 1, "result": {"frameId": "F"}}).to_string()),
+            "Page.navigate" => return Ok(thoron_qa::py::compact(&json!({"id": 1, "result": {"frameId": "F"}}))),
             "Network.getAllCookies" => {
                 let jar = json!({"id": 1, "result": {"cookies": [
                     {"name": "thoron_import", "value": "came-along", "domain": ".example.org"}]}});
-                return Ok(jar.to_string());
+                return Ok(thoron_qa::py::compact(&jar));
             }
             _ => {}
         }
@@ -346,8 +347,8 @@ fn desktop() -> World {
     ])
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
 }
 
 #[test]
@@ -356,7 +357,7 @@ fn test_the_import_waits_for_thorium_to_close_and_try_again() {
     let world = desktop();
     assert_eq!(logon(&s, &world, &mut Vec::new()), 0);
     let found = results(&s);
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    let keys: Vec<String> = found.keys().map(|k| k.to_string_lossy()).collect();
     assert_eq!(
         keys,
         [

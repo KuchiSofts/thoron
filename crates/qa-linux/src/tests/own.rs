@@ -9,7 +9,7 @@ use std::path::Path;
 
 use base64::Engine;
 use num_bigint::BigUint;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::{sha256, tar};
 
 use super::{failed_names, Temp, SANDBOX};
@@ -191,7 +191,7 @@ mod apparmor {
     #[test]
     fn test_the_vm_s_files_come_back_from_its_serial_port() {
         let found = results(&serial(&[("system.txt", "restrict=1\n"), ("a b.txt", "\u{e9}")])).unwrap();
-        let names: Vec<&String> = found.keys().collect();
+        let names: Vec<&thoron_common::pyjson::Text> = found.keys().collect();
         assert_eq!(names, ["system.txt", "a b.txt"]);
         assert_eq!(found["a b.txt"], json!("\u{e9}"));
         assert!(results("no markers at all").unwrap().is_empty());

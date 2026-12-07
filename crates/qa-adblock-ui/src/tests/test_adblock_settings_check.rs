@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::adblock_settings_check as sc;
 
@@ -132,7 +132,7 @@ fn test_a_state_of_another_version_keeps_everything_but_its_version() {
     let state = json!({"version": "158.0.1.2", "engine": true, "settings": "abc", "lists": {"easylist": {}}});
     let other = sc::other_version(&state);
     assert_ne!(other["version"], state["version"]);
-    let without = |v: &Value| -> Map<String, Value> {
+    let without = |v: &Value| -> Map {
         v.as_object()
             .unwrap()
             .iter()

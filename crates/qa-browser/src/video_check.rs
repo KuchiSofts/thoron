@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{self, Server};
@@ -381,7 +381,7 @@ pub fn make_clips(folder: &Path) -> Result<()> {
             }
         }
     }
-    files::write_text(&folder.join("four-k.json"), &py::dumps(&Value::Array(made)))?;
+    files::write_text(&folder.join("four-k.json"), &py::dumps(&Value::List(made)))?;
     // fragmented, as a stream is sent
     for name in MSE {
         checked(
@@ -420,7 +420,7 @@ pub fn server(folder: &Path) -> Result<Server> {
 }
 
 /// What fails: a clip that did not play to its end, or dropped too many frames.
-pub fn problems(results: &Map<String, Value>) -> Vec<String> {
+pub fn problems(results: &Map) -> Vec<String> {
     let mut out = Vec::new();
     for (name, r) in results {
         let how = r.get("how");
@@ -470,7 +470,7 @@ fn read_port(profile: &Path) -> Option<u16> {
 }
 
 /// Every clip played in a test browser.
-pub fn run(browser: &Path, work: &Path) -> Result<Map<String, Value>> {
+pub fn run(browser: &Path, work: &Path) -> Result<Map> {
     let clips = work.join("clips");
     make_clips(&clips)?;
     let profile = files::mkdtemp("video-", work)?;
@@ -567,7 +567,7 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map<String, Value>> {
                 quoted(&format!("/{name}")),
                 quoted(kind)
             ))?;
-            results.insert(name, got);
+            results.insert(name.into(), got);
         }
         for name in MSE {
             let kind = CLIPS
@@ -579,7 +579,7 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map<String, Value>> {
                 quoted(&format!("/frag-{name}")),
                 quoted(kind)
             ))?;
-            results.insert(format!("stream {name}"), got);
+            results.insert(format!("stream {name}").into(), got);
         }
         ws.close();
         Ok(())
@@ -633,7 +633,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "{name:22} {how:9} {frames:16} {gpu:4} {error}");
     }
     if let Some(path) = &a.out {
-        if let Err(e) = files::write_text(path, &py::dumps_indent(&Value::Object(results.clone()), 1)) {
+        if let Err(e) = files::write_text(path, &py::dumps_indent(&Value::Map(results.clone()), 1)) {
             return util::complain(err, &e.into());
         }
     }

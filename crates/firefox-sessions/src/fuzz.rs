@@ -59,7 +59,7 @@ pub fn edge_values() -> &'static [Value] {
             Value::str(&format!("https://example.com/{}", "a".repeat(20000))),
             Value::Str(Text::from_wtf8(vec![0xED, 0xA0, 0x80])),
             list(vec![]),
-            Value::Map(Vec::new()),
+            Value::Map(Default::default()),
             list(vec![list(vec![list(vec![list(vec![list(vec![])])])])]),
             Value::map(vec![("entries", Value::Null)]),
             Value::str("gray"),
@@ -243,7 +243,7 @@ fn mutate_values(rng: &mut Random, state: &Value) -> Value {
                 let copy = items[*i].clone();
                 items.insert(*i, copy);
             }
-            (Value::Map(pairs), Step::Key(key)) => pairs.retain(|(k, _)| k != key),
+            (Value::Map(pairs), Step::Key(key)) => pairs.retain(|k, _| k != key),
             _ => {}
         }
         if let Some(i) = state_is_edge {

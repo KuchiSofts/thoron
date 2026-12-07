@@ -16,9 +16,9 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
@@ -119,7 +119,7 @@ pub fn make_sources(folder: &Path) -> Result<Vec<Value>, SystemExit> {
 
 fn list(value: Option<&Value>) -> &[Value] {
     match value {
-        Some(Value::Array(items)) => items,
+        Some(Value::List(items)) => items,
         _ => &[],
     }
 }
@@ -306,15 +306,15 @@ pub fn compare_tabs(expected: &[Shape], session_reading: &str) -> Vec<String> {
     problems
 }
 
-fn object_of(value: &Value) -> Map<String, Value> {
+fn object_of(value: &Value) -> Map {
     match value {
-        Value::Object(map) => map.clone(),
+        Value::Map(map) => map.clone(),
         _ => Map::new(),
     }
 }
 
 /// `(d.get(key) or {})` of an object.
-fn object_at(map: &Map<String, Value>, key: &str) -> Map<String, Value> {
+fn object_at(map: &Map, key: &str) -> Map {
     map.get(key)
         .filter(|v| py::truthy(v))
         .map(object_of)
@@ -349,15 +349,15 @@ pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
         tabs.push("Thoron did not exit through DevTools' Browser.close, so its session may hold less".to_string());
     }
     let session = match found.get("session").filter(|s| py::truthy(s)) {
-        Some(Value::String(text)) => text.clone(),
+        Some(Value::Str(text)) => text.to_string_lossy(),
         Some(other) => py::str(other),
         None => String::new(),
     };
     tabs.extend(compare_tabs(&expected_windows()?, &session));
     let listed = json_of(found.get("extensions"), json!([]));
-    let mut by_id: Vec<(Value, Map<String, Value>)> = Vec::new();
+    let mut by_id: Vec<(Value, Map)> = Vec::new();
     for e in list(Some(&listed)) {
-        if let Value::Object(e) = e {
+        if let Value::Map(e) = e {
             let id = value(e.get("id"));
             match by_id.iter_mut().find(|(k, _)| py::eq(k, &id)) {
                 Some(slot) => slot.1 = e.clone(),
@@ -372,7 +372,7 @@ pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
             ids.sort_by_key(py::str);
             extensions.push(format!(
                 "the store extension is not installed ({})",
-                py::repr(&Value::Array(ids))
+                py::repr(&Value::List(ids))
             ));
         }
         Some(store) => {
@@ -459,7 +459,7 @@ pub fn run(installer: &Path, sessions: &Path, tools: &Path, work: &Path, timeout
     files::copy2(sessions, &work.join("in/thoron-sessions.exe")).map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let listed = make_sources(&work.join("in/sources"))?;
-    files::write_text(&work.join("in/sources.json"), &py::dumps(&Value::Array(listed))).map_err(os_error)?;
+    files::write_text(&work.join("in/sources.json"), &py::dumps(&Value::List(listed))).map_err(os_error)?;
     let config = work.join("thoron-import-tabs.wsb");
     files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
@@ -644,16 +644,16 @@ fn navigate(system: &dyn System, tab: &Value, url: &str) -> std::result::Result<
 /// `Get-Content C:\ThoronTest\in\sources.json -Raw | ConvertFrom-Json`: the browsers (one that is not in a list
 /// is still one). None: the file could not be read, so nothing came down the pipe. Err: it is not JSON (the PC
 /// side writes it, so this is not met).
-fn read_sources(system: &dyn System) -> std::result::Result<Option<Vec<Value>>, String> {
+pub(crate) fn read_sources(system: &dyn System) -> std::result::Result<Option<Vec<Value>>, String> {
     let path = logon::inside_path(&["in", "sources.json"]);
     let Some(text) = logon::read_text_default(system, &path) else {
         eprintln!("Get-Content : Cannot find path '{path}' because it does not exist.");
         return Ok(None);
     };
-    match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Array(sources)) => Ok(Some(sources)),
-        Ok(Value::Null) => Ok(Some(Vec::new())),
-        Ok(one) => Ok(Some(vec![one])),
+    match logon::convert_from_json(&text).map(Value::try_list) {
+        Ok(Ok(sources)) => Ok(Some(sources)),
+        Ok(Err(Value::Null)) => Ok(Some(Vec::new())),
+        Ok(Err(one)) => Ok(Some(vec![one])),
         Err(e) => Err(format!("Invalid JSON primitive: {e}")),
     }
 }

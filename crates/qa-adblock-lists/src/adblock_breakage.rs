@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
 use thoron_common::pyint::{Int, Num};
+use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_common::python;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open, settings_call};
 use thoron_qa::cdp::{Pump, WebSocket};
@@ -315,7 +315,7 @@ fn ratio(n: &Value, u: &Value) -> Value {
     num(n).true_div(&num(u)).map_or(Value::Null, float)
 }
 
-fn page_times<'a>(times: &'a Value, mode: &str) -> Option<&'a Map<String, Value>> {
+fn page_times<'a>(times: &'a Value, mode: &str) -> Option<&'a Map> {
     get(times, mode).and_then(Value::as_object)
 }
 
@@ -327,7 +327,7 @@ pub fn timing_summary(times: &Value, rounds: i64) -> Vec<Value> {
         page_times(times, "ubo").unwrap_or(&empty),
         page_times(times, "native").unwrap_or(&empty),
     );
-    let pages: BTreeSet<&String> = ubo.keys().filter(|p| native.contains_key(*p)).collect();
+    let pages: BTreeSet<&Text> = ubo.keys().filter(|p| native.contains_key(*p)).collect();
     let mut out = Vec::new();
     for r in 0..rounds.max(0) as usize {
         let mut pairs: Vec<(Value, Value)> = Vec::new();
@@ -400,7 +400,7 @@ fn method(e: &Value) -> Option<&str> {
 }
 
 /// One site's load as the events of its tab show it.
-pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Result<Map<String, Value>> {
+pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Result<Map> {
     let mut urls: Vec<(Value, String)> = Vec::new();
     let (mut blocked, mut first_party, mut exceptions, mut loaded) = (0, BTreeSet::new(), 0, false);
     for e in events {
@@ -576,16 +576,16 @@ fn int_answer(reply: Result<Value>) -> Result<i64> {
         Err(e) if e.is_os() => return Err(e),
         Err(_) => return Ok(0),
     };
-    Ok(match common::result_value(&reply) {
-        Value::String(s) => py::int(&s).unwrap_or(0),
-        other => number_of(&other).map(|x| x.trunc() as i64).unwrap_or(0),
+    Ok(match &common::result_value(&reply) {
+        Value::Str(s) => py::int(&s.to_string_lossy()).unwrap_or(0),
+        other => number_of(other).map(|x| x.trunc() as i64).unwrap_or(0),
     })
 }
 
 /// `site`: a domain (its home page) or a full https address, loaded in a new tab.
 pub fn load_site(port: u16, site: &str) -> Result<Value> {
     let mut tab = Tab::new(port)?;
-    let loaded = (|| -> Result<Map<String, Value>> {
+    let loaded = (|| -> Result<Map> {
         for domain in ["Network", "Runtime", "Page"] {
             tab.call(&format!("{domain}.enable"), Value::Null)?;
         }
@@ -620,7 +620,7 @@ pub fn load_site(port: u16, site: &str) -> Result<Value> {
     })();
     tab.close();
     match loaded {
-        Ok(out) => Ok(Value::Object(out)),
+        Ok(out) => Ok(Value::Map(out)),
         Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Value(_)) => {
             let error: String = e.to_string().chars().take(200).collect();
             Ok(
@@ -734,7 +734,7 @@ pub fn run_mode(
     extension: Option<&Path>,
     sites: &[String],
     progress: &mut dyn FnMut(&str),
-) -> Result<Map<String, Value>> {
+) -> Result<Map> {
     let profile = common::mkdtemp("breakage-", work)?;
     let mut proc = bench::spawn(&launch_command(browser, &profile, mode, extension), false)?;
     let mut out = Map::new();
@@ -751,7 +751,7 @@ pub fn run_mode(
         for (i, site) in sites.iter().enumerate() {
             let result = load_site(port, site)?;
             let shown: String = py::dumps(&result).chars().take(160).collect();
-            out.insert(site.clone(), result);
+            out.insert(site.clone().into(), result);
             progress(&format!("{mode} {}/{} {site}: {shown}", i + 1, sites.len()));
         }
         Ok(())
@@ -787,6 +787,10 @@ pub fn public_name(entry: &str) -> Result<String> {
 
 fn key<'a>(value: &'a Value, name: &str) -> Result<&'a Value> {
     get(value, name).ok_or_else(|| Error::key(name))
+}
+
+fn key_of<'a>(value: &'a Value, name: &Text) -> Result<&'a Value> {
+    get(value, name).ok_or_else(|| Error::key_text(name))
 }
 
 /// The breakage report as Markdown.
@@ -828,17 +832,17 @@ pub fn to_markdown(results: &Value) -> Result<String> {
         if !site_flags.is_empty() {
             lines.push("| Site | Flags | Blocked (uBlock Origin / this) |".into());
             lines.push("|---|---|---|".into());
-            let mut sorted: Vec<(&String, &Value)> = site_flags.iter().collect();
+            let mut sorted: Vec<(&Text, &Value)> = site_flags.iter().map(|(k, v)| (k, v)).collect();
             sorted.sort_by(|a, b| a.0.cmp(b.0));
             for (site, fl) in sorted {
-                let ps = per_site.get(site).ok_or_else(|| Error::key(site))?;
+                let ps = per_site.get(site).ok_or_else(|| Error::key_text(site))?;
                 let shown: Vec<String> = items(Some(fl)).iter().map(|f| public_flag(&py::str(f))).collect();
                 lines.push(format!(
                     "| {} | {} | {} / {} |",
-                    public_name(site)?,
+                    public_name(&site.to_string_lossy())?,
                     shown.join("; "),
                     py::str(key(key(ps, REFERENCE)?, "blocked")?),
-                    py::str(key(key(ps, mode)?, "blocked")?)
+                    py::str(key(key_of(ps, mode)?, "blocked")?)
                 ));
             }
             lines.push(String::new());
@@ -1014,7 +1018,7 @@ fn cmd_time(
     let modes = ["ubo", "native"];
     let mut started: Vec<(&str, PathBuf, thoron_qa::process::Process)> = Vec::new();
     let mut ports: Vec<u16> = Vec::new();
-    let mut times: Vec<Map<String, Value>> = modes
+    let mut times: Vec<Map> = modes
         .iter()
         .map(|_| pages.iter().map(|p| (p.clone(), json!([]))).collect())
         .collect();
@@ -1048,7 +1052,7 @@ fn cmd_time(
                     } else {
                         Value::Null
                     };
-                    if let Some(Value::Array(list)) = times[k].get_mut(page) {
+                    if let Some(Value::List(list)) = times[k].get_mut(page) {
                         list.push(value);
                     }
                 }
@@ -1086,7 +1090,7 @@ fn cmd_time(
     let mut per_page = Map::new();
     for p in &pages {
         per_page.insert(
-            p.clone(),
+            p.clone().into(),
             json!({"ubo": times[0].get(p).cloned().unwrap_or(Value::Null),
                    "native": times[1].get(p).cloned().unwrap_or(Value::Null)}),
         );
@@ -1099,7 +1103,7 @@ fn cmd_time(
         let source = format!("the {} pages of {name}", pages.len());
         common::write_lf(md, &timing_markdown(&summary, &source, &version))?;
     }
-    let _ = writeln!(out, "TIME: {}", py::dumps(&Value::Array(summary)));
+    let _ = writeln!(out, "TIME: {}", py::dumps(&Value::List(summary)));
     Ok(0)
 }
 
@@ -1128,7 +1132,7 @@ fn cmd_run(
         let _ = writeln!(out, "{line}");
         let _ = out.flush();
     };
-    let mut per_mode: Vec<Map<String, Value>> = Vec::new();
+    let mut per_mode: Vec<Map> = Vec::new();
     for m in &modes {
         per_mode.push(run_mode(browser, work, m, Some(extension), &sites, &mut progress)?);
     }
@@ -1136,9 +1140,12 @@ fn cmd_run(
     for s in &sites {
         let mut entry = Map::new();
         for (k, m) in modes.iter().enumerate() {
-            entry.insert(m.to_string(), per_mode[k].get(s).cloned().ok_or_else(|| Error::key(s))?);
+            entry.insert(
+                m.to_string().into(),
+                per_mode[k].get(s).cloned().ok_or_else(|| Error::key(s))?,
+            );
         }
-        per_site.insert(s.clone(), Value::Object(entry));
+        per_site.insert(s.clone().into(), Value::Map(entry));
     }
     let site = |s: &str, m: &str| per_site.get(s).and_then(|e| get(e, m)).cloned().unwrap_or(Value::Null);
     let (mut flags, mut judged) = (Map::new(), Map::new());
@@ -1159,7 +1166,7 @@ fn cmd_run(
             .iter()
             .filter(|s| compare(&site(s, m), &site(s, REFERENCE)).is_some())
             .count();
-        judged.insert(m.to_string(), json!(count));
+        judged.insert(m.to_string().into(), json!(count));
         if !first.is_empty() {
             // load the flagged sites again in both configurations
             let names: Vec<String> = first.iter().map(|(s, _)| s.clone()).collect();
@@ -1178,9 +1185,9 @@ fn cmd_run(
         }
         let mut found = Map::new();
         for (s, f) in first {
-            found.insert(s, json!(f));
+            found.insert(s.into(), json!(f));
         }
-        flags.insert(m.to_string(), Value::Object(found));
+        flags.insert(m.to_string().into(), Value::Map(found));
     }
     let version = common::browser_version(browser);
     let text = common::read_text(Path::new(sites_path))?;
@@ -1197,13 +1204,7 @@ fn cmd_run(
     };
     let counts: Vec<String> = flags
         .iter()
-        .map(|(k, v)| {
-            format!(
-                "{}: {}",
-                thoron_common::python::repr(k),
-                v.as_object().map(|o| o.len()).unwrap_or(0)
-            )
-        })
+        .map(|(k, v)| format!("{}: {}", k.repr(), v.as_object().map(|o| o.len()).unwrap_or(0)))
         .collect();
     let results = json!({"list": list, "browser_version": version, "sites": sites.len(), "modes": modes,
                          "per_site": per_site, "flags": flags, "judged": judged});

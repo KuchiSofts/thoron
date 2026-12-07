@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{Map, Value};
+use thoron_common::pyjson::{Map, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
@@ -103,7 +103,7 @@ fn lang_line(seen: &Value) -> (String, String) {
 pub fn lang_problems(lang: &str, page: &str, seen: &Value, english: &BTreeSet<String>) -> Vec<String> {
     let mut out = Vec::new();
     let page_lang = common::text_of(get(seen, "lang")).to_lowercase();
-    if !page_lang.starts_with(lang) || !py::eq_of(get(seen, "dir"), &Value::String("ltr".into())) {
+    if !page_lang.starts_with(lang) || !py::eq_of(get(seen, "dir"), &Value::Str("ltr".into())) {
         let (l, d) = lang_line(seen);
         out.push(format!("{lang}: {page}: the page is lang {l}, dir {d}"));
     }
@@ -123,8 +123,7 @@ pub fn lang_problems(lang: &str, page: &str, seen: &Value, english: &BTreeSet<St
 /// The English step for one page.
 pub fn english_problems(page: &str, seen: &Value) -> Vec<String> {
     let mut out = Vec::new();
-    if !common::text_of(get(seen, "lang")).starts_with("en")
-        || !py::eq_of(get(seen, "dir"), &Value::String("ltr".into()))
+    if !common::text_of(get(seen, "lang")).starts_with("en") || !py::eq_of(get(seen, "dir"), &Value::Str("ltr".into()))
     {
         let (l, d) = lang_line(seen);
         out.push(format!("english: {page}: the page is lang {l}, dir {d}"));
@@ -158,7 +157,7 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16, lang: &str) -> 
 }
 
 /// `read_pages()`: {page: what READ found}, with the browser in `lang`.
-pub fn read_pages(browser: &Path, work: &Path, lang: &str) -> Result<Map<String, Value>> {
+pub fn read_pages(browser: &Path, work: &Path, lang: &str) -> Result<Map> {
     let profile = common::mkdtemp(&format!("i18n-{lang}-"), work)?;
     let mut found = Map::new();
     let server = Server::start()?;
@@ -184,7 +183,7 @@ pub fn read_pages(browser: &Path, work: &Path, lang: &str) -> Result<Map<String,
                 py::sleep(1.5);
             }
             let seen = common::loads_or(&eval(ws, READ)?, "{}")?;
-            found.insert(name.to_string(), seen);
+            found.insert(name.to_string().into(), seen);
         }
         Ok(())
     })();
@@ -206,6 +205,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     };
     let mut english_sets: Vec<(String, BTreeSet<String>)> = Vec::new();
     for (page, seen) in &english_pages {
+        let page = &page.to_string_lossy();
         let found = english_problems(page, seen);
         let set: BTreeSet<String> = texts_of(seen).into_iter().collect();
         steps.say(&format!(
@@ -227,6 +227,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             Err(e) => return Err(e),
         };
         for (page, seen) in &pages {
+            let page = &page.to_string_lossy();
             let empty = BTreeSet::new();
             let set = english_sets
                 .iter()

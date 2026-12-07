@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -202,15 +202,7 @@ pub fn head(text: &str, n: usize) -> String {
 
 /// Python's name of a value's type, as a TypeError names it.
 pub fn type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
+    value.type_name()
 }
 
 /// `json.loads(value or default)`: the page's JSON text read, `default` when it gave nothing (a TypeError, as
@@ -220,7 +212,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
         return py::loads(default);
     }
     match value {
-        Value::String(text) => py::loads(text),
+        Value::Str(text) => py::loads_text(text),
         other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -231,7 +223,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
 /// `json.loads(value)`: the page's JSON text read (a TypeError, as [`Error::Value`], when it gave no text).
 pub fn loads(value: &Value) -> Result<Value> {
     match value {
-        Value::String(text) => py::loads(text),
+        Value::Str(text) => py::loads_text(text),
         other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -241,21 +233,20 @@ pub fn loads(value: &Value) -> Result<Value> {
 
 /// What the page gave as a dict the check adds to (`seen["font"] = ...`): a TypeError (as [`Error::Value`])
 /// when it is something else.
-pub fn dict(value: Value) -> Result<Map<String, Value>> {
-    match value {
-        Value::Object(map) => Ok(map),
-        other => Err(Error::Type(format!(
+pub fn dict(value: Value) -> Result<Map> {
+    value.try_object().map_err(|other| {
+        Error::Type(format!(
             "'{}' object does not support item assignment",
             type_name(&other)
-        ))),
-    }
+        ))
+    })
 }
 
 /// `value[key]` of what `json.loads` gave: [`Error::Key`] when it is missing, a TypeError (as [`Error::Value`])
 /// when the value is no dict.
 pub fn item<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
     match value {
-        Value::Object(map) => map.get(key).ok_or_else(|| Error::key(key)),
+        Value::Map(map) => map.get(key).ok_or_else(|| Error::key(key)),
         other => Err(Error::Value(format!(
             "{} indices must be integers or slices, not str",
             type_name(other)
@@ -271,7 +262,7 @@ pub fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 /// `d.get(key, "")` as text: the text, or "" when it is missing (`str()` of anything else).
 pub fn text_of(value: &Value, key: &str) -> String {
     match get(value, key) {
-        Some(Value::String(s)) => s.clone(),
+        Some(Value::Str(s)) => s.to_string_lossy(),
         Some(other) => py::str(other),
         None => String::new(),
     }
@@ -280,9 +271,9 @@ pub fn text_of(value: &Value, key: &str) -> String {
 /// `needle in haystack` for what the page gave: a list's item, a text's part, a dict's key.
 pub fn is_in(needle: &str, haystack: &Value) -> bool {
     match haystack {
-        Value::Array(items) => items.iter().any(|item| item.as_str() == Some(needle)),
-        Value::String(text) => text.contains(needle),
-        Value::Object(map) => map.contains_key(needle),
+        Value::List(items) => items.iter().any(|item| item.as_str() == Some(needle)),
+        Value::Str(text) => text.contains(needle),
+        Value::Map(map) => map.contains_key(needle),
         _ => false,
     }
 }
@@ -322,7 +313,7 @@ pub fn is_same(a: Option<&Value>, b: Option<&Value>) -> bool {
     match (a.unwrap_or(&Value::Null), b.unwrap_or(&Value::Null)) {
         (Value::Null, Value::Null) => true,
         (Value::Bool(x), Value::Bool(y)) => x == y,
-        (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64()) {
+        (x @ Value::Int(_), y @ Value::Int(_)) => match (x.as_i64(), y.as_i64()) {
             (Some(x), Some(y)) => x == y && (-5..=256).contains(&x),
             _ => false,
         },
@@ -334,7 +325,8 @@ pub fn is_same(a: Option<&Value>, b: Option<&Value>) -> bool {
 pub fn number(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
-        Value::Number(n) => n.as_f64(),
+        n @ Value::Int(_) => n.as_f64(),
+        Value::Float(x) => Some(*x),
         _ => None,
     }
 }
@@ -400,10 +392,9 @@ pub fn activate(port: u16, target: &Value) -> Result<()> {
 /// `json.loads(urlopen(f"http://127.0.0.1:{port}/json/list").read())`: the browser's targets.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
     let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    match listing {
-        Value::Array(items) => Ok(items),
-        other => Err(Error::Type(format!("'{}' object is not iterable", type_name(&other)))),
-    }
+    listing
+        .try_list()
+        .map_err(|other| Error::Type(format!("'{}' object is not iterable", type_name(&other))))
 }
 
 /// The middle of an element's box as the checks read it (`box["x"] + box["width"] / 2`, and so on).

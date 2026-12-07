@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value, NULL};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -351,7 +351,7 @@ fn download(port: u16, folder: &Path, name: &str, address: &str) -> Result<Visit
         let seen = eval(&mut tab, LOOK);
         tab.close();
         let seen = seen?;
-        let by = blocked_by(if py::truthy(&seen) { &seen } else { &Value::Null });
+        let by = blocked_by(if py::truthy(&seen) { &seen } else { &NULL });
         // the address itself was stopped: a warning page is in the tab
         Ok(is_blocked(by).then_some(by))
     })();

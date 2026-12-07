@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 mod fakes {
     use super::*;

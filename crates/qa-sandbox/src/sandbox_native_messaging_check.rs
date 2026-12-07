@@ -19,9 +19,9 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson;
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::rsa::KeyPair;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -142,7 +142,7 @@ fn base64_of(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-fn object(value: Option<&Value>) -> Option<&Map<String, Value>> {
+fn object(value: Option<&Value>) -> Option<&Map> {
     value.filter(|v| py::truthy(v)).and_then(Value::as_object)
 }
 
@@ -224,7 +224,7 @@ pub fn prepare(browser_dir: &Path, work: &Path, tools: &Path) -> std::result::Re
         &work.join("in").join("tools"),
     )?;
     let ext_id = extension(&work.join("in").join("ext")).map_err(os)?;
-    let hosts: Map<String, Value> = HOSTS
+    let hosts: Map = HOSTS
         .iter()
         .map(|(name, key, step)| (name.to_string(), json!([key, step])))
         .collect();
@@ -343,7 +343,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(
             out,
             "NATIVE MESSAGING CHECK: NOT FINISHED ({})",
-            py::repr(&Value::Object(found))
+            py::repr(&Value::Map(found))
         );
         return 1;
     }
@@ -432,7 +432,7 @@ struct Run {
     config: Value,
     origin: String,
     program: PathBuf,
-    results: Map<String, Value>,
+    results: Map,
 }
 
 impl Run {
@@ -458,7 +458,7 @@ impl Run {
     }
 
     fn save(&self) {
-        let text = py::dumps_indent(&Value::Object(self.results.clone()), 1);
+        let text = py::dumps_indent(&Value::Map(self.results.clone()), 1);
         let _ = files::write_text(&self.out.join("results.json"), &text);
     }
 
@@ -493,7 +493,7 @@ impl Run {
         for (name, entry) in &hosts {
             let key = entry.get(0).map(py::str).unwrap_or_default();
             let answer = entry.get(1).map(py::str).unwrap_or_default();
-            self.register(name, &key, &answer)?;
+            self.register(&name.to_string_lossy(), &key, &answer)?;
         }
         let both = self.config.get("both").map(py::str).ok_or_else(|| Error::key("both"))?;
         self.register(&both, r"Software\Thoron", "thoron")?;
@@ -568,7 +568,10 @@ impl Run {
         let mut ready = false;
         for _ in 0..(READY_SECONDS * 4) {
             let reply = ws.call("Runtime.evaluate", json!({"expression": READY, "returnByValue": true}))?;
-            if reply.get("result").and_then(|r| r.get("value")) == Some(&json!(true)) {
+            if matches!(
+                reply.get("result").and_then(|r| r.get("value")),
+                Some(Value::Bool(true))
+            ) {
                 ready = true;
                 break;
             }
@@ -583,9 +586,9 @@ impl Run {
         names.push(json!(both));
         let reply = ws.call(
             "Runtime.evaluate",
-            json!({"expression": ask(&Value::Array(names)), "awaitPromise": true, "returnByValue": true}),
+            json!({"expression": ask(&Value::List(names)), "awaitPromise": true, "returnByValue": true}),
         )?;
-        self.results.insert("answers".into(), Value::Object(answers(&reply)?));
+        self.results.insert("answers".into(), Value::Map(answers(&reply)?));
         ws.close();
         proc.kill();
         Ok(())
@@ -601,7 +604,7 @@ pub const READY_SECONDS: u32 = 30;
 /// The hosts' answers in the reply of [`ask`]'s Runtime.evaluate: by name, its reply and its error. Unlike the Python
 /// browser script, a question that threw, or a value that is not a list, is an error with its words (that script read
 /// both as no answers at all).
-pub fn answers(reply: &Value) -> Result<Map<String, Value>> {
+pub fn answers(reply: &Value) -> Result<Map> {
     if let Some(details) = reply.get("exceptionDetails") {
         let text = details.get("text").map(py::str).unwrap_or_default();
         let what = details
@@ -632,7 +635,7 @@ pub fn answers(reply: &Value) -> Result<Map<String, Value>> {
             Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
             _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
         };
-        answers.insert(py::str(&n), json!({"reply": r, "error": e}));
+        answers.insert(py::str(&n).into(), json!({"reply": r, "error": e}));
     }
     Ok(answers)
 }

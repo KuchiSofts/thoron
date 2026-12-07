@@ -14,8 +14,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 use thoron_qa::{files, py};
@@ -188,7 +188,7 @@ pub fn problems(r: &Results) -> Vec<String> {
         ("tool", py::eq_of(r.get("tool_exit"), &json!(0)), &tool_exit),
         (
             "wiped",
-            r.get("file_left") == Some(&Value::Bool(false)),
+            matches!(r.get("file_left"), Some(Value::Bool(false))),
             "the password file was left",
         ),
     ];
@@ -206,7 +206,7 @@ pub fn problems(r: &Results) -> Vec<String> {
         out.push("tool: it did not say the file was overwritten and deleted".into());
     }
     let logins: Vec<&Vec<Value>> = match r.get("thoron_logins") {
-        Some(Value::Array(items)) => items.iter().filter_map(Value::as_array).collect(),
+        Some(Value::List(items)) => items.iter().filter_map(Value::as_array).collect(),
         _ => Vec::new(),
     };
     let wanted = [json!(SITE), json!(USER)];
@@ -338,7 +338,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
 pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
     let reached = found.get("reached").map(py::str).unwrap_or_default();
     let _ = writeln!(out, "{}", py::strip(&reached));
-    if let Some(Value::Array(timeline)) = found.get("timeline") {
+    if let Some(Value::List(timeline)) = found.get("timeline") {
         for item in timeline {
             let (when, what) = match item.as_array().map(Vec::as_slice) {
                 Some([when, what]) => (when.as_f64().unwrap_or(0.0), what),

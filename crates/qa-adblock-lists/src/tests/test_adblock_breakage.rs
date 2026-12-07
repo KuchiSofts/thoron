@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::py;
 
 use super::golden;
@@ -434,7 +434,7 @@ fn test_the_texts_are_the_python_checks() {
                        "native": {"p1": [900, 820], "p2": [1800, 1700], "p3": [null, 380]}});
     let summary = ab::timing_summary(&times, 3);
     assert_eq!(
-        py::dumps(&Value::Array(summary.clone())),
+        py::dumps(&Value::List(summary.clone())),
         golden::BREAKAGE_TIMING_SUMMARY
     );
     assert_eq!(
@@ -461,7 +461,7 @@ fn test_the_texts_are_the_python_checks() {
         json!({"method": "Network.loadingFailed", "params": {"requestId": "9", "errorText": "net::ERR_BLOCKED_BY_CLIENT"}}),
     ];
     assert_eq!(
-        py::dumps(&Value::Object(ab::summarise("a.com", &events, 7).unwrap())),
+        py::dumps(&Value::Map(ab::summarise("a.com", &events, 7).unwrap())),
         golden::BREAKAGE_SUMMARY
     );
     let titles: Vec<Value> = [
@@ -473,7 +473,7 @@ fn test_the_texts_are_the_python_checks() {
     .iter()
     .map(|b| json!(ab::page_title(b)))
     .collect();
-    assert_eq!(py::dumps(&Value::Array(titles)), golden::BREAKAGE_TITLES);
+    assert_eq!(py::dumps(&Value::List(titles)), golden::BREAKAGE_TITLES);
 }
 
 #[cfg(windows)]

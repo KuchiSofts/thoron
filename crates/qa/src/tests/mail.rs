@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::error::Error;
 use crate::http;
@@ -286,7 +286,7 @@ fn test_the_pages_send_what_the_python_pages_send() {
          .click(); 1"
     );
     // json.dumps of the Python page's script
-    let drag: String = serde_json::from_str(DRAG_JSON).unwrap();
+    let drag = crate::py::loads(DRAG_JSON).unwrap().as_str().unwrap().to_string();
     assert_eq!(drag_script(A, B), drag);
     assert_eq!(
         save_script("pass \"phrase\" \u{fc}"),

@@ -39,82 +39,92 @@ pub const PLAYER_SRI: &str = "sha384-XNcTTgbNeIx0wra+jzL4dD/FGK837OUayKB78VdFn9O
 pub const STREAM: &str = "https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine/dash.mpd";
 pub const LICENCE: &str = "https://cwip-shaka-proxy.appspot.com/no_auth";
 
-fn version_of(found: &Value) -> Option<&Value> {
-    found.get("version")
+/// `found.get("version") not in ("0.0.0.0", "")` (a found that is not a dict raises AttributeError).
+fn has_version(found: &Value) -> Result<bool> {
+    let version = py::get_of(found, "version")?;
+    Ok(!matches!(version, Some(Value::Str(s)) if s == "0.0.0.0" || s.is_empty()))
 }
 
-fn is_none_version(v: Option<&Value>) -> bool {
-    matches!(v, Some(Value::Str(s)) if s == "0.0.0.0" || s.is_empty())
-}
-
-pub fn absent_problems(found: &Value) -> Vec<String> {
+pub fn absent_problems(found: &Value) -> Result<Vec<String>> {
     if found.is_null() {
-        return vec!["absent: the browser does not list a Widevine component at all (support is off)".into()];
+        return Ok(vec![
+            "absent: the browser does not list a Widevine component at all (support is off)".into(),
+        ]);
     }
-    if !is_none_version(version_of(found)) {
-        return vec![format!(
+    if has_version(found)? {
+        return Ok(vec![format!(
             "absent: a fresh profile already has Widevine {}",
-            py::str_of(version_of(found))
-        )];
+            py::str_of(py::get_of(found, "version")?)
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
-pub fn fetched_problems(found: &Value) -> Vec<String> {
-    let version = version_of(found);
-    if !py::truthy(found) || is_none_version(version) || version.is_none_or(Value::is_null) {
-        return vec![format!("fetched: the module was not installed ({})", py::repr(found))];
+/// `not found or found.get("version") in ("0.0.0.0", "", None)`.
+pub fn fetched_problems(found: &Value) -> Result<Vec<String>> {
+    let missing = !py::truthy(found) || {
+        let version = py::get_of(found, "version")?;
+        matches!(version, None | Some(Value::Null)) || !has_version(found)?
+    };
+    if missing {
+        return Ok(vec![format!(
+            "fetched: the module was not installed ({})",
+            py::str(found)
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
-pub fn keys_problems(found: &Value) -> Vec<String> {
-    if !py::truthy_of(found.get("access")) {
-        return vec![format!(
+pub fn keys_problems(found: &Value) -> Result<Vec<String>> {
+    if !py::truthy_of(py::get_of(found, "access")?) {
+        return Ok(vec![format!(
             "keys: no Widevine for the page: {}",
-            py::str_of(found.get("error"))
-        )];
+            py::str_of(py::get_of(found, "error")?)
+        )]);
     }
-    if !py::truthy_of(found.get("message")) {
-        return vec!["keys: the module made no licence request".into()];
+    if !py::truthy_of(py::get_of(found, "message")?) {
+        return Ok(vec!["keys: the module made no licence request".into()]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
-fn times(samples: &[Value]) -> Vec<f64> {
+/// `[s["time"] for s in samples if s]`.
+fn times(samples: &[Value]) -> Result<Vec<Value>> {
     samples
         .iter()
         .filter(|s| py::truthy(s))
-        .map(|s| s.get("time").and_then(Value::as_f64).unwrap_or(0.0))
+        .map(|s| py::index_of(s, "time").cloned())
         .collect()
 }
 
-fn spread(times: &[f64]) -> (f64, f64) {
-    let low = thoron_common::python::min(times).unwrap_or(f64::INFINITY);
-    let high = thoron_common::python::max(times).unwrap_or(f64::NEG_INFINITY);
-    (low, high)
+/// `max(times) - min(times)`.
+fn spread(times: &[Value]) -> Result<f64> {
+    py::minus(&py::extreme(times, true)?, &py::extreme(times, false)?)
 }
 
-pub fn plays_problems(samples: &[Value]) -> Vec<String> {
-    let found = times(samples);
+pub fn plays_problems(samples: &[Value]) -> Result<Vec<String>> {
+    let found = times(samples)?;
     if found.is_empty() {
-        return vec!["plays: the page shows no video".into()];
+        return Ok(vec!["plays: the page shows no video".into()]);
     }
-    let errors: Vec<String> = samples
-        .iter()
-        .filter(|s| py::truthy(s) && py::truthy_of(s.get("error")))
-        .map(|s| py::str_of(s.get("error")))
-        .collect();
+    // `[s["error"] for s in samples if s and s.get("error")]`
+    let mut errors = Vec::new();
+    for s in samples.iter().filter(|s| py::truthy(s)) {
+        if py::truthy_of(py::get_of(s, "error")?) {
+            errors.push(py::str(py::index_of(s, "error")?));
+        }
+    }
     if let Some(last) = errors.last() {
-        return vec![format!("plays: the video failed: {last}")];
+        return Ok(vec![format!("plays: the video failed: {last}")]);
     }
-    let (low, high) = spread(&found);
-    if high - low < 2.0 {
-        return vec![format!(
+    if spread(&found)? < 2.0 {
+        let low = py::extreme(&found, false)?.as_f64().unwrap_or_default();
+        let high = py::extreme(&found, true)?.as_f64().unwrap_or_default();
+        return Ok(vec![format!(
             "plays: the stream's time did not move on ({low:.1} s to {high:.1} s)"
-        )];
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// A local page (a secure context) for the page's own requests: a BaseHTTPRequestHandler with do_GET alone.
@@ -164,18 +174,13 @@ fn launch(browser: &Path, profile: &Path, visible: bool) -> Result<Process> {
     bench::spawn(&args, false)
 }
 
+/// `json.loads(reply.get("result", {}).get("value") or "null")`.
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     let reply = ws.call(
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     )?;
-    let text = reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .filter(|v| py::truthy(v))
-        .map(py::str)
-        .unwrap_or_else(|| "null".into());
-    py::loads(&text)
+    py::loads_of(&py::or_else(py::result_value(&reply)?, json!("null")))
 }
 
 fn socket(port: u16, url: &str) -> Result<WebSocket> {
@@ -198,7 +203,7 @@ fn keys(port: u16, local_port: u16) -> Result<Value> {
 
 /// Whether the check's `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it.
 fn caught(e: &Error) -> bool {
-    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_) | Error::Type(_))
 }
 
 /// Every step on a throwaway profile; what failed.
@@ -223,7 +228,7 @@ pub fn run(browser: &Path, work: &Path, playback: bool, visible: bool, out: &mut
         let mut components = socket(devtools, COMPONENTS_URL)?;
         py::sleep(3.0);
         let first = eval(&mut components, VERSION)?;
-        report("absent", absent_problems(&first), py::repr(&first));
+        report("absent", absent_problems(&first)?, py::str(&first));
         if first.is_null() {
             return Ok(());
         }
@@ -232,19 +237,19 @@ pub fn run(browser: &Path, work: &Path, playback: bool, visible: bool, out: &mut
         for _ in 0..FETCH_S / 3 {
             py::sleep(3.0);
             found = eval(&mut components, VERSION)?;
-            if py::truthy(&found) && !is_none_version(version_of(&found)) {
+            if py::truthy(&found) && has_version(&found)? {
                 break;
             }
         }
-        report("fetched", fetched_problems(&found), py::repr(&found));
+        report("fetched", fetched_problems(&found)?, py::str(&found));
         components.close();
-        if !fetched_problems(&found).is_empty() {
+        if !fetched_problems(&found)?.is_empty() {
             return Ok(());
         }
         let mut got = keys(devtools, local_port)?;
         let mut restarted = false;
         let mut devtools = devtools;
-        if !keys_problems(&got).is_empty() {
+        if !keys_problems(&got)?.is_empty() {
             // the running browser may only load a new module after a restart
             close_browser(devtools, &mut proc)?;
             port = None;
@@ -257,19 +262,16 @@ pub fn run(browser: &Path, work: &Path, playback: bool, visible: bool, out: &mut
             restarted = true;
         }
         let after = if restarted { " (after a restart)" } else { "" };
-        report("keys", keys_problems(&got), format!("{}{after}", py::repr(&got)));
+        report("keys", keys_problems(&got)?, format!("{}{after}", py::str(&got)));
         if playback {
             let mut demo = socket(devtools, &format!("http://127.0.0.1:{local_port}/play"))?;
             let mut samples = Vec::new();
             for _ in 0..15 {
                 py::sleep(3.0);
                 samples.push(eval(&mut demo, PLAYING)?);
-                let seen = times(&samples);
-                if !seen.is_empty() {
-                    let (low, high) = spread(&seen);
-                    if high - low >= 2.0 {
-                        break;
-                    }
+                let seen = times(&samples)?;
+                if !seen.is_empty() && spread(&seen)? >= 2.0 {
+                    break;
                 }
             }
             demo.close();
@@ -279,7 +281,7 @@ pub fn run(browser: &Path, work: &Path, playback: bool, visible: bool, out: &mut
                 .find(|s| py::truthy(s))
                 .cloned()
                 .unwrap_or(Value::Null);
-            report("plays", plays_problems(&samples), py::repr(&last));
+            report("plays", plays_problems(&samples)?, py::str(&last));
         }
         Ok(())
     })();

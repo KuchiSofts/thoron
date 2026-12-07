@@ -420,37 +420,35 @@ pub fn server(folder: &Path) -> Result<Server> {
 }
 
 /// What fails: a clip that did not play to its end, or dropped too many frames.
-pub fn problems(results: &Map) -> Vec<String> {
+pub fn problems(results: &Map) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for (name, r) in results {
-        let how = r.get("how");
+        let how = py::get_of(r, "how")?;
         if !py::eq_of(how, &json!("ended")) {
-            let error = r
-                .get("error")
-                .filter(|e| py::truthy(e))
-                .map_or_else(|| "no error".to_string(), py::str);
+            let error = py::or_else(
+                py::get_of(r, "error")?.cloned().unwrap_or(Value::Null),
+                json!("no error"),
+            );
             out.push(format!(
-                "{name}: did not play to the end ({}; {error})",
-                py::str_of(how)
+                "{name}: did not play to the end ({}; {})",
+                py::str_of(how),
+                py::str(&error)
             ));
-        } else if py::truthy_of(r.get("frames")) {
-            let frames = r.get("frames").and_then(Value::as_f64).unwrap_or(0.0);
-            let dropped = r
-                .get("dropped")
-                .filter(|d| py::truthy(d))
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0);
-            let share = 100.0 * dropped / frames;
+        } else if py::truthy_of(py::get_of(r, "frames")?) {
+            // `100 * (r.get("dropped") or 0) / r["frames"]`
+            let dropped = py::or_else(py::get_of(r, "dropped")?.cloned().unwrap_or(Value::Null), json!(0));
+            let frames = py::index_of(r, "frames")?;
+            let share = py::share(&dropped, frames)?;
             if share >= DROPPED_LIMIT {
                 out.push(format!(
                     "{name}: dropped {} of {} frames ({share:.1} %)",
-                    py::str_of(r.get("dropped")),
-                    py::str_of(r.get("frames"))
+                    py::str(py::index_of(r, "dropped")?),
+                    py::str(frames)
                 ));
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// The DevTools port the browser wrote, tried 120 times half a second apart (None when it never came).
@@ -530,7 +528,7 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
                 "Runtime.evaluate",
                 json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
             )?;
-            let value = util::result_value(&reply);
+            let value = util::result_value(&reply)?;
             Ok(if py::truthy(&value) {
                 value
             } else {
@@ -602,6 +600,52 @@ pub struct Options {
     pub out: Option<PathBuf>,
 }
 
+/// One clip's line, as Python printed it: `f"{name:22} {r.get('how', ''):9} {frames:16} {gpu:4} {r.get('error') or ''}"`,
+/// with its errors for what a real page never gives (a result that is not a dict, a `how` that is not a text, a
+/// `powerEfficient` that is not true, false or null).
+pub fn line(name: &str, r: &Value) -> Result<String> {
+    let frames = match py::get_of(r, "frames")? {
+        Some(f) if !f.is_null() => format!("{}/{} dropped", py::str_of(py::get_of(r, "dropped")?), py::str(f)),
+        _ => String::new(),
+    };
+    let gpu = match py::get_of(r, "powerEfficient")? {
+        None | Some(Value::Null) => "",
+        Some(v @ (Value::List(_) | Value::Map(_))) => {
+            return Err(Error::Type(format!("unhashable type: '{}'", v.type_name())))
+        }
+        Some(v) if py::eq(v, &json!(true)) => "GPU",
+        Some(v) if py::eq(v, &json!(false)) => "CPU",
+        Some(v) => return Err(Error::Key(py::repr(v))),
+    };
+    // `{r.get('how', ''):9}`: a width is a text's format; None, a list or a dict refuse it
+    let how = match py::get_of(r, "how")? {
+        None => String::new(),
+        Some(Value::Str(t)) => t.to_string_lossy(),
+        Some(v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
+            // a number is right-aligned in its width; True and False format as 1 and 0
+            let shown = match v {
+                Value::Bool(b) => u8::from(*b).to_string(),
+                other => py::str(other),
+            };
+            return Ok(format!(
+                "{name:22} {shown:>9} {frames:16} {gpu:4} {}",
+                py::str(&py::or_else(
+                    py::get_of(r, "error")?.cloned().unwrap_or(Value::Null),
+                    json!("")
+                ))
+            ));
+        }
+        Some(v) => {
+            return Err(Error::Type(format!(
+                "unsupported format string passed to {}.__format__",
+                v.type_name()
+            )))
+        }
+    };
+    let error = py::or_else(py::get_of(r, "error")?.cloned().unwrap_or(Value::Null), json!(""));
+    Ok(format!("{name:22} {how:9} {frames:16} {gpu:4} {}", py::str(&error)))
+}
+
 /// `main()` once the command line is read: the clips made and played, a line each; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     if util::which("ffmpeg").is_none() {
@@ -616,28 +660,22 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(e) => return util::complain(err, &e),
     };
     for (name, r) in &results {
-        let frames = match r.get("frames") {
-            Some(f) if !f.is_null() => {
-                format!("{}/{} dropped", py::str_of(r.get("dropped")), py::str(f))
+        match line(&name.to_string_lossy(), r) {
+            Ok(text) => {
+                let _ = writeln!(out, "{text}");
             }
-            _ => String::new(),
-        };
-        let gpu = match r.get("powerEfficient") {
-            None | Some(Value::Null) => "",
-            Some(v) if py::eq(v, &json!(true)) => "GPU",
-            Some(v) if py::eq(v, &json!(false)) => "CPU",
-            Some(v) => return util::complain(err, &Error::Key(py::repr(v))),
-        };
-        let how = r.get("how").map_or(String::new(), py::str);
-        let error = r.get("error").filter(|e| py::truthy(e)).map_or(String::new(), py::str);
-        let _ = writeln!(out, "{name:22} {how:9} {frames:16} {gpu:4} {error}");
+            Err(e) => return util::complain(err, &e),
+        }
     }
     if let Some(path) = &a.out {
         if let Err(e) = files::write_text(path, &py::dumps_indent(&Value::Map(results.clone()), 1)) {
             return util::complain(err, &e.into());
         }
     }
-    let found = problems(&results);
+    let found = match problems(&results) {
+        Ok(found) => found,
+        Err(e) => return util::complain(err, &e),
+    };
     for problem in &found {
         let _ = writeln!(out, "FAIL  {problem}");
     }

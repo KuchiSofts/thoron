@@ -364,14 +364,16 @@ fn launch_args(browser: &Path, profile: &Path, luid: Option<&str>) -> Vec<String
 }
 
 fn value(ws: &mut WebSocket, expression: &str) -> Result<Value> {
-    Ok(util::result_value(&util::evaluate_awaited(ws, expression)?))
+    util::result_value(&util::evaluate_awaited(ws, expression)?)
 }
 
 /// chrome://gpu's text, waited for until it names a vendor (20 s at most).
+/// chrome://gpu's text, read as Python read it: `_value(...) or ""` and `"VENDOR" in text`; what is not a text
+/// goes on to the adapters' pattern, which refuses it (TypeError).
 pub fn gpu_page(port: u16) -> Result<String> {
     let mut ws = util::open_tab(port, "chrome://gpu")?;
-    let read = (|| -> Result<String> {
-        let mut text = String::new();
+    let read = (|| -> Result<Value> {
+        let mut text = json!("");
         for _ in 0..20 {
             py::sleep(1.0);
             // the page's text is inside its <info-view>'s shadow tree
@@ -380,15 +382,15 @@ pub fn gpu_page(port: u16) -> Result<String> {
                 "(document.querySelector('info-view') || {}).shadowRoot ? \
                  document.querySelector('info-view').shadowRoot.textContent : ''",
             )?;
-            text = if py::truthy(&got) { py::str(&got) } else { String::new() };
-            if text.contains("VENDOR") {
+            text = py::or_else(got, json!(""));
+            if py::in_of("VENDOR", &text)? {
                 break;
             }
         }
         Ok(text)
     })();
     ws.close();
-    read
+    py::text_for_re(&read?)
 }
 
 /// `x - y` of two numbers from the page, an int when both are.

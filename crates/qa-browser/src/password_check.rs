@@ -158,7 +158,7 @@ fn launch(browser: &Path, profile: &Path) -> Result<Process> {
 /// What an expression gives, read as JSON when it is a text (None otherwise).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Option<Value>> {
     let reply = util::evaluate_awaited(ws, expression)?;
-    match &util::result_value(&reply) {
+    match &util::result_value(&reply)? {
         Value::Str(text) => Ok(Some(py::loads_text(text)?)),
         _ => Ok(None),
     }

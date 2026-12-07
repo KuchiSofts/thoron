@@ -147,10 +147,30 @@ fn look(browser: &Path, work: &Path, switches: &[&str], menu: bool) -> Result<(V
             util::value_or_empty(&reply)
         })();
         ws.close();
-        let text = py::str(&read?);
-        let extensions = match text.find('[') {
-            Some(at) => list_of(py::loads(&text[at..])?)?,
-            None => Vec::new(),
+        // `json.loads(text[text.index("["):]) if "[" in text else []`, on what the page gave
+        let text = read?;
+        let extensions = if py::in_of("[", &text)? {
+            match &text {
+                Value::Str(s) => {
+                    let s = s.to_string_lossy();
+                    list_of(py::loads(&s[s.find('[').unwrap_or(0)..])?)?
+                }
+                Value::List(items) => {
+                    let at = items
+                        .iter()
+                        .position(|i| py::eq(i, &Value::Str("[".into())))
+                        .unwrap_or(0);
+                    list_of(py::loads_of(&Value::List(items[at..].to_vec()))?)?
+                }
+                other => {
+                    return Err(thoron_qa::error::Error::Attribute(format!(
+                        "'{}' object has no attribute 'index'",
+                        other.type_name()
+                    )))
+                }
+            }
+        } else {
+            Vec::new()
         };
         let mut entries = Vec::new();
         if menu {
@@ -158,8 +178,9 @@ fn look(browser: &Path, work: &Path, switches: &[&str], menu: bool) -> Result<(V
             let read = (|| -> Result<Value> {
                 py::sleep(5.0);
                 let reply = util::evaluate(&mut ws, READ_MENU)?;
-                let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-                util::loads_or(result.get("value").unwrap_or(&Value::Null), "[]")
+                // `json.loads(ws.call(...)["result"].get("value") or "[]")`
+                let result = py::index_of(&reply, "result")?;
+                util::loads_or(py::get_of(result, "value")?.unwrap_or(&Value::Null), "[]")
             })();
             ws.close();
             entries = list_of(read?)?;

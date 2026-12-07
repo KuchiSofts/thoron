@@ -155,7 +155,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         py::sleep(4.0);
         let reply = util::evaluate(&mut ws, READ)?;
         ws.close();
-        let products = util::loads_or(&util::result_value(&reply), "[]")?;
+        let products = util::loads_or(&util::result_value(&reply)?, "[]")?;
         let products = products
             .as_array()
             .cloned()

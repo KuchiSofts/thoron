@@ -666,33 +666,36 @@ mod widevine {
     #[test]
     fn test_absent() {
         assert_eq!(
-            absent_problems(&json!({"version": "0.0.0.0", "status": "new"})),
+            absent_problems(&json!({"version": "0.0.0.0", "status": "new"})).unwrap(),
             Vec::<String>::new()
         );
-        assert!(!absent_problems(&Value::Null).is_empty());
-        assert!(!absent_problems(&json!({"version": "4.10.2891.0"})).is_empty());
+        assert!(!absent_problems(&Value::Null).unwrap().is_empty());
+        assert!(!absent_problems(&json!({"version": "4.10.2891.0"})).unwrap().is_empty());
     }
 
     #[test]
     fn test_fetched() {
         assert_eq!(
-            fetched_problems(&json!({"version": "4.10.2891.0"})),
+            fetched_problems(&json!({"version": "4.10.2891.0"})).unwrap(),
             Vec::<String>::new()
         );
-        assert!(!fetched_problems(&json!({"version": "0.0.0.0"})).is_empty());
-        assert!(!fetched_problems(&Value::Null).is_empty());
+        assert!(!fetched_problems(&json!({"version": "0.0.0.0"})).unwrap().is_empty());
+        assert!(!fetched_problems(&Value::Null).unwrap().is_empty());
     }
 
     #[test]
     fn test_keys() {
         assert_eq!(
-            keys_problems(&json!({"access": true, "message": 1234})),
+            keys_problems(&json!({"access": true, "message": 1234})).unwrap(),
             Vec::<String>::new()
         );
         assert!(
-            keys_problems(&json!({"access": false, "error": "NotSupportedError: x"}))[0].contains("NotSupportedError")
+            keys_problems(&json!({"access": false, "error": "NotSupportedError: x"})).unwrap()[0]
+                .contains("NotSupportedError")
         );
-        assert!(!keys_problems(&json!({"access": true, "message": 0})).is_empty());
+        assert!(!keys_problems(&json!({"access": true, "message": 0}))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -702,10 +705,14 @@ mod widevine {
             Value::Null,
             json!({"time": 3.2, "error": ""}),
         ];
-        assert_eq!(plays_problems(&moving), Vec::<String>::new());
-        assert!(!plays_problems(&[Value::Null, Value::Null]).is_empty());
-        assert!(!plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.4, "error": ""})]).is_empty());
-        assert!(plays_problems(&[json!({"time": 0.0, "error": "decode"})])[0].contains("failed"));
+        assert_eq!(plays_problems(&moving).unwrap(), Vec::<String>::new());
+        assert!(!plays_problems(&[Value::Null, Value::Null]).unwrap().is_empty());
+        assert!(
+            !plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.4, "error": ""})])
+                .unwrap()
+                .is_empty()
+        );
+        assert!(plays_problems(&[json!({"time": 0.0, "error": "decode"})]).unwrap()[0].contains("failed"));
     }
 
     #[test]
@@ -729,11 +736,11 @@ mod widevine {
     #[test]
     fn test_a_still_stream_is_named_with_its_times() {
         assert_eq!(
-            plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.44, "error": ""})]),
+            plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.44, "error": ""})]).unwrap(),
             ["plays: the stream's time did not move on (0.0 s to 0.4 s)"]
         );
         assert_eq!(
-            fetched_problems(&json!({"version": "0.0.0.0"})),
+            fetched_problems(&json!({"version": "0.0.0.0"})).unwrap(),
             ["fetched: the module was not installed ({'version': '0.0.0.0'})"]
         );
     }

@@ -242,7 +242,7 @@ impl Server {
 
 /// `_eval()`: the value the page gives (promises not awaited).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
-    Ok(shared::value_of(&shared::evaluate(ws, expression, false)?))
+    shared::value_of(&shared::evaluate(ws, expression, false)?)
 }
 
 fn read_rows(logger: &mut WebSocket) -> Result<Vec<Value>> {

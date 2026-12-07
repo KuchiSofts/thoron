@@ -146,7 +146,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             py::sleep(3.0);
             let reply = ws.call("Runtime.evaluate", json!({"expression": TEXT, "returnByValue": true}))?;
             ws.close();
-            let value = shared::value_of(&reply);
+            let value = shared::value_of(&reply)?;
             let text = if py::truthy(&value) {
                 py::str(&value)
             } else {

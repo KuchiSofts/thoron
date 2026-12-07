@@ -132,7 +132,7 @@ pub fn launch(browser: &Path, profile: &Path, native: bool) -> Result<Process> {
 /// `_eval()`: the page's JSON answer read (null when it gave nothing).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     let reply = shared::evaluate(ws, expression, false)?;
-    shared::loads_or(&shared::value_of(&reply), "null")
+    shared::loads_or(&shared::value_of(&reply)?, "null")
 }
 
 /// `_tabs()`: the addresses of the pages the browser has open.

@@ -214,7 +214,7 @@ fn click(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "userGesture": true}),
     )?;
-    Ok(shared::value_of(&reply))
+    shared::value_of(&reply)
 }
 
 /// `_pages()`: the targets that are pages.
@@ -287,7 +287,7 @@ fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &
             "Runtime.evaluate",
             json!({"returnByValue": true, "expression": "document.getElementById('page-count').textContent"}),
         )?;
-        let value = shared::value_of(&count);
+        let value = shared::value_of(&count)?;
         let text = match &value {
             Value::Str(s) => s.to_string_lossy(),
             other if !py::truthy(other) => String::new(),

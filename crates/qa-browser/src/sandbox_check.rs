@@ -363,7 +363,7 @@ pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
             }
         };
         let process = py::text_for(&cell("Process")?, "isdigit")?;
-        if process.is_empty() || !process.chars().all(is_decimal) {
+        if process.is_empty() || !process.chars().all(py::is_decimal) {
             continue;
         }
         let integrity = cell("Integrity")?;
@@ -371,9 +371,9 @@ pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
         static RID: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
         let rid = regex(&RID, r"S-1-16-(\d+)")
             .captures(&text)
-            .and_then(|m| decimal(&m[1]));
+            .and_then(|m| py::decimal(&m[1]));
         out.push(Row {
-            pid: decimal(&process).unwrap_or_default(),
+            pid: py::decimal(&process).unwrap_or_default(),
             kind: py::str(&cell("Type")?),
             name: py::str(&cell("Name")?),
             sandbox: py::str(&cell("Sandbox")?),
@@ -383,33 +383,6 @@ pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
         });
     }
     Ok(out)
-}
-
-/// Whether a character is a decimal digit as Python's `str.isdigit` and `int()` take it (ASCII and the other
-/// scripts' digits, Unicode category Nd).
-fn is_decimal(c: char) -> bool {
-    unicode_digit(c).is_some()
-}
-
-/// The value of a Unicode decimal digit (Nd): its offset from the zero of its block of ten.
-fn unicode_digit(c: char) -> Option<u32> {
-    // the zeros of every block of ten decimal digits Unicode 15 has in the BMP
-    const ZEROS: &[u32] = &[
-        0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
-        0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620,
-        0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10,
-    ];
-    let v = u32::from(c);
-    ZEROS.iter().find(|z| (**z..*z + 10).contains(&v)).map(|z| v - z)
-}
-
-/// `int(text)` of a text of decimal digits.
-fn decimal(text: &str) -> Option<u64> {
-    let mut n: u64 = 0;
-    for c in text.chars() {
-        n = n.checked_mul(10)?.checked_add(u64::from(unicode_digit(c)?))?;
-    }
-    Some(n)
 }
 
 /// `len(value)`, with Python's TypeError for what has no length.

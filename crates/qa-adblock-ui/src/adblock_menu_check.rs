@@ -14,7 +14,7 @@ use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{self, Protocol};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
@@ -83,43 +83,56 @@ pub fn page_html(host: &str, generic: &str) -> String {
     )
 }
 
-fn digits(text: &str) -> Option<u128> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+/// `text.isdigit()` and then `int(text)`, as Python takes them (any Unicode decimal digits).
+fn digits(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.chars().all(py::is_decimal) {
         return None;
     }
-    text.parse().ok()
+    py::decimal(text)
 }
 
-pub fn menu_problems(menu: &Value, host: &str) -> Vec<String> {
+pub fn menu_problems(menu: &Value, host: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !py::eq_of(shared::get(menu, "site"), &json!(PAGE_HOST)) {
-        out.push(format!(
-            "the menu names {}, not {PAGE_HOST}",
-            py::repr_of(shared::get(menu, "site"))
-        ));
+    let site = shared::pget(menu, "site")?;
+    if !py::eq_of(site, &json!(PAGE_HOST)) {
+        out.push(format!("the menu names {}, not {PAGE_HOST}", py::repr_of(site)));
     }
-    if !py::truthy_of(shared::get(menu, "pageCount")) {
+    if !py::truthy_of(shared::pget(menu, "pageCount")?) {
         out.push("the menu counts nothing blocked on the page".into());
     }
-    let sites = shared::get(menu, "sites").and_then(Value::as_array);
-    let listed = sites.is_some_and(|sites| {
-        sites.iter().any(|pair| {
-            pair.as_array()
-                .is_some_and(|p| p.len() == 2 && py::eq(&p[0], &json!(host)))
-        })
-    });
+    // `any(site == host for site, _ in menu.get("sites") or [])`: each item unpacked as a pair
+    let sites = py::or_else(shared::pget(menu, "sites")?.cloned().unwrap_or(Value::Null), json!([]));
+    let mut listed = false;
+    for item in py::iter_of(&sites)? {
+        let parts = py::iter_of(&item)?;
+        let first = match parts.as_slice() {
+            [a, _] => a.clone(),
+            [] | [_] => {
+                return Err(Error::Value(format!(
+                    "not enough values to unpack (expected 2, got {})",
+                    parts.len()
+                )))
+            }
+            _ => return Err(Error::Value("too many values to unpack (expected 2)".into())),
+        };
+        if py::eq(&first, &json!(host)) {
+            listed = true;
+            break;
+        }
+    }
     if !listed {
         out.push(format!("the menu does not list {host}"));
     }
     // as uBlock Origin's: the share blocked, and domains reached out of all the page asked (the page's own
-    // domain is reached, the ad's is not)
-    if !shared::text_of(menu, "share").ends_with("%)") {
+    // domain is reached, the ad's is not); `str(menu.get(key, ""))`
+    let text = |key: &str| -> Result<String> { Ok(shared::pget(menu, key)?.map_or(String::new(), py::str)) };
+    if !text("share")?.ends_with("%)") {
         out.push(format!(
             "the menu shows no share blocked ({})",
-            py::repr_of(shared::get(menu, "share"))
+            py::repr_of(shared::pget(menu, "share")?)
         ));
     }
-    let domains = shared::text_of(menu, "domains");
+    let domains = text("domains")?;
     let (connected, all) = domains.split_once(" of ").unwrap_or((&domains, ""));
     let fine = match (digits(connected), digits(all)) {
         (Some(connected), Some(all)) => 1 <= connected && connected < all,
@@ -128,61 +141,59 @@ pub fn menu_problems(menu: &Value, host: &str) -> Vec<String> {
     if !fine {
         out.push(format!(
             "the menu's domains connected read {}",
-            py::repr_of(shared::get(menu, "domains"))
+            py::repr_of(shared::pget(menu, "domains")?)
         ));
     }
-    out
+    Ok(out)
 }
 
-pub fn collapse_problems(seen: &Value) -> Vec<String> {
-    [("ad image", "box"), ("ad frame", "frame")]
-        .iter()
-        .filter(|(_, key)| !py::eq_of(shared::get(seen, key), &json!(0)))
-        .map(|(what, key)| {
-            format!(
-                "the blocked {what} still takes {} px",
-                py::str_of(shared::get(seen, key))
-            )
-        })
-        .collect()
+pub fn collapse_problems(seen: &Value) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for (what, key) in [("ad image", "box"), ("ad frame", "frame")] {
+        let got = shared::pget(seen, key)?;
+        if !py::eq_of(got, &json!(0)) {
+            out.push(format!("the blocked {what} still takes {} px", py::str_of(got)));
+        }
+    }
+    Ok(out)
 }
 
-pub fn switch_problems(name: &str, on: bool, seen: &Value) -> Vec<String> {
+pub fn switch_problems(name: &str, on: bool, seen: &Value) -> Result<Vec<String>> {
     let state = if on { "on" } else { "off" };
     let get = |key: &str| shared::get(seen, key);
     if name == "fonts" && py::eq_of(get("font"), &json!(on)) {
-        return vec![format!(
+        return Ok(vec![format!(
             "with Remote fonts {state}, the font was {}",
             if on { "asked for" } else { "not asked for" }
-        )];
+        )]);
     }
     if name == "media" && !py::eq_of(get("sound"), &json!(if on { "error" } else { "loaded" })) {
-        return vec![format!(
+        return Ok(vec![format!(
             "with Large media {state}, the sound is {}",
             py::repr_of(get("sound"))
-        )];
+        )]);
     }
     if (name == "3p-script" || name == "3p-frame") && py::eq_of(get(name), &json!(on)) {
         let what = if name == "3p-script" { "script" } else { "frame" };
-        return vec![format!(
+        return Ok(vec![format!(
             "with third-party {what}s {state}, the {what} of the other site was {}",
             if on { "asked for" } else { "not asked for" }
-        )];
+        )]);
     }
     if name == "cosmetic" && !py::eq_of(get("generic"), &json!(if on { "shown" } else { "hidden" })) {
-        return vec![format!(
+        return Ok(vec![format!(
             "with No hiding {state}, the generic ad is {}",
             py::repr_of(get("generic"))
-        )];
+        )]);
     }
     if name == "power" && !py::eq_of(get("ad"), &json!(on)) {
-        return vec![format!(
+        return Ok(vec![format!(
             "with blocking {} for the site, the ad host was {}",
             if on { "off" } else { "on" },
             if on { "not asked for" } else { "asked for" }
-        )];
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 pub fn picker_problems(my_filters: &str, element: &Value) -> Vec<String> {
@@ -197,18 +208,18 @@ pub fn picker_problems(my_filters: &str, element: &Value) -> Vec<String> {
     out
 }
 
-pub fn zapper_problems(result: &Value) -> Vec<String> {
+pub fn zapper_problems(result: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !py::truthy_of(shared::get(result, "zapped")) {
+    if !py::truthy_of(shared::pget(result, "zapped")?) {
         out.push("the zapped element is still in the page".into());
     }
-    if !py::truthy_of(shared::get(result, "kept")) {
+    if !py::truthy_of(shared::pget(result, "kept")?) {
         out.push("the zapper took more than the element".into());
     }
-    if !matches!(shared::get(result, "locked"), Some(Value::Bool(false))) {
+    if !matches!(shared::pget(result, "locked")?, Some(Value::Bool(false))) {
         out.push("the page cannot scroll after the zapper took out what had locked it".into());
     }
-    out
+    Ok(out)
 }
 
 /// The test page, its font, sound and the ad host's answers; every request is kept as (name, path).
@@ -411,17 +422,17 @@ pub fn run(browser: &Path, work: &Path, host: &str, generic: &str, out: &mut dyn
     let steps = (|| -> Result<()> {
         let run = r.insert(Run::new(browser, work, &server, host)?);
         let menu = run.read_menu()?;
-        let found = menu_problems(&menu, host);
-        let _ = writeln!(out, "{}  menu: {}", verdict(&found), py::repr(&menu));
+        let found = menu_problems(&menu, host)?;
+        let _ = writeln!(out, "{}  menu: {}", verdict(&found), py::str(&menu));
         problems.extend(found.iter().map(|p| format!("menu: {p}")));
         let seen = run.read_page()?;
-        let found = collapse_problems(&seen);
+        let found = collapse_problems(&seen)?;
         let _ = writeln!(
             out,
             "{}  collapse: image {} px, frame {} px",
             verdict(&found),
-            py::str_of(shared::get(&seen, "box")),
-            py::str_of(shared::get(&seen, "frame"))
+            py::str_of(shared::pget(&seen, "box")?),
+            py::str_of(shared::pget(&seen, "frame")?)
         );
         problems.extend(found.iter().map(|p| format!("collapse: {p}")));
         for (name, selector) in [
@@ -435,13 +446,13 @@ pub fn run(browser: &Path, work: &Path, host: &str, generic: &str, out: &mut dyn
             for on in [true, false] {
                 run.click_menu(selector)?;
                 let seen = Value::Map(run.after_reload()?);
-                let found = switch_problems(name, on, &seen);
+                let found = switch_problems(name, on, &seen)?;
                 let _ = writeln!(
                     out,
                     "{}  {name} {}: {}",
                     verdict(&found),
                     if on { "on" } else { "off" },
-                    py::repr(&seen)
+                    py::str(&seen)
                 );
                 problems.extend(found.iter().map(|p| format!("{name}: {p}")));
             }
@@ -457,7 +468,7 @@ pub fn run(browser: &Path, work: &Path, host: &str, generic: &str, out: &mut dyn
         py::sleep(SETTLE_S);
         let mine = run.my_filters()?;
         let promo = run.read_page()?;
-        let found = picker_problems(&mine, shared::get(&promo, "promo").unwrap_or(&Value::Null));
+        let found = picker_problems(&mine, shared::pget(&promo, "promo")?.unwrap_or(&Value::Null));
         let _ = writeln!(
             out,
             "{}  picker: My filters {}",
@@ -480,8 +491,8 @@ pub fn run(browser: &Path, work: &Path, host: &str, generic: &str, out: &mut dyn
             json!({"type": "keyDown", "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27}),
         )?;
         let result = run.read_page()?;
-        let found = zapper_problems(&result);
-        let _ = writeln!(out, "{}  zapper: {}", verdict(&found), py::repr(&result));
+        let found = zapper_problems(&result)?;
+        let _ = writeln!(out, "{}  zapper: {}", verdict(&found), py::str(&result));
         problems.extend(found.iter().map(|p| format!("zapper: {p}")));
         Ok(())
     })();

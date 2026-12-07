@@ -273,6 +273,17 @@ pub fn is_in(needle: &str, haystack: &Value) -> bool {
     }
 }
 
+/// `d.get(key)` as Python runs it on what a page gave: None for a missing key, AttributeError for a value that
+/// is not a dict.
+pub fn pget<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
+    py::get_of(value, key)
+}
+
+/// `needle in haystack` as Python runs it on what a page gave, with its TypeError.
+pub fn pin(needle: &str, haystack: &Value) -> Result<bool> {
+    py::in_of(needle, haystack)
+}
+
 /// `repr()` of a tuple of values.
 pub fn tuple(items: &[&Value]) -> String {
     let parts: Vec<String> = items.iter().map(|item| py::repr(item)).collect();
@@ -337,18 +348,14 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str, await_promise: bool) -> Re
 }
 
 /// `reply.get("result", {}).get("value")`.
-pub fn value_of(reply: &Value) -> Value {
-    reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null)
+pub fn value_of(reply: &Value) -> Result<Value> {
+    py::result_value(reply)
 }
 
 /// The checks' `_eval`: `expression` evaluated in the page (promises awaited), its value; what the page threw
 /// is not looked at.
 pub fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
-    Ok(value_of(&evaluate(ws, expression, true)?))
+    value_of(&evaluate(ws, expression, true)?)
 }
 
 /// The checks' `_eval` that raises: a RuntimeError with the page's own text when it threw.
@@ -360,7 +367,7 @@ pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
             .unwrap_or_else(|| "the page threw".to_string());
         return Err(Error::Runtime(text));
     }
-    Ok(value_of(&reply))
+    value_of(&reply)
 }
 
 /// `target["webSocketDebuggerUrl"]`.

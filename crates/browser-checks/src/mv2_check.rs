@@ -26,7 +26,7 @@ use crate::Uncaught;
 use regex::Regex;
 use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -164,7 +164,9 @@ pub struct TestServer {
 
 impl TestServer {
     pub fn start(_work_dir: &Path) -> Result<TestServer, Uncaught> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| system::os_error(&error, None))?;
+        // a ThreadingHTTPServer's socket: SO_REUSEADDR, listen(5)
+        let listener = thoron_common::net::tcp_server(SocketAddr::from(([127, 0, 0, 1], 0)), true)
+            .map_err(|error| system::os_error(&error, None))?;
         let port = listener
             .local_addr()
             .map_err(|error| system::os_error(&error, None))?

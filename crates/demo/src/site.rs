@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -243,7 +243,8 @@ pub struct Server {
 impl Server {
     pub fn start(certificate: &tls::Certificate) -> io::Result<Server> {
         let tls = tls::Server::new(certificate)?;
-        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        // a ThreadingHTTPServer's socket: SO_REUSEADDR, listen(5)
+        let listener = thoron_common::net::tcp_server(SocketAddr::from(([127, 0, 0, 1], 0)), true)?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();

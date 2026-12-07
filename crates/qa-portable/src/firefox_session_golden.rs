@@ -5,7 +5,7 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -73,8 +73,8 @@ pub fn user_js(port: u16) -> String {
 }
 
 pub fn free_port() -> Result<u16> {
-    let socket = TcpListener::bind(("127.0.0.1", 0))?;
-    Ok(socket.local_addr()?.port())
+    // with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+    Ok(thoron_common::net::bound_port(SocketAddr::from(([127, 0, 0, 1], 0)))?)
 }
 
 /// Firefox's remote protocol: `<length>:<json>` messages, commands `[0, id, name, parameters]`.

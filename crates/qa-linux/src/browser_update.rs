@@ -370,7 +370,8 @@ pub fn serve(www: &Path, tls_dir: &Path, port: u16, log: &Path) -> Result<()> {
         &tls_dir.join("server.crt"),
         &tls_dir.join("server.key"),
     )?);
-    let listener = std::net::TcpListener::bind(("127.0.0.1", port))?;
+    // the SERVE script's ThreadingHTTPServer socket: SO_REUSEADDR, listen(5)
+    let listener = thoron_common::net::tcp_server(std::net::SocketAddr::from(([127, 0, 0, 1], port)), true)?;
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         let (context, www, log) = (context.clone(), www.to_path_buf(), log.to_path_buf());

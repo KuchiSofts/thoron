@@ -13,7 +13,7 @@
 //! socketserver's `handle_error` reports it, the exception's last line in place of its traceback.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -860,13 +860,38 @@ impl Server {
         Server::start_tcp_at(address, port, move |stream| serve(stream, handling, &*handler))
     }
 
-    /// [`Server::start_tcp`] on `address`.
+    /// A `socketserver.ThreadingTCPServer` (`allow_reuse_address` off, unlike `http.server`'s servers) with an
+    /// `http.server` handler: [`Server::start`] without SO_REUSEADDR.
+    pub fn start_without_reuse(
+        handler: impl Fn(&Request, &mut Responder) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let handler: Arc<Handler> = Arc::new(handler);
+        let handling = Handling::default();
+        Server::start_tcp_reuse("127.0.0.1", 0, false, move |stream| serve(stream, handling, &*handler))
+    }
+
+    /// [`Server::start_tcp`] on `address`, SO_REUSEADDR set as `http.server`'s servers set it.
     pub fn start_tcp_at(
         address: &str,
         port: u16,
         handler: impl Fn(TcpStream) + Send + Sync + 'static,
     ) -> io::Result<Server> {
-        let listener = TcpListener::bind((address, port))?;
+        Server::start_tcp_reuse(address, port, true, handler)
+    }
+
+    /// [`Server::start_tcp`] on `address` (its first address, as `getaddrinfo` gives them), its socket made as
+    /// `socketserver.TCPServer` makes it: SO_REUSEADDR when `reuse_address`, `listen(5)`.
+    pub fn start_tcp_reuse(
+        address: &str,
+        port: u16,
+        reuse_address: bool,
+        handler: impl Fn(TcpStream) + Send + Sync + 'static,
+    ) -> io::Result<Server> {
+        let first = (address, port)
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "could not resolve to any addresses"))?;
+        let listener = thoron_common::net::tcp_server(first, reuse_address)?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let handler: Arc<dyn Fn(TcpStream) + Send + Sync> = Arc::new(handler);

@@ -16,7 +16,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -986,17 +986,11 @@ pub fn serve_github_main(args: &[String]) -> u8 {
 
 /// The stand-in for github.com, for ever: see [`serve_github_main`].
 pub fn serve_github(port: u16, ntlm: bool, pin: &Path, www: &Path, log: &Path, proxy_log: &Path) -> io::Result<()> {
-    let now = tls::now();
-    let certificate = tls::Certificate::self_signed(
-        "github.com",
-        &[tls::Name::Dns("github.com".into())],
-        now - 86400,
-        now + 2 * 86400,
-    )?;
-    let server = tls::Server::new(&certificate)?;
-    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    // the SERVE script's order: the proxy's server, the stand-in's, then the stand-in's certificate; both servers'
+    // sockets as their classes made them (allow_reuse_address, listen(5))
+    let loopback = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
     if ntlm {
-        let proxy = TcpListener::bind(("127.0.0.1", PROXY_PORT))?;
+        let proxy = thoron_common::net::tcp_server(loopback(PROXY_PORT), true)?;
         let proxy_log = proxy_log.to_path_buf();
         thread::spawn(move || {
             for conn in proxy.incoming().flatten() {
@@ -1005,6 +999,15 @@ pub fn serve_github(port: u16, ntlm: bool, pin: &Path, www: &Path, log: &Path, p
             }
         });
     }
+    let listener = thoron_common::net::tcp_server(loopback(port), true)?;
+    let now = tls::now();
+    let certificate = tls::Certificate::self_signed(
+        "github.com",
+        &[tls::Name::Dns("github.com".into())],
+        now - 86400,
+        now + 2 * 86400,
+    )?;
+    let server = tls::Server::new(&certificate)?;
     // written whole under another name first, so the script never reads half of it
     let part = pin.with_extension("part");
     fs::write(&part, certificate.spki_pin())?;

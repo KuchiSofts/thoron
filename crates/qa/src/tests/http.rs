@@ -614,3 +614,25 @@ fn test_what_a_handler_raised_is_reported_as_socketserver_reports_it() {
     .unwrap();
     assert_eq!(exchange_to_end(server.port(), "GET / HTTP/1.0\r\n\r\n"), "");
 }
+
+#[test]
+fn the_servers_set_reuse_address_as_their_python_classes_did() {
+    // a port another server with SO_REUSEADDR listens on: on Windows a server with it too still binds it (as a
+    // second HTTPServer did there), one without it does not; on Linux neither does
+    let taken = thoron_common::net::tcp_server(std::net::SocketAddr::from(([127, 0, 0, 1], 0)), true).unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let plain = Server::start_tcp_reuse("127.0.0.1", port, false, |_| {});
+    assert_eq!(plain.err().map(|e| e.kind()), Some(std::io::ErrorKind::AddrInUse));
+    let reusing = Server::start_tcp_at("127.0.0.1", port, |_| {});
+    assert_eq!(reusing.is_ok(), cfg!(windows));
+    // the other socket closed first, so the server's own stop reaches it
+    drop(taken);
+    drop(reusing);
+    // the plain ThreadingTCPServer still answers as the others do
+    let server = Server::start_without_reuse(|_, reply| {
+        reply.send_response(200);
+        let _ = reply.end_headers();
+    })
+    .unwrap();
+    assert!(exchange_to_end(server.port(), "GET / HTTP/1.0\r\n\r\n").starts_with("HTTP/1.0 200 OK\r\n"));
+}

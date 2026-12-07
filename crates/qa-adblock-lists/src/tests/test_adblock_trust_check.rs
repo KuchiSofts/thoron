@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-lists adblock-trust-check`: native ad blocking, trust for My filters: the offline
 //! check (ROADMAP P5.48).
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use super::{golden, repr};
 use crate::adblock_trust_check as tc;

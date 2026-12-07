@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check as site;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -382,9 +382,9 @@ pub fn masked(names: &[String]) -> Vec<(String, i64)> {
 pub fn masked_repr(kinds: &[(String, i64)]) -> String {
     let mut map = Map::new();
     for (k, n) in kinds {
-        map.insert(k.clone(), json!(n));
+        map.insert(k.as_str().into(), json!(n));
     }
-    py::repr(&Value::Object(map))
+    py::repr(&Value::Map(map))
 }
 
 /// How a profile keeps its key for passwords and cookies: the kind only, never the key.
@@ -407,31 +407,46 @@ pub fn key_kind(local_state: &Value) -> String {
 /// The settings in parsed settings whose text, or whose own name, holds `needle`: a folder the package was
 /// moved away from. A setting is told by its dotted name, never by what it holds.
 pub fn where_named(node: &Value, needle: &str, at: &str) -> Vec<String> {
-    let folded = util::casefold(needle);
-    match node {
-        Value::Object(map) => {
-            let mut out = Vec::new();
-            for (key, value) in map {
-                if util::casefold(key).contains(&folded) {
-                    out.push(if at.is_empty() {
-                        "(a name)".to_string()
-                    } else {
-                        format!("{at} (a name in it)")
-                    });
-                }
-                let deeper = if at.is_empty() {
-                    key.clone()
-                } else {
-                    format!("{at}.{key}")
-                };
-                out.extend(where_named(value, needle, &deeper));
-            }
-            out
-        }
-        Value::Array(items) => items.iter().flat_map(|v| where_named(v, needle, at)).collect(),
-        Value::String(text) if util::casefold(text).contains(&folded) => vec![at.to_string()],
-        _ => Vec::new(),
+    enum Step<'a> {
+        Visit(&'a Value, String),
+        Found(String),
     }
+    let folded = util::casefold(needle);
+    let mut out = Vec::new();
+    // depth first, in order, through a list of its own so that no nesting can use up the stack
+    let mut todo = vec![Step::Visit(node, at.to_string())];
+    while let Some(step) = todo.pop() {
+        let (node, at) = match step {
+            Step::Found(place) => {
+                out.push(place);
+                continue;
+            }
+            Step::Visit(node, at) => (node, at),
+        };
+        match node {
+            Value::Map(map) => {
+                for (key, value) in map.iter().rev() {
+                    let deeper = if at.is_empty() {
+                        key.to_string()
+                    } else {
+                        format!("{at}.{key}")
+                    };
+                    todo.push(Step::Visit(value, deeper));
+                    if util::casefold(&key.to_string_lossy()).contains(&folded) {
+                        todo.push(Step::Found(if at.is_empty() {
+                            "(a name)".to_string()
+                        } else {
+                            format!("{at} (a name in it)")
+                        }));
+                    }
+                }
+            }
+            Value::List(items) => todo.extend(items.iter().rev().map(|v| Step::Visit(v, at.clone()))),
+            Value::Str(text) if util::casefold(&text.to_string_lossy()).contains(&folded) => out.push(at),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn read_json(path: &Path) -> Result<Value> {

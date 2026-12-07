@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 
 mod about_updater;
 mod about_updater_states;

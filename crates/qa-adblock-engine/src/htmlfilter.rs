@@ -9,7 +9,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::Result;
@@ -194,7 +194,7 @@ pub fn log_rows() -> String {
 }
 
 fn pick(seen: &Value, keys: &[&str]) -> Value {
-    Value::Object(
+    Value::Map(
         keys.iter()
             .map(|k| (k.to_string(), get(seen, k).cloned().unwrap_or(Value::Null)))
             .collect(),

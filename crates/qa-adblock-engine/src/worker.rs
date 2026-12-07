@@ -13,7 +13,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use base64::Engine;
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::sha1;
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
@@ -190,7 +190,7 @@ pub fn problems(mode: &str, path: &str, result: Option<&Value>, seen: &Value) ->
 struct State {
     result: Option<Value>,
     ad: BTreeSet<String>,
-    page: Map<String, Value>,
+    page: Map,
 }
 
 impl State {
@@ -199,7 +199,7 @@ impl State {
     }
 
     fn asked(&mut self, path: &str, query: &str) {
-        if let Value::Array(list) = self.page.entry(path.to_string()).or_insert_with(|| json!([])) {
+        if let Value::List(list) = self.page.entry(path.to_string()).or_insert_with(|| json!([])) {
             list.push(json!(query));
         }
     }

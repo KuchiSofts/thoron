@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::sha256;
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -168,11 +168,11 @@ pub fn one_start(package: &Path, set_home: bool) -> Result<Value> {
         Ok(())
     })();
     if let Err(e) = done {
-        found.insert("error".into(), Value::String(named(&e)));
+        found.insert("error".into(), Value::from(named(&e)));
         bench::kill_tree(&mut proc);
     }
     py::sleep(2.0);
-    Ok(Value::Object(found))
+    Ok(Value::Map(found))
 }
 
 /// Python's name and text of an operating system error about `path`.
@@ -267,7 +267,7 @@ pub fn run(package: &Path) -> Result<Value> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let listing = package.parent().unwrap_or(package).join(format!("{name}.files.json"));
-    files::write_text(&listing, &py::dumps(&Value::Array(files_list(&staged)?)))?;
+    files::write_text(&listing, &py::dumps(&Value::List(files_list(&staged)?)))?;
     let root = format!("--root={}", app.display());
     out.insert(
         "apply".into(),
@@ -289,7 +289,7 @@ pub fn run(package: &Path) -> Result<Value> {
         cli_run(&updater, &[root, "--rollback".into(), "--confirm".into()]),
     );
     out.insert("rollback".into(), one_start(package, false)?);
-    Ok(Value::Object(out))
+    Ok(Value::Map(out))
 }
 
 /// What the results say is wrong, step by step.

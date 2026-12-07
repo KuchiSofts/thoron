@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-engine adblock-site-switch-check`, but for the setting tests thoron-qa has already;
 //! and the ad test page of `thoron-browser-checks mv2-check` this check loads.
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::site_switch::*;
 

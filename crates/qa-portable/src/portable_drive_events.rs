@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
 
@@ -267,7 +267,7 @@ pub fn pulled_problems(seen: &Seen) -> Vec<String> {
     let before_ok = again
         .before
         .as_ref()
-        .is_some_and(|b| py::eq(b, &serde_json::json!(21)) || py::eq(b, &serde_json::json!(33)));
+        .is_some_and(|b| py::eq(b, &thoron_common::py_json!(21)) || py::eq(b, &thoron_common::py_json!(33)));
     if !before_ok {
         found.push(format!(
             "the setting reads {}, neither the one from before nor the new one",
@@ -529,7 +529,7 @@ pub fn run(m: &dyn Machine, a: &Options, out: &mut dyn Write) -> Result<Vec<Stri
     let first = pc::one_start(&package, &working, &temp, Some(21), &belongs)?;
     let mut found = bad;
     found.extend(first.error.clone().filter(|e| !e.is_empty()));
-    if !py::eq_of(first.after.as_ref(), &serde_json::json!(21)) {
+    if !py::eq_of(first.after.as_ref(), &thoron_common::py_json!(21)) {
         found.push("the setting was not changed".into());
     }
     step(

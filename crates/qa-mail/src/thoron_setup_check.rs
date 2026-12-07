@@ -12,9 +12,9 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 use thoron_common::sha256;
-use thoron_qa::about_updater_states_check::{manifest_error, manifest_value};
+use thoron_qa::about_updater_states_check::manifest_error;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
@@ -185,7 +185,7 @@ pub fn release(folder: &Path, installer: &[u8], min_updater: &str, forge: bool, 
         thoron_version: "0.1.2".into(),
         critical: false.into(),
         min_updater_version: min_updater.into(),
-        packages: manifest_value(&json!({"win-x64-avx2": {"installed": {"full": entry}}})),
+        packages: json!({"win-x64-avx2": {"installed": {"full": entry}}}),
         published: published.unwrap_or(now - 600),
         valid_days: mf::DEFAULT_VALID_DAYS,
         previous: None,

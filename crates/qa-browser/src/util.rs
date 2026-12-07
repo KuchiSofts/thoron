@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::close_browser;
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -83,7 +83,7 @@ pub fn value_or_empty(reply: &Value) -> Result<Value> {
 /// `json.loads(text or default)`: a text that is empty (or no text: None) reads as `default`.
 pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     match value {
-        Value::String(s) if !s.is_empty() => py::loads(s),
+        Value::Str(s) if !s.is_empty() => py::loads_text(s),
         other if py::truthy(other) => Err(Error::Value(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -94,15 +94,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
 
 /// Python's name of the type of what `json.loads` gives.
 pub fn type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
+    value.type_name()
 }
 
 /// The first page of the browser's targets, connected (`next(t for t in listing if t.get("type") == "page")`).

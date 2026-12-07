@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-mail mail-manage-check`: the check's verdicts (ROADMAP P5.81); the browser itself is driven
 //! only by the check.
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::mail_manage_check::{A, B};
 
 use super::Temp;
@@ -114,7 +114,7 @@ fn test_only_the_mail_page() {
     );
 }
 
-fn answers() -> Map<String, Value> {
+fn answers() -> Map {
     json!({"imported": 2, "renamed": "", "taken": "exists", "app": ""})
         .as_object()
         .unwrap()
@@ -122,7 +122,7 @@ fn answers() -> Map<String, Value> {
 }
 
 fn backup() -> String {
-    json!({"accounts": [{"email": erin_w(), "host": "imap.gmail.com"}]}).to_string()
+    thoron_qa::py::compact(&json!({"accounts": [{"email": erin_w(), "host": "imap.gmail.com"}]}))
 }
 
 fn wanted(erin: &[(&str, Value)]) -> Value {
@@ -159,11 +159,13 @@ fn test_what_is_wrong() {
             .unwrap()
             .is_empty()
     );
-    assert!(
-        !list_problems(&answers(), &wanted(&[]), &json!({"accounts": []}).to_string())
-            .unwrap()
-            .is_empty()
-    );
+    assert!(!list_problems(
+        &answers(),
+        &wanted(&[]),
+        &thoron_qa::py::compact(&json!({"accounts": []}))
+    )
+    .unwrap()
+    .is_empty());
     assert!(
         !list_problems(&answers(), &wanted(&[("note", json!(LIST_PASSWORD))]), &backup())
             .unwrap()
@@ -172,13 +174,14 @@ fn test_what_is_wrong() {
 }
 
 fn text() -> String {
-    json!({"format": "thoron-m-notifier-backup", "accounts": [{"email": B}, {"email": RENAMED}],
-           "settings": {"accountOrder": [B, RENAMED, erin_w_dotless()]}})
-    .to_string()
+    thoron_qa::py::compact(
+        &json!({"format": "thoron-m-notifier-backup", "accounts": [{"email": B}, {"email": RENAMED}],
+           "settings": {"accountOrder": [B, RENAMED, erin_w_dotless()]}}),
+    )
 }
 
 fn sealed() -> String {
-    json!({"format": "thoron-m-notifier-backup", "sealed": true, "data": "AAAA"}).to_string()
+    thoron_qa::py::compact(&json!({"format": "thoron-m-notifier-backup", "sealed": true, "data": "AAAA"}))
 }
 
 fn saved_answer() -> Value {
@@ -204,13 +207,16 @@ fn test_an_empty_file_or_a_wrong_one() {
             .unwrap()
             .is_empty()
     );
-    let mut reordered: Value = serde_json::from_str(&text()).unwrap();
+    let mut reordered: Value = thoron_common::pyjson::loads(&text()).unwrap();
     reordered["settings"]["accountOrder"] = json!([RENAMED, B]);
-    assert!(
-        !saved_problems(&saved_answer(), &reordered.to_string(), "saved.json", &sealed())
-            .unwrap()
-            .is_empty()
-    );
+    assert!(!saved_problems(
+        &saved_answer(),
+        &thoron_qa::py::compact(&reordered),
+        "saved.json",
+        &sealed()
+    )
+    .unwrap()
+    .is_empty());
     assert!(!saved_problems(&saved_answer(), &text(), "", &sealed())
         .unwrap()
         .is_empty());

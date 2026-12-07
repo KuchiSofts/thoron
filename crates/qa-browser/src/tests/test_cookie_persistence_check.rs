@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-browser cookie-persistence-check`: sign-ins survive restarts and updates, the offline
 //! check's judge (ROADMAP P5.9).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::cookie_persistence_check as cc;
 

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_backup_check as bc;
 

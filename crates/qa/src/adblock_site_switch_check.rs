@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::cdp::WebSocket;
 use crate::error::{Error, Result};

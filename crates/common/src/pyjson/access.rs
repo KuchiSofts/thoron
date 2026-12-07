@@ -380,8 +380,9 @@ impl<T: Locate + ?Sized> Locate for &T {
     }
 }
 
-/// The null every missing key and place reads as.
-static NULL: Value = Value::Null;
+/// The null every missing key and place reads as, and a default to lend (`d.get(key, None)`): a value that drops
+/// its children by itself is never made a static where it is written.
+pub static NULL: Value = Value::Null;
 
 /// `value[key]` (or `value[i]`): what is there, null for a key or a place that is not (serde_json's way, which the
 /// checks read as `d.get(key)`).
@@ -498,6 +499,76 @@ impl Value {
     pub fn take(&mut self) -> Value {
         std::mem::take(self)
     }
+
+    /// The object, taken out of the value; None for anything else.
+    pub fn into_object(mut self) -> Option<Map> {
+        self.as_object_mut().map(std::mem::take)
+    }
+
+    /// The items of a list, or the value itself when it is something else (a value cannot be taken apart where
+    /// it is matched: it drops its children by a list of its own).
+    pub fn try_list(mut self) -> Result<Vec<Value>, Value> {
+        match self.as_list_mut() {
+            Some(items) => Ok(std::mem::take(items)),
+            None => Err(self),
+        }
+    }
+
+    /// The object, or the value itself when it is something else.
+    pub fn try_object(mut self) -> Result<Map, Value> {
+        match self.as_object_mut() {
+            Some(map) => Ok(std::mem::take(map)),
+            None => Err(self),
+        }
+    }
+}
+
+impl Text {
+    /// `text.startswith(prefix)`.
+    pub fn starts_with(&self, prefix: &str) -> bool {
+        self.as_bytes().starts_with(prefix.as_bytes())
+    }
+
+    /// `text.endswith(suffix)`.
+    pub fn ends_with(&self, suffix: &str) -> bool {
+        self.as_bytes().ends_with(suffix.as_bytes())
+    }
+
+    /// `part in text` (a part of UTF-8 meets the text only where a code point starts, surrogates or not).
+    pub fn contains(&self, part: &str) -> bool {
+        part.is_empty() || self.as_bytes().windows(part.len()).any(|w| w == part.as_bytes())
+    }
+
+    /// `part in text` of two texts (WTF-8 meets WTF-8 only where a code point starts).
+    pub fn contains_text(&self, part: &Text) -> bool {
+        let part = part.as_bytes();
+        part.is_empty() || self.as_bytes().windows(part.len()).any(|w| w == part)
+    }
+
+    /// `list(text)`: each code point as a text of its own.
+    pub fn chars(&self) -> impl Iterator<Item = Text> + '_ {
+        self.code_points().map(|cp| Text::from_code_points([cp]))
+    }
+
+    /// `text.split(separator)` of a separator that is not empty.
+    pub fn split(&self, separator: &str) -> Vec<Text> {
+        let (bytes, sep) = (self.as_bytes(), separator.as_bytes());
+        if sep.is_empty() {
+            return vec![self.clone()];
+        }
+        let (mut parts, mut start, mut i) = (Vec::new(), 0, 0);
+        while i + sep.len() <= bytes.len() {
+            if &bytes[i..i + sep.len()] == sep {
+                parts.push(Text::from_wtf8(bytes[start..i].to_vec()));
+                i += sep.len();
+                start = i;
+            } else {
+                i += 1;
+            }
+        }
+        parts.push(Text::from_wtf8(bytes[start..].to_vec()));
+        parts
+    }
 }
 
 impl From<Map> for Value {
@@ -527,6 +598,40 @@ impl From<&String> for Value {
 impl From<&Text> for Text {
     fn from(text: &Text) -> Text {
         text.clone()
+    }
+}
+
+/// The text as `print()` shows it where it can: a lone surrogate as U+FFFD ([`Text::to_string_lossy`]).
+impl std::fmt::Display for Text {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.as_str() {
+            Some(text) => f.write_str(text),
+            None => f.write_str(&self.to_string_lossy()),
+        }
+    }
+}
+
+impl PartialEq<String> for Text {
+    fn eq(&self, other: &String) -> bool {
+        *self == *other.as_str()
+    }
+}
+
+impl PartialEq<Text> for String {
+    fn eq(&self, other: &Text) -> bool {
+        *other == *self.as_str()
+    }
+}
+
+impl PartialEq<Text> for str {
+    fn eq(&self, other: &Text) -> bool {
+        *other == *self
+    }
+}
+
+impl PartialEq<Text> for &str {
+    fn eq(&self, other: &Text) -> bool {
+        *other == **self
     }
 }
 

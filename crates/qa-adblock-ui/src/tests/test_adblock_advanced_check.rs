@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::adblock_advanced_check as ac;
 

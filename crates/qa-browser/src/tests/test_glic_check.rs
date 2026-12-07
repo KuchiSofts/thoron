@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-browser glic-check`: Chromium's Gemini plumbing is not loaded or shown, the offline check
 //! (ROADMAP S.16).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::glic_check as gc;
 

@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate};
@@ -39,7 +39,7 @@ static SCRIPT_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// `cases()`: the first rule of each kind whose address pattern ends with the plain text it replaces.
-pub fn cases(lists_text: &str) -> Map<String, Value> {
+pub fn cases(lists_text: &str) -> Map {
     let mut out = Map::new();
     for line in common::lines(lists_text) {
         let page = PAGE_RE
@@ -72,7 +72,7 @@ pub fn address(case: &Value, which: &str) -> String {
 }
 
 /// `hosts()`: the rules' site names and the page's, sorted.
-pub fn hosts(found: &Map<String, Value>) -> Vec<String> {
+pub fn hosts(found: &Map) -> Vec<String> {
     let mut names: Vec<String> = found.values().map(|case| get_text(case, "host")).collect();
     names.push(PAGE_HOST.into());
     names.sort();
@@ -81,7 +81,7 @@ pub fn hosts(found: &Map<String, Value>) -> Vec<String> {
 }
 
 /// `page_html()`: the page that loads the script case's address as it was, and reports whether it ran.
-pub fn page_html(found: &Map<String, Value>) -> String {
+pub fn page_html(found: &Map) -> String {
     let src = common::quoted(&found.get("script").map(|c| address(c, "from")).unwrap_or_default());
     format!(
         "<!doctype html><meta charset=\"utf-8\"><title>Thoron uritransform check</title><script>\
@@ -152,7 +152,7 @@ fn send(reply: &mut Responder, ctype: &str, body: &[u8]) {
     }
 }
 
-fn uri_server(found: &Map<String, Value>) -> Result<(Server, Arc<Mutex<State>>)> {
+fn uri_server(found: &Map) -> Result<(Server, Arc<Mutex<State>>)> {
     let state = Arc::new(Mutex::new(State::default()));
     let (found, shared) = (found.clone(), state.clone());
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
@@ -200,13 +200,7 @@ fn location(port: u16) -> Result<Option<String>> {
 }
 
 /// `run_mode()`: every case in one mode; a line for each, and the problems, each named with the mode.
-pub fn run_mode(
-    browser: &Path,
-    work: &Path,
-    found: &Map<String, Value>,
-    mode: &str,
-    out: &mut dyn Write,
-) -> Result<Vec<String>> {
+pub fn run_mode(browser: &Path, work: &Path, found: &Map, mode: &str, out: &mut dyn Write) -> Result<Vec<String>> {
     let profile = common::mkdtemp(&format!("uritransform-{mode}-"), work)?;
     let mut found_problems: Vec<String> = Vec::new();
     let (server, state) = uri_server(found)?;
@@ -226,6 +220,7 @@ pub fn run_mode(
         }
         let native = mode == "native";
         for (kind, case) in found {
+            let kind = &kind.to_string_lossy();
             {
                 let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
                 s.seen.clear();

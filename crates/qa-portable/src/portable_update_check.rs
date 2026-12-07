@@ -134,7 +134,7 @@ fn setting_of(found: &pl::Started) -> String {
 }
 
 fn setting_is(found: &pl::Started, want: i64) -> bool {
-    py::eq_of(found.setting.as_ref(), &serde_json::json!(want))
+    py::eq_of(found.setting.as_ref(), &thoron_common::py_json!(want))
 }
 
 /// The steps; (problems, the newer version, the older one).

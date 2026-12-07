@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use serde_json::{json, Value};
 use thoron_common::pyjson::Style;
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
@@ -270,14 +270,14 @@ pub fn plan_problems(reading: &Value) -> Result<Vec<String>> {
         .unwrap_or_default()
         .into_iter()
         .map(|t| {
-            let mut entry = serde_json::Map::new();
+            let mut entry = thoron_common::pyjson::Map::new();
             entry.insert("kind".into(), json!("tab"));
             if let Some(map) = t.as_object() {
                 for (k, v) in map {
                     entry.insert(k.clone(), v.clone());
                 }
             }
-            Value::Object(entry)
+            Value::Map(entry)
         })
         .collect();
     let shaped = golden::shape(reading, Some(&json!({"entries": entries})))?;

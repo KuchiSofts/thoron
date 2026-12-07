@@ -24,10 +24,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::Value as ManifestValue;
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
@@ -187,14 +187,15 @@ fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(items) => match items.as_slice() {
+        Value::Int(digits) => digits.bytes().any(|b| b.is_ascii_digit() && b != b'0'),
+        Value::Float(x) => *x != 0.0,
+        Value::Str(s) => !s.is_empty(),
+        Value::List(items) => match items.as_slice() {
             [] => false,
             [one] => truthy(one),
             _ => true,
         },
-        Value::Object(_) => true,
+        Value::Map(_) => true,
     }
 }
 
@@ -202,7 +203,7 @@ fn truthy(value: &Value) -> bool {
 /// one $null (measured).
 fn list_at(found: Option<&Value>, key: &str) -> Vec<Value> {
     match found.and_then(|d| d.get(key)) {
-        Some(Value::Array(items)) => items.clone(),
+        Some(Value::List(items)) => items.clone(),
         Some(one) => vec![one.clone()],
         None => vec![Value::Null],
     }
@@ -254,7 +255,7 @@ fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Value>> {
         trace(system, &format!("drive {what} stopped after {} s", seconds + 60));
         system.kill(p);
     }
-    Ok(logon::read_text(system, &file).and_then(|text| serde_json::from_str(&text).ok()))
+    Ok(logon::read_text(system, &file).and_then(|text| logon::convert_from_json(&text).ok()))
 }
 
 /// The script's `Stop-Thoron`: a normal exit of the whole browser through DevTools, as from its menu (`drive
@@ -574,7 +575,7 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
         let log = folders(get("proxy"))
             .iter()
             .map(|x| match x {
-                Value::Object(map) => map.get("value").map(py::str).unwrap_or_default(),
+                Value::Map(map) => map.get("value").map(py::str).unwrap_or_default(),
                 other => py::str(other),
             })
             .collect::<Vec<_>>()
@@ -613,7 +614,7 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
     }
     let texts = folders(get("texts"));
     let lines: Vec<String> = texts.iter().map(text_of).collect();
-    let shown = py::repr(&Value::Array(texts.clone()));
+    let shown = py::repr(&Value::List(texts.clone()));
     if !lines.iter().any(|t| st::checking().is_match(t)) {
         out.push(format!("update: the line never said 'checking' ({shown})"));
     }
@@ -870,11 +871,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let found = problems(&r, &older, &newer, ntlm_proxy);
     let mut shown = r.clone();
     shown.remove("compare");
-    let _ = writeln!(
-        out,
-        "{}",
-        first_chars(&py::dumps_indent(&Value::Object(shown), 1), 3000)
-    );
+    let _ = writeln!(out, "{}", first_chars(&py::dumps_indent(&Value::Map(shown), 1), 3000));
     for problem in &found {
         let _ = writeln!(out, "FAIL  {problem}");
     }
@@ -1461,10 +1458,10 @@ pub struct Drive {
     pub out: PathBuf,
     /// The trace of the run.
     pub trace: PathBuf,
-    pub found: Map<String, Value>,
+    pub found: Map,
 }
 
-fn list_of<'a>(found: &'a mut Map<String, Value>, key: &str) -> &'a mut Vec<Value> {
+fn list_of<'a>(found: &'a mut Map, key: &str) -> &'a mut Vec<Value> {
     let entry = found.entry(key.to_string()).or_insert_with(|| json!([]));
     if !entry.is_array() {
         *entry = json!([]);
@@ -1513,7 +1510,7 @@ impl Drive {
     }
 
     fn save(&self) -> Result<()> {
-        files::write_text_py(&self.out, &py::dumps_indent(&Value::Object(self.found.clone()), 1))
+        files::write_text_py(&self.out, &py::dumps_indent(&Value::Map(self.found.clone()), 1))
     }
 
     fn trace(&self, text: &str) -> Result<()> {
@@ -1556,13 +1553,14 @@ impl Drive {
         let reply = reply?;
         let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
         let value = match result.get("value") {
-            Some(Value::String(s)) if !s.is_empty() => s.clone(),
+            Some(Value::Str(s)) if !s.is_empty() => s.clone(),
             Some(v) if py::truthy(v) => {
                 return Err(Error::Value("the JSON object must be str, bytes or bytearray".into()))
             }
-            _ => "{}".to_string(),
+            _ => "{}".into(),
         };
-        let status = py::loads(&value)?;
+        let status = py::loads_text(&value)?;
+        let value = value.to_string_lossy();
         let shown = py::truthy_of(status.get("shown"));
         let errors = list_of(&mut self.found, "errors");
         if !shown && errors.len() < 3 {

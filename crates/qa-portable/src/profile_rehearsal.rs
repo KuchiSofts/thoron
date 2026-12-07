@@ -8,8 +8,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Value as Json};
 use thoron_common::pyjson::{self, Style, Value};
+use thoron_common::pyjson::{json, Value as Json};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;

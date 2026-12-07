@@ -14,9 +14,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Map, Value};
-use thoron_common::powershell::Ps;
+use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::portable_passphrase_check::{CookieServer, Session, KEY_FILE, PAGE_URL, PASSPHRASE};
@@ -116,22 +116,37 @@ fn trace(system: &dyn System, r: &mut Ps, step: &str) {
 
 /// What the check wrote into in\expect.json, as the script used it: `$settings.passphrase` and `$settings.port`
 /// in a text. An empty file or none gave `$settings = $null` (measured: ConvertFrom-Json wrote an error and went
-/// on), so both are "". Err: a file that is not JSON (serde's words, where ConvertFrom-Json threw
+/// on), so both are "". Err: a file that is not JSON (Python's json words, where ConvertFrom-Json threw
 /// JavaScriptSerializer's; the check writes it with json.dumps, so it always is JSON).
 pub fn expected(system: &dyn System, path: &str) -> std::result::Result<(String, String), String> {
     let text = logon::read_text(system, path).unwrap_or_default();
     if text.is_empty() {
         return Ok((String::new(), String::new()));
     }
-    let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    // a text, a whole number or true/false, as PowerShell puts them into a text
+    let value = logon::convert_from_json(&text)?;
+    // a text, a number or true/false, as PowerShell puts them into a text
     let text_of = |key: &str| match value.get(key) {
-        Some(Value::String(s)) => s.clone(),
+        Some(Value::Str(s)) => s.to_string_lossy(),
         Some(Value::Bool(b)) => if *b { "True" } else { "False" }.to_string(),
-        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::Int(digits)) => whole_number_text(digits),
+        Some(Value::Float(x)) => powershell::double_text(*x),
         _ => String::new(),
     };
     Ok((text_of("passphrase"), text_of("port")))
+}
+
+/// A whole number of JSON as JavaScriptSerializer holds it, in a text: an [int], [long] or [decimal] while it
+/// fits one (every digit), else a [double].
+fn whole_number_text(digits: &str) -> String {
+    const MOST_DECIMAL: &str = "79228162514264337593543950335";
+    if let Ok(n) = digits.parse::<i64>() {
+        return n.to_string();
+    }
+    let bare = digits.trim_start_matches('-');
+    if bare.len() < MOST_DECIMAL.len() || (bare.len() == MOST_DECIMAL.len() && bare <= MOST_DECIMAL) {
+        return digits.to_string();
+    }
+    powershell::double_text(digits.parse().unwrap_or(f64::INFINITY))
 }
 
 /// `[uri]::EscapeDataString(<text>)` in Windows PowerShell 5.1 (measured): every byte of its UTF-8 as `%XX`
@@ -351,7 +366,7 @@ fn field<'a>(object: Option<&'a Value>, key: &str) -> Option<&'a Value> {
 
 /// The home page and startup pages set here are still there in the Sandbox, and nothing was reset.
 pub fn settings_problems(out: &Path) -> Result<Vec<String>> {
-    let mut merged: Map<String, Value> = Map::new();
+    let mut merged: Map = Map::new();
     for name in ["Preferences.json", "Secure-Preferences.json"] {
         let path = out.join(name);
         if !path.is_file() {
@@ -360,22 +375,24 @@ pub fn settings_problems(out: &Path) -> Result<Vec<String>> {
         let bytes = fs::read(&path)?;
         let body = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
         let text = String::from_utf8(body.to_vec()).map_err(|e| thoron_qa::Error::Value(e.to_string()))?;
-        let Value::Object(data) = py::loads(&files::universal_newlines(&text))? else {
+        let Some(data) = py::loads(&files::universal_newlines(&text))?.into_object() else {
             continue;
         };
         for (key, value) in data {
-            match (value, merged.get_mut(&key)) {
-                (Value::Object(value), Some(Value::Object(old))) => {
+            match merged.get_mut(&key) {
+                Some(old) if old.is_object() && value.is_object() => {
                     // {**merged[key], **value}
-                    for (k, v) in value {
-                        old.insert(k, v);
+                    if let (Some(old), Some(value)) = (old.as_object_mut(), value.into_object()) {
+                        for (k, v) in value {
+                            old.insert(k, v);
+                        }
                     }
                 }
-                (value, None) => {
+                None => {
                     merged.insert(key, value);
                 }
                 // setdefault: the first file's value stays
-                (_, Some(_)) => {}
+                Some(_) => {}
             }
         }
     }

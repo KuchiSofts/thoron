@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::error::Result;

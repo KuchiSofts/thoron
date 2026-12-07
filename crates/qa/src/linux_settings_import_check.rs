@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 use thoron_common::sqlite::{self, Connection};
 
 use crate::cdp::WebSocket;

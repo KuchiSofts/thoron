@@ -176,7 +176,7 @@ pub trait System {
     /// it in a text ([`registry_value_text`]); "" when the key or the value is not there.
     fn registry_text(&self, key: &str, name: &str) -> String;
     /// `Invoke-RestMethod <url> -TimeoutSec <seconds>`: the JSON it got. Err: the words of what it threw.
-    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String>;
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<thoron_common::pyjson::Value, String>;
     /// The scripts' DevTools exchange: a ClientWebSocket connected to a DevTools socket and one text message sent
     /// (10 s each), and the first message it answers read into a buffer of `buffer` bytes, waited for up to
     /// `seconds`. Err: the words of what threw ([`SOCKET_FAILED`]).
@@ -530,7 +530,7 @@ impl System for Real {
         registry::text(key, name).unwrap_or_default()
     }
 
-    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String> {
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<thoron_common::pyjson::Value, String> {
         thoron_qa::http::get_json(url, seconds).map_err(|e| web_failure(&e.to_string()))
     }
 
@@ -791,29 +791,32 @@ fn walk_into(system: &dyn System, folder: &str, found: &mut Vec<(String, Item)>)
 
 /// The scripts' `Tabs`: DevTools' targets of type page on that port (case ignored, as -eq compares), none when
 /// the list could not be read (`Invoke-RestMethod ... -TimeoutSec 10` threw).
-pub fn page_tabs(system: &dyn System, port: u16) -> Vec<serde_json::Value> {
+pub fn page_tabs(system: &dyn System, port: u16) -> Vec<thoron_common::pyjson::Value> {
     targets(system, port).map(pages_of).unwrap_or_default()
 }
 
 /// `@(Invoke-RestMethod http://127.0.0.1:<port>/json/list -TimeoutSec 10)`: every DevTools target on that port.
 /// Err: the words of what it threw.
-pub fn targets(system: &dyn System, port: u16) -> Result<Vec<serde_json::Value>, String> {
+pub fn targets(system: &dyn System, port: u16) -> Result<Vec<thoron_common::pyjson::Value>, String> {
     Ok(
-        match system.rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)? {
-            serde_json::Value::Array(targets) => targets,
-            serde_json::Value::Null => Vec::new(),
-            one => vec![one],
+        match system
+            .rest_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?
+            .try_list()
+        {
+            Ok(targets) => targets,
+            Err(thoron_common::pyjson::Value::Null) => Vec::new(),
+            Err(one) => vec![one],
         },
     )
 }
 
 /// `Where-Object { $_.type -eq 'page' }` (case ignored).
-pub fn pages_of(targets: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+pub fn pages_of(targets: Vec<thoron_common::pyjson::Value>) -> Vec<thoron_common::pyjson::Value> {
     targets
         .into_iter()
         .filter(|t| {
             t.get("type")
-                .and_then(serde_json::Value::as_str)
+                .and_then(thoron_common::pyjson::Value::as_str)
                 .is_some_and(|kind| kind.eq_ignore_ascii_case("page"))
         })
         .collect()
@@ -842,22 +845,22 @@ pub fn run_inside(system: &dyn System, args: &[&str]) -> Result<powershell::Ps, 
 }
 
 /// `"$($tab.url)"`.
-pub fn url_text(tab: &serde_json::Value) -> String {
-    ps_of_json(tab.get("url").unwrap_or(&serde_json::Value::Null)).text()
+pub fn url_text(tab: &thoron_common::pyjson::Value) -> String {
+    ps_of_json(tab.get("url").unwrap_or(&thoron_common::pyjson::Value::Null)).text()
 }
 
 /// `$tabs | Where-Object { $_.url -like '<start>*' } | Select-Object -First 1` (case ignored).
-pub fn tab_like<'a>(tabs: &'a [serde_json::Value], start: &str) -> Option<&'a serde_json::Value> {
+pub fn tab_like<'a>(tabs: &'a [thoron_common::pyjson::Value], start: &str) -> Option<&'a thoron_common::pyjson::Value> {
     let start = start.to_lowercase();
     tabs.iter().find(|t| url_text(t).to_lowercase().starts_with(&start))
 }
 
 /// `@($tabs | ForEach-Object { $_.url })`: each tab's address as ConvertFrom-Json gave it (measured: a missing
 /// one is kept as $null).
-pub fn tab_urls(tabs: &[serde_json::Value]) -> powershell::Ps {
+pub fn tab_urls(tabs: &[thoron_common::pyjson::Value]) -> powershell::Ps {
     powershell::Ps::List(
         tabs.iter()
-            .map(|t| ps_of_json(t.get("url").unwrap_or(&serde_json::Value::Null)))
+            .map(|t| ps_of_json(t.get("url").unwrap_or(&thoron_common::pyjson::Value::Null)))
             .collect(),
     )
 }
@@ -867,32 +870,67 @@ pub fn tab_urls(tabs: &[serde_json::Value]) -> powershell::Ps {
 /// for up to `seconds`. Err: what threw ([`NO_SOCKET`] for a tab without a socket).
 pub fn cdp(
     system: &dyn System,
-    tab: &serde_json::Value,
+    tab: &thoron_common::pyjson::Value,
     method: &str,
-    params: serde_json::Value,
+    params: thoron_common::pyjson::Value,
     buffer: usize,
     seconds: f64,
 ) -> Result<String, String> {
     let socket = match tab.get("webSocketDebuggerUrl") {
-        None | Some(serde_json::Value::Null) => return Err(NO_SOCKET.into()),
+        None | Some(thoron_common::pyjson::Value::Null) => return Err(NO_SOCKET.into()),
         Some(url) => ps_of_json(url).text(),
     };
-    let message = serde_json::json!({"id": 1, "method": method, "params": params});
-    system.devtools_message(&socket, &message.to_string(), buffer, seconds)
+    let message = thoron_common::py_json!({"id": 1, "method": method, "params": params});
+    system.devtools_message(&socket, &thoron_qa::py::compact(&message), buffer, seconds)
 }
 
 /// The scripts' `Evaluate`: Runtime.evaluate in a tab (a promise waited for), through [`cdp`] with that buffer and
 /// wait, and the value of the answer as ConvertFrom-Json gives it ([`answer_value`]). Err: what threw.
 pub fn evaluate(
     system: &dyn System,
-    tab: &serde_json::Value,
+    tab: &thoron_common::pyjson::Value,
     expression: &str,
     buffer: usize,
     seconds: f64,
 ) -> Result<powershell::Ps, String> {
-    let params = serde_json::json!({"expression": expression, "returnByValue": true, "awaitPromise": true});
+    let params = thoron_common::py_json!({"expression": expression, "returnByValue": true, "awaitPromise": true});
     let text = cdp(system, tab, "Runtime.evaluate", params, buffer, seconds)?;
     Ok(answer_value(&text))
+}
+
+/// The deepest a value may be in what ConvertFrom-Json reads: JavaScriptSerializer's RecursionLimit, every value
+/// counted (measured: 102 empty arrays inside each other, or 101 around a number).
+pub const JSON_RECURSION_LIMIT: usize = 102;
+
+/// `ConvertFrom-Json` of Windows PowerShell 5.1 (measured): NaN, Infinity and whole numbers of any length are read
+/// (a [decimal] or a [double] past [long]), a lone surrogate too (U+FFFD when it is put into a text); past
+/// [`JSON_RECURSION_LIMIT`] it throws. Err: the words of what it threw (Python's for JSON it cannot read).
+pub fn convert_from_json(text: &str) -> Result<thoron_common::pyjson::Value, String> {
+    use thoron_common::pyjson::{self, Read, Value};
+    let too_deep = || format!("RecursionLimit exceeded. ({JSON_RECURSION_LIMIT}): {text}");
+    let read = Read {
+        most_depth: JSON_RECURSION_LIMIT,
+        ..Read::default()
+    };
+    let value = match pyjson::loads_with(text, read) {
+        Ok(value) => value,
+        Err(pyjson::Error::Recursion { .. }) => return Err(too_deep()),
+        Err(e) => return Err(e.to_string()),
+    };
+    // a list or object at the deepest level must be empty: what it holds would be one level past the limit
+    let mut open = vec![(&value, 1)];
+    while let Some((node, depth)) = open.pop() {
+        let inside: Vec<&Value> = match node {
+            Value::List(items) => items.iter().collect(),
+            Value::Map(map) => map.values().collect(),
+            _ => continue,
+        };
+        if !inside.is_empty() && depth >= JSON_RECURSION_LIMIT {
+            return Err(too_deep());
+        }
+        open.extend(inside.into_iter().map(|v| (v, depth + 1)));
+    }
+    Ok(value)
 }
 
 /// `(($text | ConvertFrom-Json).result.result.value)`, or the text itself when ConvertFrom-Json threw. An empty
@@ -901,7 +939,7 @@ pub fn answer_value(text: &str) -> powershell::Ps {
     if text.trim().is_empty() {
         return powershell::Ps::Null;
     }
-    match serde_json::from_str::<serde_json::Value>(text) {
+    match convert_from_json(text) {
         Ok(reply) => reply
             .get("result")
             .and_then(|r| r.get("result"))
@@ -1038,19 +1076,20 @@ pub fn expand_variables(text: &str, value: &dyn Fn(&str) -> Option<String>) -> S
 
 /// A value of ConvertFrom-Json as PowerShell holds it: an object a `[pscustomobject]`, a whole number an
 /// integer.
-pub fn ps_of_json(value: &serde_json::Value) -> powershell::Ps {
+pub fn ps_of_json(value: &thoron_common::pyjson::Value) -> powershell::Ps {
     use powershell::Ps;
-    use serde_json::Value;
+    use thoron_common::pyjson::Value;
     match value {
         Value::Null => Ps::Null,
         Value::Bool(b) => Ps::Bool(*b),
-        Value::Number(n) => match n.as_i64() {
+        n @ Value::Int(_) => match n.as_i64() {
             Some(i) => Ps::Int(i),
             None => Ps::Double(n.as_f64().unwrap_or_default()),
         },
-        Value::String(s) => Ps::Str(s.clone()),
-        Value::Array(items) => Ps::List(items.iter().map(ps_of_json).collect()),
-        Value::Object(map) => Ps::Object(map.iter().map(|(k, v)| (k.clone(), ps_of_json(v))).collect()),
+        Value::Float(x) => Ps::Double(*x),
+        Value::Str(s) => Ps::Str(s.to_string_lossy()),
+        Value::List(items) => Ps::List(items.iter().map(ps_of_json).collect()),
+        Value::Map(map) => Ps::Object(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of_json(v))).collect()),
     }
 }
 

@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 pub use thoron_qa::adblock_earlyhints_check::ad_host;
 use thoron_qa::adblock_site_switch_check::devtools_port;
@@ -74,15 +74,15 @@ fn send(reply: &mut Responder, ctype: &str, body: &[u8]) {
 type Asked = Arc<Mutex<Value>>;
 
 fn hints_server(host: &str) -> Result<(Server, Asked)> {
-    let mut first = serde_json::Map::new();
+    let mut first = thoron_common::pyjson::Map::new();
     first.insert("page".into(), json!(false));
     first.insert(host.into(), json!(false));
     first.insert(PLAIN_HOST.into(), json!(false));
-    let asked: Asked = Arc::new(Mutex::new(Value::Object(first)));
+    let asked: Asked = Arc::new(Mutex::new(Value::Map(first)));
     let (host, seen) = (host.to_string(), asked.clone());
     let server = Server::start_methods(Protocol::Http11, &["GET"], move |request, reply| {
         let mark = |key: &str| {
-            if let Value::Object(map) = &mut *seen.lock().unwrap_or_else(|e| e.into_inner()) {
+            if let Value::Map(map) = &mut *seen.lock().unwrap_or_else(|e| e.into_inner()) {
                 map.insert(key.into(), json!(true));
             }
         };

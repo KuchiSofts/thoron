@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-viewer-check`: native ad blocking, the list viewer: the offline check
 //! (ROADMAP P5.55).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_viewer_check as vc;
 

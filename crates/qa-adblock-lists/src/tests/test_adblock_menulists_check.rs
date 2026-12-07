@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-lists adblock-menulists-check`: native ad blocking, the filter lists in the
 //! blocker's menu: the offline check (ROADMAP P5.71).
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use super::{golden, repr};
 use crate::adblock_menulists_check as mc;

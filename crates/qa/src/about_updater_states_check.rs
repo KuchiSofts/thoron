@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sha256;
 use thoron_common::tls::{self, Certificate, Name};
 use thoron_update_manifest as mf;
@@ -88,20 +88,6 @@ pub fn entry(path: &Path, tag: &str) -> Result<Value> {
     )
 }
 
-/// A JSON value of serde_json as the manifest library holds it.
-pub fn manifest_value(value: &Value) -> thoron_common::pyjson::Value {
-    use thoron_common::pyjson::Value as M;
-    match value {
-        Value::Null => M::Null,
-        Value::Bool(b) => M::Bool(*b),
-        Value::Number(n) if n.is_f64() => M::Float(n.as_f64().unwrap_or(0.0)),
-        Value::Number(n) => M::Int(n.to_string()),
-        Value::String(s) => M::from(s.as_str()),
-        Value::Array(items) => M::List(items.iter().map(manifest_value).collect()),
-        Value::Object(map) => M::map(map.iter().map(|(k, v)| (k.as_str(), manifest_value(v)))),
-    }
-}
-
 /// An error of the manifest library as the checks catch it (its ManifestError and SignatureError are no
 /// OSError, RuntimeError or KeyError: nothing a check catches stops them).
 pub fn manifest_error(e: mf::Error) -> Error {
@@ -121,7 +107,7 @@ pub fn signed(
     key: &[u8; 32],
     thoron_version: &str,
 ) -> Result<(Vec<u8>, Vec<u8>)> {
-    signed_packages(version, manifest_value(packages), min_updater, key, thoron_version)
+    signed_packages(version, packages.clone(), min_updater, key, thoron_version)
 }
 
 /// As [`signed`], with the packages already in the manifest library's JSON (as its `file_entry` gives them).

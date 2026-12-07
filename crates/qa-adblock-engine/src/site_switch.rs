@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open, settings_call};
 use thoron_qa::cdp::TEXT_JS;
 use thoron_qa::error::{Error, Result};
@@ -269,7 +269,7 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
                 json!(format!("no final page result in {} s", py::num(PAGE_TIMEOUT_S))),
             );
         }
-        Ok(Value::Object(run))
+        Ok(Value::Map(run))
     })();
     let run = match ran {
         Err(e) if common::caught(&e) => Ok(json!({"ok": false, "error": e.to_string()})),
@@ -286,7 +286,7 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
     run
 }
 
-fn result(mode: &str, problems: Vec<String>, page: Value) -> Map<String, Value> {
+fn result(mode: &str, problems: Vec<String>, page: Value) -> Map {
     let mut r = Map::new();
     r.insert("mode".into(), json!(mode));
     r.insert("problems".into(), json!(problems));
@@ -298,7 +298,7 @@ fn result(mode: &str, problems: Vec<String>, page: Value) -> Map<String, Value> 
 /// labels of the run without a choice.
 pub fn run_all(browser: &Path, work: &Path) -> Result<Vec<Value>> {
     std::fs::create_dir_all(work)?;
-    let mut results: Vec<Map<String, Value>> = Vec::new();
+    let mut results: Vec<Map> = Vec::new();
     for mode in MODES {
         let profile = common::mkdtemp(&format!("switch-{mode}-"), work)?;
         let ran = (|| -> Result<()> {
@@ -339,7 +339,7 @@ pub fn run_all(browser: &Path, work: &Path) -> Result<Vec<Value>> {
         .map(|mut r| {
             let passed = common::items(&r["problems"]).is_empty();
             r.insert("passed".into(), json!(passed));
-            Value::Object(r)
+            Value::Map(r)
         })
         .collect())
 }
@@ -350,7 +350,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(results) => results,
         Err(e) => return common::ended(err, e.into()),
     };
-    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Array(results.clone()), 2));
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::List(results.clone()), 2));
     let ok = results.iter().all(|r| py::truthy_of(get(r, "passed")));
     let _ = writeln!(out, "SITE SWITCH CHECK: {}", if ok { "PASSED" } else { "FAILED" });
     if ok {

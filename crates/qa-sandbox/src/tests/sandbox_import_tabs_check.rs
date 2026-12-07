@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
@@ -20,7 +20,7 @@ use crate::sandbox_import_guide_check::Steps;
 use crate::sandbox_import_tabs_check::*;
 
 fn read_json(path: &std::path::Path) -> Value {
-    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    thoron_common::pyjson::loads(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
 /// Thoron's session after all six imports, as the session reader reads it: every source window, with new ids for
@@ -33,7 +33,7 @@ fn thoron_session() -> Value {
             let mut w = w.clone();
             let mut renewed = Map::new();
             for (i, g) in w["groups"].as_array().unwrap().iter().enumerate() {
-                renewed.insert(py_key(&g["id"]), json!(format!("{:032x}", i + 99)));
+                renewed.insert(py_key(&g["id"]).into(), json!(format!("{:032x}", i + 99)));
             }
             for g in w["groups"].as_array_mut().unwrap() {
                 g["id"] = renewed[&py_key(&g["id"])].clone();
@@ -57,7 +57,7 @@ fn thoron_session() -> Value {
 fn py_key(id: &Value) -> String {
     match id {
         Value::Null => "\u{0}none".to_string(),
-        other => other.to_string(),
+        other => thoron_qa::py::compact(other),
     }
 }
 
@@ -97,7 +97,7 @@ fn test_each_browser_keeps_its_profile_where_it_does() {
 
 #[test]
 fn test_every_source_window_with_new_ids_passes() {
-    let reading = thoron_session().to_string();
+    let reading = thoron_qa::py::compact(&thoron_session());
     assert_eq!(
         compare_tabs(&expected_windows().unwrap(), &reading),
         Vec::<String>::new()
@@ -145,7 +145,7 @@ fn test_what_did_not_come_over_as_it_was_is_found() {
         let mut session = thoron_session();
         change(&mut session);
         assert_ne!(
-            compare_tabs(&expected_windows().unwrap(), &session.to_string()),
+            compare_tabs(&expected_windows().unwrap(), &thoron_qa::py::compact(&session)),
             Vec::<String>::new(),
             "{name}"
         );
@@ -158,23 +158,23 @@ fn test_an_extra_window_of_the_test_pages_is_found() {
     let copy = session["session"]["windows"][1].clone();
     session["session"]["windows"].as_array_mut().unwrap().push(copy);
     assert_eq!(
-        compare_tabs(&expected_windows().unwrap(), &session.to_string()).len(),
+        compare_tabs(&expected_windows().unwrap(), &thoron_qa::py::compact(&session)).len(),
         1
     );
     assert_eq!(compare_tabs(&expected_windows().unwrap(), "not json").len(), 1);
 }
 
 fn found() -> Results {
-    let imports: Map<String, Value> = SOURCES
+    let imports: Map = SOURCES
         .iter()
         .map(|s| (s.0.to_string(), json!({"status": "succeeded"})))
         .collect();
     object(json!({
         "installed": true, "done": true,
         "imports": imports,
-        "session": thoron_session().to_string(),
-        "extensions": json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE",
-                              "reasons": {"suspiciousInstall": false, "blockedByPolicy": false}}]).to_string(),
+        "session": thoron_qa::py::compact(&thoron_session()),
+        "extensions": thoron_qa::py::compact(&json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE",
+                              "reasons": {"suspiciousInstall": false, "blockedByPolicy": false}}])),
         "report": py_dumps(&json!({"format": 1, "imported": {"open_tabs": 7, "extensions_to_install_from_the_store": 1},
                                    "left_out": {"extensions_not_from_the_store": 1}})),
     }))
@@ -193,7 +193,7 @@ fn test_a_good_run_passes() {
 #[test]
 fn test_each_failure_is_named() {
     let mut opera_failed = found();
-    opera_failed["imports"]["Opera"]["status"] = json!("failed");
+    opera_failed.get_mut("imports").unwrap()["Opera"]["status"] = json!("failed");
     let mut no_extensions = found();
     no_extensions.insert("extensions".into(), json!("[]"));
     let mut report_short = found();
@@ -208,12 +208,11 @@ fn test_each_failure_is_named() {
     let mut both = found();
     both.insert(
         "extensions".into(),
-        json!(
-            json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE",
+        json!(thoron_qa::py::compact(
+            &json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE",
                       "reasons": {"blockedByPolicy": true}},
                      {"id": UNPACKED_EXTENSION, "state": "ENABLED", "location": "UNPACKED"}])
-            .to_string()
-        ),
+        )),
     );
     assert_eq!(step(&problems(&both).unwrap(), "extensions").len(), 2);
     let mut named = found();
@@ -261,7 +260,7 @@ fn sandbox() -> FakeSystem {
         .collect();
     s.put(
         r"C:\ThoronTest\in\sources.json",
-        Value::Array(listed).to_string().as_bytes(),
+        thoron_qa::py::compact(&Value::List(listed)).as_bytes(),
     );
     for (_, folder, _, single) in SOURCES {
         let profile = if single { String::new() } else { r"\Default".to_string() };
@@ -280,12 +279,12 @@ fn sandbox() -> FakeSystem {
                         "left_out": {"extensions_not_from_the_store": 1}});
     s.put(
         &format!(r"{local}\Thoron\Import tabs test\Default\Thoron import report.json"),
-        report.to_string().as_bytes(),
+        thoron_qa::py::compact(&report).as_bytes(),
     );
     s.window_programs = vec![r"Application\thoron.exe"];
     s.unresolved.set(2);
     // the installer, the page server, Thoron, then the session reader
-    s.printed_by_start = vec![(3, thoron_session().to_string().into_bytes(), Vec::new())];
+    s.printed_by_start = vec![(3, thoron_qa::py::compact(&thoron_session()).into_bytes(), Vec::new())];
     s.rest = Some(Box::new(|s: &FakeSystem, url: &str| {
         if !s.running("thoron") {
             return Err("Unable to connect to the remote server".into());
@@ -307,14 +306,15 @@ fn sandbox() -> FakeSystem {
     }));
     let (dialog_asked, status_asked) = (Cell::new(0), Cell::new(0));
     s.devtools = Some(Box::new(move |s: &FakeSystem, _: &str, message: &str| {
-        let message: Value = serde_json::from_str(message).unwrap();
-        let answer =
-            |value: Value| json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}).to_string();
+        let message: Value = thoron_common::pyjson::loads(message).unwrap();
+        let answer = |value: Value| {
+            thoron_qa::py::compact(&json!({"id": 1, "result": {"result": {"type": "string", "value": value}}}))
+        };
         match message["method"].as_str().unwrap() {
-            "Page.navigate" => return Ok(json!({"id": 1, "result": {"frameId": "1"}}).to_string()),
+            "Page.navigate" => return Ok(thoron_qa::py::compact(&json!({"id": 1, "result": {"frameId": "1"}}))),
             "Browser.close" => {
                 s.browsers.set(0);
-                return Ok(json!({"id": 1, "result": {}}).to_string());
+                return Ok(thoron_qa::py::compact(&json!({"id": 1, "result": {}})));
             }
             _ => {}
         }
@@ -348,7 +348,7 @@ fn sandbox() -> FakeSystem {
         } else if expression == EXTENSIONS_INFO {
             let listed = json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE",
                                  "reasons": {"suspiciousInstall": false, "blockedByPolicy": false}}]);
-            answer(json!(listed.to_string()))
+            answer(json!(thoron_qa::py::compact(&listed)))
         } else {
             panic!("unexpected {expression}")
         })
@@ -356,8 +356,8 @@ fn sandbox() -> FakeSystem {
     s
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn test_every_browser_is_imported_and_the_session_read() {
     let s = sandbox();
     assert_eq!(logon(&s, &mut Vec::new()), 0);
     let found = results(&s);
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    let keys: Vec<String> = found.keys().map(|k| k.to_string_lossy()).collect();
     assert_eq!(
         keys,
         [

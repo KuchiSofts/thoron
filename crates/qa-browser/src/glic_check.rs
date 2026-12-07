@@ -6,7 +6,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
@@ -110,10 +110,9 @@ pub fn switch_problems(extensions: &[Value]) -> Vec<String> {
 }
 
 fn list_of(value: Value) -> Result<Vec<Value>> {
-    match value {
-        Value::Array(items) => Ok(items),
-        other => Err(Error::Value(format!("not a list: {}", py::repr(&other)))),
-    }
+    value
+        .try_list()
+        .map_err(|other| Error::Value(format!("not a list: {}", py::repr(&other))))
 }
 
 /// A new profile's extensions (from chrome://extensions-internals) and, with `menu`, the entries of Settings' side
@@ -177,7 +176,7 @@ fn names_repr(extensions: &[Value]) -> String {
         .iter()
         .map(|e| e.get("name").cloned().unwrap_or(Value::Null))
         .collect();
-    py::repr(&Value::Array(names))
+    py::repr(&Value::List(names))
 }
 
 /// The check; its problems.
@@ -198,7 +197,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         for m in menu.iter().filter(|m| py::truthy_of(m.get("shown"))) {
             shown.push(m.get("id").cloned().ok_or_else(|| Error::key("id"))?);
         }
-        step("settings", settings_problems(&menu)?, py::repr(&Value::Array(shown)));
+        step("settings", settings_problems(&menu)?, py::repr(&Value::List(shown)));
         let (extensions, _) = look(browser, work, &["--enable-features=Glic"], false)?;
         step("switch", switch_problems(&extensions), names_repr(&extensions));
         Ok(())

@@ -21,7 +21,7 @@ fn test_every_manifest_seed_is_a_manifest_the_reference_reads() {
 #[test]
 fn test_the_delta_lists_have_the_format_of_the_delta_tool() {
     for data in delta_lists() {
-        let d: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        let d: thoron_common::pyjson::Value = thoron_common::pyjson::loads_bytes(&data).unwrap();
         assert_eq!(
             (d["format"].as_i64(), d["from"].as_str(), d["to"].as_str()),
             (Some(1), Some(FROM), Some(TO))

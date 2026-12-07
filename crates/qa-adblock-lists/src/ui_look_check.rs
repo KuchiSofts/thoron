@@ -119,7 +119,7 @@ pub fn compose(pictures: &[(i32, i32, i32, i32, Vec<u8>)]) -> (u32, u32, Vec<u8>
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use serde_json::{json, Value};
+    use thoron_common::pyjson::{json, Value};
     use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
     use thoron_qa::cdp::WebSocket;
     use thoron_qa::{bench, files, http, py, win};
@@ -168,12 +168,12 @@ mod windows {
             let value = get(&reply, "result")
                 .ok_or_else(|| Error::key("result"))
                 .and_then(|r| get(r, "value").cloned().ok_or_else(|| Error::key("value")))?;
-            let at = match value {
-                Value::String(text) => py::loads(&text)?,
+            let at = match &value {
+                Value::Str(text) => py::loads_text(text)?,
                 other => {
                     return Err(Error::Type(format!(
                         "the JSON object must be str, bytes or bytearray, not {}",
-                        common::type_name(&other)
+                        common::type_name(other)
                     )))
                 }
             };

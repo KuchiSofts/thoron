@@ -6,7 +6,7 @@
 use std::io::Write;
 use std::time::{Duration, UNIX_EPOCH};
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::error::Error;
 use crate::http::*;

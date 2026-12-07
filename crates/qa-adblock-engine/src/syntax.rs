@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_qa::adblock_cosmetic_check::{NOT_FOR_REPORTS, WARM_HTML};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::{evaluate, launch, navigate, GIF};
@@ -260,7 +260,7 @@ fn csp_case(lines: &[&str]) -> Option<Value> {
 }
 
 /// `cases()`: the first usable rule of each kind in the lists. A kind without one is left out.
-pub fn cases(lists_text: &str) -> Map<String, Value> {
+pub fn cases(lists_text: &str) -> Map {
     let lines = common::lines(lists_text);
     let mut out = Map::new();
     for line in &lines {
@@ -294,7 +294,7 @@ pub fn cases(lists_text: &str) -> Map<String, Value> {
                 }
                 _ => {}
             }
-            out.insert(kind.to_string(), Value::Object(case));
+            out.insert(kind.to_string().into(), Value::Map(case));
         }
         if !out.contains_key("removeparam") {
             if let Some(m) = PARAM_RE.captures(line) {
@@ -347,7 +347,7 @@ fn text_of(case: &Value, key: &str) -> String {
 }
 
 /// `hosts()`: the names of every case's site, sorted.
-pub fn hosts(found: &Map<String, Value>) -> Vec<String> {
+pub fn hosts(found: &Map) -> Vec<String> {
     let mut names: Vec<String> = found.values().map(|case| text_of(case, "host")).collect();
     names.sort();
     names.dedup();
@@ -372,7 +372,7 @@ fn dumps_text(text: &str) -> String {
 }
 
 fn dumps_option(text: Option<String>) -> String {
-    py::dumps(&text.map(Value::String).unwrap_or(Value::Null))
+    py::dumps(&text.map(Value::from).unwrap_or(Value::Null))
 }
 
 /// `page_html()`: the page for one case. It reports to /result/<kind> a while after it has loaded.
@@ -525,7 +525,7 @@ pub fn page_headers(kind: &str, case: &Value) -> Vec<(String, String)> {
 
 /// `framed()`: the kinds that are checked inside a frame of another site's page. A csp rule that goes by the
 /// site of the page (`domain=`) does not apply there; removeparam brings a frame of its own.
-pub fn framed(found: &Map<String, Value>) -> Vec<String> {
+pub fn framed(found: &Map) -> Vec<String> {
     let mut kinds: Vec<String> = IN_FRAMES
         .iter()
         .filter(|kind| found.contains_key(**kind))
@@ -541,7 +541,7 @@ pub fn framed(found: &Map<String, Value>) -> Vec<String> {
 }
 
 /// `parent_html()`: the page on 127.0.0.1 with a frame for each kind that applies in a frame.
-pub fn parent_html(found: &Map<String, Value>) -> String {
+pub fn parent_html(found: &Map) -> String {
     let frames: String = framed(found)
         .iter()
         .map(|kind| {
@@ -882,7 +882,10 @@ pub fn runner_code(source: &str) -> String {
 
 /// `runner_problems()`: the marks that are not on the elements they must be on, mark by mark.
 pub fn runner_problems(expect: &Value, got: &Value) -> Vec<String> {
-    let mut marks: Vec<(&String, &Value)> = expect.as_object().map(|m| m.iter().collect()).unwrap_or_default();
+    let mut marks: Vec<(&Text, &Value)> = expect
+        .as_object()
+        .map(|m| m.iter().map(|(k, v)| (k, v)).collect())
+        .unwrap_or_default();
     marks.sort_by(|a, b| a.0.cmp(b.0));
     let mut out = Vec::new();
     for (mark, ids) in marks {
@@ -913,14 +916,14 @@ pub fn collect_expression() -> String {
          attribute: document.getElementById('l1').hasAttribute('disabled-x'), \
          shadow: getComputedStyle(document.getElementById('sh-host').shadowRoot\
          .getElementById('sh-target')).display}}}})",
-        py::dumps(&Value::Array(marks))
+        py::dumps(&Value::List(marks))
     )
 }
 
 #[derive(Default)]
 struct Seen {
-    results: Map<String, Value>,
-    seen: Map<String, Value>,
+    results: Map,
+    seen: Map,
 }
 
 fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8], more: &[(String, String)]) {
@@ -936,14 +939,14 @@ fn send(reply: &mut Responder, code: u16, ctype: &str, body: &[u8], more: &[(Str
     }
 }
 
-fn is_method_target(found: &Map<String, Value>, request: &Request) -> bool {
+fn is_method_target(found: &Map, request: &Request) -> bool {
     let Some(case) = found.get("method") else {
         return false;
     };
     common::host_of(request) == text_of(case, "host") && request.path == text_of(case, "path")
 }
 
-fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, reply: &mut Responder) {
+fn handle(found: &Map, state: &Mutex<Seen>, request: &Request, reply: &mut Responder) {
     let html = "text/html; charset=utf-8";
     if request.method == "POST" {
         let length = common::content_length(request);
@@ -957,7 +960,7 @@ fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, re
             return;
         };
         if let Some(data) = common::posted_json(request).filter(Value::is_object) {
-            lock(state).results.insert(kind.to_string(), data);
+            lock(state).results.insert(kind.to_string().into(), data);
         }
         send(reply, 200, "text/plain", b"ok", &[]);
         return;
@@ -969,7 +972,7 @@ fn handle(found: &Map<String, Value>, state: &Mutex<Seen>, request: &Request, re
     };
     let host = common::host_of(request);
     if host == PARAM_HOST && found.contains_key("removeparam") {
-        lock(state).seen.insert(path.clone(), json!(query));
+        lock(state).seen.insert(path.clone().into(), json!(query));
         match path.as_str() {
             "/clean.html" => {
                 let page = page_html("removeparam", &found["removeparam"]).unwrap_or_default();
@@ -1022,7 +1025,7 @@ struct PageServer {
 }
 
 impl PageServer {
-    fn start(found: &Map<String, Value>) -> Result<PageServer> {
+    fn start(found: &Map) -> Result<PageServer> {
         let state = Arc::new(Mutex::new(Seen::default()));
         let (found, shared) = (found.clone(), state.clone());
         let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
@@ -1033,18 +1036,12 @@ impl PageServer {
 }
 
 /// `run_mode()`: every case's page loaded in one mode; what was found.
-pub fn run_mode(
-    browser: &Path,
-    work: &Path,
-    found: &Map<String, Value>,
-    mode: &str,
-    err: &mut dyn Write,
-) -> Result<Value> {
+pub fn run_mode(browser: &Path, work: &Path, found: &Map, mode: &str, err: &mut dyn Write) -> Result<Value> {
     let profile = common::mkdtemp(&format!("syntax-{mode}-"), work)?;
     let kinds: Vec<String> = if mode == "frame" {
         framed(found)
     } else {
-        found.keys().cloned().collect()
+        found.keys().map(Text::to_string_lossy).collect()
     };
     let names = hosts(found);
     let page_server = PageServer::start(found)?;
@@ -1052,7 +1049,7 @@ pub fn run_mode(
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut proc = launch(browser, &profile, server_port, &refs, mode != "control", &[])?;
     let mut port = None;
-    let ran = (|| -> Result<Map<String, Value>> {
+    let ran = (|| -> Result<Map> {
         let devtools = devtools_port(&profile)?;
         port = Some(devtools);
         if mode == "site-off" {
@@ -1078,8 +1075,8 @@ pub fn run_mode(
         }
         let state = lock(&page_server.state);
         let mut results = state.results.clone();
-        if let Some(Value::Object(removeparam)) = results.get_mut("removeparam") {
-            removeparam.insert("seen".into(), Value::Object(state.seen.clone()));
+        if let Some(Value::Map(removeparam)) = results.get_mut("removeparam") {
+            removeparam.insert("seen".into(), Value::Map(state.seen.clone()));
         }
         Ok(results)
     })();
@@ -1100,18 +1097,18 @@ pub fn run_mode(
     for kind in &kinds {
         let p = problems(mode, kind, &found[kind], results.get(kind))?;
         if !p.is_empty() {
-            found_problems.insert(kind.clone(), json!(p));
+            found_problems.insert(kind.clone().into(), json!(p));
         }
     }
     Ok(json!({"mode": mode, "passed": found_problems.is_empty(), "problems": found_problems, "results": results}))
 }
 
 fn json_of(value: Value) -> Result<Value> {
-    match value {
-        Value::String(text) => py::loads(&text),
+    match &value {
+        Value::Str(text) => py::loads_text(text),
         other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
-            common::type_name(&other)
+            common::type_name(other)
         ))),
     }
 }
@@ -1208,7 +1205,7 @@ pub fn run_all(
     }
     std::fs::create_dir_all(work)?;
     let mut out = Map::new();
-    out.insert("cases".into(), Value::Object(found.clone()));
+    out.insert("cases".into(), Value::Map(found.clone()));
     let mut results = Vec::new();
     match runner {
         Some(runner) if runner.is_file() => results.push(run_runner(browser, work, runner)?),
@@ -1224,16 +1221,22 @@ pub fn run_all(
     // A name the browser will not load over plain http (it forces https for it) cannot be judged, nor an
     // exception for a feature this browser does not have: such cases are left out, by the run with blocking
     // off, and named in the output.
-    let unusable: Vec<String> = found
+    let unusable: Vec<Text> = found
         .iter()
-        .filter(|(kind, case)| !judgeable(kind, case, get(&control, "results").and_then(|r| r.get(kind.as_str()))))
+        .filter(|(kind, case)| {
+            !judgeable(
+                &kind.to_string_lossy(),
+                case,
+                get(&control, "results").and_then(|r| r.get(kind)),
+            )
+        })
         .map(|(kind, _)| kind.clone())
         .collect();
     if !unusable.is_empty() {
-        let left_out: Map<String, Value> = unusable.iter().map(|k| (k.clone(), found[k].clone())).collect();
-        out.insert("left_out".into(), Value::Object(left_out));
+        let left_out: Map = unusable.iter().map(|k| (k.clone(), found[k].clone())).collect();
+        out.insert("left_out".into(), Value::Map(left_out));
         found.retain(|kind, _| !unusable.contains(kind));
-        out.insert("cases".into(), Value::Object(found.clone()));
+        out.insert("cases".into(), Value::Map(found.clone()));
         control = run_mode(browser, work, &found, "control", err)?;
     }
     if found.is_empty() {
@@ -1245,7 +1248,7 @@ pub fn run_all(
     for mode in MODES.iter().filter(|m| **m != "control") {
         results.push(run_mode(browser, work, &found, mode, err)?);
     }
-    out.insert("results".into(), Value::Array(results));
+    out.insert("results".into(), Value::List(results));
     // "results" comes right after "cases", as the Python dict has it
     let mut ordered = Map::new();
     for key in ["cases", "results", "runner_skipped", "left_out"] {
@@ -1253,7 +1256,7 @@ pub fn run_all(
             ordered.insert(key.into(), v);
         }
     }
-    Ok(Value::Object(ordered))
+    Ok(Value::Map(ordered))
 }
 
 /// `main()`: the run, its JSON, and the verdict; the exit code.

@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::error::Result;
 use crate::files;
@@ -52,7 +52,7 @@ pub const NEW_VERSION_UPDATED: i64 = 2;
 pub const SCHEDULED_NO_NETWORK: &str = "4";
 
 /// The findings of a run, as the script saved them.
-pub type Results = Map<String, Value>;
+pub type Results = Map;
 /// What each step found wrong, by step, in the order the steps run.
 pub type Problems = Vec<(String, Vec<String>)>;
 
@@ -91,9 +91,9 @@ pub fn wsb(work: &Path, command: &str) -> String {
 /// `_folders()`: a list of folder names as the script saved it (PowerShell can turn a list of one into a string).
 pub fn folders(value: Option<&Value>) -> Vec<Value> {
     match value {
-        Some(Value::String(s)) => vec![Value::String(s.clone())],
-        Some(Value::Array(items)) => items.clone(),
-        Some(Value::Object(map)) => map.keys().map(|k| Value::String(k.clone())).collect(),
+        Some(Value::Str(s)) => vec![Value::Str(s.clone())],
+        Some(Value::List(items)) => items.clone(),
+        Some(Value::Map(map)) => map.keys().map(|k| Value::Str(k.clone())).collect(),
         _ => Vec::new(),
     }
 }
@@ -352,7 +352,7 @@ pub fn update_problems(r: &Results) -> Vec<String> {
             newest = Some(folder);
         }
     }
-    let newest = newest.unwrap_or(Value::String(String::new()));
+    let newest = newest.unwrap_or(Value::Str(thoron_common::pyjson::Text::new()));
     let from = get(r, "update_from")
         .filter(|v| py::truthy(v))
         .map(py::str)
@@ -526,10 +526,10 @@ pub fn read_results(path: &Path) -> Results {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return Map::new();
     };
-    match py::loads(&files::universal_newlines(text)) {
-        Ok(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
+    py::loads(&files::universal_newlines(text))
+        .ok()
+        .and_then(Value::into_object)
+        .unwrap_or_default()
 }
 
 /// The script shuts its Sandbox down; one that is still there after `grace` seconds is closed (only one Sandbox
@@ -572,7 +572,7 @@ pub struct Options {
 
 /// The findings printed (`json.dumps(found, indent=1)`), then each step's verdict and problems and the total.
 pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
-    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Object(found.clone()), 1));
+    let _ = writeln!(out, "{}", py::dumps_indent(&Value::Map(found.clone()), 1));
     let by_step = problems(found);
     for (step, step_problems) in &by_step {
         let _ = writeln!(

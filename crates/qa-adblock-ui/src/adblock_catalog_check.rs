@@ -10,7 +10,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
@@ -89,12 +89,15 @@ fn items(value: Option<&Value>) -> Vec<Value> {
 }
 
 /// The page's catalog as read: group -> its lists, and whether it says that no list matches.
-pub fn groups_of(seen: &Value) -> (Map<String, Value>, bool) {
+pub fn groups_of(seen: &Value) -> (Map, bool) {
     let all = items(Some(seen));
     let mut groups = Map::new();
     for g in &all {
         if let Some(group) = shared::get(g, "group") {
-            groups.insert(py::str(group), shared::get(g, "lists").cloned().unwrap_or(Value::Null));
+            groups.insert(
+                py::str(group).into(),
+                shared::get(g, "lists").cloned().unwrap_or(Value::Null),
+            );
         }
     }
     let none = all.iter().find_map(|g| shared::get(g, "none")).is_some_and(py::truthy);
@@ -141,7 +144,7 @@ pub fn flags_problems(seen: &Value) -> Vec<String> {
     if !letters.is_empty() {
         out.push(format!(
             "flags: countries shown by their letters, not drawn: {}",
-            py::repr(&Value::Array(letters))
+            py::repr(&Value::List(letters))
         ));
     }
     let emoji: Vec<Value> = regional
@@ -222,7 +225,7 @@ pub fn setting_problems(found: &Value, everything: &Value, nothing: &Value, word
         out.push(format!(
             "setting: typing {} kept settings without it: {}",
             thoron_common::python::repr(word),
-            py::repr(&Value::Array(first))
+            py::repr(&Value::List(first))
         ));
     }
     if items(shared::get(found, "headings")).len() >= items(shared::get(everything, "headings")).len() {
@@ -320,8 +323,8 @@ fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>)
     let found = setting_problems(&found_settings, &everything, &nothing_settings, "Menü");
     let length = |v: &Value| -> Result<usize> {
         match shared::item(v, "shown")? {
-            Value::Array(items) => Ok(items.len()),
-            Value::String(text) => Ok(text.chars().count()),
+            Value::List(items) => Ok(items.len()),
+            Value::Str(text) => Ok(text.len()),
             other => Err(thoron_qa::error::Error::Value(format!(
                 "object of type '{}' has no len()",
                 shared::type_name(other)
@@ -345,7 +348,7 @@ fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>)
         let preview = eval(ws, READ_PREVIEW)?;
         by_place.insert(place.into(), if py::truthy(&preview) { preview } else { json!("") });
     }
-    let by_place = Value::Object(by_place);
+    let by_place = Value::Map(by_place);
     let found = preview_problems(&by_place);
     let _ = writeln!(out, "{}  preview: {}", verdict(&found), py::repr(&by_place));
     problems.extend(found);

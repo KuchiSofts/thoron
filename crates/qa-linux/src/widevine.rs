@@ -8,8 +8,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -44,7 +44,7 @@ fn version_of(found: &Value) -> Option<&Value> {
 }
 
 fn is_none_version(v: Option<&Value>) -> bool {
-    matches!(v, Some(Value::String(s)) if s == "0.0.0.0" || s.is_empty())
+    matches!(v, Some(Value::Str(s)) if s == "0.0.0.0" || s.is_empty())
 }
 
 pub fn absent_problems(found: &Value) -> Vec<String> {

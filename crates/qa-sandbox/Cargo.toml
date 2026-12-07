@@ -24,7 +24,6 @@ path = "src/inside.rs"
 [dependencies]
 base64 = "0.22"
 regex = "1"
-serde_json = { version = "1", features = ["preserve_order"] }
 thoron-common = { path = "../common" }
 thoron-qa = { path = "../qa" }
 thoron-qa-adblock-lists = { path = "../qa-adblock-lists" }

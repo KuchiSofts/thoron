@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::uia::fake::{Node, World};
 
 use super::fake_system::FakeSystem;
@@ -115,10 +115,10 @@ fn desktop(added_at: f64) -> Vec<Node> {
 fn ps_of(value: &Value) -> Ps {
     match value {
         Value::Bool(b) => Ps::Bool(*b),
-        Value::String(s) => Ps::Str(s.clone()),
-        Value::Number(n) => Ps::Int(n.as_i64().unwrap()),
-        Value::Array(items) => Ps::List(items.iter().map(ps_of).collect()),
-        Value::Object(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.clone(), ps_of(v))).collect()),
+        Value::Str(s) => Ps::Str(s.to_string_lossy()),
+        n @ (Value::Int(_) | Value::Float(_)) => Ps::Int(n.as_i64().unwrap()),
+        Value::List(items) => Ps::List(items.iter().map(ps_of).collect()),
+        Value::Map(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of(v))).collect()),
         Value::Null => Ps::Null,
     }
 }
@@ -128,7 +128,7 @@ fn results(system: &FakeSystem) -> Ps {
     let text = system.text(RESULTS).expect("results.json");
     let text = text.strip_prefix('\u{feff}').expect("a BOM first");
     let text = text.strip_suffix("\r\n").expect("a CRLF last");
-    let ps = ps_of(&serde_json::from_str(text).unwrap());
+    let ps = ps_of(&thoron_common::pyjson::loads(text).unwrap());
     assert_eq!(powershell::convert_to_json(&ps, 5), text);
     ps
 }

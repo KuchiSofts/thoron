@@ -6,7 +6,7 @@
 //! `linux-settings-import-check`, `linux-portable-check`, `linux-portable-lock-check`, `linux-portable-update` and
 //! `widevine-check`, under the same names.
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use super::{failed_names, failing, reader, Temp, SANDBOX};
 use crate::machine::{issues, Steps};
@@ -494,7 +494,7 @@ mod portable {
 
     #[test]
     fn test_the_update_s_steps_are_named_after_it() {
-        let results = json!({"older": "1.0.0.1", "newer": "1.0.0.2"}).to_string();
+        let results = thoron_qa::py::compact(&json!({"older": "1.0.0.1", "newer": "1.0.0.2"}));
         let got = found(&[("update.json", Some(Box::leak(results.into_boxed_str())))]);
         assert!(got.iter().any(|(s, _)| s == "update: start"));
         let got = found(&[("update.txt", Some("Traceback"))]);

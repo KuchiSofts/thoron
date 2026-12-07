@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_strict_check::{self, Server as StrictServer};
 use thoron_qa::adblock_syntax_check::launch;
@@ -198,7 +198,7 @@ pub fn run_mode(
             let url = &urls.iter().find(|(k, _)| k == kind).ok_or_else(|| Error::key(kind))?.1;
             let (mut ws, shown) = visit(devtools, url)?;
             let links = get(&shown, "links").is_some_and(py::truthy);
-            seen.insert(kind.to_string(), shown);
+            seen.insert(kind.to_string().into(), shown);
             let clicked = (|| -> Result<()> {
                 if *kind == "onward" && mode == "native" && links {
                     ws.call(
@@ -213,8 +213,8 @@ pub fn run_mode(
             clicked?;
         }
         let pairs: Vec<Value> = server.asked().iter().map(|(h, p)| json!([h, p])).collect();
-        seen.insert("asked".into(), Value::Array(pairs));
-        let seen = Value::Object(seen.clone());
+        seen.insert("asked".into(), Value::List(pairs));
+        let seen = Value::Map(seen.clone());
         Ok(if mode == "native" {
             native_problems(&seen, hosts)
         } else if mode == "site-off" {
@@ -233,7 +233,7 @@ pub fn run_mode(
     };
     common::finish(port, &mut proc, &profile)?;
     drop(server);
-    let brief: Map<String, Value> = seen
+    let brief: Map = seen
         .iter()
         .filter(|(k, _)| *k != "asked")
         .map(|(k, v)| {
@@ -254,7 +254,7 @@ pub fn run_mode(
         out,
         "{}  {mode}: {}{more}",
         common::verdict(&found),
-        py::dumps(&Value::Object(brief))
+        py::dumps(&Value::Map(brief))
     );
     Ok(found.into_iter().map(|p| format!("{mode}: {p}")).collect())
 }

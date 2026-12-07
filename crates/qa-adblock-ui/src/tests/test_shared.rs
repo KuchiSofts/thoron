@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::shared::*;
 use thoron_qa::error::Error;

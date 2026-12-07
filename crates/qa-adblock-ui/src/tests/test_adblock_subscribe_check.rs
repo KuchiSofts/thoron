@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-subscribe-check`: native ad blocking, subscribe links: the offline check
 //! (ROADMAP P5.53).
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::adblock_subscribe_check as sc;
 

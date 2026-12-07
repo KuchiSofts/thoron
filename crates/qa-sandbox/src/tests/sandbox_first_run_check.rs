@@ -7,8 +7,8 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::{json, Map, Value};
 
 use super::fake_system::FakeSystem;
 use super::{merge, object, Temp};
@@ -19,7 +19,7 @@ fn before() -> Value {
     json!({"http": "", "https": "", "html": ""})
 }
 
-fn good() -> Map<String, Value> {
+fn good() -> Map {
     object(json!({"installed": true, "choices_before": before(),
         "first_tabs": ["chrome://thoron-welcome/", "chrome://newtab/"],
         "default_state": "{\"id\":1,\"result\":{\"result\":{\"type\":\"string\",\"value\":\"{\\\"button\\\":true,\\\"already\\\":false}\"}}}",
@@ -47,7 +47,7 @@ fn test_each_promise_that_is_not_kept() {
     let with = |key: &str, value: Value| {
         let mut b = before().as_object().unwrap().clone();
         b.insert(key.into(), value);
-        Value::Object(b)
+        Value::Map(b)
     };
     let cases = [
         (
@@ -90,9 +90,9 @@ fn test_each_promise_that_is_not_kept() {
     ];
     for (change, name, words) in cases {
         let found = problems(&merge(&[&good(), &object(change.clone())]));
-        assert_eq!(step(&found, name).len(), 1, "{change}: {found:?}");
-        assert!(step(&found, name)[0].contains(words), "{change}: {found:?}");
-        assert_eq!(count(&found), 1, "{change}: {found:?}");
+        assert_eq!(step(&found, name).len(), 1, "{change:?}: {found:?}");
+        assert!(step(&found, name)[0].contains(words), "{change:?}: {found:?}");
+        assert_eq!(count(&found), 1, "{change:?}: {found:?}");
     }
 }
 
@@ -148,7 +148,7 @@ fn tab(n: usize, url: &str, sockets: bool) -> Value {
 /// DevTools' answer to Runtime.evaluate, as Chrome sends it.
 fn answer(value: Value) -> String {
     let kind = if value.is_boolean() { "boolean" } else { "string" };
-    json!({"id": 1, "result": {"result": {"type": kind, "value": value}}}).to_string()
+    thoron_qa::py::compact(&json!({"id": 1, "result": {"result": {"type": kind, "value": value}}}))
 }
 
 /// The Sandbox with the installer in `in`, Thoron's program where the installer puts it, and a browser that
@@ -197,11 +197,11 @@ fn sandbox(browser: Browser) -> FakeSystem {
                 vec![tab(4, NEW_TAB, sockets)]
             };
         }
-        Ok(Value::Array(listed.borrow().clone()))
+        Ok(Value::List(listed.borrow().clone()))
     }));
     let loading = Cell::new(browser.loading);
     s.devtools = Some(Box::new(move |s: &FakeSystem, _socket: &str, message: &str| {
-        let message: Value = serde_json::from_str(message).unwrap();
+        let message: Value = thoron_common::pyjson::loads(message).unwrap();
         let expression = message["params"]["expression"].as_str().unwrap().to_string();
         Ok(if expression == intro_press() {
             *tabs.borrow_mut() = if browser.welcome {
@@ -231,8 +231,8 @@ fn sandbox(browser: Browser) -> FakeSystem {
     s
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    object(serde_json::from_str(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
+fn results(s: &FakeSystem) -> Map {
+    object(thoron_common::pyjson::loads(s.text(RESULTS).unwrap().trim_start_matches('\u{feff}')).unwrap())
 }
 
 /// The steps that matter, in order: programs started and ended, pages read, what was asked of them.
@@ -243,7 +243,7 @@ fn steps(s: &FakeSystem) -> Vec<String> {
         .filter_map(|line| {
             if let Some(rest) = line.strip_prefix("send ") {
                 let (socket, message) = rest.split_once(' ').unwrap();
-                let message: Value = serde_json::from_str(message).unwrap();
+                let message: Value = thoron_common::pyjson::loads(message).unwrap();
                 let expression = message["params"]["expression"].as_str().unwrap();
                 let what = match expression {
                     e if e == intro_press() => "intro press",
@@ -326,7 +326,7 @@ fn test_the_first_run_screens_the_welcome_page_and_a_second_start_are_followed()
         found["default_state"],
         json!("{\"id\":1,\"result\":{\"result\":{\"type\":\"string\",\"value\":\"{\\\"button\\\":true,\\\"already\\\":false}\"}}}")
     );
-    let keys: Vec<&str> = found.keys().map(String::as_str).collect();
+    let keys: Vec<String> = found.keys().map(|k| k.to_string_lossy()).collect();
     assert_eq!(
         keys,
         [

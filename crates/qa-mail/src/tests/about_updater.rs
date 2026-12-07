@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-mail about-updater-check`: the parts of the check that do not need a browser.
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use super::with;
 use crate::about_updater_check::{github_lines, judge};
@@ -82,7 +82,7 @@ fn test_the_messages_are_python_s() {
 
 // from qa-linux, which had a copy of the check (the same names as above, other assertions)
 mod from_qa_linux {
-    use serde_json::json;
+    use thoron_common::pyjson::json;
 
     use crate::about_updater_check::{github_lines, judge};
 

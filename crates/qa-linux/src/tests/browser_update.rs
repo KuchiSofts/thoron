@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_states_check::test_key;
 use thoron_release::{portable_linux as pl, zip};
@@ -64,7 +64,7 @@ fn good() -> Vec<(&'static str, String)> {
         ("first-started", "yes".into()),
         ("first-closed", "yes".into()),
         ("snapshot-before_exit", "0".into()),
-        ("drive-update.json", drive.to_string()),
+        ("drive-update.json", thoron_qa::py::compact(&drive)),
         ("folders-after-update.txt", format!("{OLDER}\n{NEWER}\ncurrent")),
         ("second-closed", "yes".into()),
         ("third-started", "yes".into()),

@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-switchlines-check`: native ad blocking, uBlock Origin's switch lines in
 //! My rules: the offline check (ROADMAP P5.58).
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::adblock_switchlines_check as sc;
 
@@ -54,7 +54,7 @@ fn test_unknown() {
 
 #[test]
 fn test_script_and_menu() {
-    let titles = |js: &str, sub: &str| -> Map<String, Value> {
+    let titles = |js: &str, sub: &str| -> Map {
         let mut map = Map::new();
         map.insert(sc::JS_HOST.into(), json!(js));
         map.insert(sc::SUB_HOST.into(), json!(sub));

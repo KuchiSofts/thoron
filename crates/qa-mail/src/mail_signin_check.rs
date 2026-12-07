@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
@@ -64,23 +64,23 @@ pub fn listed_accounts(emails: &[&str]) -> String {
 
 /// `with_list(preferences, emails)`: the profile's Preferences with the saved list of signed-in Google accounts.
 pub fn with_list(preferences: &Value, emails: &[&str]) -> Result<Value> {
-    let Value::Object(map) = preferences else {
+    let Value::Map(map) = preferences else {
         return Err(type_error(format!(
             "'{}' object is not iterable",
             type_name(preferences)
         )));
     };
     let mut out = map.clone();
-    let mut cookie: Map<String, Value> = match out.get(LIST_PREF.0) {
-        Some(Value::Object(inner)) => inner.clone(),
+    let mut cookie: Map = match out.get(LIST_PREF.0) {
+        Some(Value::Map(inner)) => inner.clone(),
         Some(other) if py::truthy(other) => {
             return Err(type_error(format!("'{}' object is not iterable", type_name(other))))
         }
         _ => Map::new(),
     };
     cookie.insert(LIST_PREF.1.into(), json!(listed_accounts(emails)));
-    out.insert(LIST_PREF.0.into(), Value::Object(cookie));
-    Ok(Value::Object(out))
+    out.insert(LIST_PREF.0.into(), Value::Map(cookie));
+    Ok(Value::Map(out))
 }
 
 /// `len(state.get("accounts") or [])`.
@@ -155,10 +155,10 @@ pub fn look(browser: &Path, profile: &Path, cookie: bool) -> Result<Value> {
         if cookie {
             let mut params = Map::new();
             params.insert("expires".into(), json!(py::time().floor() as i64 + 86400));
-            if let Value::Object(more) = set_cookie() {
+            if let Some(more) = set_cookie().into_object() {
                 params.extend(more);
             }
-            ws.call("Network.setCookie", Value::Object(params))?;
+            ws.call("Network.setCookie", Value::Map(params))?;
             py::sleep(1.0);
         }
         Ok(state)

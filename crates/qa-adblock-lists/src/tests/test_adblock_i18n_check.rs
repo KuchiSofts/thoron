@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use super::{golden, repr};
 use crate::adblock_i18n_check as ic;

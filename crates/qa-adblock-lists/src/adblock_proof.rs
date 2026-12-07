@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_proof::settle;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::GIF;
@@ -491,7 +491,7 @@ pub struct Seen {
     /// The resources each run asked for.
     pub hits: BTreeMap<String, BTreeSet<String>>,
     /// Each run's page result.
-    pub results: Map<String, Value>,
+    pub results: Map,
     ws_seen: BTreeSet<String>,
     ws_blocked: i64,
 }
@@ -641,7 +641,7 @@ impl ProofServer {
                             return;
                         };
                         let run = py::str(get(&data, "run").expect("checked above"));
-                        lock().results.insert(run, data);
+                        lock().results.insert(run.into(), data);
                     }
                     send(reply, 200, "text/plain", b"ok");
                     return;
@@ -734,7 +734,7 @@ impl ProofServer {
 }
 
 /// The counts of one page: ads and trackers possible and reached, and the needed resources that did not arrive.
-pub fn count(page: &str, hits: &BTreeSet<String>) -> Map<String, Value> {
+pub fn count(page: &str, hits: &BTreeSet<String>) -> Map {
     let want = expected(page);
     let ads: Vec<&str> = want
         .iter()
@@ -863,7 +863,7 @@ fn start(browser: &Path, work: &Path, server: &ProofServer, mode: &str, extensio
 /// `float(x)` of a page's load time.
 fn to_float(value: &Value) -> Result<f64> {
     match value {
-        Value::String(text) => thoron_common::python::float(text)
+        Value::Str(text) => thoron_common::python::float(&text.to_string_lossy())
             .ok_or_else(|| Error::Value(format!("could not convert string to float: {}", py::repr(value)))),
         other => number_of(other).ok_or_else(|| {
             Error::Value(format!(
@@ -996,8 +996,8 @@ pub fn result(
         let mut entry = count(page, &hits);
         entry.insert("stand_ins".into(), json!(stood_in.into_iter().collect::<Vec<_>>()));
         let values = loads.get(page).cloned().unwrap_or_default();
-        entry.insert("load_ms".into(), Value::Object(bench::summarise(&values, 0.0)?));
-        pages.insert(page.to_string(), Value::Object(entry));
+        entry.insert("load_ms".into(), Value::Map(bench::summarise(&values, 0.0)?));
+        pages.insert(page.to_string().into(), Value::Map(entry));
     }
     let list: Vec<&Value> = pages.values().collect();
     let sum_int = |key: &str| {
@@ -1026,10 +1026,10 @@ pub fn result(
         .get("median")
         .cloned()
         .unwrap_or(Value::Null);
-    let rounded = |values: &[f64]| Value::Array(values.iter().map(|v| float(py::round(*v, 1))).collect());
+    let rounded = |values: &[f64]| Value::List(values.iter().map(|v| float(py::round(*v, 1))).collect());
     let mut out = Map::new();
     out.insert("valid".into(), json!(true));
-    out.insert("pages".into(), Value::Object(pages));
+    out.insert("pages".into(), Value::Map(pages));
     out.insert("possible".into(), json!(possible));
     out.insert("reached".into(), json!(reached));
     out.insert("needed_missing".into(), json!(needed));
@@ -1062,7 +1062,7 @@ pub fn result(
             )),
         );
     }
-    Ok(Value::Object(out))
+    Ok(Value::Map(out))
 }
 
 /// The measurement's settings.
@@ -1112,7 +1112,7 @@ fn invalid(error: &str) -> Value {
 
 /// Every configuration of `names`, with the measured loads taken in turns. One that could not be measured is
 /// {"valid": False, "error": ...}, and if a browser fails during the turns, all are.
-pub fn measure_in_turns(plan: &Plan, names: &[String], turns: i64) -> Result<Map<String, Value>> {
+pub fn measure_in_turns(plan: &Plan, names: &[String], turns: i64) -> Result<Map> {
     let sizes = turn_sizes(plan.runs, turns)?;
     let mut out = Map::new();
     let server = ProofServer::start(plan.remote_delay_ms)?;
@@ -1129,11 +1129,11 @@ pub fn measure_in_turns(plan: &Plan, names: &[String], turns: i64) -> Result<Map
                         if !given_up(&e) {
                             return Err(e);
                         }
-                        out.insert(name.clone(), invalid(&e.to_string()));
+                        out.insert(name.clone().into(), invalid(&e.to_string()));
                     }
                 }
                 Err(e) if given_up(&e) => {
-                    out.insert(name.clone(), invalid(&e.to_string()));
+                    out.insert(name.clone().into(), invalid(&e.to_string()));
                 }
                 Err(e) => return Err(e),
             }
@@ -1187,7 +1187,10 @@ pub fn measure_in_turns(plan: &Plan, names: &[String], turns: i64) -> Result<Map
         Err(e) if given_up(&e) => {
             for name in names {
                 if !out.contains_key(name) {
-                    out.insert(name.clone(), invalid(&format!("the turns were not finished: {e}")));
+                    out.insert(
+                        name.clone().into(),
+                        invalid(&format!("the turns were not finished: {e}")),
+                    );
                 }
             }
             return Ok(out);
@@ -1212,10 +1215,10 @@ pub fn measure_in_turns(plan: &Plan, names: &[String], turns: i64) -> Result<Map
         .and_then(|mem| result(&server, &name, plan.runs, &loads[&name], cpu_s[&name], &mem));
         match done {
             Ok(value) => {
-                out.insert(name, value);
+                out.insert(name.into(), value);
             }
             Err(e) if given_up(&e) => {
-                out.insert(name, invalid(&e.to_string()));
+                out.insert(name.into(), invalid(&e.to_string()));
             }
             Err(e) => return Err(e),
         }
@@ -1402,7 +1405,7 @@ fn run(a: &Options, out: &mut dyn Write) -> Result<u8> {
         let measured = measure_in_turns(&plan, &wanted, a.turns)?;
         for mode in &wanted {
             let value = measured.get(mode).cloned().ok_or_else(|| Error::key(mode))?;
-            modes.insert(mode.clone(), value);
+            modes.insert(mode.clone().into(), value);
         }
     }
     for mode in &wanted {
@@ -1412,9 +1415,9 @@ fn run(a: &Options, out: &mut dyn Write) -> Result<u8> {
                 Err(e) if given_up(&e) => invalid(&e.to_string()),
                 Err(e) => return Err(e),
             };
-            modes.insert(mode.clone(), value);
+            modes.insert(mode.clone().into(), value);
         }
-        let shown: Map<String, Value> = modes[mode]
+        let shown: Map = modes[mode]
             .as_object()
             .map(|m| {
                 m.iter()
@@ -1423,7 +1426,7 @@ fn run(a: &Options, out: &mut dyn Write) -> Result<u8> {
                     .collect()
             })
             .unwrap_or_default();
-        let _ = writeln!(out, "{mode} {}", py::dumps(&Value::Object(shown)));
+        let _ = writeln!(out, "{mode} {}", py::dumps(&Value::Map(shown)));
         let _ = out.flush();
     }
     let version = common::browser_version(&a.browser);
@@ -1442,7 +1445,7 @@ fn run(a: &Options, out: &mut dyn Write) -> Result<u8> {
     let mut verdicts = Map::new();
     for k in ["native", "native+ubo"] {
         if modes.get(k).is_some_and(|m| py::truthy_of(get(m, "valid"))) && py::truthy_of(get(&ubo, "valid")) {
-            verdicts.insert(k.to_string(), Value::Array(verdict(&modes[k], &ubo)?));
+            verdicts.insert(k.to_string().into(), Value::List(verdict(&modes[k], &ubo)?));
         }
     }
     let ok = modes.values().all(|m| py::truthy_of(get(m, "valid")));

@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
@@ -114,7 +114,7 @@ pub fn score_of(text: &str) -> Option<f64> {
 
 fn value_text(value: &Value) -> String {
     match value {
-        Value::String(s) => s.clone(),
+        Value::Str(s) => s.to_string_lossy(),
         other if !py::truthy(other) => String::new(),
         other => py::str(other),
     }
@@ -186,7 +186,7 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
 }
 
 /// The median of the runs, how far they spread around it (percent), their number and the values.
-pub fn summarise(values: &[f64]) -> Map<String, Value> {
+pub fn summarise(values: &[f64]) -> Map {
     let middle = py::median(values);
     let spread = if middle != 0.0 {
         100.0 * py::range(values) / middle
@@ -199,7 +199,7 @@ pub fn summarise(values: &[f64]) -> Map<String, Value> {
     out.insert("runs".into(), json!(values.len()));
     out.insert(
         "values".into(),
-        Value::Array(values.iter().map(|v| json!(py::round(*v, 2))).collect()),
+        Value::List(values.iter().map(|v| json!(py::round(*v, 2))).collect()),
     );
     out
 }
@@ -245,10 +245,10 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             }
         }
         if !values.is_empty() {
-            results.insert(name.clone(), Value::Object(summarise(&values)));
+            results.insert(name.clone().into(), Value::Map(summarise(&values)));
         }
     }
-    let text = py::dumps_indent(&Value::Object(results.clone()), 1);
+    let text = py::dumps_indent(&Value::Map(results.clone()), 1);
     if let Some(path) = &a.json {
         if let Err(e) = files::write_text(path, &format!("{text}\n")) {
             return util::complain(err, &e.into());

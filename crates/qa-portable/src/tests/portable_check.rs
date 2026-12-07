@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use super::{args, put, text, Temp};
 use crate::portable_check::{self as pc, Found, Hooks, Options};
@@ -461,7 +461,11 @@ fn test_what_a_start_left_on_the_disk() {
     fs::create_dir_all(profile.join("Default")).unwrap();
     fs::write(profile.join("Local State"), r#"{"os_crypt": {}}"#).unwrap();
     let settings = json!({"webkit": {"webprefs": {"default_font_size": 19}}, "x": "was in an Old Place"});
-    fs::write(profile.join("Default").join("Preferences"), settings.to_string()).unwrap();
+    fs::write(
+        profile.join("Default").join("Preferences"),
+        thoron_qa::py::compact(&settings),
+    )
+    .unwrap();
     let saved = pc::DiskFacts {
         local_state: true,
         preferences: true,
@@ -650,4 +654,19 @@ mod process_tests {
         let keys = pc::registry_keys("Environment").unwrap(); // a key every Windows account has
         assert!(keys.iter().any(|(k, _)| k.is_empty()));
     }
+}
+
+#[test]
+fn test_the_deepest_json_read_fits_a_1_mb_stack() {
+    // pyjson reads up to MOST_DEPTH levels; the main thread of a Windows program has 1 MB
+    let depth = thoron_common::json::MOST_DEPTH;
+    let text = "[".repeat(depth - 1) + r#""C:\\Old Place""# + &"]".repeat(depth - 1);
+    let settings = thoron_common::pyjson::loads(&text).unwrap();
+    let found = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || pc::where_named(&settings, "old place", "").len())
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(found, 1);
 }

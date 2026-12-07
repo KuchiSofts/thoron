@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-adblock-engine adblock-worker-check`, and SHA-1 itself.
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::worker::*;
 

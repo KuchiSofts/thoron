@@ -17,9 +17,9 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::Value;
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
@@ -45,22 +45,22 @@ pub const PROGRAMS: [(&str, &str); 2] = [
 
 /// `[x for x in ...]` of texts as Python prints a list of them.
 fn list_repr(items: &[String]) -> String {
-    py::repr(&Value::Array(items.iter().cloned().map(Value::String).collect()))
+    py::repr(&Value::List(items.iter().cloned().map(Value::from).collect()))
 }
 
 /// The browsers thoron-detect listed (`--json`), by name; none when the reading is not a JSON list.
 fn detected_names(found: &Results) -> Vec<String> {
     let text = match found.get("detect") {
-        Some(Value::String(text)) if !text.is_empty() => text.as_str(),
-        _ => "null",
+        Some(Value::Str(text)) if !text.is_empty() => text.clone(),
+        _ => "null".into(),
     };
-    match py::loads(text) {
-        Ok(Value::Array(items)) => items
+    match py::loads_text(&text).ok().and_then(|v| v.try_list().ok()) {
+        Some(items) => items
             .iter()
             .filter_map(Value::as_object)
             .map(|b| b.get("browser").map(py::str).unwrap_or_default())
             .collect(),
-        _ => Vec::new(),
+        None => Vec::new(),
     }
 }
 
@@ -78,7 +78,7 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
             steps.push(format!("detect: {browser} not listed ({})", list_repr(&names)));
         }
         let reading = match found.get(&format!("{key}_tabs")) {
-            Some(Value::String(text)) => text.clone(),
+            Some(Value::Str(text)) => text.to_string_lossy(),
             _ => String::new(),
         };
         let urls = tab_urls(&reading);

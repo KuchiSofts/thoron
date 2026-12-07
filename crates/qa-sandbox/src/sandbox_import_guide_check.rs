@@ -16,9 +16,9 @@ use std::fmt::Display;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
@@ -117,7 +117,7 @@ pub fn wait_quietly(results: &Path, timeout: f64) -> Results {
 /// `_json()`: a text read as JSON (the default when it is not JSON), anything else as it is (None as the default).
 pub fn json_of(found: Option<&Value>, default: Value) -> Value {
     match found {
-        Some(Value::String(text)) => py::loads(text).unwrap_or(default),
+        Some(Value::Str(text)) => py::loads_text(text).unwrap_or(default),
         Some(Value::Null) | None => default,
         Some(other) => other.clone(),
     }
@@ -127,13 +127,13 @@ pub fn json_of(found: Option<&Value>, default: Value) -> Value {
 pub fn at_least(value: Option<&Value>, n: f64) -> bool {
     match value {
         Some(Value::Bool(b)) => f64::from(u8::from(*b)) >= n,
-        Some(Value::Number(x)) => x.as_f64().is_some_and(|x| x >= n),
+        Some(x @ (Value::Int(_) | Value::Float(_))) => x.as_f64().is_some_and(|x| x >= n),
         _ => false,
     }
 }
 
 /// `(r.get(key) or {})` of a result that is an object.
-fn entry<'a>(r: &'a Results, key: &str) -> Option<&'a Map<String, Value>> {
+fn entry<'a>(r: &'a Results, key: &str) -> Option<&'a Map> {
     r.get(key).filter(|v| py::truthy(v)).and_then(Value::as_object)
 }
 

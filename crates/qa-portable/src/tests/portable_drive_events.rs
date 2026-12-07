@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::{Error, Result};
 
 #[cfg(windows)]
@@ -380,7 +380,7 @@ impl Pulled {
 fn write_key(profile: &Path, key: &str) {
     fs::write(
         profile.join("Local State"),
-        json!({"os_crypt": {"encrypted_key": key}}).to_string(),
+        thoron_qa::py::compact(&json!({"os_crypt": {"encrypted_key": key}})),
     )
     .unwrap();
 }

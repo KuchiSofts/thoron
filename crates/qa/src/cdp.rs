@@ -15,7 +15,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
 
 use base64::Engine;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::bench;
 use crate::error::{Error, Result};
@@ -187,7 +187,7 @@ impl WebSocket {
     fn message(&mut self, method: &str, params: Value) -> String {
         self.next_id += 1;
         let params = if params.is_null() {
-            Value::Object(Map::new())
+            Value::Map(Map::new())
         } else {
             params
         };
@@ -205,7 +205,7 @@ impl WebSocket {
                 if let Some(error) = msg.get("error") {
                     return Err(Error::Runtime(format!("{method}: {}", py::repr(error))));
                 }
-                return Ok(msg.get("result").cloned().unwrap_or_else(|| Value::Object(Map::new())));
+                return Ok(msg.get("result").cloned().unwrap_or_else(|| Value::Map(Map::new())));
             }
             if self.keep_events && msg.get("method").is_some() {
                 self.events.push(msg);
@@ -350,7 +350,7 @@ impl Pump {
         if let Some(error) = msg.get("error") {
             return Err(Error::Runtime(format!("{method}: {}", py::repr(error))));
         }
-        Ok(msg.get("result").cloned().unwrap_or_else(|| Value::Object(Map::new())))
+        Ok(msg.get("result").cloned().unwrap_or_else(|| Value::Map(Map::new())))
     }
 
     /// Closes the connection (the reading thread ends with it).
@@ -408,11 +408,7 @@ pub fn inspect(
                 json!({"expression": TEXT_JS, "returnByValue": true}),
             )?;
             let value = reply.get("result").ok_or_else(|| Error::key("result"))?.get("value");
-            let text = match value {
-                Some(Value::String(s)) => s.clone(),
-                Some(other) => py::str(other),
-                None => String::new(),
-            };
+            let text = value.map(py::str).unwrap_or_default();
             // the picture is for a person to look at; on a busy machine it can take too long, and the text,
             // which the checks read, is not lost for that
             let png = match ws.call("Page.captureScreenshot", json!({"format": "png"})) {

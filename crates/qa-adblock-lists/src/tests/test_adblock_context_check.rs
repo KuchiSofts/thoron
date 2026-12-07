@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-lists adblock-context-check`: native ad blocking, "Block element..." in the context
 //! menu: the offline check (ROADMAP P5.41).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::uia::fake::{Node, World};
 use thoron_qa::uia::{choose_menu_item, MENU_ITEM};

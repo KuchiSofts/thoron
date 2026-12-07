@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Map, Value};
 use thoron_adopt_portable::{self as adopt_portable, AdoptError};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::sha256;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
@@ -73,11 +73,11 @@ pub fn secrets_shown(secrets: &adopt_portable::Secrets) -> String {
     let mut map = Map::new();
     for (what, counts) in secrets {
         map.insert(
-            what.to_string(),
+            what.to_string().into(),
             json!({"found": counts.found, "readable": counts.readable}),
         );
     }
-    py::repr(&Value::Object(map))
+    py::repr(&Value::Map(map))
 }
 
 fn adopt_error(e: AdoptError) -> std::result::Result<Error, Error> {

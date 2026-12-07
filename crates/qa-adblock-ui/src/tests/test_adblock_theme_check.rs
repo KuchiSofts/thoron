@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::adblock_theme_check as tc;
 

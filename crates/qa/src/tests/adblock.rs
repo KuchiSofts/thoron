@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::adblock_cosmetic_check::*;
 use crate::adblock_site_switch_check::*;
@@ -15,7 +15,7 @@ use crate::cdp::evaluate_reply;
 use crate::error::Error;
 use crate::py;
 
-fn args_of(js: &str) -> serde_json::Value {
+fn args_of(js: &str) -> thoron_common::pyjson::Value {
     py::loads(&js[js.find('[').unwrap()..=js.rfind(']').unwrap()]).unwrap()
 }
 

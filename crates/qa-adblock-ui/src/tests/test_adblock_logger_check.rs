@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-logger-check`: native ad blocking, the logger: the offline check (ROADMAP
 //! P5.42).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_logger_check as lc;
 

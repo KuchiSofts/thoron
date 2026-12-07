@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::cdp::WebSocket;
 use crate::error::{Error, Result};
@@ -106,15 +106,14 @@ pub fn without_warmup(values: &[f64], warmup: i64) -> Vec<f64> {
     values[start as usize..].to_vec()
 }
 
+/// A float as json holds it (NaN and the infinities too).
 fn float(x: f64) -> Value {
-    serde_json::Number::from_f64(x)
-        .map(Value::Number)
-        .unwrap_or(Value::Null)
+    Value::Float(x)
 }
 
 /// Median and spread of `values`; repeatable when the spread is within 3 %, or when the runs are within `floor`
 /// of each other (for a measure near 0).
-pub fn summarise(values: &[f64], floor: f64) -> Result<Map<String, Value>> {
+pub fn summarise(values: &[f64], floor: f64) -> Result<Map> {
     if values.len() < 3 {
         return Err(Error::Bench("at least 3 runs are needed".into()));
     }
@@ -129,14 +128,14 @@ pub fn summarise(values: &[f64], floor: f64) -> Result<Map<String, Value>> {
     out.insert("repeatable".into(), json!(spread <= REPEATABLE_PCT || rng <= floor));
     out.insert(
         "values".into(),
-        Value::Array(values.iter().map(|v| float(py::round(*v, 1))).collect()),
+        Value::List(values.iter().map(|v| float(py::round(*v, 1))).collect()),
     );
     Ok(out)
 }
 
 /// The summary of every run of every series, with each series' median and how far those medians spread; the
 /// series agree when that spread is within 3 %, or when the medians are within `floor` of each other.
-pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map<String, Value>> {
+pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map> {
     let all: Vec<f64> = series.iter().flatten().copied().collect();
     let mut out = summarise(&all, floor)?;
     let medians: Vec<f64> = series.iter().map(|values| py::median(values)).collect();
@@ -146,7 +145,7 @@ pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map<String, V
     out.insert("series".into(), json!(series.len()));
     out.insert(
         "series_medians".into(),
-        Value::Array(medians.iter().map(|m| float(py::round(*m, 1))).collect()),
+        Value::List(medians.iter().map(|m| float(py::round(*m, 1))).collect()),
     );
     out.insert("series_spread_pct".into(), float(py::round(spread, 1)));
     out.insert(
@@ -157,7 +156,7 @@ pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map<String, V
 }
 
 /// The report as a Markdown table.
-pub fn to_markdown(results: &Map<String, Value>) -> String {
+pub fn to_markdown(results: &Map) -> String {
     let is_summary = |s: &Value| s.as_object().is_some_and(|m| m.contains_key("median"));
     let series = results
         .values()
@@ -802,7 +801,7 @@ pub fn windows_template(template: &Path) -> Result<()> {
     let root = state
         .as_object_mut()
         .ok_or_else(|| Error::Value("Local State is not an object".into()))?;
-    let profile = root.entry("profile").or_insert_with(|| Value::Object(Map::new()));
+    let profile = root.entry("profile").or_insert_with(|| Value::Map(Map::new()));
     let profile = profile
         .as_object_mut()
         .ok_or_else(|| Error::Value("its profile is not an object".into()))?;
@@ -1024,11 +1023,11 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
             Ok(summary) => summary,
             Err(e) => return complain(err, &e),
         };
-        results.insert("startup_4_profile_windows_ms".into(), Value::Object(summary.clone()));
+        results.insert("startup_4_profile_windows_ms".into(), Value::Map(summary.clone()));
         if let Err(e) = write_report(&a.out, &results) {
             return complain(err, &e);
         }
-        let _ = writeln!(out, "{}", py::dumps(&Value::Object(summary)));
+        let _ = writeln!(out, "{}", py::dumps(&Value::Map(summary)));
         return 0;
     }
     let mut keys = vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"];
@@ -1059,7 +1058,7 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
             } else {
                 summarise(&series[0], floor)?
             };
-            results.insert(key.to_string(), Value::Object(summary));
+            results.insert(key.to_string().into(), Value::Map(summary));
         }
         Ok(())
     })();
@@ -1078,10 +1077,10 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
     0
 }
 
-fn write_report(path: &Path, results: &Map<String, Value>) -> Result<()> {
+fn write_report(path: &Path, results: &Map) -> Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
-    files::write_text(path, &(py::dumps_indent(&Value::Object(results.clone()), 2) + "\n"))?;
+    files::write_text(path, &(py::dumps_indent(&Value::Map(results.clone()), 2) + "\n"))?;
     Ok(())
 }

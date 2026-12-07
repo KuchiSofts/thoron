@@ -9,7 +9,7 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_common::rsa::KeyPair;
 
 use super::fake_system::FakeSystem;
@@ -17,22 +17,22 @@ use super::Temp;
 use crate::sandbox_native_messaging_check::*;
 
 /// What the test extension heard: host name -> the host that answered, or None for an error.
-fn answers(hosts: &[(&str, Option<&str>)]) -> Map<String, Value> {
+fn answers(hosts: &[(&str, Option<&str>)]) -> Map {
     let mut out = Map::new();
     for (name, host) in hosts {
         let answer = match host {
             Some(host) => json!({"reply": {"echo": {"ping": name}, "host": host}, "error": ""}),
             None => json!({"reply": null, "error": "Specified native messaging host not found."}),
         };
-        out.insert(name.to_string(), answer);
+        out.insert(name.to_string().into(), answer);
     }
     let mut found = Map::new();
     found.insert("done".into(), json!(true));
-    found.insert("answers".into(), Value::Object(out));
+    found.insert("answers".into(), Value::Map(out));
     found
 }
 
-fn good() -> Map<String, Value> {
+fn good() -> Map {
     let mut hosts: Vec<(&str, Option<&str>)> = HOSTS.iter().map(|(name, _, step)| (*name, Some(*step))).collect();
     for host in hosts.iter_mut() {
         if host.0 == "dev.thoron.test.edge" {
@@ -43,7 +43,7 @@ fn good() -> Map<String, Value> {
     answers(&hosts)
 }
 
-fn failed(found: &Map<String, Value>) -> Vec<String> {
+fn failed(found: &Map) -> Vec<String> {
     let mut steps: Vec<String> = problems(found)
         .into_iter()
         .filter(|(_, v)| !v.is_empty())
@@ -53,7 +53,7 @@ fn failed(found: &Map<String, Value>) -> Vec<String> {
     steps
 }
 
-fn answer_of<'a>(found: &'a mut Map<String, Value>, name: &str) -> &'a mut Value {
+fn answer_of<'a>(found: &'a mut Map, name: &str) -> &'a mut Value {
     found.get_mut("answers").unwrap().get_mut(name).unwrap()
 }
 

@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-browser password-check`: the parts of the check that do not need a browser.
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 
 use crate::password_check as pc;
 

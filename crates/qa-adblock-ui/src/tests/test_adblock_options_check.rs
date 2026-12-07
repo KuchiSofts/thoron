@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-options-check`: native ad blocking, the Settings section: the offline
 //! check (ROADMAP P5.38).
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::adblock_options_check as oc;
 
@@ -20,25 +20,25 @@ fn test_the_page_has_what_each_setting_acts_on() {
 
 #[test]
 fn test_every_setting_as_wanted() {
-    let got: Map<String, Value> = oc::OPTIONS
+    let got: Map = oc::OPTIONS
         .iter()
         .map(|name| (name.to_string(), json!(*name == "badge")))
         .collect();
     assert_eq!(
-        oc::settings_problems("defaults", &Value::Object(got), &["badge"]),
+        oc::settings_problems("defaults", &Value::Map(got), &["badge"]),
         Vec::<String>::new()
     );
 }
 
 #[test]
 fn test_a_setting_that_reads_wrong_or_is_missing() {
-    let mut got: Map<String, Value> = oc::OPTIONS
+    let mut got: Map = oc::OPTIONS
         .iter()
         .filter(|name| **name != "webrtc")
         .map(|name| (name.to_string(), json!(false)))
         .collect();
     got.insert("prefetch".into(), json!(true));
-    let found = oc::settings_problems("x", &Value::Object(got), &["badge"]);
+    let found = oc::settings_problems("x", &Value::Map(got), &["badge"]);
     assert_eq!(
         found,
         [

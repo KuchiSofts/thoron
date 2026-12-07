@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -1181,10 +1181,9 @@ fn close_tab(port: u16, target: &str) -> Result<()> {
 }
 
 fn targets(port: u16) -> Result<Vec<Value>> {
-    match get(port, "list")? {
-        Value::Array(items) => Ok(items),
-        other => Err(Error::Value(format!("not a list: {}", py::repr(&other)))),
-    }
+    get(port, "list")?
+        .try_list()
+        .map_err(|other| Error::Value(format!("not a list: {}", py::repr(&other))))
 }
 
 /// Bring the browser to its resting state: every tab but the first closed, garbage collected in that tab, a

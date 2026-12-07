@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 use thoron_qa::http::{self, Server};
 use thoron_qa::py;
 

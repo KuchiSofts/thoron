@@ -11,7 +11,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::error::Result;
 use thoron_qa::http;
@@ -95,8 +95,8 @@ pub fn large_media_problems(names: &[String], bars: (&Value, &Value), log: (&[Va
     if after.len() <= before.len() || trues(after) != trues(before) {
         out.push(format!(
             "large media: the video was not let through ({} then {})",
-            py::repr(&Value::Array(before.to_vec())),
-            py::repr(&Value::Array(after.to_vec()))
+            py::repr(&Value::List(before.to_vec())),
+            py::repr(&Value::List(after.to_vec()))
         ));
     }
     out
@@ -224,7 +224,7 @@ mod windows {
 
     fn loads(value: &Value) -> Result<Value> {
         match value {
-            Value::String(text) => py::loads(text),
+            Value::Str(text) => py::loads_text(text),
             other => Err(Error::Type(format!(
                 "the JSON object must be str, bytes or bytearray, not {}",
                 common::type_name(other)
@@ -253,7 +253,7 @@ mod windows {
     fn plus(value: &Value, key: &str, add: i64) -> Result<Value> {
         let v = get(value, key).ok_or_else(|| Error::key(key))?;
         Ok(match v {
-            Value::Number(n) if !n.is_f64() => json!(n.as_i64().unwrap_or(0) + add),
+            n @ Value::Int(_) => json!(n.as_i64().unwrap_or(0) + add),
             Value::Bool(b) => json!(i64::from(*b) + add),
             _ => common::float(number(value, key)? + add as f64),
         })
@@ -434,8 +434,8 @@ mod windows {
                     "bars {} then {}, video {} then {}",
                     py::str(&bars_before),
                     py::str(&bars_after),
-                    py::repr(&Value::Array(log_before.clone())),
-                    py::repr(&Value::Array(log_after.clone()))
+                    py::repr(&Value::List(log_before.clone())),
+                    py::repr(&Value::List(log_after.clone()))
                 );
                 report.report("large media", found, &line);
                 // "Make use of the context menu" off on chrome://adblock: the item is gone
@@ -456,7 +456,7 @@ mod windows {
             right_click(&mut page, "keep")?;
             let menu = names(pid)?;
             let mut found = off_problems(&menu);
-            if off != Value::Bool(false) {
+            if !matches!(off, Value::Bool(false)) {
                 found.push("off: the setting did not turn off".into());
             }
             let line = if found.is_empty() {

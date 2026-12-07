@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, MapKey, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -151,15 +151,7 @@ pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 
 /// The name Python gives a value's type.
 pub fn type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
+    value.type_name()
 }
 
 /// `json.loads(value or default)`: the page's JSON text read, `default` when it gave nothing.
@@ -168,7 +160,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
         return py::loads(default);
     }
     match value {
-        Value::String(text) => py::loads(text),
+        Value::Str(text) => py::loads_text(text),
         other => Err(Error::Type(format!(
             "the JSON object must be str, bytes or bytearray, not {}",
             type_name(other)
@@ -281,7 +273,7 @@ pub fn summary(name: &str, problems: &[String]) -> String {
 
 /// `json.dumps(text)` of a text.
 pub fn quoted(text: &str) -> String {
-    py::dumps(&Value::String(text.to_string()))
+    py::dumps(&Value::str(text))
 }
 
 /// Python's `repr()` of a text.
@@ -289,11 +281,11 @@ pub use thoron_common::python::repr;
 
 /// A dict of texts (`{name: value, ...}`) as a JSON object, in order.
 pub fn object(pairs: &[(&str, Value)]) -> Value {
-    Value::Object(pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+    Value::Map(pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
 }
 
 /// `d.get(key)` of a value that may not be an object (None then).
-pub fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+pub fn get<'a, K: MapKey + ?Sized>(value: &'a Value, key: &K) -> Option<&'a Value> {
     value.as_object().and_then(|m| m.get(key))
 }
 
@@ -308,7 +300,7 @@ pub fn get_object(value: &Value, key: &str) -> Value {
 /// `d.get(key, "")` as a text: the value as it is when it is a text.
 pub fn get_text(value: &Value, key: &str) -> String {
     match get(value, key) {
-        Some(Value::String(s)) => s.clone(),
+        Some(Value::Str(s)) => s.to_string_lossy(),
         Some(other) => py::str(other),
         None => String::new(),
     }
@@ -322,9 +314,9 @@ pub fn items(value: &Value) -> Vec<Value> {
 /// `item in container`: an item of a list, a piece of a text, a key of an object.
 pub fn contains_value(container: &Value, item: &Value) -> bool {
     match (container, item) {
-        (Value::Array(list), _) => py::contains(list, item),
-        (Value::String(text), Value::String(piece)) => text.contains(piece.as_str()),
-        (Value::Object(map), Value::String(key)) => map.contains_key(key),
+        (Value::List(list), _) => py::contains(list, item),
+        (Value::Str(text), Value::Str(piece)) => text.contains_text(piece),
+        (Value::Map(map), Value::Str(key)) => map.contains_key(key),
         _ => false,
     }
 }
@@ -349,5 +341,5 @@ pub fn unique(values: &[Value]) -> Vec<Value> {
 pub fn sorted(values: &[Value]) -> Value {
     let mut out = values.to_vec();
     out.sort_by_key(py::str);
-    Value::Array(out)
+    Value::List(out)
 }

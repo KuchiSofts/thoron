@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::Result;
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -52,7 +52,7 @@ mod probe {
     use std::path::Path;
     use std::process::Command;
 
-    use serde_json::{json, Map, Value};
+    use thoron_common::pyjson::{json, Map, Value};
     use thoron_common::sqlite::{self, Connection};
     use thoron_qa::error::{Error, Result};
     use thoron_qa::files;
@@ -136,9 +136,9 @@ mod probe {
             Ok(())
         })();
         if let Err(e) = done {
-            found.insert("error".into(), Value::String(named(&e)));
+            found.insert("error".into(), Value::from(named(&e)));
         }
-        files::write_text(out, &py::dumps(&Value::Object(found)))?;
+        files::write_text(out, &py::dumps(&Value::Map(found)))?;
         Ok(0)
     }
 }
@@ -265,7 +265,7 @@ pub fn problems(found: &Value, keyring: &[(&str, String)], wallet: Option<Vec<St
         .unwrap_or_default();
     stored.sort_by_key(py::str);
     if !py::eq_of(get("thoron_added"), &json!("added"))
-        || !py::eq(&Value::Array(stored), &json!(["v11", "v11"]))
+        || !py::eq(&Value::List(stored), &json!(["v11", "v11"]))
         || py::truthy_of(get("thoron_plain"))
     {
         push(

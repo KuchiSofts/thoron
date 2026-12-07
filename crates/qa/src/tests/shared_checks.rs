@@ -13,7 +13,7 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::time::Duration;
 
-use serde_json::json;
+use thoron_common::pyjson::json;
 use thoron_common::sqlite::{self, Connection};
 
 use crate::about_updater_check::READ_STATUS;

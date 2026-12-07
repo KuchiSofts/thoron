@@ -225,12 +225,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "itoa"
-version = "1.0.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -386,50 +380,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "serde"
-version = "1.0.229"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
-dependencies = [
- "serde_core",
-]
-
-[[package]]
-name = "serde_core"
-version = "1.0.229"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
-dependencies = [
- "serde_derive",
-]
-
-[[package]]
-name = "serde_derive"
-version = "1.0.229"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.9",
-]
-
-[[package]]
-name = "serde_json"
-version = "1.0.154"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
-dependencies = [
- "foldhash",
- "indexmap",
- "itoa",
- "memchr",
- "serde",
- "serde_core",
- "zmij",
-]
-
-[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -571,7 +521,6 @@ name = "thoron-demo"
 version = "0.1.0"
 dependencies = [
  "png",
- "serde_json",
  "skrifa",
  "thoron-common",
  "thoron-qa",
@@ -652,7 +601,6 @@ dependencies = [
  "indexmap",
  "libc",
  "regex",
- "serde_json",
  "thoron-common",
  "thoron-release",
  "thoron-update-manifest",
@@ -667,7 +615,6 @@ dependencies = [
  "base64",
  "libc",
  "regex",
- "serde_json",
  "thoron-browser-checks",
  "thoron-common",
  "thoron-qa",
@@ -681,7 +628,6 @@ dependencies = [
  "crc32fast",
  "flate2",
  "regex",
- "serde_json",
  "thoron-adblock-resources",
  "thoron-common",
  "thoron-qa",
@@ -692,7 +638,6 @@ name = "thoron-qa-adblock-ui"
 version = "0.1.0"
 dependencies = [
  "regex",
- "serde_json",
  "thoron-common",
  "thoron-qa",
 ]
@@ -705,7 +650,6 @@ dependencies = [
  "crc32fast",
  "flate2",
  "regex",
- "serde_json",
  "thoron-browser-checks",
  "thoron-common",
  "thoron-qa",
@@ -729,7 +673,6 @@ dependencies = [
  "libc",
  "num-bigint",
  "regex",
- "serde_json",
  "thoron-common",
  "thoron-key-ceremony",
  "thoron-qa",
@@ -744,7 +687,6 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "regex",
- "serde_json",
  "thoron-common",
  "thoron-qa",
  "thoron-qa-checks",
@@ -760,7 +702,6 @@ dependencies = [
  "crc32fast",
  "libc",
  "regex",
- "serde_json",
  "thoron-adopt-portable",
  "thoron-common",
  "thoron-firefox-sessions",
@@ -776,7 +717,6 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "regex",
- "serde_json",
  "thoron-common",
  "thoron-qa",
  "thoron-qa-adblock-lists",
@@ -1063,9 +1003,3 @@ name = "zlib-rs"
 version = "0.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
-
-[[package]]
-name = "zmij"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"

@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-engine adblock-syntax-check`, but for the test thoron-qa has already
 //! (test_a_value_comes_back_from_the_page_and_an_exception_is_an_error).
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use crate::syntax::*;
 
@@ -44,7 +44,7 @@ fn features() -> Value {
     json!(["idle-detection", "browsing-topics"])
 }
 
-fn found() -> Map<String, Value> {
+fn found() -> Map {
     cases(LISTS)
 }
 
@@ -265,6 +265,7 @@ fn test_hosts_of_all_cases() {
 #[test]
 fn test_every_case_has_a_page_that_reports() {
     for (kind, case) in found() {
+        let kind = kind.to_string_lossy();
         let html = page_html(&kind, &case).unwrap();
         assert!(html.contains(&format!("/result/{kind}")), "{kind}");
         assert!(html.starts_with("<!doctype html>"), "{kind}");
@@ -401,6 +402,7 @@ fn untouched(kind: &str) -> Value {
 #[test]
 fn test_with_blocking_on_every_rule_must_have_acted() {
     for (kind, case) in found() {
+        let kind = kind.to_string_lossy();
         assert_eq!(
             problems("native", &kind, &case, Some(&good(&kind))).unwrap(),
             Vec::<String>::new(),
@@ -419,6 +421,7 @@ fn test_with_blocking_on_every_rule_must_have_acted() {
 fn test_with_blocking_off_nothing_may_be_touched() {
     for mode in ["control", "site-off"] {
         for (kind, case) in found() {
+            let kind = kind.to_string_lossy();
             assert!(
                 problems(mode, &kind, &case, Some(&untouched(&kind)))
                     .unwrap()
@@ -436,6 +439,7 @@ fn test_with_blocking_off_nothing_may_be_touched() {
 #[test]
 fn test_no_result_is_a_problem() {
     for (kind, case) in found() {
+        let kind = kind.to_string_lossy();
         assert_eq!(
             problems("native", &kind, &case, None).unwrap(),
             vec!["the page gave no result"]
@@ -645,16 +649,26 @@ fn test_every_filter_of_the_battery_has_its_own_mark_and_an_expectation() {
         .collect();
     let unique: std::collections::BTreeSet<&String> = marks.iter().collect();
     assert_eq!(marks.len(), unique.len());
-    let mut expected: std::collections::BTreeSet<String> =
-        runner_expect().as_object().unwrap().keys().cloned().collect();
-    expected.extend(runner_expect_not_only().as_object().unwrap().keys().cloned());
+    let mut expected: std::collections::BTreeSet<String> = runner_expect()
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|k| k.to_string_lossy())
+        .collect();
+    expected.extend(
+        runner_expect_not_only()
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|k| k.to_string_lossy()),
+    );
     let marks: std::collections::BTreeSet<String> = marks.into_iter().collect();
     assert_eq!(marks, expected);
     assert!(runner_expect_later()
         .as_object()
         .unwrap()
         .keys()
-        .all(|k| marks.contains(k)));
+        .all(|k| marks.contains(&k.to_string_lossy())));
 }
 
 #[test]

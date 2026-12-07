@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
@@ -89,7 +89,7 @@ fn url_party(rows: &[Value]) -> String {
 
 /// `[r[key] for r in rows]`.
 fn column(rows: &[Value], key: &str) -> String {
-    py::repr(&Value::Array(rows.iter().map(|r| field(r, key)).collect()))
+    py::repr(&Value::List(rows.iter().map(|r| field(r, key)).collect()))
 }
 
 pub fn party_problems(third: &[Value], first: &[Value], host: &str) -> Vec<String> {
@@ -246,9 +246,9 @@ fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 }
 
 fn read_rows(logger: &mut WebSocket) -> Result<Vec<Value>> {
-    match shared::loads_or(&eval(logger, READ_ROWS)?, "[]")? {
-        Value::Array(rows) => Ok(rows),
-        other => Ok(vec![other]),
+    match shared::loads_or(&eval(logger, READ_ROWS)?, "[]")?.try_list() {
+        Ok(rows) => Ok(rows),
+        Err(other) => Ok(vec![other]),
     }
 }
 
@@ -285,7 +285,7 @@ fn steps_on(
     steps.report(
         "rows",
         rows_problems(&rows, host),
-        &py::repr(&Value::Array(rows.clone())),
+        &py::repr(&Value::List(rows.clone())),
     );
 
     eval(

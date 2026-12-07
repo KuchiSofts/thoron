@@ -4,7 +4,7 @@
 //! The installer check's steps inside the Sandbox (`install-logon`), run on the fake Sandbox: what they do, in the
 //! script's order, and findings the check on the PC passes or fails as it did the script's.
 
-use serde_json::{Map, Value};
+use thoron_common::pyjson::{Map, Value};
 use thoron_qa::sandbox_install_check::{delta_problems, problems, update_problems, Problems};
 
 use super::fake_system::{FakeSystem, SID};
@@ -97,11 +97,11 @@ fn results_text(s: &FakeSystem) -> String {
         .to_string()
 }
 
-fn results(s: &FakeSystem) -> Map<String, Value> {
-    match serde_json::from_str(&results_text(s)).unwrap() {
-        Value::Object(map) => map,
-        other => panic!("{other}"),
-    }
+fn results(s: &FakeSystem) -> Map {
+    thoron_common::pyjson::loads(&results_text(s))
+        .unwrap()
+        .try_object()
+        .unwrap_or_else(|other| panic!("{other:?}"))
 }
 
 fn count(found: &Problems) -> usize {
@@ -138,7 +138,7 @@ fn test_an_install_that_works_passes_the_check() {
     let found = results(&s);
     assert_eq!(count(&problems(&found)), 0, "{found:?}");
     assert_eq!(found["install_exit"], 0);
-    assert_eq!(found["version_folders"], serde_json::json!([OLD]));
+    assert_eq!(found["version_folders"], thoron_common::py_json!([OLD]));
     assert_eq!(found["entry_name"], "Thoron");
     assert_eq!(found["entry_version"], "0.1.1");
     assert_eq!(found["task"]["Arguments"], "--scheduled --variant=win-x64-avx2");
@@ -400,7 +400,10 @@ fn test_an_update_over_the_running_browser_is_followed_and_passes() {
     assert_eq!(found["update_browser_after"], 1);
     assert_eq!(found["update_exit_type"], Value::Null);
     assert_eq!(found["update_new_exe_while_running"], true);
-    assert_eq!(found["update_folders_while_running"], serde_json::json!([OLD, NEW]));
+    assert_eq!(
+        found["update_folders_while_running"],
+        thoron_common::py_json!([OLD, NEW])
+    );
     assert_eq!(found["update_new_exe_after"], false);
     let lines = trace(&s);
     assert!(lines.contains(&r"status: reg query HKCU\Software\Thoron /reg:64".to_string()));

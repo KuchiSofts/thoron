@@ -64,7 +64,7 @@ pub struct FakeSystem {
     pub texts: RefCell<Vec<(String, String, String)>>,
     /// What `Invoke-RestMethod` gets from an address (None: it throws that it could not connect).
     #[allow(clippy::type_complexity)]
-    pub rest: Option<Box<dyn Fn(&FakeSystem, &str) -> Result<serde_json::Value, String>>>,
+    pub rest: Option<Box<dyn Fn(&FakeSystem, &str) -> Result<thoron_common::pyjson::Value, String>>>,
     /// What a DevTools socket answers to a message (None: the connection fails).
     #[allow(clippy::type_complexity)]
     pub devtools: Option<Box<dyn Fn(&FakeSystem, &str, &str) -> Result<String, String>>>,
@@ -780,7 +780,7 @@ impl System for FakeSystem {
             .unwrap_or_default()
     }
 
-    fn rest_json(&self, url: &str, seconds: f64) -> Result<serde_json::Value, String> {
+    fn rest_json(&self, url: &str, seconds: f64) -> Result<thoron_common::pyjson::Value, String> {
         self.log(format!("GET {url} -TimeoutSec {seconds}"));
         match &self.rest {
             Some(rest) => rest(self, url),

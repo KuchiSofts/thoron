@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use base64::Engine;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
@@ -241,12 +241,7 @@ fn setting(settings: &mut WebSocket, args: &[Value]) -> Result<()> {
 }
 
 fn paths(pairs: &[(&str, &str)]) -> Value {
-    Value::Object(
-        pairs
-            .iter()
-            .map(|(k, v)| (k.to_string(), json!(v)))
-            .collect::<Map<_, _>>(),
-    )
+    Value::Map(pairs.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<Map>())
 }
 
 /// `run()`: every step on one profile; the problems.

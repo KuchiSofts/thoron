@@ -128,7 +128,7 @@ mod imp {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
-    use serde_json::{json, Map, Value};
+    use thoron_common::pyjson::{json, Map, Value};
     use thoron_qa::cdp::WebSocket;
     use thoron_qa::error::{Error, Result};
     use thoron_qa::process::{self, Process};
@@ -314,13 +314,13 @@ mod imp {
 
     /// The findings, saved to guide.json after every step.
     struct Guide {
-        out: Map<String, Value>,
+        out: Map,
         t0: f64,
     }
 
     impl Guide {
         fn save(&self) {
-            let text = py::dumps_indent(&Value::Object(self.out.clone()), 1);
+            let text = py::dumps_indent(&Value::Map(self.out.clone()), 1);
             let _ = files::write_text(&Path::new(OUT).join("guide.json"), &text);
         }
 
@@ -330,7 +330,7 @@ mod imp {
 
         fn note(&mut self, what: Value) {
             let when = py::round(py::monotonic() - self.t0, 1);
-            if let Some(Value::Array(timeline)) = self.out.get_mut("timeline") {
+            if let Some(Value::List(timeline)) = self.out.get_mut("timeline") {
                 timeline.push(json!([when, what]));
             }
             self.save();
@@ -469,9 +469,9 @@ mod imp {
             thoron_common::sqlite::Value::Real(x) => json!(x),
             _ => Value::Null,
         };
-        Ok(Value::Array(
+        Ok(Value::List(
             rows.iter()
-                .map(|row| Value::Array(row.iter().map(cell).collect()))
+                .map(|row| Value::List(row.iter().map(cell).collect()))
                 .collect(),
         ))
     }

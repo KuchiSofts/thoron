@@ -10,8 +10,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
@@ -469,7 +469,7 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
     let mut found = json!({"texts": [], "beats": [], "errors": []});
     let save = |found: &Value| files::write_text(out, &py::dumps_indent(found, 1));
     let push = |found: &mut Value, key: &str, item: Value| {
-        if let Some(Value::Array(list)) = found.get_mut(key) {
+        if let Some(Value::List(list)) = found.get_mut(key) {
             list.push(item);
         }
     };

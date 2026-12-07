@@ -17,9 +17,9 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sqlite::{self, Connection};
 use thoron_qa::files;
 use thoron_qa::py;
@@ -158,17 +158,17 @@ fn read_data(folder: &Path) -> Result<Value, String> {
 /// `_list()`: the names the dialog listed (JSON the page made, or a text of its own).
 fn names(value: Option<&Value>) -> Vec<String> {
     let value = match value {
-        Some(Value::String(text)) => match py::loads(text) {
+        Some(Value::Str(text)) => match py::loads_text(text) {
             Ok(read) => read,
-            Err(_) => return vec![text.clone()],
+            Err(_) => return vec![text.to_string_lossy()],
         },
         Some(other) => other.clone(),
         None => Value::Null,
     };
-    match value {
-        Value::Array(items) => items.iter().map(py::str).collect(),
-        Value::Object(map) => map.keys().cloned().collect(),
-        Value::String(text) => text.chars().map(String::from).collect(),
+    match &value {
+        Value::List(items) => items.iter().map(py::str).collect(),
+        Value::Map(map) => map.keys().map(|k| k.to_string_lossy()).collect(),
+        Value::Str(text) => text.chars().map(|c| c.to_string_lossy()).collect(),
         _ => Vec::new(),
     }
 }
@@ -176,7 +176,7 @@ fn names(value: Option<&Value>) -> Vec<String> {
 /// `_flags()`: a text read as JSON ({} when it is not JSON), or what the script saved ({} for nothing).
 fn flags(value: Option<&Value>) -> Value {
     match value {
-        Some(Value::String(_)) => json_of(value, json!({})),
+        Some(Value::Str(_)) => json_of(value, json!({})),
         Some(other) if py::truthy(other) => other.clone(),
         _ => json!({}),
     }
@@ -188,14 +188,14 @@ fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 fn list_repr(items: &[String]) -> String {
-    py::repr(&Value::Array(items.iter().cloned().map(Value::String).collect()))
+    py::repr(&Value::List(items.iter().cloned().map(Value::from).collect()))
 }
 
 /// `(x or 0)` of a count the script saved.
 fn count(value: Option<&Value>) -> f64 {
     match value {
         Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
+        Some(n @ (Value::Int(_) | Value::Float(_))) => n.as_f64().unwrap_or(0.0),
         _ => 0.0,
     }
 }
@@ -322,8 +322,8 @@ pub fn problems(r: &Results) -> Steps {
         &mut out,
         "the start",
         get(&start, "home").is_some_and(|h| h == "https://example.org/thoron-home")
-            && get(&start, "ntp") == Some(&Value::Bool(false))
-            && get(&start, "button") == Some(&Value::Bool(true))
+            && matches!(get(&start, "ntp"), Some(Value::Bool(false)))
+            && matches!(get(&start, "button"), Some(Value::Bool(true)))
             && py::eq_of(get(&start, "startup"), &json!(4))
             && py::eq_of(get(&start, "pages"), &json!(["https://example.org/thoron-start"])),
         || {
@@ -335,13 +335,13 @@ pub fn problems(r: &Results) -> Steps {
     );
     let named = flags(r.get("named"));
     let items: Vec<String> = match get(&named, "items") {
-        Some(Value::Array(items)) => items.iter().map(py::str).collect(),
+        Some(Value::List(items)) => items.iter().map(py::str).collect(),
         _ => Vec::new(),
     };
     check(
         &mut out,
         "named",
-        get(&named, "hidden") == Some(&Value::Bool(false))
+        matches!(get(&named, "hidden"), Some(Value::Bool(false)))
             && items.len() == 2
             && items.iter().any(|i| i.contains("https://example.org/thoron-home"))
             && items.iter().any(|i| i.contains("https://example.org/thoron-start")),

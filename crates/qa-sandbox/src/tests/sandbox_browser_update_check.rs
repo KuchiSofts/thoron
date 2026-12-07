@@ -12,7 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::about_updater_states_check::{test_key, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
 
@@ -66,7 +66,7 @@ fn test_each_failure_is_named() {
 fn test_a_line_naming_chromium_is_a_problem() {
     let mut texts = vec![json!("Chromium is up to date")];
     texts.extend(good()["texts"].as_array().unwrap().iter().cloned());
-    let r = with("texts", Value::Array(texts));
+    let r = with("texts", Value::List(texts));
     assert!(problems(&r, OLDER, NEWER, false).iter().any(|f| f.contains("Chromium")));
 }
 
@@ -362,10 +362,10 @@ fn test_the_drive_saves_what_it_saw_and_a_last_save_that_fails_ends_it() {
     };
     // no browser: what close raised is noted, and the file saved
     drive.run("close").unwrap();
-    let saved: Value = serde_json::from_str(&fs::read_to_string(&drive.out).unwrap()).unwrap();
+    let saved: Value = thoron_common::pyjson::loads(&fs::read_to_string(&drive.out).unwrap()).unwrap();
     let errors = saved["errors"].as_array().unwrap();
-    assert_eq!(errors.len(), 1, "{saved}");
-    assert!(errors[0].as_str().unwrap().starts_with("close: "), "{saved}");
+    assert_eq!(errors.len(), 1, "{saved:?}");
+    assert!(errors[0].as_str().unwrap().starts_with("close: "), "{saved:?}");
     // the file is a folder: the last save() raises, and the script ends with it
     drive.out = temp.path().join("folder.json");
     fs::create_dir_all(&drive.out).unwrap();
@@ -452,7 +452,10 @@ fn updater(ntlm: bool) -> FakeSystem {
             6,
             Box::new(move |s: &FakeSystem| {
                 let seen = json!({"texts": TEXTS, "beats": [], "errors": []});
-                s.put(r"C:\ThoronTest\out\drive-update.json", seen.to_string().as_bytes());
+                s.put(
+                    r"C:\ThoronTest\out\drive-update.json",
+                    thoron_qa::py::compact(&seen).as_bytes(),
+                );
                 s.put(&format!(r"{updated}\{NEWER}\thoron.dll"), b"MZ");
                 s.put(&format!(r"{updated}\new_thoron.exe"), b"MZ");
             }),
@@ -470,7 +473,10 @@ fn updater(ntlm: bool) -> FakeSystem {
             9,
             Box::new(|s: &FakeSystem| {
                 let seen = json!({"texts": ["Checking for updates", "Thoron is up to date"], "errors": []});
-                s.put(r"C:\ThoronTest\out\drive-after.json", seen.to_string().as_bytes());
+                s.put(
+                    r"C:\ThoronTest\out\drive-after.json",
+                    thoron_qa::py::compact(&seen).as_bytes(),
+                );
             }),
         ),
         (10, Box::new(end_browser)),
@@ -483,7 +489,7 @@ fn results_text(s: &FakeSystem) -> String {
 }
 
 fn results(s: &FakeSystem) -> Results {
-    object(serde_json::from_str(&results_text(s)).unwrap())
+    object(thoron_common::pyjson::loads(&results_text(s)).unwrap())
 }
 
 fn starts(s: &FakeSystem) -> Vec<String> {
@@ -637,7 +643,10 @@ fn test_what_the_drives_did_not_write_is_kept_as_powershell_kept_it() {
         9,
         Box::new(|s: &FakeSystem| {
             let seen = json!({"texts": "Thoron is up to date", "errors": ["late"]});
-            s.put(r"C:\ThoronTest\out\drive-after.json", seen.to_string().as_bytes());
+            s.put(
+                r"C:\ThoronTest\out\drive-after.json",
+                thoron_qa::py::compact(&seen).as_bytes(),
+            );
         }),
     ));
     assert_eq!(logon(&s, Some("direct"), &mut Vec::new()), 0);
@@ -790,7 +799,7 @@ fn test_the_manifest_names_the_newer_installer_for_an_installed_copy() {
         ),
         "{config}"
     );
-    serde_json::from_slice::<Value>(&raw).unwrap();
+    thoron_common::pyjson::loads_bytes(&raw).unwrap();
 }
 
 #[test]

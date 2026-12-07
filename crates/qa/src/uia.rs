@@ -16,7 +16,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use serde_json::{Map, Value};
+use thoron_common::pyjson::{Map, Value};
 
 pub mod fake;
 
@@ -331,12 +331,7 @@ pub fn int(x: f64) -> Option<i64> {
 /// A hashtable of the scripts as `ConvertTo-Json` wrote it and `json.loads` read it back: its keys in the order
 /// Windows PowerShell's Hashtable gives them (not the order they were written in).
 fn object(pairs: Vec<(&str, Value)>) -> Value {
-    Value::Object(
-        pairs
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect::<Map<String, Value>>(),
-    )
+    Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Map>())
 }
 
 fn is_button<E: Element>(element: &E) -> bool {

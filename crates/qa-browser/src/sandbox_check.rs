@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
-use serde_json::Value;
 use thoron_browser_checks::smoke::{level_name, MEDIUM_INTEGRITY};
+use thoron_common::pyjson::Value;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::bench::{Pages, PingServer};
 use thoron_qa::cdp::TEXT_JS;
@@ -327,7 +327,7 @@ pub fn parse_features(raw: &str) -> Vec<String> {
     let Some(m) = regex(&FEATURES, r"(?s)features:\s*(\[.*?\])\s*(?:policies:|$)").captures(raw) else {
         return Vec::new();
     };
-    let Ok(Value::Array(items)) = py::loads(&m[1]) else {
+    let Some(items) = py::loads(&m[1]).ok().and_then(Value::into_list) else {
         return Vec::new();
     };
     let mut out = Vec::new();

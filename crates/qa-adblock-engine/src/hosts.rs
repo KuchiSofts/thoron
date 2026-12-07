@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Server};
@@ -128,9 +128,9 @@ fn visit_all(port: u16) -> Result<Value> {
             common::loads_or(&common::value_of(&reply), "{}")
         })();
         ws.close();
-        seen.insert(name.to_string(), read?);
+        seen.insert(name.to_string().into(), read?);
     }
-    Ok(Value::Object(seen))
+    Ok(Value::Map(seen))
 }
 
 /// `_type_lines()`: the lines typed into My filters and saved.
@@ -182,13 +182,13 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16) -> Vec<String> 
 }
 
 fn titles(seen: &Value) -> String {
-    let brief: Map<String, Value> = seen
+    let brief: Map = seen
         .as_object()
         .into_iter()
         .flatten()
         .map(|(name, shown)| (name.clone(), get(shown, "title").cloned().unwrap_or(Value::Null)))
         .collect();
-    py::repr(&Value::Object(brief))
+    py::repr(&Value::Map(brief))
 }
 
 /// `run()`: the steps before, stopped and others on one profile; the problems.

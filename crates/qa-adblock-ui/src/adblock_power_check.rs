@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_syntax_check::launch;
@@ -240,7 +240,7 @@ impl Browser<'_> {
 /// late; looked at again, it shows the switch at once).
 fn settings_now(settings: &mut WebSocket) -> Result<Value> {
     settings.call("Page.bringToFront", Value::Null)?;
-    let mut got = Value::Object(Default::default());
+    let mut got = Value::Map(Default::default());
     for _ in 0..20 {
         let answer = call(settings, "getSettings", json!([]))?;
         let mut map = shared::dict(if py::truthy(&answer) { answer } else { json!({}) })?;
@@ -252,7 +252,7 @@ fn settings_now(settings: &mut WebSocket) -> Result<Value> {
             "box".into(),
             eval_checked(settings, "document.getElementById('blocking').checked")?,
         );
-        got = Value::Object(map);
+        got = Value::Map(map);
         let blocking = shared::get(&got, "blocking");
         let state = py::str_of(shared::get(&got, "state"));
         let want = if py::truthy_of(blocking) {
@@ -274,11 +274,11 @@ fn load(page: &mut WebSocket, server: &Server) -> Result<Value> {
     py::sleep(SETTLE_S);
     let mut seen = shared::dict(shared::loads_or(&eval_checked(page, READ_PAGE)?, "{}")?)?;
     seen.insert("asked".into(), json!(server.asked() - before));
-    Ok(Value::Object(seen))
+    Ok(Value::Map(seen))
 }
 
 fn listed(items: &[Value]) -> String {
-    py::repr(&Value::Array(items.to_vec()))
+    py::repr(&Value::List(items.to_vec()))
 }
 
 fn get_or_none(value: &Value, key: &str) -> Value {
@@ -445,7 +445,7 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
 
     // kept: off for good, then off until the browser closes
     let before = settings_now(&mut settings)?;
-    if shared::get(&before, "box") != Some(&Value::Bool(true)) {
+    if !matches!(shared::get(&before, "box"), Some(Value::Bool(true))) {
         steps
             .problems
             .push("kept: the page does not show blocking as on before it is switched off".into());

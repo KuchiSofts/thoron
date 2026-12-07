@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::adblock_syntax_check::launch;
@@ -146,7 +146,7 @@ pub fn choose(port: u16, theme: &str) -> Result<Value> {
 }
 
 /// `{page: look(port, page, system) for page in PAGES}`.
-fn look_all(port: u16, system: &str) -> Result<Map<String, Value>> {
+fn look_all(port: u16, system: &str) -> Result<Map> {
     let mut seen = Map::new();
     for (page, _) in PAGES {
         seen.insert(page.into(), look(port, page, system)?);
@@ -173,7 +173,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 for (page, _) in PAGES {
                     found.extend(colour_problems("kept", page, &seen[page], DARK, "dark")?);
                 }
-                steps.report("kept", found, &py::repr(&Value::Object(seen)));
+                steps.report("kept", found, &py::repr(&Value::Map(seen)));
                 break;
             }
             // as the system: the browser theme's own colours, so light or dark as the browser is
@@ -188,7 +188,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 found.extend(colour_problems("auto", page, &looked, want, "")?);
                 seen.insert(page.into(), looked);
             }
-            steps.report("auto", found, &py::repr(&Value::Object(seen)));
+            steps.report("auto", found, &py::repr(&Value::Map(seen)));
 
             for (step, theme, system, want) in [("light", "light", "dark", LIGHT), ("dark", "dark", "light", DARK)] {
                 let message = choose(devtools, theme)?;
@@ -201,7 +201,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 for (page, _) in PAGES {
                     found.extend(colour_problems(step, page, &seen[page], want, theme)?);
                 }
-                steps.report(step, found, &py::repr(&Value::Object(seen)));
+                steps.report(step, found, &py::repr(&Value::Map(seen)));
             }
             close_browser(devtools, launched)?;
             port = None;

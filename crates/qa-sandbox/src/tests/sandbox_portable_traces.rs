@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
 use thoron_common::powershell::{self, Ps};
+use thoron_common::pyjson::Value;
 
 use super::fake_system::FakeSystem;
 use super::Temp;
@@ -122,18 +122,20 @@ fn logged_on(make: &dyn Fn() -> FakeSystem, change: impl FnOnce(&mut FakeSystem)
 fn results(system: &FakeSystem) -> Ps {
     let text = system.text(RESULTS).expect("results.json");
     let text = text.strip_prefix('\u{feff}').unwrap().strip_suffix("\r\n").unwrap();
-    let value: Value = serde_json::from_str(text).unwrap();
-    let Value::Object(map) = value else { panic!("{text}") };
+    let value: Value = thoron_common::pyjson::loads(text).unwrap();
+    let Some(map) = value.into_object() else {
+        panic!("{text}")
+    };
     let ps = Ps::Ordered(
         map.iter()
             .map(|(k, v)| {
                 let v = match v {
                     Value::Bool(b) => Ps::Bool(*b),
-                    Value::Number(n) => Ps::Int(n.as_i64().unwrap()),
-                    Value::String(s) => Ps::Str(s.clone()),
-                    other => panic!("{other}"),
+                    n @ (Value::Int(_) | Value::Float(_)) => Ps::Int(n.as_i64().unwrap()),
+                    Value::Str(s) => Ps::Str(s.to_string_lossy()),
+                    other => panic!("{other:?}"),
                 };
-                (k.clone(), v)
+                (k.to_string_lossy(), v)
             })
             .collect(),
     );

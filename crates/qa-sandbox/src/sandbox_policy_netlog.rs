@@ -12,9 +12,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::netlog_hosts as nh;
@@ -416,7 +416,7 @@ pub fn report_run(a: &Options, found: &Results, out: &mut dyn Write) -> Result<u
         let _ = writeln!(
             out,
             "SANDBOX POLICY CHECK: FAILED ({})",
-            py::repr(&Value::Object(found.clone()))
+            py::repr(&Value::Map(found.clone()))
         );
         return Ok(1);
     }

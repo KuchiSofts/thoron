@@ -23,7 +23,7 @@ pub use crate::json::{MOST_DEPTH, MOST_NODES};
 mod access;
 /// `json!` for these values ([`py_json!`](crate::py_json)).
 pub use crate::py_json as json;
-pub use access::{Entry, Locate, Map, MapKey, ToValue};
+pub use access::{Entry, Locate, Map, MapKey, ToValue, NULL};
 
 /// The longest integer Python reads (`sys.get_int_max_str_digits()`).
 use crate::python::MOST_INT_DIGITS;
@@ -823,6 +823,11 @@ pub fn loads(text: &str) -> Result<Value, Error> {
 /// `json.loads(text, ...)` with the hooks of `read`.
 pub fn loads_with(text: &str, read: Read) -> Result<Value, Error> {
     parse(text.as_bytes(), read)
+}
+
+/// `json.loads(text)` of a str that may hold a lone surrogate.
+pub fn loads_text(text: &Text) -> Result<Value, Error> {
+    parse(text.as_bytes(), Read::default())
 }
 
 /// `json.loads(data)` of bytes: their encoding found as `json.detect_encoding` finds it (UTF-8 unless a BOM or

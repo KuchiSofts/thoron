@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-lists adblock-live-update-check`: native ad blocking, filter list updates from the
 //! real list servers: the online check (ROADMAP P5.70).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use super::{golden, repr};
 use crate::adblock_live_update_check as lc;

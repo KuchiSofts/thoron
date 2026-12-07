@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-power-check`: native ad blocking, its own switch for every site: the
 //! offline check (ROADMAP P5.70).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_power_check as pc;
 

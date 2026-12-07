@@ -11,7 +11,7 @@
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 
 use crate::error::{Error, Result};
 use crate::py;

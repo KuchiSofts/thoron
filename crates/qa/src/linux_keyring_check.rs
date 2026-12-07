@@ -6,7 +6,7 @@
 //! evaluated in a DevTools target, and a headless browser on its password page (inside the test machine, so on
 //! Linux only).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::cdp::WebSocket;
 use crate::error::{Error, Result};
@@ -69,7 +69,7 @@ pub const READABLE: &str = "(async () => { const out = {}; const list = await ch
 /// What [`Browser::readable`] gives for the page's answer: the JSON it is, or {"error": the answer}.
 pub fn readable_of(value: &Value) -> Value {
     match value {
-        Value::String(text) => py::loads(text).unwrap_or_else(|_| json!({"error": text})),
+        Value::Str(text) => py::loads_text(text).unwrap_or_else(|_| json!({"error": text})),
         other => json!({"error": py::str(other)}),
     }
 }
@@ -101,7 +101,7 @@ pub use browser::Browser;
 mod browser {
     use std::path::{Path, PathBuf};
 
-    use serde_json::Value;
+    use thoron_common::pyjson::Value;
 
     use super::{browser_command, evaluate, readable_of, SavedPassword, READABLE};
     use crate::bench;

@@ -17,7 +17,6 @@ base64 = "0.22"
 crc32fast = "1"
 flate2 = "1"
 regex = "1"
-serde_json = { version = "1", features = ["preserve_order"] }
 thoron-adblock-resources = { path = "../adblock-resources" }
 thoron-common = { path = "../common" }
 thoron-qa = { path = "../qa" }

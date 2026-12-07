@@ -10,8 +10,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::Result;
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -127,7 +127,7 @@ mod probe {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
-    use serde_json::{json, Map, Value};
+    use thoron_common::pyjson::{json, Map, Value};
     use thoron_common::sqlite::{self, Connection};
     use thoron_qa::error::{Error, Result};
     use thoron_qa::files;
@@ -313,11 +313,11 @@ mod probe {
         pub fn edit_local_state(&self, changes: &[(&str, Value)]) -> Result<()> {
             let path = self.data.join("Local State");
             let mut state = py::loads(&files::read_text(&path)?)?;
-            if let Value::Object(map) = &mut state {
+            if let Value::Map(map) = &mut state {
                 let portable = map.entry("thoron_portable").or_insert_with(|| json!({}));
-                if let Value::Object(portable) = portable {
+                if let Value::Map(portable) = portable {
                     for (key, value) in changes {
-                        portable.insert(key.to_string(), value.clone());
+                        portable.insert((*key).into(), value.clone());
                     }
                 }
             }
@@ -420,8 +420,8 @@ mod probe {
     }
 
     fn tags_json(tags: &[(String, Vec<String>)]) -> String {
-        let map: Map<String, Value> = tags.iter().map(|(p, t)| (p.clone(), json!(t))).collect();
-        py::dumps(&Value::Object(map))
+        let map: Map = tags.iter().map(|(p, t)| (p.clone(), json!(t))).collect();
+        py::dumps(&Value::Map(map))
     }
 
     fn tag_list<'a>(tags: &'a [(String, Vec<String>)], place: &str) -> &'a [String] {
@@ -473,7 +473,7 @@ mod probe {
             add_fixed_password(&copy.data)?;
             let seeded = copy.tags()?;
             notes.insert("seed".into(), json!(tags_json(&seeded)));
-            if added != "added" || set_cookie != json!(true) {
+            if added != "added" || !matches!(set_cookie, Value::Bool(true)) {
                 add(
                     &mut problems,
                     "seed",
@@ -533,7 +533,9 @@ mod probe {
             if !key_file.is_file() {
                 add(&mut problems, "lock", "no key file".into());
             }
-            if state.get("locked") != Some(&json!(true)) || state.get("reencrypt_pending") != Some(&json!(true)) {
+            if !matches!(state.get("locked"), Some(Value::Bool(true)))
+                || !matches!(state.get("reencrypt_pending"), Some(Value::Bool(true)))
+            {
                 add(&mut problems, "lock", format!("Local State: {}", py::repr(&state)));
             }
             if copy.tags()? != seeded {
@@ -661,7 +663,7 @@ mod probe {
                 add(
                     &mut problems,
                     "unlock",
-                    format!("the cookie is not readable: {}", py::repr(&Value::Array(jar.clone()))),
+                    format!("the cookie is not readable: {}", py::repr(&Value::List(jar.clone()))),
                 );
             }
             for issue in tags_problems(&tags, &["t10"]) {
@@ -677,7 +679,7 @@ mod probe {
                     format!("checked copies left: {}", crate::machine::list_repr(&copy.leftovers())),
                 );
             }
-            if copy.local_state()?.get("reencrypt_pending") != Some(&json!(false)) {
+            if !matches!(copy.local_state()?.get("reencrypt_pending"), Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "unlock",
@@ -880,14 +882,14 @@ mod probe {
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
             let state = copy.local_state()?;
-            let shown: Map<String, Value> = state
+            let shown: Map = state
                 .as_object()
                 .into_iter()
                 .flatten()
                 .filter(|(k, _)| *k != "former_key")
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
-            notes.insert("forged".into(), json!(py::dumps(&Value::Object(shown))));
+            notes.insert("forged".into(), json!(py::dumps(&Value::Map(shown))));
             if !key_file.is_file() {
                 add(&mut problems, "forged", "an edited Local State removed the lock".into());
             }
@@ -898,7 +900,9 @@ mod probe {
                     format!("the values changed: {}", py::repr(&tags_value(&copy.tags()?))),
                 );
             }
-            if state.get("remove_pending") != Some(&json!(false)) || py::truthy_of(state.get("remove_proof")) {
+            if !matches!(state.get("remove_pending"), Some(Value::Bool(false)))
+                || py::truthy_of(state.get("remove_proof"))
+            {
                 add(
                     &mut problems,
                     "forged",
@@ -938,7 +942,7 @@ mod probe {
                 "remove".into(),
                 json!(format!("{} / {}", crate::machine::head(&removed, 90), tags_json(&back))),
             );
-            if !removed.contains("next start") || pending.get("remove_pending") != Some(&json!(true)) {
+            if !removed.contains("next start") || !matches!(pending.get("remove_pending"), Some(Value::Bool(true))) {
                 add(
                     &mut problems,
                     "remove",
@@ -950,8 +954,8 @@ mod probe {
                 add(&mut problems, "remove", issue);
             }
             if key_file.exists()
-                || state.get("locked") != Some(&json!(false))
-                || state.get("remove_pending") != Some(&json!(false))
+                || !matches!(state.get("locked"), Some(Value::Bool(false)))
+                || !matches!(state.get("remove_pending"), Some(Value::Bool(false)))
             {
                 add(
                     &mut problems,
@@ -1001,7 +1005,7 @@ mod probe {
                     "remove",
                     format!(
                         "the cookie is not readable after the removal: {}",
-                        py::repr(&Value::Array(jar.clone()))
+                        py::repr(&Value::List(jar.clone()))
                     ),
                 );
             }
@@ -1071,7 +1075,7 @@ mod probe {
                     "relock",
                     format!(
                         "the cookie is not readable after locking again: {}",
-                        py::repr(&Value::Array(jar.clone()))
+                        py::repr(&Value::List(jar.clone()))
                     ),
                 );
             }
@@ -1133,7 +1137,7 @@ mod probe {
                     ),
                 );
             }
-            if copy.local_state()?.get("locked") != Some(&json!(false)) {
+            if !matches!(copy.local_state()?.get("locked"), Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "taken",
@@ -1171,7 +1175,7 @@ mod probe {
                     "the launcher did not ask before starting without the key file".into(),
                 );
             }
-            if copy.local_state()?.get("locked") != Some(&json!(false)) {
+            if !matches!(copy.local_state()?.get("locked"), Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "missing",
@@ -1197,7 +1201,7 @@ mod probe {
             String::new()
         };
         notes.insert("launcher".into(), json!(tail(&launcher, 1500)));
-        let problems: Map<String, Value> = problems.into_iter().map(|(s, i)| (s, json!(i))).collect();
+        let problems: Map = problems.into_iter().map(|(s, i)| (s, json!(i))).collect();
         files::write_text(out, &py::dumps(&json!({"problems": problems, "notes": notes})))?;
         Ok(0)
     }
@@ -1213,7 +1217,7 @@ mod probe {
     }
 
     fn tags_value(tags: &[(String, Vec<String>)]) -> Value {
-        Value::Object(tags.iter().map(|(p, t)| (p.clone(), json!(t))).collect())
+        Value::Map(tags.iter().map(|(p, t)| (p.clone(), json!(t))).collect())
     }
 }
 

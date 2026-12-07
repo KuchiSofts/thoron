@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_cosmetic_check::WARM_HTML;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::adblock_syntax_check::{launch, navigate, GIF};
@@ -191,9 +191,9 @@ pub fn problems(mode: &str, name: &str, results: &Value, seen: &Value) -> Result
 
 #[derive(Default)]
 struct State {
-    results: Map<String, Value>,
+    results: Map,
     ad: BTreeSet<String>,
-    page: Map<String, Value>,
+    page: Map,
 }
 
 impl State {
@@ -229,7 +229,7 @@ fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
                 return;
             };
             if let Some(data) = common::posted_json(request).filter(Value::is_object) {
-                lock().results.insert(kind.to_string(), data);
+                lock().results.insert(kind.to_string().into(), data);
             }
             send(reply, 200, "text/plain", b"ok", None);
             return;
@@ -256,7 +256,7 @@ fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
             {
                 let mut state = lock();
                 let queries = state.page.entry(path.clone()).or_insert_with(|| json!([]));
-                if let Value::Array(list) = queries {
+                if let Value::List(list) = queries {
                     list.push(json!(query));
                 }
             }
@@ -336,7 +336,7 @@ pub fn run_mode(browser: &Path, work: &Path, name: &str, mode: &str, err: &mut d
         }
         py::sleep(1.0); // the last requests of the page
         let state = state.lock().unwrap_or_else(|e| e.into_inner());
-        Ok((Value::Object(state.results.clone()), state.seen()))
+        Ok((Value::Map(state.results.clone()), state.seen()))
     })();
     let (results, seen) = match ran {
         Ok(found) => found,

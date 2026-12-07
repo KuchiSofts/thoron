@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 
 use crate::py;
 use crate::sandbox_install_check::{escape, INSIDE};
@@ -36,7 +36,7 @@ pub fn wsb(work: &Path, command: &str) -> String {
 
 fn list(value: Option<&Value>) -> &[Value] {
     match value {
-        Some(Value::Array(items)) => items,
+        Some(Value::List(items)) => items,
         _ => &[],
     }
 }

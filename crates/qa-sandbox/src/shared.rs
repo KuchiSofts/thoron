@@ -10,8 +10,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::json;
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
+use thoron_common::pyjson::json;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::{close_sandbox, read_results, Results, SANDBOX};
 

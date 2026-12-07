@@ -4,7 +4,7 @@
 //! The tests of `adblock-urlskip-check`, `adblock-strict-check` and `adblock-hosts-check`: the checks that judge
 //! whole pages and what the server was asked.
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 mod urlskip {
     use super::*;

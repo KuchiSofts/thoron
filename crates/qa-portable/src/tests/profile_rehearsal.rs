@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use serde_json::{json, Value as Json};
+use thoron_common::pyjson::{json, Value as Json};
 use thoron_common::sha256;
 use thoron_common::sqlite::Connection;
 use thoron_qa::error::{Error, Result};
@@ -56,7 +56,7 @@ fn make_user_data(root: &Path, startup: i64) -> PathBuf {
     fs::create_dir_all(prof.join("Network")).unwrap();
     let state = json!({"os_crypt": {"encrypted_key": "a2V5"},
                        "profile": {"info_cache": {"Default": {}}, "last_active_profiles": ["Default"]}});
-    fs::write(ud.join("Local State"), state.to_string()).unwrap();
+    fs::write(ud.join("Local State"), thoron_qa::py::compact(&state)).unwrap();
     write_bookmarks(&ud, 2);
     sqlite(
         &prof.join("Login Data"),
@@ -72,7 +72,7 @@ fn make_user_data(root: &Path, startup: i64) -> PathBuf {
     );
     let secure = json!({"session": {"restore_on_startup": startup},
                         "extensions": {"settings": {"aaaa": {"disable_reasons": []}}}});
-    fs::write(prof.join("Secure Preferences"), secure.to_string()).unwrap();
+    fs::write(prof.join("Secure Preferences"), thoron_qa::py::compact(&secure)).unwrap();
     fs::write(prof.join("Preferences"), "{}").unwrap();
     let file = prof.join("Sessions").join("Session_100");
     fs::write(&file, session()).unwrap();
@@ -94,7 +94,11 @@ fn write_bookmarks(user_data: &Path, count: usize) {
         .map(|i| json!({"type": "url", "url": format!("https://{i}.example/")}))
         .collect();
     let bookmarks = json!({"roots": {"bookmark_bar": {"type": "folder", "children": children}}});
-    fs::write(user_data.join("Default").join("Bookmarks"), bookmarks.to_string()).unwrap();
+    fs::write(
+        user_data.join("Default").join("Bookmarks"),
+        thoron_qa::py::compact(&bookmarks),
+    )
+    .unwrap();
 }
 
 /// What a browser with a window does on the copy: it writes a newer session with the same tabs.
@@ -857,7 +861,7 @@ fn test_the_snapshot_from_before_can_be_kept() {
     let before = s.tmp.path().join("before.json");
     let (code, _) = main_of(&s, &["--before-out", &before.display().to_string()], &keeps);
     assert_eq!(code, 0);
-    let kept: Json = serde_json::from_str(&fs::read_to_string(&before).unwrap()).unwrap();
+    let kept: Json = thoron_common::pyjson::loads(&fs::read_to_string(&before).unwrap()).unwrap();
     assert_eq!(kept["profiles"]["Default"]["passwords"], 3);
 }
 

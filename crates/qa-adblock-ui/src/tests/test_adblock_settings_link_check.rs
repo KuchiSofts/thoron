@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_settings_link_check as sl;
 

@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use thoron_common::pyjson::Value;
 
 use crate::error::{Error, Result};
 use crate::py;

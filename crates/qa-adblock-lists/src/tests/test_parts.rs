@@ -6,7 +6,7 @@
 
 use std::io::Read;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::py;
 
 use super::golden;
@@ -34,7 +34,7 @@ fn test_character_references_are_replaced_as_python_does() {
         "&acirc&acirc;&acE;&ngE;",
     ];
     let out: Vec<Value> = texts.iter().map(|t| json!(html::unescape(t))).collect();
-    assert_eq!(py::dumps(&Value::Array(out)), golden::UNESCAPE);
+    assert_eq!(py::dumps(&Value::List(out)), golden::UNESCAPE);
     assert_eq!(html::unescape("no reference"), "no reference");
 }
 

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
@@ -43,7 +43,7 @@ pub fn installed(profile: &Path) -> bool {
 /// and no uBlock Origin.
 pub fn default_problems(asked: usize, has_ubo: bool, blocking: &Value) -> Vec<String> {
     let mut out = Vec::new();
-    if *blocking != Value::Bool(true) {
+    if !matches!(blocking, Value::Bool(true)) {
         out.push(format!("default: chrome://adblock has blocking {}", py::repr(blocking)));
     }
     if asked > 0 {
@@ -128,7 +128,7 @@ pub fn call_expression(name: &str, args: &[Value]) -> String {
         "(async () => {{ const {{sendWithPromise}} = await import('chrome://resources/js/cr.js'); \
          return JSON.stringify(await sendWithPromise({}, ...{})); }})()",
         common::quoted(name),
-        py::dumps(&Value::Array(args.to_vec()))
+        py::dumps(&Value::List(args.to_vec()))
     )
 }
 

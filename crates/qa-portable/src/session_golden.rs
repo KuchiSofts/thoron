@@ -8,8 +8,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use serde_json::{json, Value};
 use thoron_common::pyjson::{self as spyjson, Style};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http;
@@ -95,7 +95,7 @@ mod pipe {
     use std::io::{Read, Write};
     use std::os::windows::io::{AsRawHandle, FromRawHandle};
 
-    use serde_json::{json, Value};
+    use thoron_common::pyjson::{json, Value};
     use thoron_qa::error::{Error, Result};
     use thoron_qa::py;
 
@@ -358,7 +358,7 @@ mod pipe {
 
 #[cfg(not(windows))]
 mod pipe {
-    use serde_json::Value;
+    use thoron_common::pyjson::Value;
     use thoron_qa::error::{Error, Result};
 
     /// The pipe browser is Windows' only (the golden files are made there).
@@ -730,7 +730,7 @@ fn navigations(t: &Value) -> Result<Value> {
     for n in list(get(t, "navigations")?) {
         out.push(json!({"url": get(&n, "url")?, "title": get(&n, "title")?}));
     }
-    Ok(Value::Array(out))
+    Ok(Value::List(out))
 }
 
 fn tab_shape(t: &Value, ids: &[Value]) -> Result<Value> {
@@ -786,9 +786,9 @@ pub fn shape(session: &Value, closed: Option<&Value>) -> Result<Value> {
                         .iter()
                         .map(|n| get(n, "url").cloned())
                         .collect::<Result<_>>()?;
-                    tabs.push(Value::Array(urls));
+                    tabs.push(Value::List(urls));
                 }
-                closed_windows.push(Value::Array(tabs));
+                closed_windows.push(Value::List(tabs));
             }
             _ => {}
         }
@@ -828,15 +828,15 @@ pub fn plan_problems(want: &Value, got: &Value) -> Vec<String> {
             }
             let urls = urls_of(g);
             let want_urls = urls_of(w);
-            if !py::eq(&Value::Array(urls.clone()), &Value::Array(want_urls)) {
-                problems.push(format!("{place} tab {i}: history {}", py::repr(&Value::Array(urls))));
+            if !py::eq(&Value::List(urls.clone()), &Value::List(want_urls)) {
+                problems.push(format!("{place} tab {i}: history {}", py::repr(&Value::List(urls))));
             } else if !list(&w["navigations"])
                 .iter()
                 .zip(list(&g["navigations"]))
                 .all(|(a, b)| titles_agree(&a["title"], &b["title"]))
             {
                 let titles: Vec<Value> = list(&g["navigations"]).iter().map(|n| n["title"].clone()).collect();
-                problems.push(format!("{place} tab {i}: titles {}", py::repr(&Value::Array(titles))));
+                problems.push(format!("{place} tab {i}: titles {}", py::repr(&Value::List(titles))));
             }
         }
     };
@@ -876,7 +876,7 @@ pub fn plan_problems(want: &Value, got: &Value) -> Vec<String> {
     );
     let open_windows: Vec<Value> = got_windows
         .iter()
-        .map(|w| Value::Array(list(&w["tabs"]).iter().map(|t| Value::Array(urls_of(t))).collect()))
+        .map(|w| Value::List(list(&w["tabs"]).iter().map(|t| Value::List(urls_of(t))).collect()))
         .collect();
     // the windows closed at the exit, if the browser lists them
     for listed in list(&got["closed_windows"]) {

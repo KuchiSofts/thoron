@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sha256;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -89,7 +89,7 @@ pub fn files_json(listing: &[Listed]) -> String {
         .iter()
         .map(|f| json!({"path": f.path, "size": f.size, "sha256": f.sha256}))
         .collect();
-    py::dumps(&Value::Array(items))
+    py::dumps(&Value::List(items))
 }
 
 /// `target` as a copy of `source` made of hard links (same drive).

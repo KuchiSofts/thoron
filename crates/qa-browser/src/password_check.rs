@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sqlite::{self, Value as Cell};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::cdp::WebSocket;
@@ -158,8 +158,8 @@ fn launch(browser: &Path, profile: &Path) -> Result<Process> {
 /// What an expression gives, read as JSON when it is a text (None otherwise).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Option<Value>> {
     let reply = util::evaluate_awaited(ws, expression)?;
-    match util::result_value(&reply) {
-        Value::String(text) => Ok(Some(py::loads(&text)?)),
+    match &util::result_value(&reply) {
+        Value::Str(text) => Ok(Some(py::loads_text(text)?)),
         _ => Ok(None),
     }
 }
@@ -222,8 +222,10 @@ fn list(port: u16) -> Result<Option<Vec<Value>>> {
         Err(e) if e.is_runtime() => Ok(None),
         Err(e) => Err(e),
         Ok(None) | Ok(Some(Value::Null)) => Ok(None),
-        Ok(Some(Value::Array(items))) => Ok(Some(items)),
-        Ok(Some(other)) => Err(Error::Value(format!("not a list: {}", py::repr(&other)))),
+        Ok(Some(value)) => value
+            .try_list()
+            .map(Some)
+            .map_err(|other| Error::Value(format!("not a list: {}", py::repr(&other)))),
     }
 }
 

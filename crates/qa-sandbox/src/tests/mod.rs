@@ -7,8 +7,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value};
+use thoron_common::pyjson::{Map, Value};
 
+mod convert_from_json;
 mod fake_system;
 mod guide_click;
 mod guide_logon;
@@ -61,15 +62,12 @@ impl Drop for Temp {
 }
 
 /// A JSON object (a dict of the Python tests) as the findings of a run.
-pub fn object(value: Value) -> Map<String, Value> {
-    match value {
-        Value::Object(map) => map,
-        _ => Map::new(),
-    }
+pub fn object(value: Value) -> Map {
+    value.into_object().unwrap_or_default()
 }
 
 /// `{**a, **b}`: the later parts' keys replace the earlier ones'.
-pub fn merge(parts: &[&Map<String, Value>]) -> Map<String, Value> {
+pub fn merge(parts: &[&Map]) -> Map {
     let mut out = Map::new();
     for part in parts {
         for (k, v) in part.iter() {

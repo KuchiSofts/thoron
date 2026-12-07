@@ -14,9 +14,9 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
@@ -38,7 +38,7 @@ pub const PROGRAMS: [&str; 3] = [
 
 fn list(value: Option<&Value>) -> &[Value] {
     match value {
-        Some(Value::Array(items)) => items,
+        Some(Value::List(items)) => items,
         _ => &[],
     }
 }
@@ -50,7 +50,7 @@ pub fn all_urls(reading: &str) -> Vec<String> {
     if !urls.is_empty() {
         return urls;
     }
-    let Ok(Value::Object(data)) = py::loads(reading) else {
+    let Some(data) = py::loads(reading).ok().and_then(Value::into_object) else {
         return Vec::new();
     };
     let windows = match data.get("windows").filter(|w| py::truthy(w)) {
@@ -79,8 +79,11 @@ pub fn all_urls(reading: &str) -> Vec<String> {
 fn opened(value: Option<&Value>) -> (Vec<String>, String) {
     match value.filter(|v| py::truthy(v)) {
         None => (Vec::new(), "[]".into()),
-        Some(Value::String(text)) => (text.chars().map(String::from).collect(), text.clone()),
-        Some(Value::Array(items)) => (items.iter().map(py::str).collect(), py::str(&json!(items))),
+        Some(Value::Str(text)) => (
+            text.chars().map(|c| c.to_string_lossy()).collect(),
+            text.to_string_lossy(),
+        ),
+        Some(Value::List(items)) => (items.iter().map(py::str).collect(), py::str(&json!(items))),
         Some(other) => (Vec::new(), py::str(other)),
     }
 }
@@ -106,7 +109,7 @@ pub fn problems(found: &Results) -> Steps {
             continue;
         }
         let reading = match found.get(&format!("{browser}_read")) {
-            Some(Value::String(text)) => text.clone(),
+            Some(Value::Str(text)) => text.to_string_lossy(),
             _ => String::new(),
         };
         let read = all_urls(&reading);

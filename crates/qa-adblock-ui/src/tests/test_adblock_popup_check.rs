@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-popup-check`: native ad blocking, pop-ups: the offline check (ROADMAP
 //! P5.36).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_popup_check as pc;
 

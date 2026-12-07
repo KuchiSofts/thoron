@@ -4,7 +4,7 @@
 //! The tests of `thoron-qa-adblock-ui adblock-catalog-check`: Thoron adblock, chrome://adblock's regional lists and
 //! finding things there: the offline check (ROADMAP P5.73).
 
-use serde_json::{json, Value};
+use thoron_common::pyjson::{json, Value};
 
 use crate::adblock_catalog_check as cc;
 
@@ -28,7 +28,7 @@ fn catalog(regional: Vec<Value>, suggested: Option<Vec<Value>>, none: bool) -> V
         seen.insert(0, json!({"group": cc::SUGGESTED, "lists": suggested}));
     }
     seen.push(json!({"none": none}));
-    Value::Array(seen)
+    Value::List(seen)
 }
 
 fn times(lists: &[Value], n: usize) -> Vec<Value> {

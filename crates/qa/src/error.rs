@@ -27,6 +27,8 @@ pub enum Error {
     Key(String),
     /// AttributeError: a method a value of that type does not have (`'list' object has no attribute 'items'`).
     Attribute(String),
+    /// ZeroDivisionError, an ArithmeticError: a division by zero.
+    ZeroDivision(String),
     /// IndexError.
     Index(String),
     /// RuntimeError.
@@ -75,6 +77,7 @@ impl Error {
             Error::Type(_) => "TypeError",
             Error::Key(_) => "KeyError",
             Error::Attribute(_) => "AttributeError",
+            Error::ZeroDivision(_) => "ZeroDivisionError",
             Error::Index(_) => "IndexError",
             Error::Runtime(_) => "RuntimeError",
             Error::Bench(_) => "BenchError",
@@ -106,6 +109,7 @@ impl fmt::Display for Error {
             | Error::Type(t)
             | Error::Key(t)
             | Error::Attribute(t)
+            | Error::ZeroDivision(t)
             | Error::Index(t)
             | Error::Runtime(t)
             | Error::Bench(t)

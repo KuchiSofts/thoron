@@ -139,3 +139,52 @@ fn test_get_and_a_slice_of_a_page_s_value_fail_as_python_failed() {
         assert_eq!(e, format!("AttributeError: '{name}' object has no attribute 'get'"));
     }
 }
+
+/// How the Python checks read a page's answer: `reply.get("result", {}).get("value")`, `json.loads(...)` of it and
+/// `... or default`, with Python 3.12's own errors (recorded) for what a real browser never sends.
+#[test]
+fn test_a_page_s_answer_is_read_as_python_read_it() {
+    use crate::py::{loads_of, or_else, result_value};
+    use thoron_common::pyjson::{json, Value};
+    let line = |r: crate::error::Result<Value>| r.map_err(|e| e.line());
+    assert_eq!(
+        line(result_value(&json!({"result": {"type": "string", "value": "x"}}))),
+        Ok(json!("x"))
+    );
+    assert_eq!(
+        line(result_value(&json!({"result": {"type": "undefined"}}))),
+        Ok(Value::Null)
+    );
+    assert_eq!(line(result_value(&json!({}))), Ok(Value::Null));
+    assert_eq!(
+        line(result_value(&json!({"result": [1]}))),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(result_value(&json!("x"))),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(line(loads_of(&json!("[1, 2]"))), Ok(json!([1, 2])));
+    for (v, name) in [
+        (json!(1), "int"),
+        (json!(2.5), "float"),
+        (json!(true), "bool"),
+        (Value::Null, "NoneType"),
+        (json!([1]), "list"),
+        (json!({"a": 1}), "dict"),
+    ] {
+        assert_eq!(
+            line(loads_of(&v)),
+            Err(format!(
+                "TypeError: the JSON object must be str, bytes or bytearray, not {name}"
+            ))
+        );
+    }
+    assert_eq!(
+        line(loads_of(&json!(""))),
+        Err("json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)".into())
+    );
+    assert_eq!(or_else(json!(""), json!("null")), json!("null"));
+    assert_eq!(or_else(json!(0), json!("d")), json!("d"));
+    assert_eq!(or_else(json!([1]), json!("d")), json!([1]));
+}

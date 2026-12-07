@@ -880,8 +880,42 @@ pub fn cdp(
         None | Some(thoron_common::pyjson::Value::Null) => return Err(NO_SOCKET.into()),
         Some(url) => ps_of_json(url).text(),
     };
-    let message = thoron_common::py_json!({"id": 1, "method": method, "params": params});
-    system.devtools_message(&socket, &thoron_qa::py::compact(&message), buffer, seconds)
+    system.devtools_message(&socket, &cdp_message(method, &params), buffer, seconds)
+}
+
+/// The order Windows PowerShell 5.1 gave the keys of each `@{}` the scripts' Cdp wrote (a Hashtable keeps its
+/// hash order, measured): `@{ id = 1; method; params }` and each set of parameters the checks send.
+const HASH_ORDERS: &[&[&str]] = &[
+    &["method", "params", "id"],
+    &["expression", "returnByValue"],
+    &["returnByValue", "awaitPromise", "expression"],
+    &["url"],
+    &["value", "name", "domain", "path", "secure", "httpOnly", "expires"],
+];
+
+/// `@{ id = 1; method = $method; params = $params } | ConvertTo-Json -Compress -Depth 6`, the message the scripts'
+/// Cdp sent (as UTF-8, so a lone surrogate went as U+FFFD).
+pub fn cdp_message(method: &str, params: &thoron_common::pyjson::Value) -> String {
+    let message = powershell::Ps::Object(vec![
+        ("id".into(), powershell::Ps::Int(1)),
+        ("method".into(), powershell::Ps::Str(method.into())),
+        ("params".into(), in_hash_order(ps_of_json(params))),
+    ]);
+    powershell::convert_to_json_compressed(&in_hash_order(message), 6)
+}
+
+/// A map's keys in the order [`HASH_ORDERS`] holds for its set of keys (kept as they are for another set).
+fn in_hash_order(value: powershell::Ps) -> powershell::Ps {
+    let powershell::Ps::Object(mut pairs) = value else {
+        return value;
+    };
+    let order = HASH_ORDERS
+        .iter()
+        .find(|order| order.len() == pairs.len() && pairs.iter().all(|(k, _)| order.contains(&k.as_str())));
+    if let Some(order) = order {
+        pairs.sort_by_key(|(k, _)| order.iter().position(|o| o == k));
+    }
+    powershell::Ps::Object(pairs)
 }
 
 /// The scripts' `Evaluate`: Runtime.evaluate in a tab (a promise waited for), through [`cdp`] with that buffer and

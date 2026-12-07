@@ -166,11 +166,20 @@ impl From<String> for Ps {
 /// the order given). The checks pipe an `[ordered]` map, never a list.
 pub fn convert_to_json(value: &Ps, depth: usize) -> String {
     let mut out = String::new();
-    write_value(value, 0, depth, 0, &mut out);
+    write_value(value, 0, depth, Some(0), &mut out);
     out
 }
 
-fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut String) {
+/// `ConvertTo-Json -Compress -InputObject value -Depth depth`: JavaScriptSerializer's text as it is, without
+/// PowerShell's layout (no space, no line end); depth and `__type` as in [`convert_to_json`].
+pub fn convert_to_json_compressed(value: &Ps, depth: usize) -> String {
+    let mut out = String::new();
+    write_value(value, 0, depth, None, &mut out);
+    out
+}
+
+/// One value at `level`; `column` is where it starts on its line, None for the compressed text.
+fn write_value(value: &Ps, level: usize, depth: usize, column: Option<usize>, out: &mut String) {
     let deeper = level > depth;
     match value {
         Ps::Null => out.push_str("null"),
@@ -186,7 +195,7 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
                 .iter()
                 .map(|item| {
                     let mut text = String::new();
-                    write_value(item, level + 1, depth, column + 4, &mut text);
+                    write_value(item, level + 1, depth, column.map(|c| c + 4), &mut text);
                     text
                 })
                 .collect();
@@ -198,8 +207,11 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
             let entries: Vec<String> = typed
                 .chain(pairs.iter().filter(|(key, _)| key != "__type"))
                 .map(|(key, item)| {
-                    let mut text = format!("{}:  ", string_json(key));
-                    let at = column + 4 + text.encode_utf16().count();
+                    let mut text = format!("{}:", string_json(key));
+                    if column.is_some() {
+                        text.push_str("  ");
+                    }
+                    let at = column.map(|c| c + 4 + text.encode_utf16().count());
                     write_value(item, level + 1, depth, at, &mut text);
                     text
                 })
@@ -210,8 +222,13 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
 }
 
 /// The entries of a list or a map, one a line four spaces in from `column` (where its opening bracket is), and
-/// the closing bracket under the opening one. An empty one keeps an empty line.
-fn close(entries: Vec<String>, column: usize, bracket: char, out: &mut String) {
+/// the closing bracket under the opening one; an empty one keeps an empty line. Compressed: only commas.
+fn close(entries: Vec<String>, column: Option<usize>, bracket: char, out: &mut String) {
+    let Some(column) = column else {
+        out.push_str(&entries.join(","));
+        out.push(bracket);
+        return;
+    };
     out.push_str("\r\n");
     let pad = " ".repeat(column + 4);
     let lines: Vec<String> = entries.iter().map(|entry| format!("{pad}{entry}")).collect();

@@ -255,14 +255,15 @@ fn sandbox() -> FakeSystem {
         let sent = s.done.borrow();
         let was_sent = |part: &str| sent.iter().any(|l| l.starts_with("send ") && l.contains(part));
         Ok(if url.contains(":9335/") {
-            let url = if was_sent("9335/devtools/page/T {\"id\":1,\"method\":\"Page.navigate\"") {
+            let url = if was_sent("9335/devtools/page/T {\"method\":\"Page.navigate\"") {
                 "chrome://settings/"
             } else {
                 "about:blank"
             };
             json!([{"type": "page", "url": url, "webSocketDebuggerUrl": "ws://127.0.0.1:9335/devtools/page/T"}])
         } else {
-            let url = if was_sent("'going'") {
+            // the message escapes ' as \u0027 (JavaScriptSerializer)
+            let url = if was_sent(r"\u0027going\u0027") {
                 "chrome://settings/importData"
             } else {
                 "chrome://newtab/"

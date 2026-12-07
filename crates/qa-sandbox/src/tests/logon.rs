@@ -560,3 +560,50 @@ fn test_a_started_program_is_waited_for_and_ended_as_stop_process_ends_it() {
     let folder = logon::start_failed(&system.start(&no_folder, &[], &quick).unwrap_err());
     assert_eq!(folder, file);
 }
+
+/// The messages the scripts' Cdp sent, as Windows PowerShell 5.1 wrote them (`@{ id = 1; method; params } |
+/// ConvertTo-Json -Compress`, UTF-8): a Hashtable's key order, JavaScriptSerializer's escapes.
+#[test]
+fn test_a_devtools_message_is_written_as_the_scripts_wrote_it() {
+    use thoron_common::pyjson::json;
+    let expression = EXPRESSION;
+    let cases = [
+        (
+            "Runtime.evaluate",
+            json!({"expression": expression, "returnByValue": true}),
+            MESSAGES[0],
+        ),
+        (
+            "Runtime.evaluate",
+            json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
+            MESSAGES[1],
+        ),
+        (
+            "Page.navigate",
+            json!({"url": "chrome://settings/importData"}),
+            MESSAGES[2],
+        ),
+        ("Browser.close", json!({}), MESSAGES[3]),
+        ("Network.getAllCookies", json!({}), MESSAGES[4]),
+        (
+            "Network.setCookie",
+            json!({"name": "thoron_import", "value": "came-along", "domain": "example.org", "path": "/",
+                   "secure": true, "httpOnly": true, "expires": 1767225600}),
+            MESSAGES[5],
+        ),
+    ];
+    for (method, params, want) in cases {
+        assert_eq!(logon::cdp_message(method, &params), want, "{method}");
+    }
+}
+
+const EXPRESSION: &str = "a'<b>&c\u{2028}\u{e9}\u{85}\"\\\n\u{1f}\u{1f600}\u{7f}";
+
+const MESSAGES: [&str; 6] = [
+    "{\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"a\\u0027\\u003cb\\u003e\\u0026c\\u2028\u{e9}\\u0085\\\"\\\\\\n\\u001f\u{1f600}\u{7f}\",\"returnByValue\":true},\"id\":1}",
+    "{\"method\":\"Runtime.evaluate\",\"params\":{\"returnByValue\":true,\"awaitPromise\":true,\"expression\":\"a\\u0027\\u003cb\\u003e\\u0026c\\u2028\u{e9}\\u0085\\\"\\\\\\n\\u001f\u{1f600}\u{7f}\"},\"id\":1}",
+    "{\"method\":\"Page.navigate\",\"params\":{\"url\":\"chrome://settings/importData\"},\"id\":1}",
+    "{\"method\":\"Browser.close\",\"params\":{},\"id\":1}",
+    "{\"method\":\"Network.getAllCookies\",\"params\":{},\"id\":1}",
+    "{\"method\":\"Network.setCookie\",\"params\":{\"value\":\"came-along\",\"name\":\"thoron_import\",\"domain\":\"example.org\",\"path\":\"/\",\"secure\":true,\"httpOnly\":true,\"expires\":1767225600},\"id\":1}",
+];

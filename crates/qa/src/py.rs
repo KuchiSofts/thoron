@@ -98,7 +98,8 @@ pub fn dumps(value: &Value) -> String {
     pyjson::dumps(value, pyjson::Style::default())
 }
 
-/// `json.dumps(value, separators=(",", ":"), ensure_ascii=False)`: the shortest form, the text as it is.
+/// `json.dumps(value, separators=(",", ":"), ensure_ascii=False)`: the shortest form, the text as it is (a lone
+/// surrogate, which a String cannot hold, as U+FFFD; [`pyjson::dumps_bytes`] keeps it, as WTF-8).
 pub fn compact(value: &Value) -> String {
     pyjson::dumps(value, pyjson::Style::default().separators(",", ":").ensure_ascii(false))
 }

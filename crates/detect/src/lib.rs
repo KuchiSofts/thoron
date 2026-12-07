@@ -9,7 +9,7 @@
 //! ask for it to be closed first (it never closes it). Nothing is read beyond `Local State` and the profile
 //! folders' names.
 //!
-//! This is `tools/migrate/detect.py` as a Rust program: the same command line (argparse's usage, help and errors),
+//! `thoron-detect` is the Python tool as a Rust program: the same command line (argparse's usage, help and errors),
 //! and the same findings and output byte for byte. `Local State` is read as Python's `json` read it (NaN, numbers
 //! of any length, a key given twice, lone surrogates), a profile's name is Python's `str()` of what it holds, and
 //! what Python's `print` could not write in UTF-8 (a lone surrogate) is a `?`, as it was.

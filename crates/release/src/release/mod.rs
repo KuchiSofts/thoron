@@ -782,7 +782,7 @@ fn publish_parser() -> Parser {
             Opt::value("--manifest-public-key")
                 .required()
                 .help("the public key copies of Thoron hold, base64 of 32 bytes"),
-            // not in release.py: publish checks SHA256SUMS.minisig with the key the repository publishes
+            // not in the Python release script: publish checks SHA256SUMS.minisig with the key the repository publishes
             Opt::value("--repo").help(
                 "the repository whose docs/release/keys/minisign.pub SHA256SUMS.minisig must hold with; default: \
                  the current folder",
@@ -1530,7 +1530,7 @@ pub fn combine_command(a: &CombineArgs, hooks: &Hooks, out: &mut dyn Write, err:
     }
     let private_key = read_signing_key(&a.manifest_key, "--manifest-key", &keep_out_of, hooks)?;
     let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
-    // read and parsed before anything is written (release.py read it only to sign, after the folder was made)
+    // read and parsed before anything is written (the Python script read it only to sign, after the folder was made)
     let published = published_minisign_key(&a.repo)?;
     let now = (hooks.now)();
     let problems = combine_problems(&a.sources, &public_key, &published, now)?;

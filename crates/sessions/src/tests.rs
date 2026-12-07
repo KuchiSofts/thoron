@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/migrate/tests/test_sessions.py, under the same names: golden files of real browsers read to
+//! The tests of `thoron-sessions` (the Python tool's, under the same names): golden files of real browsers read to
 //! their JSON, the browser's replay rules, bad input (cut, flipped, oversized) that gives SessionError and nothing
 //! else, the import and the fuzzer. Then the ones for what the Rust program does itself: Python's JSON, random
 //! numbers and number formats, which the readings and the fuzzer's inputs must match.
@@ -175,8 +175,9 @@ fn test_each_browser_reads_to_its_json() {
 
 #[test]
 fn test_vivaldi_and_opera_read_to_their_json() {
-    // each browser's own session (made in Windows Sandbox by sandbox_vivaldi_opera_check.py): one window with the
-    // two local pages it was opened with; no recently closed list was written
+    // each browser's own session (made in Windows Sandbox by the check that is now
+    // `thoron-qa-sandbox sandbox-vivaldi-opera-check`): one window with the two local pages it was opened with; no
+    // recently closed list was written
     for browser in ["vivaldi", "opera"] {
         let folder = golden_folder().join(browser);
         let expected = parse_file(&folder.join("expected.json"));
@@ -1441,7 +1442,7 @@ fn test_a_reader_that_breaks_its_promise_is_found() {
 
 #[test]
 fn the_fuzzer_s_inputs_are_the_python_fuzzer_s() {
-    // the first inputs of seeds 0.. and a digest of 2000 of them, as tools/migrate/fuzz_sessions.py made them
+    // the first inputs of seeds 0.. and a digest of 2000 of them, as the Python fuzzer made them
     let inputs = fuzz::corpus();
     assert_eq!(inputs.len(), 14);
     let first: Vec<(usize, String)> = (0..3)
@@ -1467,7 +1468,7 @@ fn the_fuzzer_s_inputs_are_the_python_fuzzer_s() {
 
 #[test]
 fn readings_are_the_python_reader_s_on_fuzzed_inputs() {
-    // for 1000 inputs of the fuzzer, as Python's sessions.py gave them: each reading as `json.dumps(reading,
+    // for 1000 inputs of the fuzzer, as the Python tool gave them: each reading as `json.dumps(reading,
     // ensure_ascii=False, indent=2)` or its error, the unlinked file, and the import's copy with what it did
     let inputs = fuzz::corpus();
     let mut all = sha256::Sha256::new();

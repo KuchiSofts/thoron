@@ -6,8 +6,8 @@
 //! A release publishes two files: update.json, which names the newest release of a channel and where its
 //! packages are, and update.json.sig, the Ed25519 signature of exactly those bytes. The updater in the browser
 //! and the small installer hold only the public key. The format, the order of the checks and the reason for each
-//! are in docs/update/MANIFEST.md; this program and `tools/update/manifest.py` are the reference the C++ updater
-//! follows, and they make the same bytes.
+//! are in docs/update/MANIFEST.md; this program is the reference the C++ updater follows, and it makes the bytes
+//! the Python tool made.
 //!
 //! The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never enters the
 //! repository, the build tree or a log. This program makes no keys and never overwrites a file.
@@ -266,7 +266,7 @@ fn is_number(part: &str, longest: usize) -> bool {
         && (part == "0" || !part.starts_with('0'))
 }
 
-/// A build version as tools/release/version.py reads it, accepted only in its one written form (no leading
+/// A build version as `thoron-release version` reads it, accepted only in its one written form (no leading
 /// zeros), so that two equal versions are always equal strings. The error is the VersionError's text.
 pub fn build_key(text: &str) -> Result<[u32; 4], String> {
     let parts: Vec<&str> = text.split('.').collect();
@@ -300,8 +300,8 @@ fn thoron_key_value(value: &Value) -> Result<[u32; 3], String> {
     thoron_key(value.as_str().unwrap_or(""))
 }
 
-/// The Chromium version of a build version (version.py's `split(...)[0]`): the last part without its two digits
-/// of rebuilds.
+/// The Chromium version of a build version (the first half of `split` in `thoron-release version`): the last part
+/// without its two digits of rebuilds.
 pub fn chromium_of(version: &str) -> Result<String, String> {
     let [major, minor, build, wide] = build_key(version)?;
     Ok(format!("{major}.{minor}.{build}.{}", wide / 100))

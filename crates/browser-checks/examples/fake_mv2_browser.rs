@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Stand-in browser for the Manifest V2 check's tests (tools/build/tests/fake_mv2_browser.py).
+//! Stand-in browser for the tests of `thoron-browser-checks mv2-check`.
 //!
 //! It reads the same switches a real browser gets and the attempt count from the test page. Without
 //! --load-extension it behaves like a browser with no blocker: every ad request reaches the server and

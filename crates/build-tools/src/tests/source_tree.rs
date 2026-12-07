@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_source_tree.py: an upstream repository with three patches; our branch changes one,
+//! The tests of `thoron-build source-tree`: an upstream repository with three patches; our branch changes one,
 //! removes one and adds one.
 
 use std::fs;

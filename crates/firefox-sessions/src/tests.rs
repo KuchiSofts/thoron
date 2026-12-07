@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/migrate/tests/test_firefox_sessions.py, under the same names, and the ones for what the Rust
-//! program does itself (its own LZ4 decoder, and readings and fuzzer inputs that are the Python tool's).
+//! The tests of `thoron-firefox-sessions`: the Python tool's tests, under the same names, and the ones for what the
+//! Rust program does itself (its own LZ4 decoder, and readings and fuzzer inputs that are the Python tool's).
 
 use super::*;
 use std::fs::File;
@@ -740,9 +740,9 @@ fn test_a_made_up_session_reads_back_from_thoron_s_file() {
 
 #[test]
 fn inputs_and_readings_are_the_python_tool_s() {
-    // 600 inputs of the fuzzer from seed 20261117, as tools/migrate/fuzz_firefox_sessions.py made them (each from
-    // fresh edge values), and their readings as firefox_sessions.py gave them: `json.dumps(reading,
-    // ensure_ascii=False, indent=1)` or its error, and the Thoron session file made from it
+    // 600 inputs of the fuzzer from seed 20261117, as the Python fuzzer made them (each from fresh edge values), and
+    // their readings as the Python tool gave them: `json.dumps(reading, ensure_ascii=False, indent=1)` or its
+    // error, and the Thoron session file made from it
     let states = fuzz::corpus();
     assert_eq!(states.len(), 4);
     let (mut inputs, mut readings, mut errors) = (sha256::Sha256::new(), sha256::Sha256::new(), 0);

@@ -5,7 +5,7 @@
 //! gave for the same input, piece by piece (tests/data/compressed_vectors.txt, made-up data: good streams, cut ones,
 //! damaged ones, a randomised bzip2 block, LZMA properties Python refuses), and compare-release on ZIP archives
 //! with stored, deflated, bzip2 and LZMA members (written by zipfile, kept as hex in tests/data/methods_zips.txt),
-//! with the lines compare_release.py printed for them.
+//! with the lines the Python compare-release printed for them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -73,7 +73,7 @@ fn test_bzip2_and_lzma_read_as_python_reads_them() {
     assert_eq!(count, 120);
 }
 
-/// compare_release.py's answers for the same archives and the same installed files.
+/// The Python compare-release's answers for the same archives and the same installed files.
 #[test]
 fn test_compare_release_reads_every_method_python_reads() {
     let tmp = temp_dir();

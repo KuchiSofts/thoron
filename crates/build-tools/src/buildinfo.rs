@@ -166,7 +166,7 @@ pub fn chromium_version(src: &Path) -> Result<String> {
     Ok(parts.join("."))
 }
 
-/// (Chromium version, rebuild) of a Thoron version (tools/release/version.py's `split`).
+/// (Chromium version, rebuild) of a Thoron version (`split` of `thoron-release version`).
 pub fn split_version(thoron: &str) -> Result<(String, i128)> {
     let error = |m: String| Failure::new("tools.release.version.VersionError", m);
     let re = Regex::new(r"^(\d{1,5})\.(\d{1,5})\.(\d{1,5})\.(\d{1,5})\n?$").expect("version");
@@ -184,7 +184,7 @@ pub fn split_version(thoron: &str) -> Result<(String, i128)> {
 }
 
 /// Chromium's own version, which is the tag its source is fetched by. A tree converted to a Thoron version carries
-/// the rebuild in the last number (tools/release/version.py); this takes it out again.
+/// the rebuild in the last number (`thoron-release version`); this takes it out again.
 pub fn chromium_tag(src: &Path) -> Result<String> {
     let version = chromium_version(src)?;
     if field(&version_fields(src)?, "THORON_REBUILD").is_some() {

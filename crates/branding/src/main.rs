@@ -27,7 +27,7 @@ Commands:
 
 thoron-branding <command> --help tells more about each.";
 
-/// wordmark.py's docstring, its command line the program's.
+/// The help of `thoron-branding wordmark`: the Python tool's docstring, its command line the program's.
 const WORDMARK: &str = "\
 Thoron wordmark (logo + \"thoron\") for the places Chromium shows a product wordmark, such as the
 header of chrome://version (ROADMAP B.3). Built from the logo SVG, so it never drifts from it, and
@@ -36,7 +36,7 @@ rendered with the same headless browser as export-icons.
 writes thoron_wordmark.png (dark text) and thoron_wordmark_white.png (white text), 342 x 64 like
 Chromium's product_logo.png.";
 
-/// social.py's docstring, its command line the program's.
+/// The help of `thoron-branding social`: the Python tool's docstring, its command line the program's.
 const SOCIAL: &str = "\
 Thoron's GitHub social preview and release banner (ROADMAP B.4), built from the logo SVG so they never drift
 from it, and rendered with the same headless browser as export-icons and wordmark.

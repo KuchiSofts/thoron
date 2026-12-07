@@ -734,7 +734,8 @@ fn pair(text: &str) -> Result<(), Option<String>> {
 
 /// A `type=` function of the program's own runs as argparse reads each value: before the required options are
 /// looked for, the first bad value in the command line's order, with "invalid <name> value" for a ValueError and
-/// the text of an ArgumentTypeError (as soak.py's `seconds` and netlog_hosts.py's `_pref` with Python 3.12.8).
+/// the text of an ArgumentTypeError (as `seconds` of the Python soak test and `_pref` of the Python netlog check did
+/// with Python 3.12.8).
 #[test]
 fn test_a_type_of_the_programs_own_is_checked_as_argparse_checks_it() {
     let p = Parser::new(

@@ -998,7 +998,7 @@ fn test_the_variants_are_names_the_release_script_takes() {
             "linux-arm64-armv8"
         ]
     );
-    // release.py's _VARIANT: (win|linux)-(x64|arm64)-[a-z0-9]+
+    // the variants of `thoron-release release`: (win|linux)-(x64|arm64)-[a-z0-9]+
     for variant in VARIANTS {
         let parts: Vec<&str> = variant.split('-').collect();
         assert_eq!(parts.len(), 3);
@@ -1759,7 +1759,7 @@ fn test_a_signature_made_for_another_purpose_fails() {
 
 #[test]
 fn test_a_signature_of_the_ad_blockers_resources_is_none_of_a_manifest_and_the_reverse() {
-    // the other tool's format (tools/release/adblock_resources.py, crates/adblock-resources): what is signed is
+    // the other tool's format (`thoron-adblock-resources`, crates/adblock-resources): what is signed is
     // its header, the serial, an empty line and the resources
     let s = signed_example();
     let resources = format!(
@@ -3519,7 +3519,7 @@ fn test_the_spec_names_every_key_outcome_variant_and_limit() {
 
 #[test]
 fn the_bytes_and_signatures_are_the_python_tool_s() {
-    // made by tools/update/manifest.py (Python's cryptography) with the same made-up keys and clocks
+    // made by the Python tool (Python's cryptography) with the same made-up keys and clocks
     let raw = example();
     assert_eq!(raw.len(), 1644);
     assert_eq!(
@@ -3553,7 +3553,7 @@ fn the_bytes_and_signatures_are_the_python_tool_s() {
     );
 }
 
-// --- test_key_rotation.py: signing-key rotation (ROADMAP P4.7), the drill end to end -------------------------------
+// --- signing-key rotation (ROADMAP P4.7), the drill end to end -----------------------------------------------------
 
 fn rotation_now() -> i64 {
     parse_time("2026-12-01T13:00:00Z").unwrap()
@@ -3742,7 +3742,7 @@ fn command_help(name: &str, columns: i64) -> String {
 
 #[test]
 fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
-    // tools/update/manifest.py at 100 columns: argparse's usage first, then the docstring, then the commands
+    // the Python tool at 100 columns: argparse's usage first, then the docstring, then the commands
     let help = crate::cli::parser().format_help_for(100);
     assert!(help.starts_with(
         "usage: thoron-update-manifest [-h]\n                              \

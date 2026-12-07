@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_rust_crates.py: vendoring Thoron's Rust crates with Chromium's gnrt on Windows (ROADMAP
-//! P5.14).
+//! The tests of `thoron-build rust-crates`: vendoring Thoron's Rust crates with Chromium's gnrt on Windows
+//! (ROADMAP P5.14).
 
 use std::path::Path;
 

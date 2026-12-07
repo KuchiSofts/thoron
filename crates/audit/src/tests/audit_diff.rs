@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/audit/tests/test_audit_diff.py, ported.
+//! The tests of `thoron-audit audit-diff`, ported from the Python tool's.
 
 use super::gitfixture::GitRepo;
 use crate::audit_diff::{self, added_of, rot13, STRICT_CATEGORIES};

@@ -53,7 +53,7 @@ fn help_shows_what_each_command_does() {
     let output = run(&["wordmark", "--help"]);
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
-    // argparse's help: the usage, then wordmark.py's docstring
+    // argparse's help: the usage, then the Python tool's docstring
     assert!(help.starts_with(
         "usage: thoron-branding wordmark [-h] --svg SVG --out OUT\n\nThoron wordmark (logo + \"thoron\")"
     ));

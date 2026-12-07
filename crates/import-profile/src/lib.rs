@@ -19,7 +19,7 @@
 //! and extensions came over, counted in the copy, and what was not brought over and why. It holds counts and
 //! names of profiles and files only: never a password, a user name, an address, a cookie or any other value.
 //!
-//! This is the Rust program that replaced `tools/migrate/import_profile.py`: the same command line (argparse's
+//! This is the Rust program that replaced the Python tool: the same command line (argparse's
 //! usage, help and errors), checks, words, report and exit codes, an operating system's error in the words Python
 //! gave it. The source is read once to copy and hash it (the Python tool read it once more before copying); every
 //! copied file is then read back and compared, and the source is read again, so a file that changed after it

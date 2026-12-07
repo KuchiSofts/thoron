@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Origin, Author and License lines in every patch of the series (ROADMAP S.7), as tools/legal/patch_headers.py
+//! Origin, Author and License lines in every patch of the series (ROADMAP S.7), as the Python patch-headers tool
 //! wrote and checked them.
 //!
 //! `lint` names every patch whose text before the first diff lacks one of the three lines, and every header whose

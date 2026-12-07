@@ -17,7 +17,7 @@
 //!
 //! Passphrases are typed, never given on a command line or read from a file, and no private key is printed. The key
 //! folders are refused in a git repository or in a folder a cloud service synchronises; the encrypted backup may be
-//! kept anywhere. Everything here reads and writes what tools/release/key_ceremony.py reads and writes: a backup one
+//! kept anywhere. Everything here reads and writes what the Python tool read and wrote: a backup one
 //! made, the other opens.
 
 pub mod cli;

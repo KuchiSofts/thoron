@@ -2086,7 +2086,7 @@ mod combine_tests {
 
     #[test]
     fn test_a_part_whose_signature_does_not_hold_is_refused() {
-        // stricter than release.py on purpose: a file and its line in SHA256SUMS swapped after prepare
+        // stricter than the Python release script on purpose: a file and its line in SHA256SUMS swapped after prepare
         let f = ReleaseFixture::new();
         let (avx2, sse4) = two(&f);
         let licences = sse4.join(format!("thoron-{BUILD}-licenses.zip"));

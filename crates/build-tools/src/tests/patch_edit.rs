@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_patch_edit.py: carrying an edit of a built tree into its patch (ROADMAP P2.28): the edit
+//! The tests of `thoron-build patch-edit`: carrying an edit of a built tree into its patch (ROADMAP P2.28): the edit
 //! goes into the named patch and nothing else does (not a later patch's change, not a later step's), a later patch
 //! that would no longer apply stops it, a new file goes in, and a file only a later patch makes is refused. A small
 //! git repository stands in for Chromium.

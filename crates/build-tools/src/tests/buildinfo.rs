@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_buildinfo.py.
+//! The tests of `thoron-build buildinfo`.
 
 use std::path::{Path, PathBuf};
 
@@ -64,7 +64,7 @@ fn collect(
     .expect("collect")
 }
 
-/// What tools/release/release.py's source_problems asks of a record (ROADMAP L.2).
+/// What `source_problems` of `thoron-release release` asks of a record (ROADMAP L.2).
 fn source_problems(info: &Value, thoron: &str, chromium: &str) -> Vec<String> {
     let mut out = Vec::new();
     match info.get("source_tag") {

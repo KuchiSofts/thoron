@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/migrate/tests/test_detect.py (finding the browsers of the Chromium family and their
-//! profiles, ROADMAP P3.13), under the same names, and the ones for what the Rust program does itself.
+//! The tests of `thoron-detect` (finding the browsers of the Chromium family and their profiles, ROADMAP P3.13):
+//! the Python tool's tests, under the same names, and the ones for what the Rust program does itself.
 
 use super::*;
 use std::collections::HashMap;

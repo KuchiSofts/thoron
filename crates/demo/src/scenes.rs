@@ -33,7 +33,7 @@ extern "system" {
 
 const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
 
-/// Per monitor v2: real pixels everywhere (as record.py set it when loaded).
+/// Per monitor v2: real pixels everywhere (as the Python recorder set it when loaded).
 pub fn dpi_aware() {
     // SAFETY: a plain call with a constant (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); it fails harmlessly
     // when the process has its awareness already.

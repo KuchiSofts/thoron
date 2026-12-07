@@ -541,7 +541,7 @@ pub fn audit_lines(repo: &Path) -> Result<(Option<String>, Vec<String>), String>
     Ok((Some(newest.clone()), items))
 }
 
-/// Every patch path of a tree's series, conditional ones included (tools/build/rebase_report.py's parser).
+/// Every patch path of a tree's series, conditional ones included (the parser of `thoron-build rebase-report`).
 pub fn series_patches(tree: &Path) -> Result<Vec<String>, String> {
     let path = tree.join("patch_scripts").join("series").join("series");
     let text = py::read_text(&path, false).map_err(|e| e.to_string())?;

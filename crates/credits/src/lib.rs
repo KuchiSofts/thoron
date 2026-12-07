@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Regenerate the upstream-contributor list in CREDITS.md from GitHub, as tools/credits/contributors.py does.
+//! Regenerate the upstream-contributor list in CREDITS.md from GitHub, as the Python tool did.
 //!
 //! Rewrites only the text between `<!-- contributors:start -->` and `<!-- contributors:end -->`. Anonymous
 //! contributors are credited by name only (their e-mail is never written). Bots are excluded.

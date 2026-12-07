@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/docs/tests/test_check_docs.py.
+//! The tests of `thoron-docs check`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

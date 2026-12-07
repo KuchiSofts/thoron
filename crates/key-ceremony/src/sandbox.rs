@@ -29,7 +29,7 @@ pub const IN_SANDBOX: &str = "--in-sandbox";
 /// The account a Windows Sandbox runs as.
 pub const SANDBOX_USER: &str = "WDAGUtilityAccount";
 
-/// The help's text: tools/release/key_ceremony_sandbox.py's docstring, its command lines naming this program, and
+/// The help's text: the Python Sandbox tool's docstring, its command lines naming this program, and
 /// what the Sandbox needs as it is now (this program instead of Python).
 pub const DOC: &str =
     "The key ceremony (ROADMAP P2.11, docs/release/KEYS.md) in a Windows Sandbox with no network. The keys exist
@@ -416,7 +416,7 @@ fn text(found: &Value, name: &str, otherwise: &str) -> String {
     found.get(name).and_then(Value::as_str).unwrap_or(otherwise).to_string()
 }
 
-/// The command line, as key_ceremony_sandbox.py's argparse read it.
+/// The command line, as the Python Sandbox tool's argparse read it.
 pub fn parser() -> Parser {
     let options = vec![
         Opt::value("--out").help("a new folder: the encrypted backup and public/"),
@@ -694,7 +694,7 @@ impl Inside {
                 err: &mut said,
             },
         );
-        // an exception key_ceremony.py's main did not catch left the step at once, what it had said unsaid: the
+        // an exception the Python ceremony's main did not catch left the step at once, what it had said unsaid: the
         // result names the exception's class (`type(exc).__name__`) and words
         let code = match code {
             Ok(code) => code,

@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The patches whose authors publish no licence stay out of the published source (ROADMAP L.1), as
-//! tools/legal/unlicensed_patches.py checked it.
+//! the Python unlicensed-patches tool checked it.
 //!
 //! Four records must agree, and `check` names every place where they do not:
 //!     docs/legal/PATCH_LICENSES.md       the inventory: its rows marked NOT STATED are the patches without a licence

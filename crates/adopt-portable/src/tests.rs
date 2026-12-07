@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/migrate/tests/test_adopt_portable.py, under the same names, with made-up upstream portable
+//! The tests of `thoron-adopt-portable`: the Python tool's tests, under the same names, with made-up upstream portable
 //! folders (no real profile, no browser); and the ones for what the Rust program does itself (Python's JSON and
 //! base64, AES-256-GCM by Windows, the cells of a database).
 

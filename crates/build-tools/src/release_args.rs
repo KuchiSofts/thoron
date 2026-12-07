@@ -25,7 +25,7 @@ differs from them or carries Google API keys. The full review is in `docs/build/
 
 pub const PLATFORMS: [&str; 2] = ["win", "linux"];
 /// The program named in a composed file's first line. Deliberately this program, where the Python named its own
-/// path (tools/build/release_args.py, which is gone); `compose` skips the line either way.
+/// script path (which is gone); `compose` skips the line either way.
 pub const TOOL: &str = "thoron-build release-args";
 
 /// One deliberate choice.

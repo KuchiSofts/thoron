@@ -24,7 +24,7 @@ Thoron's licence tools for the upstream patch series.
 thoron-legal <command> --help tells more about each.
 ";
 
-/// patch_licenses.py's docstring (its command line now this program's).
+/// The Python patch-licenses tool's docstring (its command line now this program's).
 const PATCH_LICENSES: &str = "\
 Licence inventory of every patch in an upstream patch series (ROADMAP L.1).
 
@@ -38,7 +38,7 @@ one whose author publishes no licence at all is NOT STATED.
 Exit status 1 while any patch is UNKNOWN or NOT STATED, or a research row names a patch not in the series.
 ";
 
-/// patch_headers.py's docstring.
+/// The Python patch-headers tool's docstring.
 const PATCH_HEADERS: &str = "\
 Origin, Author and License lines in every patch of the series (ROADMAP S.7).
 
@@ -50,7 +50,7 @@ header is never changed.
     thoron-legal patch-headers add --tree <upstream tree> --credits CREDITS.md --research tools/legal/patch_origins.tsv
 ";
 
-/// unlicensed_patches.py's docstring.
+/// The Python unlicensed-patches tool's docstring.
 const UNLICENSED_PATCHES: &str = "\
 The patches whose authors publish no licence stay out of the published source (ROADMAP L.1).
 
@@ -81,7 +81,7 @@ fn overview() -> Parser {
     )
 }
 
-/// patch_licenses.py's argparse.
+/// The command line of `thoron-legal patch-licenses`, as the Python tool's argparse read it.
 fn patch_licenses_parser() -> Parser {
     Parser::new(
         "thoron-legal patch-licenses",
@@ -96,7 +96,7 @@ fn patch_licenses_parser() -> Parser {
     )
 }
 
-/// patch_headers.py's argparse: `lint` and `add`.
+/// The command line of `thoron-legal patch-headers`, as the Python tool's argparse read it: `lint` and `add`.
 fn patch_headers_parser() -> Parser {
     let prog = "thoron-legal patch-headers";
     let opts = |add: bool| {
@@ -116,7 +116,7 @@ fn patch_headers_parser() -> Parser {
     )
 }
 
-/// unlicensed_patches.py's argparse: `check`.
+/// The command line of `thoron-legal unlicensed-patches`, as the Python tool's argparse read it: `check`.
 fn unlicensed_patches_parser() -> Parser {
     let prog = "thoron-legal unlicensed-patches";
     Parser::new(prog, UNLICENSED_PATCHES, Vec::new()).commands(

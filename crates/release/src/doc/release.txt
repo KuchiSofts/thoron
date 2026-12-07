@@ -71,7 +71,7 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              drafts). The wiki is never published from here: publish prints the commands that do it.
              SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current
              folder unless given).
-Checking the minisign signatures in combine and publish is stricter than tools/release/release.py on purpose
+Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.
 

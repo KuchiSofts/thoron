@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/legal/tests (test_patch_headers.py, test_patch_licenses.py, test_unlicensed_patches.py),
-//! under the same names.
+//! The tests of `thoron-legal` (`patch-headers`, `patch-licenses` and `unlicensed-patches`): the Python tools'
+//! tests, under the same names.
 
 mod headers;
 mod licenses;

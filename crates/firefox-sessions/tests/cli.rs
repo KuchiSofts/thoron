@@ -24,7 +24,7 @@ fn run(program: &str, args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn read_prints_what_the_python_tool_printed() {
-    // firefox_sessions.py read: json.dumps(reading, ensure_ascii=False, indent=1), which expected.json holds
+    // the Python tool's read: json.dumps(reading, ensure_ascii=False, indent=1), which expected.json holds
     let file = golden().join("sessionstore.jsonlz4");
     let (code, out, err) = run(PROGRAM, &["read", "--file", &file.to_string_lossy()]);
     assert_eq!((code, err.as_str()), (Some(0), ""));
@@ -53,7 +53,7 @@ fn what_is_not_a_session_and_wrong_arguments_are_said() {
 
 #[test]
 fn the_fuzzer_repeats_an_input_as_the_python_fuzzer_made_it() {
-    // fuzz_firefox_sessions.py --repeat 20261117 printed these two lines
+    // the Python fuzzer with --repeat 20261117 printed these two lines
     let (code, out, _) = run(FUZZER, &["--repeat", "20261117"]);
     assert_eq!(code, Some(0));
     assert_eq!(

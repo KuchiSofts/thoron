@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/audit/tests/test_crx_id.py, ported.
+//! The tests of `thoron-audit crx-id`, ported from the Python tool's.
 
 use std::fs;
 

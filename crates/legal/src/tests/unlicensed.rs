@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/legal/tests/test_unlicensed_patches.py: the patches without a licence stay withheld and are the only ones
+//! The tests of `thoron-legal unlicensed-patches`: the patches without a licence stay withheld and are the only ones
 //! (ROADMAP L.1).
 
 use std::collections::BTreeSet;

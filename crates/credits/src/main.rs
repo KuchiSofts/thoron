@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 use thoron_common::pyargs::{Opt, Parser};
 
-/// contributors.py's docstring, which argparse prints after the usage.
+/// The Python tool's docstring, which argparse prints after the usage.
 const DESCRIPTION: &str = "\
 Regenerate the upstream-contributor list in CREDITS.md from GitHub.
 
@@ -16,7 +16,7 @@ Anonymous contributors are credited by name only (their e-mail is never written)
     thoron-credits --repo Alex313031/thorium --file CREDITS.md [--from-json FILE]
 ";
 
-/// The command line, as contributors.py's argparse reads it.
+/// The command line, as the Python tool's argparse read it.
 fn parser() -> Parser {
     Parser::new(
         "thoron-credits",

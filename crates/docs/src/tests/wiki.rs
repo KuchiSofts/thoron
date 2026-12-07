@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/docs/tests/test_publish_wiki.py. Nothing here goes to the network: the wiki is a local bare repository.
+//! The tests of `thoron-docs publish-wiki`. Nothing here goes to the network: the wiki is a local bare repository.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -260,7 +260,7 @@ fn a_wiki_that_cannot_be_cloned_is_named_with_git_s_words() {
     assert!(!said.is_empty() && said.chars().count() <= 200);
 }
 
-/// What Python's WikiError did not cover ended publish_wiki.py with a traceback; the program prints its last line
+/// What Python's WikiError did not cover ended the Python tool with a traceback; the program prints its last line
 /// instead of "wiki: ...": here a page that cannot be written because a folder has its name.
 #[test]
 fn an_error_python_did_not_catch_is_not_a_wiki_error() {

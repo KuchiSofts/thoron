@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/audit/tests/test_patch_delta.py, ported.
+//! The tests of `thoron-audit patch-delta`, ported from the Python tool's.
 
 use thoron_common::json::Json;
 

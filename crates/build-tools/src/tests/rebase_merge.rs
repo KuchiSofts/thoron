@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_rebase_merge.py: moving the series to a newer Chromium (ROADMAP P2.28): applied, merged,
+//! The tests of `thoron-build rebase-merge`: moving the series to a newer Chromium (ROADMAP P2.28): applied, merged,
 //! conflict and its resolution, deferred, a file the newer Chromium removed, and a file the patch must now change
 //! too. Small git repositories stand in for the two Chromium checkouts.
 

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/docs/tests (test_check_docs.py, test_roadmap_progress.py, test_publish_wiki.py), under the
-//! same names.
+//! The tests of `thoron-docs` (`check`, `roadmap` and `publish-wiki`): the Python tools' tests, under the same
+//! names.
 
 mod check;
 mod roadmap;
@@ -35,7 +35,7 @@ impl Temp {
         path
     }
 
-    /// A fresh git repository in this folder (tools/audit/tests/gitfixture.py's GitRepo).
+    /// A fresh git repository in this folder (the Python tests' GitRepo).
     pub fn git_init(&self) {
         git(self.root(), &["init", "-q", "-b", "main"]);
     }

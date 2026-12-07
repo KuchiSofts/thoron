@@ -433,8 +433,8 @@ pub fn checksum_problems(dist: &Path) -> Result<Vec<String>, Error> {
 /// Every reason the release folder may not become a draft; empty when it may. This is all `publish` checks before
 /// it asks GitHub for anything, and none of it leaves this computer.
 ///
-/// Stricter than release.py on purpose: SHA256SUMS.minisig must hold with the published minisign key (`published`,
-/// docs/release/keys/minisign.pub of --repo); the Python script only looked for the file.
+/// Stricter than the Python release script on purpose: SHA256SUMS.minisig must hold with the published minisign
+/// key (`published`, docs/release/keys/minisign.pub of --repo); the Python script only looked for the file.
 pub fn publish_problems(
     dist: &Path,
     version: &str,
@@ -609,9 +609,9 @@ fn one_carries_it(file: &str) -> &'static str {
 /// and the files they share (the licence bundle; ThoronSetup.exe and a tools archive, which one variant should
 /// carry) the same.
 ///
-/// Stricter than release.py on purpose: each part's SHA256SUMS.minisig must hold with the published minisign key
-/// (`published`, docs/release/keys/minisign.pub of --repo), so that no file and its line in SHA256SUMS can be
-/// swapped between prepare and combine.
+/// Stricter than the Python release script on purpose: each part's SHA256SUMS.minisig must hold with the published
+/// minisign key (`published`, docs/release/keys/minisign.pub of --repo), so that no file and its line in SHA256SUMS
+/// can be swapped between prepare and combine.
 pub fn combine_problems(
     sources: &[PathBuf],
     public_key: &[u8; 32],

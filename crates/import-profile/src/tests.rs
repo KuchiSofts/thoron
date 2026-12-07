@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/migrate/tests/test_import_profile.py and test_import_report.py, under the same names, and
-//! the ones for what the Rust program does itself (SHA-256, JSON, SQLite, the report's format).
+//! The tests of `thoron-import-profile`: the Python tool's tests of the import and of its report, under the same
+//! names, and the ones for what the Rust program does itself (SHA-256, JSON, SQLite, the report's format).
 
 use super::*;
 use std::cell::Cell;
@@ -106,7 +106,7 @@ fn age(root: &Path, seconds: u64) {
     }
 }
 
-// --- test_import_profile.py: ImportTests ---------------------------------------------------------------------
+// --- the import: ImportTests ---------------------------------------------------------------------------------
 
 struct Profiles {
     tmp: Temp,
@@ -384,7 +384,7 @@ fn a_copy_keeps_the_original_s_times_and_read_only_mark() {
     }
 }
 
-// --- test_import_profile.py: LinuxSingletonTests ---------------------------------------------------------------
+// --- the import: LinuxSingletonTests ---------------------------------------------------------------------------
 
 #[cfg(unix)]
 mod linux_singletons {
@@ -441,7 +441,7 @@ mod linux_singletons {
     }
 }
 
-// --- test_import_profile.py: JustWrittenTests ------------------------------------------------------------------
+// --- the import: JustWrittenTests ------------------------------------------------------------------------------
 
 fn just_written(name: &str) -> (Temp, PathBuf, PathBuf) {
     let tmp = Temp::new(name);
@@ -491,7 +491,7 @@ fn test_a_date_far_in_the_future_is_a_wrong_clock_not_a_write() {
     );
 }
 
-// --- test_import_report.py -------------------------------------------------------------------------------------
+// --- the import report -----------------------------------------------------------------------------------------
 
 /// Made-up values that must never be in a report.
 const SECRETS: [&str; 6] = [

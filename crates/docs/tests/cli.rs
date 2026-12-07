@@ -107,7 +107,7 @@ fn wrong_arguments_are_refused_with_status_2() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("the following arguments are required: --repo"));
     let help = run(&["publish-wiki", "--help"]);
     assert_eq!(help.status.code(), Some(0));
-    // argparse's help, as publish_wiki.py printed it: the usage, the docstring, the options
+    // argparse's help, as the Python tool printed it: the usage, the docstring, the options
     let help = stdout(&help).replace("\r\n", "\n");
     assert!(help.starts_with(
         "usage: thoron-docs publish-wiki [-h] --repo REPO [--source SOURCE] [--dry-run]\n\nPublish the project wiki"

@@ -642,7 +642,7 @@ fn report_text_os(path: &Path) -> Result<Result<String, &'static str>, Error> {
 }
 
 /// Why the release's soak test forbids it: there is none, it is of another build, shorter than 8 hours, or it did
-/// not pass (tools/qa/soak.py: memory growing by more than its limit, a crash, an exit).
+/// not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
 pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
     static HOURS: OnceLock<Regex> = OnceLock::new();
     static BUILD: OnceLock<Regex> = OnceLock::new();
@@ -753,8 +753,8 @@ fn doc_hosts(text: &str) -> BTreeSet<String> {
 
 /// Why the release's network measurement forbids it (ROADMAP S.10): there is none, it is of another build, or a
 /// fresh profile of this build contacted a host that docs/security/NETWORK.md does not list (the page must say what
-/// reaches out, and why, before a release ships). The report is tools/qa/netlog_hosts.py's --json of this build,
-/// with its defaults (no switch, no preference, the local page).
+/// reaches out, and why, before a release ships). The report is `thoron-qa-linux netlog-hosts --json` of this
+/// build, with its defaults (no switch, no preference, the local page).
 pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path) -> Result<Vec<String>, Error> {
     let Some(report) = report else {
         return Ok(vec![
@@ -884,8 +884,8 @@ fn sorted_names(hosts: Vec<Value>) -> Result<Vec<String>, Error> {
 }
 
 /// Why it is not shown that the last release's own updater installs this build (THREAT_MODEL U14):
-/// tools/qa/portable_update_check.py --previous <the last release's portable package> --report, run on this build.
-/// The first release has no last release, so it needs none.
+/// `thoron-qa-portable portable-update-check --previous <the last release's portable package> --report`, run on this
+/// build. The first release has no last release, so it needs none.
 pub fn update_check_problems(
     report: Option<&Path>,
     version: &str,
@@ -936,8 +936,8 @@ pub fn update_check_problems(
 
 /// THREAT_MODEL U14 for installed copies: the last release, installed in a clean Windows, updated itself from its
 /// About page to this build (Chromium's installer, run by the last release's browser), relaunched into it and kept
-/// its profile (tools/qa/sandbox_browser_update_check.py --report, run on this build). The first release has no
-/// last release; a Linux installed copy updates through apt.
+/// its profile (`thoron-qa-sandbox sandbox-browser-update-check --report`, run on this build). The first release
+/// has no last release; a Linux installed copy updates through apt.
 pub fn installed_update_check_problems(
     report: Option<&Path>,
     version: &str,

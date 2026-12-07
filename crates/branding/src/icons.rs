@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Render the Thoron SVG logo to PNG sizes and a multi-size Windows .ico (tools/branding/export_icons.py).
+//! `thoron-branding export-icons`: render the Thoron SVG logo to PNG sizes and a multi-size Windows .ico.
 //!
 //! Rasterising uses a headless Chromium-family browser (Edge on Windows 11, or Chromium/Thoron on Linux) with a
 //! throwaway profile, so no real browser profile is touched. With `--small-svg` the sizes up to 32 px come from that
@@ -23,7 +23,7 @@ use crate::ico::{pack_ico, ICO_SIZES};
 pub const PNG_SIZES: [i64; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 /// Drawn from the small drawing when there is one.
 pub const SMALL_SIZES: [i64; 3] = [16, 24, 32];
-/// The help of `thoron-branding export-icons` (export_icons.py's docstring, its command line the program's).
+/// The help of `thoron-branding export-icons` (the Python tool's docstring, its command line the program's).
 pub const DESCRIPTION: &str = "Render the Thoron SVG logo to PNG sizes and a multi-size Windows .ico.
 
 Rasterising uses a headless Chromium-family browser (Edge on Windows 11, or Chromium/Thoron on
@@ -33,7 +33,7 @@ wider white band, which stays more than a pixel wide at 16 px where the full dra
     thoron-branding export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron
         --small-svg branding/thoron/thoron-logo-small.svg";
 
-/// The command line of `thoron-branding export-icons`, as export_icons.py's argparse reads it.
+/// The command line of `thoron-branding export-icons`, as the Python tool's argparse read it.
 pub fn parser(prog: &str) -> Parser {
     Parser::new(
         prog,

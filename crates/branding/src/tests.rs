@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/branding/tests (test_ico.py, test_export_icons.py, test_social.py, test_wordmark.py), under
-//! the same names, and the program's own. No browser is started.
+//! The tests of `thoron-branding` (the .ico packing, `export-icons`, `social` and `wordmark`): the Python tool's
+//! tests, under the same names, and the program's own. No browser is started.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,7 +51,7 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A minimal valid RGBA PNG filled with one colour (test_ico.py's make_png).
+/// A minimal valid RGBA PNG filled with one colour (make_png of the Python tests).
 fn make_png(width: u32, height: u32) -> Vec<u8> {
     let chunk = |kind: &[u8], data: &[u8]| -> Vec<u8> {
         let body = [kind, data].concat();
@@ -223,7 +223,7 @@ fn test_cli_parses_sizes() {
     assert_eq!(refused.code(), 2);
 }
 
-/// The help and the refusals are argparse's, as export_icons.py printed them (the usage names the program).
+/// The help and the refusals are argparse's, as the Python tool printed them (the usage names the program).
 #[test]
 fn the_export_icons_help_is_python_s() {
     let help = crate::icons::parser("thoron-branding export-icons").format_help_for(80);
@@ -331,7 +331,7 @@ fn test_refuses_a_logo_without_a_512_viewbox() {
     assert!(social::social_svg("<svg viewBox=\"0 0 10 10\"></svg>").is_err());
 }
 
-/// The release script's banner (tools/release/release.py RELEASE_BANNER); its address is the release tool's test.
+/// The release script's banner (RELEASE_BANNER of `thoron-release release`); its address is the release tool's test.
 const RELEASE_BANNER: &str = "branding/thoron/social/thoron-release-banner.png";
 
 #[test]

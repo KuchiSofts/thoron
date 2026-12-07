@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! CHANGELOG.md read in its short form (ROADMAP D.10), as `short_changelog` in tools/release/changelog.py reads it
+//! CHANGELOG.md read in its short form (ROADMAP D.10), as `short_changelog` in `thoron-release changelog` reads it
 //! for the release notes; the docs check holds the file to it.
 
 use std::sync::OnceLock;

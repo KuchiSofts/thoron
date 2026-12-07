@@ -25,7 +25,7 @@
 //! take a group linked to a saved group it does not know for one deleted elsewhere and close it with its tabs;
 //! unlinked, Thoron restores it and saves it as its own.
 //!
-//! This is the Rust program that replaced `tools/migrate/sessions.py` (and its fuzzer, `fuzz_sessions.py`): the
+//! This is the Rust program that replaced the Python tool (and `thoron-fuzz-sessions` its fuzzer): the
 //! same command lines (argparse's usage, help and errors), readings, refusals, words and exit codes. Where it
 //! differs, it is on purpose:
 //! - an import that fails after Thoron's own session was set aside (`--set-aside`) takes back what it wrote and

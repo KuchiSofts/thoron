@@ -55,7 +55,7 @@ fn a_file_without_markers_is_left_as_it_is() {
     assert_eq!(fs::read_to_string(&credits).unwrap(), "hand-written\n");
 }
 
-/// `--help` and `-h` print what contributors.py's argparse printed (its command line now thoron-credits').
+/// `--help` and `-h` print what the Python tool's argparse printed (its command line now thoron-credits').
 #[test]
 fn test_help_is_the_python_help() {
     let expected = concat!(

@@ -356,7 +356,7 @@ pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
             let Some((_, i)) = names.iter().find(|(n, _)| py::eq(n, &json!(name))) else {
                 return Ok(json!(""));
             };
-            if *i < len_of(&cells)? {
+            if *i < py::len_of(&cells)? {
                 item_at(&cells, *i)
             } else {
                 Ok(json!(""))
@@ -383,19 +383,6 @@ pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
         });
     }
     Ok(out)
-}
-
-/// `len(value)`, with Python's TypeError for what has no length.
-fn len_of(value: &Value) -> Result<usize> {
-    match value {
-        Value::List(items) => Ok(items.len()),
-        Value::Map(map) => Ok(map.len()),
-        Value::Str(text) => Ok(text.code_points().count()),
-        other => Err(Error::Type(format!(
-            "object of type '{}' has no len()",
-            other.type_name()
-        ))),
-    }
 }
 
 /// `value[i]` with an int index: a list's or a text's item, a dict's key `i` (KeyError), else not subscriptable.
@@ -792,7 +779,7 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
         let read = (|| -> Result<(Value, Value)> {
             let deadline = py::monotonic() + 30.0;
             let mut table = json!([]);
-            while len_of(&table)? < 2 && py::monotonic() < deadline {
+            while py::len_of(&table)? < 2 && py::monotonic() < deadline {
                 py::sleep(1.0);
                 let reply = util::evaluate(&mut ws, ROWS_JS)?;
                 let result = py::index_of(&reply, "result")?;

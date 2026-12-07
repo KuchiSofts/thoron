@@ -482,6 +482,60 @@ pub fn text_for_re(value: &Value) -> Result<String> {
     }
 }
 
+/// `len(value)`, with Python's TypeError for what has no length.
+pub fn len_of(value: &Value) -> Result<usize> {
+    match value {
+        Value::List(items) => Ok(items.len()),
+        Value::Map(map) => Ok(map.len()),
+        Value::Str(text) => Ok(text.code_points().count()),
+        other => Err(Error::Type(format!(
+            "object of type '{}' has no len()",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `ord(value)`: the code point of a text of one character; Python's TypeError for anything else.
+pub fn ord_of(value: &Value) -> Result<u32> {
+    match value {
+        Value::Str(text) => {
+            let points: Vec<u32> = text.code_points().collect();
+            match points[..] {
+                [one] => Ok(one),
+                _ => Err(Error::Type(format!(
+                    "ord() expected a character, but string of length {} found",
+                    points.len()
+                ))),
+            }
+        }
+        other => Err(Error::Type(format!(
+            "ord() expected string of length 1, but {} found",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `value.count(item)` of a text item: how often a text holds it (without overlaps), or how many of a list's
+/// items equal it; anything else has no `count` (AttributeError).
+pub fn count_of(value: &Value, item: &str) -> Result<usize> {
+    match value {
+        Value::Str(text) => Ok(text.to_string_lossy().matches(item).count()),
+        Value::List(items) => Ok(items.iter().filter(|v| eq(v, &Value::Str(item.into()))).count()),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'count'",
+            other.type_name()
+        ))),
+    }
+}
+
+/// A value Python can put in a set or use as a dict key; a list or a dict is its TypeError ("unhashable type").
+pub fn hashable(value: &Value) -> Result<&Value> {
+    match value {
+        Value::List(_) | Value::Map(_) => Err(Error::Type(format!("unhashable type: '{}'", value.type_name()))),
+        other => Ok(other),
+    }
+}
+
 /// `d.get(key)` of an object; None for a missing key or anything that is not an object.
 pub fn get<'a>(map: &'a Map, key: &str) -> Option<&'a Value> {
     map.get(key)

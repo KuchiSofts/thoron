@@ -38,20 +38,23 @@ fn times(lists: &[Value], n: usize) -> Vec<Value> {
 #[test]
 fn test_flags() {
     assert_eq!(
-        cc::flags_problems(&catalog(times(&[de(), at()], 20), None, false)),
+        cc::flags_problems(&catalog(times(&[de(), at()], 20), None, false)).unwrap(),
         Vec::<String>::new()
     );
-    assert!(cc::flags_problems(&catalog(vec![de()], None, false))[0].contains("not all"));
+    assert!(cc::flags_problems(&catalog(vec![de()], None, false)).unwrap()[0].contains("not all"));
     let bare = with(de(), "flags", json!([]));
     assert!(cc::flags_problems(&catalog(times(&[bare], 31), None, false))
+        .unwrap()
         .iter()
         .any(|p| p.contains("without a flag")));
     let letters = with(de(), "flags", json!([{"name": "XX", "shapes": 1, "letters": "XX"}]));
     assert!(cc::flags_problems(&catalog(times(&[letters], 31), None, false))
+        .unwrap()
         .iter()
         .any(|p| p.contains("by their letters")));
     let emoji = with(de(), "text", json!("\u{1F1E9}\u{1F1EA} EasyList Germany"));
     assert!(cc::flags_problems(&catalog(times(&[emoji], 31), None, false))
+        .unwrap()
         .iter()
         .any(|p| p.contains("emoji")));
 }
@@ -59,12 +62,14 @@ fn test_flags() {
 #[test]
 fn test_suggest() {
     assert_eq!(
-        cc::suggest_problems(&catalog(vec![de(), at()], Some(vec![de()]), false), "Deutschland"),
+        cc::suggest_problems(&catalog(vec![de(), at()], Some(vec![de()]), false), "Deutschland").unwrap(),
         Vec::<String>::new()
     );
-    assert!(cc::suggest_problems(&catalog(vec![de(), at()], None, false), "Deutschland")[0].contains("no lists"));
     assert!(
-        cc::suggest_problems(&catalog(vec![de(), at()], Some(vec![de(), at()]), false), "Deutschland")[0]
+        cc::suggest_problems(&catalog(vec![de(), at()], None, false), "Deutschland").unwrap()[0].contains("no lists")
+    );
+    assert!(
+        cc::suggest_problems(&catalog(vec![de(), at()], Some(vec![de(), at()]), false), "Deutschland").unwrap()[0]
             .contains("not one for")
     );
 }
@@ -73,19 +78,23 @@ fn test_suggest() {
 fn test_find() {
     let empty = json!([{"none": true}]);
     assert_eq!(
-        cc::find_problems(&catalog(vec![at()], None, false), &empty, "Österreich"),
+        cc::find_problems(&catalog(vec![at()], None, false), &empty, "Österreich").unwrap(),
         Vec::<String>::new()
     );
-    assert!(cc::find_problems(&catalog(vec![], None, true), &empty, "Österreich")[0].contains("found no list"));
     assert!(
-        cc::find_problems(&catalog(vec![at(), de()], None, false), &empty, "Österreich")[0].contains("do not name it")
+        cc::find_problems(&catalog(vec![], None, true), &empty, "Österreich").unwrap()[0].contains("found no list")
+    );
+    assert!(
+        cc::find_problems(&catalog(vec![at(), de()], None, false), &empty, "Österreich").unwrap()[0]
+            .contains("do not name it")
     );
     assert!(cc::find_problems(
         &catalog(vec![at()], None, false),
         &catalog(vec![de()], None, false),
         "Österreich"
-    )[0]
-    .contains("nonsense"));
+    )
+    .unwrap()[0]
+        .contains("nonsense"));
 }
 
 #[test]
@@ -94,25 +103,28 @@ fn test_setting() {
     let found = json!({"shown": ["b Menü"], "headings": ["B"], "none": false});
     let nothing = json!({"shown": [], "headings": [], "none": true});
     assert_eq!(
-        cc::setting_problems(&found, &everything, &nothing, "Menü"),
+        cc::setting_problems(&found, &everything, &nothing, "Menü").unwrap(),
         Vec::<String>::new()
     );
-    assert!(!cc::setting_problems(&everything, &everything, &nothing, "Menü").is_empty());
-    assert!(cc::setting_problems(&found, &everything, &found, "Menü")[0].contains("nonsense"));
+    assert!(!cc::setting_problems(&everything, &everything, &nothing, "Menü")
+        .unwrap()
+        .is_empty());
+    assert!(cc::setting_problems(&found, &everything, &found, "Menü").unwrap()[0].contains("nonsense"));
 }
 
 #[test]
 fn test_preview() {
     assert_eq!(
-        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iSii]bSbbM"})),
+        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iSii]bSbbM"})).unwrap(),
         Vec::<String>::new()
     );
     assert!(
-        cc::preview_problems(&json!({"menu": "bbb[iii]Sbbbm", "extensions": "bbb[iSii]bSbbM"}))[0]
+        cc::preview_problems(&json!({"menu": "bbb[iii]Sbbbm", "extensions": "bbb[iSii]bSbbM"})).unwrap()[0]
             .contains("next to the menu")
     );
     assert!(
-        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iii]bSbbM"}))[0].contains("default")
+        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iii]bSbbM"})).unwrap()[0]
+            .contains("default")
     );
 }
 
@@ -122,7 +134,8 @@ fn the_texts_are_pythons() {
         &catalog(vec![at(), de()], None, false),
         &json!([{"none": true}]),
         "Österreich",
-    );
+    )
+    .unwrap();
     assert_eq!(
         found,
         ["find: typing 'Österreich' kept lists that do not name it: ['EasyList Germany Deutschland https://x']"]
@@ -131,5 +144,105 @@ fn the_texts_are_pythons() {
         cc::type_into("catalog-find", "Österreich"),
         "(() => { const box = document.getElementById('catalog-find'); box.value = \"\\u00d6sterreich\"; \
          box.dispatchEvent(new Event('input')); return box.value; })()"
+    );
+}
+
+/// What the page never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_catalog_of_another_shape_ends_as_python_ended() {
+    use crate::adblock_catalog_check::{REGIONS as R, SUGGESTED as S};
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let err = |text: &str| -> std::result::Result<Vec<String>, String> { Err(text.into()) };
+    assert_eq!(
+        line(cc::flags_problems(&json!(5))),
+        err("TypeError: 'int' object is not iterable")
+    );
+    assert_eq!(
+        line(cc::flags_problems(&json!([{"group": [1], "lists": []}]))),
+        err("TypeError: unhashable type: 'list'")
+    );
+    assert_eq!(
+        line(cc::flags_problems(&json!([{"group": R}]))),
+        err("KeyError: 'lists'")
+    );
+    assert_eq!(
+        line(cc::flags_problems(&json!([{"group": R, "lists": 5}]))),
+        err("TypeError: object of type 'int' has no len()")
+    );
+    assert_eq!(
+        line(cc::flags_problems(
+            &json!([{"group": R, "lists": [{"flags": [{"letters": "", "shapes": "x"}], "text": "a"}]}])
+        )),
+        err("TypeError: '<' not supported between instances of 'str' and 'int'")
+    );
+    assert_eq!(
+        line(cc::flags_problems(
+            &json!([{"group": R, "lists": [{"flags": [], "text": ["ab"]}]}])
+        )),
+        err("TypeError: ord() expected a character, but string of length 2 found")
+    );
+    assert_eq!(
+        line(cc::flags_problems(&json!(["group"]))),
+        err("TypeError: string indices must be integers, not 'str'")
+    );
+    assert_eq!(
+        line(cc::suggest_problems(
+            &json!([{"group": S, "lists": [{"flags": 5}]}]),
+            "Deutschland"
+        )),
+        err("TypeError: 'int' object is not iterable")
+    );
+    assert_eq!(
+        line(cc::suggest_problems(
+            &json!([{"group": S, "lists": [{"flags": [{"name": "X"}], "text": 7}]}]),
+            "Deutschland"
+        )),
+        err("TypeError: 'int' object is not subscriptable")
+    );
+    assert_eq!(
+        line(cc::find_problems(
+            &json!([{"group": "g", "lists": [{"text": 5}]}]),
+            &json!([]),
+            "x"
+        )),
+        err("AttributeError: 'int' object has no attribute 'lower'")
+    );
+    // the first "none" is the one read, as next() reads it
+    assert_eq!(
+        cc::find_problems(&json!([]), &json!([{"none": 0}, {"none": true}]), "x").unwrap(),
+        [
+            "find: typing 'x' found no list",
+            "find: typing nonsense kept lists, or did not say that no list matches"
+        ]
+    );
+    assert_eq!(
+        line(cc::setting_problems(
+            &json!({"shown": "ab", "headings": []}),
+            &json!({"shown": [], "headings": 5}),
+            &json!({}),
+            "m"
+        )),
+        err("TypeError: object of type 'int' has no len()")
+    );
+    assert_eq!(
+        line(cc::setting_problems(
+            &json!({"shown": [5]}),
+            &json!({}),
+            &json!({}),
+            "m"
+        )),
+        err("AttributeError: 'int' object has no attribute 'lower'")
+    );
+    assert_eq!(
+        line(cc::preview_problems(&json!({"menu": "SM", "extensions": ["S", "S"]}))),
+        err("AttributeError: 'list' object has no attribute 'endswith'")
+    );
+    assert_eq!(
+        line(cc::preview_problems(&json!({"menu": 5}))),
+        err("AttributeError: 'int' object has no attribute 'endswith'")
+    );
+    assert_eq!(
+        cc::preview_problems(&json!({"menu": "SM", "extensions": ["S"]})).unwrap(),
+        ["preview: the default shows ['S'], not a shield in the address bar and after the extensions"]
     );
 }

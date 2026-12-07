@@ -18,7 +18,7 @@ use thoron_qa::error::Result;
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::shared::{self, caught, eval, head, text_of, verdict, Options};
+use crate::shared::{self, caught, eval, verdict, Options};
 
 pub const DOC: &str = r#"Thoron adblock, chrome://adblock's lists for regions and languages and finding things there, checked offline
 (ROADMAP P5.73).
@@ -84,180 +84,277 @@ pub const READ_PREVIEW: &str = r#"(() => { const bar = document.querySelector('#
       i.classList.contains('pv-shield') ? 'S' : 'i').join('') + ']' : (e.classList.contains('pv-shield') ? 'S'
       : e.classList.contains('pv-menu') ? 'M' : 'b')).join(''); })()"#;
 
-fn items(value: Option<&Value>) -> Vec<Value> {
-    value.and_then(Value::as_array).cloned().unwrap_or_default()
+/// `groups_of()`'s dict: group -> its lists, in the order the groups came (a key Python finds equal is replaced
+/// in place, as a dict keeps the first key and takes the later value).
+#[derive(Debug, Default)]
+pub struct Groups(Vec<(Value, Value)>);
+
+impl Groups {
+    /// `groups.get(key)`.
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        let key = json!(key);
+        self.0.iter().find(|(k, _)| py::eq(k, &key)).map(|(_, v)| v)
+    }
+
+    /// `groups.values()`.
+    pub fn values(&self) -> impl Iterator<Item = &Value> {
+        self.0.iter().map(|(_, v)| v)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// The page's catalog as read: group -> its lists, and whether it says that no list matches.
-pub fn groups_of(seen: &Value) -> (Map, bool) {
-    let all = items(Some(seen));
-    let mut groups = Map::new();
+/// `{g["group"]: g["lists"] for g in seen if "group" in g}`, then `next((g["none"] for g in seen if "none" in g),
+/// False)`.
+pub fn groups_of(seen: &Value) -> Result<(Groups, Value)> {
+    let all = py::iter_of(seen)?;
+    let mut groups: Vec<(Value, Value)> = Vec::new();
     for g in &all {
-        if let Some(group) = shared::get(g, "group") {
-            groups.insert(
-                py::str(group).into(),
-                shared::get(g, "lists").cloned().unwrap_or(Value::Null),
-            );
-        }
-    }
-    let none = all.iter().find_map(|g| shared::get(g, "none")).is_some_and(py::truthy);
-    (groups, none)
-}
-
-fn texts(lists: &[Value], n: usize) -> String {
-    let heads: Vec<String> = lists.iter().map(|lst| head(&text_of(lst, "text"), n)).collect();
-    shared::str_list(&heads)
-}
-
-pub fn flags_problems(seen: &Value) -> Vec<String> {
-    let (groups, _) = groups_of(seen);
-    let regional = items(groups.get(REGIONS));
-    let mut out = Vec::new();
-    if regional.len() < 30 {
-        out.push(format!(
-            "flags: {} lists for regions and languages, not all of them",
-            regional.len()
-        ));
-    }
-    let no_flag: Vec<Value> = regional
-        .iter()
-        .filter(|lst| !py::truthy_of(shared::get(lst, "flags")))
-        .cloned()
-        .collect();
-    if !no_flag.is_empty() {
-        out.push(format!(
-            "flags: lists without a flag: {}",
-            texts(&no_flag[..no_flag.len().min(5)], 40)
-        ));
-    }
-    let mut letters: Vec<Value> = Vec::new();
-    for lst in &regional {
-        for f in items(shared::get(lst, "flags")) {
-            let shapes = shared::number(shared::get(&f, "shapes")).unwrap_or(0.0);
-            let letter = shared::get(&f, "letters").cloned().unwrap_or(Value::Null);
-            if (py::truthy(&letter) || shapes < 2.0) && !py::contains(&letters, &letter) {
-                letters.push(letter);
+        if py::in_of("group", g)? {
+            let key = py::hashable(py::index_of(g, "group")?)?.clone();
+            let lists = py::index_of(g, "lists")?.clone();
+            match groups.iter_mut().find(|(k, _)| py::eq(k, &key)) {
+                Some(slot) => slot.1 = lists,
+                None => groups.push((key, lists)),
             }
         }
     }
-    letters.sort_by_key(py::str);
+    let mut none = json!(false);
+    for g in &all {
+        if py::in_of("none", g)? {
+            none = py::index_of(g, "none")?.clone();
+            break;
+        }
+    }
+    Ok((Groups(groups), none))
+}
+
+/// `lst["text"][:n]` of a list in the catalog.
+fn text_head(lst: &Value, n: usize) -> Result<Value> {
+    py::slice_to(py::index_of(lst, "text")?, n)
+}
+
+/// `[lst["text"][:n] for lst in lists]`, shown as Python shows a list.
+fn heads(lists: &[Value], n: usize) -> Result<String> {
+    let mut out = Vec::new();
+    for lst in lists {
+        out.push(text_head(lst, n)?);
+    }
+    Ok(py::str(&Value::List(out)))
+}
+
+pub fn flags_problems(seen: &Value) -> Result<Vec<String>> {
+    let (groups, _) = groups_of(seen)?;
+    let regional = groups.get(REGIONS).cloned().unwrap_or(json!([]));
+    let mut out = Vec::new();
+    let count = py::len_of(&regional)?;
+    if count < 30 {
+        out.push(format!(
+            "flags: {count} lists for regions and languages, not all of them"
+        ));
+    }
+    let regional = py::iter_of(&regional)?;
+    // `[lst["text"][:40] for lst in regional if not lst["flags"]]`
+    let mut no_flag = Vec::new();
+    for lst in &regional {
+        if !py::truthy(py::index_of(lst, "flags")?) {
+            no_flag.push(text_head(lst, 40)?);
+        }
+    }
+    if !no_flag.is_empty() {
+        no_flag.truncate(5);
+        out.push(format!(
+            "flags: lists without a flag: {}",
+            py::str(&Value::List(no_flag))
+        ));
+    }
+    // `sorted({f["letters"] for lst in regional for f in lst["flags"] if f["letters"] or f["shapes"] < 2})`
+    let mut letters: Vec<Value> = Vec::new();
+    for lst in &regional {
+        for f in py::iter_of(py::index_of(lst, "flags")?)? {
+            let shown = py::truthy(py::index_of(&f, "letters")?) || py::less(py::index_of(&f, "shapes")?, &json!(2))?;
+            if shown {
+                let letter = py::hashable(py::index_of(&f, "letters")?)?.clone();
+                if !py::contains(&letters, &letter) {
+                    letters.push(letter);
+                }
+            }
+        }
+    }
+    let letters = py::sorted(&Value::List(letters))?;
     if !letters.is_empty() {
         out.push(format!(
             "flags: countries shown by their letters, not drawn: {}",
-            py::repr(&Value::List(letters))
+            py::str(&Value::List(letters))
         ));
     }
-    let emoji: Vec<Value> = regional
-        .iter()
-        .filter(|lst| {
-            text_of(lst, "text")
-                .chars()
-                .any(|c| (0x1F1E6..=0x1F1FF).contains(&(c as u32)))
-        })
-        .cloned()
-        .collect();
+    // `[lst["text"][:40] for lst in regional if any(0x1F1E6 <= ord(c) <= 0x1F1FF for c in lst["text"])]`
+    let mut emoji = Vec::new();
+    for lst in &regional {
+        let mut flag = false;
+        for c in py::iter_of(py::index_of(lst, "text")?)? {
+            if (0x1F1E6..=0x1F1FF).contains(&py::ord_of(&c)?) {
+                flag = true;
+                break;
+            }
+        }
+        if flag {
+            emoji.push(text_head(lst, 40)?);
+        }
+    }
     if !emoji.is_empty() {
+        emoji.truncate(5);
         out.push(format!(
             "flags: flag emoji still shown in {}",
-            texts(&emoji[..emoji.len().min(5)], 40)
+            py::str(&Value::List(emoji))
         ));
     }
-    out
+    Ok(out)
 }
 
-pub fn suggest_problems(seen: &Value, country: &str) -> Vec<String> {
-    let (groups, _) = groups_of(seen);
-    let suggested = items(groups.get(SUGGESTED));
-    if suggested.is_empty() {
-        return vec!["suggest: no lists are suggested for the browser's language".into()];
+pub fn suggest_problems(seen: &Value, country: &str) -> Result<Vec<String>> {
+    let (groups, _) = groups_of(seen)?;
+    let suggested = groups.get(SUGGESTED).cloned().unwrap_or(Value::Null);
+    if !py::truthy(&suggested) {
+        return Ok(vec!["suggest: no lists are suggested for the browser's language".into()]);
     }
+    let suggested = py::iter_of(&suggested)?;
     let mut out = Vec::new();
-    let for_country = |lst: &Value| {
-        items(shared::get(lst, "flags"))
-            .iter()
-            .any(|f| py::eq_of(shared::get(f, "name"), &json!(country)))
-    };
-    if !suggested.iter().all(for_country) {
+    // `all(any(f["name"] == country for f in lst["flags"]) for lst in suggested)`
+    let mut all = true;
+    for lst in &suggested {
+        let mut named = false;
+        for f in py::iter_of(py::index_of(lst, "flags")?)? {
+            if py::eq(py::index_of(&f, "name")?, &json!(country)) {
+                named = true;
+                break;
+            }
+        }
+        if !named {
+            all = false;
+            break;
+        }
+    }
+    if !all {
         out.push(format!(
             "suggest: a suggested list is not one for {country}: {}",
-            texts(&suggested, 40)
+            heads(&suggested, 40)?
         ));
     }
-    out
+    Ok(out)
 }
 
-pub fn find_problems(found: &Value, nothing: &Value, country: &str) -> Vec<String> {
-    let (groups, none) = groups_of(found);
+/// `[lst for group in groups.values() for lst in group]`.
+fn lists_of(groups: &Groups) -> Result<Vec<Value>> {
+    let mut lists = Vec::new();
+    for group in groups.values() {
+        lists.extend(py::iter_of(group)?);
+    }
+    Ok(lists)
+}
+
+pub fn find_problems(found: &Value, nothing: &Value, country: &str) -> Result<Vec<String>> {
+    let (groups, none) = groups_of(found)?;
     let mut out = Vec::new();
-    let lists: Vec<Value> = groups.values().flat_map(|group| items(Some(group))).collect();
+    let lists = lists_of(&groups)?;
     let lower = country.to_lowercase();
-    let names = |lst: &Value| text_of(lst, "text").to_lowercase().contains(&lower);
-    if lists.is_empty() || none {
+    // `country.lower() in lst["text"].lower()`
+    let names = |lst: &Value| -> Result<bool> {
+        Ok(py::text_for(py::index_of(lst, "text")?, "lower")?
+            .to_lowercase()
+            .contains(&lower))
+    };
+    if lists.is_empty() || py::truthy(&none) {
         out.push(format!(
             "find: typing {} found no list",
             thoron_common::python::repr(country)
         ));
-    } else if !lists.iter().all(names) {
-        let others: Vec<Value> = lists.iter().filter(|lst| !names(lst)).cloned().collect();
-        out.push(format!(
-            "find: typing {} kept lists that do not name it: {}",
-            thoron_common::python::repr(country),
-            texts(&others, 40)
-        ));
+    } else {
+        let mut all = true;
+        for lst in &lists {
+            if !names(lst)? {
+                all = false;
+                break;
+            }
+        }
+        if !all {
+            let mut others = Vec::new();
+            for lst in &lists {
+                if !names(lst)? {
+                    others.push(text_head(lst, 40)?);
+                }
+            }
+            out.push(format!(
+                "find: typing {} kept lists that do not name it: {}",
+                thoron_common::python::repr(country),
+                py::str(&Value::List(others))
+            ));
+        }
     }
-    let (groups, none) = groups_of(nothing);
-    if !groups.is_empty() || !none {
+    let (groups, none) = groups_of(nothing)?;
+    if !groups.is_empty() || !py::truthy(&none) {
         out.push("find: typing nonsense kept lists, or did not say that no list matches".into());
     }
-    out
+    Ok(out)
 }
 
-fn strings(value: Option<&Value>) -> Vec<String> {
-    items(value).iter().map(py::str).collect()
-}
-
-pub fn setting_problems(found: &Value, everything: &Value, nothing: &Value, word: &str) -> Vec<String> {
+pub fn setting_problems(found: &Value, everything: &Value, nothing: &Value, word: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let shown = strings(shared::get(found, "shown"));
     let lower = word.to_lowercase();
-    if shown.is_empty() || !shown.iter().all(|s| s.to_lowercase().contains(&lower)) {
-        let first: Vec<Value> = items(shared::get(found, "shown")).into_iter().take(5).collect();
+    let shown = py::index_of(found, "shown")?;
+    // `not found["shown"] or not all(word.lower() in s.lower() for s in found["shown"])`
+    let mut kept = !py::truthy(shown);
+    if !kept {
+        for s in py::iter_of(shown)? {
+            if !py::text_for(&s, "lower")?.to_lowercase().contains(&lower) {
+                kept = true;
+                break;
+            }
+        }
+    }
+    if kept {
         out.push(format!(
             "setting: typing {} kept settings without it: {}",
             thoron_common::python::repr(word),
-            py::repr(&Value::List(first))
+            py::str(&py::slice_to(shown, 5)?)
         ));
     }
-    if items(shared::get(found, "headings")).len() >= items(shared::get(everything, "headings")).len() {
+    let found_headings = py::len_of(py::index_of(found, "headings")?)?;
+    if found_headings >= py::len_of(py::index_of(everything, "headings")?)? {
         out.push("setting: the headings without a matching setting stayed".into());
     }
-    if items(shared::get(everything, "shown")).len() <= shown.len() {
+    let all_shown = py::len_of(py::index_of(everything, "shown")?)?;
+    if all_shown <= py::len_of(py::index_of(found, "shown")?)? {
         out.push("setting: an empty search did not show every setting again".into());
     }
-    if py::truthy_of(shared::get(nothing, "shown")) || !py::truthy_of(shared::get(nothing, "none")) {
+    if py::truthy(py::index_of(nothing, "shown")?) || !py::truthy(py::index_of(nothing, "none")?) {
         out.push("setting: typing nonsense kept settings, or did not say that none matches".into());
     }
-    out
+    Ok(out)
 }
 
 /// `by_place`: the preview for each toolbar position, as `b`, `M`, `S` and the address bar's `[...]`.
-pub fn preview_problems(by_place: &Value) -> Vec<String> {
+pub fn preview_problems(by_place: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let menu = text_of(by_place, "menu");
-    if !menu.ends_with("SM") {
+    let menu = py::get_of(by_place, "menu")?.cloned().unwrap_or(json!(""));
+    if !py::text_for(&menu, "endswith")?.ends_with("SM") {
         out.push(format!(
             "preview: 'next to the menu' shows {}, not the shield right before the menu",
-            thoron_common::python::repr(&menu)
+            py::repr(&menu)
         ));
     }
-    let default = text_of(by_place, "extensions");
-    if default.matches('S').count() != 2 || default.ends_with("SM") {
+    let default = py::get_of(by_place, "extensions")?.cloned().unwrap_or(json!(""));
+    // `default.count("S") != 2 or default.endswith("SM")`
+    if py::count_of(&default, "S")? != 2 || py::text_for(&default, "endswith")?.ends_with("SM") {
         out.push(format!(
             "preview: the default shows {}, not a shield in the address bar and after the extensions",
-            thoron_common::python::repr(&default)
+            py::repr(&default)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The command line the check starts.
@@ -282,16 +379,20 @@ pub fn launch_command(browser: &Path, profile: &Path) -> Vec<String> {
 fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>) -> Result<()> {
     py::sleep(SETTLE_S);
     let seen = shared::loads_or(&eval(ws, READ_CATALOG)?, "[]")?;
+    // the tuple is built first: both verdicts are found before either is shown
     let checks = [
-        ("flags", flags_problems(&seen)),
-        ("suggest", suggest_problems(&seen, "Deutschland")),
+        ("flags", flags_problems(&seen)?),
+        ("suggest", suggest_problems(&seen, "Deutschland")?),
     ];
     for (step, found) in checks {
-        let (groups, _) = groups_of(&seen);
+        let (groups, _) = groups_of(&seen)?;
         let detail = if step == "flags" {
-            format!("{} regional lists", items(groups.get(REGIONS)).len())
+            format!(
+                "{} regional lists",
+                py::len_of(groups.get(REGIONS).unwrap_or(&json!([])))?
+            )
         } else {
-            texts(&items(groups.get(SUGGESTED)), 30)
+            heads(&py::iter_of(groups.get(SUGGESTED).unwrap_or(&json!([])))?, 30)?
         };
         let _ = writeln!(out, "{}  {step}: {detail}", verdict(&found));
         problems.extend(found);
@@ -302,13 +403,9 @@ fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>)
     eval(ws, &type_into("catalog-find", "qqxqq"))?;
     let nothing = shared::loads_or(&eval(ws, READ_CATALOG)?, "[]")?;
     eval(ws, &type_into("catalog-find", ""))?;
-    let found = find_problems(&found_lists, &nothing, "Österreich");
-    let lists: Vec<Value> = groups_of(&found_lists)
-        .0
-        .values()
-        .flat_map(|group| items(Some(group)))
-        .collect();
-    let _ = writeln!(out, "{}  find: {}", verdict(&found), texts(&lists, 30));
+    let found = find_problems(&found_lists, &nothing, "Österreich")?;
+    let lists = lists_of(&groups_of(&found_lists)?.0)?;
+    let _ = writeln!(out, "{}  find: {}", verdict(&found), heads(&lists, 30)?);
     problems.extend(found);
 
     // the page has tabs: the settings are looked at on theirs
@@ -320,24 +417,14 @@ fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>)
     eval(ws, &type_into("find-setting", "qqxqq"))?;
     let nothing_settings = shared::loads(&eval(ws, READ_SETTINGS)?)?;
     eval(ws, &type_into("find-setting", ""))?;
-    let found = setting_problems(&found_settings, &everything, &nothing_settings, "Menü");
-    let length = |v: &Value| -> Result<usize> {
-        match shared::item(v, "shown")? {
-            Value::List(items) => Ok(items.len()),
-            Value::Str(text) => Ok(text.len()),
-            other => Err(thoron_qa::error::Error::Type(format!(
-                "object of type '{}' has no len()",
-                shared::type_name(other)
-            ))),
-        }
-    };
+    let found = setting_problems(&found_settings, &everything, &nothing_settings, "Menü")?;
     let _ = writeln!(
         out,
         "{}  setting: {} of {} settings shown, under {}",
         verdict(&found),
-        length(&found_settings)?,
-        length(&everything)?,
-        py::str(shared::item(&found_settings, "headings")?)
+        py::len_of(py::index_of(&found_settings, "shown")?)?,
+        py::len_of(py::index_of(&everything, "shown")?)?,
+        py::str(py::index_of(&found_settings, "headings")?)
     );
     problems.extend(found);
 
@@ -349,8 +436,8 @@ fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>)
         by_place.insert(place.into(), if py::truthy(&preview) { preview } else { json!("") });
     }
     let by_place = Value::Map(by_place);
-    let found = preview_problems(&by_place);
-    let _ = writeln!(out, "{}  preview: {}", verdict(&found), py::repr(&by_place));
+    let found = preview_problems(&by_place)?;
+    let _ = writeln!(out, "{}  preview: {}", verdict(&found), py::str(&by_place));
     problems.extend(found);
     Ok(())
 }

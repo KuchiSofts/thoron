@@ -80,19 +80,21 @@ pub fn kind_of(colour: &str) -> Result<&'static str> {
 
 pub fn colour_problems(step: &str, page: &str, seen: &Value, want: &str, theme: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let text = shared::text_of(seen, "text");
+    // `kind_of(seen.get("text", ""))`: re.findall refuses what is not a text
+    let text = py::text_for_re(shared::pget(seen, "text")?.unwrap_or(&json!("")))?;
     let kind = kind_of(&text)?;
     if kind != want {
         out.push(format!(
             "{step}: the {page} is {}, not {want} ({})",
             if kind.is_empty() { "unknown" } else { kind },
-            py::repr(seen)
+            py::str(seen)
         ));
     }
-    if !py::eq_of(shared::get(seen, "theme"), &json!(theme)) {
+    let served = shared::pget(seen, "theme")?;
+    if !py::eq_of(served, &json!(theme)) {
         out.push(format!(
             "{step}: the {page} was served with the theme {}, not {}",
-            py::repr_of(shared::get(seen, "theme")),
+            py::repr_of(served),
             thoron_common::python::repr(theme)
         ));
     }
@@ -173,14 +175,14 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 for (page, _) in PAGES {
                     found.extend(colour_problems("kept", page, &seen[page], DARK, "dark")?);
                 }
-                steps.report("kept", found, &py::repr(&Value::Map(seen)));
+                steps.report("kept", found, &py::str(&Value::Map(seen)));
                 break;
             }
             // as the system: the browser theme's own colours, so light or dark as the browser is
             let (mut found, mut seen) = (Vec::new(), Map::new());
             for (page, _) in PAGES {
                 let looked = look(devtools, page, "")?;
-                let want = if py::truthy_of(shared::get(&looked, "browserDark")) {
+                let want = if py::truthy_of(shared::pget(&looked, "browserDark")?) {
                     DARK
                 } else {
                     LIGHT
@@ -188,7 +190,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 found.extend(colour_problems("auto", page, &looked, want, "")?);
                 seen.insert(page.into(), looked);
             }
-            steps.report("auto", found, &py::repr(&Value::Map(seen)));
+            steps.report("auto", found, &py::str(&Value::Map(seen)));
 
             for (step, theme, system, want) in [("light", "light", "dark", LIGHT), ("dark", "dark", "light", DARK)] {
                 let message = choose(devtools, theme)?;
@@ -201,7 +203,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 for (page, _) in PAGES {
                     found.extend(colour_problems(step, page, &seen[page], want, theme)?);
                 }
-                steps.report(step, found, &py::repr(&Value::Map(seen)));
+                steps.report(step, found, &py::str(&Value::Map(seen)));
             }
             close_browser(devtools, launched)?;
             port = None;

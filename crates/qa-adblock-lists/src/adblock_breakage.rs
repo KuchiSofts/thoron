@@ -15,6 +15,7 @@ use std::sync::{Mutex, OnceLock};
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use thoron_common::pyint::{Int, Num};
 use thoron_common::python;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open, settings_call};
 use thoron_qa::cdp::{Pump, WebSocket};
@@ -304,6 +305,16 @@ fn as_number(value: &Value) -> python::Number {
     py::number(value).unwrap_or(python::Number::Float(0.0))
 }
 
+/// Python's `n / u` of two load times: two ints divided exactly and the quotient correctly rounded, as CPython's
+/// `long_true_divide` does (past 2**53 too), else as floats.
+fn ratio(n: &Value, u: &Value) -> Value {
+    let num = |v: &Value| match as_number(v) {
+        python::Number::Int(i) => Num::Int(Int::from(i)),
+        python::Number::Float(x) => Num::Float(x),
+    };
+    num(n).true_div(&num(u)).map_or(Value::Null, float)
+}
+
 fn page_times<'a>(times: &'a Value, mode: &str) -> Option<&'a Map<String, Value>> {
     get(times, mode).and_then(Value::as_object)
 }
@@ -326,8 +337,7 @@ pub fn timing_summary(times: &Value, rounds: i64) -> Vec<Value> {
                 pairs.push((a[r].clone(), b[r].clone()));
             }
         }
-        let num = |v: &Value| number_of(v).unwrap_or(0.0);
-        let ratios: Vec<Value> = pairs.iter().map(|(u, n)| float(num(n) / num(u))).collect();
+        let ratios: Vec<Value> = pairs.iter().map(|(u, n)| ratio(n, u)).collect();
         let ubos: Vec<Value> = pairs.iter().map(|(u, _)| u.clone()).collect();
         let natives: Vec<Value> = pairs.iter().map(|(_, n)| n.clone()).collect();
         let faster = pairs

@@ -168,6 +168,8 @@ const HANDLING: http::Handling = http::Handling {
     read_body: false,
     server: http::SERVER,
     log: false,
+    // the server's handle_error() is overridden to do nothing
+    quiet_errors: true,
 };
 
 impl Server {

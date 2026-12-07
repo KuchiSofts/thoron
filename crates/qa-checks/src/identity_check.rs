@@ -639,24 +639,9 @@ pub fn installer_payloads(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, PeError
     Ok(out)
 }
 
-/// The first `setup.exe` under `folder`, as `rglob` walks it: the folder's own entries, then its folders.
+/// `next(folder.rglob("setup.exe"), None)`: the first `setup.exe` (any case on Windows) in Python 3.12's order.
 fn find_setup(folder: &Path) -> Option<PathBuf> {
-    let entries: Vec<fs::DirEntry> = fs::read_dir(folder).ok()?.flatten().collect();
-    for entry in &entries {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let same = if cfg!(windows) {
-            name.to_lowercase() == "setup.exe"
-        } else {
-            name == "setup.exe"
-        };
-        if same {
-            return Some(entry.path());
-        }
-    }
-    entries
-        .iter()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .find_map(|e| find_setup(&e.path()))
+    thoron_common::paths::glob(folder, "**/setup.exe").into_iter().next()
 }
 
 /// The setup program out of a mini installer's payload, unpacked with 7-Zip into the scratch folder.

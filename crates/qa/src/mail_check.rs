@@ -80,27 +80,25 @@ pub struct Gmail {
 }
 
 /// The answer of a feed's address; None where the Python handler failed (nothing is answered).
-fn answer(state: &GmailState, path: &str) -> Option<(u16, String)> {
+fn answer(state: &GmailState, path: &str) -> std::result::Result<(u16, String), String> {
     let parts: Vec<&str> = path.split('/').collect();
     if parts.len() >= 6 && parts[1..3] == ["mail", "u"] && parts[4..6] == ["feed", "atom"] {
-        // int(parts[3]) if parts[3].isdigit() else -1: a digit int() refuses (a superscript) ends the handler
+        // int(parts[3]) if parts[3].isdigit() else -1: a digit int() refuses (a superscript) raises ValueError, and
+        // an int past 64 bits is the index of no account
         let index = if thoron_common::python::isdigit(parts[3]) {
-            thoron_common::python::int(parts[3])?.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+            let n = thoron_common::pyint::int_str(parts[3]).map_err(|text| format!("ValueError: {text}"))?;
+            n.to_i64()
         } else {
-            -1
+            Some(-1)
         };
         if parts.len() > 6 && !parts[6].is_empty() {
-            return Some(
-                state
-                    .labels
-                    .get(&(index, py::unquote(parts[6])))
-                    .cloned()
-                    .unwrap_or((404, "no such label".into())),
-            );
+            let label = index.and_then(|index| state.labels.get(&(index, py::unquote(parts[6]))));
+            return Ok(label.cloned().unwrap_or((404, "no such label".into())));
         }
-        return Some(state.answers.get(&index).cloned().unwrap_or((401, "sign in".into())));
+        let account = index.and_then(|index| state.answers.get(&index));
+        return Ok(account.cloned().unwrap_or((401, "sign in".into())));
     }
-    Some((404, "no".into()))
+    Ok((404, "no".into()))
 }
 
 impl Gmail {
@@ -116,8 +114,9 @@ impl Gmail {
             ..http::Handling::default()
         };
         let server = http::Server::start_handling(0, handling, move |request, reply| {
-            let Some((status, body)) = answer(&shared.lock().unwrap_or_else(|e| e.into_inner()), &request.path) else {
-                return reply.abort();
+            let (status, body) = match answer(&shared.lock().unwrap_or_else(|e| e.into_inner()), &request.path) {
+                Ok(answer) => answer,
+                Err(raised) => return reply.fail(raised),
             };
             reply.send_response(status);
             reply.send_header(

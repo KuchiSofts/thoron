@@ -403,6 +403,18 @@ fn test_timing_summary_compares_pages_both_loaded() {
     }
 }
 
+#[test]
+fn test_timing_ratios_divide_ints_exactly() {
+    // Python: (2**53 + 3) / (2**53 + 1) is 1.0000000000000002; through floats it would be 1.0000000000000004
+    let (u, n) = (9_007_199_254_740_993i64, 9_007_199_254_740_995i64);
+    let times = json!({"ubo": {"p": [u]}, "native": {"p": [n]}});
+    let summary = ab::timing_summary(&times, 1);
+    assert_eq!(summary[0]["ratio"], json!(1.0000000000000002));
+    // and a float on either side divides as floats
+    let times = json!({"ubo": {"p": [4.0]}, "native": {"p": [1]}});
+    assert_eq!(ab::timing_summary(&times, 1)[0]["ratio"], json!(0.25));
+}
+
 // what the Python check gave
 
 #[test]

@@ -21,7 +21,7 @@
 
 use crate::html;
 use crate::system::{self, Ran};
-use crate::value::{self, Dict, Int, LoadError, PyStr, Value, MOST_DEPTH};
+use crate::value::{self, Int, LoadError, Text, Value, MOST_DEPTH};
 use crate::Uncaught;
 use base64::Engine;
 use regex::Regex;
@@ -30,6 +30,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use thoron_common::pyint;
 
 /// The module's text, which `--help` shows.
 pub const DOC: &str = "\
@@ -278,7 +279,7 @@ pub fn linux_processes() -> Result<Vec<Proc>, Uncaught> {
     let entries = fs::read_dir(root).map_err(|error| system::os_error(&error, Some(root.as_os_str())))?;
     let mut procs = Vec::new();
     for entry in entries.flatten() {
-        let name = system::os_to_py(&entry.file_name());
+        let name = Text::from_os(&entry.file_name());
         let Some(name) = name
             .as_str()
             .filter(|n| !n.is_empty() && n.chars().all(|c| thoron_common::python::digit(c).is_some()))
@@ -289,7 +290,7 @@ pub fn linux_processes() -> Result<Vec<Proc>, Uncaught> {
         let found = (|| {
             let stat = read_text(&dir.join("stat"))?;
             let after = stat.rsplit_once(')')?.1;
-            let ppid = value::py_int(&PyStr::from(*after.split_whitespace().collect::<Vec<_>>().get(1)?)).ok()?;
+            let ppid = pyint::int_str(after.split_whitespace().collect::<Vec<_>>().get(1)?).ok()?;
             let cmdline = fs::read(dir.join("cmdline")).ok()?;
             let cmd = String::from_utf8_lossy(
                 &cmdline
@@ -298,7 +299,7 @@ pub fn linux_processes() -> Result<Vec<Proc>, Uncaught> {
                     .collect::<Vec<_>>(),
             )
             .into_owned();
-            let pid = value::py_int(&PyStr::from(name)).ok()?;
+            let pid = pyint::int_str(name).ok()?;
             Some(Proc {
                 pid: pid.to_i64()?,
                 ppid: ppid.to_i64()?,
@@ -316,7 +317,7 @@ pub fn linux_proc_info(pid: i64) -> Option<ProcInfo> {
     let seccomp = SECCOMP.get_or_init(|| Regex::new(r"(?m)^Seccomp:\s*(\d+)").expect("the pattern is valid"));
     let status = read_text(Path::new(&format!("/proc/{pid}/status")))?;
     let found = seccomp.captures(&status)?;
-    let seccomp = value::py_int(&PyStr::from(&found[1])).ok()?;
+    let seccomp = pyint::int_str(&found[1]).ok()?;
     let pidns = fs::read_link(format!("/proc/{pid}/ns/pid")).ok()?.into_os_string();
     Some(ProcInfo { seccomp, pidns })
 }
@@ -405,15 +406,15 @@ pub fn check_sandbox(browser: &Path, work_dir: &Path, settle_s: f64) -> Result<V
 }
 
 /// The crash dumps in a profile, by name.
-pub fn crash_dumps(profile: &Path) -> Vec<PyStr> {
-    fn walk(dir: &Path, names: &mut Vec<PyStr>) {
+pub fn crash_dumps(profile: &Path) -> Vec<Text> {
+    fn walk(dir: &Path, names: &mut Vec<Text>) {
         let Ok(entries) = fs::read_dir(dir) else {
             return;
         };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() {
-                names.push(system::os_to_py(&entry.file_name()));
+                names.push(Text::from_os(&entry.file_name()));
             }
             if entry.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink()) {
                 walk(&path, names);
@@ -433,13 +434,13 @@ pub fn crash_dumps(profile: &Path) -> Vec<PyStr> {
     dumps
 }
 
-fn joined(head: &str, names: &[PyStr]) -> PyStr {
-    let mut text = PyStr::from(head);
+fn joined(head: &str, names: &[Text]) -> Text {
+    let mut text = Text::from(head);
     for (n, name) in names.iter().enumerate() {
         if n > 0 {
             text.push_str(", ");
         }
-        text.push_py(name);
+        text.push_text(name);
     }
     text
 }
@@ -471,7 +472,7 @@ fn open_page(
 }
 
 /// The page's result, when it printed one that is a JSON object.
-fn page_results(output: &str) -> Result<Option<Dict>, Uncaught> {
+fn page_results(output: &str) -> Result<Option<Value>, Uncaught> {
     let Some(found) = result_re().captures(output) else {
         return Ok(None);
     };
@@ -479,7 +480,7 @@ fn page_results(output: &str) -> Result<Option<Dict>, Uncaught> {
         return Ok(None);
     };
     match value::loads(&text, MOST_DEPTH) {
-        Ok(Value::Dict(dict)) => Ok(Some(dict)),
+        Ok(value) if value.is_map() => Ok(Some(value)),
         Ok(_) | Err(LoadError::Invalid) => Ok(None),
         Err(LoadError::TooDeep(text)) => Err(Uncaught(text)),
     }
@@ -489,28 +490,29 @@ fn page_results(output: &str) -> Result<Option<Dict>, Uncaught> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SmokeResult {
     pub exit_code: Option<i64>,
-    pub results: Dict,
-    pub crash_dumps: Vec<PyStr>,
+    /// The page's results: a dict.
+    pub results: Value,
+    pub crash_dumps: Vec<Text>,
     pub passed: bool,
-    pub failures: Vec<PyStr>,
+    pub failures: Vec<Text>,
 }
 
 impl SmokeResult {
     /// The dict Python printed.
     pub fn to_value(&self) -> Value {
-        let mut out = Dict::new();
-        out.set("exit_code", self.exit_code);
-        out.set("results", self.results.clone());
-        out.set(
-            "crash_dumps",
-            Value::List(self.crash_dumps.iter().cloned().map(Value::Str).collect()),
-        );
-        out.set("passed", self.passed);
-        out.set(
-            "failures",
-            Value::List(self.failures.iter().cloned().map(Value::Str).collect()),
-        );
-        Value::Dict(out)
+        value::dict([
+            ("exit_code", Value::from(self.exit_code)),
+            ("results", self.results.clone()),
+            (
+                "crash_dumps",
+                Value::List(self.crash_dumps.iter().cloned().map(Value::Str).collect()),
+            ),
+            ("passed", Value::Bool(self.passed)),
+            (
+                "failures",
+                Value::List(self.failures.iter().cloned().map(Value::Str).collect()),
+            ),
+        ])
     }
 }
 
@@ -548,8 +550,8 @@ pub fn run_smoke_with(
     system::make_dirs(work_dir)?;
     let page = render_page(work_dir, jxl_sample)?;
     let (exit_code, output, profile) = open_page(browser, work_dir, &page, timeout_s, &[], hooks.env)?;
-    let mut failures: Vec<PyStr> = Vec::new();
-    let mut results = Value::Dict(Dict::new());
+    let mut failures: Vec<Text> = Vec::new();
+    let mut results = Value::Map(Vec::new());
     if exit_code.is_none() {
         failures.push(format!("timed out after {timeout_s} s").into());
     }
@@ -565,29 +567,27 @@ pub fn run_smoke_with(
         },
         None => failures.push("no smoke result in browser output".into()),
     }
-    if found.is_some() && !matches!(results, Value::Dict(_)) {
+    if found.is_some() && !results.is_map() {
         failures.push(format!("smoke result is not an object: {}", results.repr()).into());
-        results = Value::Dict(Dict::new());
+        results = Value::Map(Vec::new());
     }
-    let mut results = match results {
-        Value::Dict(dict) => dict,
-        _ => Dict::new(),
-    };
-    if found.is_some() && results.is_empty() {
+    let empty = |results: &Value| results.as_map().is_none_or(<[_]>::is_empty);
+    if found.is_some() && empty(&results) {
         failures.push("smoke result is empty: the page script did not run".into());
     }
     let mut missing: Vec<&str> = REQUIRED
         .iter()
         .copied()
-        .filter(|key| found.is_some() && !results.is_empty() && results.get(key) != Some(&Value::Bool(true)))
+        // `results.get(k) is not True`: True itself, not 1
+        .filter(|key| found.is_some() && !empty(&results) && !matches!(results.get(key), Some(Value::Bool(true))))
         .collect();
     if missing == ["webgl"] && exit_code == Some(0) {
         // no GPU for WebGL here: is it built in and working when software rendering is allowed?
         let (again_exit, again_output, again_profile) =
             open_page(browser, work_dir, &page, timeout_s, &[SOFTWARE_WEBGL], hooks.env)?;
         let again = page_results(&again_output)?.unwrap_or_default();
-        if again_exit == Some(0) && again.get("webgl") == Some(&Value::Bool(true)) {
-            results.set("webgl_software_only", true);
+        if again_exit == Some(0) && matches!(again.get("webgl"), Some(Value::Bool(true))) {
+            results.set("webgl_software_only", Value::Bool(true));
             missing.clear();
         }
         let dumps_again = crash_dumps(&again_profile);
@@ -606,7 +606,7 @@ pub fn run_smoke_with(
     if !dumps.is_empty() {
         failures.push(joined("crash dump(s) written: ", &dumps));
     }
-    failures.extend((hooks.sandbox_check)(browser, work_dir)?.into_iter().map(PyStr::from));
+    failures.extend((hooks.sandbox_check)(browser, work_dir)?.into_iter().map(Text::from));
     Ok(SmokeResult {
         exit_code,
         results,

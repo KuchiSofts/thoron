@@ -8,6 +8,7 @@ use super::json;
 use crate::adblock_update_check as uc;
 use crate::adblock_update_check::{list, Lists};
 use std::io::{Read, Write};
+use thoron_common::pyint::Int;
 use thoron_common::pyjson::Value;
 
 const BUNDLED: &str = "! thoron-list: easylist\n[Adblock Plus 2.0]\n||ads.example^\n||more.example^\n\
@@ -284,9 +285,15 @@ fn test_no_state_file_is_a_failure() {
 #[test]
 fn test_probe_is_blocked_when_the_last_attempts_never_arrived() {
     // attempts 0..9 were made; the server saw 0..5 (before the update), so 6..9 were blocked
-    assert!(uc::probe_blocked(&[0, 1, 2, 3, 4, 5], 10, 3));
-    assert!(!uc::probe_blocked(&[0, 1, 2, 3, 9], 10, 3));
-    assert!(!uc::probe_blocked(&[], 2, 3)); // too few attempts to tell
+    let ints = |values: &[i64]| values.iter().map(|v| Int::from(*v)).collect::<Vec<_>>();
+    assert!(uc::probe_blocked(&ints(&[0, 1, 2, 3, 4, 5]), &Int::from(10i64), 3));
+    assert!(!uc::probe_blocked(&ints(&[0, 1, 2, 3, 9]), &Int::from(10i64), 3));
+    assert!(!uc::probe_blocked(&[], &Int::from(2i64), 3)); // too few attempts to tell
+                                                           // past 64 bits the attempts compare exactly, as Python's ints do
+    let made = Int::from_decimal("100000000000000000000000000000").unwrap();
+    let late = Int::from_decimal("99999999999999999999999999998").unwrap();
+    assert!(!uc::probe_blocked(std::slice::from_ref(&late), &made, 3));
+    assert!(uc::probe_blocked(&ints(&[5]), &made, 3));
 }
 
 fn get(port: u16, target: &str) -> String {
@@ -326,8 +333,8 @@ fn the_list_server_hands_out_the_lists_and_counts_what_the_page_asks_for() {
     );
     assert!(get(server.port, "/lists/other.txt").starts_with("HTTP/1.0 404 Not Found\r\n"));
     assert!(get(server.port, "/elsewhere").starts_with("HTTP/1.0 404 Not Found\r\n"));
-    assert_eq!(server.made(), 5);
-    assert_eq!(server.probes(), [2]);
+    assert_eq!(server.made(), Int::from(5i64));
+    assert_eq!(server.probes(), [Int::from(2i64)]);
     assert_eq!(
         (server.list_requests(), server.requested()),
         (2, vec!["easylist".to_string(), "other".to_string()])
@@ -436,5 +443,34 @@ fn the_list_server_answers_requests_it_cannot_read_as_python_does() {
               Content-Length: 2\r\nCache-Control: no-store\r\n\r\nok";
     assert_eq!(raw(server.port, b"GET /tick HTTP/1.0\r\nHost\r\n\r\n"), ok);
     assert_eq!(raw(server.port, b"GET /tick?n=9 HTTP/01.1\r\n\r\n"), ok);
-    assert_eq!(server.made(), 10);
+    assert_eq!(server.made(), Int::from(10i64));
+}
+
+#[test]
+fn the_list_server_reads_n_as_python_s_int_does() {
+    // int(n) if n.isdigit() else -1: digits of any script, of any size (as Python 3.12.8 reads them)
+    use thoron_qa::adblock_update_check::number;
+    let server = uc::ListServer::start(lists(&[("easylist", "||a^\n")])).unwrap();
+    let huge = "123456789012345678901234567890";
+    assert!(get(server.port, &format!("/tick?n={huge}")).ends_with("ok"));
+    // Arabic-Indic 4 and 2, percent-encoded as a browser sends them
+    assert!(get(server.port, "/probe.js?n=%D9%A4%D9%A2").ends_with("window.__probe = 1;"));
+    assert_eq!(
+        server.made(),
+        Int::from_decimal("123456789012345678901234567891").unwrap()
+    );
+    assert_eq!(server.probes(), [Int::from(42i64)]);
+    // a superscript is a digit to isdigit() and none to int(): the handler raises ValueError, nothing is answered
+    assert_eq!(get(server.port, "/tick?n=%C2%B2"), "");
+    assert_eq!(get(server.port, &format!("/probe.js?n={}", "1".repeat(4301))), "");
+    assert_eq!(server.probes(), [Int::from(42i64)]);
+    assert_eq!(
+        number("\u{b2}"),
+        Err("ValueError: invalid literal for int() with base 10: '\u{b2}'".to_string())
+    );
+    assert!(number(&"1".repeat(4301))
+        .unwrap_err()
+        .starts_with("ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 4301"));
+    assert_eq!(number("-1"), Ok(Int::from(-1i64)));
+    assert_eq!(number(""), Ok(Int::from(-1i64)));
 }

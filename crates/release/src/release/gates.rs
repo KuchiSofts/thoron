@@ -14,8 +14,8 @@ use thoron_update_manifest as mf;
 
 use super::*;
 use crate::{pe_check, portable, version};
+use thoron_common::pyint::Num;
 use thoron_common::pyjson::{self, Value};
-use thoron_common::python::{self, Number};
 
 // --- the build tree ----------------------------------------------------------------------------------------------
 
@@ -456,35 +456,8 @@ pub fn setup_problems(path: &Path) -> Vec<String> {
 
 // --- credits (ROADMAP L.3) ---------------------------------------------------------------------------------------
 
-/// Contributors as thoron-credits takes them (Python's values).
-pub fn credits_people(people: &[serde_json::Value]) -> Vec<Value> {
-    people
-        .iter()
-        .map(|person| pyjson::loads(&person.to_string()).unwrap_or_default())
-        .collect()
-}
-
-pub(crate) fn to_serde(value: &Value) -> serde_json::Value {
-    match value {
-        Value::Null => serde_json::Value::Null,
-        Value::Bool(b) => serde_json::Value::Bool(*b),
-        Value::Int(digits) => match digits.parse::<i64>() {
-            Ok(n) => serde_json::Value::from(n),
-            Err(_) => serde_json::Value::from(digits.parse::<f64>().unwrap_or(f64::NAN)),
-        },
-        Value::Float(x) => serde_json::Number::from_f64(*x)
-            .map(serde_json::Value::Number)
-            .unwrap_or(serde_json::Value::Null),
-        Value::Str(text) => serde_json::Value::String(text.to_string_lossy()),
-        Value::List(items) => serde_json::Value::Array(items.iter().map(to_serde).collect()),
-        Value::Map(pairs) => {
-            serde_json::Value::Object(pairs.iter().map(|(k, v)| (k.to_string_lossy(), to_serde(v))).collect())
-        }
-    }
-}
-
 /// A saved list of upstream's contributors, as GitHub gives it (thoron-credits --from-json).
-pub fn read_contributors(path: &Path) -> Result<Vec<serde_json::Value>, Error> {
+pub fn read_contributors(path: &Path) -> Result<Vec<Value>, Error> {
     let name = name_of(path);
     let text = match py::read_text(path, true) {
         Ok(text) => text,
@@ -494,7 +467,7 @@ pub fn read_contributors(path: &Path) -> Result<Vec<serde_json::Value>, Error> {
     let people = pyjson::loads(&text).map_err(|text| Error::Release(format!("{name} is not JSON: {text}")))?;
     match &people {
         Value::List(items) if !items.is_empty() && items.iter().all(|p| matches!(p, Value::Map(_))) => {
-            Ok(items.iter().map(to_serde).collect())
+            Ok(items.clone())
         }
         _ => refuse(format!("{name} is not a list of contributors")),
     }
@@ -502,7 +475,7 @@ pub fn read_contributors(path: &Path) -> Result<Vec<serde_json::Value>, Error> {
 
 /// The contributors of upstream Thorium as GitHub lists them: from a saved list, or asked now with gh. Asking only
 /// reads; nothing is written there.
-pub fn upstream_contributors(saved: Option<&Path>, hooks: &Hooks) -> Result<Vec<serde_json::Value>, Error> {
+pub fn upstream_contributors(saved: Option<&Path>, hooks: &Hooks) -> Result<Vec<Value>, Error> {
     if let Some(saved) = saved {
         return read_contributors(saved);
     }
@@ -524,7 +497,7 @@ fn repo_text(path: &Path) -> Result<Option<String>, Error> {
 /// Why CREDITS.md and NOTICE of the tree are not current; nothing is rewritten here. The list of upstream's
 /// contributors is made again from `people` and must be the one in CREDITS.md. Every origin the patch licence
 /// inventory names must be credited in CREDITS.md, and every licence it lists named in NOTICE.
-pub fn credits_problems(repo: &Path, people: &[serde_json::Value]) -> Result<Vec<String>, Error> {
+pub fn credits_problems(repo: &Path, people: &[Value]) -> Result<Vec<String>, Error> {
     let credits_md = repo_text(&repo.join("CREDITS.md"))?;
     let notice = repo_text(&repo.join("NOTICE"))?;
     let inventory = repo_text(&repo.join(PATCH_INVENTORY))?;
@@ -542,7 +515,7 @@ pub fn credits_problems(repo: &Path, people: &[serde_json::Value]) -> Result<Vec
         out.push(format!("{PATCH_INVENTORY} lists no patch"));
     }
     if let Some(credits_md) = &credits_md {
-        let made = thoron_credits::render_contributors(&credits_people(people))
+        let made = thoron_credits::render_contributors(people)
             .and_then(|body| {
                 let text = pyjson::Text::from(credits_md.as_str());
                 thoron_credits::replace_section(&text, &body, thoron_credits::START, thoron_credits::END)
@@ -886,15 +859,8 @@ fn sorted_names(hosts: Vec<Value>) -> Result<Vec<String>, Error> {
         names.sort();
         return Ok(names.iter().map(pyjson::Text::to_string_lossy).collect());
     }
-    let number = |h: &Value| match h {
-        Value::Bool(b) => Some(Number::Int(i128::from(*b))),
-        Value::Int(text) => Some(
-            text.parse::<i128>()
-                .map_or_else(|_| Number::Float(text.parse().unwrap_or(f64::NAN)), Number::Int),
-        ),
-        Value::Float(f) => Some(Number::Float(*f)),
-        _ => None,
-    };
+    // ints of any size compare exactly, with each other and with floats
+    let number = Num::of_json;
     if hosts.len() > 1 && !hosts.iter().all(|h| number(h).is_some()) {
         let first = hosts[0].type_name();
         let other = hosts
@@ -908,7 +874,7 @@ fn sorted_names(hosts: Vec<Value>) -> Result<Vec<String>, Error> {
     }
     let mut sorted: Vec<&Value> = hosts.iter().collect();
     thoron_common::pysort::sort(&mut sorted, |a, b| match (number(a), number(b)) {
-        (Some(x), Some(y)) => python::num_lt(x, y),
+        (Some(x), Some(y)) => x.lt(&y),
         _ => false,
     });
     Err(Error::Crash(format!(

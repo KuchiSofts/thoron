@@ -593,109 +593,113 @@ impl ProofServer {
         let ready = Arc::new(Event::default());
         let delay = remote_delay_ms as f64 / 1000.0;
         let (state, flag) = (seen.clone(), ready.clone());
-        let server = common::start_server(http::Protocol::Http11, &["GET", "POST"], move |request, reply| {
-            let lock = || state.lock().unwrap_or_else(|p| p.into_inner());
-            let local = host_name(request) == "127.0.0.1";
-            if request.method == "POST" {
-                let length = match request.header("Content-Length").filter(|v| !v.is_empty()) {
-                    None => 0,
-                    Some(text) => match py::int(text) {
-                        Some(n) => n,
-                        None => {
-                            // int() of it fails: the handler ends, the connection with it
-                            reply.abort();
-                            return;
+        // a ThreadingHTTPServer whose handle_error() is silent (a tab closed mid-request)
+        let server =
+            common::start_server_quietly(http::Protocol::Http11, &["GET", "POST"], true, move |request, reply| {
+                let lock = || state.lock().unwrap_or_else(|p| p.into_inner());
+                let local = host_name(request) == "127.0.0.1";
+                if request.method == "POST" {
+                    let length = match request.header("Content-Length").filter(|v| !v.is_empty()) {
+                        None => 0,
+                        Some(text) => match py::int(text) {
+                            Some(n) => n,
+                            None => {
+                                // int() of it fails: the handler ends, the connection with it
+                                reply.abort();
+                                return;
+                            }
+                        },
+                    };
+                    let path = request.path.split('?').next().unwrap_or("");
+                    if !local || length > 65536 || !["/result", "/ready", "/tick"].contains(&path) {
+                        send(reply, 404, "text/plain", b"refused");
+                        return;
+                    }
+                    let body = reply.read_body(if length < 0 { usize::MAX } else { length as usize });
+                    let body = body.unwrap_or_default();
+                    if path == "/ready" {
+                        flag.set();
+                    } else if path == "/tick" {
+                        // one WebSocket attempt of the uBlock Origin probe is over
+                        let mut seen = lock();
+                        let n = request.path.rsplit("n=").next().unwrap_or("").to_string();
+                        let arrived = seen.ws_seen.contains(&n);
+                        seen.ws_blocked = if arrived { 0 } else { seen.ws_blocked + 1 };
+                        if seen.ws_blocked >= 3 {
+                            flag.set();
                         }
-                    },
-                };
-                let path = request.path.split('?').next().unwrap_or("");
-                if !local || length > 65536 || !["/result", "/ready", "/tick"].contains(&path) {
-                    send(reply, 404, "text/plain", b"refused");
+                    } else {
+                        let data = String::from_utf8(body)
+                            .ok()
+                            .and_then(|text| py::loads(&text).ok())
+                            .filter(|data| get(data, "run").is_some());
+                        let Some(data) = data else {
+                            send(reply, 400, "text/plain", b"bad result");
+                            return;
+                        };
+                        let run = py::str(get(&data, "run").expect("checked above"));
+                        lock().results.insert(run, data);
+                    }
+                    send(reply, 200, "text/plain", b"ok");
                     return;
                 }
-                let body = reply.read_body(if length < 0 { usize::MAX } else { length as usize });
-                let body = body.unwrap_or_default();
-                if path == "/ready" {
-                    flag.set();
-                } else if path == "/tick" {
-                    // one WebSocket attempt of the uBlock Origin probe is over
-                    let mut seen = lock();
-                    let n = request.path.rsplit("n=").next().unwrap_or("").to_string();
-                    let arrived = seen.ws_seen.contains(&n);
-                    seen.ws_blocked = if arrived { 0 } else { seen.ws_blocked + 1 };
-                    if seen.ws_blocked >= 3 {
-                        flag.set();
+                let (path, query) = match split_target(&request.path) {
+                    Ok(split) => split,
+                    // urlsplit's ValueError: Python's handler raised
+                    Err(text) => return reply.fail(format!("ValueError: {text}")),
+                };
+                let (path, query) = (path.as_str(), query.as_str());
+                let run = query_values(query, "r").into_iter().next().unwrap_or_default();
+                if local {
+                    match path {
+                        p if p.starts_with("/page/") && PAGES.iter().any(|(name, _)| *name == &p[6..]) => {
+                            let html = page_html(&p[6..], &run, 0);
+                            send(reply, 200, "text/html; charset=utf-8", html.as_bytes());
+                        }
+                        "/probe.html" => send(reply, 200, "text/html; charset=utf-8", PROBE.as_bytes()),
+                        "/probe-ws.html" => send(reply, 200, "text/html; charset=utf-8", PROBE_WS.as_bytes()),
+                        "/static/site.css" => send(
+                            reply,
+                            200,
+                            "text/css",
+                            b"body{font:16px sans-serif;max-width:60em}img{display:block}",
+                        ),
+                        "/static/app.js" => send(reply, 200, "text/javascript", b"window.__app = 1;"),
+                        p if p.starts_with("/static/photo") => send(reply, 200, "image/gif", GIF),
+                        _ => send(reply, 404, "text/plain", b"not found"),
                     }
-                } else {
-                    let data = String::from_utf8(body)
-                        .ok()
-                        .and_then(|text| py::loads(&text).ok())
-                        .filter(|data| get(data, "run").is_some());
-                    let Some(data) = data else {
-                        send(reply, 400, "text/plain", b"bad result");
-                        return;
-                    };
-                    let run = py::str(get(&data, "run").expect("checked above"));
-                    lock().results.insert(run, data);
+                    return;
                 }
-                send(reply, 200, "text/plain", b"ok");
-                return;
-            }
-            let Some((path, query)) = split_target(&request.path) else {
-                return;
-            };
-            let (path, query) = (path.as_str(), query.as_str());
-            let run = query_values(query, "r").into_iter().next().unwrap_or_default();
-            if local {
-                match path {
-                    p if p.starts_with("/page/") && PAGES.iter().any(|(name, _)| *name == &p[6..]) => {
-                        let html = page_html(&p[6..], &run, 0);
-                        send(reply, 200, "text/html; charset=utf-8", html.as_bytes());
-                    }
-                    "/probe.html" => send(reply, 200, "text/html; charset=utf-8", PROBE.as_bytes()),
-                    "/probe-ws.html" => send(reply, 200, "text/html; charset=utf-8", PROBE_WS.as_bytes()),
-                    "/static/site.css" => send(
+                if path == "/ws" {
+                    // the uBlock Origin probe's socket got through
+                    let n = query_values(query, "n").into_iter().next().unwrap_or_default();
+                    lock().ws_seen.insert(n);
+                    send(reply, 404, "text/plain", b"no socket here");
+                    return;
+                }
+                let Some(r) = by_request(&host_name(request), path) else {
+                    send(reply, 404, "text/plain", b"not found");
+                    return;
+                };
+                if run != "probe" {
+                    lock().hits.entry(run.clone()).or_default().insert(r.id.to_string());
+                }
+                if delay != 0.0 {
+                    py::sleep(delay);
+                }
+                match r.kind {
+                    "script" => send(reply, 200, "text/javascript", script_for(r, &run).as_bytes()),
+                    "css" => send(reply, 200, "text/css", b"h1{font-weight:500}"),
+                    "img" => send(reply, 200, "image/gif", GIF),
+                    "iframe" => send(
                         reply,
                         200,
-                        "text/css",
-                        b"body{font:16px sans-serif;max-width:60em}img{display:block}",
+                        "text/html; charset=utf-8",
+                        b"<!doctype html><title>ad</title><p>ad</p>",
                     ),
-                    "/static/app.js" => send(reply, 200, "text/javascript", b"window.__app = 1;"),
-                    p if p.starts_with("/static/photo") => send(reply, 200, "image/gif", GIF),
-                    _ => send(reply, 404, "text/plain", b"not found"),
+                    _ => send(reply, 200, "text/plain", b"ok"),
                 }
-                return;
-            }
-            if path == "/ws" {
-                // the uBlock Origin probe's socket got through
-                let n = query_values(query, "n").into_iter().next().unwrap_or_default();
-                lock().ws_seen.insert(n);
-                send(reply, 404, "text/plain", b"no socket here");
-                return;
-            }
-            let Some(r) = by_request(&host_name(request), path) else {
-                send(reply, 404, "text/plain", b"not found");
-                return;
-            };
-            if run != "probe" {
-                lock().hits.entry(run.clone()).or_default().insert(r.id.to_string());
-            }
-            if delay != 0.0 {
-                py::sleep(delay);
-            }
-            match r.kind {
-                "script" => send(reply, 200, "text/javascript", script_for(r, &run).as_bytes()),
-                "css" => send(reply, 200, "text/css", b"h1{font-weight:500}"),
-                "img" => send(reply, 200, "image/gif", GIF),
-                "iframe" => send(
-                    reply,
-                    200,
-                    "text/html; charset=utf-8",
-                    b"<!doctype html><title>ad</title><p>ad</p>",
-                ),
-                _ => send(reply, 200, "text/plain", b"ok"),
-            }
-        })?;
+            })?;
         let port = server.port();
         Ok(ProofServer {
             _server: server,

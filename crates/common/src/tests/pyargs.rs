@@ -771,3 +771,133 @@ fn test_a_type_of_the_programs_own_is_checked_as_argparse_checks_it() {
     );
     assert!(p.format_usage_for(80).contains("[--pref NAME=VALUE]"));
 }
+
+// --- arguments that are not Unicode, and ints of any size -------------------------------------------------------
+
+/// An OS string Python reads as `text` with U+DC80 at its end (Windows: that lone surrogate; elsewhere the byte
+/// 0x80, which surrogateescape makes U+DC80).
+fn with_dc80(text: &str) -> std::ffi::OsString {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        let mut units: Vec<u16> = text.encode_utf16().collect();
+        units.push(0xDC80);
+        std::ffi::OsString::from_wide(&units)
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        let mut bytes = text.as_bytes().to_vec();
+        bytes.push(0x80);
+        std::ffi::OsString::from_vec(bytes)
+    }
+}
+
+fn os_parser() -> Parser {
+    Parser::new(
+        "p",
+        "d",
+        vec![
+            Opt::value("--browser").required(),
+            Opt::value("--work").required(),
+            Opt::value("--timeout").int().default("90"),
+            Opt::flag("--headed"),
+        ],
+    )
+}
+
+/// The last line argparse wrote on stderr, or the namespace.
+fn os_parse(args: Vec<std::ffi::OsString>) -> Result<Namespace, String> {
+    os_parser().parse_os_for(&args, 80).map_err(|stop| match stop {
+        Stop::Error(text) | Stop::Help(text) => text.trim_end().lines().last().unwrap_or("").to_string(),
+    })
+}
+
+fn os(text: &str) -> std::ffi::OsString {
+    std::ffi::OsString::from(text)
+}
+
+/// What Python 3.12.8's argparse did with these arguments (given as str with '\udc80', as sys.argv holds them).
+#[test]
+fn arguments_that_are_not_unicode_are_kept_and_shown_as_python_s() {
+    let a = os_parse(vec![os("--browser"), with_dc80("b"), os("--work"), os("w")]).unwrap();
+    assert_eq!(a.os("browser"), Some(with_dc80("b")));
+    assert_eq!(a.text("browser").unwrap().repr(), r"'b\udc80'");
+    assert_eq!(a.get("browser"), Some("b\u{fffd}"));
+    assert_eq!(a.big_int("timeout"), Some(crate::pyint::Int::from(90i64)));
+    let a = os_parse(vec![os("--browser=b\u{e9}"), os("--work"), os("w")]).unwrap();
+    assert_eq!(a.os("browser"), Some(os("b\u{e9}")));
+    let mut equals = os("--browser=");
+    equals.push(with_dc80("b"));
+    let a = os_parse(vec![equals, os("--work"), os("w")]).unwrap();
+    assert_eq!(a.os("browser"), Some(with_dc80("b")));
+    let base = || vec![os("--browser"), os("b"), os("--work"), os("w")];
+    let more = |extra: Vec<std::ffi::OsString>| {
+        let mut args = base();
+        args.extend(extra);
+        os_parse(args)
+    };
+    assert_eq!(
+        more(vec![with_dc80("x")]).unwrap_err(),
+        r"p: error: unrecognized arguments: x\udc80"
+    );
+    let mut bad = with_dc80("");
+    bad.push("1");
+    assert_eq!(
+        more(vec![os("--timeout"), bad]).unwrap_err(),
+        r"p: error: argument --timeout: invalid int value: '\udc801'"
+    );
+    assert_eq!(
+        os_parse(vec![
+            with_dc80("--bro"),
+            os("x"),
+            os("--browser"),
+            os("b"),
+            os("--work"),
+            os("w")
+        ])
+        .unwrap_err(),
+        r"p: error: unrecognized arguments: --bro\udc80 x"
+    );
+    assert_eq!(
+        os_parse(vec![with_dc80("-"), os("--browser"), os("b"), os("--work"), os("w")]).unwrap_err(),
+        r"p: error: unrecognized arguments: -\udc80"
+    );
+    let mut headed = os("--headed=");
+    headed.push(with_dc80(""));
+    assert_eq!(
+        more(vec![headed]).unwrap_err(),
+        r"p: error: argument --headed: ignored explicit argument '\udc80'"
+    );
+}
+
+#[test]
+fn an_int_option_holds_python_s_int_of_any_size() {
+    let base = || vec![os("--browser"), os("b"), os("--work"), os("w"), os("--timeout")];
+    let with = |value: &str| {
+        let mut args = base();
+        args.push(os(value));
+        os_parse(args)
+    };
+    let a = with("123456789012345678901234567890").unwrap();
+    assert_eq!(
+        a.big_int("timeout"),
+        crate::pyint::Int::from_decimal("123456789012345678901234567890")
+    );
+    assert_eq!(a.int("timeout"), Some(i64::MAX));
+    let a = with("\u{661}\u{662}").unwrap();
+    assert_eq!(a.big_int("timeout"), Some(crate::pyint::Int::from(12i64)));
+    let ones = "1".repeat(4301);
+    assert_eq!(
+        with(&ones).unwrap_err(),
+        format!("p: error: argument --timeout: invalid int value: '{ones}'")
+    );
+    assert_eq!(
+        with(&"1".repeat(4300))
+            .unwrap()
+            .big_int("timeout")
+            .unwrap()
+            .digit_count(),
+        4300
+    );
+}

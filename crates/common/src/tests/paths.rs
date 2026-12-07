@@ -4,6 +4,7 @@
 //! Paths as Python 3.12's pathlib and os.path give them: each expected value is what Python gave. The tests come
 //! from the copies these helpers replaced (pytext, build-tools, release, update-manifest), under their names.
 
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -150,6 +151,126 @@ fn glob_finds_files_below_a_folder() {
         vec!["a.md", "docs/b.md", "docs/deep/c.md", "tools/e.md"]
     );
     assert!(names("missing/**/*.md").is_empty());
+}
+
+/// The entries of `rglob(root)`, relative to it with `/` between their names, each with whether it is a file.
+fn rglob_names(root: &Path) -> Vec<String> {
+    rglob(root)
+        .into_iter()
+        .map(|(p, file)| {
+            let name = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            format!("{name}{}", if file { "" } else { "/" })
+        })
+        .collect()
+}
+
+/// Python 3.12.8's `Path.rglob("*")` on Windows: a junction is entered, a symbolic link to a folder listed but not
+/// entered; each folder's entries together, the folders in the order a top-down walk meets them; a loop of
+/// junctions followed until Windows refuses the path (the list and its length are what Python gave for this tree).
+#[cfg(windows)]
+#[test]
+fn rglob_goes_as_python_s_through_junctions_and_links() {
+    use std::process::Command;
+    let tmp = TempDir::new("thoron-rglob-").unwrap();
+    let root = tmp.path().join("t");
+    for folder in ["a/x", "b", "real/inner"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::write(root.join("a/f1"), "1").unwrap();
+    fs::write(root.join("real/inner/f2"), "2").unwrap();
+    fs::write(root.join("b/f3"), "3").unwrap();
+    let junction = |link: &Path, target: &Path| {
+        let made = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    };
+    junction(&root.join("junc"), &root.join("real"));
+    // a symbolic link needs the right to make one (developer mode); without it, what is left is checked
+    let linked = std::os::windows::fs::symlink_dir("real", root.join("sym")).is_ok();
+    let mut want = vec![
+        "a/",
+        "b/",
+        "junc/",
+        "real/",
+        "sym/",
+        "a/f1",
+        "a/x/",
+        "b/f3",
+        "junc/inner/",
+        "real/inner/",
+        "junc/inner/f2",
+        "real/inner/f2",
+    ];
+    if !linked {
+        want.retain(|name| *name != "sym/");
+    }
+    let found = rglob_names(&root);
+    assert_eq!(found, want);
+    assert!(!found.contains(&"sym/inner/".to_string()));
+    assert_eq!(
+        recursive_folders(&root)
+            .iter()
+            .map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"))
+            .collect::<Vec<_>>(),
+        ["", "a", "b", "junc", "real", "a/x", "junc/inner", "real/inner"]
+    );
+    // a junction back to the top: walked until Windows stops resolving the path (63 reparse points at most)
+    junction(&root.join(r"a\loop"), &root);
+    let found = rglob_names(&root);
+    if linked {
+        assert_eq!(found.len(), 830);
+    }
+    let mut head = vec![
+        "a/",
+        "b/",
+        "junc/",
+        "real/",
+        "sym/",
+        "a/f1",
+        "a/loop/",
+        "a/x/",
+        "b/f3",
+        "junc/inner/",
+        "real/inner/",
+        "a/loop/a/",
+    ];
+    if !linked {
+        head.retain(|name| *name != "sym/");
+    }
+    assert_eq!(found[..head.len()], head[..]);
+    let deepest = found
+        .iter()
+        .map(|name| name.trim_end_matches('/').split('/').count())
+        .max()
+        .unwrap();
+    assert_eq!(deepest, 129);
+}
+
+/// Python 3.12's `Path.rglob("*")` on Linux: a symbolic link to a folder (a loop too) is listed and not entered.
+#[cfg(unix)]
+#[test]
+fn rglob_lists_links_to_folders_without_entering_them() {
+    let tmp = TempDir::new("thoron-rglob-").unwrap();
+    let root = tmp.path().join("t");
+    for folder in ["a/x", "real/inner"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::write(root.join("a/f1"), "1").unwrap();
+    std::os::unix::fs::symlink("real", root.join("sym")).unwrap();
+    std::os::unix::fs::symlink("..", root.join("a/loop")).unwrap();
+    let found = rglob_names(&root);
+    let mut sorted = found.clone();
+    sorted.sort();
+    assert_eq!(
+        sorted,
+        ["a/", "a/f1", "a/loop/", "a/x/", "real/", "real/inner/", "sym/"]
+    );
+    // the top folder's entries first, each folder's together
+    assert!(found[..3].iter().all(|name| name.matches('/').count() == 1));
 }
 
 #[test]

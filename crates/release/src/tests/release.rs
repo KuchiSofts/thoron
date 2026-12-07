@@ -117,12 +117,14 @@ pub fn now() -> i64 {
     mf::parse_time("2026-12-01T12:00:00Z").unwrap()
 }
 
-pub fn people() -> Vec<serde_json::Value> {
-    serde_json::from_str(
+pub fn people() -> Vec<pyjson::Value> {
+    pyjson::loads(
         "[{\"type\": \"User\", \"login\": \"Alex313031\", \"contributions\": 4905}, {\"type\": \"User\", \"login\": \
          \"gz83\", \"contributions\": 18}, {\"type\": \"Anonymous\", \"name\": \"Someone Else\", \"email\": \
          \"someone@example.com\", \"contributions\": 1}]",
     )
+    .unwrap()
+    .into_list()
     .unwrap()
 }
 
@@ -154,7 +156,7 @@ pub fn credits() -> String {
     format!(
         "# Credits\n\nThorium, ungoogled-chromium and Bromite.\n\n{}\n{}{}\n",
         thoron_credits::START,
-        thoron_credits::render_contributors(&rel::credits_people(&people()))
+        thoron_credits::render_contributors(&people())
             .unwrap()
             .to_string_lossy(),
         thoron_credits::END
@@ -403,7 +405,7 @@ pub struct ReleaseFixture {
     /// What git lists as the repository's tags.
     pub tags: RefCell<Vec<String>>,
     /// What GitHub lists as upstream's contributors, or the class of what asking raised.
-    pub people: RefCell<Result<Vec<serde_json::Value>, String>>,
+    pub people: RefCell<Result<Vec<pyjson::Value>, String>>,
     pub fetches: RefCell<Vec<String>>,
     pub tag_asks: RefCell<Vec<PathBuf>>,
     pub key_reads: RefCell<Vec<PathBuf>>,

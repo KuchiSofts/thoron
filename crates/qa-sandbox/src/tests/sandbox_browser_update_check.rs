@@ -7,8 +7,8 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::path::Path;
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
@@ -268,6 +268,130 @@ fn test_the_proxy_refuses_anything_but_github() {
         text.trim_end().ends_with(" refused ['GET', 'http://example.com/']"),
         "{text}"
     );
+}
+
+/// What `Proxy.handle()` did with what a client sent (then the client's sending side shut): what it raised, and
+/// all it answered.
+fn proxy_raised(sent: &[u8], upstream: u16, log: &Path) -> (std::result::Result<(), String>, String) {
+    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = proxy.local_addr().unwrap().port();
+    let log = log.to_path_buf();
+    let handler = thread::spawn(move || {
+        let (conn, _) = proxy.accept().unwrap();
+        proxy_handle(conn, upstream, &log)
+    });
+    let mut conn = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    conn.write_all(sent).unwrap();
+    conn.shutdown(Shutdown::Write).unwrap();
+    let mut got = Vec::new();
+    let _ = conn.read_to_end(&mut got);
+    (handler.join().unwrap(), String::from_utf8_lossy(&got).into_owned())
+}
+
+#[test]
+fn test_what_the_proxy_raised_is_pythons_exception() {
+    let temp = Temp::new("proxy-raised");
+    let log = temp.path().join("proxy.txt");
+    let connect = "CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n";
+    let asked = |auth: &str| format!("{connect}Proxy-Authorization: NTLM {auth}\r\n\r\n").into_bytes();
+    // base64.b64decode's refusals
+    assert_eq!(
+        proxy_raised(&asked("QQ="), 1, &log).0,
+        Err("binascii.Error: Incorrect padding".into())
+    );
+    assert_eq!(
+        proxy_raised(&asked("QUJDR"), 1, &log).0,
+        Err(
+            "binascii.Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a \
+             multiple of 4"
+                .into()
+        )
+    );
+    let mut latin = asked("QUJD");
+    latin.splice(connect.len() + 26..connect.len() + 26, [0xe9u8]);
+    assert_eq!(
+        proxy_raised(&latin, 1, &log).0,
+        Err("ValueError: string argument should contain only ASCII characters".into())
+    );
+    // an NTLM message too short for its kind: struct.unpack's refusal
+    let short = ntlm(b"NTLMSSP\0\x01\x00");
+    assert_eq!(
+        proxy_raised(&asked(&short), 1, &log).0,
+        Err("struct.error: unpack requires a buffer of 4 bytes".into())
+    );
+    // signed in, but the stand-in is not there: socket.create_connection's refusal
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+    let gone_port = gone.local_addr().unwrap().port();
+    drop(gone);
+    let mut answer = b"NTLMSSP\0".to_vec();
+    answer.extend_from_slice(&3u32.to_le_bytes());
+    let (raised, answered) = proxy_raised(&asked(&ntlm(&answer)), gone_port, &log);
+    let raised = raised.unwrap_err();
+    assert!(raised.starts_with("ConnectionRefusedError: "), "{raised}");
+    assert_eq!(answered, "");
+    // each step was noted before it raised
+    let notes: Vec<String> = fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(|l| l.split_once(' ').unwrap().1.to_string())
+        .collect();
+    assert_eq!(notes, ["NTLM message 3", "tunnel to github.com:443"]);
+    // no sign-in asked for, and the client ends: nothing raised
+    let (raised, answered) = proxy_raised(format!("{connect}\r\n").as_bytes(), 1, &log);
+    assert_eq!(raised, Ok(()));
+    assert!(answered.starts_with("HTTP/1.1 407 "), "{answered}");
+}
+
+#[test]
+fn test_a_proxy_log_that_cannot_be_written_ends_the_connection() {
+    // proxy_note's open() raised: the connection ends before the proxy answers
+    let temp = Temp::new("proxy-log-folder");
+    let folder = temp.path().join("proxy.txt");
+    fs::create_dir_all(&folder).unwrap();
+    let (raised, answered) = proxy_raised(b"GET http://example.com/ HTTP/1.1\r\n\r\n", 1, &folder);
+    let raised = raised.unwrap_err();
+    let named = thoron_common::python::repr(&thoron_qa::files::py_path(&folder));
+    let expected = if cfg!(windows) {
+        format!("PermissionError: [Errno 13] Permission denied: {named}")
+    } else {
+        format!("IsADirectoryError: [Errno 21] Is a directory: {named}")
+    };
+    assert_eq!(raised, expected);
+    assert_eq!(answered, "");
+}
+
+#[test]
+fn test_the_drive_saves_what_it_saw_and_a_last_save_that_fails_ends_it() {
+    let temp = Temp::new("drive");
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = gone.local_addr().unwrap().port();
+    drop(gone);
+    let mut drive = Drive {
+        port,
+        read: String::new(),
+        app: temp.path().join("app"),
+        out: temp.path().join("close.json"),
+        trace: temp.path().join("trace.txt"),
+        found: Default::default(),
+    };
+    // no browser: what close raised is noted, and the file saved
+    drive.run("close").unwrap();
+    let saved: Value = serde_json::from_str(&fs::read_to_string(&drive.out).unwrap()).unwrap();
+    let errors = saved["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1, "{saved}");
+    assert!(errors[0].as_str().unwrap().starts_with("close: "), "{saved}");
+    // the file is a folder: the last save() raises, and the script ends with it
+    drive.out = temp.path().join("folder.json");
+    fs::create_dir_all(&drive.out).unwrap();
+    let raised = drive.run("nothing").unwrap_err().line();
+    let named = thoron_common::python::repr(&thoron_qa::files::py_path(&drive.out));
+    let expected = if cfg!(windows) {
+        format!("PermissionError: [Errno 13] Permission denied: {named}")
+    } else {
+        format!("IsADirectoryError: [Errno 21] Is a directory: {named}")
+    };
+    assert_eq!(raised, expected);
 }
 
 const RESULTS: &str = r"C:\ThoronTest\out\results.json";
@@ -714,11 +838,15 @@ fn test_the_stand_in_serves_the_release_files_only() {
     fs::write(www.join("thoron-x-installer.exe"), b"installer bytes").unwrap();
     fs::write(temp.path().join("outside.exe"), b"no").unwrap();
     let release = "/KuchiSofts/thoron/releases/download/v0.1.2/";
-    assert!(release_file(&format!("{release}thoron-x-installer.exe"), &www).is_some());
-    assert!(release_file("/other/thoron-x-installer.exe", &www).is_none());
-    assert!(release_file(&format!("{release}..%5Coutside.exe"), &www).is_none());
-    assert!(release_file(&format!("{release}.."), &www).is_none());
-    assert!(release_file(release, &www).is_none());
+    assert!(release_file(&format!("{release}thoron-x-installer.exe"), &www)
+        .unwrap()
+        .is_some());
+    assert!(release_file("/other/thoron-x-installer.exe", &www).unwrap().is_none());
+    assert!(release_file(&format!("{release}..%5Coutside.exe"), &www)
+        .unwrap()
+        .is_none());
+    assert!(release_file(&format!("{release}.."), &www).unwrap().is_none());
+    assert!(release_file(release, &www).unwrap().is_none());
     let log = temp.path().join("served.txt");
     let sent = format!(
         "GET {release}thoron-x-installer.exe HTTP/1.1\r\nHost: github.com\r\n\r\n\
@@ -750,6 +878,85 @@ fn test_the_stand_in_serves_the_release_files_only() {
             format!("404 {release}missing.exe")
         ]
     );
+}
+
+#[test]
+fn test_the_stand_in_joins_a_name_as_pathlib_does() {
+    // measured with Python 3.12.8: WWW / name, then is_file() and parent == WWW
+    let temp = Temp::new("www-join");
+    let www = temp.path().join("www");
+    fs::create_dir_all(&www).unwrap();
+    fs::write(www.join("x.exe"), b"x").unwrap();
+    let release = "/KuchiSofts/thoron/releases/download/v0.1.2/";
+    let served = |name: &str| release_file(&format!("{release}{name}"), &www).unwrap();
+    if cfg!(windows) {
+        // a name with www's own drive (in any case) is the file under www, named with the name's drive
+        let text = www.to_string_lossy().into_owned();
+        let drive = text.chars().next().unwrap();
+        for letter in [drive.to_ascii_lowercase(), drive.to_ascii_uppercase()] {
+            assert_eq!(
+                served(&format!("{letter}:x.exe")),
+                Some(PathBuf::from(format!("{letter}:{}", &text[2..])).join("x.exe"))
+            );
+        }
+        let other = if drive.eq_ignore_ascii_case(&'q') { 'r' } else { 'q' };
+        assert_eq!(served(&format!("{other}:x.exe")), None);
+        // the file's own stream is the file
+        assert_eq!(served("x.exe::$DATA"), Some(www.join("x.exe::$DATA")));
+        for name in [r"\:x", "1:x.exe", "x.exe:", &format!("{}:", drive.to_ascii_lowercase())] {
+            assert_eq!(served(name), None, "{name}");
+        }
+    } else {
+        // no drives: the colon is part of the name
+        fs::write(www.join("c:x.exe"), b"x").unwrap();
+        assert_eq!(served("c:x.exe"), Some(www.join("c:x.exe")));
+    }
+}
+
+/// What the stand-in answered one request, until it closed the connection.
+fn served_answer(server: &thoron_qa::http::Server, name: &str) -> Vec<u8> {
+    let mut conn = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let path = format!("/KuchiSofts/thoron/releases/download/v0.1.2/{name}");
+    conn.write_all(format!("GET {path} HTTP/1.1\r\nHost: github.com\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
+    let mut answered = Vec::new();
+    let _ = conn.read_to_end(&mut answered);
+    answered
+}
+
+#[test]
+fn test_what_the_stand_ins_handler_raised_ends_the_connection_without_an_answer() {
+    // do_GET raised: nothing more is sent, the connection ends, and the server reports it on stderr
+    let temp = Temp::new("www-raised");
+    let www = temp.path().join("www");
+    fs::create_dir_all(&www).unwrap();
+    fs::write(www.join("x.exe"), b"x").unwrap();
+    // the log is a folder: open(LOG, "a") raises before the request is answered
+    let folder = temp.path().join("served-folder");
+    fs::create_dir_all(&folder).unwrap();
+    let server = serve_files(&www, &folder).unwrap();
+    assert_eq!(served_answer(&server, "x.exe"), b"");
+    assert_eq!(served_answer(&server, "missing.exe"), b"");
+    // a file the browser may not read: logged as found, then read_bytes() raises
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let log = temp.path().join("served.txt");
+        let server = serve_files(&www, &log).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(www.join("x.exe"))
+            .unwrap();
+        assert_eq!(served_answer(&server, "x.exe"), b"");
+        drop(held);
+        let answered = String::from_utf8(served_answer(&server, "x.exe")).unwrap();
+        assert!(answered.starts_with("HTTP/1.1 200 OK\r\n"), "{answered}");
+        let lines = fs::read_to_string(&log).unwrap();
+        let path = "/KuchiSofts/thoron/releases/download/v0.1.2/x.exe";
+        assert_eq!(lines, format!("200 {path}\r\n200 {path}\r\n"));
+    }
 }
 
 #[test]

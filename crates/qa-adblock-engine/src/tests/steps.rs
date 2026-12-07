@@ -23,7 +23,9 @@ mod fakes {
 
     #[test]
     fn test_every_step_as_it_should_be() {
-        assert!(step_problems(&good(), &asked(&["/page.html", "/worker.js"])).is_empty());
+        assert!(step_problems(&good(), &asked(&["/page.html", "/worker.js"]))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -31,7 +33,7 @@ mod fakes {
         // what Google Docs met: the call failed instead of being answered
         let mut seen = good();
         seen["worker"] = json!({"status": 0, "text": ""});
-        let found = step_problems(&seen, &[]);
+        let found = step_problems(&seen, &[]).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].starts_with("worker:"));
     }
@@ -40,8 +42,8 @@ mod fakes {
     fn test_an_answer_that_is_not_empty_or_a_request_that_got_out() {
         let mut seen = good();
         seen["page"] = json!({"status": 200, "text": "real"});
-        assert!(step_problems(&seen, &[])[0].contains("page:"));
-        assert!(step_problems(&good(), &asked(&["/api/plain?from=worker"]))[0].contains("reached the server"));
+        assert!(step_problems(&seen, &[]).unwrap()[0].contains("page:"));
+        assert!(step_problems(&good(), &asked(&["/api/plain?from=worker"])).unwrap()[0].contains("reached the server"));
     }
 
     #[test]
@@ -57,7 +59,7 @@ mod fakes {
         let mut seen = good();
         seen["plain"] = json!({"status": 200, "text": "real"});
         assert_eq!(
-            step_problems(&seen, &[]),
+            step_problems(&seen, &[]).unwrap(),
             vec!["plain: got {'status': 200, 'text': 'real'}, not status 0"]
         );
     }

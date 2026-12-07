@@ -66,8 +66,8 @@ Component: adblock-rust (native ad blocking, in development)
 
 Component: .NET number conversion (crates/common/src/netfx.rs, the QA tools' model of Windows PowerShell 5.1)
   Copyright: .NET Foundation and Contributors
-  Licence:   MIT (https://github.com/dotnet/runtime). The steps of number.cpp written again in Rust, with
-             its tables of powers of ten; no file is copied.
+  Licence:   MIT (https://github.com/dotnet/coreclr, release/2.1). Follows the steps of number.cpp and uses
+             its tables of powers of ten, written again in Rust; no file is copied.
 
 Component: Argon2 reference implementation (the passphrase of portable copies, in development)
   Copyright: Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson and Samuel Neves

@@ -102,9 +102,9 @@ author publishes no licence; those patches need the author's permission, or a re
   Apache-2.0. Thoron builds its portable C code unmodified (`third_party/argon2`) and checks it against the RFC
   9106 test vector.
 - .NET number conversion (the QA tools only): .NET Foundation and contributors,
-  [dotnet/runtime](https://github.com/dotnet/runtime), MIT. `crates/common/src/netfx.rs` follows the steps of
-  .NET's number.cpp (reading a number into a decimal or a double, and the "R" and "G15" formats) and uses its
-  tables of powers of ten, so the checks read and write numbers exactly as Windows PowerShell 5.1 did. It is
+  [dotnet/coreclr](https://github.com/dotnet/coreclr) release/2.1, MIT. `crates/common/src/netfx.rs` follows
+  the steps of number.cpp (reading a number into a decimal or a double, and the "R" and "G15" formats) and uses
+  its tables of powers of ten, so the checks read and write numbers exactly as Windows PowerShell 5.1 did. It is
   written in Rust; no file is copied, and nothing of it ships in the browser.
 - uBlock Origin: Raymond Hill ([@gorhill](https://github.com/gorhill)) and contributors,
   GPL-3.0 (https://github.com/gorhill/uBlock). Thoron bundled the unmodified official release as a separate

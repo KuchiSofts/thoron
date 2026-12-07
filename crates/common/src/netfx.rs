@@ -6,9 +6,11 @@
 //! "R" and as "G15" (over the C runtime's `_ecvt`). Its double reading is not always the nearest double, and "R"
 //! picks 15 or 17 digits by that reading, so neither is Rust's own.
 //!
-//! The steps follow .NET's number.cpp (MIT License, Copyright (c) .NET Foundation and Contributors); the powers
-//! of ten are the tables in .NET Framework 4.x's clr.dll, bit for bit. Measured against Windows PowerShell 5.1:
-//! 79,925 texts read as the same double, their "R" and "G15" the same text, and 4,851 read as the same decimal.
+//! The steps follow .NET's number.cpp (MIT License, Copyright (c) .NET Foundation and Contributors), and the powers
+//! of ten are the tables of powers of ten that number.cpp defines (dotnet/coreclr release/2.1: `rgval64Power10`,
+//! `rgval64Power10By16` and their exponents). Every entry is pinned by a test against what Windows PowerShell 5.1
+//! reads: 79,925 texts read as the same double, their "R" and "G15" the same text, and 4,851 read as the same
+//! decimal.
 
 /// .NET's NUMBER: the digits (at most 50, no leading zero), where the point goes (`scale` digits before it) and
 /// the sign.
@@ -178,9 +180,11 @@ pub fn parse_decimal(text: &str) -> Option<Decimal> {
     })
 }
 
-// clr.dll's tables: 10^1 to 10^15 and 10^-1 to 10^-15, 10^16 to 10^336 and 10^-16 to 10^-336 by 16, each a 64-bit
-// mantissa whose top bit is set, and the binary exponents both directions share
-const POWER_10: [u64; 15] = [
+// number.cpp's tables (`rgval64Power10`, `rgexp64Power10`, `rgval64Power10By16`, `rgexp64Power10By16`): 10^1 to
+// 10^15 and 10^-1 to 10^-15, 10^16 to 10^336 and 10^-16 to 10^-336 by 16, each a 64-bit mantissa whose top bit is
+// set, and the binary exponents both directions share. They are not the nearest mantissas of 10^n (they carry the
+// error of how they were first made), which is why .NET does not always read the nearest double.
+pub(crate) const POWER_10: [u64; 15] = [
     0xa000000000000000,
     0xc800000000000000,
     0xfa00000000000000,
@@ -197,7 +201,7 @@ const POWER_10: [u64; 15] = [
     0xb5e620f480000000,
     0xe35fa931a0000000,
 ];
-const POWER_01: [u64; 15] = [
+pub(crate) const POWER_01: [u64; 15] = [
     0xcccccccccccccccd,
     0xa3d70a3d70a3d70b,
     0x83126e978d4fdf3c,
@@ -214,8 +218,8 @@ const POWER_01: [u64; 15] = [
     0xb424dc35095cd813,
     0x901d7cf73ab0acdc,
 ];
-const POWER_10_EXP: [i32; 15] = [4, 7, 10, 14, 17, 20, 24, 27, 30, 34, 37, 40, 44, 47, 50];
-const POWER_10_16: [u64; 21] = [
+pub(crate) const POWER_10_EXP: [i32; 15] = [4, 7, 10, 14, 17, 20, 24, 27, 30, 34, 37, 40, 44, 47, 50];
+pub(crate) const POWER_10_16: [u64; 21] = [
     0x8e1bc9bf04000000,
     0x9dc5ada82b70b59e,
     0xaf298d050e4395d6,
@@ -238,7 +242,7 @@ const POWER_10_16: [u64; 21] = [
     0x81842f29f2cce373,
     0x8fcac257558ee4e2,
 ];
-const POWER_01_16: [u64; 21] = [
+pub(crate) const POWER_01_16: [u64; 21] = [
     0xe69594bec44de160,
     0xcfb11ead453994c3,
     0xbb127c53b17ec165,
@@ -261,7 +265,7 @@ const POWER_01_16: [u64; 21] = [
     0xfd00b89747823938,
     0xe3e27a444d8d991a,
 ];
-const POWER_10_16_EXP: [i32; 21] = [
+pub(crate) const POWER_10_16_EXP: [i32; 21] = [
     54, 107, 160, 213, 266, 319, 373, 426, 479, 532, 585, 638, 691, 745, 798, 851, 904, 957, 1010, 1064, 1117,
 ];
 

@@ -324,3 +324,42 @@ fn a_number_past_a_decimal_is_not_one_and_reads_as_a_double() {
     assert_eq!(parse_decimal("79228162514264337593543950336"), None);
     assert_eq!(parse_decimal("1e5"), None, "an exponent is not a decimal's");
 }
+
+/// The entries number.cpp's own CheckTables() pins (dotnet/coreclr release/2.1, MIT): 10^1 and its exponent,
+/// 10^16 and its exponent, and 10^-16.
+#[test]
+fn the_tables_hold_what_number_cpp_s_check_tables_pins() {
+    use crate::netfx::{POWER_01_16, POWER_10, POWER_10_16, POWER_10_16_EXP, POWER_10_EXP};
+    assert_eq!((POWER_10[0], POWER_10_EXP[0]), (0xa000000000000000, 4));
+    assert_eq!((POWER_10_16[0], POWER_10_16_EXP[0]), (0x8e1bc9bf04000000, 54));
+    assert_eq!(POWER_01_16[0], 0xe69594bec44de160);
+}
+
+/// What can be worked out on its own: every mantissa has its top bit set, 10^1 to 10^16 are exact, and each
+/// exponent is the bit length of 10^n (10^-n shares it).
+#[test]
+fn the_tables_hold_the_exact_powers_where_64_bits_can() {
+    use crate::netfx::{POWER_01, POWER_01_16, POWER_10, POWER_10_16, POWER_10_16_EXP, POWER_10_EXP};
+    for m in POWER_10.iter().chain(&POWER_01).chain(&POWER_10_16).chain(&POWER_01_16) {
+        assert!(m >> 63 == 1, "{m:016x}");
+    }
+    let exact = |n: u32| {
+        let p = 10u128.pow(n);
+        let bits = 128 - p.leading_zeros();
+        ((p << (128 - bits)) >> 64) as u64
+    };
+    for n in 1..=15 {
+        assert_eq!(POWER_10[n as usize - 1], exact(n), "10^{n}");
+        assert_eq!(
+            POWER_10_EXP[n as usize - 1],
+            (128 - 10u128.pow(n).leading_zeros()) as i32,
+            "10^{n}"
+        );
+    }
+    assert_eq!(POWER_10_16[0], exact(16));
+    // 10^(16k) has floor(16k * log2(10)) + 1 bits; f64's log2(10) leaves no doubt below 10^400
+    for (k, &e) in POWER_10_16_EXP.iter().enumerate() {
+        let n = 16.0 * (k as f64 + 1.0);
+        assert_eq!(e, (n * std::f64::consts::LOG2_10).floor() as i32 + 1, "10^{n}");
+    }
+}

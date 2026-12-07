@@ -11,7 +11,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Release:** a release of several variants can be combined when it is signed: ThoronSetup.exe, which each build makes on its own, and the tools come from one variant (`prepare --without-setup` for the others), and `combine` says so when they differ.
 - **Native messaging:** Thoron finds the helpers programs register for it, for Thorium and for Chromium, as well as Chrome's, so a password manager or a download manager reaches it; its own key comes first.
 - **QA tools:** a check that plays every common video and audio format to its end, at 1080p and 4K, and counts dropped frames; and a Windows Sandbox check of native messaging.
-- **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `tools/docs/demo/record.py`.
+- **Docs:** the README shows Thoron at work: recordings of Thoron adblock and Thoron M-Notifier and pictures of the ad blocker's dashboard, made from a build on a new profile and a made-up local site by `thoron-demo`.
 - **Windows ARM64:** an installer and a portable package for Windows on ARM, cross-compiled; every program and library in them checked to be ARM64.
 - **QA tools:** a portable copy on a write-protected drive, and a drive pulled out while Thoron runs, checked in Windows Sandbox.
 - **QA tools:** a Windows Sandbox check that runs the portable package and its update from drives formatted exFAT and FAT32, as USB drives are.
@@ -312,6 +312,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **QA tools:** each Windows Sandbox check writes its Sandbox configuration with its own command for the program inside; no tool writes PowerShell command text any more. Every configuration is the same as before, byte for byte (all 19 pinned by a test).
+- **Tools:** the help texts, headers and comments of the Rust tools, and the threat model and the build and portable notes, name the Rust programs (`thoron-qa bench`, `thoron-release release prepare`) where they named the Python files they came from. Every command's own help prints as before, and the old script name still works as a command. Upstream's and Chromium's Python, test data and dated notes keep their names.
 - **Tools:** the last known differences from the Python tools are closed: one exact `int()` for every tool at any size, Windows file errors worded as the C runtime words them, folder walks that enter junctions as Python 3.12 does, the test servers report a failed request as Python's did, and the browser checks keep command-line arguments that are not valid Unicode.
 - **Tools:** no tool starts PowerShell on the PC any more: the program rename reads and writes shortcuts through Windows' shortcut interface (names in any language now kept, where PowerShell lost them), and the checks that list running programs ask WMI directly.
 - **Tools:** what the Rust tools copy of Python's own behaviour is in one place each: urlsplit and parse_qs, Python's sort for floats and exact number comparisons, max and min, dates, exit codes and OS error texts, folder making, rglob and path order; the QA checks share thoron-qa's helpers.
@@ -366,6 +368,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the browser update check's stand-in update server, its sign-in proxy and the drive of the installed copy stop where the Python check raised (a file that cannot be read or written, a broken sign-in message, a lost connection), with Python's words, where they went on.
 - **Program rename:** `thoron-exe-rename` retargets taskbar pins too, as its guide said; the shortcuts in the hidden `User Pinned` folder were never reached before.
 - **QA tools:** the native messaging Sandbox check waits until its test page can send a native message before asking the hosts, and reports a question that failed instead of reading it as no answers (it could fail on a fast PC).
 - **Import:** a portable copy that takes over an upstream Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
@@ -415,6 +418,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** links broken by the house style cleanup work again.
 
 ### Removed
+- **QA tools:** code nothing called after the Sandbox checks moved to Rust (the Sandbox script writer, two benchmark wrappers, a window text reader).
 
 - **Privacy:** the first start no longer opens Thorium's website.
 - **Build:** three patches whose author publishes no licence and that Thoron does not need; a part of a fourth.

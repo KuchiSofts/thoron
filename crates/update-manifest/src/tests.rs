@@ -1807,6 +1807,28 @@ fn test_signed_bytes_that_are_no_manifest_are_refused_after_the_signature() {
 }
 
 #[test]
+fn test_a_float_json_cannot_hold_is_refused_in_python_s_words() {
+    let nan = changed(&[put(&["notes"], Value::Float(f64::NAN))]);
+    let words = canonical(&nan).unwrap_err().to_string();
+    assert!(
+        words.ends_with("Out of range float values are not JSON compliant: nan"),
+        "{words}"
+    );
+    let both = Value::Map(
+        vec![
+            ("z".into(), Value::Float(f64::NEG_INFINITY)),
+            ("a".into(), Value::Float(f64::INFINITY)),
+        ]
+        .into(),
+    );
+    let words = canonical(&both).unwrap_err().to_string();
+    assert!(
+        words.ends_with("Out of range float values are not JSON compliant: inf"),
+        "{words}"
+    );
+}
+
+#[test]
 fn test_only_a_valid_manifest_in_its_written_form_is_signed() {
     let s = signed_example();
     let one_line = pyjson::dumps_finite(

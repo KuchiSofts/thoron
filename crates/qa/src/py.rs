@@ -51,6 +51,14 @@ pub fn median(values: &[f64]) -> f64 {
     thoron_common::python::median(values).unwrap_or(f64::NAN)
 }
 
+/// The words of the StatisticsError (a ValueError) `statistics.median([])` raises.
+pub const NO_MEDIAN: &str = "no median for empty data";
+
+/// `statistics.median(values)`. Err: no values (StatisticsError).
+pub fn median_of(values: &[f64]) -> Result<f64> {
+    thoron_common::python::median(values).ok_or_else(|| Error::Value(NO_MEDIAN.into()))
+}
+
 /// `max(values) - min(values)` (-inf for no values, where Python raises ValueError).
 pub fn range(values: &[f64]) -> f64 {
     let max = thoron_common::python::max(values).unwrap_or(f64::NEG_INFINITY);

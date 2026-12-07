@@ -138,7 +138,10 @@ pub fn summarise(values: &[f64], floor: f64) -> Result<Map> {
 pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map> {
     let all: Vec<f64> = series.iter().flatten().copied().collect();
     let mut out = summarise(&all, floor)?;
-    let medians: Vec<f64> = series.iter().map(|values| py::median(values)).collect();
+    let medians = series
+        .iter()
+        .map(|values| py::median_of(values))
+        .collect::<Result<Vec<f64>>>()?;
     let mid = py::median(&medians);
     let rng = py::range(&medians);
     let spread = if mid != 0.0 { rng / mid * 100.0 } else { 0.0 };

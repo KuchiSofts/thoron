@@ -161,6 +161,15 @@ fn test_series_that_disagree_are_not_repeatable() {
 }
 
 #[test]
+fn test_an_empty_series_among_full_ones_is_refused_as_statistics_refused_it() {
+    let e = summarise_series(&[vec![100.0, 101.0, 102.0], vec![]], 0.0).unwrap_err();
+    assert_eq!(e.line(), "statistics.StatisticsError: no median for empty data");
+    // fewer than 3 runs in all is still bench.py's own refusal, met first
+    let e = summarise_series(&[vec![100.0], vec![]], 0.0).unwrap_err();
+    assert_eq!(e.line(), "BenchError: at least 3 runs are needed");
+}
+
+#[test]
 fn test_a_measure_near_zero_uses_its_floor_across_series() {
     let s = summarise_series(&[vec![0.0, 0.1, 0.0], vec![0.1, 0.1, 0.0]], 0.1).unwrap();
     assert_eq!(s["series_repeatable"], json!(true));

@@ -155,7 +155,7 @@ pub fn os_text(e: &io::Error) -> String {
 
 /// The ValueError subclass a text comes from, as the last line of a traceback names it: json's "Expecting value:
 /// line 1 column 1 (char 0)" is a json.decoder.JSONDecodeError, "'utf-8' codec can't decode ..." a
-/// UnicodeDecodeError.
+/// UnicodeDecodeError, statistics' "no median for empty data" a statistics.StatisticsError.
 fn value_kind(text: &str) -> &'static str {
     static JSON: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r": line \d+ column \d+ \(char \d+\)\z").expect("valid"));
@@ -163,6 +163,8 @@ fn value_kind(text: &str) -> &'static str {
         "UnicodeDecodeError"
     } else if JSON.is_match(text) {
         "json.decoder.JSONDecodeError"
+    } else if text == crate::py::NO_MEDIAN {
+        "statistics.StatisticsError"
     } else {
         "ValueError"
     }

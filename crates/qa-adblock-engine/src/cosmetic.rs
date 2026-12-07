@@ -211,8 +211,10 @@ fn page_server(c: &Value) -> Result<(Server, Posted)> {
             send(reply, 200, "text/plain", b"ok");
             return;
         }
-        let Ok((path, _)) = common::urlsplit(&request.path) else {
-            return;
+        let (path, _) = match common::urlsplit(&request.path) {
+            Ok(split) => split,
+            // urlsplit's ValueError: Python's handler raised
+            Err(text) => return reply.fail(format!("ValueError: {text}")),
         };
         let host = common::host_of(request);
         let html = "text/html; charset=utf-8";

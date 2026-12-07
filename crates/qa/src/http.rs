@@ -8,7 +8,9 @@
 //! or HTTP/1.1 ones that keep it open as a handler with `protocol_version = "HTTP/1.1"` does). Requests are read
 //! as `parse_request()` reads them (the 65536-byte line limits, the version checks, HTTP/0.9, the headers as
 //! `http.client.parse_headers` reads them, "Expect: 100-continue"), and answers written as `send_response()`,
-//! `send_header()`, `end_headers()`, `send_error()` and `wfile.write()` write them.
+//! `send_header()`, `end_headers()`, `send_error()` and `wfile.write()` write them. What the handler raised (and
+//! what the server's own reading and writing raised) ends the connection and is reported on stderr as
+//! socketserver's `handle_error` reports it, the exception's last line in place of its traceback.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
@@ -342,6 +344,9 @@ pub struct Handling {
     /// `log_message()` kept as Python has it (not silenced, as the checks' handlers silence it): each answer and
     /// each error written on the error stream ([`log_line`]).
     pub log: bool,
+    /// The server's `handle_error()` silenced (overridden to do nothing): what a handler raised ends its connection
+    /// without the report on stderr.
+    pub quiet_errors: bool,
 }
 
 impl Default for Handling {
@@ -352,6 +357,7 @@ impl Default for Handling {
             read_body: true,
             server: SERVER,
             log: false,
+            quiet_errors: false,
         }
     }
 }
@@ -387,6 +393,8 @@ pub struct Responder {
     close: bool,
     /// The handler raised, in Python: nothing more is sent, and the connection ends.
     failed: bool,
+    /// What was raised, as the last line of its traceback, for `handle_error()` to report.
+    raised: Option<String>,
     /// The Server header ([`Handling::server`]).
     server: &'static str,
     /// [`Handling::log`], the client's address and `requestline`, for the log lines.
@@ -693,11 +701,27 @@ impl Responder {
     }
 
     /// The handler gave up (it raised, in Python): what it buffered is dropped, nothing more is sent, and the
-    /// connection is closed after it.
+    /// connection is closed after it. Nothing is reported ([`Responder::fail`] reports what was raised).
     pub fn abort(&mut self) {
         self.failed = true;
         self.close = true;
         self.head.clear();
+    }
+
+    /// The handler raised `exception` (the last line of its traceback, "ValueError: ..."): as [`Responder::abort`],
+    /// and the server reports it on stderr as socketserver's `handle_error()` does, unless the server silences it
+    /// ([`Handling::quiet_errors`]).
+    pub fn fail(&mut self, exception: impl Into<String>) {
+        self.abort();
+        if self.raised.is_none() {
+            self.raised = Some(exception.into());
+        }
+    }
+
+    /// [`Responder::fail`] with the OSError Python raises for `error` (a write to, or a read from, a connection the
+    /// other end dropped: "ConnectionResetError: [WinError 10054] ...").
+    pub fn fail_os(&mut self, error: &io::Error) {
+        self.fail(raised_by(error));
     }
 
     /// `rfile.read(n)`: up to `n` bytes of the request's body, fewer when the other end stops sending (all it
@@ -724,6 +748,30 @@ impl Responder {
     pub fn stream(&mut self) -> &mut dyn Write {
         self.input.get_mut()
     }
+}
+
+/// The OSError Python raises for an error of a connection, as its traceback ends: the class its errno makes and
+/// the system's number and words.
+pub fn raised_by(error: &io::Error) -> String {
+    let class = match error.raw_os_error() {
+        Some(code) if cfg!(windows) => {
+            thoron_common::python::os_error_class(thoron_common::python::winerror_to_errno(code))
+        }
+        Some(errno) => thoron_common::python::os_error_class(errno),
+        None => "OSError",
+    };
+    format!("{class}: {}", crate::error::os_text(error))
+}
+
+/// socketserver's `handle_error(request, client_address)`: a line of 40 dashes, the client, what was raised (the
+/// last line of the traceback in place of the whole), and the dashes again.
+pub fn error_report(client: SocketAddr, raised: &str) -> String {
+    let line = "-".repeat(40);
+    let client = match client {
+        SocketAddr::V4(v4) => format!("('{}', {})", v4.ip(), v4.port()),
+        SocketAddr::V6(v6) => format!("('{}', {}, {}, {})", v6.ip(), v6.port(), v6.flowinfo(), v6.scope_id()),
+    };
+    format!("{line}\nException occurred during processing of request from {client}\n{raised}\n{line}\n")
 }
 
 /// `html.escape(text, quote=False)`.
@@ -903,6 +951,7 @@ pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handl
         method: String::new(),
         close: true,
         failed: false,
+        raised: None,
         server: handling.server,
         log: handling.log,
         client: None,
@@ -915,6 +964,11 @@ pub fn serve_connection(conn: Box<dyn Conn>, handling: Handling, handler: &Handl
         }
     }
     let _ = reply.input.get_mut().flush();
+    if let Some(raised) = reply.raised.take() {
+        if !handling.quiet_errors {
+            let _ = io::stderr().write_all(error_report(client, &raised).as_bytes());
+        }
+    }
     let _ = reply.input.get_ref().tcp().shutdown(Shutdown::Write);
     discard_unread(&mut reply.input);
 }
@@ -1005,10 +1059,20 @@ fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, han
     reply.close = true;
     reply.method.clear();
     reply.version = "HTTP/0.9".into();
-    let Ok(raw) = read_line(&mut reply.input) else { return };
+    let raw = match read_line(&mut reply.input) {
+        Ok(raw) => raw,
+        // TimeoutError: handle_one_request logs it and closes the connection
+        Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
+            reply.log_message("Request timed out: TimeoutError('timed out')");
+            return;
+        }
+        Err(e) => return reply.fail_os(&e),
+    };
     if raw.len() > MAX_LINE {
         reply.version.clear();
-        let _ = reply.send_error(414, None);
+        if let Err(e) = reply.send_error(414, None) {
+            reply.fail_os(&e);
+        }
         return;
     }
     if raw.is_empty() {
@@ -1020,7 +1084,9 @@ fn handle_one(reply: &mut Responder, client: SocketAddr, handling: Handling, han
     if let Some(methods) = handling.methods {
         if !methods.contains(&request.method.as_str()) {
             let method = thoron_common::python::repr(&request.method);
-            let _ = reply.send_error(501, Some(&format!("Unsupported method ({method})")));
+            if let Err(e) = reply.send_error(501, Some(&format!("Unsupported method ({method})"))) {
+                reply.fail_os(&e);
+            }
             return;
         }
     }
@@ -1072,21 +1138,27 @@ fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Optio
         let version = words[words.len() - 1];
         let Some((base, number)) = version_number(version) else {
             let text = format!("Bad request version ({})", thoron_common::python::repr(version));
-            let _ = reply.send_error(400, Some(&text));
+            if let Err(e) = reply.send_error(400, Some(&text)) {
+                reply.fail_os(&e);
+            }
             return None;
         };
         if number >= (1, 1) && reply.protocol == Protocol::Http11 {
             reply.close = false;
         }
         if number >= (2, 0) {
-            let _ = reply.send_error(505, Some(&format!("Invalid HTTP version ({base})")));
+            if let Err(e) = reply.send_error(505, Some(&format!("Invalid HTTP version ({base})"))) {
+                reply.fail_os(&e);
+            }
             return None;
         }
         reply.version = version.to_string();
     }
     if !(2..=3).contains(&words.len()) {
         let text = format!("Bad request syntax ({})", thoron_common::python::repr(request_line));
-        let _ = reply.send_error(400, Some(&text));
+        if let Err(e) = reply.send_error(400, Some(&text)) {
+            reply.fail_os(&e);
+        }
         return None;
     }
     let (method, mut path) = (words[0].to_string(), words[1].to_string());
@@ -1094,7 +1166,9 @@ fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Optio
         reply.close = true;
         if method != "GET" {
             let text = format!("Bad HTTP/0.9 request type ({})", thoron_common::python::repr(&method));
-            let _ = reply.send_error(400, Some(&text));
+            if let Err(e) = reply.send_error(400, Some(&text)) {
+                reply.fail_os(&e);
+            }
             return None;
         }
     }
@@ -1106,16 +1180,20 @@ fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Optio
         Ok(Ok(headers)) => headers,
         Ok(Err(HeaderError::LineTooLong)) => {
             let explain = format!("got more than {MAX_LINE} bytes when reading header line");
-            let _ = reply.send_error_explained(431, Some("Line too long"), Some(&explain));
+            if let Err(e) = reply.send_error_explained(431, Some("Line too long"), Some(&explain)) {
+                reply.fail_os(&e);
+            }
             return None;
         }
         Ok(Err(HeaderError::TooMany)) => {
             let explain = format!("got more than {MAX_HEADERS} headers");
-            let _ = reply.send_error_explained(431, Some("Too many headers"), Some(&explain));
+            if let Err(e) = reply.send_error_explained(431, Some("Too many headers"), Some(&explain)) {
+                reply.fail_os(&e);
+            }
             return None;
         }
-        Err(_) => {
-            reply.close = true;
+        Err(e) => {
+            reply.fail_os(&e);
             return None;
         }
     };
@@ -1129,7 +1207,8 @@ fn parse_request(reply: &mut Responder, raw: &[u8], client: SocketAddr) -> Optio
     if expect == "100-continue" && reply.protocol == Protocol::Http11 && reply.version.as_str() >= "HTTP/1.1" {
         // handle_expect_100()
         reply.send_response_only(100, None);
-        if reply.end_headers().is_err() {
+        if let Err(e) = reply.end_headers() {
+            reply.fail_os(&e);
             return None;
         }
     }

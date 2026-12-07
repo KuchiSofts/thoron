@@ -14,7 +14,7 @@ mod http_client;
 
 use regex::Regex;
 use std::path::PathBuf;
-use thoron_browser_checks::value::{dumps_compact, Dict, Value};
+use thoron_browser_checks::value::{dumps_compact, Value};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -56,15 +56,15 @@ fn main() {
             loaded += 1;
         }
     }
-    let mut result = Dict::new();
-    result.set("attempts", attempts);
-    result.set("loaded", loaded);
-    result.set("stand_ins", 0i64);
-    result.set("errors", attempts - loaded);
-    result.set("frame", true);
-    result.set("ad_element_hidden", blocking);
+    let mut result = Value::Map(Vec::new());
+    result.set("attempts", Value::from(attempts));
+    result.set("loaded", Value::from(loaded));
+    result.set("stand_ins", Value::from(0i64));
+    result.set("errors", Value::from(attempts - loaded));
+    result.set("frame", Value::from(true));
+    result.set("ad_element_hidden", Value::from(blocking));
     println!(
         "<html><body><pre id=\"thoron-mv2-result\">{}</pre></body></html>",
-        dumps_compact(&Value::Dict(result))
+        dumps_compact(&result)
     );
 }

@@ -790,7 +790,6 @@ name = "thoron-release"
 version = "0.1.0"
 dependencies = [
  "regex",
- "serde_json",
  "thoron-adblock-resources",
  "thoron-build",
  "thoron-common",

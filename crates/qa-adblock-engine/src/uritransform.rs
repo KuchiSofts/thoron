@@ -168,8 +168,10 @@ fn uri_server(found: &Map<String, Value>) -> Result<(Server, Arc<Mutex<State>>)>
         }
         let host = common::host_of(request);
         lock().seen.push((host.clone(), request.path.clone()));
-        let Ok((path, _)) = common::urlsplit(&request.path) else {
-            return;
+        let (path, _) = match common::urlsplit(&request.path) {
+            Ok(split) => split,
+            // urlsplit's ValueError: Python's handler raised
+            Err(text) => return reply.fail(format!("ValueError: {text}")),
         };
         let html = "text/html; charset=utf-8";
         let script = found.get("script");

@@ -749,6 +749,242 @@ fn os_errors_are_told_in_pythons_words() {
     } else {
         assert_eq!(open_error(&folder, "x").message, "[Errno 21] Is a directory: 'x'");
     }
+    // a NUL in the name is Python's ValueError, before the system is asked
+    let nul = fs::File::open("a\0b").unwrap_err();
+    let want = if cfg!(windows) {
+        "ValueError: embedded null character"
+    } else {
+        "ValueError: embedded null byte"
+    };
+    assert_eq!(open_error(&nul, "a\0b").to_string(), want);
+}
+
+/// open()'s errors on Windows for each case a test can make, as Python 3.12.8 raised them there (its words for the
+/// errno are the C runtime's, the errno the C runtime's `_dosmaperr` of Windows' error).
+#[cfg(windows)]
+#[test]
+fn open_errors_on_windows_are_python_s() {
+    use std::fs::{File, OpenOptions};
+    use std::io;
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = TempDir::new("thoron-common-open-").unwrap();
+    let at = |name: &str| tmp.path().join(name);
+    fs::write(at("file"), "x").unwrap();
+    fs::create_dir(at("folder")).unwrap();
+    fs::write(at("readonly"), "x").unwrap();
+    let mut readonly = fs::metadata(at("readonly")).unwrap().permissions();
+    readonly.set_readonly(true);
+    fs::set_permissions(at("readonly"), readonly.clone()).unwrap();
+    fs::write(at("locked"), "x").unwrap();
+    let _held = OpenOptions::new().read(true).share_mode(0).open(at("locked")).unwrap();
+    let read = |name: &str| File::open(at(name)).unwrap_err();
+    let write = |name: &str| File::create(at(name)).unwrap_err();
+    let long = "a".repeat(300);
+    let deep = format!(
+        r"\\?\{}{}",
+        tmp.path().join("b".repeat(200)).display(),
+        format!(r"\{}", "c".repeat(200)).repeat(170)
+    );
+    let cases: Vec<(&str, io::Error, &str, &str)> = vec![
+        (
+            "missing file",
+            read("missing"),
+            "missing",
+            "FileNotFoundError: [Errno 2] No such file or directory: 'missing'",
+        ),
+        (
+            "missing folder",
+            read(r"nofolder\x"),
+            r"nofolder\x",
+            r"FileNotFoundError: [Errno 2] No such file or directory: 'nofolder\\x'",
+        ),
+        (
+            "missing folder, write",
+            write(r"nofolder\x"),
+            r"nofolder\x",
+            r"FileNotFoundError: [Errno 2] No such file or directory: 'nofolder\\x'",
+        ),
+        (
+            "a folder",
+            read("folder"),
+            "folder",
+            "PermissionError: [Errno 13] Permission denied: 'folder'",
+        ),
+        (
+            "a folder, write",
+            write("folder"),
+            "folder",
+            "PermissionError: [Errno 13] Permission denied: 'folder'",
+        ),
+        (
+            "access denied",
+            write("readonly"),
+            "readonly",
+            "PermissionError: [Errno 13] Permission denied: 'readonly'",
+        ),
+        (
+            "name too long",
+            read(&long),
+            "n",
+            "OSError: [Errno 22] Invalid argument: 'n'",
+        ),
+        (
+            "name too long, write",
+            write(&long),
+            "n",
+            "OSError: [Errno 22] Invalid argument: 'n'",
+        ),
+        (
+            "path too long",
+            File::open(&deep).unwrap_err(),
+            "p",
+            "FileNotFoundError: [Errno 2] No such file or directory: 'p'",
+        ),
+        (
+            "invalid name",
+            read("a<b"),
+            "a<b",
+            "OSError: [Errno 22] Invalid argument: 'a<b'",
+        ),
+        (
+            "invalid name, write",
+            write("a<b"),
+            "a<b",
+            "OSError: [Errno 22] Invalid argument: 'a<b'",
+        ),
+        (
+            "invalid name ?",
+            read("a?b"),
+            "a?b",
+            "OSError: [Errno 22] Invalid argument: 'a?b'",
+        ),
+        (
+            "sharing violation",
+            read("locked"),
+            "locked",
+            "PermissionError: [Errno 13] Permission denied: 'locked'",
+        ),
+        (
+            "a file in the way",
+            read(r"file\x"),
+            r"file\x",
+            r"FileNotFoundError: [Errno 2] No such file or directory: 'file\\x'",
+        ),
+        (
+            "a file in the way, write",
+            write(r"file\x"),
+            r"file\x",
+            r"FileNotFoundError: [Errno 2] No such file or directory: 'file\\x'",
+        ),
+        (
+            "exists, exclusive",
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(at("file"))
+                .unwrap_err(),
+            "file",
+            "FileExistsError: [Errno 17] File exists: 'file'",
+        ),
+        (
+            "empty name",
+            File::open("").unwrap_err(),
+            "",
+            "FileNotFoundError: [Errno 2] No such file or directory: ''",
+        ),
+        (
+            "NUL in name",
+            File::open("a\0b").unwrap_err(),
+            "a\0b",
+            "ValueError: embedded null character",
+        ),
+    ];
+    for (label, error, name, want) in cases {
+        assert_eq!(open_error(&error, name).to_string(), want, "{label}: {error:?}");
+    }
+    // on Windows this only clears the read-only attribute, so the folder can be removed
+    #[allow(clippy::permissions_set_readonly_false)]
+    readonly.set_readonly(false);
+    fs::set_permissions(at("readonly"), readonly).unwrap();
+}
+
+/// Every Windows error the C runtime names, and its ranges, as its `_dosmaperr` maps them (ucrt/misc/errno.cpp of
+/// the Windows SDK) and as Python then words them (the C runtime's `_sys_errlist`, which `os.strerror` gave).
+#[cfg(windows)]
+#[test]
+fn every_windows_error_open_can_meet_maps_as_the_c_runtime_maps_it() {
+    use std::io;
+    let table: [(i32, &str); 53] = [
+        (1, "OSError: [Errno 22] Invalid argument"),
+        (2, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (3, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (4, "OSError: [Errno 24] Too many open files"),
+        (5, "PermissionError: [Errno 13] Permission denied"),
+        (6, "OSError: [Errno 9] Bad file descriptor"),
+        (7, "OSError: [Errno 12] Not enough space"),
+        (8, "OSError: [Errno 12] Not enough space"),
+        (9, "OSError: [Errno 12] Not enough space"),
+        (10, "OSError: [Errno 7] Arg list too long"),
+        (11, "OSError: [Errno 8] Exec format error"),
+        (12, "OSError: [Errno 22] Invalid argument"),
+        (13, "OSError: [Errno 22] Invalid argument"),
+        (14, "OSError: [Errno 22] Invalid argument"),
+        (15, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (16, "PermissionError: [Errno 13] Permission denied"),
+        (17, "OSError: [Errno 18] Improper link"),
+        (18, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (19, "PermissionError: [Errno 13] Permission denied"),
+        (32, "PermissionError: [Errno 13] Permission denied"),
+        (33, "PermissionError: [Errno 13] Permission denied"),
+        (36, "PermissionError: [Errno 13] Permission denied"),
+        (37, "OSError: [Errno 22] Invalid argument"),
+        (53, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (65, "PermissionError: [Errno 13] Permission denied"),
+        (67, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (80, "FileExistsError: [Errno 17] File exists"),
+        (82, "PermissionError: [Errno 13] Permission denied"),
+        (83, "PermissionError: [Errno 13] Permission denied"),
+        (87, "OSError: [Errno 22] Invalid argument"),
+        (89, "BlockingIOError: [Errno 11] Resource temporarily unavailable"),
+        (108, "PermissionError: [Errno 13] Permission denied"),
+        (109, "BrokenPipeError: [Errno 32] Broken pipe"),
+        (112, "OSError: [Errno 28] No space left on device"),
+        (114, "OSError: [Errno 9] Bad file descriptor"),
+        (123, "OSError: [Errno 22] Invalid argument"),
+        (128, "ChildProcessError: [Errno 10] No child processes"),
+        (129, "ChildProcessError: [Errno 10] No child processes"),
+        (130, "OSError: [Errno 9] Bad file descriptor"),
+        (131, "OSError: [Errno 22] Invalid argument"),
+        (132, "PermissionError: [Errno 13] Permission denied"),
+        (145, "OSError: [Errno 41] Directory not empty"),
+        (158, "PermissionError: [Errno 13] Permission denied"),
+        (161, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (164, "BlockingIOError: [Errno 11] Resource temporarily unavailable"),
+        (167, "PermissionError: [Errno 13] Permission denied"),
+        (183, "FileExistsError: [Errno 17] File exists"),
+        (188, "OSError: [Errno 8] Exec format error"),
+        (202, "OSError: [Errno 8] Exec format error"),
+        (206, "FileNotFoundError: [Errno 2] No such file or directory"),
+        (215, "BlockingIOError: [Errno 11] Resource temporarily unavailable"),
+        (1113, "OSError: [Errno 42] Illegal byte sequence"),
+        (1816, "OSError: [Errno 12] Not enough space"),
+    ];
+    for (code, want) in table {
+        let error = io::Error::from_raw_os_error(code);
+        assert_eq!(
+            open_error(&error, "f").to_string(),
+            format!("{want}: 'f'"),
+            "Windows error {code}"
+        );
+    }
+    // what the table does not name is EINVAL
+    for code in [203, 267, 1920, 10054] {
+        let error = io::Error::from_raw_os_error(code);
+        assert_eq!(
+            open_error(&error, "f").to_string(),
+            "OSError: [Errno 22] Invalid argument: 'f'"
+        );
+    }
 }
 
 /// From qa's argparse copy, whose float() this module's replaced.
@@ -1090,4 +1326,77 @@ fn max_and_min_keep_pythons_first_and_its_nan() {
     }
     assert_eq!(max(&[]), None);
     assert_eq!(min(&[]), None);
+}
+
+// --- Python's str of an OS string, and back -----------------------------------------------------------------------
+
+/// `os.fsdecode` and `os.fsencode` as Python 3.12 has them: Windows' UTF-16 with a lone surrogate kept; elsewhere
+/// UTF-8 with each byte that is not UTF-8 as U+DC80 to U+DCFF, and back to the same OS string.
+#[test]
+fn texts_of_os_strings_are_python_s_and_go_back_unchanged() {
+    use crate::pyjson::Text;
+    use std::ffi::OsString;
+    #[cfg(windows)]
+    let odd = {
+        use std::os::windows::ffi::OsStringExt;
+        // "a", a lone low surrogate, "b", a pair (U+1F600), a lone high surrogate
+        OsString::from_wide(&[0x61, 0xDC80, 0x62, 0xD83D, 0xDE00, 0xD800])
+    };
+    #[cfg(windows)]
+    let points: Vec<u32> = vec![0x61, 0xDC80, 0x62, 0x1F600, 0xD800];
+    #[cfg(not(windows))]
+    let odd = {
+        use std::os::unix::ffi::OsStringExt;
+        // "a", the byte 0x80, "b", U+1F600 in UTF-8, the byte 0xFF
+        OsString::from_vec(vec![0x61, 0x80, 0x62, 0xF0, 0x9F, 0x98, 0x80, 0xFF])
+    };
+    #[cfg(not(windows))]
+    let points: Vec<u32> = vec![0x61, 0xDC80, 0x62, 0x1F600, 0xDCFF];
+    let text = Text::from_os(&odd);
+    assert_eq!(text.code_points().collect::<Vec<_>>(), points);
+    assert_eq!(text.to_os(), odd);
+    // on stderr (backslashreplace) a lone surrogate is its escape
+    let shown = text.backslashreplace();
+    assert!(shown.starts_with("a\\udc80b\u{1f600}"), "{shown}");
+    assert_eq!(Text::from_os(&OsString::from("caf\u{e9}")), Text::from("caf\u{e9}"));
+    assert_eq!(Text::from("caf\u{e9}").to_os(), OsString::from("caf\u{e9}"));
+    assert_eq!(Text::from("plain").backslashreplace(), "plain");
+}
+
+/// The OSErrors of a file named by Python's str: the name's repr with its lone surrogate, as Python shows it.
+#[test]
+fn os_errors_name_a_file_whose_name_is_not_unicode() {
+    use crate::pyjson::Text;
+    use std::io;
+    let name = Text::from_code_points([0x78, 0xDC80]);
+    let missing = io::Error::from_raw_os_error(if cfg!(windows) { 3 } else { 2 });
+    let opened = open_error_text(&missing, &name).to_string();
+    assert_eq!(
+        opened,
+        r"FileNotFoundError: [Errno 2] No such file or directory: 'x\udc80'"
+    );
+    let listed = os_error_text(&missing, Some(&name)).to_string();
+    if cfg!(windows) {
+        assert_eq!(
+            listed,
+            r"FileNotFoundError: [WinError 3] The system cannot find the path specified: 'x\udc80'"
+        );
+    } else {
+        assert_eq!(
+            listed,
+            r"FileNotFoundError: [Errno 2] No such file or directory: 'x\udc80'"
+        );
+    }
+    // without a name: a socket's error
+    let refused = io::Error::from_raw_os_error(if cfg!(windows) { 10061 } else { 111 });
+    let shown = os_error_text(&refused, None).to_string();
+    if cfg!(windows) {
+        assert_eq!(
+            shown,
+            "ConnectionRefusedError: [WinError 10061] No connection could be made because the target machine \
+             actively refused it"
+        );
+    } else {
+        assert_eq!(shown, "ConnectionRefusedError: [Errno 111] Connection refused");
+    }
 }

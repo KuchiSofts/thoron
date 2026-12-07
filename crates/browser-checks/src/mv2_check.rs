@@ -21,7 +21,7 @@
 
 use crate::http;
 use crate::system::{self, Ran};
-use crate::value::{self, py_int, py_sum, Dict, Int, LoadError, PyStr, Value, MOST_DEPTH, MOST_DEPTH_IN_HANDLER};
+use crate::value::{self, py_sum, Int, LoadError, Text, Value, MOST_DEPTH, MOST_DEPTH_IN_HANDLER};
 use crate::Uncaught;
 use regex::Regex;
 use std::ffi::OsString;
@@ -32,6 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use thoron_common::pyint;
 
 /// The module's text, which `--help` shows.
 pub const DOC: &str = "\
@@ -145,7 +146,7 @@ pub fn page() -> String {
 pub(crate) struct Shared {
     pub(crate) ad_hits: Mutex<Vec<Int>>,
     /// The page's latest result (headed runs read it here).
-    pub(crate) posted: Mutex<Option<Dict>>,
+    pub(crate) posted: Mutex<Option<Value>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -208,7 +209,7 @@ impl TestServer {
     }
 
     /// The page's latest result.
-    pub fn posted(&self) -> Option<Dict> {
+    pub fn posted(&self) -> Option<Value> {
         lock(&self.shared.posted).clone()
     }
 }
@@ -274,7 +275,7 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
     let version = request.version.as_str();
     if request.command == "POST" {
         let length = match request.header("Content-Length").filter(|value| !value.is_empty()) {
-            Some(text) => py_int(&PyStr::from(text)).map_err(value_error)?,
+            Some(text) => pyint::int_str(&text).map_err(value_error)?,
             None => Int::from(0i64),
         };
         let most = Int::from(65536i64);
@@ -293,7 +294,7 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
                 return http::send(out, version, 400, "text/plain", b"bad result").map_err(io_error);
             }
         };
-        if let Value::Dict(data) = data {
+        if data.is_map() {
             *lock(&shared.posted) = Some(data);
         }
         return http::send(out, version, 200, "text/plain", b"ok").map_err(io_error);
@@ -301,7 +302,7 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
     let (path, query) = http::urlsplit(&request.path).map_err(value_error)?;
     let number = |name: &str, default: &str| {
         let text = http::query_value(&query, name).unwrap_or_else(|| default.to_string());
-        py_int(&PyStr::from(text)).map_err(value_error)
+        pyint::int_str(&text).map_err(value_error)
     };
     match path.as_str() {
         "/test.html" => http::send(out, version, 200, "text/html; charset=utf-8", page().as_bytes()),
@@ -313,13 +314,10 @@ pub(crate) fn handle(reader: &mut impl BufRead, out: &mut impl Write, shared: &S
         }
         "/hold" => {
             let ms = number("ms", "0")?.min(Int::from(60000i64));
-            // min(ms, 60000) / 1000 as Python divides it, then time.sleep
-            let seconds: f64 = format!("{ms}e-3").parse().unwrap_or(f64::INFINITY);
-            if seconds.is_infinite() {
-                return Err(Uncaught(
-                    "OverflowError: integer division result too large for a float".into(),
-                ));
-            }
+            // min(ms, 60000) / 1000 as Python divides two ints (correctly rounded), then time.sleep
+            let seconds = ms
+                .true_div(&Int::from(1000i64))
+                .map_err(|error| Uncaught(error.text().into()))?;
             if seconds < 0.0 {
                 return Err(value_error("sleep length must be non-negative".into()));
             }
@@ -432,7 +430,7 @@ pub fn parse_result(dom: &str) -> Result<Option<Value>, Uncaught> {
         return Ok(None);
     };
     match value::loads(&found[1], MOST_DEPTH) {
-        Ok(Value::None) | Err(LoadError::Invalid) => Ok(None),
+        Ok(Value::Null) | Err(LoadError::Invalid) => Ok(None),
         Ok(value) => Ok(Some(value)),
         Err(LoadError::TooDeep(text)) => Err(Uncaught(text)),
     }
@@ -443,13 +441,13 @@ fn run_headed(
     args: &[OsString],
     server: &TestServer,
     timeout_s: &Int,
-) -> Result<(Option<i64>, Option<Dict>), Uncaught> {
+) -> Result<(Option<i64>, Option<Value>), Uncaught> {
     let mut child = system::start_quiet(args, &[], false)?;
     // the deadline is worked out before the part that closes the browser, as Python did
     let seconds = timeout_s
         .to_f64()
         .ok_or_else(|| Uncaught("OverflowError: int too large to convert to float".into()))?;
-    let result = (|| -> Result<(Option<i64>, Option<Dict>), Uncaught> {
+    let result = (|| -> Result<(Option<i64>, Option<Value>), Uncaught> {
         let start = Instant::now();
         // a limit too large for a Duration never comes
         let limit = Duration::try_from_secs_f64(seconds.max(0.0)).ok();
@@ -458,8 +456,9 @@ fn run_headed(
                 return Ok((None, server.posted()));
             }
             if let Some(r) = server.posted() {
-                let attempts = r.get("attempts").is_some_and(|a| a.py_eq(&Value::int(ATTEMPTS)));
-                if !r.is_empty() && attempts && r.get("frame").is_some_and(Value::truthy) {
+                let attempts = r.get("attempts").is_some_and(|a| *a == Value::int(ATTEMPTS));
+                let any = r.as_map().is_some_and(|pairs| !pairs.is_empty());
+                if any && attempts && r.get("frame").is_some_and(Value::truthy) {
                     // let the last publish land
                     system::pause(3.0)?;
                     return Ok((Some(0), server.posted()));
@@ -479,7 +478,7 @@ fn run_headed(
 }
 
 fn int(value: usize) -> Value {
-    Value::Int(Int::from(value as i64))
+    Value::from(value)
 }
 
 /// The ad requests that arrived, sorted, and how many of them were of the last attempts.
@@ -494,11 +493,11 @@ fn hits(server: &TestServer) -> (Vec<Int>, usize) {
 }
 
 fn timed_out(timeout_s: &Int, server: &TestServer) -> Value {
-    let mut result = Dict::new();
-    result.set("ok", false);
-    result.set("error", format!("timed out after {timeout_s} s"));
+    let mut result = Value::Map(Vec::new());
+    result.set("ok", Value::from(false));
+    result.set("error", Value::from(format!("timed out after {timeout_s} s")));
     result.set("ad_requests", int(server.ad_requests()));
-    Value::Dict(result)
+    result
 }
 
 pub fn run_once(
@@ -560,14 +559,14 @@ fn run_in(
             return Ok(timed_out(timeout_s, &server));
         };
         let (hits, late) = hits(&server);
-        let mut result = Dict::new();
-        result.set("ok", page.is_some());
-        result.set("exit_code", code);
+        let mut result = Value::Map(Vec::new());
+        result.set("ok", Value::from(page.is_some()));
+        result.set("exit_code", Value::from(code));
         result.set("ad_requests", int(hits.len()));
-        result.set("ad_hits", Value::List(hits.into_iter().map(Value::Int).collect()));
+        result.set("ad_hits", Value::List(hits.iter().map(value::int_value).collect()));
         result.set("late_ad_requests", int(late));
-        result.set("page", page);
-        return Ok(Value::Dict(result));
+        result.set("page", Value::from(page));
+        return Ok(result);
     }
     let (code, stdout) = match system::run_captured(&args, &[], timeout_s)? {
         Ran::Done { code, stdout } => (code, stdout),
@@ -577,29 +576,29 @@ fn run_in(
     let (hits, late) = hits(&server);
     let ok = code == 0 && page.is_some();
     let missing = page.is_none();
-    let mut result = Dict::new();
-    result.set("ok", ok);
-    result.set("exit_code", code);
+    let mut result = Value::Map(Vec::new());
+    result.set("ok", Value::from(ok));
+    result.set("exit_code", Value::from(code));
     result.set("ad_requests", int(hits.len()));
-    result.set("ad_hits", Value::List(hits.into_iter().map(Value::Int).collect()));
+    result.set("ad_hits", Value::List(hits.iter().map(value::int_value).collect()));
     result.set("late_ad_requests", int(late));
-    result.set("page", page);
+    result.set("page", Value::from(page));
     if !ok {
         result.set(
             "error",
-            if missing {
+            Value::from(if missing {
                 "no result in the page".to_string()
             } else {
                 format!("exit code {code}")
-            },
+            }),
         );
     }
-    Ok(Value::Dict(result))
+    Ok(result)
 }
 
 /// Text and values joined as an f-string joins them (a value as str() gives it).
-fn text(parts: &[&dyn Fn(&mut PyStr)]) -> PyStr {
-    let mut out = PyStr::new();
+fn text(parts: &[&dyn Fn(&mut Text)]) -> Text {
+    let mut out = Text::new();
     for part in parts {
         part(&mut out);
     }
@@ -607,66 +606,62 @@ fn text(parts: &[&dyn Fn(&mut PyStr)]) -> PyStr {
 }
 
 /// Why a run cannot be trusted (empty list: it measured what it should).
-pub fn run_problems(name: &str, run: &Value) -> Result<Vec<PyStr>, Uncaught> {
-    if !run.get("ok")?.is_some_and(Value::truthy) {
-        let error = run
-            .get("error")?
+pub fn run_problems(name: &str, run: &Value) -> Result<Vec<Text>, Uncaught> {
+    if !value::get(run, "ok")?.is_some_and(Value::truthy) {
+        let error = value::get(run, "error")?
             .cloned()
-            .unwrap_or_else(|| Value::text("unknown error"));
+            .unwrap_or_else(|| Value::str("unknown error"));
         return Ok(vec![text(&[&|t| t.push_str(&format!("{name} run failed: ")), &|t| {
-            t.push_py(&error.to_py_str())
+            t.push_text(&value::str_text(&error))
         }])]);
     }
-    let page = run.index("page")?;
+    let page = value::index(run, "page")?;
     let mut problems = Vec::new();
-    let attempts = page.get("attempts")?.cloned().unwrap_or(Value::None);
-    if !attempts.py_eq(&Value::int(ATTEMPTS)) {
+    let attempts = value::get(page, "attempts")?.cloned().unwrap_or(Value::Null);
+    if attempts != Value::int(ATTEMPTS) {
         problems.push(text(&[
             &|t| t.push_str(&format!("{name} run made ")),
-            &|t| t.push_py(&attempts.to_py_str()),
+            &|t| t.push_text(&value::str_text(&attempts)),
             &|t| t.push_str(&format!(" of {ATTEMPTS} attempts")),
         ]));
     }
     let mut items = Vec::new();
     for key in ["loaded", "stand_ins", "errors"] {
-        items.push(page.get(key)?.cloned().unwrap_or(Value::int(0)));
+        items.push(value::get(page, key)?.cloned().unwrap_or(Value::int(0)));
     }
     let finished = py_sum(&items.iter().collect::<Vec<_>>())?;
-    let attempts = page.get("attempts")?.cloned().unwrap_or(Value::None);
-    if !finished.py_eq(&attempts) {
+    let attempts = value::get(page, "attempts")?.cloned().unwrap_or(Value::Null);
+    if finished != attempts {
         problems.push(text(&[
             &|t| t.push_str(&format!("{name} run: only ")),
-            &|t| t.push_py(&finished.to_py_str()),
+            &|t| t.push_text(&value::str_text(&finished)),
             &|t| t.push_str(" of "),
-            &|t| t.push_py(&attempts.to_py_str()),
+            &|t| t.push_text(&value::str_text(&attempts)),
             &|t| t.push_str(" attempts finished"),
         ]));
     }
-    if !page.get("frame")?.is_some_and(Value::truthy) {
+    if !value::get(page, "frame")?.is_some_and(Value::truthy) {
         problems.push(format!("{name} run never checked the ad frame").into());
     }
     Ok(problems)
 }
 
-pub fn verdict(control: &Value, with_extension: &Value) -> Result<(String, Vec<PyStr>), Uncaught> {
+pub fn verdict(control: &Value, with_extension: &Value) -> Result<(String, Vec<Text>), Uncaught> {
     let mut problems = run_problems("control", control)?;
     problems.extend(run_problems("extension", with_extension)?);
     if !problems.is_empty() {
         return Ok(("invalid".into(), problems));
     }
-    if control.index("ad_requests")?.py_eq(&Value::int(0))
-        || control
-            .index("page")?
-            .get("ad_element_hidden")?
-            .is_some_and(Value::truthy)
+    if *value::index(control, "ad_requests")? == Value::int(0)
+        || value::get(value::index(control, "page")?, "ad_element_hidden")?.is_some_and(Value::truthy)
     {
         return Ok((
             "invalid".into(),
             vec!["the control run saw no ads, so the page tested nothing".into()],
         ));
     }
-    let late = control.get("late_ad_requests")?.cloned().unwrap_or(Value::None);
-    if !late.py_eq(&Value::int(LATE_ATTEMPTS)) {
+    let late = value::get(control, "late_ad_requests")?.cloned().unwrap_or(Value::Null);
+    if late != Value::int(LATE_ATTEMPTS) {
         return Ok((
             "invalid".into(),
             vec![text(&[
@@ -675,22 +670,16 @@ pub fn verdict(control: &Value, with_extension: &Value) -> Result<(String, Vec<P
                         "the control run's last {LATE_ATTEMPTS} ad requests did not all reach the server ("
                     ))
                 },
-                &|t| t.push_py(&late.to_py_str()),
+                &|t| t.push_text(&value::str_text(&late)),
                 &|t| t.push_str("): something blocked them without the extension"),
             ])],
         ));
     }
-    let requests = with_extension.index("ad_requests")?;
-    let network = with_extension
-        .get("late_ad_requests")?
-        .unwrap_or(requests)
-        .py_eq(&Value::int(0));
-    let cosmetic = with_extension
-        .index("page")?
-        .get("ad_element_hidden")?
-        .is_some_and(Value::truthy);
+    let requests = value::index(with_extension, "ad_requests")?;
+    let network = *value::get(with_extension, "late_ad_requests")?.unwrap_or(requests) == Value::int(0);
+    let cosmetic = value::get(value::index(with_extension, "page")?, "ad_element_hidden")?.is_some_and(Value::truthy);
     let yes = |flag: bool| if flag { "yes" } else { "no" };
-    let control_requests = control.index("ad_requests")?;
+    let control_requests = value::index(control, "ad_requests")?;
     let reasons = vec![
         text(&[
             &|t| {
@@ -699,9 +688,9 @@ pub fn verdict(control: &Value, with_extension: &Value) -> Result<(String, Vec<P
                     yes(network)
                 ))
             },
-            &|t| t.push_py(&requests.to_py_str()),
+            &|t| t.push_text(&value::str_text(requests)),
             &|t| t.push_str(" with the extension, "),
-            &|t| t.push_py(&control_requests.to_py_str()),
+            &|t| t.push_text(&value::str_text(control_requests)),
             &|t| t.push_str(" without)"),
         ]),
         format!("cosmetic filtering: {}", yes(cosmetic)).into(),
@@ -734,12 +723,12 @@ pub fn run_both(
     let extension = if mode.bundled || mode.native { None } else { extension };
     let with_ext = run_once(browser, work_dir, extension, timeout_s, mode)?;
     let (result, reasons) = verdict(&control, &with_ext)?;
-    let mut report = Dict::new();
-    report.set("verdict", result);
+    let mut report = Value::Map(Vec::new());
+    report.set("verdict", Value::from(result));
     report.set("reasons", Value::List(reasons.into_iter().map(Value::Str).collect()));
     report.set("control", control);
     report.set("with_extension", with_ext);
-    Ok(Value::Dict(report))
+    Ok(report)
 }
 
 /// The program: the report as JSON, then "MV2 CHECK: <VERDICT>"; exit status 0 only for "works".
@@ -753,7 +742,7 @@ pub fn main(
 ) -> Result<u8, Uncaught> {
     let report = run_both(browser, extension, work, timeout, mode)?;
     say(&format!("{}\n", value::dumps(&report)?));
-    let verdict = match report.index("verdict")? {
+    let verdict = match value::index(&report, "verdict")? {
         Value::Str(text) => text.to_string_lossy(),
         _ => String::new(),
     };

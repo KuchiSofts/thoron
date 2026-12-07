@@ -5,7 +5,7 @@
 //! throwaway folders (tempfile.mkdtemp), removing them (shutil.rmtree), paths as pathlib writes them, OS errors
 //! as Python words them, and Ctrl+C, which stops a check the way KeyboardInterrupt did.
 
-use crate::value::{Int, PyStr};
+use crate::value::{Int, Text};
 use crate::Uncaught;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -51,81 +51,10 @@ pub fn pause(seconds: f64) -> Result<(), Uncaught> {
     }
 }
 
-/// Python's str of an OS string: Windows' UTF-16 with any lone surrogate kept; elsewhere UTF-8, a byte that is
-/// not UTF-8 as U+DC80 and up (surrogateescape).
-pub fn os_to_py(text: &OsStr) -> PyStr {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        let units: Vec<u16> = text.encode_wide().collect();
-        PyStr::from_code_points(
-            char::decode_utf16(units)
-                .map(|unit| unit.map_or_else(|lone| u32::from(lone.unpaired_surrogate()), u32::from)),
-        )
-    }
-    #[cfg(not(windows))]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let mut bytes = text.as_bytes();
-        let mut out = PyStr::new();
-        loop {
-            match std::str::from_utf8(bytes) {
-                Ok(valid) => {
-                    out.push_str(valid);
-                    return out;
-                }
-                Err(error) => {
-                    let (valid, rest) = bytes.split_at(error.valid_up_to());
-                    out.push_str(std::str::from_utf8(valid).unwrap_or_default());
-                    let bad = error.error_len().unwrap_or(rest.len());
-                    for byte in &rest[..bad] {
-                        out.push(0xDC00 + u32::from(*byte));
-                    }
-                    bytes = &rest[bad..];
-                }
-            }
-        }
-    }
-}
-
-/// The OS string Python would pass for a str (the reverse of [`os_to_py`]).
-pub fn py_to_os(text: &PyStr) -> OsString {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStringExt;
-        let mut units = Vec::new();
-        for cp in text.code_points() {
-            if cp >= 0x10000 {
-                let v = cp - 0x10000;
-                units.push(0xD800 | (v >> 10) as u16);
-                units.push(0xDC00 | (v & 0x3FF) as u16);
-            } else {
-                units.push(cp as u16);
-            }
-        }
-        OsString::from_wide(&units)
-    }
-    #[cfg(not(windows))]
-    {
-        use std::os::unix::ffi::OsStringExt;
-        let mut bytes = Vec::new();
-        for cp in text.code_points() {
-            if (0xDC80..=0xDCFF).contains(&cp) {
-                bytes.push((cp - 0xDC00) as u8);
-            } else {
-                let mut one = PyStr::new();
-                one.push(cp);
-                bytes.extend_from_slice(one.as_str().map(str::as_bytes).unwrap_or(&[0xEF, 0xBF, 0xBD]));
-            }
-        }
-        OsString::from_vec(bytes)
-    }
-}
-
 /// `str(Path(text))`: pathlib's spelling of a path (Windows: "\" between the parts, "." parts and doubled
 /// separators gone, no separator at the end).
 pub fn pathlib(text: &OsStr) -> PathBuf {
-    let points: Vec<u32> = os_to_py(text).code_points().collect();
+    let points: Vec<u32> = Text::from_os(text).code_points().collect();
     let sep = if cfg!(windows) { '\\' as u32 } else { '/' as u32 };
     let path: Vec<u32> = if cfg!(windows) {
         points.iter().map(|&c| if c == '/' as u32 { sep } else { c }).collect()
@@ -172,7 +101,7 @@ pub fn pathlib(text: &OsStr) -> PathBuf {
     if out.is_empty() {
         out.push('.' as u32);
     }
-    PathBuf::from(py_to_os(&PyStr::from_code_points(out)))
+    PathBuf::from(Text::from_code_points(out).to_os())
 }
 
 /// os.path.splitroot: (drive, root, the rest).
@@ -269,7 +198,7 @@ fn normpath(path: &Path) -> PathBuf {
 
 /// `Path(path).as_uri()` for an absolute path.
 pub fn as_uri(path: &Path) -> String {
-    let text: Vec<u32> = os_to_py(path.as_os_str()).code_points().collect();
+    let text: Vec<u32> = Text::from_os(path.as_os_str()).code_points().collect();
     let (prefix, rest): (String, Vec<u32>) = if cfg!(windows) {
         let posix: Vec<u32> = text
             .iter()
@@ -288,14 +217,14 @@ pub fn as_uri(path: &Path) -> String {
     } else {
         ("file://".into(), text)
     };
-    let rest = PyStr::from_code_points(rest);
+    let rest = Text::from_code_points(rest);
     // os.fsencode: UTF-8 with a lone surrogate kept on Windows, the original bytes elsewhere
     #[cfg(windows)]
     let bytes = rest.as_bytes().to_vec();
     #[cfg(not(windows))]
     let bytes = {
         use std::os::unix::ffi::OsStringExt;
-        py_to_os(&rest).into_vec()
+        rest.to_os().into_vec()
     };
     let mut out = prefix;
     for byte in bytes {
@@ -308,83 +237,23 @@ pub fn as_uri(path: &Path) -> String {
     out
 }
 
-/// The system's own text for an error code, as Python words it (no "." or space at the end).
-fn message(code: i32) -> String {
-    let text = io::Error::from_raw_os_error(code).to_string();
-    let text = match text.rfind(" (os error ") {
-        Some(at) => text[..at].to_string(),
-        None => text,
-    };
-    text.trim_end_matches(|c: char| c <= ' ' || (cfg!(windows) && c == '.'))
-        .to_string()
-}
-
-/// The code of an error that has none of its own (Rust's "program not found" and the like).
-fn code_of(error: &io::Error) -> i32 {
-    if let Some(code) = error.raw_os_error() {
-        return code;
-    }
-    let windows = cfg!(windows);
-    match error.kind() {
-        io::ErrorKind::NotFound => 2,
-        io::ErrorKind::PermissionDenied if windows => 5,
-        io::ErrorKind::PermissionDenied => 13,
-        io::ErrorKind::AlreadyExists if windows => 183,
-        io::ErrorKind::AlreadyExists => 17,
-        _ if windows => 87,
-        _ => 22,
-    }
-}
-
 /// The last line of the traceback of the OSError Python raises for `error` (a Windows error code, errno
-/// elsewhere), naming `filename` when Python's call did.
+/// elsewhere), naming `filename` when Python's call did (thoron-common's words).
 pub fn os_error(error: &io::Error, filename: Option<&OsStr>) -> Uncaught {
-    let code = code_of(error);
-    #[cfg(windows)]
-    let (class, head) = (
-        python::os_error_class(python::winerror_to_errno(code)),
-        format!("[WinError {code}] {}", message(code)),
-    );
-    #[cfg(not(windows))]
-    let (class, head) = (
-        python::os_error_class(code),
-        format!("[Errno {code}] {}", message(code)),
-    );
-    match filename {
-        Some(name) => Uncaught(format!("{class}: {head}: {}", os_to_py(name).repr())),
-        None => Uncaught(format!("{class}: {head}")),
-    }
+    let name = filename.map(Text::from_os);
+    Uncaught(python::os_error_text(error, name.as_ref()).to_string())
 }
 
-/// The same for Python's open(), which reports errno with the C library's words on Windows too.
+/// The same for Python's open(), which reports errno with the C runtime's words on Windows too.
 pub fn open_error(error: &io::Error, filename: &OsStr) -> Uncaught {
-    #[cfg(windows)]
-    {
-        let (errno, text) = match python::winerror_to_errno(code_of(error)) {
-            2 => (2, "No such file or directory"),
-            13 => (13, "Permission denied"),
-            17 => (17, "File exists"),
-            24 => (24, "Too many open files"),
-            28 => (28, "No space left on device"),
-            _ => (22, "Invalid argument"),
-        };
-        Uncaught(format!(
-            "{}: [Errno {errno}] {text}: {}",
-            python::os_error_class(errno),
-            os_to_py(filename).repr()
-        ))
-    }
-    #[cfg(not(windows))]
-    {
-        os_error(error, Some(filename))
-    }
+    Uncaught(python::open_error_text(error, &Text::from_os(filename)).to_string())
 }
 
 /// `Path(path).mkdir(parents=True, exist_ok=True)`.
 pub fn make_dirs(path: &Path) -> Result<(), Uncaught> {
     match fs::create_dir(path) {
         Ok(()) => Ok(()),
-        Err(error) if error_class_of(&error) == "FileNotFoundError" => {
+        Err(error) if python::os_error_text(&error, None).class == "FileNotFoundError" => {
             let parent = path
                 .parent()
                 .filter(|parent| *parent != path && !parent.as_os_str().is_empty());
@@ -401,13 +270,6 @@ pub fn make_dirs(path: &Path) -> Result<(), Uncaught> {
         Err(_) if path.is_dir() => Ok(()),
         Err(error) => Err(os_error(&error, Some(path.as_os_str()))),
     }
-}
-
-fn error_class_of(error: &io::Error) -> &'static str {
-    let code = code_of(error);
-    #[cfg(windows)]
-    let code = python::winerror_to_errno(code);
-    python::os_error_class(code)
 }
 
 /// `tempfile.mkdtemp(prefix=prefix, dir=dir)` as Python 3.12.4 and later make it (thoron-common's): a new folder
@@ -490,7 +352,7 @@ pub fn start_quiet(args: &[OsString], env: &[(OsString, OsString)], new_session:
 fn spawn_error(error: &io::Error, program: &OsStr) -> Uncaught {
     // Python names the program on Linux (the error comes from exec), not on Windows (from CreateProcess)
     if cfg!(windows) {
-        os_error(error, None)
+        Uncaught(python::spawn_error(error, "").to_string())
     } else {
         os_error(error, Some(program))
     }
@@ -619,7 +481,7 @@ pub fn wait_for(child: &mut Child, seconds: u64) -> Result<bool, Uncaught> {
 
 /// The TimeoutExpired Popen.wait raises, as its traceback ends.
 pub fn timeout_expired(args: &[OsString], seconds: u64) -> Uncaught {
-    let words: Vec<String> = args.iter().map(|a| os_to_py(a).repr()).collect();
+    let words: Vec<String> = args.iter().map(|a| Text::from_os(a).repr()).collect();
     Uncaught(format!(
         "subprocess.TimeoutExpired: Command '[{}]' timed out after {seconds} seconds",
         words.join(", ")

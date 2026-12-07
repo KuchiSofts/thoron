@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Value};
@@ -421,34 +421,16 @@ pub fn launch(browser: &Path, profile: &Path, gmail_port: u16, imap_port: u16) -
     bench::spawn(&launch_command(browser, profile, gmail_port, imap_port), false)
 }
 
-/// The files under `folder`, as `rglob("*")` walks it: a folder's entries, then each of its folders in turn.
-fn walk(folder: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
-    let mut folders = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if entry.file_type().is_ok_and(|t| t.is_dir()) {
-            folders.push(path.clone());
-        }
-        out.push(path);
-    }
-    for sub in folders {
-        walk(&sub, out);
-    }
-}
-
 /// `profile_text()`: what the profile keeps as text, its settings files (Preferences, Secure Preferences and Local
 /// State), joined by new lines.
 pub fn profile_text(profile: &Path) -> String {
-    let mut paths = Vec::new();
-    walk(profile, &mut paths);
     let mut out = Vec::new();
-    for path in paths {
+    for (path, is_file) in thoron_common::paths::rglob(profile) {
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if path.is_file() && ["Preferences", "Secure Preferences", "Local State"].contains(&name.as_str()) {
+        if is_file && ["Preferences", "Secure Preferences", "Local State"].contains(&name.as_str()) {
             if let Ok(text) = files::read_text_lossy(&path) {
                 out.push(text);
             }

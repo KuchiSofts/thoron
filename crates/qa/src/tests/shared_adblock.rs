@@ -19,6 +19,7 @@ use crate::adblock_strict_check::{page_hosts, Server as StrictServer, PLAIN_HOST
 use crate::adblock_trust_check::{Server as TrustServer, PAGE};
 use crate::adblock_update_check::{page, split_lists, ListServer, INTERVAL_MS, PROBE_HOST};
 use crate::http;
+use thoron_common::pyint::Int;
 
 const EARLY_LISTS: &str = "! thoron-list: easylist
 ||xxxads.example^
@@ -280,7 +281,7 @@ fn test_the_list_server_serves_the_lists_and_counts_the_page_s_requests() {
     assert_eq!(page_text, page());
     assert!(page_text.contains(&format!("http://{PROBE_HOST}/probe.js?n=")));
     assert!(page_text.contains(&format!("}}, {INTERVAL_MS});")));
-    assert_eq!(server.made(), 0);
+    assert_eq!(server.made(), Int::from(0i64));
     assert_eq!(http::get(&format!("{base}/tick?n=4"), 5.0).unwrap(), b"ok");
     http::get(&format!("{base}/tick?n=x"), 5.0).unwrap();
     http::get(&format!("{base}/tick?n="), 5.0).unwrap();
@@ -288,7 +289,7 @@ fn test_the_list_server_serves_the_lists_and_counts_the_page_s_requests() {
         http::get(&format!("{base}/probe.js?a=1&n=7"), 5.0).unwrap(),
         b"window.__probe = 1;"
     );
-    assert_eq!(server.made(), 5);
+    assert_eq!(server.made(), Int::from(5i64));
     assert_eq!(
         http::get(&format!("{base}/lists/easylist.txt"), 5.0).unwrap(),
         b"[Adblock Plus 2.0]\n||ads.example^\n||more.example^\n"
@@ -299,8 +300,8 @@ fn test_the_list_server_serves_the_lists_and_counts_the_page_s_requests() {
         (404, b"not found".as_slice())
     );
     let state = server.state();
-    assert_eq!(state.ticks, [4, -1, -1]);
-    assert_eq!(state.probes, [7]);
+    assert_eq!(state.ticks, [4i64, -1, -1].map(Int::from));
+    assert_eq!(state.probes, [Int::from(7i64)]);
     assert_eq!(state.list_requests, 2);
     assert_eq!(state.requested, ["easylist", "none"]);
 }

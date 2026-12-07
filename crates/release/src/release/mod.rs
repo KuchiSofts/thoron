@@ -560,7 +560,7 @@ pub type SignaturesCheck<'a> = Box<dyn Fn(&[PathBuf]) -> Result<Vec<(PathBuf, St
 pub type KeyRead<'a> = Box<dyn Fn(&Path) -> Result<[u8; 32], mf::Error> + 'a>;
 pub type GitLog<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<changelog::Commit>, String> + 'a>;
 pub type Tags<'a> = Box<dyn Fn(&Path) -> Result<Vec<String>, String> + 'a>;
-pub type Contributors<'a> = Box<dyn Fn(&str) -> Result<Vec<serde_json::Value>, String> + 'a>;
+pub type Contributors<'a> = Box<dyn Fn(&str) -> Result<Vec<Value>, String> + 'a>;
 pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String> + 'a>;
 pub type ArgsCheck<'a> = Box<dyn Fn(&str, &str) -> Result<Vec<String>, String> + 'a>;
 pub type Gh<'a> = Box<dyn Fn(&[String]) -> Result<(), Error> + 'a>;
@@ -571,11 +571,9 @@ pub type PortableBuild<'a> =
     Box<dyn Fn(&Path, &Path, &str, &Path, &Path) -> Result<portable::Made, portable::PortableError> + 'a>;
 
 /// The contributors asked from GitHub with gh; the error is the class of what Python's call raised.
-pub fn fetch_contributors(repo: &str) -> Result<Vec<serde_json::Value>, String> {
+pub fn fetch_contributors(repo: &str) -> Result<Vec<Value>, String> {
     // `type(exc).__name__`: subprocess.CalledProcessError and json.decoder.JSONDecodeError by their own names
-    thoron_credits::fetch(repo)
-        .map(|people| people.iter().map(gates::to_serde).collect())
-        .map_err(|error| error.class.rsplit('.').next().unwrap_or_default().to_string())
+    thoron_credits::fetch(repo).map_err(|error| error.class.rsplit('.').next().unwrap_or_default().to_string())
 }
 
 /// A program run as `subprocess.run(command, check=True)`, its output on this program's own.

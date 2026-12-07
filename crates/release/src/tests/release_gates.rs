@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use thoron_common::pyjson::Value as Json;
+use thoron_common::pyjson::{self, Value as Json};
 use thoron_update_manifest as mf;
 
 use super::pe_check::make_pe;
@@ -1408,9 +1408,9 @@ mod credits_tests {
         let f = ReleaseFixture::new();
         let before = fs::read(f.repo.join("CREDITS.md")).unwrap();
         let mut one_more = people();
-        one_more[0]["contributions"] = serde_json::json!(4906);
+        one_more[0].set("contributions", pyjson::Value::int(4906));
         let mut newcomer = people();
-        newcomer.push(serde_json::json!({"type": "User", "login": "newcomer", "contributions": 2}));
+        newcomer.push(pyjson::loads(r#"{"type": "User", "login": "newcomer", "contributions": 2}"#).unwrap());
         let gone = people()[..2].to_vec();
         for (name, list) in [
             ("one more commit", one_more),
@@ -1432,7 +1432,7 @@ mod credits_tests {
 
     #[test]
     fn test_no_email_is_read_into_the_list() {
-        let made = thoron_credits::render_contributors(&rel::credits_people(&people()))
+        let made = thoron_credits::render_contributors(&people())
             .unwrap()
             .to_string_lossy();
         assert!(made.contains("- Someone Else (1 commit)"));
@@ -1440,13 +1440,36 @@ mod credits_tests {
     }
 
     #[test]
+    fn test_a_saved_list_keeps_python_s_values() {
+        // json.loads' values reach render_contributors as they are: an int past 2**64 stays exact
+        let f = ReleaseFixture::new();
+        let saved = f.root().join("contributors.json");
+        let huge = r#"[{"type": "User", "login": "a", "contributions": 123456789012345678901234567890}]"#;
+        fs::write(&saved, huge).unwrap();
+        let people = rel::read_contributors(&saved).unwrap();
+        let made = thoron_credits::render_contributors(&people).unwrap().to_string_lossy();
+        assert_eq!(
+            made,
+            "- [@a](https://github.com/a) (123456789012345678901234567890 commits)\n"
+        );
+    }
+
+    #[test]
     fn test_a_saved_list_is_used_instead_of_asking_github() {
         let f = ReleaseFixture::new();
         let saved = f.root().join("contributors.json");
-        fs::write(&saved, serde_json::to_string(&people()).unwrap()).unwrap();
+        fs::write(
+            &saved,
+            pyjson::dumps(&pyjson::Value::List(people()), pyjson::Style::default()),
+        )
+        .unwrap();
         f.passes(&argv!["--contributors", saved]);
         assert!(f.fetches.borrow().is_empty());
-        fs::write(&saved, serde_json::to_string(&people()[..2]).unwrap()).unwrap();
+        fs::write(
+            &saved,
+            pyjson::dumps(&pyjson::Value::List(people()[..2].to_vec()), pyjson::Style::default()),
+        )
+        .unwrap();
         f.refused(
             "credits: CREDITS.md: the list of upstream contributors is out of date",
             &argv!["--contributors", saved],
@@ -2634,6 +2657,16 @@ mod parity_tests {
         assert_eq!(
             network(r#"[{"hosts": [2, 1.5]}]"#),
             crash("TypeError: sequence item 0: expected str instance, float found")
+        );
+        // ints past 2**127 compare exactly (Python: sorted({2**130 + 1, 2.0**130}) puts the float first)
+        assert_eq!(
+            network(r#"[{"hosts": [1361129467683753853853498429727072845825, 1.361129467683754e+39]}]"#),
+            crash("TypeError: sequence item 0: expected str instance, float found")
+        );
+        let huge = format!("1{}", "0".repeat(400));
+        assert_eq!(
+            network(&format!(r#"[{{"hosts": [{huge}, -{huge}, 1e308]}}]"#)),
+            crash("TypeError: sequence item 0: expected str instance, int found")
         );
     }
 

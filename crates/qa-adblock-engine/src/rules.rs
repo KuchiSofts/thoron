@@ -18,7 +18,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
-use crate::common::{self, eval_value, get, open_tab};
+use crate::common::{self, eval_value, open_tab};
 use crate::Options;
 use thoron_qa::adblock_earlyhints_check::ad_host;
 
@@ -57,7 +57,7 @@ pub fn rules_text(host: &str, noop: bool, allow: bool) -> String {
 }
 
 /// `problems_for()`: what a step saw that it should not have.
-pub fn problems_for(step: &str, seen: &Value, host: &str) -> Vec<String> {
+pub fn problems_for(step: &str, seen: &Value, host: &str) -> Result<Vec<String>> {
     let (other, ad, inline) = match step {
         "none" => (true, false, true),
         "rules" => (false, true, false),
@@ -65,25 +65,25 @@ pub fn problems_for(step: &str, seen: &Value, host: &str) -> Vec<String> {
         "switch" => (false, true, false),
         _ => (true, true, false),
     };
-    let differs = |key: &str, want: bool| !py::eq_of(get(seen, key), &json!(want));
-    let truthy = |key: &str| py::truthy_of(get(seen, key));
+    let differs = |key: &str, want: bool| -> Result<bool> { Ok(!py::eq_of(common::pget(seen, key)?, &json!(want))) };
+    let truthy = |key: &str| -> Result<bool> { Ok(py::truthy_of(common::pget(seen, key)?)) };
     let mut out = Vec::new();
-    if differs("other", other) {
-        let what = if truthy("other") { "asked for" } else { "not asked for" };
+    if differs("other", other)? {
+        let what = if truthy("other")? { "asked for" } else { "not asked for" };
         out.push(format!("{step}: the other site's script was {what}"));
     }
-    if differs("ad", ad) {
-        let what = if truthy("ad") { "asked for" } else { "not asked for" };
+    if differs("ad", ad)? {
+        let what = if truthy("ad")? { "asked for" } else { "not asked for" };
         out.push(format!("{step}: the ad image of {host} was {what}"));
     }
-    if differs("inline", inline) {
-        let what = if truthy("inline") { "ran" } else { "did not run" };
+    if differs("inline", inline)? {
+        let what = if truthy("inline")? { "ran" } else { "did not run" };
         out.push(format!("{step}: the page's own script {what}"));
     }
-    if !truthy("own") {
+    if !truthy("own")? {
         out.push(format!("{step}: the page's own image was not asked for"));
     }
-    out
+    Ok(out)
 }
 
 /// The (host, path) pairs the server was asked for.
@@ -171,16 +171,15 @@ pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Resu
                         ),
                     )?;
                     py::sleep(1.5);
-                    let message = eval_value(&mut settings, "document.getElementById('message').textContent")?;
-                    let message = if py::truthy(&message) {
-                        py::str(&message)
-                    } else {
-                        String::new()
-                    };
-                    if !message.contains(NOT_A_RULE) {
+                    // `message = _eval(...) or ""`, then `NOT_A_RULE not in message` on what the page gave
+                    let message = py::or_else(
+                        eval_value(&mut settings, "document.getElementById('message').textContent")?,
+                        json!(""),
+                    );
+                    if !py::in_of(NOT_A_RULE, &message)? {
                         named.push(format!(
                             "{step}: the line that is not a rule was not named ({})",
-                            common::repr(&message)
+                            py::repr(&message)
                         ));
                     }
                 }
@@ -198,7 +197,7 @@ pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Resu
                 };
                 let inline = eval_value(&mut page, "window.inline === 'ran'")?;
                 let seen = json!({"other": other, "ad": ad, "own": own, "inline": inline});
-                let mut found = problems_for(step, &seen, host);
+                let mut found = problems_for(step, &seen, host)?;
                 found.extend(named);
                 let _ = writeln!(out, "{}  {step}: {}", common::verdict(&found), py::repr(&seen));
                 problems.extend(found);

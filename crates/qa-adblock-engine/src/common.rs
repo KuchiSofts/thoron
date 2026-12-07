@@ -121,16 +121,12 @@ pub fn eval_value(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     )?;
-    Ok(value_of(&reply))
+    value_of(&reply)
 }
 
 /// `reply.get("result", {}).get("value")`.
-pub fn value_of(reply: &Value) -> Value {
-    reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null)
+pub fn value_of(reply: &Value) -> Result<Value> {
+    py::result_value(reply)
 }
 
 /// As [`eval_value`], and a RuntimeError with the page's text when the page throws.
@@ -146,7 +142,7 @@ pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
             .unwrap_or_else(|| "the page threw".into());
         return Err(Error::Runtime(text));
     }
-    Ok(value_of(&reply))
+    value_of(&reply)
 }
 
 /// The name Python gives a value's type.

@@ -192,7 +192,7 @@ mod strict {
 
     #[test]
     fn test_everything_as_it_should_be() {
-        assert!(native_problems(&good(), &hosts()).is_empty());
+        assert!(native_problems(&good(), &hosts()).unwrap().is_empty());
     }
 
     #[test]
@@ -204,7 +204,7 @@ mod strict {
             .unwrap()
             .push(json!(["harm.example", "/page"]));
         assert_eq!(
-            native_problems(&seen, &hosts()),
+            native_problems(&seen, &hosts()).unwrap(),
             vec!["the doc page was opened (title 'plain')", "the all host was asked"]
         );
     }
@@ -214,7 +214,7 @@ mod strict {
         let mut seen = good();
         seen["host"]["text"] = json!("something else");
         assert_eq!(
-            native_problems(&seen, &hosts()),
+            native_problems(&seen, &hosts()).unwrap(),
             vec!["the blocked host page does not name its site ads.example"]
         );
     }
@@ -224,13 +224,13 @@ mod strict {
         let mut seen = good();
         seen["redirect"] = json!({"title": "plain"});
         seen["onward"]["links"] = json!([]);
-        let found = native_problems(&seen, &hosts());
+        let found = native_problems(&seen, &hosts()).unwrap();
         assert!(found.contains(&"a redirect to a blocked host was followed".to_string()));
         assert!(found.contains(&"the blocked redirector's page does not offer where it sends on to".to_string()));
         let mut seen = good();
         seen["asked"] = json!([[PLAIN_HOST, "/page"]]);
         assert_eq!(
-            native_problems(&seen, &hosts()),
+            native_problems(&seen, &hosts()).unwrap(),
             vec!["the link to where the redirector sends on to did not open it"]
         );
     }
@@ -240,9 +240,9 @@ mod strict {
         let kinds = ["host", "doc", "all", "plain"];
         let mut seen = json!({"host": {"title": "plain"}, "doc": {"title": "plain"}, "all": {"title": "plain"},
                               "plain": {"title": "plain"}});
-        assert!(opened_problems(&seen, &kinds).is_empty());
+        assert!(opened_problems(&seen, &kinds).unwrap().is_empty());
         seen["all"] = json!({"title": BLOCKED_TITLE});
-        assert_eq!(opened_problems(&seen, &kinds).len(), 1);
+        assert_eq!(opened_problems(&seen, &kinds).unwrap().len(), 1);
     }
 
     #[test]

@@ -125,7 +125,7 @@ fn visit_all(port: u16) -> Result<Value> {
             ws.call("Page.navigate", json!({"url": address}))?;
             py::sleep(SETTLE_S);
             let reply = ws.call("Runtime.evaluate", json!({"expression": READ, "returnByValue": true}))?;
-            common::loads_or(&common::value_of(&reply), "{}")
+            common::loads_or(&common::value_of(&reply)?, "{}")
         })();
         ws.close();
         seen.insert(name.to_string().into(), read?);

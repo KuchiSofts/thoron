@@ -65,71 +65,110 @@ pub fn cases(hosts: &[(String, String)]) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn title(seen: &Value, kind: &str) -> Option<Value> {
-    get(&common::get_object(seen, kind), "title").cloned()
+/// `seen.get(kind, {}).get("title")`.
+fn title(seen: &Value, kind: &str) -> Result<Option<Value>> {
+    let page = common::pget(seen, kind)?.cloned().unwrap_or_else(|| json!({}));
+    Ok(common::pget(&page, "title")?.cloned())
+}
+
+/// `{tuple(item) for item in seen.get("asked", [])}`: each item made a tuple (its items; a list among them cannot
+/// be in a set), repeats once, in the order first met.
+fn asked_set(seen: &Value) -> Result<Vec<Vec<Value>>> {
+    let mut out: Vec<Vec<Value>> = Vec::new();
+    for item in common::pitems(common::pget(seen, "asked")?.unwrap_or(&json!([])))? {
+        let parts = common::pitems(&item)?;
+        if let Some(p) = parts.iter().find(|p| matches!(p, Value::List(_) | Value::Map(_))) {
+            return Err(Error::Type(format!("unhashable type: '{}'", p.type_name())));
+        }
+        if !out
+            .iter()
+            .any(|o| o.len() == parts.len() && o.iter().zip(&parts).all(|(a, b)| py::eq(a, b)))
+        {
+            out.push(parts);
+        }
+    }
+    Ok(out)
+}
+
+/// `name, path` of a tuple: two items, or Python's ValueError for any other count.
+fn pair(parts: &[Value]) -> Result<(&Value, &Value)> {
+    match parts {
+        [a, b] => Ok((a, b)),
+        [] | [_] => Err(Error::Value(format!(
+            "not enough values to unpack (expected 2, got {})",
+            parts.len()
+        ))),
+        _ => Err(Error::Value("too many values to unpack (expected 2)".into())),
+    }
+}
+
+/// `any(name == host for name, _ in asked)`: stops at the first name that is the host.
+fn asked_host(asked: &[Vec<Value>], host: &str) -> Result<bool> {
+    for parts in asked {
+        if py::eq(pair(parts)?.0, &json!(host)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// `native_problems()`: what is wrong with what the pages showed (`seen`: each page's title, text and links,
 /// and under "asked" the (host, path) pairs the server was asked for) with blocking on.
-pub fn native_problems(seen: &Value, hosts: &[(String, String)]) -> Vec<String> {
+pub fn native_problems(seen: &Value, hosts: &[(String, String)]) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let asked: Vec<(String, String)> = common::items(get(seen, "asked").unwrap_or(&Value::Null))
-        .iter()
-        .map(|item| {
-            let parts = common::items(item);
-            let at = |i: usize| parts.get(i).map(py::str).unwrap_or_default();
-            (at(0), at(1))
-        })
-        .collect();
+    let asked = asked_set(seen)?;
     for kind in ["host", "doc", "all"] {
-        let page = common::get_object(seen, kind);
+        let page = common::pget(seen, kind)?.cloned().unwrap_or_else(|| json!({}));
         let named = host(hosts, kind);
-        if !py::eq_of(get(&page, "title"), &json!(BLOCKED_TITLE)) {
+        let page_title = common::pget(&page, "title")?;
+        if !py::eq_of(page_title, &json!(BLOCKED_TITLE)) {
             out.push(format!(
                 "the {kind} page was opened (title {})",
-                py::repr_of(get(&page, "title"))
+                py::repr_of(page_title)
             ));
-        // `hosts[kind] not in page.get("text", "")`: Python's `in` on what the page gave
-        } else if !py::text_in(named, get(&page, "text").unwrap_or(&json!(""))).unwrap_or(false) {
+        // `hosts[kind] not in page.get("text", "")`
+        } else if !py::in_of(named, common::pget(&page, "text")?.unwrap_or(&json!("")))? {
             out.push(format!("the blocked {kind} page does not name its site {named}"));
         }
-        if asked.iter().any(|(name, _)| name == named) {
+        if asked_host(&asked, named)? {
             out.push(format!("the {kind} host was asked"));
         }
     }
-    if !py::eq_of(title(seen, "plain").as_ref(), &json!("plain")) {
+    if !py::eq_of(title(seen, "plain")?.as_ref(), &json!("plain")) {
         out.push("the plain page did not open".into());
     }
-    if !py::eq_of(title(seen, "redirect").as_ref(), &json!(BLOCKED_TITLE)) {
+    if !py::eq_of(title(seen, "redirect")?.as_ref(), &json!(BLOCKED_TITLE)) {
         out.push("a redirect to a blocked host was followed".into());
     }
-    let onward = common::get_object(seen, "onward");
+    let onward = common::pget(seen, "onward")?.cloned().unwrap_or_else(|| json!({}));
     let landing = format!("http://{PLAIN_HOST}/landing");
-    if !py::eq_of(get(&onward, "title"), &json!(BLOCKED_TITLE)) {
+    if !py::eq_of(common::pget(&onward, "title")?, &json!(BLOCKED_TITLE)) {
         out.push("the blocked redirector was opened".into());
-    } else if !common::contains_value(get(&onward, "links").unwrap_or(&json!([])), &json!(landing)) {
+    } else if !common::pcontains(common::pget(&onward, "links")?.unwrap_or(&json!([])), &json!(landing))? {
         out.push("the blocked redirector's page does not offer where it sends on to".into());
+    // `(PLAIN_HOST, "/landing") not in asked`: a tuple compared with each, whatever its length
     } else if !asked
         .iter()
-        .any(|(name, path)| name == PLAIN_HOST && path == "/landing")
+        .any(|parts| parts.len() == 2 && py::eq(&parts[0], &json!(PLAIN_HOST)) && py::eq(&parts[1], &json!("/landing")))
     {
         out.push("the link to where the redirector sends on to did not open it".into());
     }
-    out
+    Ok(out)
 }
 
 /// `opened_problems()`: with blocking off (or ads allowed) every page of `kinds` opens.
-pub fn opened_problems(seen: &Value, kinds: &[&str]) -> Vec<String> {
-    kinds
-        .iter()
-        .filter(|kind| !py::eq_of(title(seen, kind).as_ref(), &json!("plain")))
-        .map(|kind| {
-            format!(
+pub fn opened_problems(seen: &Value, kinds: &[&str]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for kind in kinds {
+        let t = title(seen, kind)?;
+        if !py::eq_of(t.as_ref(), &json!("plain")) {
+            out.push(format!(
                 "the {kind} page was not opened (title {})",
-                py::repr_of(title(seen, kind).as_ref())
-            )
-        })
-        .collect()
+                py::repr_of(t.as_ref())
+            ));
+        }
+    }
+    Ok(out)
 }
 
 /// `Server`: answers for every name used, writes down which (host, path) were asked; `/go` of the plain host
@@ -147,7 +186,7 @@ fn visit(port: u16, url: &str) -> Result<(WebSocket, Value)> {
     ws.call("Page.navigate", json!({"url": url}))?;
     py::sleep(SETTLE_S);
     let reply = ws.call("Runtime.evaluate", json!({"expression": READ, "returnByValue": true}))?;
-    let shown = common::loads_or(&common::value_of(&reply), "{}")?;
+    let shown = common::loads_or(&common::value_of(&reply)?, "{}")?;
     Ok((ws, shown))
 }
 
@@ -198,10 +237,10 @@ pub fn run_mode(
         for kind in kinds {
             let url = &urls.iter().find(|(k, _)| k == kind).ok_or_else(|| Error::key(kind))?.1;
             let (mut ws, shown) = visit(devtools, url)?;
-            let links = get(&shown, "links").is_some_and(py::truthy);
-            seen.insert(kind.to_string().into(), shown);
+            seen.insert(kind.to_string().into(), shown.clone());
+            // `kind == "onward" and mode == "native" and seen[kind].get("links")`: the .get runs last
             let clicked = (|| -> Result<()> {
-                if *kind == "onward" && mode == "native" && links {
+                if *kind == "onward" && mode == "native" && py::truthy_of(common::pget(&shown, "links")?) {
                     ws.call(
                         "Runtime.evaluate",
                         json!({"expression": "document.querySelector('a[href]').click(); 1", "userGesture": true}),
@@ -216,13 +255,13 @@ pub fn run_mode(
         let pairs: Vec<Value> = server.asked().iter().map(|(h, p)| json!([h, p])).collect();
         seen.insert("asked".into(), Value::List(pairs));
         let seen = Value::Map(seen.clone());
-        Ok(if mode == "native" {
+        if mode == "native" {
             native_problems(&seen, hosts)
         } else if mode == "site-off" {
             opened_problems(&seen, &["host"])
         } else {
             opened_problems(&seen, &["host", "doc", "all", "plain"])
-        })
+        }
     })();
     let found = match ran {
         Ok(found) => found,

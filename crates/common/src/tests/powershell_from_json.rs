@@ -66,11 +66,11 @@ fn texts_spaces_and_lone_surrogates() {
     assert_eq!(read(""), Ps::Null);
     assert_eq!(read("  \r\n"), Ps::Null);
     assert_eq!(
-        read(r#""a𐀀\ud800b\udfff""#),
+        read(r#""a\ud800\udc00\ud800b\udfff""#),
         Ps::Str("a\u{10000}\u{fffd}b\u{fffd}".into())
     );
     assert_eq!(
-        read(r#"{"\ud800": 1, "�": 2}"#),
+        read(r#"{"\ud800": 1, "\ufffd": 2}"#),
         Ps::Object(vec![("\u{fffd}".into(), Ps::Int(2))])
     );
 }

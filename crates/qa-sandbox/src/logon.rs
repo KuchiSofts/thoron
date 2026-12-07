@@ -196,6 +196,22 @@ pub trait System {
     /// `Get-CimInstance Win32_Process`: the id and command line of each process of that program (`Name`, such as
     /// thoron.exe, case ignored); "" for a command line that cannot be read.
     fn command_lines(&self, name: &str) -> Vec<(u32, String)>;
+    /// `Get-CimInstance Win32_Process`: each process's id, `Name` (its program's file name; System Idle Process for
+    /// process 0) and command line ("" when it cannot be read), in Windows' order.
+    fn cim_processes(&self) -> Vec<(u32, String, String)>;
+    /// `@((Get-Process -Id <pid>).Modules) | ForEach-Object { $_.FileName }`: the files of the modules a process has
+    /// loaded; none when they cannot be read (PowerShell then gave $null without a word, measured).
+    fn modules(&self, pid: u32) -> Vec<String>;
+    /// `Get-ScheduledTaskInfo -TaskName <name> -ErrorAction SilentlyContinue`: its `LastTaskResult` (a UInt32) and
+    /// `"$($info.LastRunTime)"` (local time, MM/dd/yyyy HH:mm:ss; measured the same as Task Scheduler's own). None:
+    /// no task of that name in Task Scheduler's root folder.
+    fn task_info(&self, name: &str) -> Option<(i64, String)>;
+    /// `Set-ScheduledTask -TaskName <name> -Action (New-ScheduledTaskAction -Execute <program>) -ErrorAction Stop`,
+    /// then `Disable-ScheduledTask -TaskName <name> -ErrorAction Stop`: the task runs another program and is off.
+    /// Err: the words of what threw.
+    fn switch_task_off(&self, name: &str, program: &str) -> Result<(), String>;
+    /// `$item.Length` of a file `Get-ChildItem` listed: its size. None for a folder, which has no Length.
+    fn file_size(&self, path: &str) -> Option<u64>;
     /// `& program args 2>&1`: the program run and waited for; what it wrote to its output and its errors, in the
     /// order written. Err: it could not start.
     fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>>;
@@ -542,6 +558,30 @@ impl System for Real {
 
     fn command_lines(&self, name: &str) -> Vec<(u32, String)> {
         native::command_lines(name)
+    }
+
+    fn cim_processes(&self) -> Vec<(u32, String, String)> {
+        native::cim_processes()
+    }
+
+    fn modules(&self, pid: u32) -> Vec<String> {
+        native::modules(pid)
+    }
+
+    fn task_info(&self, name: &str) -> Option<(i64, String)> {
+        native::task_info(name)
+    }
+
+    fn switch_task_off(&self, name: &str, program: &str) -> Result<(), String> {
+        native::switch_task_off(name, program)
+    }
+
+    fn file_size(&self, path: &str) -> Option<u64> {
+        // the item itself, as FileInfo reads it (a link is not followed)
+        fs::symlink_metadata(path)
+            .ok()
+            .filter(|meta| !meta.is_dir())
+            .map(|meta| meta.len())
     }
 
     fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
@@ -1951,6 +1991,146 @@ mod native {
         text
     }
 
+    /// Every process as Win32_Process lists it: its id, Name and command line ("" when it cannot be read).
+    pub fn cim_processes() -> Vec<(u32, String, String)> {
+        snapshot()
+            .into_iter()
+            .map(|(pid, exe)| {
+                let name = if pid == 0 {
+                    "System Idle Process".to_string()
+                } else {
+                    exe
+                };
+                (pid, name, command_line(pid).unwrap_or_default())
+            })
+            .collect()
+    }
+
+    /// The files of the modules a process has loaded, as .NET's Process.Modules lists them (EnumProcessModules);
+    /// none when they cannot be read.
+    pub fn modules(pid: u32) -> Vec<String> {
+        use windows::Win32::Foundation::HMODULE;
+        use windows::Win32::System::ProcessStatus::{EnumProcessModulesEx, GetModuleFileNameExW, LIST_MODULES_DEFAULT};
+        use windows::Win32::System::Threading::{PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
+        let mut files = Vec::new();
+        let unit = std::mem::size_of::<HMODULE>();
+        // SAFETY: the handle is closed below; the list is read into a buffer whose size in bytes is passed, and only
+        // the entries Windows says it wrote are used; each name is written into a buffer passed as a slice.
+        unsafe {
+            let Ok(process) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) else {
+                return files;
+            };
+            let mut list = vec![HMODULE::default(); 512];
+            loop {
+                let room = (list.len() * unit) as u32;
+                let mut needed = 0u32;
+                if EnumProcessModulesEx(process, list.as_mut_ptr(), room, &mut needed, LIST_MODULES_DEFAULT).is_err() {
+                    list.clear();
+                    break;
+                }
+                if needed <= room {
+                    list.truncate(needed as usize / unit);
+                    break;
+                }
+                list = vec![HMODULE::default(); needed as usize / unit + 16];
+            }
+            let mut name = vec![0u16; 32768];
+            for module in list {
+                let length = GetModuleFileNameExW(Some(process), Some(module), &mut name) as usize;
+                if length > 0 {
+                    files.push(String::from_utf16_lossy(&name[..length]));
+                }
+            }
+            let _ = CloseHandle(process);
+        }
+        files
+    }
+
+    /// Task Scheduler's root folder, connected as this account.
+    ///
+    /// # Safety
+    /// None beyond the COM calls'; COM is started for this thread here (again is harmless).
+    unsafe fn task_root() -> windows::core::Result<windows::Win32::System::TaskScheduler::ITaskFolder> {
+        use windows::core::BSTR;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+        };
+        use windows::Win32::System::TaskScheduler::{ITaskService, TaskScheduler};
+        use windows::Win32::System::Variant::VARIANT;
+        // SAFETY (the caller's): COM is started first; every VARIANT and BSTR lives for its call.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let service: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
+            let empty = VARIANT::default();
+            service.Connect(&empty, &empty, &empty, &empty)?;
+            service.GetFolder(&BSTR::from("\\"))
+        }
+    }
+
+    /// A task's last result (its Int32 read as the UInt32 PowerShell shows) and last run time as local time.
+    pub fn task_info(name: &str) -> Option<(i64, String)> {
+        use windows::core::BSTR;
+        use windows::Win32::System::Variant::VariantTimeToSystemTime;
+        // SAFETY: COM calls on objects this function holds; the time is converted into a SYSTEMTIME on this stack.
+        unsafe {
+            let task = task_root().ok()?.GetTask(&BSTR::from(name)).ok()?;
+            let result = task.LastTaskResult().ok()?;
+            let time = task.LastRunTime().ok()?;
+            let mut at = SYSTEMTIME::default();
+            let text = if VariantTimeToSystemTime(time, &mut at) != 0 {
+                format!(
+                    "{:02}/{:02}/{:04} {:02}:{:02}:{:02}",
+                    at.wMonth, at.wDay, at.wYear, at.wHour, at.wMinute, at.wSecond
+                )
+            } else {
+                String::new()
+            };
+            Some((i64::from(result as u32), text))
+        }
+    }
+
+    /// The task's actions replaced by one that runs `program`, the task registered again as it was (TASK_UPDATE,
+    /// its own logon type), then switched off. Err: Windows' words.
+    pub fn switch_task_off(name: &str, program: &str) -> Result<(), String> {
+        use windows::core::{Interface, BSTR};
+        use windows::Win32::Foundation::VARIANT_FALSE;
+        use windows::Win32::System::TaskScheduler::{IExecAction, TASK_ACTION_EXEC, TASK_LOGON_TYPE, TASK_UPDATE};
+        use windows::Win32::System::Variant::VARIANT;
+        let words = |e: windows::core::Error| e.message().trim().to_string();
+        // SAFETY: COM calls on objects this function holds; every VARIANT and BSTR lives for its call, and the logon
+        // type is read into a value on this stack.
+        unsafe {
+            let root = task_root().map_err(words)?;
+            let task = root.GetTask(&BSTR::from(name)).map_err(words)?;
+            let definition = task.Definition().map_err(words)?;
+            let actions = definition.Actions().map_err(words)?;
+            actions.Clear().map_err(words)?;
+            let action: IExecAction = actions
+                .Create(TASK_ACTION_EXEC)
+                .and_then(|action| action.cast())
+                .map_err(words)?;
+            action.SetPath(&BSTR::from(program)).map_err(words)?;
+            let mut logon = TASK_LOGON_TYPE(0);
+            definition
+                .Principal()
+                .and_then(|principal| principal.LogonType(&mut logon))
+                .map_err(words)?;
+            let empty = VARIANT::default();
+            let task = root
+                .RegisterTaskDefinition(
+                    &BSTR::from(name),
+                    &definition,
+                    TASK_UPDATE.0,
+                    &empty,
+                    &empty,
+                    logon,
+                    &empty,
+                )
+                .map_err(words)?;
+            task.SetEnabled(VARIANT_FALSE).map_err(words)
+        }
+    }
+
     /// The keys pressed and let go, through SendInput. Err: Windows took fewer than all of them.
     pub fn send_input(keys: &[(u16, bool)]) -> Result<(), String> {
         use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -2169,6 +2349,22 @@ mod native {
 
     pub fn command_lines(_name: &str) -> Vec<(u32, String)> {
         Vec::new()
+    }
+
+    pub fn cim_processes() -> Vec<(u32, String, String)> {
+        Vec::new()
+    }
+
+    pub fn modules(_pid: u32) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub fn task_info(_name: &str) -> Option<(i64, String)> {
+        None
+    }
+
+    pub fn switch_task_off(_name: &str, _program: &str) -> Result<(), String> {
+        Err("only on Windows".into())
     }
 
     pub fn send_input(_keys: &[(u16, bool)]) -> Result<(), String> {

@@ -5,8 +5,12 @@
 //! Q.6): install, first start, uninstall. Its whole description is [`SANDBOX_INSTALL_DOC`], the help of
 //! `thoron-qa sandbox-install-check`.
 //!
+//! The Sandbox runs no PowerShell script: the check copies in `thoron-qa-sandbox-inside` from `--tools`, and the
+//! Sandbox starts its [`LOGON`] command at logon (thoron-qa-sandbox's install_logon, which does what run.ps1 did).
+//!
 //! The Sandbox checks share [`wsb`] (the Sandbox's configuration), [`read_results`], [`close_sandbox`],
-//! [`SANDBOX`] and [`INSIDE`]; the findings of a run are a JSON object, read here as Python reads it.
+//! [`SANDBOX`], [`INSIDE`] and the program inside ([`INSIDE_PROGRAM`], [`TOOLS_INSIDE`]); the findings of a run are
+//! a JSON object, read here as Python reads it.
 
 use std::fs;
 use std::io::Write;
@@ -19,11 +23,23 @@ use crate::error::Result;
 use crate::files;
 use crate::py;
 
-pub use crate::texts::{RUN, SANDBOX_INSTALL_DOC};
+pub use crate::texts::SANDBOX_INSTALL_DOC;
 
 /// Where the shared folders are inside the Sandbox.
 pub const INSIDE: &str = r"C:\ThoronTest";
 pub const SANDBOX: &str = r"C:\Windows\System32\WindowsSandbox.exe";
+/// The program that runs inside the Sandbox in place of PowerShell and Python (built by thoron-qa-sandbox).
+pub const INSIDE_PROGRAM: &str = "thoron-qa-sandbox-inside";
+/// Its cargo package.
+pub const INSIDE_PACKAGE: &str = "thoron-qa-sandbox";
+/// Where the programs copied in are, inside the Sandbox (`<work>\in\tools` on the PC).
+pub const TOOLS_INSIDE: &str = r"C:\ThoronTest\in\tools";
+/// The help of `--tools`.
+pub const TOOLS_HELP: &str =
+    "the folder of Thoron's Rust programs as built (cargo build --release: target\\release); default: the folder \
+     of this program";
+/// The command of the program inside that does this check's steps (run.ps1 was).
+pub const LOGON: &str = "install-logon";
 /// Setup turns every successful install (first, repair, update, in-use update) into exit 0
 /// (InstallUtil::GetInstallReturnCode) and keeps the status itself in the registry as InstallerError
 /// (chrome/installer/util/util_constants.h); the uninstaller ends with the status.
@@ -47,6 +63,17 @@ pub fn escape(text: &str) -> String {
 
 /// The Sandbox's configuration: no network, no GPU, the two shared folders, the script at logon.
 pub fn wsb(work: &Path) -> String {
+    let powershell = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1");
+    wsb_with(work, &powershell)
+}
+
+/// This check's configuration: [`wsb`] with the program inside started at logon ([`LOGON`]).
+pub fn install_wsb(work: &Path) -> String {
+    wsb_with(work, &format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe {LOGON}"))
+}
+
+/// [`wsb`] with this command at logon.
+fn wsb_with(work: &Path, command: &str) -> String {
     let folders: String = ["in", "out"]
         .iter()
         .map(|name| {
@@ -61,8 +88,8 @@ pub fn wsb(work: &Path) -> String {
     format!(
         "<Configuration><VGpu>Disable</VGpu><Networking>Disable</Networking><MemoryInMB>4096</MemoryInMB>\
          <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
-         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>powershell.exe -NoProfile \
-         -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1</Command></LogonCommand></Configuration>"
+         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>{}</Command></LogonCommand></Configuration>",
+        escape(command)
     )
 }
 
@@ -407,16 +434,29 @@ pub struct Delta {
     pub to: String,
 }
 
-/// The Sandbox run: the shared folders made in `work` (emptied first), the Sandbox started, its findings read
-/// until it is done or `timeout` seconds have passed, then the Sandbox closed.
-pub fn run(
+/// The program inside in `tools`; else what to build (the text of the check's refusal).
+pub fn check_tools(tools: &Path) -> std::result::Result<PathBuf, String> {
+    let program = tools.join(format!("{INSIDE_PROGRAM}.exe"));
+    if program.is_file() {
+        Ok(program)
+    } else {
+        Err(format!(
+            "--tools {} has no {INSIDE_PROGRAM}.exe (cargo build --release -p {INSIDE_PACKAGE} builds it)",
+            tools.display()
+        ))
+    }
+}
+
+/// What the Sandbox is given in `work` (emptied first): the installers, the delta, `system-level`, the program
+/// inside from `tools` and the configuration, whose path is returned.
+pub fn prepare(
     installer: &Path,
     work: &Path,
-    timeout: f64,
     update: Option<&Path>,
     system_level: bool,
     delta: Option<&Delta>,
-) -> Result<Results> {
+    tools: &Path,
+) -> Result<PathBuf> {
     if work.exists() {
         fs::remove_dir_all(work)?;
     }
@@ -438,12 +478,28 @@ pub fn run(
     if system_level {
         files::write_text(&work.join("in").join("system-level"), "")?;
     }
-    // UTF-8 with a BOM and CRLF line ends, as Windows PowerShell reads a script best
-    let mut script = vec![0xef, 0xbb, 0xbf];
-    script.extend_from_slice(RUN.replace('\n', "\r\n").as_bytes());
-    fs::write(work.join("in").join("run.ps1"), script)?;
+    let place = work.join("in").join("tools");
+    fs::create_dir_all(&place)?;
+    let program = format!("{INSIDE_PROGRAM}.exe");
+    files::copy2(&tools.join(&program), &place.join(&program))?;
     let config = work.join("thoron-test.wsb");
-    files::write_text(&config, &wsb(work))?;
+    files::write_text(&config, &install_wsb(work))?;
+    Ok(config)
+}
+
+/// The Sandbox run: [`prepare`], the Sandbox started, its findings read until it is done or `timeout` seconds have
+/// passed, then the Sandbox closed.
+#[allow(clippy::too_many_arguments)]
+pub fn run(
+    installer: &Path,
+    work: &Path,
+    timeout: f64,
+    update: Option<&Path>,
+    system_level: bool,
+    delta: Option<&Delta>,
+    tools: &Path,
+) -> Result<Results> {
+    let config = prepare(installer, work, update, system_level, delta, tools)?;
     Command::new(SANDBOX).arg(&config).spawn()?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -515,6 +571,8 @@ pub struct Options {
     pub delta_to: Option<String>,
     pub system_level: bool,
     pub timeout: f64,
+    /// `--tools`: None for the folder of this program.
+    pub tools: Option<PathBuf>,
 }
 
 /// The findings printed (`json.dumps(found, indent=1)`), then each step's verdict and problems and the total.
@@ -552,6 +610,17 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         return 1;
     }
     let resolve = |p: &Path| thoron_common::paths::resolve(p);
+    let tools = match &a.tools {
+        Some(folder) => resolve(folder),
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+            .unwrap_or_default(),
+    };
+    if let Err(text) = check_tools(&tools) {
+        let _ = writeln!(err, "{text}");
+        return 1;
+    }
     let delta = match (&a.installed_delta, &a.delta_updater, &a.delta_to) {
         (Some(delta), Some(updater), Some(to)) if !to.is_empty() => Some(Delta {
             delta: resolve(delta),
@@ -568,6 +637,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         update.as_deref(),
         a.system_level,
         delta.as_ref(),
+        &tools,
     ) {
         Ok(found) => report(&found, out),
         Err(e) => {

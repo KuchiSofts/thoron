@@ -94,6 +94,17 @@ pub struct FakeSystem {
     pub tasks: RefCell<Vec<String>>,
     /// Whether the browser ends when its window is asked to close.
     pub closes: bool,
+    /// Programs (the end of their path) that each start a browser process with a main window: its id is 4000 and
+    /// the number of browser processes before it, and its command line is kept.
+    pub window_starts: Vec<&'static str>,
+    /// The files of the modules every browser process with a command line has loaded.
+    pub modules: RefCell<Vec<String>>,
+    /// What a program prints into its redirected output, by a part of its command line (after `printed_by_start`).
+    pub printed: Vec<(&'static str, Vec<u8>)>,
+    /// What Get-ScheduledTaskInfo gives for a task that is there (`tasks`): its last result and last run time.
+    pub task_info: Option<(i64, &'static str)>,
+    /// What Set-ScheduledTask or Disable-ScheduledTask throws (None: they work).
+    pub switch_error: Option<String>,
     /// How many times each program is waited for before it has ended (once for any other).
     pub ends_after: Vec<(&'static str, usize)>,
     /// The processes `Get-Process` lists, with their programs' paths, and the dialog each shows.
@@ -168,6 +179,11 @@ impl FakeSystem {
             versions: RefCell::new(Vec::new()),
             tasks: RefCell::new(Vec::new()),
             closes: true,
+            window_starts: Vec::new(),
+            modules: RefCell::new(Vec::new()),
+            printed: Vec::new(),
+            task_info: None,
+            switch_error: None,
             browsers: Cell::new(0),
             windows: RefCell::new(Vec::new()),
             registry: RefCell::new(BTreeMap::new()),
@@ -428,6 +444,13 @@ impl System for FakeSystem {
             self.windows.borrow_mut().push(next);
         }
         let joined = args.join(" ");
+        if self.window_starts.iter().any(|p| program.ends_with(p)) {
+            let pid = 4000 + self.browsers.get() as u32;
+            self.browsers.set(self.browsers.get() + 1);
+            self.command_lines
+                .borrow_mut()
+                .push(("thoron.exe", pid, format!("{program} {joined}")));
+        }
         for (part, pid) in &self.spawns {
             if joined.contains(part) {
                 let line = format!("{program} {joined}");
@@ -440,7 +463,16 @@ impl System for FakeSystem {
         }
         let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
         if let Some(file) = &how.stdout {
-            self.put(file, printed.map_or(&[][..], |(_, out, _)| out));
+            let command = format!("{program} {joined}");
+            let by_line = self
+                .printed
+                .iter()
+                .find(|(part, _)| command.contains(part))
+                .map(|(_, out)| out.as_slice());
+            self.put(
+                file,
+                printed.map(|(_, out, _)| out.as_slice()).or(by_line).unwrap_or(&[]),
+            );
         }
         if let Some(file) = &how.stderr {
             self.put(file, printed.map_or(&[][..], |(_, _, err)| err));
@@ -654,6 +686,43 @@ impl System for FakeSystem {
             .filter(|(program, _, _)| program.eq_ignore_ascii_case(name))
             .map(|(_, pid, line)| (*pid, line.clone()))
             .collect()
+    }
+
+    fn cim_processes(&self) -> Vec<(u32, String, String)> {
+        self.command_lines
+            .borrow()
+            .iter()
+            .map(|(program, pid, line)| (*pid, program.to_string(), line.clone()))
+            .collect()
+    }
+
+    fn modules(&self, pid: u32) -> Vec<String> {
+        self.log(format!("modules of {pid}"));
+        if self.command_lines.borrow().iter().any(|(_, p, _)| *p == pid) {
+            self.modules.borrow().clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn task_info(&self, name: &str) -> Option<(i64, String)> {
+        self.log(format!("Get-ScheduledTaskInfo {name}"));
+        let there = self.tasks.borrow().iter().any(|task| task == name);
+        self.task_info
+            .filter(|_| there)
+            .map(|(result, at)| (result, at.to_string()))
+    }
+
+    fn switch_task_off(&self, name: &str, program: &str) -> Result<(), String> {
+        self.log(format!("switch off {name} {program}"));
+        match &self.switch_error {
+            Some(error) => Err(error.clone()),
+            None => Ok(()),
+        }
+    }
+
+    fn file_size(&self, path: &str) -> Option<u64> {
+        self.files.borrow().get(path).map(|bytes| bytes.len() as u64)
     }
 
     fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {

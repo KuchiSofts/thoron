@@ -17,14 +17,10 @@ use thoron_qa::sandbox_install_check::{close_sandbox, read_results, Results, SAN
 
 /// The program of the checks.
 pub const PROGRAM: &str = "thoron-qa-sandbox";
-/// The program that runs inside the Sandbox in place of Python (src/inside.rs).
-pub const INSIDE_PROGRAM: &str = "thoron-qa-sandbox-inside";
-/// Where the programs copied in are, inside the Sandbox (`<work>\in\tools` on the PC).
-pub const TOOLS_INSIDE: &str = r"C:\ThoronTest\in\tools";
-/// The help of `--tools`.
-pub const TOOLS_HELP: &str =
-    "the folder of Thoron's Rust programs as built (cargo build --release: target\\release); default: the folder \
-     of this program";
+/// The program that runs inside the Sandbox in place of Python (src/inside.rs), where the programs copied in are
+/// inside the Sandbox (`<work>\in\tools` on the PC), and the help of `--tools`: thoron-qa's, which the installer
+/// check uses too.
+pub use thoron_qa::sandbox_install_check::{INSIDE_PROGRAM, TOOLS_HELP, TOOLS_INSIDE};
 
 /// `raise SystemExit(text)`: the text on stderr, exit status 1.
 #[derive(Debug, Clone, PartialEq)]

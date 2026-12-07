@@ -9,12 +9,14 @@
 //! Where a Python check copied Python into the Sandbox to run a tool there, the check now copies Thoron's Rust
 //! programs (`--tools`, the folder cargo builds them into) and the small program `thoron-qa-sandbox-inside`
 //! (src/inside.rs: the page server, the Chrome passwords guide, ...), so the Sandbox needs no Python.
-//! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`).
+//! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`);
+//! what it runs inside the Sandbox is [`install_logon`].
 
 pub mod guide_click;
 pub mod guide_logon;
 pub mod guide_run;
 pub mod guide_setpw;
+pub mod install_logon;
 pub mod logon;
 pub mod pages;
 pub mod sandbox_browser_update_check;
@@ -87,6 +89,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_guides_check::INSIDE,
         sandbox_smartscreen_check::INSIDE,
         sandbox_vivaldi_opera_check::INSIDE,
+        install_logon::INSIDE,
     ]
     .concat()
 }

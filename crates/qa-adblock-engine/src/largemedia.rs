@@ -129,7 +129,9 @@ fn media_server() -> Result<(Server, Full)> {
             let chunk = [0u8; 4096];
             for _ in 0..VIDEO_BYTES / 4096 {
                 if reply.write(&chunk).is_err() {
-                    return; // the browser stopped it
+                    // except OSError: pass (the browser stopped it)
+                    reply.caught();
+                    return;
                 }
             }
             // every byte was taken

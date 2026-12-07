@@ -241,51 +241,44 @@ fn test_the_lines_are_shown_as_python_shows_them() {
     );
 }
 
-/// A connection in memory: what the browser sends, and what the stand-in answers.
-struct Conn {
-    input: std::io::Cursor<Vec<u8>>,
-    output: Vec<u8>,
-}
-
-impl std::io::Read for Conn {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.input.read(buf)
-    }
-}
-
-impl std::io::Write for Conn {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.output.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[test]
 fn test_the_stand_in_serves_the_release_files_by_name() {
+    use std::io::{Read, Write};
     let tmp = Temp::new("stand-in");
     let www = tmp.path().join("www");
     std::fs::create_dir(&www).unwrap();
     std::fs::write(www.join("update.json.sig"), b"SIG").unwrap();
     let log = tmp.path().join("served.txt");
-    let mut conn = Conn {
-        input: std::io::Cursor::new(
-            b"GET /KuchiSofts/thoron/releases/latest/download/update.json.sig HTTP/1.1\r\nHost: github.com\r\n\r\n\
-              GET /other/update.json.sig HTTP/1.1\r\nHost: github.com\r\nConnection: close\r\n\r\n"
-                .to_vec(),
-        ),
-        output: Vec::new(),
-    };
-    connection(&mut conn, &www, &log).unwrap();
-    let answered = String::from_utf8_lossy(&conn.output).into_owned();
-    assert!(answered.starts_with("HTTP/1.1 200 OK\r\n"));
-    assert!(answered.contains("Content-Length: 3\r\nCache-Control: no-store\r\n\r\nSIG"));
-    assert!(answered.contains("HTTP/1.1 404 Not Found\r\n"));
+    // the SERVE script's handler on the shared server (over TLS inside the machine, plain here)
+    let (served, written) = (www.clone(), log.clone());
+    let server = thoron_qa::http::Server::start_handling(0, handling(), move |request, reply| {
+        answer(request, reply, &served, &written, &|_| {})
+    })
+    .unwrap();
+    let mut conn = std::net::TcpStream::connect(("127.0.0.1", server.port())).unwrap();
+    conn.write_all(
+        b"GET /KuchiSofts/thoron/releases/latest/download/update.json.sig HTTP/1.1\r\nHost: github.com\r\n\r\n\
+          GET /other/update.json.sig HTTP/1.1\r\nHost: github.com\r\n\r\n\
+          GET /KuchiSofts/thoron/releases/latest/download/ HTTP/1.1\r\nHost: github.com\r\n\r\n\
+          POST /KuchiSofts/thoron/releases/latest/download/update.json.sig HTTP/1.1\r\nHost: github.com\r\n\r\n",
+    )
+    .unwrap();
+    let mut answered = String::new();
+    conn.read_to_string(&mut answered).unwrap();
+    let heads: Vec<&str> = answered.split("\r\n\r\n").collect();
+    assert!(heads[0].starts_with("HTTP/1.1 200 OK\r\nServer: BaseHTTP/0.6 thoron-qa\r\nDate: "));
+    assert!(heads[0]
+        .ends_with("\r\nContent-Type: application/octet-stream\r\nContent-Length: 3\r\nCache-Control: no-store"));
+    assert!(heads[1].starts_with("SIGHTTP/1.1 404 Not Found\r\n") && heads[1].ends_with("\r\nContent-Length: 0"));
+    assert!(heads[2].starts_with("HTTP/1.1 404 Not Found\r\n"));
+    // do_GET alone: another method is answered 501, and the connection ends
+    assert!(
+        heads[3].starts_with("HTTP/1.1 501 Unsupported method ('POST')\r\n"),
+        "{answered}"
+    );
     assert_eq!(
         std::fs::read_to_string(&log).unwrap(),
-        "200 /KuchiSofts/thoron/releases/latest/download/update.json.sig\n404 /other/update.json.sig\n"
+        "200 /KuchiSofts/thoron/releases/latest/download/update.json.sig\n404 /other/update.json.sig\n\
+         404 /KuchiSofts/thoron/releases/latest/download/\n"
     );
 }

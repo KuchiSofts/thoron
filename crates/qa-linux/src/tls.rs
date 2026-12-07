@@ -21,9 +21,14 @@ type SetFd = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
 type Accept = unsafe extern "C" fn(*mut c_void) -> c_int;
 type Io = unsafe extern "C" fn(*mut c_void, *mut c_void, c_int) -> c_int;
 type Free = unsafe extern "C" fn(*mut c_void);
+type GetError = unsafe extern "C" fn(*const c_void, c_int) -> c_int;
+type Clear = unsafe extern "C" fn();
 
 const RTLD_NOW: c_int = 2;
 const SSL_FILETYPE_PEM: c_int = 1;
+const SSL_ERROR_WANT_READ: c_int = 2;
+const SSL_ERROR_WANT_WRITE: c_int = 3;
+const SSL_ERROR_SYSCALL: c_int = 5;
 
 struct Api {
     method: Method,
@@ -37,6 +42,8 @@ struct Api {
     write: Io,
     shutdown: Accept,
     free: Free,
+    get_error: GetError,
+    clear_errors: Clear,
 }
 
 extern "C" {
@@ -77,6 +84,9 @@ fn api() -> Option<&'static Api> {
                 write: std::mem::transmute::<*mut c_void, Io>(symbol(c"SSL_write")?),
                 shutdown: std::mem::transmute::<*mut c_void, Accept>(symbol(c"SSL_shutdown")?),
                 free: std::mem::transmute::<*mut c_void, Free>(symbol(c"SSL_free")?),
+                get_error: std::mem::transmute::<*mut c_void, GetError>(symbol(c"SSL_get_error")?),
+                // libcrypto's, found through libssl, which needs it
+                clear_errors: std::mem::transmute::<*mut c_void, Clear>(symbol(c"ERR_clear_error")?),
             })
         }
     })
@@ -139,13 +149,42 @@ pub struct Tls {
     stream: TcpStream,
 }
 
+impl Tls {
+    /// What made SSL_read or SSL_write give `n` (0 or less), as Python's `ssl` takes it: the system's error (a
+    /// connection the other end reset) is its OSError, a socket that would block is BlockingIOError; None for the
+    /// rest (the other end's close, an end without its close; another failure of TLS, which Python raises as an
+    /// SSLError, is taken as the end too). `errno` is read right after the call.
+    fn failure(&self, api: &Api, n: c_int, errno: io::Error) -> Option<io::Error> {
+        // SAFETY: the connection's SSL object and what the call on it returned.
+        match unsafe { (api.get_error)(self.ssl as *const c_void, n) } {
+            SSL_ERROR_WANT_READ | SSL_ERROR_WANT_WRITE => Some(io::ErrorKind::WouldBlock.into()),
+            SSL_ERROR_SYSCALL if errno.raw_os_error().is_some_and(|e| e != 0) => Some(errno),
+            _ => None,
+        }
+    }
+}
+
+/// `sock` for the shared HTTP server, which reads and writes through the TLS and closes the TCP under it.
+impl thoron_qa::http::Conn for Tls {
+    fn tcp(&self) -> &TcpStream {
+        &self.stream
+    }
+}
+
 impl Read for Tls {
+    /// `recv_into` with `suppress_ragged_eofs`: the end of the connection reads as 0 bytes.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let api = api().ok_or_else(|| io::Error::other("OpenSSL could not be loaded"))?;
         let len = buf.len().min(c_int::MAX as usize) as c_int;
+        // SAFETY: no arguments; the thread's queue of OpenSSL errors is emptied, so SSL_get_error tells this call's.
+        unsafe { (api.clear_errors)() };
         // SAFETY: the connection's SSL object, and a buffer of at least `len` bytes.
         let n = unsafe { (api.read)(self.ssl as *mut c_void, buf.as_mut_ptr().cast(), len) };
-        Ok(if n > 0 { n as usize } else { 0 })
+        if n > 0 {
+            return Ok(n as usize);
+        }
+        let errno = io::Error::last_os_error();
+        self.failure(api, n, errno).map_or(Ok(0), Err)
     }
 }
 
@@ -156,10 +195,15 @@ impl Write for Tls {
         }
         let api = api().ok_or_else(|| io::Error::other("OpenSSL could not be loaded"))?;
         let len = buf.len().min(c_int::MAX as usize) as c_int;
+        // SAFETY: no arguments; the thread's queue of OpenSSL errors is emptied, so SSL_get_error tells this call's.
+        unsafe { (api.clear_errors)() };
         // SAFETY: the connection's SSL object, and `len` bytes that OpenSSL only reads.
         let n = unsafe { (api.write)(self.ssl as *mut c_void, buf.as_ptr() as *mut c_void, len) };
         if n <= 0 {
-            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "the TLS connection closed"));
+            let errno = io::Error::last_os_error();
+            return Err(self
+                .failure(api, n, errno)
+                .unwrap_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "the TLS connection closed")));
         }
         Ok(n as usize)
     }

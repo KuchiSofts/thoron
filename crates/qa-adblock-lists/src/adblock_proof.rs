@@ -557,7 +557,10 @@ fn send(reply: &mut http::Responder, code: u16, kind: &str, body: &[u8]) {
         reply.abort();
         return;
     }
-    let _ = reply.write(body);
+    // except OSError: pass
+    if reply.write(body).is_err() {
+        reply.caught();
+    }
 }
 
 /// The script an ad or tracker host answers with: it marks itself, and asks for its children.

@@ -7,7 +7,7 @@
 //! (the Python check wrote them there as two Python scripts); the profile is checked with `thoron-profile-check`.
 
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -293,71 +293,94 @@ pub fn run_machine(
 
 // ----- inside the test machine ------------------------------------------------------------------------------------
 
-/// The stand-in for github.com's answer to one request: the files of `www` by their names, under the release
-/// paths; each request written down in `log`.
-pub fn answer(path: &str, www: &Path, log: &Path, out: &mut dyn Write, sleep: &dyn Fn(f64)) -> io::Result<()> {
+/// The SERVE script's handler class as the shared server takes it: `protocol_version` "HTTP/1.1", `do_GET` alone
+/// (it reads no body), `log_message()` silenced.
+pub fn handling() -> http::Handling {
+    http::Handling {
+        protocol: http::Protocol::Http11,
+        methods: Some(&["GET"]),
+        read_body: false,
+        ..http::Handling::default()
+    }
+}
+
+/// `Path.is_file()`: false for a name that is not there (ENOENT, ENOTDIR, EBADF, ELOOP, and on Windows the
+/// errors Python lets go there) or that holds a NUL; any other error is raised.
+fn is_file(f: &Path) -> io::Result<bool> {
+    match fs::metadata(f) {
+        Ok(meta) => Ok(meta.is_file()),
+        Err(e) => {
+            let ignored = match e.raw_os_error() {
+                None => true,
+                Some(code) if cfg!(windows) => {
+                    [21, 123, 1921].contains(&code)
+                        || [2, 9, 20, 114].contains(&thoron_common::python::winerror_to_errno(code))
+                }
+                Some(errno) => [2, 9, 20, 40].contains(&errno),
+            };
+            if ignored {
+                Ok(false)
+            } else {
+                Err(e)
+            }
+        }
+    }
+}
+
+/// The OSError Python raises for `error` on the file `path`, as its traceback ends.
+fn raised(error: &io::Error, path: &Path) -> String {
+    thoron_common::python::open_error(error, &files::py_path(path)).to_string()
+}
+
+/// The SERVE script's `do_GET`, the stand-in for github.com: the files of `www` by their names, under the release
+/// paths; each request written down in `log`. What Python raised ends the connection and is reported; a failed
+/// write of a file is let go (`except OSError: pass`).
+pub fn answer(request: &http::Request, reply: &mut http::Responder, www: &Path, log: &Path, sleep: &dyn Fn(f64)) {
+    let path = &request.path;
     let name = path.rsplit('/').next().unwrap_or("");
     let f = www.join(name);
-    let found = path.starts_with("/KuchiSofts/thoron/releases/") && !name.is_empty() && name != ".." && f.is_file();
-    let mut written = fs::OpenOptions::new().create(true).append(true).open(log)?;
-    writeln!(written, "{} {path}", if found { 200 } else { 404 })?;
-    let date = http::http_date(std::time::SystemTime::now());
-    if !found {
-        write!(
-            out,
-            "HTTP/1.1 404 Not Found\r\nServer: BaseHTTP/0.6\r\nDate: {date}\r\nContent-Length: 0\r\n\r\n"
-        )?;
-        return out.flush();
+    // self.path.startswith(...) and f.is_file() and f.parent == WWW
+    let mut found = path.starts_with("/KuchiSofts/thoron/releases/");
+    if found {
+        match is_file(&f) {
+            Ok(file) => found = file && !name.is_empty() && name != ".",
+            Err(e) => return reply.fail(raised(&e, &f)),
+        }
     }
-    let data = fs::read(&f)?;
+    let mut written = match fs::OpenOptions::new().create(true).append(true).open(log) {
+        Ok(written) => written,
+        Err(e) => return reply.fail(raised(&e, log)),
+    };
+    if let Err(e) = written.write_all(format!("{} {path}\n", if found { 200 } else { 404 }).as_bytes()) {
+        return reply.fail(http::raised_by(&e));
+    }
+    if !found {
+        reply.send_response(404);
+        reply.send_header("Content-Length", "0");
+        let _ = reply.end_headers();
+        return;
+    }
+    let data = match fs::read(&f) {
+        Ok(data) => data,
+        Err(e) => return reply.fail(raised(&e, &f)),
+    };
     if name == "update.json" {
         sleep(4.0); // "checking" gets time to be seen
     }
-    write!(
-        out,
-        "HTTP/1.1 200 OK\r\nServer: BaseHTTP/0.6\r\nDate: {date}\r\nContent-Type: application/octet-stream\r\n\
-         Content-Length: {}\r\nCache-Control: no-store\r\n\r\n",
-        data.len()
-    )?;
+    reply.send_response(200);
+    reply.send_header("Content-Type", "application/octet-stream");
+    reply.send_header("Content-Length", &data.len().to_string());
+    reply.send_header("Cache-Control", "no-store");
+    if reply.end_headers().is_err() {
+        return;
+    }
     for block in data.chunks(1 << 20) {
-        if out.write_all(block).is_err() {
-            return Ok(());
+        if reply.write(block).is_err() {
+            reply.caught();
+            return;
         }
         if name.ends_with(".xz") {
             sleep(1.0 / 30.0); // about 30 MB a second: the percentages get time to be seen
-        }
-    }
-    out.flush()
-}
-
-/// Requests read one after the other on a connection (HTTP/1.1), each answered; until the other side closes it or
-/// asks to.
-pub fn connection<S: Read + Write>(conn: &mut S, www: &Path, log: &Path) -> io::Result<()> {
-    let mut buffer: Vec<u8> = Vec::new();
-    loop {
-        let end = loop {
-            if let Some(at) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
-                break at + 4;
-            }
-            let mut chunk = [0u8; 4096];
-            let n = conn.read(&mut chunk)?;
-            if n == 0 {
-                return Ok(());
-            }
-            buffer.extend_from_slice(&chunk[..n]);
-        };
-        let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
-        buffer.drain(..end);
-        let lines: Vec<&str> = head.split("\r\n").collect();
-        let words: Vec<&str> = lines[0].split(' ').collect();
-        let path = words.get(1).copied().unwrap_or("/");
-        let close = lines
-            .iter()
-            .any(|l| l.to_ascii_lowercase().replace(' ', "") == "connection:close")
-            || words.get(2).is_some_and(|v| *v == "HTTP/1.0");
-        answer(path, www, log, conn, &py::sleep)?;
-        if close {
-            return Ok(());
         }
     }
 }
@@ -366,20 +389,21 @@ pub fn connection<S: Read + Write>(conn: &mut S, www: &Path, log: &Path) -> io::
 #[cfg(target_os = "linux")]
 pub fn serve(www: &Path, tls_dir: &Path, port: u16, log: &Path) -> Result<()> {
     use std::sync::Arc;
-    let context = Arc::new(crate::tls::Context::new(
-        &tls_dir.join("server.crt"),
-        &tls_dir.join("server.key"),
-    )?);
-    // the SERVE script's ThreadingHTTPServer socket: SO_REUSEADDR, listen(5)
+    // ThreadingHTTPServer(("127.0.0.1", PORT), Handler) first (SO_REUSEADDR, listen(5)), then the certificate
     let listener = thoron_common::net::tcp_server(std::net::SocketAddr::from(([127, 0, 0, 1], port)), true)?;
+    let context = crate::tls::Context::new(&tls_dir.join("server.crt"), &tls_dir.join("server.key"))?;
+    let (www, log) = (www.to_path_buf(), log.to_path_buf());
+    let handler: Arc<http::Handler> = Arc::new(move |request: &http::Request, reply: &mut http::Responder| {
+        answer(request, reply, &www, &log, &py::sleep)
+    });
     for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
-        let (context, www, log) = (context.clone(), www.to_path_buf(), log.to_path_buf());
-        std::thread::spawn(move || {
-            if let Ok(mut tls) = context.accept(stream) {
-                let _ = connection(&mut tls, &www, &log);
-            }
-        });
+        // the wrapped socket's accept() makes the handshake before the connection gets its thread; serve_forever
+        // lets a failed one go without a word
+        let Ok(tls) = stream.and_then(|stream| context.accept(stream)) else {
+            continue;
+        };
+        let handler = handler.clone();
+        std::thread::spawn(move || http::serve_connection(Box::new(tls), handling(), &*handler));
     }
     Ok(())
 }

@@ -1220,6 +1220,7 @@ pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
         for chunk in data.chunks(1 << 20) {
             // `except OSError: pass`
             if reply.write(chunk).is_err() {
+                reply.caught();
                 return;
             }
             if name.ends_with(".exe") {

@@ -37,7 +37,13 @@ pub struct PageServer {
 impl PageServer {
     /// Serving on `port` (0: a free one) from now on.
     pub fn start(port: u16) -> Result<PageServer> {
-        let server = http::Server::start_with(port, Protocol::Http11, |request, reply| {
+        // the server's handle_error() does nothing: a browser that closes drops its connections
+        let handling = http::Handling {
+            protocol: Protocol::Http11,
+            quiet_errors: true,
+            ..http::Handling::default()
+        };
+        let server = http::Server::start_handling(port, handling, |request, reply| {
             if http::unsupported(request, reply, &["GET"]) {
                 return;
             }

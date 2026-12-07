@@ -636,3 +636,94 @@ fn the_servers_set_reuse_address_as_their_python_classes_did() {
     .unwrap();
     assert!(exchange_to_end(server.port(), "GET / HTTP/1.0\r\n\r\n").starts_with("HTTP/1.0 200 OK\r\n"));
 }
+
+/// A connection whose `n`th write fails as a reset one does; it reads what the other end sent.
+struct FailingWrite {
+    stream: std::net::TcpStream,
+    writes: usize,
+    fail_at: usize,
+}
+
+fn reset() -> std::io::Error {
+    std::io::Error::from_raw_os_error(if cfg!(windows) { 10054 } else { 104 })
+}
+
+impl std::io::Read for FailingWrite {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::io::Read::read(&mut self.stream, buf)
+    }
+}
+
+impl std::io::Write for FailingWrite {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.writes += 1;
+        if self.writes == self.fail_at {
+            return Err(reset());
+        }
+        self.stream.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Conn for FailingWrite {
+    fn tcp(&self) -> &std::net::TcpStream {
+        &self.stream
+    }
+}
+
+/// Two requests on one kept connection whose first body fails to go out (its handler lets the error go when
+/// `catch`): what the client got, and what the server reported.
+fn failed_body(catch: bool, quiet: bool) -> (String, String, std::net::SocketAddr) {
+    use std::io::Read;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (stream, peer) = listener.accept().unwrap();
+    client
+        .write_all(b"GET /1 HTTP/1.1\r\nHost: a\r\n\r\nGET /2 HTTP/1.1\r\nHost: a\r\n\r\n")
+        .unwrap();
+    client.shutdown(std::net::Shutdown::Write).unwrap();
+    let handling = Handling {
+        protocol: Protocol::Http11,
+        quiet_errors: quiet,
+        ..Handling::default()
+    };
+    let handler = move |_: &Request, reply: &mut Responder| {
+        reply.send_response(200);
+        reply.send_header("Content-Length", "4");
+        if reply.end_headers().is_ok() && reply.write(b"BODY").is_err() && catch {
+            reply.caught();
+        }
+    };
+    // the first head is the first write, its body the second
+    let conn = FailingWrite {
+        stream,
+        writes: 0,
+        fail_at: 2,
+    };
+    let mut report = Vec::new();
+    serve_connection_reporting(Box::new(conn), handling, &handler, &mut report);
+    let mut answered = String::new();
+    client.read_to_string(&mut answered).unwrap();
+    (answered, String::from_utf8(report).unwrap(), peer)
+}
+
+#[test]
+fn a_failed_write_is_reported_and_ends_the_connection_unless_the_handler_catches_it() {
+    // BaseHTTPRequestHandler: wfile.write raised, handle_error() reported it, and the connection was closed
+    let (answered, report, client) = failed_body(false, false);
+    assert_eq!(answered.matches("HTTP/1.1 200 OK\r\n").count(), 1, "{answered}");
+    assert!(!answered.contains("BODY"));
+    assert_eq!(report, error_report(client, &raised_by(&reset())));
+    // `except OSError: pass`: nothing reported, and the kept connection's next request is answered
+    let (answered, report, _) = failed_body(true, false);
+    assert_eq!(answered.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{answered}");
+    assert!(answered.ends_with("\r\n\r\nBODY"), "{answered}");
+    assert_eq!(report, "");
+    // a server whose handle_error() does nothing: the connection ends without a word
+    let (answered, report, _) = failed_body(false, true);
+    assert_eq!(answered.matches("HTTP/1.1 200 OK\r\n").count(), 1, "{answered}");
+    assert_eq!(report, "");
+}

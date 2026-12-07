@@ -153,8 +153,10 @@ pub fn start_server() -> Result<http::Server> {
                 reply.send_header("Content-Type", "video/mp4");
                 reply.send_header("Content-Length", &VIDEO_BYTES.to_string());
                 if reply.end_headers().is_ok() {
-                    // the browser may stop it
-                    let _ = reply.write(&vec![0u8; VIDEO_BYTES]);
+                    // except OSError: pass (the browser stopped it)
+                    if reply.write(&vec![0u8; VIDEO_BYTES]).is_err() {
+                        reply.caught();
+                    }
                 }
                 return;
             }

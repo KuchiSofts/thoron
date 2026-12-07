@@ -322,6 +322,49 @@ pub fn sorted(value: &Value) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `a + b` as Python adds what a page gave: numbers add (an int stays an int), two texts or two lists join;
+/// anything else is Python's TypeError.
+pub fn plus(a: &Value, b: &Value) -> Result<Value> {
+    match (a, b) {
+        (Value::Str(x), Value::Str(y)) => Ok(Value::Str(pyjson::Text::from_code_points(
+            x.code_points().chain(y.code_points()),
+        ))),
+        (Value::List(x), Value::List(y)) => Ok(Value::List(x.iter().chain(y).cloned().collect())),
+        _ => match (number_of(a), number_of(b)) {
+            (Some(x), Some(y)) => {
+                let ints = !matches!(a, Value::Float(_)) && !matches!(b, Value::Float(_));
+                match (ints, int_of(a), int_of(b)) {
+                    (true, Some(i), Some(j)) => Ok(Value::Int((i + j).to_string())),
+                    _ => Ok(serde_like_float(x + y)),
+                }
+            }
+            _ => Err(Error::Type(format!(
+                "unsupported operand type(s) for +: '{}' and '{}'",
+                a.type_name(),
+                b.type_name()
+            ))),
+        },
+    }
+}
+
+/// An int or a bool as an i128 (a bool is 0 or 1).
+fn int_of(value: &Value) -> Option<i128> {
+    match value {
+        Value::Bool(b) => Some(i128::from(*b)),
+        Value::Int(digits) => digits.parse().ok(),
+        _ => None,
+    }
+}
+
+fn serde_like_float(x: f64) -> Value {
+    Value::Float(x)
+}
+
+/// `a < b` as Python compares two values ([`extreme`]'s rules), with its TypeError.
+pub fn less(a: &Value, b: &Value) -> Result<bool> {
+    beyond(a, b, false)
+}
+
 /// `a - b` of two numbers; anything else is Python's TypeError.
 pub fn minus(a: &Value, b: &Value) -> Result<f64> {
     match (number_of(a), number_of(b)) {

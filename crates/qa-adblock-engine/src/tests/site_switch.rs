@@ -11,13 +11,13 @@ use crate::site_switch::*;
 #[test]
 fn test_settings_page_says_what_the_switch_does() {
     let text = "Ads and trackers\nAds and many trackers are blocked before they load\nBlock ads and trackers\n";
-    assert!(label_problems(text).is_empty());
+    assert!(label_problems(&json!(text)).unwrap().is_empty());
 }
 
 #[test]
 fn test_upstream_intrusive_ads_wording_is_a_problem() {
     let text = "Intrusive ads\nAds are blocked on sites known to show intrusive or misleading ads\n";
-    let found = label_problems(text);
+    let found = label_problems(&json!(text)).unwrap();
     assert!(!found.is_empty());
     assert!(found.iter().any(|p| p.contains("Intrusive ads")));
 }
@@ -38,16 +38,16 @@ fn test_the_highest_page_count_is_read_from_the_log() {
 #[test]
 fn test_the_badge_count_must_cover_every_blocked_request() {
     let run = json!({"ok": true, "page": {"attempts": 10, "loaded": 0, "errors": 10}});
-    assert!(count_problems(&run, 10).is_empty());
-    assert!(!count_problems(&run, 3).is_empty());
-    assert!(!count_problems(&run, 0).is_empty());
+    assert!(count_problems(&run, 10).unwrap().is_empty());
+    assert!(!count_problems(&run, 3).unwrap().is_empty());
+    assert!(!count_problems(&run, 0).unwrap().is_empty());
 }
 
 #[test]
 fn test_requests_answered_with_a_stand_in_count_as_blocked() {
     let run = json!({"ok": true, "page": {"attempts": 10, "loaded": 0, "errors": 2, "stand_ins": 8}});
-    assert!(count_problems(&run, 10).is_empty());
-    assert!(!count_problems(&run, 5).is_empty());
+    assert!(count_problems(&run, 10).unwrap().is_empty());
+    assert!(!count_problems(&run, 5).unwrap().is_empty());
 }
 
 fn run_result(loaded: i64, errors: i64) -> Value {
@@ -91,4 +91,59 @@ fn test_the_browser_logs_the_count_only_when_asked() {
         false,
     );
     assert!(!quiet.iter().any(|a| a.starts_with("--enable-logging")));
+}
+
+/// What a page never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let count = |page: Value| line(count_problems(&json!({"page": page}), 1));
+    assert_eq!(
+        count(json!({"errors": "a", "stand_ins": "b"})),
+        Err("TypeError: '<' not supported between instances of 'int' and 'str'".into())
+    );
+    assert_eq!(
+        count(json!({"errors": 1, "stand_ins": "b"})),
+        Err("TypeError: unsupported operand type(s) for +: 'int' and 'str'".into())
+    );
+    assert_eq!(
+        count(json!([1])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        count(json!({"errors": [1], "stand_ins": [2]})),
+        Err("TypeError: '<' not supported between instances of 'int' and 'list'".into())
+    );
+    assert_eq!(
+        count(json!({"errors": 2.5})),
+        Ok(vec![
+            "the page counted 1 blocked requests, but 2.5 ad requests were blocked".to_string()
+        ])
+    );
+    assert_eq!(
+        line(count_problems(&json!({"page": {"errors": true}}), 0)),
+        Ok(vec![
+            "the page counted 0 blocked requests, but 1 ad requests were blocked".to_string()
+        ])
+    );
+    assert_eq!(
+        line(count_problems(&json!([1]), 1)),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        problems("none", &json!({"ok": 1, "page": {"loaded": "x", "attempts": 1}})).unwrap(),
+        ["x of 1 ad requests loaded with no choice made"]
+    );
+    assert_eq!(
+        line(problems("site", &json!([1]))),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        problems("none", &json!({"ok": 1, "page": [1]})).unwrap(),
+        ["the run failed: no page result"]
+    );
+    assert_eq!(
+        line(label_problems(&json!(5))),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
 }

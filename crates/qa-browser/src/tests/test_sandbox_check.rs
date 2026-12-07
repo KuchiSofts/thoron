@@ -700,3 +700,42 @@ fn test_a_weakened_browser_is_named() {
         ]
     );
 }
+
+/// chrome://sandbox's table read as Python 3.12's parse_rows read it, every shape a real page never gives
+/// included (its answers recorded).
+#[test]
+fn test_a_table_of_any_shape_is_read_as_python_read_it() {
+    use thoron_common::pyjson::json;
+    let pids = |t: thoron_common::pyjson::Value| {
+        sc::parse_table(&t)
+            .map(|rows| rows.iter().map(|r| r.pid).collect::<Vec<_>>())
+            .map_err(|e| e.line())
+    };
+    assert_eq!(pids(json!([[1, "Process"], ["5", "x"]])), Ok(vec![]));
+    assert_eq!(pids(json!([["Process"], "12"])), Ok(vec![1]));
+    assert_eq!(pids(json!([["Process", "Process"], ["1", "2"]])), Ok(vec![2]));
+    assert_eq!(pids(json!([{"Process": 0}, ["1"]])), Ok(vec![1]));
+    assert_eq!(pids(json!([["Process"], ["\u{ff11}"]])), Ok(vec![1]));
+    assert_eq!(pids(json!([["Process"], ["5", "x"]])), Ok(vec![5]));
+    assert_eq!(pids(json!([[], ["1"]])), Ok(vec![]));
+    assert_eq!(pids(json!("ab")), Ok(vec![]));
+    assert_eq!(
+        pids(json!([["Process", "Type"], 5])),
+        Err("TypeError: object of type 'int' has no len()".into())
+    );
+    assert_eq!(
+        pids(json!(5)),
+        Err("TypeError: 'int' object is not subscriptable".into())
+    );
+    assert_eq!(pids(json!([5])), Err("TypeError: 'int' object is not iterable".into()));
+    assert_eq!(
+        pids(json!([["Process"], [5]])),
+        Err("AttributeError: 'int' object has no attribute 'isdigit'".into())
+    );
+    assert_eq!(
+        pids(json!([["Integrity", "Process"], [1, "3"]])),
+        Err("TypeError: expected string or bytes-like object, got 'int'".into())
+    );
+    assert_eq!(pids(json!([["Process"], {"a": 1}])), Err("KeyError: 0".into()));
+    assert_eq!(pids(json!({"a": 1})), Err("KeyError: 0".into()));
+}

@@ -1546,23 +1546,22 @@ impl Drive {
         );
         ws.close();
         let reply = reply?;
-        let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-        let value = match result.get("value") {
-            Some(Value::Str(s)) if !s.is_empty() => s.clone(),
-            Some(v) if py::truthy(v) => {
-                return Err(Error::Value("the JSON object must be str, bytes or bytearray".into()))
-            }
-            _ => "{}".into(),
-        };
-        let status = py::loads_text(&value)?;
-        let value = value.to_string_lossy();
-        let shown = py::truthy_of(status.get("shown"));
-        let errors = list_of(&mut self.found, "errors");
-        if !shown && errors.len() < 3 {
-            errors.push(json!(format!("line not shown: {}", first_chars(&value, 300))));
+        // `value = ...["result"].get("value") or "{}"`, `status = json.loads(value)`, then `status.get(...)` and
+        // `value[:300]`, as Python read them
+        let result = py::index_of(&reply, "result")?;
+        let value = py::or_else(
+            py::get_of(result, "value")?.cloned().unwrap_or(Value::Null),
+            json!("{}"),
+        );
+        let status = py::loads_of(&value)?;
+        let shown = py::truthy_of(py::get_of(&status, "shown")?);
+        let errors_len = list_of(&mut self.found, "errors").len();
+        if !shown && errors_len < 3 {
+            let cut = py::slice_to(&value, 300)?;
+            list_of(&mut self.found, "errors").push(json!(format!("line not shown: {}", py::str(&cut))));
         }
         Ok(if shown {
-            status.get("text").map(py::str).unwrap_or_default()
+            py::str(py::get_of(&status, "text")?.unwrap_or(&json!("")))
         } else {
             String::new()
         })

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use thoron_browser_checks::smoke::{level_name, MEDIUM_INTEGRITY};
-use thoron_common::pyjson::Value;
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::bench::{Pages, PingServer};
 use thoron_qa::cdp::TEXT_JS;
@@ -319,6 +319,129 @@ pub fn parse_rows(table: &[Vec<String>]) -> Vec<Row> {
         });
     }
     out
+}
+
+/// `parse_rows(table)` of what chrome://sandbox's script gave, as Python ran it on it: the column names are the
+/// first row's items (the last of a name counts), each later row is read through `cell(name)` (`cells[i]` when
+/// `i < len(cells)`), a Process cell `isdigit()` (any Unicode digit) gives its pid, and the Integrity cell is
+/// searched for its RID. What a real page never gives ends as Python ended (TypeError, AttributeError, KeyError).
+pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
+    if !py::truthy(table) {
+        return Ok(Vec::new());
+    }
+    let head = py::iter_of(&item_at(table, 0)?)?;
+    let mut names: Vec<(Value, usize)> = Vec::new();
+    for (i, name) in head.into_iter().enumerate() {
+        if matches!(name, Value::List(_) | Value::Map(_)) {
+            return Err(Error::Type(format!("unhashable type: '{}'", name.type_name())));
+        }
+        match names.iter_mut().find(|(n, _)| py::eq(n, &name)) {
+            Some(entry) => entry.1 = i,
+            None => names.push((name, i)),
+        }
+    }
+    let rows = match table {
+        Value::List(items) => items[1..].to_vec(),
+        Value::Str(_) => py::iter_of(table)?.into_iter().skip(1).collect(),
+        other => {
+            return Err(Error::Type(format!(
+                "'{}' object is not subscriptable",
+                other.type_name()
+            )))
+        }
+    };
+    let mut out = Vec::new();
+    for cells in rows {
+        let cell = |name: &str| -> Result<Value> {
+            let Some((_, i)) = names.iter().find(|(n, _)| py::eq(n, &json!(name))) else {
+                return Ok(json!(""));
+            };
+            if *i < len_of(&cells)? {
+                item_at(&cells, *i)
+            } else {
+                Ok(json!(""))
+            }
+        };
+        let process = py::text_for(&cell("Process")?, "isdigit")?;
+        if process.is_empty() || !process.chars().all(is_decimal) {
+            continue;
+        }
+        let integrity = cell("Integrity")?;
+        let text = py::text_for_re(&integrity)?;
+        static RID: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+        let rid = regex(&RID, r"S-1-16-(\d+)")
+            .captures(&text)
+            .and_then(|m| decimal(&m[1]));
+        out.push(Row {
+            pid: decimal(&process).unwrap_or_default(),
+            kind: py::str(&cell("Type")?),
+            name: py::str(&cell("Name")?),
+            sandbox: py::str(&cell("Sandbox")?),
+            lockdown: py::str(&cell("Lockdown")?),
+            integrity: text,
+            rid: rid.map(|r| r as u32),
+        });
+    }
+    Ok(out)
+}
+
+/// Whether a character is a decimal digit as Python's `str.isdigit` and `int()` take it (ASCII and the other
+/// scripts' digits, Unicode category Nd).
+fn is_decimal(c: char) -> bool {
+    unicode_digit(c).is_some()
+}
+
+/// The value of a Unicode decimal digit (Nd): its offset from the zero of its block of ten.
+fn unicode_digit(c: char) -> Option<u32> {
+    // the zeros of every block of ten decimal digits Unicode 15 has in the BMP
+    const ZEROS: &[u32] = &[
+        0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
+        0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620,
+        0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10,
+    ];
+    let v = u32::from(c);
+    ZEROS.iter().find(|z| (**z..*z + 10).contains(&v)).map(|z| v - z)
+}
+
+/// `int(text)` of a text of decimal digits.
+fn decimal(text: &str) -> Option<u64> {
+    let mut n: u64 = 0;
+    for c in text.chars() {
+        n = n.checked_mul(10)?.checked_add(u64::from(unicode_digit(c)?))?;
+    }
+    Some(n)
+}
+
+/// `len(value)`, with Python's TypeError for what has no length.
+fn len_of(value: &Value) -> Result<usize> {
+    match value {
+        Value::List(items) => Ok(items.len()),
+        Value::Map(map) => Ok(map.len()),
+        Value::Str(text) => Ok(text.code_points().count()),
+        other => Err(Error::Type(format!(
+            "object of type '{}' has no len()",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `value[i]` with an int index: a list's or a text's item, a dict's key `i` (KeyError), else not subscriptable.
+fn item_at(value: &Value, i: usize) -> Result<Value> {
+    match value {
+        Value::List(items) => items
+            .get(i)
+            .cloned()
+            .ok_or_else(|| Error::Index("list index out of range".into())),
+        Value::Str(_) => py::iter_of(value)?
+            .into_iter()
+            .nth(i)
+            .ok_or_else(|| Error::Index("string index out of range".into())),
+        Value::Map(_) => Err(Error::Key(i.to_string())),
+        other => Err(Error::Type(format!(
+            "'{}' object is not subscriptable",
+            other.type_name()
+        ))),
+    }
 }
 
 /// The sandbox features of chrome://sandbox's raw information, as "name: on" or "name: off".
@@ -652,6 +775,8 @@ pub fn system() -> Option<System> {
 // --- one observed browser ----------------------------------------------------------------------------------------
 
 /// Open a page in a new tab and return what `expression` gives once `ready` accepts it.
+/// The page's value goes to `ready` (and the caller) as it came: what is not a text fails in the regular
+/// expression that reads it (Python's TypeError).
 fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> bool, wait: f64) -> Result<String> {
     let mut ws = util::open_tab(port, url)?;
     let read = (|| -> Result<String> {
@@ -659,7 +784,7 @@ fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> boo
         loop {
             py::sleep(1.0);
             let reply = util::evaluate(&mut ws, expression)?;
-            let value = py::str(&util::value_or_empty(&reply)?);
+            let value = py::text_for_re(&util::value_or_empty(&reply)?)?;
             if ready(&value) || py::monotonic() > deadline {
                 return Ok(value);
             }
@@ -667,19 +792,6 @@ fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> boo
     })();
     ws.close();
     read
-}
-
-fn table_of(value: &Value) -> Result<Vec<Vec<String>>> {
-    let rows = value
-        .as_array()
-        .ok_or_else(|| Error::Value(format!("not a table: {}", py::repr(value))))?;
-    rows.iter()
-        .map(|row| {
-            row.as_array()
-                .map(|cells| cells.iter().map(py::str).collect())
-                .ok_or_else(|| Error::Value(format!("not a row: {}", py::repr(row))))
-        })
-        .collect()
 }
 
 /// Start the browser, open a local page and the two pages, and collect what the system and the pages say.
@@ -703,17 +815,18 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
             30.0,
         )?);
         let mut ws = util::open_tab(found, "chrome://sandbox")?;
-        let read = (|| -> Result<(Vec<Vec<String>>, String)> {
+        // `while len(table) < 2 ...: table = json.loads(...["result"].get("value") or "[]")`, then the raw text
+        let read = (|| -> Result<(Value, Value)> {
             let deadline = py::monotonic() + 30.0;
-            let mut table = Vec::new();
-            while table.len() < 2 && py::monotonic() < deadline {
+            let mut table = json!([]);
+            while len_of(&table)? < 2 && py::monotonic() < deadline {
                 py::sleep(1.0);
                 let reply = util::evaluate(&mut ws, ROWS_JS)?;
-                let value = reply.get("result").ok_or_else(|| Error::key("result"))?;
-                table = table_of(&util::loads_or(value.get("value").unwrap_or(&Value::Null), "[]")?)?;
+                let result = py::index_of(&reply, "result")?;
+                table = util::loads_or(py::get_of(result, "value")?.unwrap_or(&Value::Null), "[]")?;
             }
             let reply = util::evaluate(&mut ws, RAW_JS)?;
-            Ok((table, py::str(&util::value_or_empty(&reply)?)))
+            Ok((table, util::value_or_empty(&reply)?))
         })();
         ws.close();
         let (table, raw) = read?;
@@ -734,8 +847,8 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
         let version = soak::get(found, "version")?;
         Ok(Seen {
             procs,
-            rows: parse_rows(&table),
-            features: parse_features(&raw),
+            rows: parse_table(&table)?,
+            features: parse_features(&py::text_for_re(&raw)?),
             gpu,
             browser: version.get("Browser").map(py::str).unwrap_or_default(),
         })

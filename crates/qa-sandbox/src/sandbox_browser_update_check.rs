@@ -541,7 +541,7 @@ pub fn version_resource(path: &Path, name: &str) -> Option<String> {
 /// Elsewhere there is no version resource to read (and there was no `powershell` to start).
 #[cfg(not(windows))]
 pub fn version_resource(_path: &Path, _name: &str) -> Option<String> {
-    String::new()
+    None
 }
 
 /// `str(x)` of a value, a text as it is (the regular expressions read texts).

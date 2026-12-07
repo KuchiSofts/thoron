@@ -5,7 +5,7 @@
 //! tools/qa of QA group 3, ported 1:1 (the same arguments, output, files and exit codes, and the same pages,
 //! scripts and DevTools calls they give the browser; the UI Automation they ran as PowerShell is thoron-qa's
 //! `uia`, in Rust). One program, `thoron-qa-adblock-lists`, with a
-//! command a check (`adblock-trust-check` is tools/qa/adblock_trust_check.py, and so on):
+//! command a check, named as the Python check was (`adblock-trust-check`, and so on):
 //!
 //! - [`adblock_live_update_check`]: list updates from the real list servers, ONLINE (P5.70);
 //! - [`adblock_menulists_check`]: the filter lists in the blocker's menu, offline (P5.71);

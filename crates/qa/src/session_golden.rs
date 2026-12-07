@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/session_golden.py (golden session files made by a real browser, ROADMAP P3.15) that
+//! The parts of `thoron-qa-portable session-golden` (golden session files made by a real browser, ROADMAP P3.15) that
 //! other checks use: the local server whose pages are named by their address, so a restored tab can be told by
 //! its title.
 

@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! thoron-qa-adblock-engine: Thoron adblock's engine checked end to end and offline, one command a check of
-//! tools/qa (`adblock-syntax-check` is tools/qa/adblock_syntax_check.py, and so on), with its arguments, its
-//! output and its exit codes.
+//! thoron-qa-adblock-engine: Thoron adblock's engine checked end to end and offline, one command a check, each
+//! with the arguments, the output and the exit codes of the Python check of the same name.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -191,20 +190,10 @@ const CHECKS: [Check; 19] = [
     },
 ];
 
-/// The docstring as the program's help: its command line names this program.
-fn doc(check: &Check) -> String {
-    let script = check.name.replace('-', "_");
-    check.doc.replace(
-        &format!("py -3 -I tools/qa/{script}.py"),
-        &format!("{PROGRAM} {}", check.name),
-    )
-}
-
 fn usage() -> String {
     let mut text = format!(
         "usage: {PROGRAM} <command> [arguments]\n\n\
-         Thoron adblock's engine checked end to end and offline, 1:1 with the checks of tools/qa\n\
-         (adblock-syntax-check is tools/qa/adblock_syntax_check.py, and so on):\n"
+         Thoron adblock's engine checked end to end and offline, 1:1 with the Python checks of the same names:\n"
     );
     for check in &CHECKS {
         // what the docstring's first line says, up to "checked ..." or its first bracket
@@ -230,7 +219,7 @@ fn run_check(check: &Check, argv: &[String]) -> ExitCode {
         opts.push(Opt::new("--runner", Kind::Text).help(RUNNER));
     }
     let prog = format!("{PROGRAM} {}", check.name);
-    let parsed = match args::parse(&prog, &doc(check), &opts, argv, None) {
+    let parsed = match args::parse(&prog, check.doc, &opts, argv, None) {
         Ok(parsed) => parsed,
         Err(Stop::Help(text)) => {
             let _ = io::stdout().write_all(text.as_bytes());

@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_largemedia_check.py: native ad blocking, "Temporarily allow large media", checked end to end
-//! and offline (ROADMAP P5.62): a video over the size stopped and a bar put after it, the page unable to use the
-//! bar, a person's click letting the video through, another site still stopped. The whole text is
+//! `thoron-qa-adblock-engine adblock-largemedia-check`: native ad blocking, "Temporarily allow large media", checked
+//! end to end and offline (ROADMAP P5.62): a video over the size stopped and a bar put after it, the page unable to use
+//! the bar, a person's click letting the video through, another site still stopped. The whole text is
 //! [`crate::texts::LARGEMEDIA_DOC`].
 
 use std::collections::HashMap;

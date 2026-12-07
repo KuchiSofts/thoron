@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_package_check.py: Thoron's Linux package on clean Ubuntu machines (ROADMAP P2.4, P2.9, P2.21,
+//! `thoron-qa linux-package-check`: Thoron's Linux package on clean Ubuntu machines (ROADMAP P2.4, P2.9, P2.21,
 //! P2.6, S.5), run on Windows. Its whole description is [`LINUX_PACKAGE_DOC`], the help of
 //! `thoron-qa linux-package-check`.
 //!

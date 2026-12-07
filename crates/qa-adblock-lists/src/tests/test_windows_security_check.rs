@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_windows_security_check.py: Windows Security prompts brought to the front: the offline check
-//! (ROADMAP P5.74).
+//! The tests of `thoron-qa-adblock-lists windows-security-check`: Windows Security prompts brought to the front: the
+//! offline check (ROADMAP P5.74).
 
 use super::{golden, repr};
 use crate::windows_security_check as wc;

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_tools_check.py: native ad blocking, the tools of chrome://adblock that uBlock Origin has too,
-//! checked end to end and offline (ROADMAP P5.54). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-tools-check`: native ad blocking, the tools of chrome://adblock that uBlock Origin has
+//! too, checked end to end and offline (ROADMAP P5.54). Its whole description is [`DOC`].
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -44,7 +44,7 @@ the page saves go to a folder of the run. Steps:
     info        "Copy troubleshooting info" gives the version, the lists and the changed settings, and no
                 address of a page visited or a site allowed
 
-    py -3 -I tools/qa/adblock_tools_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-tools-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

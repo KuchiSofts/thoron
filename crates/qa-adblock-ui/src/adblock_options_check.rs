@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_options_check.py: native ad blocking, the Settings section of chrome://adblock, checked end
-//! to end and offline (ROADMAP P5.38). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-options-check`: native ad blocking, the Settings section of chrome://adblock, checked
+//! end to end and offline (ROADMAP P5.38). Its whole description is [`DOC`].
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -40,7 +40,7 @@ makes the browser send a CSP report, and a script that sets the title. Steps:
     script     "Disable JavaScript": the page's script does not run
     off        every setting off again reads as off
 
-    py -3 -I tools/qa/adblock_options_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-options-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

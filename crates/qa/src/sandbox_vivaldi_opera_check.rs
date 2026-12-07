@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/sandbox_vivaldi_opera_check.py (Vivaldi and Opera installed on a clean Windows and read
-//! by Thoron's import tools, ROADMAP P3.13, P3.15) that other Sandbox checks use: a Sandbox with networking on,
+//! The parts of `thoron-qa-sandbox sandbox-vivaldi-opera-check` (Vivaldi and Opera installed on a clean Windows and
+//! read by Thoron's import tools, ROADMAP P3.13, P3.15) that other Sandbox checks use: a Sandbox with networking on,
 //! and the addresses of the open tabs in a reading of the session reader.
 
 use std::path::Path;

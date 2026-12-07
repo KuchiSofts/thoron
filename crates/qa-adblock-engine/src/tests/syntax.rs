@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_syntax_check.py, but for the test thoron-qa has already
+//! The tests of `thoron-qa-adblock-engine adblock-syntax-check`, but for the test thoron-qa has already
 //! (test_a_value_comes_back_from_the_page_and_an_exception_is_an_error).
 
 use serde_json::{json, Map, Value};

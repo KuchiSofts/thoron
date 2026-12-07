@@ -109,6 +109,54 @@ fn each_command_has_the_python_checks_help() {
     assert!(help.contains("  --work WORK        scratch folder for the throwaway profiles"));
 }
 
+/// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
+const HELP: [(&str, usize, u64); 19] = [
+    ("adblock-syntax-check", 3178, 0xb6554c35285bd09b),
+    ("adblock-cosmetic-check", 1565, 0x37d108e496dd3b62),
+    ("adblock-redirect-check", 1977, 0x268dedae4314b69e),
+    ("adblock-worker-check", 2042, 0x6487439b4b228a95),
+    ("adblock-earlyhints-check", 1378, 0xc42c0f94fe3b11a5),
+    ("adblock-header-check", 1663, 0x8a17e994fa44dc97),
+    ("adblock-uritransform-check", 1406, 0xb7e9bce9a72108b4),
+    ("adblock-htmlfilter-check", 1751, 0xbdeb926291135daf),
+    ("adblock-cname-check", 1765, 0x57b8581747850da2),
+    ("adblock-fakes-check", 1646, 0xaa9b4c4b9b48e7fd),
+    ("adblock-largemedia-check", 1203, 0xc2b43d1b39005af3),
+    ("adblock-urlrules-check", 1383, 0xa6bcdb7112f84f1f),
+    ("adblock-urlskip-check", 1489, 0xe463b9e48c240477),
+    ("adblock-rules-check", 1786, 0x0d1c7050f58a59b4),
+    ("adblock-strict-check", 1523, 0x887de1d129d5dc81),
+    ("adblock-proceed-check", 1394, 0xc3e56034dc90e3d1),
+    ("adblock-hosts-check", 1356, 0x2e2b7e8fcf1b7581),
+    ("adblock-handover-check", 1251, 0x3f35038b055cd7eb),
+    ("adblock-site-switch-check", 1660, 0x7127f9667c29f640),
+];
+
+/// FNV-1a (64 bits): the help pinned byte for byte without holding all of it here.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &b| {
+        (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+#[test]
+fn each_commands_help_stays_byte_for_byte_the_same() {
+    let mut wrong = Vec::new();
+    for check in CHECKS {
+        let command = format!("adblock-{check}-check");
+        let out = Command::new(PROGRAM)
+            .args([command.as_str(), "-h"])
+            .env("COLUMNS", "120")
+            .output()
+            .unwrap();
+        let (length, hash) = (out.stdout.len(), fnv1a(&out.stdout));
+        if !HELP.contains(&(command.as_str(), length, hash)) {
+            wrong.push(format!("    (\"{command}\", {length}, {hash:#018x}),"));
+        }
+    }
+    assert!(wrong.is_empty(), "the help changed:\n{}", wrong.join("\n"));
+}
+
 #[test]
 fn the_browser_and_the_scratch_folder_are_required() {
     for check in CHECKS {

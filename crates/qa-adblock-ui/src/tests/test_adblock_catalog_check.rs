@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_catalog_check.py: Thoron adblock, chrome://adblock's regional lists and finding
-//! things there: the offline check (ROADMAP P5.73).
+//! The tests of `thoron-qa-adblock-ui adblock-catalog-check`: Thoron adblock, chrome://adblock's regional lists and
+//! finding things there: the offline check (ROADMAP P5.73).
 
 use serde_json::{json, Value};
 

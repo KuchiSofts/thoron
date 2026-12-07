@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/cdp.py: a small DevTools client for checking WebUI pages in a test build (ROADMAP P2.23).
+//! `thoron-qa cdp`: a small DevTools client for checking WebUI pages in a test build (ROADMAP P2.23).
 //!
 //! Starts the browser headless on a throwaway profile with DevTools on 127.0.0.1 (random port), opens a
 //! chrome:// page in a new tab and returns its text (shadow DOM included) and a PNG screenshot. A small
@@ -32,7 +32,7 @@ pub struct WebSocket {
     /// The id of the last call.
     pub next_id: u64,
     /// When true, [`WebSocket::call`] keeps the events (messages with a "method") it reads while it waits in
-    /// [`WebSocket::events`], as the checks' recording connections do; cdp.py's own client drops them.
+    /// [`WebSocket::events`], as the checks' recording connections do; `thoron-qa cdp` itself drops them.
     pub keep_events: bool,
     pub events: Vec<Value>,
 }
@@ -183,7 +183,7 @@ impl WebSocket {
         }
     }
 
-    /// The message `{"id", "method", "params"}` for the next call, as cdp.py writes it.
+    /// The message `{"id", "method", "params"}` for the next call, as the Python tool wrote it.
     fn message(&mut self, method: &str, params: Value) -> String {
         self.next_id += 1;
         let params = if params.is_null() {
@@ -295,7 +295,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 /// A DevTools connection whose messages are read on a thread of their own, so the events that come while a call
-/// waits are kept (adblock_breakage.py's tab reads this way).
+/// waits are kept (`thoron-qa-adblock-lists adblock-breakage` reads its tab this way).
 pub struct Pump {
     ws: WebSocket,
     inbox: Receiver<Option<Value>>,

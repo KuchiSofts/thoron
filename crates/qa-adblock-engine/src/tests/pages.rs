@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_urlskip_check.py, test_adblock_strict_check.py and test_adblock_hosts_check.py:
-//! the checks that judge whole pages and what the server was asked.
+//! The tests of `adblock-urlskip-check`, `adblock-strict-check` and `adblock-hosts-check`: the checks that judge
+//! whole pages and what the server was asked.
 
 use serde_json::{json, Value};
 

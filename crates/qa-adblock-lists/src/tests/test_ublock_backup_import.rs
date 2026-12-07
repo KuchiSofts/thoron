@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_ublock_backup_import.py: Thoron adblock's import of uBlock Origin's own backup (ROADMAP
-//! P5.1): the judgement of the browser check, and the page script's table of uBlock Origin's list names, read from
-//! the published source.
+//! The tests of Thoron adblock's import of uBlock Origin's own backup (ROADMAP P5.1), which
+//! `thoron-qa-adblock-lists adblock-backup-check` checks: the judgement of the browser check, and the page script's
+//! table of uBlock Origin's list names, read from the published source.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;

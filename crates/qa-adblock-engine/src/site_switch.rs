@@ -1,11 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_site_switch_check.py: native ad blocking, per-site switch, checked offline (ROADMAP P5.16):
-//! the choice made the way the Settings page does, then the local ad test page of tools/build/mv2_check.py
-//! loaded, in the modes none, site, everywhere and restart, with the blocked count and the Settings page's labels
-//! looked at too. The whole text is [`crate::texts::SITE_SWITCH_DOC`]. What about seventy other checks share of
-//! it (the DevTools port, a new tab, a normal exit, the Settings call) is in thoron-qa.
+//! `thoron-qa-adblock-engine adblock-site-switch-check`: native ad blocking, per-site switch, checked offline (ROADMAP
+//! P5.16): the choice made the way the Settings page does, then the local ad test page of
+//! `thoron-browser-checks mv2-check` loaded, in the modes none, site, everywhere and restart, with the blocked count
+//! and the Settings page's labels looked at too. The whole text is [`crate::texts::SITE_SWITCH_DOC`]. What about
+//! seventy other checks share of it (the DevTools port, a new tab, a normal exit, the Settings call) is in thoron-qa.
 
 use std::fs::File;
 use std::io::Write;

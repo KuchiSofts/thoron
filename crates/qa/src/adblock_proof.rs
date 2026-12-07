@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The part of tools/qa/adblock_proof.py (native ad blocking, proof measurements, ROADMAP P5.17) that other checks
-//! use: waiting until a browser has finished its start-up work.
+//! The part of `thoron-qa-adblock-lists adblock-proof` (native ad blocking, proof measurements, ROADMAP P5.17) that
+//! other checks use: waiting until a browser has finished its start-up work.
 
 use crate::bench;
 use crate::error::{Error, Result};

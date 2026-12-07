@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_theme_check.py: native ad blocking, the theme of its pages: the offline check
-//! (ROADMAP P5.59).
+//! The tests of `thoron-qa-adblock-ui adblock-theme-check`: native ad blocking, the theme of its pages: the offline
+//! check (ROADMAP P5.59).
 
 use std::collections::HashSet;
 

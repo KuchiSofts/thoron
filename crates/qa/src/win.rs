@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The test browser's own windows on Windows, one copy of what several checks wrote for themselves: its visible
-//! top-level windows (adblock_icon_check.py, ui_look_check.py, portable_passphrase_check.py), a picture of one
+//! top-level windows (`adblock-icon-check`, `ui-look-check`, `portable-passphrase-check`), a picture of one
 //! of them as it draws itself (PrintWindow, never the screen: only a window of the process asked for is taken),
 //! clicks and keys posted to a window (the real mouse and keyboard are never used), the controls of a dialog,
 //! and UI Automation (the toolbar's buttons, a menu's items, a button pressed by its name: [`crate::uia`], run on

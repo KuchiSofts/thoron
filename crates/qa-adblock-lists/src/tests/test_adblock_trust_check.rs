@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_trust_check.py: native ad blocking, trust for My filters: the offline check (ROADMAP
-//! P5.48).
+//! The tests of `thoron-qa-adblock-lists adblock-trust-check`: native ad blocking, trust for My filters: the offline
+//! check (ROADMAP P5.48).
 
 use serde_json::json;
 

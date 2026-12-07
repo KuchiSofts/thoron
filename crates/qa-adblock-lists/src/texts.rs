@@ -4,7 +4,7 @@
 //! The checks' long texts, word for word as the Python checks have them: their docstrings (the help of each
 //! command), and the scripts they give the browser.
 
-/// tools/qa/adblock_live_update_check.py's docstring: the help of `adblock-live-update-check`.
+/// The help of `thoron-qa-adblock-lists adblock-live-update-check` (the Python check's docstring).
 pub const LIVE_UPDATE_DOC: &str = r#"Native ad blocking, filter list updates from the real list servers (ROADMAP P5.70). ONLINE, unlike the
 other checks: run it on purpose.
 
@@ -20,17 +20,17 @@ by itself every few days) and checks each one before it is used. Steps:
               "Block Outsider Intrusion into LAN", from its own site): downloaded, checked and in use; removed
               again: gone
 
-    py -3 -I tools/qa/adblock_live_update_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-live-update-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// adblock_live_update_check.py's MENU_ROWS: the menu's state line and its lists.
+/// The MENU_ROWS of `adblock-live-update-check`: the menu's state line and its lists.
 pub const LIVE_UPDATE_MENU_ROWS: &str = r#"JSON.stringify({state: document.getElementById('lists-state').textContent,
   rows: Array.from(document.querySelectorAll('#lists .list')).map((r) => ({
     name: r.querySelector('label span').textContent,
     on: r.querySelector('input') ? r.querySelector('input').checked : null, remove: !!r.querySelector('.remove')}))})"#;
 
-/// tools/qa/adblock_menulists_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-menulists-check` (the Python check's docstring).
 pub const MENULISTS_DOC: &str = r#"Native ad blocking, the filter lists in the blocker's menu, checked end to end and offline (ROADMAP P5.71).
 
 The menu of the shield holds the filter lists, as chrome://adblock does: a list switched off or on, every list
@@ -43,11 +43,11 @@ loopback addresses are taken there); the menu is opened as a tab, where it works
     update   "Update now": every list in use is asked for from the server, and the menu says it looked
     add      a list added by its address: it is in use and shows with a way to remove it; removed: gone
 
-    py -3 -I tools/qa/adblock_menulists_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-menulists-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// adblock_menulists_check.py's READ: the menu's lists section as it shows.
+/// The READ of `adblock-menulists-check`: the menu's lists section as it shows.
 pub const MENULISTS_READ: &str = r#"JSON.stringify({count: document.getElementById('lists-count').textContent,
   state: document.getElementById('lists-state').textContent,
   rows: Array.from(document.querySelectorAll('#lists .list')).map((r) => ({
@@ -55,11 +55,11 @@ pub const MENULISTS_READ: &str = r#"JSON.stringify({count: document.getElementBy
     on: r.querySelector('input') ? r.querySelector('input').checked : null,
     remove: !!r.querySelector('.remove'), n: r.querySelector('.n').textContent}))})"#;
 
-/// adblock_menulists_check.py's CALL: the lists as the blocker has them.
+/// The CALL of `adblock-menulists-check`: the lists as the blocker has them.
 pub const MENULISTS_CALL: &str = r#"(async () => { const {sendWithPromise} = await import('chrome://resources/js/cr.js');
   return JSON.stringify(await sendWithPromise('getLists')); })()"#;
 
-/// tools/qa/adblock_resources_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-resources-check` (the Python check's docstring).
 pub const RESOURCES_DOC: &str = r#"Signed updates of Thoron adblock's scriptlets and stand-ins, checked end to end and offline (ROADMAP P5.23).
 
 The scriptlets run inside every page, so a newer copy is only taken in when it is signed with Thoron's key and
@@ -79,11 +79,11 @@ update adds a scriptlet that marks the page; "My filters" ask for it on a test p
     built-in    the same on a build that holds Thoron's key (a release build, since the key ceremony): it asks
                 for the update, which is signed with this run's key and so refused; the shipped copy is used
 
-    py -3 -I tools/qa/adblock_resources_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-resources-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_backup_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-backup-check` (the Python check's docstring).
 pub const BACKUP_DOC: &str = r#"Native ad blocking, back up to a file, reset and restore from the file, checked end to end and offline
 (ROADMAP P5.40).
 
@@ -103,11 +103,11 @@ changes no added lists. Steps:
              Thoron's own phishing list stays on, and what has no place here is named
     round    (P5.1) a backup made after that holds what came over from uBlock Origin
 
-    py -3 -I tools/qa/adblock_backup_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-backup-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// adblock_backup_check.py's CHANGE: the settings, rules, site, switches and list changed.
+/// The CHANGE of `adblock-backup-check`: the settings, rules, site, switches and list changed.
 pub const BACKUP_CHANGE: &str = r#"(async () => {
   const {sendWithPromise} = await import('chrome://resources/js/cr.js');
   for (const name of ["block-csp-reports", "default-fonts"]) await sendWithPromise('setSetting', name, true);
@@ -118,7 +118,7 @@ pub const BACKUP_CHANGE: &str = r#"(async () => {
   return 'changed';
 })()"#;
 
-/// adblock_backup_check.py's READ: the state as the dashboard reads it.
+/// The READ of `adblock-backup-check`: the state as the dashboard reads it.
 pub const BACKUP_READ: &str = r#"(async () => {
   const {sendWithPromise} = await import('chrome://resources/js/cr.js');
   const [state, sites, settings] = await Promise.all(
@@ -129,7 +129,7 @@ pub const BACKUP_READ: &str = r#"(async () => {
     switches: Object.fromEntries(sites.switches.map((s) => [s.host, s.names])), settings});
 })()"#;
 
-/// tools/qa/adblock_proof.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-proof` (the Python check's docstring).
 pub const PROOF_DOC: &str = r#"Native ad blocking, proof measurements (ROADMAP P5.17; design section 9), the offline part.
 
 Loads three ad-heavy local test pages (news, recipe and blog page structures) in four configurations,
@@ -160,12 +160,12 @@ used for other things that is not a fair comparison: if it gets busier half way,
 configurations pay. With --turns N all browsers are started first and the measured loads are taken in N
 turns, one configuration after the other in each turn (a different one first each time), with the CPU
 of each turn counted on its own. Memory is still measured per configuration, on fresh profiles.
-    py -3 -I tools/qa/adblock_proof.py --browser <out>\thoron.exe --extension <unpacked uBO>
+    thoron-qa-adblock-lists adblock-proof --browser <out>\thoron.exe --extension <unpacked uBO>
         --work C:\thoron-build\proof --out docs/perf/<name>.json --md docs/perf/<name>.md
 Exit status 0 when every configuration ran and gave valid numbers (whether or not the targets are met).
 "#;
 
-/// adblock_proof.py's PROBE: the readiness page of a blocker.
+/// The PROBE of `adblock-proof`: the readiness page of a blocker.
 pub const PROOF_PROBE: &str = r#"<!doctype html><meta charset="utf-8"><title>probe</title><script>
 let n = 0, blocked = 0;
 const timer = setInterval(() => {
@@ -182,7 +182,7 @@ const timer = setInterval(() => {
 }, 700);
 </script>"#;
 
-/// adblock_proof.py's PROBE_WS: the readiness page of uBlock Origin.
+/// The PROBE_WS of `adblock-proof`: the readiness page of uBlock Origin.
 pub const PROOF_PROBE_WS: &str = r#"<!doctype html><meta charset="utf-8"><title>probe</title><script>
 let n = 0;
 setInterval(() => {
@@ -192,7 +192,7 @@ setInterval(() => {
 }, 700);
 </script>"#;
 
-/// tools/qa/adblock_breakage.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-breakage` (the Python check's docstring).
 pub const BREAKAGE_DOC: &str = r#"Native ad blocking, breakage on popular sites (ROADMAP P5.17; design section 9).
 
 Two steps:
@@ -213,7 +213,7 @@ A site is flagged when the native configuration does worse than uBlock Origin al
 blocked a first-party request uBlock Origin allowed, threw clearly more script errors, or shows clearly
 less text. Real sites change from one load to the next, so every flagged site is loaded again in both
 configurations and a flag counts only when it repeats. Flags are leads for a person to check, not proof.
-    py -3 -I tools/qa/adblock_breakage.py list --tranco top.csv --list-id Y895G --date 2026-11-10 --n 100
+    thoron-qa-adblock-lists adblock-breakage list --tranco top.csv --list-id Y895G --date 2026-11-10 --n 100
         --out tools/qa/sites/tranco-Y895G-top100.txt [--exclude a.example,b.example]
     inner  for every site of a list, one page beyond its home page: the most article-like link of the home
            page that stays on the site (not a sign-in, help, legal or shop page), found with no blocker,
@@ -227,16 +227,16 @@ configurations and a flag counts only when it repeats. Flags are leads for a per
            Per page the time to the load event (Navigation Timing); the report gives the median of each
            and of the per-page ratio, round by round (round 1 with empty caches).
 
-    py -3 -I tools/qa/adblock_breakage.py run --browser <out>\thoron.exe --extension <unpacked uBO>
+    thoron-qa-adblock-lists adblock-breakage run --browser <out>\thoron.exe --extension <unpacked uBO>
         --sites tools/qa/sites/tranco-Y895G-top99.txt --work C:\thoron-build\breakage
         --out docs/perf/<name>.json --md docs/perf/<name>.md
-    py -3 -I tools/qa/adblock_breakage.py inner --browser <out>\thoron.exe --sites <list> --work <dir>
+    thoron-qa-adblock-lists adblock-breakage inner --browser <out>\thoron.exe --sites <list> --work <dir>
         --out tools/qa/sites/<name>-inner.txt
-    py -3 -I tools/qa/adblock_breakage.py time --browser <out>\thoron.exe --extension <unpacked uBO>
+    thoron-qa-adblock-lists adblock-breakage time --browser <out>\thoron.exe --extension <unpacked uBO>
         --sites <list> --work <dir> --rounds 2 --out docs/perf/<name>.json --md docs/perf/<name>.md
 "#;
 
-/// adblock_breakage.py's INNER_LINK_JS: the most article-like link of a page.
+/// The INNER_LINK_JS of `adblock-breakage`: the most article-like link of a page.
 pub const BREAKAGE_INNER_LINK_JS: &str = r#"(() => {
   const host = location.hostname.replace(/^www\./, '');
   const bad = /(log-?in|sign-?in|sign-?up|register|account|privacy|terms|cookie|legal|help|support|contact|about|career|jobs|download|store|cart|checkout|subscribe|policy|search|password|settings)/i;
@@ -258,7 +258,7 @@ pub const BREAKAGE_INNER_LINK_JS: &str = r#"(() => {
   return found.length ? found[0][1] : '';
 })()"#;
 
-/// tools/qa/adblock_trust_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-trust-check` (the Python check's docstring).
 pub const TRUST_DOC: &str = r#"Native ad blocking, "Allow custom filters requiring trust" for My filters, checked end to end and offline
 (ROADMAP P5.48).
 
@@ -272,11 +272,11 @@ Steps:
     on       with the setting on, both set their item
     off      off again, the trusted one does not (the plain one still does)
 
-    py -3 -I tools/qa/adblock_trust_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-trust-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_i18n_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-i18n-check` (the Python check's docstring).
 pub const I18N_DOC: &str = r#"Native ad blocking, its pages in the browser's language, checked end to end and offline (ROADMAP P5.51).
 
 As uBlock Origin's pages are in the language of the browser, chrome://adblock and the menu of the shield are
@@ -290,11 +290,11 @@ so nothing leaves the PC) so that the menu has a site, its counts and its grid. 
               they show is still one of the English texts: names (uBlock Origin, JavaScript, Ctrl...), rules,
               addresses and the titles of lists stay as they are
 
-    py -3 -I tools/qa/adblock_i18n_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-i18n-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// adblock_i18n_check.py's READ: every text a page shows, but not code, rules or names.
+/// The READ of `adblock-i18n-check`: every text a page shows, but not code, rules or names.
 pub const I18N_READ: &str = r#"(() => {
   const keep = 'code, pre, textarea, script, style, .url, td.url, td.type, option.type, .host, .site, .title,' +
                ' #log-tab, #my-filters, .grid-row.host .name, .grid-row.domain .name, #lists input, #catalog input,' +
@@ -319,7 +319,7 @@ pub const I18N_READ: &str = r#"(() => {
   return JSON.stringify({lang: document.documentElement.lang, dir: document.documentElement.dir, texts: out});
 })()"#;
 
-/// tools/qa/adblock_icon_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-icon-check` (the Python check's docstring).
 pub const ICON_DOC: &str = r#"Thoron adblock, its shield in the address bar and in the toolbar, checked end to end and offline (ROADMAP
 P5.52, P5.71, P5.72). Windows only.
 
@@ -348,11 +348,11 @@ rules; every other name fails, so nothing leaves the PC). Steps:
             extensions) and where in the address bar (at the far end, before the other icons, with them); the
             order of the buttons shows it (P5.73)
 
-    py -3 -I tools/qa/adblock_icon_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-icon-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when every step passes (or the check does not apply, on another system).
 "#;
 
-/// tools/qa/adblock_context_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists adblock-context-check` (the Python check's docstring).
 pub const CONTEXT_DOC: &str = r#"Native ad blocking, "Block element..." in the page's context menu, checked end to end and offline (ROADMAP
 P5.41). Windows only.
 
@@ -366,11 +366,11 @@ that frame, and the rule it makes is for the frame's site (P5.53). With the site
 allow large media elements" takes the bar of the stopped video away and the video is let through (P5.64). Then,
 with "Make use of the context menu" off on chrome://adblock (P5.46), a right-click opens the menu without the item.
 
-    py -3 -I tools/qa/adblock_context_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists adblock-context-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when the step passes (or the check does not apply, on another system).
 "#;
 
-/// adblock_context_check.py's PAGE: the test page.
+/// The PAGE of `adblock-context-check`: the test page.
 pub const CONTEXT_PAGE: &str = r#"<!doctype html><title>Thoron context menu check</title>
 <p>text</p><div id="promo-box" class="promo" style="width:240px;height:90px;background:#c33;color:#fff">a promo</div>
 <p id="keep">this stays</p>
@@ -378,17 +378,17 @@ pub const CONTEXT_PAGE: &str = r#"<!doctype html><title>Thoron context menu chec
 <p><iframe id="frame" src="http://context-frame.test/frame.html" width="400" height="140"></iframe></p>
 <video id="vid" src="/big.mp4" muted width="200" height="60"></video>"#;
 
-/// adblock_context_check.py's FRAME: the page in the frame of another site.
+/// The FRAME of `adblock-context-check`: the page in the frame of another site.
 pub const CONTEXT_FRAME: &str = r#"<!doctype html><title>frame</title><body style="margin:0">
 <div id="in-frame" style="width:300px;height:80px;background:#c0c;color:#fff">a promo in a frame</div>"#;
 
-/// adblock_context_check.py's MEDIA_LOG: the video's requests in the logger.
+/// The MEDIA_LOG of `adblock-context-check`: the video's requests in the logger.
 pub const CONTEXT_MEDIA_LOG: &str = r#"(async () => { const {sendWithPromise} = await import('chrome://resources/js/cr.js');
   const tab = (await sendWithPromise('getLog')).find((t) => t.url.includes('context-check.test')) || {entries: []};
   return JSON.stringify(tab.entries.filter((e) => e.url.endsWith('/big.mp4')).map((e) => e.blocked !== false));
 })()"#;
 
-/// tools/qa/ui_look_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists ui-look-check` (the Python check's docstring).
 pub const UI_LOOK_DOC: &str = r#"Pictures of the hand-ported Thorium UI options in a running build, beside the same in an older one
 (ROADMAP P2.23): the tab strip's combo button on the right (default) and on the left, the Thorium 2024 UI,
 the classic omnibox, rectangular tabs, a custom tab width, and the link menu's "Open link in this tab".
@@ -398,16 +398,16 @@ profile of its own, offline, with three local tabs; the window is captured and c
 right click is sent to a link and the open menu is captured. Only the browser's own windows are captured, each
 by itself (Windows' PrintWindow), never the screen: nothing else that is open on the PC can be in a picture. The pictures are written to --out as
 <label>-<configuration>.png, for a person to compare; nothing is judged here.
-    py -3 -I tools/qa/ui_look_check.py --browser <Thoron>\thoron.exe --label thoron158
+    thoron-qa-adblock-lists ui-look-check --browser <Thoron>\thoron.exe --label thoron158
         [--browser <Thorium>\thorium.exe --label thorium156] --out <folder> --work <scratch dir>
 Windows only.
 "#;
 
-/// ui_look_check.py's PAGE, with `%d` for the tab's number.
+/// The PAGE of `ui-look-check`, with `%d` for the tab's number.
 pub const UI_LOOK_PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>Tab %d</title>
 <body style="font: 20px sans-serif; margin: 40px"><a id="link" href="/2" style="font-size: 28px">A link</a></body>"#;
 
-/// tools/qa/windows_security_check.py's docstring.
+/// The help of `thoron-qa-adblock-lists windows-security-check` (the Python check's docstring).
 pub const WINDOWS_SECURITY_DOC: &str = r#"Windows Security prompts brought to the front, checked offline (ROADMAP P5.74). Windows only.
 
 Windows asks "is it you?" (Windows Hello, the PIN: for showing and filling saved passwords, for passkeys and for a
@@ -420,6 +420,6 @@ ordinary window the same way. Steps:
     front   the stand-in is brought above the browser's window
     others  the ordinary window is left where it was, behind the browser's window
 
-    py -3 -I tools/qa/windows_security_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-lists windows-security-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when both steps pass (or the check does not apply, on another system).
 "#;

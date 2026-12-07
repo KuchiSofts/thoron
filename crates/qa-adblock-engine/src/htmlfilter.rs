@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_htmlfilter_check.py: what uBlock Origin does to an answer before the page reads it (in
-//! Firefox; here in every page), checked end to end and offline (ROADMAP P5.66, P5.68): HTML filters (on the
+//! `thoron-qa-adblock-engine adblock-htmlfilter-check`: what uBlock Origin does to an answer before the page reads it
+//! (in Firefox; here in every page), checked end to end and offline (ROADMAP P5.66, P5.68): HTML filters (on the
 //! page's structure too), `##^responseheader()` and `$replace`, brought by My filters. The whole text is
 //! [`crate::texts::HTMLFILTER_DOC`].
 

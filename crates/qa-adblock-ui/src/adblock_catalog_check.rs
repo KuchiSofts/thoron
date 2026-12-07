@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_catalog_check.py: Thoron adblock, chrome://adblock's lists for regions and languages and
+//! `thoron-qa-adblock-ui adblock-catalog-check`: Thoron adblock, chrome://adblock's lists for regions and languages and
 //! finding things there, checked offline (ROADMAP P5.73). Its whole description is [`DOC`].
 //!
 //! The countries' names are printed as UTF-8, whatever the console (Python escaped what the console's code page
@@ -34,7 +34,7 @@ German (`--lang=de`), so the lists for Germany are the ones to suggest. Steps:
     setting   typing in "Find a setting" keeps only the settings that hold it, under their headings
     preview   the shield's preview follows where it is set: next to the menu, then back to the default
 
-    py -3 -I tools/qa/adblock_catalog_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-catalog-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

@@ -2,10 +2,11 @@
 // LICENSE file.
 
 //! The tests of the other checks' shared parts, under the names of their Python tests: the updater's
-//! (test_about_updater_states_check.py), the Sandbox checks' (test_sandbox_vivaldi_opera_check.py), the Linux
-//! checks' (test_linux_keyring_check.py, test_linux_settings_import_check.py), the session pages'
-//! (test_session_import_check.py), the portable copy's (test_portable_passphrase_check.py) and the online
-//! benchmark's (test_online_bench.py); and what this crate's ports do beyond them.
+//! (`thoron-qa-mail about-updater-states-check`), the Sandbox checks' (`thoron-qa-sandbox
+//! sandbox-vivaldi-opera-check`), the Linux checks' (`thoron-qa-linux linux-keyring-check` and
+//! `linux-settings-import-check`), the session pages' (`thoron-qa-portable session-import-check`), the portable
+//! copy's (`thoron-qa-portable portable-passphrase-check`) and the online benchmark's (`thoron-qa-browser
+//! online-bench`); and what this crate's ports do beyond them.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;

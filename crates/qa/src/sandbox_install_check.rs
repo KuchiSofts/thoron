@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_install_check.py: Thoron's installer on a clean Windows, in Windows Sandbox (ROADMAP P2.8,
+//! `thoron-qa sandbox-install-check`: Thoron's installer on a clean Windows, in Windows Sandbox (ROADMAP P2.8,
 //! Q.6): install, first start, uninstall. Its whole description is [`SANDBOX_INSTALL_DOC`], the help of
 //! `thoron-qa sandbox-install-check`.
 //!

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_strict_check.py (native ad blocking, strict blocking: a page the lists block is
-//! not opened, ROADMAP P5.37) that other checks use: the plain test host, the hosts of the badware list's page
+//! The parts of `thoron-qa-adblock-engine adblock-strict-check` (native ad blocking, strict blocking: a page the lists
+//! block is not opened, ROADMAP P5.37) that other checks use: the plain test host, the hosts of the badware list's page
 //! rules, and the local server that stands in for those hosts and records what each was asked.
 
 use std::collections::BTreeSet;

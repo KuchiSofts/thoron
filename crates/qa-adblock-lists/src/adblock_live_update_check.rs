@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_live_update_check.py: native ad blocking, filter list updates from the real list servers
-//! (ROADMAP P5.70). ONLINE, unlike the other checks: run it on purpose. A throwaway profile asks for "Update now"
-//! on chrome://adblock, as a person does; then, in the menu of the shield, EasyPrivacy is switched off and on, and
+//! `thoron-qa-adblock-lists adblock-live-update-check`: native ad blocking, filter list updates from the real list
+//! servers (ROADMAP P5.70). ONLINE, unlike the other checks: run it on purpose. A throwaway profile asks for "Update
+//! now" on chrome://adblock, as a person does; then, in the menu of the shield, EasyPrivacy is switched off and on, and
 //! a real list of the catalog is added by its address and removed again. The steps and the command line:
 //! [`crate::texts::LIVE_UPDATE_DOC`].
 

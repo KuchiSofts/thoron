@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_syntax_check.py (native ad blocking, the rest of the filter syntax, ROADMAP
-//! P5.22) that other checks use: the headless browser with the test hosts mapped to the local server and the
+//! The parts of `thoron-qa-adblock-engine adblock-syntax-check` (native ad blocking, the rest of the filter syntax,
+//! ROADMAP P5.22) that other checks use: the headless browser with the test hosts mapped to the local server and the
 //! native engine on or off, a page opened exactly as written, a value read from the page, and a 1x1 GIF.
 //! Its rule cases (`cases()`) belong to the check itself and move with it.
 

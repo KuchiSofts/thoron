@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_urlskip_check.py: native ad blocking, `$urlskip`, checked end to end and offline (ROADMAP
-//! P5.26): a navigation to a tracking redirector sent straight to the address written inside it (from a
+//! `thoron-qa-adblock-engine adblock-urlskip-check`: native ad blocking, `$urlskip`, checked end to end and offline
+//! (ROADMAP P5.26): a navigation to a tracking redirector sent straight to the address written inside it (from a
 //! parameter, and decoded from base64), but not a form sent with POST nor a frame, with native blocking on and
 //! off. The whole text is [`crate::texts::URLSKIP_DOC`].
 
@@ -22,7 +22,7 @@ use crate::common::{self, full, get, get_text};
 use crate::Options;
 
 pub const DEST: &str = "dest.test";
-/// The test server speaks plain HTTP: the browser must not try HTTPS first (as adblock_cosmetic_check.py).
+/// The test server speaks plain HTTP: the browser must not try HTTPS first (as in `adblock-cosmetic-check`).
 pub const NO_HTTPS_FIRST: &str = "HttpsUpgrades,HttpsFirstBalancedModeAutoEnable";
 pub const SETTLE_S: f64 = 3.0;
 // ||host^$urlskip=?name  and  ||host/path?name=$urlskip=?name -base64 (with or without "doc,")

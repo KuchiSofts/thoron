@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_cosmetic_check.py (native ad blocking, scriptlets and hide rules, ROADMAP P5.20)
-//! that other checks use: the warm-up page, the words that keep a host out of a report, and the two features that
-//! would send a plain http test page to https first.
+//! The parts of `thoron-qa-adblock-engine adblock-cosmetic-check` (native ad blocking, scriptlets and hide rules,
+//! ROADMAP P5.20) that other checks use: the warm-up page, the words that keep a host out of a report, and the two
+//! features that would send a plain http test page to https first.
 
 pub use crate::texts::WARM_HTML;
 

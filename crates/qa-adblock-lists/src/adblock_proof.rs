@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_proof.py: native ad blocking, proof measurements (ROADMAP P5.17; design section 9), the
-//! offline part. Three ad-heavy local test pages loaded in four configurations (no blocker, uBlock Origin, the
+//! `thoron-qa-adblock-lists adblock-proof`: native ad blocking, proof measurements (ROADMAP P5.17; design section 9),
+//! the offline part. Three ad-heavy local test pages loaded in four configurations (no blocker, uBlock Origin, the
 //! native engine, both) on throwaway profiles: ads and trackers that got through, needed resources blocked,
 //! stand-ins served, load time, CPU and memory, compared with uBlock Origin alone. The whole text and the command
 //! line: [`crate::texts::PROOF_DOC`]. Waiting for a quiet browser (`settle`) is thoron-qa's.

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_syntax_check.py: native ad blocking, the rest of the filter syntax, checked end to end and
-//! offline (ROADMAP P5.22): procedural hide rules (`:shadow()` among them), `$removeparam`, `$csp`,
+//! `thoron-qa-adblock-engine adblock-syntax-check`: native ad blocking, the rest of the filter syntax, checked end to
+//! end and offline (ROADMAP P5.22): procedural hide rules (`:shadow()` among them), `$removeparam`, `$csp`,
 //! `$permissions` and `method=`, each with the first real rule of the bundled lists a page can be built for, in
 //! four modes (control, native, frame, site-off), and the page-side runner for procedural rules on a fixture
 //! page. The whole text is [`crate::texts::SYNTAX_DOC`]. What other checks share of it (the launch, a page

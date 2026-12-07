@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_backup_check.py: native ad blocking, back up, reset and restore: the offline check
-//! (ROADMAP P5.40).
+//! The tests of `thoron-qa-adblock-lists adblock-backup-check`: native ad blocking, back up, reset and restore: the
+//! offline check (ROADMAP P5.40).
 
 use serde_json::{json, Value};
 use thoron_qa::py;

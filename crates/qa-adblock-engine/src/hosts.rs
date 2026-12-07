@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_hosts_check.py: Thoron adblock, lines that only name a host: the host is stopped, checked
-//! end to end and offline (ROADMAP S.14): a plain host name and a hosts file line typed into My filters, and the
-//! steps before, stopped and others. The whole text is [`crate::texts::HOSTS_DOC`].
+//! `thoron-qa-adblock-engine adblock-hosts-check`: Thoron adblock, lines that only name a host: the host is stopped,
+//! checked end to end and offline (ROADMAP S.14): a plain host name and a hosts file line typed into My filters, and
+//! the steps before, stopped and others. The whole text is [`crate::texts::HOSTS_DOC`].
 
 use std::io::Write;
 use std::path::Path;

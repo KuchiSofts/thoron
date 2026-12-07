@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_site_switch_check.py, but for the setting tests thoron-qa has already; and the
-//! ad test page of tools/build/mv2_check.py this check loads.
+//! The tests of `thoron-qa-adblock-engine adblock-site-switch-check`, but for the setting tests thoron-qa has already;
+//! and the ad test page of `thoron-browser-checks mv2-check` this check loads.
 
 use serde_json::{json, Value};
 

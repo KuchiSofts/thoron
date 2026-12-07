@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/bench.py: the offline benchmark harness (ROADMAP Q.1): start-up time, memory (private bytes) with 1
+//! `thoron-qa bench`: the offline benchmark harness (ROADMAP Q.1): start-up time, memory (private bytes) with 1
 //! and 20 tabs, idle CPU. Its whole description is [`BENCH_DOC`], the help of `thoron-qa bench`.
 //!
 //! The browser launcher and its stop ([`launch`], [`stop`]), the local page server ([`PingServer`]) and the

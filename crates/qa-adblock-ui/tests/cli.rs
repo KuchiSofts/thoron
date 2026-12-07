@@ -110,6 +110,51 @@ fn each_command_has_the_python_checks_help() {
     assert!(help.contains("scratch folder for the throwaway profile"));
 }
 
+/// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
+const HELP: [(&str, usize, u64); 17] = [
+    ("adblock-menu-check", 2188, 0x39601033a8673e63),
+    ("adblock-options-check", 1758, 0x3d1112a93290d50d),
+    ("adblock-advanced-check", 1407, 0xab1365ab9dffc022),
+    ("adblock-settings-check", 2737, 0x3e6d65680af7a745),
+    ("adblock-settings-link-check", 920, 0x34cdf4bdf661fde4),
+    ("adblock-popup-check", 1512, 0x0f53ff6ca5a02a3e),
+    ("adblock-theme-check", 1276, 0xb16ef7cafc8f31d1),
+    ("adblock-viewer-check", 1508, 0x9fbbb98bf293d502),
+    ("adblock-logger-check", 1823, 0xda36c99c2d5c4951),
+    ("adblock-grid-check", 2122, 0xfe0603f846f183a6),
+    ("adblock-tools-check", 2181, 0x3573099858d6b0bc),
+    ("adblock-shortcuts-check", 1162, 0x25f18a316837d402),
+    ("adblock-strings-check", 1013, 0xbfa5cc0a6fb3084c),
+    ("adblock-switchlines-check", 1431, 0x6f59e7d5dc45cbfa),
+    ("adblock-subscribe-check", 1256, 0x99ce56948e3ca804),
+    ("adblock-catalog-check", 1422, 0x4e80741e6c87af9a),
+    ("adblock-power-check", 1596, 0xddc2742c040afba7),
+];
+
+/// FNV-1a (64 bits): the help pinned byte for byte without holding all of it here.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &b| {
+        (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+#[test]
+fn each_commands_help_stays_byte_for_byte_the_same() {
+    let mut wrong = Vec::new();
+    for &command in COMMANDS {
+        let out = Command::new(PROGRAM)
+            .args([command, "-h"])
+            .env("COLUMNS", "120")
+            .output()
+            .unwrap();
+        let (length, hash) = (out.stdout.len(), fnv1a(&out.stdout));
+        if !HELP.contains(&(command, length, hash)) {
+            wrong.push(format!("    (\"{command}\", {length}, {hash:#018x}),"));
+        }
+    }
+    assert!(wrong.is_empty(), "the help changed:\n{}", wrong.join("\n"));
+}
+
 #[test]
 fn required_arguments_are_asked_for_as_argparse_asks() {
     let out = run(&["adblock-power-check", "--browser", "b.exe"]);

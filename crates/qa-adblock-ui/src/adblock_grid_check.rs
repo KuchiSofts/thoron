@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_grid_check.py: native ad blocking, the menu's grid of rules (uBlock Origin's dynamic
+//! `thoron-qa-adblock-ui adblock-grid-check`: native ad blocking, the menu's grid of rules (uBlock Origin's dynamic
 //! filtering pane), checked end to end and offline (ROADMAP P5.45). Its whole description is [`DOC`].
 
 use std::collections::HashSet;
@@ -45,7 +45,7 @@ of another site. Steps:
     for-now   (P5.63) a block not saved shows on chrome://adblock under "Changed in the menu for now";
               "Save them" saves it, and the section goes
 
-    py -3 -I tools/qa/adblock_grid_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-grid-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/mail_check.py (Thoron M-Notifier, Thoron's mail notifier, ROADMAP P5.75, P5.76) that the
+//! The parts of `thoron-qa-mail mail-check` (Thoron M-Notifier, Thoron's mail notifier, ROADMAP P5.75, P5.76) that the
 //! other mail checks use: the notifier's page and its state, Gmail's feed of unread mail made up, and a local
 //! server that stands in for Gmail's feeds.
 

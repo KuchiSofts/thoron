@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_grid_check.py: native ad blocking, the menu's grid of rules: the offline check
-//! (ROADMAP P5.45).
+//! The tests of `thoron-qa-adblock-ui adblock-grid-check`: native ad blocking, the menu's grid of rules: the offline
+//! check (ROADMAP P5.45).
 
 use serde_json::{json, Value};
 

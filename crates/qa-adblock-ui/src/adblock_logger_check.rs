@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_logger_check.py: native ad blocking, the logger on chrome://adblock, checked end to end and
-//! offline (ROADMAP P5.42). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-logger-check`: native ad blocking, the logger on chrome://adblock, checked end to end
+//! and offline (ROADMAP P5.42). Its whole description is [`DOC`].
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -40,7 +40,7 @@ host. Steps:
     words    (P5.57) the filter "png -plain" shows the ad image and the page's own, not the plain one; the
              filter "/first\.png$/" (a regular expression) only the page's own
 
-    py -3 -I tools/qa/adblock_logger_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-logger-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

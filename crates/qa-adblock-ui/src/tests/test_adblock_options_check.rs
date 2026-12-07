@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_options_check.py: native ad blocking, the Settings section: the offline check
-//! (ROADMAP P5.38).
+//! The tests of `thoron-qa-adblock-ui adblock-options-check`: native ad blocking, the Settings section: the offline
+//! check (ROADMAP P5.38).
 
 use serde_json::{json, Map, Value};
 

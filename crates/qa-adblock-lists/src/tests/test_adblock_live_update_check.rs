@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_live_update_check.py: native ad blocking, filter list updates from the real list
-//! servers: the online check (ROADMAP P5.70).
+//! The tests of `thoron-qa-adblock-lists adblock-live-update-check`: native ad blocking, filter list updates from the
+//! real list servers: the online check (ROADMAP P5.70).
 
 use serde_json::{json, Value};
 

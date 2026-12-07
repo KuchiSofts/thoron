@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_icon_check.py: Thoron adblock, its shield in the address bar and in the toolbar, checked end
-//! to end and offline (ROADMAP P5.52, P5.71, P5.72, P5.73). Windows only. The browser runs with a window, off the
-//! screen; the shield is found with UI Automation and clicked with the mouse messages a click sends to the
+//! `thoron-qa-adblock-lists adblock-icon-check`: Thoron adblock, its shield in the address bar and in the toolbar,
+//! checked end to end and offline (ROADMAP P5.52, P5.71, P5.72, P5.73). Windows only. The browser runs with a window,
+//! off the screen; the shield is found with UI Automation and clicked with the mouse messages a click sends to the
 //! window (the real mouse is not moved); a picture is taken of the browser's own window only. The steps and the
 //! command line: [`crate::texts::ICON_DOC`]. Its [`toolbar_buttons`], [`row`], [`windows`] and [`menu_window`]
 //! are what the mail place check uses too.

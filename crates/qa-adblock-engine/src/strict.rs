@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_strict_check.py: native ad blocking, strict blocking: a page the lists block is not opened,
-//! checked end to end and offline (ROADMAP P5.37), with the hosts of EasyList's first plain host rule and of
+//! `thoron-qa-adblock-engine adblock-strict-check`: native ad blocking, strict blocking: a page the lists block is not
+//! opened, checked end to end and offline (ROADMAP P5.37), with the hosts of EasyList's first plain host rule and of
 //! uBlock Origin's badware list's first `$doc` and `$all` rules, in three modes (control, native, site-off). The
 //! whole text is [`crate::texts::STRICT_DOC`]. [`PLAIN_HOST`], [`page_hosts`] and the server, which the proceed
 //! check uses too, are thoron-qa's (`adblock_strict_check`).

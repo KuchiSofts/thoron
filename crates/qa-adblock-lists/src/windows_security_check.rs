@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/windows_security_check.py: Windows Security prompts brought to the front, checked offline (ROADMAP
-//! P5.74). Windows only. No real prompt is opened: a stand-in window of the same kind (the window class Windows
-//! uses, "Credential Dialog Xaml Host") is opened behind a test browser's window, off the screen, without taking
-//! the focus, and an ordinary window the same way; the stand-in must be brought above the browser's window, the
+//! `thoron-qa-adblock-lists windows-security-check`: Windows Security prompts brought to the front, checked offline
+//! (ROADMAP P5.74). Windows only. No real prompt is opened: a stand-in window of the same kind (the window class
+//! Windows uses, "Credential Dialog Xaml Host") is opened behind a test browser's window, off the screen, without
+//! taking the focus, and an ordinary window the same way; the stand-in must be brought above the browser's window, the
 //! ordinary one left where it was. The command line: [`crate::texts::WINDOWS_SECURITY_DOC`].
 
 use std::io::Write;

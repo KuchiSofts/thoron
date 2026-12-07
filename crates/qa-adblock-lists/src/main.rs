@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! thoron-qa-adblock-lists: Thoron adblock's lists, settings files, proof and shield, and two Windows UI checks,
-//! one command a check of tools/qa (`adblock-trust-check` is tools/qa/adblock_trust_check.py, and so on), with
-//! its arguments, its output and its exit codes.
+//! one command a check, each with the arguments, the output and the exit codes of the Python check of the same
+//! name.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -135,17 +135,11 @@ const WHAT: [(&str, &str); 12] = [
     ),
 ];
 
-/// The docstring as the program's help: its command lines name this program.
-fn doc(name: &str, text: &str) -> String {
-    let script = name.replace('-', "_");
-    text.replace(&format!("py -3 -I tools/qa/{script}.py"), &format!("{PROGRAM} {name}"))
-}
-
 fn usage() -> String {
     let mut text = format!(
         "usage: {PROGRAM} <command> [arguments]\n\n\
-         Thoron adblock's lists, settings files, proof and shield, and two Windows UI checks, 1:1 with the checks\n\
-         of tools/qa (adblock-trust-check is tools/qa/adblock_trust_check.py, and so on):\n"
+         Thoron adblock's lists, settings files, proof and shield, and two Windows UI checks, 1:1 with the Python\n\
+         checks of the same names:\n"
     );
     for (name, what) in WHAT {
         text.push_str(&format!("    {name:<27}{what}\n"));
@@ -187,7 +181,7 @@ fn run_check(check: &Check, argv: &[String]) -> ExitCode {
         opts.push(Opt::new("--lists", Kind::Text).help(LISTS));
     }
     let prog = format!("{PROGRAM} {}", check.name);
-    let a = match read(&prog, &doc(check.name, check.doc), &opts, argv) {
+    let a = match read(&prog, check.doc, &opts, argv) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -222,7 +216,7 @@ fn proof_main(argv: &[String]) -> ExitCode {
         Opt::new("--md", Kind::Text),
     ];
     let prog = format!("{PROGRAM} adblock-proof");
-    let a = match read(&prog, &doc("adblock-proof", texts::PROOF_DOC), &opts, argv) {
+    let a = match read(&prog, texts::PROOF_DOC, &opts, argv) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -291,11 +285,10 @@ fn breakage_opts(command: &str) -> Vec<Opt> {
 
 fn breakage_main(argv: &[String]) -> ExitCode {
     let prog = format!("{PROGRAM} adblock-breakage");
-    let description = doc("adblock-breakage", texts::BREAKAGE_DOC);
     const COMMANDS: &[(&str, &str)] = &[("list", ""), ("run", ""), ("inner", ""), ("time", "")];
     // add_subparsers(dest="cmd", required=True), as argparse reads it (an unknown option before the command is
     // set aside, abbreviations, "--")
-    let parser = args::Parser::with_commands(&prog, &description, "cmd", COMMANDS, breakage_opts);
+    let parser = args::Parser::with_commands(&prog, texts::BREAKAGE_DOC, "cmd", COMMANDS, breakage_opts);
     let a = match parser.parse(argv) {
         Ok(a) => a,
         Err(Stop::Help(text)) => {
@@ -363,7 +356,7 @@ fn ui_look_main(argv: &[String]) -> ExitCode {
         Opt::new("--work", Kind::Text).required(),
     ];
     let prog = format!("{PROGRAM} ui-look-check");
-    let a = match read(&prog, &doc("ui-look-check", texts::UI_LOOK_DOC), &opts, argv) {
+    let a = match read(&prog, texts::UI_LOOK_DOC, &opts, argv) {
         Ok(a) => a,
         Err(code) => return code,
     };

@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_handover_check.py: native ad blocking on by default, and the hand-over from uBlock Origin,
-//! checked end to end and offline (ROADMAP P5.17, P5.24): the browser started as a person starts it, in the steps
-//! default, off, kept and both. The whole text is [`crate::texts::HANDOVER_DOC`].
+//! `thoron-qa-adblock-engine adblock-handover-check`: native ad blocking on by default, and the hand-over from uBlock
+//! Origin, checked end to end and offline (ROADMAP P5.17, P5.24): the browser started as a person starts it, in the
+//! steps default, off, kept and both. The whole text is [`crate::texts::HANDOVER_DOC`].
 
 use std::io::Write;
 use std::path::Path;

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_wsl_test_vm.py: what needs no WSL; only test machines are ever named.
+//! The tests of `thoron-qa wsl-test-vm`: what needs no WSL; only test machines are ever named.
 
 use std::cell::RefCell;
 
@@ -137,7 +137,7 @@ fn test_run_refuses_a_persons_distribution_before_wsl_is_called() {
 #[test]
 fn restore_names_the_folders_as_python_writes_them() {
     // Python passes str(Path): a root given with "/" reaches wsl.exe with "\" (checked with the restored
-    // tools/qa/wsl_test_vm.py), and the time limits are 60 s for the listing and 900 s for the rest
+    // Python tool), and the time limits are 60 s for the listing and 900 s for the rest
     let tmp = Temp::new("vm-slashes");
     std::fs::create_dir_all(tmp.path().join("clean")).unwrap();
     std::fs::write(tmp.path().join("clean").join("thoron-test-2404.tar"), b"tar").unwrap();

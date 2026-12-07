@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_fakes_check.py, test_adblock_largemedia_check.py, test_adblock_urlrules_check.py,
-//! test_adblock_rules_check.py, test_adblock_proceed_check.py and test_adblock_handover_check.py: the checks
-//! whose tests judge one step at a time.
+//! The tests of `adblock-fakes-check`, `adblock-largemedia-check`, `adblock-urlrules-check`, `adblock-rules-check`,
+//! `adblock-proceed-check` and `adblock-handover-check`: the checks whose tests judge one step at a time.
 
 use std::collections::BTreeSet;
 

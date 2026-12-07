@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/qa/tests/test_netlog_hosts.py that cover what other checks use (`digest`, its parts and
+//! The tests of `thoron-qa-linux netlog-hosts` that cover what other checks use (`digest`, its parts and
 //! `seed_prefs`), under the same names; the rest (hosts, reports, the command line) moves with the check. The
 //! expected readings beyond the Python assertions were made by the Python module.
 

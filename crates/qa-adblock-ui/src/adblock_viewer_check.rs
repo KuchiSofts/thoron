@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_viewer_check.py: native ad blocking, the list viewer of chrome://adblock, checked end to end
-//! and offline (ROADMAP P5.55). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-viewer-check`: native ad blocking, the list viewer of chrome://adblock, checked end to
+//! end and offline (ROADMAP P5.55). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::Path;
@@ -38,7 +38,7 @@ other name fails, so nothing leaves the PC). Steps:
     off       a built-in list switched off has no "View"
     refused   an id of no list in use, or something that is no id, gives nothing
 
-    py -3 -I tools/qa/adblock_viewer_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-viewer-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_power_check.py: native ad blocking, its own switch for every site, checked end to end and
-//! offline (ROADMAP P5.70). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-power-check`: native ad blocking, its own switch for every site, checked end to end
+//! and offline (ROADMAP P5.70). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,7 +39,7 @@ fails, so nothing leaves the PC). Steps:
     while     off for a minute: the page says until when, and blocking is back on by itself after it
     kept      off for good stays off when the browser starts again; off until the browser closes does not
 
-    py -3 -I tools/qa/adblock_power_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-power-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

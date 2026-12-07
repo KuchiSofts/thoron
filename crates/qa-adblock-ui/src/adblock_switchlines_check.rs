@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_switchlines_check.py: native ad blocking, uBlock Origin's switch lines in My rules, checked
-//! end to end and offline (ROADMAP P5.58). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-switchlines-check`: native ad blocking, uBlock Origin's switch lines in My rules,
+//! checked end to end and offline (ROADMAP P5.58). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::Path;
@@ -32,7 +32,7 @@ export of My rules writes them again. A local server serves a page with a script
     export    the export of My rules has the rules and every switch line
     menu      the menu's JavaScript switch, off on that site, lets its scripts run again
 
-    py -3 -I tools/qa/adblock_switchlines_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-switchlines-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

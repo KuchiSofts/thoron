@@ -61,6 +61,45 @@ fn each_command_has_the_python_tools_help() {
     }
 }
 
+/// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
+const HELP: [(&str, usize, u64); 5] = [
+    ("cdp", 960, 0x324b351eb0a46f27),
+    ("bench", 3087, 0x79662b4135fac29d),
+    ("sandbox-install-check", 4140, 0xe543295a6f2a7cc7),
+    ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
+    ("linux-package-check", 3953, 0xa0962dcd211081b8),
+];
+
+/// FNV-1a (64 bits): the help pinned byte for byte without holding all of it here.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &b| {
+        (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+#[test]
+fn each_commands_help_stays_byte_for_byte_the_same() {
+    let mut wrong = Vec::new();
+    for command in [
+        "cdp",
+        "bench",
+        "sandbox-install-check",
+        "wsl-test-vm",
+        "linux-package-check",
+    ] {
+        let out = Command::new(PROGRAM)
+            .args([command, "-h"])
+            .env("COLUMNS", "120")
+            .output()
+            .unwrap();
+        let (length, hash) = (out.stdout.len(), fnv1a(&out.stdout));
+        if !HELP.contains(&(command, length, hash)) {
+            wrong.push(format!("    (\"{command}\", {length}, {hash:#018x}),"));
+        }
+    }
+    assert!(wrong.is_empty(), "the help changed:\n{}", wrong.join("\n"));
+}
+
 #[test]
 fn required_arguments_are_asked_for_as_argparse_asks() {
     let out = run(&["bench", "--browser", "b.exe"]);

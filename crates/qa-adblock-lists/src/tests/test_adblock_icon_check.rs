@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_icon_check.py: Thoron adblock, its shield in the address bar and the toolbar: the
-//! offline check (ROADMAP P5.52, P5.71, P5.72).
+//! The tests of `thoron-qa-adblock-lists adblock-icon-check`: Thoron adblock, its shield in the address bar and the
+//! toolbar: the offline check (ROADMAP P5.52, P5.71, P5.72).
 
 use serde_json::{json, Value};
 

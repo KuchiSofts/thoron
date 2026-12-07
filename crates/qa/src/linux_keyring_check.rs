@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/linux_keyring_check.py (saved passwords on Linux with GNOME's keyring or KDE's KWallet,
+//! The parts of `thoron-qa-linux linux-keyring-check` (saved passwords on Linux with GNOME's keyring or KDE's KWallet,
 //! ROADMAP P3.16, P5.8) that other Linux checks use: the KDE machine's set-up and session scripts, an expression
 //! evaluated in a DevTools target, and a headless browser on its password page (inside the test machine, so on
 //! Linux only).

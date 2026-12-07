@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_linux_package_check.py: the reading of a machine's results.
+//! The tests of `thoron-qa linux-package-check`: the reading of a machine's results.
 
 use std::path::Path;
 

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/netlog_hosts.py (which outside hosts a fresh profile contacts on its own, what asks for
+//! The parts of `thoron-qa-linux netlog-hosts` (which outside hosts a fresh profile contacts on its own, what asks for
 //! each and when, ROADMAP S.10, S.15) that other checks use: the reading of a network log into its requests, the
 //! names it only looked up and the connections it opened ahead (`digest`), and the preferences a profile starts
 //! with (`seed_prefs`). What the reading prints is made to be published: queries are dropped, extension and

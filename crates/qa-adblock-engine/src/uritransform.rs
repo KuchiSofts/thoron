@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_uritransform_check.py: native ad blocking, `$uritransform`, checked end to end and offline
-//! (ROADMAP P5.26): two real rules of the lists (a page's own address, a script of a page), the server writing
+//! `thoron-qa-adblock-engine adblock-uritransform-check`: native ad blocking, `$uritransform`, checked end to end and
+//! offline (ROADMAP P5.26): two real rules of the lists (a page's own address, a script of a page), the server writing
 //! down every address it is asked for, in three modes (control, native, site-off). The whole text is
 //! [`crate::texts::URITRANSFORM_DOC`].
 

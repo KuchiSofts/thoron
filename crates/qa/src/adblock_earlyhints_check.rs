@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The part of tools/qa/adblock_earlyhints_check.py (native ad blocking, preloads announced by "103 Early Hints",
-//! ROADMAP P5.28) that other checks use: the ad host, the first rule of EasyList that blocks a whole host and
-//! nothing more.
+//! The part of `thoron-qa-adblock-engine adblock-earlyhints-check` (native ad blocking, preloads announced by "103
+//! Early Hints", ROADMAP P5.28) that other checks use: the ad host, the first rule of EasyList that blocks a whole host
+//! and nothing more.
 
 use std::sync::OnceLock;
 

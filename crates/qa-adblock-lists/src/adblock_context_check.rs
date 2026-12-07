@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_context_check.py: native ad blocking, "Block element..." in the page's context menu, checked
-//! end to end and offline (ROADMAP P5.41), with "Subscribe to filter list...", "Block element in frame..." (P5.53),
-//! "Temporarily allow large media elements" (P5.64) and the setting that takes the items away (P5.46). Windows
+//! `thoron-qa-adblock-lists adblock-context-check`: native ad blocking, "Block element..." in the page's context menu,
+//! checked end to end and offline (ROADMAP P5.41), with "Subscribe to filter list...", "Block element in frame..."
+//! (P5.53), "Temporarily allow large media elements" (P5.64) and the setting that takes the items away (P5.46). Windows
 //! only: a context menu is a window of its own, which a headless browser never shows; the browser runs with a
 //! window, off the screen, and the items are chosen with UI Automation. The whole text and the command line:
 //! [`crate::texts::CONTEXT_DOC`].

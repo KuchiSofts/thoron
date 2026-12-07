@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_strings_check.py: Thoron adblock's words in the browser's own pages, in the languages Thoron
-//! is translated into, checked offline (ROADMAP P5.16). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-strings-check`: Thoron adblock's words in the browser's own pages, in the languages
+//! Thoron is translated into, checked offline (ROADMAP P5.16). Its whole description is [`DOC`].
 //!
 //! The pages' words are printed as UTF-8, whatever the console (Python escaped what the console's code page
 //! could not show).
@@ -29,7 +29,7 @@ the browser is started in that language and Settings' page of the setting is rea
 
     <lang>    the page's heading and its description are the translations, not the English
 
-    py -3 -I tools/qa/adblock_strings_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-strings-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

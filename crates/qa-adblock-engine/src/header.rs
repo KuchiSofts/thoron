@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_header_check.py: native ad blocking, `$header` rules, checked end to end and offline
+//! `thoron-qa-adblock-engine adblock-header-check`: native ad blocking, `$header` rules, checked end to end and offline
 //! (ROADMAP P5.26): real rules of the lists (a header by name, a header with a text, a redirect, a frame), each
 //! with an answer that carries what the rule names and one that does not, in three modes (control, native,
 //! site-off). The whole text is [`crate::texts::HEADER_DOC`].

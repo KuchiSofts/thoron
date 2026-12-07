@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/linux_settings_import_check.py (settings' import from another browser of the Chromium
+//! The parts of `thoron-qa-linux linux-settings-import-check` (settings' import from another browser of the Chromium
 //! family on Linux, ROADMAP P3.14) that other Linux checks use: a second saved password written as a browser
 //! without a keyring writes it ("v10", with openssl), a new DevTools tab, and one DevTools call on a target.
 

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_worker_check.py: native ad blocking, the scripts workers start from, prefetches and
+//! `thoron-qa-adblock-engine adblock-worker-check`: native ad blocking, the scripts workers start from, prefetches and
 //! WebSockets, checked offline (ROADMAP P5.27, P5.29): a page on 127.0.0.1 that starts a worker and a shared
 //! worker from a path the lists block, a service worker that imports from the ad host, a prefetch, and two
 //! WebSockets, in three modes (control, native, site-off). The whole text is [`crate::texts::WORKER_DOC`].

@@ -182,17 +182,21 @@ mod dark_mode {
 
     #[test]
     fn test_a_browser_that_follows_the_style_passes() {
-        assert_eq!(problems(&found(None)), Vec::<String>::new());
+        assert_eq!(problems(&found(None)).unwrap(), Vec::<String>::new());
     }
 
     #[test]
     fn test_a_page_or_settings_that_stays_light_is_found() {
         assert_eq!(
-            problems(&found(Some(json!({"page": "dark", "settings": "light"})))).len(),
+            problems(&found(Some(json!({"page": "dark", "settings": "light"}))))
+                .unwrap()
+                .len(),
             1
         );
         assert_eq!(
-            problems(&found(Some(json!({"page": "light", "settings": "light"})))).len(),
+            problems(&found(Some(json!({"page": "light", "settings": "light"}))))
+                .unwrap()
+                .len(),
             1
         );
     }
@@ -201,8 +205,13 @@ mod dark_mode {
     fn test_a_missing_step_or_an_error_is_found() {
         let mut partial = found(None);
         partial["steps"].as_object_mut().unwrap().remove("back light");
-        assert_eq!(problems(&partial), ["back light: not reached"]);
-        assert_eq!(problems(&json!({"error": "no DevTools port", "steps": {}})).len(), 4);
+        assert_eq!(problems(&partial).unwrap(), ["back light: not reached"]);
+        assert_eq!(
+            problems(&json!({"error": "no DevTools port", "steps": {}}))
+                .unwrap()
+                .len(),
+            4
+        );
     }
 
     #[test]
@@ -213,7 +222,7 @@ mod dark_mode {
 
     #[test]
     fn test_the_issue_shows_what_was_seen_as_python_prints_it() {
-        let got = problems(&found(Some(json!({"page": "dark", "settings": "light"}))));
+        let got = problems(&found(Some(json!({"page": "dark", "settings": "light"})))).unwrap();
         assert_eq!(
             got,
             ["goes dark: wanted dark, the page and Settings saw {'page': 'dark', 'settings': 'light'}"]
@@ -255,7 +264,10 @@ attribute.application = chromium
 
     #[test]
     fn test_a_good_run_passes() {
-        assert_eq!(failing(&problems(&good(), &chromium(KEYRING), None)), Steps::new());
+        assert_eq!(
+            failing(&problems(&good(), &chromium(KEYRING), None).unwrap()),
+            Steps::new()
+        );
     }
 
     #[test]
@@ -271,21 +283,21 @@ attribute.application = chromium
                 json!({"after_restart": {"https://example.org": FIRST.password}}),
             ),
         ] {
-            let got = problems(&changed(change), &chromium(KEYRING), None);
+            let got = problems(&changed(change), &chromium(KEYRING), None).unwrap();
             assert!(!issues(&got, step).is_empty(), "{step}");
         }
-        let got = problems(&changed(json!({"thoron_plain": true})), &chromium(KEYRING), None);
+        let got = problems(&changed(json!({"thoron_plain": true})), &chromium(KEYRING), None).unwrap();
         assert!(!issues(&got, "thoron saves").is_empty());
     }
 
     #[test]
     fn test_the_key_is_one_entry_shared_by_both() {
-        assert!(!issues(&problems(&good(), &chromium(""), None), "one key").is_empty());
+        assert!(!issues(&problems(&good(), &chromium(""), None).unwrap(), "one key").is_empty());
         let doubled = format!("{KEYRING}{KEYRING}");
-        assert!(!issues(&problems(&good(), &chromium(&doubled), None), "one key").is_empty());
+        assert!(!issues(&problems(&good(), &chromium(&doubled), None).unwrap(), "one key").is_empty());
         let own = KEYRING.replace("chromium", "thoron");
         let keyring = vec![("chromium", KEYRING.to_string()), ("thoron", own)];
-        assert!(!issues(&problems(&good(), &keyring, None), "one key").is_empty());
+        assert!(!issues(&problems(&good(), &keyring, None).unwrap(), "one key").is_empty());
     }
 
     const FOLDERS: &str = "(['Chromium Keys'],)\n";
@@ -294,7 +306,7 @@ attribute.application = chromium
     #[test]
     fn test_a_good_wallet_passes() {
         assert_eq!(wallet_problems(FOLDERS, KEYS), Vec::<String>::new());
-        let found = problems(&good(), &[], Some(wallet_problems(FOLDERS, KEYS)));
+        let found = problems(&good(), &[], Some(wallet_problems(FOLDERS, KEYS))).unwrap();
         assert_eq!(failing(&found), Steps::new());
     }
 
@@ -305,7 +317,7 @@ attribute.application = chromium
         assert!(!wallet_problems(FOLDERS, "(['Chromium Safe Storage', 'Other'],)").is_empty());
         assert!(!wallet_problems("(['Chromium Keys', 'Thoron Keys'],)", KEYS).is_empty());
         assert!(!wallet_problems("(['Chromium Keys', 'Thorium Keys'],)", KEYS).is_empty());
-        let got = problems(&good(), &[], Some(vec!["x".into()]));
+        let got = problems(&good(), &[], Some(vec!["x".into()])).unwrap();
         assert!(!issues(&got, "one key").is_empty());
     }
 
@@ -319,7 +331,7 @@ attribute.application = chromium
 
     #[test]
     fn test_the_issues_read_as_python_prints_them() {
-        let got = problems(&changed(json!({"thorium_stored": ["v10"]})), &chromium(KEYRING), None);
+        let got = problems(&changed(json!({"thorium_stored": ["v10"]})), &chromium(KEYRING), None).unwrap();
         assert_eq!(
             issues(&got, "thorium saves"),
             ["Thorium: added 'added', stored as ['v10'], plain text in the file: False"]
@@ -355,7 +367,7 @@ mod settings_import {
 
     #[test]
     fn test_a_good_run_has_none() {
-        assert_eq!(failing(&problems(&good())), Steps::new());
+        assert_eq!(failing(&problems(&good()).unwrap()), Steps::new());
     }
 
     #[test]
@@ -379,7 +391,7 @@ mod settings_import {
         for (step, spoil) in cases {
             let mut found = good();
             spoil(&mut found);
-            let got = problems(&found);
+            let got = problems(&found).unwrap();
             assert!(!issues(&got, step).is_empty(), "{step}");
             assert_eq!(failed_names(&got), [step], "{step}");
         }
@@ -390,7 +402,7 @@ mod settings_import {
         let mut found = good();
         found["report"] = json!("");
         found["before"] = json!({});
-        let got = problems(&found);
+        let got = problems(&found).unwrap();
         assert!(!issues(&got, "the report").is_empty());
         assert!(!issues(&got, "untouched").is_empty());
     }

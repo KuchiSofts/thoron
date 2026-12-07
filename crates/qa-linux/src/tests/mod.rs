@@ -12,6 +12,7 @@ use crate::machine::Steps;
 mod browser_update;
 mod netlog;
 mod own;
+mod problems;
 mod report;
 mod shown;
 mod steps;

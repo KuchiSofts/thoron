@@ -228,6 +228,16 @@ fn number_of(value: &Value) -> Option<f64> {
 fn beyond(a: &Value, b: &Value, greater: bool) -> Result<bool> {
     let op = if greater { ">" } else { "<" };
     match (a, b) {
+        // lists compare item by item: the first pair that differs decides (its own error if it cannot), else the
+        // shorter one is the smaller
+        (Value::List(x), Value::List(y)) => {
+            for (p, q) in x.iter().zip(y) {
+                if !eq(p, q) {
+                    return beyond(p, q, greater);
+                }
+            }
+            Ok(if greater { x.len() > y.len() } else { x.len() < y.len() })
+        }
         (Value::Str(x), Value::Str(y)) => {
             let (x, y): (Vec<u32>, Vec<u32>) = (x.code_points().collect(), y.code_points().collect());
             Ok(if greater { x > y } else { x < y })
@@ -289,6 +299,27 @@ pub fn share(a: &Value, b: &Value) -> Result<f64> {
             b.type_name()
         ))),
     }
+}
+
+/// `sorted(value)` as Python sorts what a page or a probe gave: its items in order (a list's, a dict's keys, a
+/// text's characters), with Python's TypeError for what is not iterable or cannot be compared ("'<' not supported
+/// between instances of 'int' and 'str'", the later item named first, as Python's insertion sort meets them).
+pub fn sorted(value: &Value) -> Result<Vec<Value>> {
+    let mut out: Vec<Value> = Vec::new();
+    for item in iter_of(value)? {
+        // binary insertion as Python's sort for short lists: where `item < out[mid]`
+        let (mut lo, mut hi) = (0, out.len());
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if beyond(&item, &out[mid], false)? {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        out.insert(lo, item);
+    }
+    Ok(out)
 }
 
 /// `a - b` of two numbers; anything else is Python's TypeError.

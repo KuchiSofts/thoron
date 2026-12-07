@@ -70,9 +70,9 @@ fn test_a_probe_s_results_are_shown_and_tested_as_python_did() {
     for &(check, doc, want) in PINNED {
         let found = pyjson::loads(doc).unwrap();
         let got = if check == "dark" {
-            json!(dark_mode::problems(&found))
+            json!(dark_mode::problems(&found).unwrap())
         } else {
-            let steps = settings_import::problems(&found);
+            let steps = settings_import::problems(&found).unwrap();
             Value::Map(
                 steps
                     .into_iter()

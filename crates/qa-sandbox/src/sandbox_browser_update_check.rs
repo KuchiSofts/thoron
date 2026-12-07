@@ -34,7 +34,7 @@ use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
-use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
+use thoron_qa::sandbox_install_check::{folders, wsb as sandbox_wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, py};
 
 use crate::logon::{self, Start, System};
@@ -89,6 +89,12 @@ Exit status 0 only when every step passes. Nothing is installed on the PC itself
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`, with the
 /// way to github.com: `direct` or `ntlm` (through the sign-in proxy).
 pub const LOGON: &str = "browser-update-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] and the route (`direct` or `ntlm`) at
+/// logon.
+pub fn wsb(work: &Path, mode: &str) -> String {
+    sandbox_wsb(work, &logon::logon_command(&format!("{LOGON} {mode}")))
+}
 
 /// A step's outcome: Err is the message of what threw.
 type Step<T> = std::result::Result<T, String>;
@@ -720,7 +726,7 @@ pub fn prepare(
         shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools")).map_err(|e| Error::Os(e.0))?;
     }
     let mode = if ntlm_proxy { "ntlm" } else { "direct" };
-    let config = logon::with_logon(&wsb(work), &format!("{LOGON} {mode}"));
+    let config = wsb(work, mode);
     files::write_text(&work.join("thoron-test.wsb"), &config)?;
     Ok(())
 }

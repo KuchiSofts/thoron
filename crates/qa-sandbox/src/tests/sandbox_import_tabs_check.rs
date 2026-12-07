@@ -510,7 +510,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_and_the_pages_are_handed_in() {
-    let wsb = logon::with_logon(&crate::sandbox_vivaldi_opera_check::wsb(Path::new("work")), LOGON);
+    let wsb = crate::sandbox_import_tabs_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-tabs-logon</Command>"),
         "{wsb}"

@@ -22,7 +22,7 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
 use thoron_release::portable;
 
 use crate::logon::{self, Start, System};
@@ -49,6 +49,11 @@ The two snapshots are compared here: what is new or changed after the starts is 
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "portable-traces-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program the check copies into the Sandbox, with its cargo package.
@@ -449,7 +454,7 @@ pub fn run(
     };
     files::copy2(&made.zip.unwrap_or_default(), &work.join("in"))?;
     let config = work.join("thoron-portable.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;

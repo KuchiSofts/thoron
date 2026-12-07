@@ -23,7 +23,7 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson;
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{wsb, Results};
+use thoron_qa::sandbox_install_check::{wsb as sandbox_wsb, Results};
 use thoron_qa::uia::{Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -345,10 +345,7 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     .map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let config = work.join("thoron-import-extensions.wsb");
-    // the extension comes from the Chrome Web Store: the one check with the Sandbox's network on
-    let configuration = logon::with_logon(&wsb(work), LOGON)
-        .replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>");
-    files::write_text(&config, &configuration).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(wait_quietly(&work.join("out/results.json"), timeout))
 }
@@ -415,6 +412,13 @@ port open on 127.0.0.1, and the script uses Settings' import dialog as a person 
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "import-extensions-logon";
+
+/// The Sandbox's configuration: thoron-qa's with [`LOGON`] at logon, and the network on: the extension comes
+/// from the Chrome Web Store (the one check with the Sandbox's network on).
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+        .replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>")
+}
 /// Thoron's DevTools port for the import.
 pub const PORT: u16 = 9334;
 /// The store's update address, asked once to see whether the Sandbox reaches it.

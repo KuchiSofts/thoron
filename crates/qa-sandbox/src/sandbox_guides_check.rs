@@ -22,7 +22,7 @@ use thoron_common::sha256;
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
 use thoron_qa::uia::{self, Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -63,6 +63,11 @@ and "Windows protected your PC" (the files carry no mark of a download in the Sa
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "guides-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -756,7 +761,7 @@ pub fn run(
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-guides.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     let results = work.join("out/results.json");
     let end = py::monotonic() + timeout;

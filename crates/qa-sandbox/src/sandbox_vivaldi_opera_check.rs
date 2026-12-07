@@ -24,7 +24,8 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
-pub use thoron_qa::sandbox_vivaldi_opera_check::{tab_urls, wsb};
+pub use thoron_qa::sandbox_vivaldi_opera_check::tab_urls;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_import_chrome_firefox_check::{tool_run, Tool, TOOL_FILES};
@@ -124,7 +125,7 @@ pub fn run(detect: &Path, sessions: &Path, tools: &Path, work: &Path, timeout: f
     files::copy2(sessions, &work.join("in/thoron-sessions.exe")).map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let config = work.join("thoron-vivaldi-opera.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -219,6 +220,11 @@ Exit status 0 only when both steps pass for both browsers. Nothing is installed 
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "vivaldi-opera-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// The program's commands inside the Sandbox.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The port of the page server in the Sandbox.

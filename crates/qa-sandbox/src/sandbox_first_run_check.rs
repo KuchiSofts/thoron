@@ -19,7 +19,7 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
 
 use crate::logon::{self, Start, System};
 use crate::shared::{self, Inside, INSIDE_PROGRAM};
@@ -53,6 +53,11 @@ pub const IMPORT: &str = r#"chrome://settings/importData"#;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "first-run-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -406,7 +411,7 @@ pub fn run(installer: &Path, work: &Path, tools: &Path, timeout: f64) -> Result<
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-first-run.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     let results = work.join("out/results.json");
     let end = py::monotonic() + timeout;

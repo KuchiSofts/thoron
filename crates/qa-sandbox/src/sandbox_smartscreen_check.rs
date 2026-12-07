@@ -20,7 +20,7 @@ use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
-use thoron_qa::sandbox_vivaldi_opera_check::wsb;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 use thoron_qa::uia::{self, Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -54,6 +54,11 @@ pub const RELEASE_URL: &str =
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "smartscreen-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -384,7 +389,7 @@ pub fn run(installer: &Path, work: &Path, tools: &Path, timeout: f64) -> Result<
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-smartscreen.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }

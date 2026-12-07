@@ -20,7 +20,7 @@ use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_portable_passphrase_check::copytree_ignoring;
@@ -74,6 +74,11 @@ pub const OWN: [&str; 2] = ["in", "out"];
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "portable-drive-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check (besides `thoron-qa-portable`).
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The programs the check copies into the Sandbox, with their cargo packages.
@@ -385,7 +390,7 @@ pub fn run(hooks: &Hooks, work: &Path, timeout: f64) -> thoron_qa::Result<Result
         return Ok(found);
     }
     let config = work.join("portable-drives.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     (hooks.start)(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;

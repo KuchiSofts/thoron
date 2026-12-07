@@ -90,14 +90,14 @@ fn test_tab_urls() {
 
 #[test]
 fn test_the_sandbox_has_its_network_on() {
-    let config = wsb(Path::new("w&x"));
+    let config = wsb(Path::new("w&x"), "a-logon & more");
     assert!(config.contains("<Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>"));
     assert!(config.contains(&format!(
         "<HostFolder>{}</HostFolder>",
         Path::new("w&x").join("in").display().to_string().replace('&', "&amp;")
     )));
     assert!(config.contains("<SandboxFolder>C:\\ThoronTest\\out</SandboxFolder><ReadOnly>false</ReadOnly>"));
-    assert!(config.ends_with("-File C:\\ThoronTest\\in\\run.ps1</Command></LogonCommand></Configuration>"));
+    assert!(config.ends_with("<Command>a-logon &amp; more</Command></LogonCommand></Configuration>"));
 }
 
 #[test]

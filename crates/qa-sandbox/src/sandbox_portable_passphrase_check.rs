@@ -22,7 +22,7 @@ use thoron_qa::files;
 use thoron_qa::portable_passphrase_check::{CookieServer, Session, KEY_FILE, PAGE_URL, PASSPHRASE};
 use thoron_qa::process::Process;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb};
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_portable_traces::make_package;
@@ -63,6 +63,11 @@ pub const SANDBOX_PORT: u16 = 8123;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "portable-passphrase-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -475,7 +480,7 @@ pub fn run(
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-portable-passphrase.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;

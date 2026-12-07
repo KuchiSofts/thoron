@@ -115,7 +115,7 @@ fn test_the_sandbox_starts_the_program_inside_at_logon() {
         "{config}"
     );
     // the rest is thoron-qa's Sandbox with networking on, as before
-    let networking = thoron_qa::sandbox_vivaldi_opera_check::wsb(temp.path());
+    let networking = thoron_qa::sandbox_vivaldi_opera_check::wsb(temp.path(), "any-logon");
     let start = networking.find("<LogonCommand>").unwrap();
     assert_eq!(config[..start], networking[..start]);
     assert!(config.contains("<Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>"));

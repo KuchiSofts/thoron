@@ -24,7 +24,7 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::sqlite::{self, Connection};
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{wsb, Results};
+use thoron_qa::sandbox_install_check::{wsb as sandbox_wsb, Results};
 use thoron_qa::uia::{Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -381,7 +381,7 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     .map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let config = work.join("thoron-settings-import.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(wait_quietly(&work.join("out/results.json"), timeout))
 }
@@ -459,6 +459,11 @@ pressing it by its element ids, never by its words:
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "settings-import-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// Thoron's DevTools port for the import, and the Thorium profile's while it is made.
 pub const PORT: u16 = 9334;
 pub const THORIUM_PORT: u16 = 9335;

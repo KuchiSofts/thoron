@@ -79,6 +79,11 @@ pub const OWN: [&str; 2] = ["in", "out"];
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "thoron-setup-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sb::wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program the check copies into the Sandbox, with its cargo package.
@@ -585,8 +590,7 @@ pub fn run(hooks: &Hooks, work: &Path, timeout: f64) -> Results {
         return found;
     }
     let config = work.join("thoron-setup.wsb");
-    let started =
-        files::write_text(&config, &logon::with_logon(&sb::wsb(work), LOGON)).and_then(|()| (hooks.start)(&config));
+    let started = files::write_text(&config, &wsb(work)).and_then(|()| (hooks.start)(&config));
     if let Err(e) = started {
         let mut found = Map::new();
         found.insert(

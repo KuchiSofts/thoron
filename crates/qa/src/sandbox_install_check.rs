@@ -61,19 +61,14 @@ pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('>', "&gt;").replace('<', "&lt;")
 }
 
-/// The Sandbox's configuration: no network, no GPU, the two shared folders, the script at logon.
-pub fn wsb(work: &Path) -> String {
-    let powershell = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1");
-    wsb_with(work, &powershell)
-}
-
 /// This check's configuration: [`wsb`] with the program inside started at logon ([`LOGON`]).
 pub fn install_wsb(work: &Path) -> String {
-    wsb_with(work, &format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe {LOGON}"))
+    wsb(work, &format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe {LOGON}"))
 }
 
-/// [`wsb`] with this command at logon.
-fn wsb_with(work: &Path, command: &str) -> String {
+/// The Sandbox's configuration: no network, no GPU, the two shared folders, `command` at logon (a command of the
+/// program inside, each check its own).
+pub fn wsb(work: &Path, command: &str) -> String {
     let folders: String = ["in", "out"]
         .iter()
         .map(|name| {

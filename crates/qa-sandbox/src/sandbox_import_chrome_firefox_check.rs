@@ -21,10 +21,11 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_import_guide_check::{os_error, report, tail, Steps};
-use crate::sandbox_vivaldi_opera_check::{tab_urls, wsb};
+use crate::sandbox_vivaldi_opera_check::tab_urls;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The names of the two local pages each browser is opened with.
@@ -167,7 +168,7 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     std::fs::create_dir_all(work.join("in/tools")).map_err(os_error)?;
     files::copy2(&tools.join(&inside), &work.join("in/tools").join(&inside)).map_err(os_error)?;
     let config = work.join("thoron-import-chrome-firefox.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -227,6 +228,11 @@ Exit status 0 only when every step passes. Nothing is installed on the PC itself
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "import-chrome-firefox-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The port of the local pages each browser is opened with (`serve-pages`).

@@ -23,12 +23,12 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_import_chrome_firefox_check::tool_in;
 use crate::sandbox_import_extensions_check::{choose_browser, dialog_there, press_import, DIALOG, DIALOG_LIMIT};
 use crate::sandbox_import_guide_check::{head, json_of, need, os_error, report, repr, Steps};
-use crate::sandbox_vivaldi_opera_check::wsb;
 use crate::shared::{self, Inside, SystemExit};
 
 /// (the name Settings lists, the golden folder, where the browser keeps its profiles, whether its only profile is
@@ -462,7 +462,7 @@ pub fn run(installer: &Path, sessions: &Path, tools: &Path, work: &Path, timeout
     let listed = make_sources(&work.join("in/sources"))?;
     files::write_text(&work.join("in/sources.json"), &py::dumps(&Value::Array(listed))).map_err(os_error)?;
     let config = work.join("thoron-import-tabs.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -533,6 +533,11 @@ Exit status 0 only when every step passes. Nothing is installed on the PC itself
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "import-tabs-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// The program's commands inside the Sandbox.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// Thoron's DevTools port for the imports.

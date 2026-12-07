@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
-use thoron_qa::sandbox_install_check::{self as sb, Results, INSIDE};
+use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 use thoron_qa::{files, py};
 
@@ -57,8 +57,7 @@ pub const USER: &str = "guide-check";
 /// The Sandbox's configuration; it also marks a work folder as this check's own, which prepare() may empty.
 pub const WSB: &str = "chrome-passwords.wsb";
 
-/// The Sandbox's logon command: the program inside, its `guide-logon` command (where Python's check had
-/// PowerShell run run.ps1).
+/// The Sandbox's logon command: the program inside, its `guide-logon` command.
 pub fn logon_command() -> String {
     format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe guide-logon")
 }
@@ -66,11 +65,7 @@ pub fn logon_command() -> String {
 /// `wsb()`: thoron-qa's Sandbox with networking on (Chrome comes from Google's own address), 6 GB of memory and
 /// the two shared folders, with [`logon_command`] at logon.
 pub fn wsb(work: &Path) -> String {
-    let powershell = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1");
-    networking_wsb(work).replace(
-        &format!("<Command>{powershell}</Command>"),
-        &format!("<Command>{}</Command>", sb::escape(&logon_command())),
-    )
+    networking_wsb(work, &logon_command())
 }
 
 /// Why prepare() did not fill the work folder.

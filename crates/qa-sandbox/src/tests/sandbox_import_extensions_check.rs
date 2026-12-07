@@ -557,8 +557,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_with_its_network_on() {
-    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON)
-        .replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>");
+    let wsb = crate::sandbox_import_extensions_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-extensions-logon</Command>"),
         "{wsb}"

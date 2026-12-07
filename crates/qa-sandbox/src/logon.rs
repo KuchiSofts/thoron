@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! What the Sandbox runs at logon in place of a check's PowerShell script: the parts the logon commands of
-//! `thoron-qa-sandbox-inside` share. A check's configuration (.wsb) had PowerShell run `in\run.ps1` at logon; it
-//! now starts a command of the program inside, which does what the script did, step by step, through [`System`]:
+//! `thoron-qa-sandbox-inside` share. A check's configuration (.wsb) starts a command of the program inside at
+//! logon ([`logon_command`]), which does what the script did, step by step, through [`System`]:
 //! the script's cmdlets, each as Windows PowerShell 5.1 did it (Start-Process's command line, Get-ChildItem's
 //! order, Add-Content's and Set-Content's bytes, New-Item -Force on a registry key emptying it).
 //!
@@ -21,31 +21,19 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use thoron_common::powershell;
-use thoron_qa::sandbox_install_check::{escape, INSIDE};
+use thoron_qa::sandbox_install_check::INSIDE;
 
 use crate::shared::{INSIDE_PROGRAM, TOOLS_INSIDE};
-
-/// The logon command the Sandbox configurations had: PowerShell running the check's script.
-pub fn powershell_logon() -> String {
-    format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1")
-}
 
 /// The program inside, where the checks copy it (`$in\tools` of the scripts).
 pub fn inside_program() -> String {
     format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe")
 }
 
-/// The logon command that starts `command` of the program inside.
+/// The logon command that starts `command` of the program inside: what each check's configuration (.wsb) runs at
+/// logon.
 pub fn logon_command(command: &str) -> String {
     format!("{} {command}", inside_program())
-}
-
-/// `wsb`, a configuration that ran in\run.ps1 at logon, starting `command` of the program inside instead.
-pub fn with_logon(wsb: &str, command: &str) -> String {
-    wsb.replace(
-        &format!("<Command>{}</Command>", powershell_logon()),
-        &format!("<Command>{}</Command>", escape(&logon_command(command))),
-    )
 }
 
 /// What `Copy-Item`, `Expand-Archive` and others threw for a `-Path` that was `$null` (a file not found by

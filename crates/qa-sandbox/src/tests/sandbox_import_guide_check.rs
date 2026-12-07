@@ -124,10 +124,7 @@ fn test_the_sandbox_gets_the_installer_and_the_two_programs() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon() {
-    let wsb = logon::with_logon(
-        &thoron_qa::sandbox_install_check::wsb(std::path::Path::new("work")),
-        LOGON,
-    );
+    let wsb = crate::sandbox_import_guide_check::wsb(std::path::Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-guide-logon</Command>"),
         "{wsb}"

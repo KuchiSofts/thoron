@@ -516,7 +516,7 @@ fn test_registry_values_are_written_as_powershell_writes_them() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_with_the_program_from_tools() {
-    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON);
+    let wsb = crate::sandbox_first_run_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe first-run-logon</Command>"),
         "{wsb}"

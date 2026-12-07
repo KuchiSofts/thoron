@@ -314,7 +314,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_runs_the_rust_programs_at_logon() {
-    let wsb = logon::with_logon(&wsb(Path::new("work")), LOGON);
+    let wsb = wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe vivaldi-opera-logon</Command>"),
         "{wsb}"

@@ -243,8 +243,7 @@ pub fn wsb(browser_dir: &Path, work: &Path) -> String {
          <ReadOnly>true</ReadOnly></MappedFolder>",
         browser_dir.display()
     );
-    let wsb = sb::wsb(work).replace("</MappedFolders>", &format!("{share}</MappedFolders>"));
-    logon::with_logon(&wsb, LOGON)
+    sb::wsb(work, &logon::logon_command(LOGON)).replace("</MappedFolders>", &format!("{share}</MappedFolders>"))
 }
 
 /// `str(Path(text))`: a path as pathlib writes it (this system's separators, no empty or "." steps, no trailing

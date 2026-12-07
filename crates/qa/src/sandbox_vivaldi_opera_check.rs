@@ -13,8 +13,8 @@ use crate::py;
 use crate::sandbox_install_check::{escape, INSIDE};
 
 /// `wsb()`: the Sandbox with networking on (the installers come from the makers' own addresses), 6 GB of memory,
-/// the two shared folders and the script at logon.
-pub fn wsb(work: &Path) -> String {
+/// the two shared folders and `command` at logon (a command of the program inside, each check its own).
+pub fn wsb(work: &Path, command: &str) -> String {
     let folders: String = ["in", "out"]
         .iter()
         .map(|name| {
@@ -29,8 +29,8 @@ pub fn wsb(work: &Path) -> String {
     format!(
         "<Configuration><VGpu>Disable</VGpu><Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>\
          <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
-         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>powershell.exe -NoProfile \
-         -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1</Command></LogonCommand></Configuration>"
+         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>{}</Command></LogonCommand></Configuration>",
+        escape(command)
     )
 }
 

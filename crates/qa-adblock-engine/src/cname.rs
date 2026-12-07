@@ -15,12 +15,12 @@ use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{Protocol, Server};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, py};
 
-use crate::common::{self, eval_value, get, open_tab};
+use crate::common::{self, eval_value, open_tab};
 use crate::Options;
 
 pub const SITE: &str = "example.com";
@@ -75,45 +75,77 @@ pub fn middle(values: &[f64]) -> f64 {
     thoron_common::python::median(values).unwrap_or(0.0)
 }
 
-fn numbers(value: Option<&Value>) -> Vec<f64> {
-    value
-        .map(common::items)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|v| py::number(v).map(py::Number::as_f64))
-        .collect()
+/// `middle(values)` as Python ran it on what the page gave: the middle of `sorted(values)` (one item as it is, two
+/// as their sum over 2: Python's `+` joins two texts or two lists, and `/` then refuses them).
+fn middle_of(values: &Value) -> Result<Value> {
+    let ordered = py::sorted(values)?;
+    let n = ordered.len();
+    if n == 0 {
+        return Ok(json!(0.0));
+    }
+    if n % 2 == 1 {
+        return Ok(ordered[n / 2].clone());
+    }
+    let (a, b) = (&ordered[n / 2 - 1], &ordered[n / 2]);
+    let sum_kind = match (a, b) {
+        (Value::Str(_), Value::Str(_)) => Some("str"),
+        (Value::List(_), Value::List(_)) => Some("list"),
+        _ => None,
+    };
+    if let Some(kind) = sum_kind {
+        return Err(Error::Type(format!(
+            "unsupported operand type(s) for /: '{kind}' and 'int'"
+        )));
+    }
+    let x = py::minus(a, &json!(0)).map_err(|_| {
+        Error::Type(format!(
+            "unsupported operand type(s) for +: '{}' and '{}'",
+            a.type_name(),
+            b.type_name()
+        ))
+    })?;
+    let y = py::minus(b, &json!(0)).map_err(|_| {
+        Error::Type(format!(
+            "unsupported operand type(s) for +: '{}' and '{}'",
+            a.type_name(),
+            b.type_name()
+        ))
+    })?;
+    Ok(json!((x + y) / 2.0))
 }
 
 /// `cost_problems()`: an answer with a canonical name may take 15 ms more at most (the middle times).
-pub fn cost_problems(times: &Value) -> Vec<String> {
-    if !py::truthy_of(get(times, "named")) || !py::truthy_of(get(times, "plain")) {
-        return vec!["cost: no times".into()];
+pub fn cost_problems(times: &Value) -> Result<Vec<String>> {
+    if !py::truthy_of(common::pget(times, "named")?) || !py::truthy_of(common::pget(times, "plain")?) {
+        return Ok(vec!["cost: no times".into()]);
     }
-    let named = middle(&numbers(get(times, "named")));
-    let plain = middle(&numbers(get(times, "plain")));
-    if named - plain > COST_MOST_MS {
-        return vec![format!(
-            "cost: an answer with a canonical name took {named:.1} ms, one without {plain:.1} ms"
-        )];
+    let named = middle_of(py::index_of(times, "named")?)?;
+    let plain = middle_of(py::index_of(times, "plain")?)?;
+    if py::minus(&named, &plain)? > COST_MOST_MS {
+        let (n, p) = (py::minus(&named, &json!(0))?, py::minus(&plain, &json!(0))?);
+        return Ok(vec![format!(
+            "cost: an answer with a canonical name took {n:.1} ms, one without {p:.1} ms"
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
-fn state(got: &Value, key: &str) -> String {
-    py::str_of(get(got, key))
+fn state(got: &Value, key: &str) -> Result<String> {
+    Ok(py::str_of(common::pget(got, key)?))
 }
 
-fn is(got: &Value, key: &str, want: &str) -> bool {
-    py::eq_of(get(got, key), &json!(want))
+/// `got.get(key) == want`: Python's AttributeError where what the page gave is not a dict.
+fn is(got: &Value, key: &str, want: &str) -> Result<bool> {
+    Ok(py::eq_of(common::pget(got, key)?, &json!(want)))
 }
 
 /// `hidden_problems()`: the tracker under the site's name is blocked, after its first request reached the server.
-pub fn hidden_problems(got: &Value, seen: &[String]) -> Vec<String> {
+pub fn hidden_problems(got: &Value, seen: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !is(got, "metrics", "blocked") {
+    if !is(got, "metrics", "blocked")? {
         out.push(format!(
             "hidden: the tracker under the site's name {}, not blocked",
-            state(got, "metrics")
+            state(got, "metrics")?
         ));
     }
     if !seen.iter().any(|s| s == "metrics.example.com/p1.png") {
@@ -121,49 +153,51 @@ pub fn hidden_problems(got: &Value, seen: &[String]) -> Vec<String> {
             "hidden: its first request did not reach the server (it should: the name comes with the answer)".into(),
         );
     }
-    out
+    Ok(out)
 }
 
 /// `learned_problems()`: the next request to that host is blocked before it leaves.
-pub fn learned_problems(got: &Value, seen: &[String]) -> Vec<String> {
+pub fn learned_problems(got: &Value, seen: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !is(got, "again", "blocked") {
+    if !is(got, "again", "blocked")? {
         out.push(format!(
             "learned: the next request to the host {}, not blocked",
-            state(got, "again")
+            state(got, "again")?
         ));
     }
     if seen.iter().any(|s| s == "metrics.example.com/p2.png") {
         out.push("learned: the next request to the host left the browser".into());
     }
-    out
+    Ok(out)
 }
 
 /// `kept_problems()`: the hosts no rule stops for their canonical name all load.
-pub fn kept_problems(got: &Value) -> Vec<String> {
-    ["static", "img", "spared"]
-        .into_iter()
-        .filter(|name| !is(got, name, "loaded"))
-        .map(|name| format!("kept: {name} {}, not loaded", state(got, name)))
-        .collect()
+pub fn kept_problems(got: &Value) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for name in ["static", "img", "spared"] {
+        if !is(got, name, "loaded")? {
+            out.push(format!("kept: {name} {}, not loaded", state(got, name)?));
+        }
+    }
+    Ok(out)
 }
 
 /// `off_problems()`: with uncloaking off the hidden tracker loads, on again it is blocked.
-pub fn off_problems(off: &Value, on: &Value) -> Vec<String> {
+pub fn off_problems(off: &Value, on: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !is(off, "metrics", "loaded") {
+    if !is(off, "metrics", "loaded")? {
         out.push(format!(
             "off: with uncloaking off the hidden tracker {}, not loaded",
-            state(off, "metrics")
+            state(off, "metrics")?
         ));
     }
-    if !is(on, "metrics", "blocked") {
+    if !is(on, "metrics", "blocked")? {
         out.push(format!(
             "off: on again, the hidden tracker {}, not blocked",
-            state(on, "metrics")
+            state(on, "metrics")?
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The command line `_launch()` starts.
@@ -267,15 +301,15 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             problems.extend(found);
         };
         let first = images(&paths(&[("metrics", "http://metrics.example.com/p1.png")]))?;
-        report("hidden", hidden_problems(&first, &seen_now()), py::repr(&first));
+        report("hidden", hidden_problems(&first, &seen_now())?, py::repr(&first));
         let again = images(&paths(&[("again", "http://metrics.example.com/p2.png")]))?;
-        report("learned", learned_problems(&again, &seen_now()), py::repr(&again));
+        report("learned", learned_problems(&again, &seen_now())?, py::repr(&again));
         let kept = images(&paths(&[
             ("static", "http://static.example.com/s.png"),
             ("img", "http://img.example.com/i.png"),
             ("spared", "http://spared.example.com/t.png"),
         ]))?;
-        report("kept", kept_problems(&kept), py::repr(&kept));
+        report("kept", kept_problems(&kept)?, py::repr(&kept));
         setting(
             &mut settings,
             &[json!("setSetting"), json!("cname-uncloak"), json!(false)],
@@ -286,18 +320,36 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             &[json!("setSetting"), json!("cname-uncloak"), json!(true)],
         )?;
         let on = images(&paths(&[("metrics", "http://metrics.example.com/p4.png")]))?;
-        report("off", off_problems(&off, &on), py::repr(&json!({"off": off, "on": on})));
+        report(
+            "off",
+            off_problems(&off, &on)?,
+            py::repr(&json!({"off": off, "on": on})),
+        );
         drop(images);
         let times = common::loads_or(
             &eval_value(&mut page, &timed_images("static.example.com", PLAIN, COST_ROUNDS))?,
             "{}",
         )?;
+        // `report("cost", cost_problems(times), f"middle {middle(times.get('named', [])):.1f} ms ...")`: the
+        // problems first, then each middle in a .1f field (a number only)
+        let found = cost_problems(&times)?;
+        let field = |key: &str| -> Result<String> {
+            let m = middle_of(common::pget(&times, key)?.unwrap_or(&json!([])))?;
+            match m {
+                Value::Int(_) | Value::Float(_) | Value::Bool(_) => Ok(format!("{:.1}", py::minus(&m, &json!(0))?)),
+                Value::Str(_) => Err(Error::Value("Unknown format code 'f' for object of type 'str'".into())),
+                other => Err(Error::Type(format!(
+                    "unsupported format string passed to {}.__format__",
+                    other.type_name()
+                ))),
+            }
+        };
         let detail = format!(
-            "middle {:.1} ms with a canonical name, {:.1} ms without",
-            middle(&numbers(get(&times, "named"))),
-            middle(&numbers(get(&times, "plain")))
+            "middle {} ms with a canonical name, {} ms without",
+            field("named")?,
+            field("plain")?
         );
-        report("cost", cost_problems(&times), detail);
+        report("cost", found, detail);
         page.close();
         settings.close();
         Ok(())

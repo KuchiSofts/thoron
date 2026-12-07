@@ -321,6 +321,63 @@ pub fn contains_value(container: &Value, item: &Value) -> bool {
     }
 }
 
+/// `d.get(key)` as Python runs it on what a page or a probe gave: None for a missing key, AttributeError for a
+/// value that is not a dict.
+pub fn pget<'a, K: MapKey + ?Sized>(value: &'a Value, key: &K) -> Result<Option<&'a Value>> {
+    match value {
+        Value::Map(map) => Ok(map.get(key)),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'get'",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `d.get(key) or {}`, as Python runs it (a missing or false value gives an empty dict; anything else as it is).
+pub fn pget_object(value: &Value, key: &str) -> Result<Value> {
+    Ok(py::or_else(
+        pget(value, key)?.cloned().unwrap_or(Value::Null),
+        json!({}),
+    ))
+}
+
+/// `d.get(key, "")` where the check compares or shows it as a text (a value that is not a text shows as its str(),
+/// and Python's `==` of another type is false).
+pub fn pget_text(value: &Value, key: &str) -> Result<String> {
+    Ok(match pget(value, key)? {
+        Some(Value::Str(s)) => s.to_string_lossy(),
+        Some(other) => py::str(other),
+        None => String::new(),
+    })
+}
+
+/// `for x in value` of what a page or a probe gave: Python's iteration and its TypeError.
+pub fn pitems(value: &Value) -> Result<Vec<Value>> {
+    py::iter_of(value)
+}
+
+/// `item in container` as Python runs it: an item of a list, a key of a dict, a piece of a text; Python's TypeError
+/// for a container that is not iterable, a text asked for something that is not a text, an unhashable key.
+pub fn pcontains(container: &Value, item: &Value) -> Result<bool> {
+    match (container, item) {
+        (Value::List(list), _) => Ok(py::contains(list, item)),
+        (Value::Str(text), Value::Str(piece)) => Ok(text.contains_text(piece)),
+        (Value::Str(_), other) => Err(Error::Type(format!(
+            "'in <string>' requires string as left operand, not {}",
+            other.type_name()
+        ))),
+        (Value::Map(_), Value::List(_) | Value::Map(_)) => {
+            Err(Error::Type(format!("unhashable type: '{}'", item.type_name())))
+        }
+        (Value::Map(map), Value::Str(key)) => Ok(map.contains_key(key)),
+        (Value::Map(_), _) => Ok(false),
+        (other, _) => Err(Error::Type(format!(
+            "argument of type '{}' is not iterable",
+            other.type_name()
+        ))),
+    }
+}
+
 /// `set(a) == set(b)`.
 pub fn same_set(a: &[Value], b: &[Value]) -> bool {
     a.iter().all(|x| py::contains(b, x)) && b.iter().all(|x| py::contains(a, x))

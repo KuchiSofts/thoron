@@ -346,16 +346,6 @@ fn test_after_an_update_the_task_runs_the_newer_version() {
 }
 
 #[test]
-fn test_the_script_registers_runs_and_removes_nothing_itself() {
-    // it reads the task (/Query), starts it (/Run) and switches it off as a person would (/Change): the installer
-    // registers it, the uninstaller removes it
-    assert!(RUN.contains("'/Query', '/TN', $taskName, '/XML'"));
-    assert!(RUN.contains("'/Run', '/TN', $taskName"));
-    assert!(!RUN.contains("/Create"));
-    assert!(!RUN.contains("/Delete"));
-}
-
-#[test]
 fn test_partial_and_half_written_results() {
     let tmp = Temp::new("sandbox-results");
     let path = tmp.path().join("results.json");
@@ -364,12 +354,6 @@ fn test_partial_and_half_written_results() {
     assert_eq!(read_results(&path), Map::new());
     fs::write(&path, b"\xef\xbb\xbf{\"reached\": \"uninstall\"}").unwrap();
     assert_eq!(read_results(&path), object(json!({"reached": "uninstall"})));
-}
-
-#[test]
-fn test_the_script_saves_before_every_step_and_marks_its_end() {
-    assert!(RUN.matches("Mark '").count() >= 9);
-    assert!(RUN.contains("$r.done = $true"));
 }
 
 fn delta_good() -> Results {
@@ -400,11 +384,6 @@ fn test_what_a_delta_can_get_wrong() {
         assert_eq!(found.len(), 1, "{change}: {found:?}");
         assert!(found[0].contains(&words), "{change}: {found:?}");
     }
-}
-
-#[test]
-fn test_the_script_applies_the_delta_with_the_updater() {
-    assert!(RUN.contains(r#""--apply-installed-delta=$deltaCopy", "--from=$($r.delta_from)""#));
 }
 
 /// The text of the first element `name` among the children of `parent` in the configuration.
@@ -451,29 +430,86 @@ fn test_the_sandbox_is_shut_off_from_the_network_and_the_installer_folder_is_rea
 }
 
 #[test]
-fn test_the_script_installs_silently_from_the_sandbox_disk_and_shuts_down() {
-    assert!(RUN.contains("'--silent'"));
-    assert!(RUN.contains("Copy-Item $shared.FullName $copy"));
-    assert!(!RUN.contains("--headless")); // headless would use a throwaway profile
-    assert!(RUN.contains("'--uninstall', '--force-uninstall'"));
-    assert!(!RUN.contains("--delete-profile"));
-    assert!(RUN.trim_end().ends_with("Stop-Computer -Force"));
+fn test_the_sandbox_starts_the_program_inside_at_logon() {
+    // the same Sandbox as the other checks', with the steps done by the program copied in, not by a script
+    let work = if cfg!(windows) { r"C:\work & co" } else { "/work & co" };
+    let config = install_wsb(Path::new(work));
+    assert_eq!(
+        element(&config, "Command"),
+        vec![r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe install-logon"]
+    );
+    let base = wsb(Path::new(work));
+    assert_eq!(
+        config.split("<LogonCommand>").next(),
+        base.split("<LogonCommand>").next()
+    );
 }
 
 #[test]
-fn test_a_system_level_run_installs_and_uninstalls_for_every_user() {
-    assert!(RUN.contains("$level = @('--system-level')"));
-    let install = RUN
-        .split("function Install")
-        .nth(1)
-        .unwrap()
-        .split("function Entry")
-        .next()
-        .unwrap();
-    assert!(install.contains("+ $level) 300"));
-    assert!(RUN.contains("'--force-uninstall', '--verbose-logging') + $level"));
-    assert!(RUN.contains("Join-Path $env:ProgramFiles 'Thoron\\Application'"));
-    assert!(RUN.contains("$uninstallKey = if ($system) { 'HKLM:' } else { 'HKCU:' }"));
+fn test_the_work_folder_gets_the_installers_and_the_program_inside_and_no_script() {
+    let tmp = Temp::new("sandbox-prepare");
+    let given = tmp.path().join("given");
+    fs::create_dir_all(given.join("release")).unwrap();
+    for (name, bytes) in [
+        ("mini.exe", "older"),
+        ("newer.exe", "newer"),
+        ("x.delta", "delta"),
+        ("upd.exe", "upd"),
+    ] {
+        fs::write(given.join(name), bytes).unwrap();
+    }
+    fs::write(given.join("release").join("thoron-qa-sandbox-inside.exe"), "inside").unwrap();
+    let work = tmp.path().join("work");
+    fs::create_dir_all(work.join("in").join("old")).unwrap();
+    fs::write(work.join("in").join("old").join("left.txt"), "from before").unwrap();
+    let delta = Delta {
+        delta: given.join("x.delta"),
+        updater: given.join("upd.exe"),
+        to: NEW.into(),
+    };
+    let config = prepare(
+        &given.join("mini.exe"),
+        &work,
+        Some(&given.join("newer.exe")),
+        true,
+        Some(&delta),
+        &given.join("release"),
+    )
+    .unwrap();
+    let read = |parts: &[&str]| fs::read_to_string(parts.iter().fold(work.clone(), |p, part| p.join(part))).unwrap();
+    assert_eq!(read(&["in", "install", "mini.exe"]), "older");
+    assert_eq!(read(&["in", "update", "newer.exe"]), "newer");
+    assert_eq!(read(&["in", "delta", "x.delta"]), "delta");
+    assert_eq!(read(&["in", "delta", "thoron_update.exe"]), "upd");
+    assert_eq!(read(&["in", "delta", "to.txt"]), NEW);
+    assert_eq!(read(&["in", "system-level"]), "");
+    assert_eq!(read(&["in", "tools", "thoron-qa-sandbox-inside.exe"]), "inside");
+    assert!(work.join("out").is_dir());
+    assert!(!work.join("in").join("run.ps1").exists());
+    assert!(
+        !work.join("in").join("old").exists(),
+        "the work folder is emptied first"
+    );
+    assert_eq!(config, work.join("thoron-test.wsb"));
+    assert_eq!(fs::read_to_string(&config).unwrap(), install_wsb(&work));
+}
+
+#[test]
+fn test_without_the_program_inside_the_check_says_what_to_build() {
+    let tmp = Temp::new("sandbox-tools");
+    let text = check_tools(tmp.path()).unwrap_err();
+    assert_eq!(
+        text,
+        format!(
+            "--tools {} has no thoron-qa-sandbox-inside.exe (cargo build --release -p thoron-qa-sandbox builds it)",
+            tmp.path().display()
+        )
+    );
+    fs::write(tmp.path().join("thoron-qa-sandbox-inside.exe"), "x").unwrap();
+    assert_eq!(
+        check_tools(tmp.path()),
+        Ok(tmp.path().join("thoron-qa-sandbox-inside.exe"))
+    );
 }
 
 #[test]
@@ -496,14 +532,6 @@ fn test_the_report_prints_the_findings_and_each_steps_verdict() {
     assert!(String::from_utf8(out)
         .unwrap()
         .ends_with("SANDBOX INSTALL CHECK: PASSED\n"));
-}
-
-#[test]
-fn test_the_run_script_is_written_as_windows_powershell_reads_it() {
-    // UTF-8 with a BOM and CRLF line ends, as sandbox_install_check.py writes run.ps1
-    let script: Vec<u8> = [&[0xefu8, 0xbb, 0xbf][..], RUN.replace('\n', "\r\n").as_bytes()].concat();
-    assert!(script.starts_with(b"\xef\xbb\xbf$ErrorActionPreference = 'Continue'\r\n$r = [ordered]@{}\r\n"));
-    assert!(!RUN.contains('\r'));
 }
 
 #[cfg(windows)]

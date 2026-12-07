@@ -169,6 +169,17 @@ pub fn contains(list: &[Value], value: &Value) -> bool {
     list.iter().any(|item| eq(item, value))
 }
 
+/// `text in value` as Python tests it: a substring of a str, an item (by `==`) of a list, a key of a dict. None
+/// where Python raises TypeError ("argument of type 'int' is not iterable").
+pub fn text_in(text: &str, value: &Value) -> Option<bool> {
+    match value {
+        Value::Str(s) => Some(s.contains_text(&pyjson::Text::from(text))),
+        Value::List(items) => Some(items.iter().any(|item| eq(item, &Value::Str(text.into())))),
+        Value::Map(map) => Some(map.get(text).is_some()),
+        _ => None,
+    }
+}
+
 /// `d.get(key)` of an object; None for a missing key or anything that is not an object.
 pub fn get<'a>(map: &'a Map, key: &str) -> Option<&'a Value> {
     map.get(key)

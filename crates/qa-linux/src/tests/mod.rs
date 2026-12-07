@@ -13,6 +13,7 @@ mod browser_update;
 mod netlog;
 mod own;
 mod report;
+mod shown;
 mod steps;
 
 /// A folder for one test, removed afterwards.

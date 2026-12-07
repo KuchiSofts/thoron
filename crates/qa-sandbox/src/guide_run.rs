@@ -436,7 +436,7 @@ mod imp {
         guide.set("seed", seeded.clone());
         guide.note(json!(["seed", seeded]));
         ws.close();
-        let version = version.ok_or_else(|| Error::Value("'NoneType' object is not subscriptable".into()))?;
+        let version = version.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
         let mut browser = WebSocket::new(&socket(&version)?)?;
         let _ = browser.call("Browser.close", json!({}));
         chrome.wait_timeout(60.0)?;

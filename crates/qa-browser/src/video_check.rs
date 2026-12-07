@@ -516,7 +516,7 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
             }
             py::sleep(0.5);
         }
-        let page = page.ok_or_else(|| Error::Value("'NoneType' object is not subscriptable".into()))?;
+        let page = page.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
         let url = page
             .get("webSocketDebuggerUrl")
             .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;

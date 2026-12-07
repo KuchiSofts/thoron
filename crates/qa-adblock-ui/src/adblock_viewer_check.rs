@@ -127,7 +127,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
         None => String::new(),
         Some(Value::Str(text)) => text.to_string_lossy(),
         Some(other) => {
-            return Err(Error::Value(format!(
+            return Err(Error::Type(format!(
                 "expected string or bytes-like object, got '{}'",
                 shared::type_name(other)
             )))

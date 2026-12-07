@@ -292,7 +292,7 @@ fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &
             Value::Str(s) => s.to_string_lossy(),
             other if !py::truthy(other) => String::new(),
             other => {
-                return Err(Error::Value(format!(
+                return Err(Error::Type(format!(
                     "expected string or bytes-like object, got '{}'",
                     shared::type_name(other)
                 )))

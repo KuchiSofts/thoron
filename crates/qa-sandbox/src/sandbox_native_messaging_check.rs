@@ -556,7 +556,7 @@ impl Run {
             py::sleep(0.5);
         }
         self.results.insert("extension_page".into(), json!(page.is_some()));
-        let page = page.ok_or_else(|| Error::Value("'NoneType' object is not subscriptable".into()))?;
+        let page = page.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
         let url = page
             .get("webSocketDebuggerUrl")
             .map(py::str)

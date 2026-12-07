@@ -625,7 +625,7 @@ impl Browser {
                     Value::List(items) => items.len(),
                     Value::Str(text) => text.len(),
                     other => {
-                        return Err(Error::Value(format!(
+                        return Err(Error::Type(format!(
                             "object of type '{}' has no len()",
                             shared::type_name(other)
                         )))

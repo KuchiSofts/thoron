@@ -205,8 +205,8 @@ pub fn type_name(value: &Value) -> &'static str {
     value.type_name()
 }
 
-/// `json.loads(value or default)`: the page's JSON text read, `default` when it gave nothing (a TypeError, as
-/// [`Error::Value`], when it gave something that is not text).
+/// `json.loads(value or default)`: the page's JSON text read, `default` when it gave nothing (a TypeError when it gave something that is not
+/// text).
 pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     if !py::truthy(value) {
         return py::loads(default);
@@ -220,7 +220,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     }
 }
 
-/// `json.loads(value)`: the page's JSON text read (a TypeError, as [`Error::Value`], when it gave no text).
+/// `json.loads(value)`: the page's JSON text read (a TypeError when it gave no text).
 pub fn loads(value: &Value) -> Result<Value> {
     match value {
         Value::Str(text) => py::loads_text(text),
@@ -231,27 +231,22 @@ pub fn loads(value: &Value) -> Result<Value> {
     }
 }
 
-/// What the page gave as a dict the check adds to (`seen["font"] = ...`): a TypeError (as [`Error::Value`])
-/// when it is something else.
+/// What the page gave as a dict the check adds to (`seen["font"] = ...`): Python's TypeError when it is
+/// something else (a list's own words for a list).
 pub fn dict(value: Value) -> Result<Map> {
-    value.try_object().map_err(|other| {
-        Error::Type(format!(
+    value.try_object().map_err(|other| match other {
+        Value::List(_) => Error::Type("list indices must be integers or slices, not str".into()),
+        other => Error::Type(format!(
             "'{}' object does not support item assignment",
             type_name(&other)
-        ))
+        )),
     })
 }
 
-/// `value[key]` of what `json.loads` gave: [`Error::Key`] when it is missing, a TypeError (as [`Error::Value`])
-/// when the value is no dict.
+/// `value[key]` of what `json.loads` gave: [`Error::Key`] when it is missing, Python's TypeError when the value is
+/// no dict ([`py::index_of`]).
 pub fn item<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
-    match value {
-        Value::Map(map) => map.get(key).ok_or_else(|| Error::key(key)),
-        other => Err(Error::Value(format!(
-            "{} indices must be integers or slices, not str",
-            type_name(other)
-        ))),
-    }
+    py::index_of(value, key)
 }
 
 /// `d.get(key)` of a value that may be no dict (None then).

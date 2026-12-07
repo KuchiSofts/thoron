@@ -325,7 +325,7 @@ fn steps_on(ws: &mut WebSocket, out: &mut dyn Write, problems: &mut Vec<String>)
         match shared::item(v, "shown")? {
             Value::List(items) => Ok(items.len()),
             Value::Str(text) => Ok(text.len()),
-            other => Err(thoron_qa::error::Error::Value(format!(
+            other => Err(thoron_qa::error::Error::Type(format!(
                 "object of type '{}' has no len()",
                 shared::type_name(other)
             ))),

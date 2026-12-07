@@ -462,20 +462,14 @@ pub fn send_expression(name: &str, args: &[Value]) -> String {
 
 /// `json.loads(value or default)`.
 pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
-    if py::truthy(value) {
-        py::loads(&py::str(value))
-    } else {
-        py::loads(default)
-    }
+    // `json.loads(value or default)`: what is not a text is Python's TypeError
+    py::loads_of(&py::or_else(value.clone(), Value::Str(default.into())))
 }
 
-/// The value of a `Runtime.evaluate` reply (None when it has none).
-pub fn reply_value(reply: &Value) -> Value {
-    reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null)
+/// The value of a `Runtime.evaluate` reply (None when it has none): `reply.get("result", {}).get("value")`, with
+/// Python's AttributeError where a part is not a dict.
+pub fn reply_value(reply: &Value) -> Result<Value> {
+    py::result_value(reply)
 }
 
 /// Whether a check stops the browser when this went wrong on its start (`except (OSError, RuntimeError,
@@ -528,7 +522,7 @@ impl Page {
             "Runtime.evaluate",
             json!({"awaitPromise": true, "returnByValue": true, "expression": ask_expression(name, args)}),
         )?;
-        loads_or(&reply_value(&reply), "null")
+        loads_or(&reply_value(&reply)?, "null")
     }
 
     /// `send(name, *args)`: a message that is not answered.
@@ -545,7 +539,7 @@ impl Page {
             "Runtime.evaluate",
             json!({"expression": GET_STATE, "awaitPromise": true, "returnByValue": true}),
         )?;
-        loads_or(&reply_value(&reply), "{}")
+        loads_or(&reply_value(&reply)?, "{}")
     }
 
     /// `look()`: a look at every mailbox now, and the state after it.
@@ -558,7 +552,7 @@ impl Page {
     /// `wait_for_passwords()`: up to 10 s for the page to take mailboxes (the browser's password store is ready).
     pub fn wait_for_passwords(&mut self) -> Result<()> {
         for _ in 0..40 {
-            if py::truthy_of(self.state()?.get("canAddMailbox")) {
+            if py::truthy_of(py::get_of(&self.state()?, "canAddMailbox")?) {
                 return Ok(());
             }
             py::sleep(0.25);

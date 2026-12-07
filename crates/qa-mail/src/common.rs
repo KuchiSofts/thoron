@@ -38,15 +38,9 @@ pub fn get_or<'a>(value: &'a Value, key: &str, default: &'a Value) -> &'a Value 
     get(value, key).unwrap_or(default)
 }
 
-/// `d.get(key)` of what must be an object: Python's AttributeError (a TypeError here) for anything else.
+/// `d.get(key)` of what must be an object: Python's AttributeError for anything else.
 pub fn attr_get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
-    match value {
-        Value::Map(map) => Ok(map.get(key)),
-        other => Err(type_error(format!(
-            "'{}' object has no attribute 'get'",
-            type_name(other)
-        ))),
-    }
+    py::get_of(value, key)
 }
 
 /// `d.get(key)` where a missing key is None.
@@ -69,7 +63,7 @@ pub fn type_name(value: &Value) -> &'static str {
 
 /// Python's TypeError with its text.
 pub fn type_error(text: impl Into<String>) -> Error {
-    Error::Value(text.into())
+    Error::Type(text.into())
 }
 
 /// `value[key]`: a KeyError for a missing key, a TypeError for anything that is not an object.
@@ -269,13 +263,19 @@ pub fn ended(err: &mut dyn Write, e: &Error) -> u8 {
     1
 }
 
-/// Whether a check's `except (OSError, RuntimeError, ValueError, KeyError, TypeError[, IndexError])` catches it;
-/// `index`: IndexError is among them.
-pub fn caught(e: &Error, index: bool) -> bool {
-    e.is_os()
-        || e.is_runtime()
-        || matches!(e, Error::Value(_) | Error::Key(_))
-        || (index && matches!(e, Error::Index(_)))
+/// Whether a check's `except (...)` catches it: `classes` are the names in that tuple, as the Python check wrote
+/// them (a subclass is caught with its class: ConnectionError with OSError, JSONDecodeError with ValueError).
+pub fn caught(e: &Error, classes: &[&str]) -> bool {
+    classes.iter().any(|class| match *class {
+        "OSError" => e.is_os(),
+        "RuntimeError" => e.is_runtime(),
+        "ValueError" => matches!(e, Error::Value(_)),
+        "KeyError" => matches!(e, Error::Key(_)),
+        "TypeError" => matches!(e, Error::Type(_)),
+        "AttributeError" => matches!(e, Error::Attribute(_)),
+        "IndexError" => matches!(e, Error::Index(_)),
+        _ => false,
+    })
 }
 
 /// `json.loads(text)` of a text that may not be JSON (a ValueError then).

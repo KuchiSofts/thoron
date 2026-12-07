@@ -337,10 +337,15 @@ fn test_an_answer_that_is_missing_is_read_as_its_default() {
         json!({"canAddMailbox": true})
     );
     assert_eq!(
-        reply_value(&json!({"result": {"type": "string", "value": "x"}})),
+        reply_value(&json!({"result": {"type": "string", "value": "x"}})).unwrap(),
         json!("x")
     );
-    assert_eq!(reply_value(&json!({})), json!(null));
+    assert_eq!(reply_value(&json!({})).unwrap(), json!(null));
+    // what a real browser never sends ends as it ended Python's check
+    assert_eq!(
+        loads_or(&json!({"a": 1}), "{}").unwrap_err().line(),
+        "TypeError: the JSON object must be str, bytes or bytearray, not dict"
+    );
 }
 
 #[test]

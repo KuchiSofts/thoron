@@ -151,7 +151,7 @@ pub fn look(browser: &Path, profile: &Path, cookie: bool) -> Result<Value> {
             "Runtime.evaluate",
             json!({"expression": GET_STATE, "awaitPromise": true, "returnByValue": true}),
         )?;
-        let state = loads_or(&reply_value(&reply), "{}")?;
+        let state = loads_or(&reply_value(&reply)?, "{}")?;
         if cookie {
             let mut params = Map::new();
             params.insert("expires".into(), json!(py::time().floor() as i64 + 86400));
@@ -204,7 +204,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     })();
     let failed = match result {
         Ok(()) => None,
-        Err(e) if caught(&e, false) => {
+        Err(e) if caught(&e, &["OSError", "RuntimeError", "ValueError", "KeyError", "TypeError"]) => {
             problems.push(format!("the run failed: {e}"));
             None
         }

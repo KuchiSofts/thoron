@@ -399,7 +399,7 @@ mod imp {
                 "Runtime.evaluate",
                 json!({"expression": GET_STATE, "awaitPromise": true, "returnByValue": true}),
             )?;
-            loads_or(&reply_value(&reply), "{}")
+            loads_or(&reply_value(&reply)?, "{}")
         }
 
         fn report(&mut self, name: &str, found: Vec<String>, detail: &str) {
@@ -588,7 +588,19 @@ mod imp {
         })();
         let failed = match result {
             Ok(()) => None,
-            Err(e) if caught(&e, true) => {
+            Err(e)
+                if caught(
+                    &e,
+                    &[
+                        "OSError",
+                        "RuntimeError",
+                        "ValueError",
+                        "KeyError",
+                        "TypeError",
+                        "IndexError",
+                    ],
+                ) =>
+            {
                 problems.push(format!("the run failed: {e}"));
                 None
             }

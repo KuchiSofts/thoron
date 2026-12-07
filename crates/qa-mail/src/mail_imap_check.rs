@@ -382,7 +382,19 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let result = steps(&mut page, browser, &profile, &gmail, &imap, &mut report);
     let failed = match result {
         Ok(()) => None,
-        Err(e) if caught(&e, true) => {
+        Err(e)
+            if caught(
+                &e,
+                &[
+                    "OSError",
+                    "RuntimeError",
+                    "ValueError",
+                    "KeyError",
+                    "TypeError",
+                    "IndexError",
+                ],
+            ) =>
+        {
             report.problems.push(format!("the run failed: {e}"));
             None
         }

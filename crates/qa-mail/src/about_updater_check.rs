@@ -18,7 +18,7 @@ use thoron_qa::error::Result;
 use thoron_qa::mail_imap_check::loads_or;
 use thoron_qa::{bench, files, py};
 
-use crate::common::{at, ended, get, get_none, texts};
+use crate::common::{at, ended, texts};
 
 /// Every outside name unresolvable, the local address excepted.
 pub const OFFLINE: &str = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
@@ -40,32 +40,30 @@ pub fn github_lines(net_log: &str) -> Vec<String> {
 }
 
 /// `judge(status, asked, expect_key)`: what the page shows and the network log holds, with a key or without.
-pub fn judge(status: &Value, asked: &[String], expect_key: bool) -> Vec<String> {
+pub fn judge(status: &Value, asked: &[String], expect_key: bool) -> Result<Vec<String>> {
     let mut problems = Vec::new();
-    let based = match get(status, "based") {
-        Some(v) if py::truthy(v) => py::str(v),
-        _ => String::new(),
-    };
-    if !based.is_empty() && !based.starts_with("Based on Chromium") {
+    // `based = status.get("based") or ""`, then `based.startswith(...)`: what is not a text has no startswith
+    let based = py::or_else(py::get_of(status, "based")?.cloned().unwrap_or(Value::Null), json!(""));
+    if py::truthy(&based) && !py::text_for(&based, "startswith")?.starts_with("Based on Chromium") {
         problems.push(format!(
             "page: the line under the version says {}, not 'Based on Chromium'",
-            thoron_common::python::repr(&based)
+            py::repr(&based)
         ));
     }
-    if !py::truthy(get_none(status, "found")) {
+    if !py::truthy_of(py::get_of(status, "found")?) {
         problems.push("page: the About page's update line was not found".into());
     } else if expect_key {
-        if !py::truthy(get_none(status, "shown")) {
+        if !py::truthy_of(py::get_of(status, "shown")?) {
             problems.push("page: with a key, the update line is not shown".into());
         }
         if !asked.iter().any(|a| a == "github.com") {
             problems.push("network: with a key, github.com was not asked".into());
         }
     } else {
-        if py::truthy(get_none(status, "shown")) {
+        if py::truthy_of(py::get_of(status, "shown")?) {
             problems.push(format!(
                 "page: without a key, an update line is shown: {}",
-                py::repr(get_none(status, "text"))
+                py::repr(py::get_of(status, "text")?.unwrap_or(&Value::Null))
             ));
         }
         if !asked.is_empty() {
@@ -75,7 +73,7 @@ pub fn judge(status: &Value, asked: &[String], expect_key: bool) -> Vec<String> 
             ));
         }
     }
-    problems
+    Ok(problems)
 }
 
 /// The command line the check starts the browser with: headless, a fresh profile, every outside name
@@ -120,7 +118,10 @@ pub fn run(browser: &Path, work: &Path, expect_key: bool, wait: f64, out: &mut d
                 "Runtime.evaluate",
                 json!({"expression": READ_STATUS, "returnByValue": true}),
             )?;
-            loads_or(get_none(at(&reply, "result")?, "value"), "{}")
+            loads_or(
+                py::get_of(at(&reply, "result")?, "value")?.unwrap_or(&thoron_common::pyjson::NULL),
+                "{}",
+            )
         })();
         ws.close();
         status = read?;
@@ -148,7 +149,7 @@ pub fn run(browser: &Path, work: &Path, expect_key: bool, wait: f64, out: &mut d
         "network: GitHub names in the log: {names} ({} characters of log)",
         text.chars().count()
     );
-    let mut problems = judge(&status, &asked, expect_key);
+    let mut problems = judge(&status, &asked, expect_key)?;
     if text.is_empty() {
         problems.push("network: no network log was written".into());
     }

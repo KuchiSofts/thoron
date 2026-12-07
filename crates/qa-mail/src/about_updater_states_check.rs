@@ -495,7 +495,10 @@ pub fn watch(
                     "Runtime.evaluate",
                     json!({"expression": READ_STATUS, "returnByValue": true}),
                 )?;
-                let status = loads_or(get_none(at(&reply, "result")?, "value"), "{}")?;
+                let status = loads_or(
+                    py::get_of(at(&reply, "result")?, "value")?.unwrap_or(&thoron_common::pyjson::NULL),
+                    "{}",
+                )?;
                 let text = if py::truthy(get_none(&status, "shown")) {
                     py::str(get(&status, "text").unwrap_or(&json!("")))
                 } else {

@@ -448,20 +448,16 @@ impl Server {
 /// `_wait_message()`: the page's message once it has `words`, or the last one after `seconds`.
 fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String> {
     let deadline = py::monotonic() + seconds;
-    let mut text = String::new();
+    let mut text = json!("");
     while py::monotonic() < deadline {
-        let value = eval_checked(ws, MESSAGE)?;
-        text = if py::truthy(&value) {
-            py::str(&value)
-        } else {
-            String::new()
-        };
-        if text.contains(words) {
+        // `text = _eval(ws, ...) or ""`, then `words in text` on what the page gave (TypeError for a number)
+        text = py::or_else(eval_checked(ws, MESSAGE)?, json!(""));
+        if py::in_of(words, &text)? {
             break;
         }
         py::sleep(0.5);
     }
-    Ok(text)
+    Ok(py::str(&text))
 }
 
 /// `_wait_file()`: the text of the file the page saved as `pattern`, once it is complete; "" when none came.

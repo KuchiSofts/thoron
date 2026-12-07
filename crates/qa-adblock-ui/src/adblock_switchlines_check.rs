@@ -198,20 +198,19 @@ impl Server {
 
 fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String> {
     let deadline = py::monotonic() + seconds;
-    let mut text = String::new();
+    let mut text = json!("");
     while py::monotonic() < deadline {
-        let value = eval_checked(ws, "document.getElementById('message').textContent")?;
-        text = if py::truthy(&value) {
-            py::str(&value)
-        } else {
-            String::new()
-        };
-        if text.contains(words) {
+        // `text = _eval(ws, ...) or ""`, then `words in text` on what the page gave (TypeError for a number)
+        text = py::or_else(
+            eval_checked(ws, "document.getElementById('message').textContent")?,
+            json!(""),
+        );
+        if py::in_of(words, &text)? {
             break;
         }
         py::sleep(0.5);
     }
-    Ok(text)
+    Ok(py::str(&text))
 }
 
 /// ASK: a message of chrome://adblock, as its own script sends it; its answer as JSON text.

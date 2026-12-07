@@ -243,11 +243,12 @@ fn settings_now(settings: &mut WebSocket) -> Result<Value> {
     let mut got = Value::Map(Default::default());
     for _ in 0..20 {
         let answer = call(settings, "getSettings", json!([]))?;
-        let mut map = shared::dict(if py::truthy(&answer) { answer } else { json!({}) })?;
-        map.insert(
-            "state".into(),
-            eval_checked(settings, "document.getElementById('blocking-state').textContent")?,
-        );
+        // `got = ... or {}`, then `got["state"] = _eval(...)`: the page is asked first, then the assignment
+        // refuses what is not a dict
+        let answer = py::or_else(answer, json!({}));
+        let state = eval_checked(settings, "document.getElementById('blocking-state').textContent")?;
+        let mut map = shared::dict(answer)?;
+        map.insert("state".into(), state);
         map.insert(
             "box".into(),
             eval_checked(settings, "document.getElementById('blocking').checked")?,

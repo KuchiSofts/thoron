@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_vivaldi_opera_check.py: Vivaldi and Opera, installed on a clean Windows, found and read by
-//! Thoron's import tools (ROADMAP P3.13, P3.15). Its description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-vivaldi-opera-check`.
+//! `thoron-qa-sandbox sandbox-vivaldi-opera-check`: Vivaldi and Opera, installed on a clean Windows, found and read by
+//! Thoron's import tools (ROADMAP P3.13, P3.15). Its description is [`DOC`], its help.
 //!
 //! The Python check copied Python and the repository's tools into the Sandbox for the page server and the golden
 //! files; this one copies thoron-qa-sandbox-inside.exe (`serve-pages`) and thoron-qa-portable.exe
@@ -182,8 +181,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
         Opt::new("--timeout", Kind::Float),
     ];
-    let description = shared::doc(DOC, "sandbox_vivaldi_opera_check.py", "sandbox-vivaldi-opera-check");
-    let a = match shared::parse("sandbox-vivaldi-opera-check", &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse("sandbox-vivaldi-opera-check", description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -213,7 +212,7 @@ thoron-detect.exe and thoron-sessions.exe handed in from the PC (the tools need 
     detect    thoron-detect.exe lists Vivaldi and Opera with their profiles (P3.13)
     tabs      thoron-sessions.exe read finds both local pages among each browser's open tabs (P3.15)
 
-    py -3 -I tools/qa/sandbox_vivaldi_opera_check.py --detect <thoron-detect.exe> --sessions <thoron-sessions.exe>
+    thoron-qa-sandbox sandbox-vivaldi-opera-check --detect <thoron-detect.exe> --sessions <thoron-sessions.exe>
         --work <scratch> [--tools <folder>] [--timeout 1800]
 Exit status 0 only when both steps pass for both browsers. Nothing is installed on the PC itself.
 "#;

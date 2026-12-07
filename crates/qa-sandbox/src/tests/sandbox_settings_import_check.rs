@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_settings_import_check.py: the parts of the check that do not need Windows
-//! Sandbox. Its test of data.py (Python run in the Sandbox) is a test of `settings-data` here.
+//! The tests of `thoron-qa-sandbox sandbox-settings-import-check`: the parts of the check that do not need Windows
+//! Sandbox. Its test of the data script (Python run in the Sandbox) is a test of `settings-data` here.
 
 use std::cell::Cell;
 use std::fs;
@@ -115,7 +115,7 @@ fn test_each_step_that_goes_wrong() {
 
 #[test]
 fn test_the_data_is_made_up_and_written_by_the_inside_program_not_python() {
-    // data.py is the inside program's settings-data now
+    // the data script is the inside program's settings-data now
     assert!(BOOKMARK.contains("example.org/thoron-import-bookmark"));
     assert!(HISTORY.contains("example.org/thoron-import-history"));
     assert_eq!(INSIDE[0].0, "settings-data");

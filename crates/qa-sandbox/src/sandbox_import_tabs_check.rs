@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_import_tabs_check.py: open tabs and extensions in Settings' import from the Chromium family,
-//! on a clean Windows (ROADMAP P3.22, P3.14). Its description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-import-tabs-check`.
+//! `thoron-qa-sandbox sandbox-import-tabs-check`: open tabs and extensions in Settings' import from the Chromium
+//! family, on a clean Windows (ROADMAP P3.22, P3.14). Its description is [`DOC`], its help.
 //!
 //! The Python check copied Python and the repository's tools into the Sandbox for the page server; this one
 //! hands in thoron-qa-sandbox-inside.exe (`serve-pages 47615 47640`) from `--tools`. The golden session files are
@@ -478,8 +477,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
         Opt::new("--timeout", Kind::Float),
     ];
-    let description = shared::doc(DOC, "sandbox_import_tabs_check.py", "sandbox-import-tabs-check");
-    let a = match shared::parse("sandbox-import-tabs-check", &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse("sandbox-import-tabs-check", description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -526,7 +525,7 @@ groups** is ticked (for Chrome, **Extensions** too) and Import pressed. Then Tho
 
 Thoron's session is read at the end by thoron-sessions.exe (`--sessions`, as built: cargo build --release).
 
-    py -3 -I tools/qa/sandbox_import_tabs_check.py --installer <thoron_AVX2_mini_installer.exe>
+    thoron-qa-sandbox sandbox-import-tabs-check --installer <thoron_AVX2_mini_installer.exe>
         --sessions <thoron-sessions.exe> --work <scratch> [--tools <folder>]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_portable_traces.py: the parts of the check that do not need Windows Sandbox.
+//! The tests of `thoron-qa-sandbox sandbox-portable-traces`: the parts of the check that do not need Windows Sandbox.
 
 use std::collections::BTreeMap;
 

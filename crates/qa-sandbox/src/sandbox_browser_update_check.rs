@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_browser_update_check.py: an installed Thoron updated by its own updater, on a clean Windows
-//! (ROADMAP P3.20, P3.6). Its whole description is [`DOC`], the help of `thoron-qa-sandbox
-//! sandbox-browser-update-check`.
+//! `thoron-qa-sandbox sandbox-browser-update-check`: an installed Thoron updated by its own updater, on a clean Windows
+//! (ROADMAP P3.20, P3.6). Its whole description is [`DOC`], its help.
 //!
 //! The Sandbox runs no Python. What ran there as Python is a command of thoron-qa-sandbox-inside ([`INSIDE`]):
 //! `serve-github` is the stand-in for github.com (and the proxy that asks for an NTLM sign-in), `drive` reads the
@@ -80,7 +79,7 @@ The Sandbox runs no Python: the check copies in thoron-qa-sandbox-inside (the st
 makes its certificate there, and the reading of the About page) and thoron-profile-check, from --tools (by
 default the folder of this program).
 
-    py -3 -I tools/qa/sandbox_browser_update_check.py --installer <older thoron_AVX2_mini_installer.exe>
+    thoron-qa-sandbox sandbox-browser-update-check --installer <older thoron_AVX2_mini_installer.exe>
         --newer <newer thoron_AVX2_mini_installer.exe> --work <scratch dir> [--manifest-key <file>]
         [--tools <folder>]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
@@ -765,8 +764,8 @@ pub fn run(
     Ok((found, older, newer))
 }
 
-/// `report_text()`: for release.py prepare --installed-update-check (THREAT_MODEL U14): which build the installed
-/// copy of which release updated itself to, and whether every step passed.
+/// `report_text()`: for `thoron-release release prepare --installed-update-check` (THREAT_MODEL U14): which build the
+/// installed copy of which release updated itself to, and whether every step passed.
 pub fn report_text(installer_name: &str, older: &str, newer: &str, ntlm_proxy: bool, found: &[String]) -> String {
     let mut lines = vec![
         "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)".to_string(),
@@ -811,8 +810,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-browser-update-check";
-    let description = shared::doc(DOC, "sandbox_browser_update_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

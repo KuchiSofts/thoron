@@ -1,13 +1,13 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_portable_traces.py: what a portable copy leaves on a PC that never had Thoron, measured in
-//! Windows Sandbox (ROADMAP P3.10, P3.12). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-portable-traces`.
+//! `thoron-qa-sandbox sandbox-portable-traces`: what a portable copy leaves on a PC that never had Thoron, measured in
+//! Windows Sandbox (ROADMAP P3.10, P3.12). Its whole description is [`DOC`], its help.
 //!
-//! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py. What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command
-//! `portable-traces-logon` of `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
+//! The portable package is made with thoron-release's library (`portable::build`, the code of `thoron-release
+//! portable`), where the Python check ran the Python tool as a program. What the script run.ps1 did in the Sandbox
+//! at logon is now [`logon`], the command `portable-traces-logon` of `thoron-qa-sandbox-inside`, which the check
+//! copies in from `--tools`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -43,7 +43,7 @@ window, closed the way a person closes it, the second one after the folder was m
 
 The two snapshots are compared here: what is new or changed after the starts is the portable copy's trace.
 
-    py -3 -I tools/qa/sandbox_portable_traces.py --chrome-bin <Chrome-bin> --launcher <out>\thoron_launcher.exe
+    thoron-qa-sandbox sandbox-portable-traces --chrome-bin <Chrome-bin> --launcher <out>\thoron_launcher.exe
         --updater <out>\thoron_update.exe --work <scratch> [--md <report.md>] [--tools <target>\release]
 "#;
 
@@ -390,7 +390,7 @@ pub fn tail(text: &str, n: usize) -> String {
 }
 
 /// The portable package made in `dist` from a build's Chrome-bin folder, its launcher and its updater, as
-/// `tools/release/portable.py build ... --variant win-x64-avx2` made it (`--no-zip` when not `zipped`); when it
+/// `thoron-release portable build ... --variant win-x64-avx2` makes it (`--no-zip` when not `zipped`); when it
 /// cannot be made, the check's words for it with what that program printed (nothing on stdout, `portable: <why>`
 /// on stderr), each cut to its last 300 characters.
 pub fn make_package(
@@ -500,8 +500,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-portable-traces";
-    let help = shared::doc(DOC, "sandbox_portable_traces.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

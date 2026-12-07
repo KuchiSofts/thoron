@@ -1,13 +1,13 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_portable_passphrase_check.py: a portable copy locked with a passphrase on this PC, opened on
-//! another PC, Windows Sandbox (ROADMAP P4.9, P3.12). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-portable-passphrase-check`.
+//! `thoron-qa-sandbox sandbox-portable-passphrase-check`: a portable copy locked with a passphrase on this PC, opened
+//! on another PC, Windows Sandbox (ROADMAP P4.9, P3.12). Its whole description is [`DOC`], its help.
 //!
-//! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py. What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command
-//! `portable-passphrase-logon` of `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
+//! The portable package is made with thoron-release's library (`portable::build`, the code of `thoron-release
+//! portable`), where the Python check ran the Python tool as a program. What the script run.ps1 did in the Sandbox
+//! at logon is now [`logon`], the command `portable-passphrase-logon` of `thoron-qa-sandbox-inside`, which the check
+//! copies in from `--tools`.
 
 use std::fs;
 use std::io::{self, Write};
@@ -45,7 +45,7 @@ closes, networking off. The steps:
               new PC
     settings  the home page and the startup pages are still the ones set here, and no settings were reset
 
-    py -3 -I tools/qa/sandbox_portable_passphrase_check.py --chrome-bin <release>\Chrome-bin
+    thoron-qa-sandbox sandbox-portable-passphrase-check --chrome-bin <release>\Chrome-bin
         --launcher <out>\thoron_launcher.exe --updater <out>\thoron_update.exe --work <scratch>
         [--tools <target>\release]
 Exit status 0 only when every step passes.
@@ -548,8 +548,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-portable-passphrase-check";
-    let help = shared::doc(DOC, "sandbox_portable_passphrase_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

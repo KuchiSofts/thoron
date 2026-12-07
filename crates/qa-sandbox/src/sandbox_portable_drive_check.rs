@@ -1,12 +1,12 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_portable_drive_check.py: the portable package on drives formatted as USB drives are, exFAT
-//! and FAT32, in Windows Sandbox (ROADMAP P2.8, P3.12). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-portable-drive-check`.
+//! `thoron-qa-sandbox sandbox-portable-drive-check`: the portable package on drives formatted as USB drives are, exFAT
+//! and FAT32, in Windows Sandbox (ROADMAP P2.8, P3.12). Its whole description is [`DOC`], its help.
 //!
-//! Inside the Sandbox the checks that ran there with Python (portable_check.py, portable_update_check.py and
-//! portable_drive_events.py) are the commands of `thoron-qa-portable`, which the check copies in from `--tools`.
+//! Inside the Sandbox the checks that ran there with Python are the commands `portable-check`,
+//! `portable-update-check` and `portable-drive-events` of `thoron-qa-portable`, which the check copies in from
+//! `--tools`.
 //! What the script run.ps1 did there at logon is now [`logon`], the command `portable-drive-logon` of
 //! `thoron-qa-sandbox-inside`, copied in with it.
 
@@ -53,7 +53,7 @@ writes there itself (in, out and a .wsb file).
 
 What a virtual disk does not show of a real USB drive: its speed (docs/release/PORTABLE.md, section 4.2).
 
-    py -3 -I tools/qa/sandbox_portable_drive_check.py --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
+    thoron-qa-sandbox sandbox-portable-drive-check --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe>
         --updater <thoron_update.exe> --work <scratch dir> [--tools <folder>]
 Exit status 0 only when both checks pass on both drives.
 "#;
@@ -422,8 +422,8 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         shared::tools_option(),
     ];
     let command = "sandbox-portable-drive-check";
-    let help = shared::doc(DOC, "sandbox_portable_drive_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

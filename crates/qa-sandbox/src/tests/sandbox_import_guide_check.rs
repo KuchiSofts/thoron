@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_guide_check.py: the parts of the check that do not need Windows Sandbox.
-//! Its test of `copy_python` is not here: the check never copied Python, and the Sandbox checks that did copy
+//! The tests of `thoron-qa-sandbox sandbox-import-guide-check`: the parts of the check that do not need Windows
+//! Sandbox. Its test of `copy_python` is not here: the check never copied Python, and the Sandbox checks that did copy
 //! Thoron's Rust programs now.
 
 use std::fs;

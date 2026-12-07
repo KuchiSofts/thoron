@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_browser_update_check.py: the parts of the check that need no Sandbox (ROADMAP
-//! P3.20, P3.6), and what runs inside it that can run here (the stand-in's files, the sign-in proxy on the
-//! loopback).
+//! The tests of `thoron-qa-sandbox sandbox-browser-update-check`: the parts of the check that need no Sandbox (ROADMAP
+//! P3.20, P3.6), and what runs inside it that can run here (the stand-in's files, the sign-in proxy on the loopback).
 
 use std::fs;
 use std::io::{Read, Write};
@@ -13,7 +12,6 @@ use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
-use regex::Regex;
 use serde_json::{json, Value};
 use thoron_qa::about_updater_states_check::{test_key, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
@@ -72,26 +70,10 @@ fn test_a_line_naming_chromium_is_a_problem() {
     assert!(problems(&r, OLDER, NEWER, false).iter().any(|f| f.contains("Chromium")));
 }
 
-/// release.py's `installed_update_check_problems()` for a Windows build that is not the first release: how it
-/// reads the report (tools/release/release.py, not ported yet).
-fn release_gate(text: &str, version: &str, previous: &str) -> Vec<String> {
-    let line = |pattern: &str| Regex::new(&format!("(?m){pattern}")).unwrap();
-    let mut out = Vec::new();
-    let build = line(r"^Build: (\S+)$").captures(text).map(|c| c[1].to_string());
-    if build.as_deref() != Some(version) {
-        out.push("build".to_string());
-    }
-    let source = line(r"^From: (\S+)$").captures(text).map(|c| c[1].to_string());
-    if source.as_deref() != Some(previous) {
-        out.push("from".to_string());
-    }
-    if !line(r"^Previous installer: \S+\.exe$").is_match(text) {
-        out.push("installer".to_string());
-    }
-    if !line(r"^SANDBOX BROWSER UPDATE CHECK: PASSED$").is_match(text) {
-        out.push("passed".to_string());
-    }
-    out
+/// The gate of `thoron-release release prepare --installed-update-check` on a report, for a Windows build that is
+/// not the first release.
+fn release_gate(report: &Path, version: &str, previous: &str) -> Vec<String> {
+    thoron_release::release::installed_update_check_problems(Some(report), version, previous, false, "win").unwrap()
 }
 
 #[test]
@@ -106,10 +88,13 @@ fn test_the_report_passes_release_prepares_gate() {
         &[],
     );
     thoron_qa::files::write_text(&report, &text).unwrap();
-    let read = thoron_qa::files::read_text(&report).unwrap();
-    assert_eq!(release_gate(&read, NEWER, OLDER), Vec::<String>::new());
+    assert_eq!(release_gate(&report, NEWER, OLDER), Vec::<String>::new());
     let failed = report_text("x.exe", OLDER, NEWER, true, &["update: no relaunch".to_string()]);
-    assert!(!release_gate(&failed, NEWER, OLDER).is_empty());
+    thoron_qa::files::write_text(&report, &failed).unwrap();
+    assert_eq!(
+        release_gate(&report, NEWER, OLDER),
+        ["the installed update check did not pass"]
+    );
     assert_eq!(
         failed,
         "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)\nBuild: 159.0.8154.1301\n\

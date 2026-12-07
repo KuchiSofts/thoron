@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_vivaldi_opera_check.py: the parts of the check that need no Sandbox, and what
+//! The tests of `thoron-qa-sandbox sandbox-vivaldi-opera-check`: the parts of the check that need no Sandbox, and what
 //! runs in the Sandbox in place of Python.
 
 use std::fs;

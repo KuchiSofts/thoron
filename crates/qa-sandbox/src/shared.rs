@@ -38,11 +38,6 @@ impl SystemExit {
 /// status).
 pub type Inside = (&'static str, fn(&[String]) -> u8);
 
-/// The docstring as the program's help: its command lines name this program and the check's command.
-pub fn doc(text: &str, script: &str, command: &str) -> String {
-    text.replace(&format!("py -3 -I tools/qa/{script}"), &format!("{PROGRAM} {command}"))
-}
-
 /// The command line of `thoron-qa-sandbox <command>` read as the Python check's argparse reads it: the parsed
 /// options, or the exit status after the help (0) or a mistake (2) was written.
 pub fn parse(

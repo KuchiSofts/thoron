@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_smartscreen_check.py: the install guide's step for the "Windows protected your PC" warning,
-//! on a clean Windows (ROADMAP D.2, S.8). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-smartscreen-check`.
+//! `thoron-qa-sandbox sandbox-smartscreen-check`: the install guide's step for the "Windows protected your PC" warning,
+//! on a clean Windows (ROADMAP D.2, S.8). Its whole description is [`DOC`], its help.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `smartscreen-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`. Its UI Automation is thoron-qa's
@@ -42,7 +41,7 @@ the PC's language:
     run anyway   its link (More info) shows a second button; pressing it starts Thoron's installer, which
                  shows its own question
 
-    py -3 -I tools/qa/sandbox_smartscreen_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+    thoron-qa-sandbox sandbox-smartscreen-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <target>\release]
 Exit status 0 when the warning came and Run anyway started the installer, or when no warning came and the
 installer started at once (reported). Nothing is installed on the PC itself.
@@ -430,8 +429,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-smartscreen-check";
-    let help = shared::doc(DOC, "sandbox_smartscreen_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

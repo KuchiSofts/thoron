@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_chrome_passwords/guide_run.py, the `guide-run` command of `thoron-qa-sandbox-inside`. Inside
+//! The `guide-run` command of `thoron-qa-sandbox-inside` (the Python check's guide script). Inside
 //! Windows Sandbox (`thoron-qa-sandbox sandbox-chrome-passwords-check`): docs/user/IMPORT.md section 4 followed as
 //! a person would, with the guide's own tool.
 //!

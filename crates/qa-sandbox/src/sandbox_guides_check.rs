@@ -1,11 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_guides_check.py: the Windows user guides followed step by step on a clean Windows, in Windows
-//! Sandbox (ROADMAP D.2). Its whole description is [`DOC`], the help of `thoron-qa-sandbox sandbox-guides-check`.
+//! `thoron-qa-sandbox sandbox-guides-check`: the Windows user guides followed step by step on a clean Windows, in
+//! Windows Sandbox (ROADMAP D.2). Its whole description is [`DOC`], its help.
 //!
-//! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py.
+//! The portable package is made with thoron-release's library (`portable::build`, the code of `thoron-release
+//! portable`), where the Python check ran the Python tool as a program.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `guides-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`. The dialogs are found and pressed, and
@@ -56,7 +56,7 @@ default button of the uninstall question), never by their words; UI Automation r
 Not followed here: downloading from GitHub and the minisign check (no network, no published key yet),
 and "Windows protected your PC" (the files carry no mark of a download in the Sandbox).
 
-    py -3 -I tools/qa/sandbox_guides_check.py --installer <thoron_AVX2_mini_installer.exe>
+    thoron-qa-sandbox sandbox-guides-check --installer <thoron_AVX2_mini_installer.exe>
         --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe> --updater <thoron_update.exe> --work <scratch>
         [--tools <target>\release]
 "#;
@@ -820,8 +820,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-guides-check";
-    let help = shared::doc(DOC, "sandbox_guides_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

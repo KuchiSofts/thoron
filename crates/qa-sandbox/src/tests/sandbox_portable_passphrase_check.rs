@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_portable_passphrase_check.py: the parts of the check that need no Sandbox.
+//! The tests of `thoron-qa-sandbox sandbox-portable-passphrase-check`: the parts of the check that need no Sandbox.
 
 use std::fs;
 use std::path::Path;

@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_chrome_passwords_check.py: the parts of the check that run without Windows
-//! Sandbox. The Sandbox gets the program `thoron-qa-sandbox-inside` (its `guide-run` command) where it got Python
-//! and guide_run.py; the tests of what runs inside are in guide_run.rs.
+//! The tests of `thoron-qa-sandbox sandbox-chrome-passwords-check`: the parts of the check that run without Windows
+//! Sandbox. The Sandbox gets the program `thoron-qa-sandbox-inside` (its `guide-run` command) where it got Python and
+//! the guide script; the tests of what runs inside are in guide_run.rs.
 
 use std::cell::Cell;
 use std::fs;

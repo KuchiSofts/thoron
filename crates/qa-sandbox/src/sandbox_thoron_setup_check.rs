@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_thoron_setup_check.py: ThoronSetup installs real Thoron releases, one after the other, on a
-//! clean Windows (ROADMAP P3.19). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-thoron-setup-check`.
+//! `thoron-qa-sandbox sandbox-thoron-setup-check`: ThoronSetup installs real Thoron releases, one after the other, on a
+//! clean Windows (ROADMAP P3.19). Its whole description is [`DOC`], its help.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `thoron-setup-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
@@ -59,7 +58,7 @@ which it does not have (thoron-qa-mail thoron-setup-check --shipped checks that,
 be pointed at another server, so its own run with Thoron's key waits for the first published release: in the
 Sandbox neither a hosts file entry nor Windows' proxy setting reached its HTTP client (measured 2026-11-27).
 
-    py -3 -I tools/qa/sandbox_thoron_setup_check.py --setup <out>\thoron_setup_for_tests.exe
+    thoron-qa-sandbox sandbox-thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --first <installer of release A> --next <installer of release B> --work <scratch dir>
         [--tools <target>\release]
 Exit status 0 only when every step passes.
@@ -632,8 +631,8 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
-    let description = shared::doc(DOC, "sandbox_thoron_setup_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

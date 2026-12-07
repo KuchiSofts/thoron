@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_tabs_check.py: open tabs and extensions in Settings' import (ROADMAP P3.22,
-//! P3.14): the browsers made for the Sandbox, the comparison of their windows with Thoron's session, and the
+//! The tests of `thoron-qa-sandbox sandbox-import-tabs-check`: open tabs and extensions in Settings' import (ROADMAP
+//! P3.22, P3.14): the browsers made for the Sandbox, the comparison of their windows with Thoron's session, and the
 //! reading of the results; and the page server handed in, not Python.
 
 use std::cell::Cell;

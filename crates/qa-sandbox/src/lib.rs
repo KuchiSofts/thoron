@@ -4,7 +4,8 @@
 //! Thoron's checks in Windows Sandbox (a clean Windows, gone when it closes), 1:1 with the Python checks of
 //! tools/qa they come from: one module a check, under the Python module's name, each with its docstring as
 //! [`DOC`](sandbox_browser_update_check::DOC) and its command line as `main`. The program `thoron-qa-sandbox` runs
-//! them, one command a check (`sandbox-smartscreen-check` is tools/qa/sandbox_smartscreen_check.py, and so on).
+//! them, one command a check (`sandbox-smartscreen-check` is the Python check `sandbox_smartscreen_check`, and so
+//! on).
 //!
 //! Where a Python check copied Python into the Sandbox to run a tool there, the check now copies Thoron's Rust
 //! programs (`--tools`, the folder cargo builds them into) and the small program `thoron-qa-sandbox-inside`
@@ -42,26 +43,26 @@ pub mod xml;
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
 pub type Main = fn(&[String], &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;
 
-/// Every check: its command, the Python script it comes from, its docstring and its main.
+/// Every check: its command, its help and its main.
 #[rustfmt::skip]
-pub const CHECKS: &[(&str, &str, &str, Main)] = &[
-    ("sandbox-browser-update-check", "sandbox_browser_update_check.py", sandbox_browser_update_check::DOC, sandbox_browser_update_check::main),
-    ("sandbox-chrome-passwords-check", "sandbox_chrome_passwords_check.py", sandbox_chrome_passwords_check::DOC, sandbox_chrome_passwords_check::main),
-    ("sandbox-first-run-check", "sandbox_first_run_check.py", sandbox_first_run_check::DOC, sandbox_first_run_check::main),
-    ("sandbox-guides-check", "sandbox_guides_check.py", sandbox_guides_check::DOC, sandbox_guides_check::main),
-    ("sandbox-import-chrome-firefox-check", "sandbox_import_chrome_firefox_check.py", sandbox_import_chrome_firefox_check::DOC, sandbox_import_chrome_firefox_check::main),
-    ("sandbox-import-extensions-check", "sandbox_import_extensions_check.py", sandbox_import_extensions_check::DOC, sandbox_import_extensions_check::main),
-    ("sandbox-import-guide-check", "sandbox_import_guide_check.py", sandbox_import_guide_check::DOC, sandbox_import_guide_check::main),
-    ("sandbox-import-tabs-check", "sandbox_import_tabs_check.py", sandbox_import_tabs_check::DOC, sandbox_import_tabs_check::main),
-    ("sandbox-native-messaging-check", "sandbox_native_messaging_check.py", sandbox_native_messaging_check::DOC, sandbox_native_messaging_check::main),
-    ("sandbox-policy-netlog", "sandbox_policy_netlog.py", sandbox_policy_netlog::DOC, sandbox_policy_netlog::main),
-    ("sandbox-portable-drive-check", "sandbox_portable_drive_check.py", sandbox_portable_drive_check::DOC, sandbox_portable_drive_check::main),
-    ("sandbox-portable-passphrase-check", "sandbox_portable_passphrase_check.py", sandbox_portable_passphrase_check::DOC, sandbox_portable_passphrase_check::main),
-    ("sandbox-portable-traces", "sandbox_portable_traces.py", sandbox_portable_traces::DOC, sandbox_portable_traces::main),
-    ("sandbox-settings-import-check", "sandbox_settings_import_check.py", sandbox_settings_import_check::DOC, sandbox_settings_import_check::main),
-    ("sandbox-smartscreen-check", "sandbox_smartscreen_check.py", sandbox_smartscreen_check::DOC, sandbox_smartscreen_check::main),
-    ("sandbox-thoron-setup-check", "sandbox_thoron_setup_check.py", sandbox_thoron_setup_check::DOC, sandbox_thoron_setup_check::main),
-    ("sandbox-vivaldi-opera-check", "sandbox_vivaldi_opera_check.py", sandbox_vivaldi_opera_check::DOC, sandbox_vivaldi_opera_check::main),
+pub const CHECKS: &[(&str, &str, Main)] = &[
+    ("sandbox-browser-update-check", sandbox_browser_update_check::DOC, sandbox_browser_update_check::main),
+    ("sandbox-chrome-passwords-check", sandbox_chrome_passwords_check::DOC, sandbox_chrome_passwords_check::main),
+    ("sandbox-first-run-check", sandbox_first_run_check::DOC, sandbox_first_run_check::main),
+    ("sandbox-guides-check", sandbox_guides_check::DOC, sandbox_guides_check::main),
+    ("sandbox-import-chrome-firefox-check", sandbox_import_chrome_firefox_check::DOC, sandbox_import_chrome_firefox_check::main),
+    ("sandbox-import-extensions-check", sandbox_import_extensions_check::DOC, sandbox_import_extensions_check::main),
+    ("sandbox-import-guide-check", sandbox_import_guide_check::DOC, sandbox_import_guide_check::main),
+    ("sandbox-import-tabs-check", sandbox_import_tabs_check::DOC, sandbox_import_tabs_check::main),
+    ("sandbox-native-messaging-check", sandbox_native_messaging_check::DOC, sandbox_native_messaging_check::main),
+    ("sandbox-policy-netlog", sandbox_policy_netlog::DOC, sandbox_policy_netlog::main),
+    ("sandbox-portable-drive-check", sandbox_portable_drive_check::DOC, sandbox_portable_drive_check::main),
+    ("sandbox-portable-passphrase-check", sandbox_portable_passphrase_check::DOC, sandbox_portable_passphrase_check::main),
+    ("sandbox-portable-traces", sandbox_portable_traces::DOC, sandbox_portable_traces::main),
+    ("sandbox-settings-import-check", sandbox_settings_import_check::DOC, sandbox_settings_import_check::main),
+    ("sandbox-smartscreen-check", sandbox_smartscreen_check::DOC, sandbox_smartscreen_check::main),
+    ("sandbox-thoron-setup-check", sandbox_thoron_setup_check::DOC, sandbox_thoron_setup_check::main),
+    ("sandbox-vivaldi-opera-check", sandbox_vivaldi_opera_check::DOC, sandbox_vivaldi_opera_check::main),
 ];
 
 /// Every command of the program inside the Sandbox.

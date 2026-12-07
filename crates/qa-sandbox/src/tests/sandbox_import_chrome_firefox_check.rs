@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_chrome_firefox_check.py: the Import guide's Chrome and Firefox sections on
-//! a clean Windows (ROADMAP D.2): the reading of the results; and the page server handed in, not Python.
+//! The tests of `thoron-qa-sandbox sandbox-import-chrome-firefox-check`: the Import guide's Chrome and Firefox sections
+//! on a clean Windows (ROADMAP D.2): the reading of the results; and the page server handed in, not Python.
 
 use std::path::Path;
 

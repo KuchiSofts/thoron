@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_first_run_check.py: Thoron's first start on a clean Windows, in Windows Sandbox. Its whole
-//! description is [`DOC`], the help of `thoron-qa-sandbox sandbox-first-run-check`.
+//! `thoron-qa-sandbox sandbox-first-run-check`: Thoron's first start on a clean Windows, in Windows Sandbox. Its whole
+//! description is [`DOC`], its help.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `first-run-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`. On purpose unlike the script: it waits
@@ -42,7 +42,7 @@ nothing depends on the words on the screen:
     declined         the browser closed with the tab, started again: no welcome page, and the browser for
                      web links (http, https) and .html is still the one Windows had before Thoron
 
-    py -3 -I tools/qa/sandbox_first_run_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+    thoron-qa-sandbox sandbox-first-run-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <target>\release]
 "#;
 
@@ -465,8 +465,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-first-run-check";
-    let help = shared::doc(DOC, "sandbox_first_run_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

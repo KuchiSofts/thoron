@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_portable_drive_check.py: the parts of the check that run without Windows Sandbox.
-//! The tests there of tools/qa/portable_drive_events.py (the events refused outside the Sandbox, the disks, the
-//! pull, the processes held) go with that tool, which runs inside the Sandbox as `thoron-qa-portable
-//! portable-drive-events`.
+//! The tests of `thoron-qa-sandbox sandbox-portable-drive-check`: the parts of the check that run without Windows
+//! Sandbox. The Python tests there of the drive events tool (the events refused outside the Sandbox, the disks,
+//! the pull, the processes held) go with that tool, now `thoron-qa-portable
+//! portable-drive-events`, which runs inside the Sandbox.
 
 use std::cell::{Cell, RefCell};
 use std::fs;

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_policy_netlog.py: what Thoron's policies switch off, measured in Windows Sandbox (ROADMAP
-//! S.10). Its whole description is [`DOC`], the help of `thoron-qa-sandbox sandbox-policy-netlog`.
+//! `thoron-qa-sandbox sandbox-policy-netlog`: what Thoron's policies switch off, measured in Windows Sandbox (ROADMAP
+//! S.10). Its whole description is [`DOC`], its help.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `policy-netlog-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
@@ -42,7 +42,7 @@ The two logs are read here with `netlog_hosts.digest` and compared host by host:
 to switch off must not be asked in the run with them, and one they are meant to reduce asked less; a host
 the build does not ask even without the policies is named, as nothing could be shown for it.
 
-    py -3 -I tools/qa/sandbox_policy_netlog.py --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch>
+    thoron-qa-sandbox sandbox-policy-netlog --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch>
         [--seconds 240] [--md <report.md>] [--tools <target>\release]
 "#;
 
@@ -472,8 +472,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-policy-netlog";
-    let help = shared::doc(DOC, "sandbox_policy_netlog.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

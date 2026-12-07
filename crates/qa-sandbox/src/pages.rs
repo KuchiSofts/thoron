@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The pages of thoron-qa's `session_golden::PageServer` (/p/<name>, titled "Thoron session test <name>"),
-//! served inside the Sandbox: `thoron-qa-sandbox-inside serve-pages <port>...` serves them on each port for two
-//! hours (`--seconds` for less), as the serve.py the Python checks wrote into the Sandbox did with Python's own
+//! The pages of thoron-qa's `session_golden::PageServer` (/p/<name>, titled "Thoron session test <name>"), served
+//! inside the Sandbox: `thoron-qa-sandbox-inside serve-pages <port>...` serves them on each port for two hours
+//! (`--seconds` for less), as the page server script the Python checks wrote into the Sandbox did with Python's own
 //! files. The import checks open a browser on them, so that its session holds pages that can be told apart.
 
 use std::io::Write;
@@ -12,7 +12,7 @@ use thoron_qa::session_golden::PageServer;
 
 use crate::shared::Inside;
 
-/// How long the pages are served when nothing else is said: the serve.py's `time.sleep(7200)`.
+/// How long the pages are served when nothing else is said: the Python page server's `time.sleep(7200)`.
 pub const SECONDS: f64 = 7200.0;
 
 /// What runs inside the Sandbox: `serve-pages`.

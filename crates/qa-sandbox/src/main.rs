@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! thoron-qa-sandbox: Thoron's checks in Windows Sandbox, one command a check of tools/qa
-//! (`sandbox-smartscreen-check` is tools/qa/sandbox_smartscreen_check.py, and so on), with its arguments, its
-//! output and its exit codes. A check copies the programs it runs inside the Sandbox from `--tools` (by default
+//! thoron-qa-sandbox: Thoron's checks in Windows Sandbox, one command a check, each with the arguments, output and
+//! exit codes of the Python check it was (that check's script name, `sandbox_smartscreen_check.py` say, works as
+//! its command too). A check copies the programs it runs inside the Sandbox from `--tools` (by default
 //! the folder this program is in).
 
 use std::io::{self, Write};
@@ -15,10 +15,9 @@ use thoron_qa_sandbox::CHECKS;
 fn usage() -> String {
     let mut text = format!(
         "usage: {PROGRAM} <command> [arguments]\n\n\
-         Thoron's checks in Windows Sandbox, 1:1 with the checks of tools/qa\n\
-         (sandbox-smartscreen-check is tools/qa/sandbox_smartscreen_check.py, and so on):\n"
+         Thoron's checks in Windows Sandbox, one command a check:\n"
     );
-    for (name, _, doc, _) in CHECKS {
+    for (name, doc, _) in CHECKS {
         let first = doc.lines().next().unwrap_or("");
         let words: String = first
             .split(" (ROADMAP")
@@ -49,7 +48,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match CHECKS.iter().find(|(check, ..)| *check == name) {
-        Some((_, _, _, run)) => {
+        Some((_, _, run)) => {
             let code = run(&argv[1..], &mut io::stdout(), &mut io::stderr());
             let _ = io::stdout().flush();
             ExitCode::from(code)

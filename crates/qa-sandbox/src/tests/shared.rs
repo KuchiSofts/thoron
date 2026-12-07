@@ -10,11 +10,11 @@ use crate::shared::*;
 
 #[test]
 fn test_the_help_names_this_program() {
-    let text = "    py -3 -I tools/qa/sandbox_smartscreen_check.py --installer <x> --work <scratch>";
-    assert_eq!(
-        doc(text, "sandbox_smartscreen_check.py", "sandbox-smartscreen-check"),
-        "    thoron-qa-sandbox sandbox-smartscreen-check --installer <x> --work <scratch>"
-    );
+    // each check's help names this program and the check's command, never a Python script
+    for (name, doc, _) in crate::CHECKS {
+        assert!(doc.contains(&format!("{PROGRAM} {name} ")), "{name}");
+        assert!(!doc.contains(".py"), "{name}");
+    }
 }
 
 #[test]
@@ -34,13 +34,6 @@ fn test_the_programs_are_copied_and_a_missing_one_is_refused() {
             tools.display()
         )
     );
-}
-
-#[test]
-fn test_every_check_has_a_command_of_its_script() {
-    for (name, script, _, _) in crate::CHECKS {
-        assert_eq!(format!("{}.py", name.replace('-', "_")), *script);
-    }
 }
 
 #[test]

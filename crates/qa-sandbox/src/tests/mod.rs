@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the Sandbox checks (tools/qa/tests/test_sandbox_*.py) under the same names, and of what runs
+//! The tests of the Sandbox checks (the Python checks' tests, under the same names) and of what runs
 //! inside the Sandbox. None starts a Sandbox, a browser or an installer.
 
 use std::fs;

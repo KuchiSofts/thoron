@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_import_guide_check.py: the import guide, sections 1 and 2, followed on a clean Windows with
-//! thoron-detect.exe and thoron-import-profile.exe as built (ROADMAP D.2). Its description is [`DOC`], the help
-//! of `thoron-qa-sandbox sandbox-import-guide-check`.
+//! `thoron-qa-sandbox sandbox-import-guide-check`: the import guide, sections 1 and 2, followed on a clean Windows with
+//! thoron-detect.exe and thoron-import-profile.exe as built (ROADMAP D.2). Its description is [`DOC`], its help.
 //!
 //! The Python check also held `copy_python`, a copy of Python for the other Sandbox checks; they copy Thoron's
 //! Rust programs in now, so it is not here. What the import checks share instead is: the steps and their
@@ -321,8 +320,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--work", Kind::Text).required(),
         Opt::new("--timeout", Kind::Float),
     ];
-    let description = shared::doc(DOC, "sandbox_import_guide_check.py", "sandbox-import-guide-check");
-    let a = match shared::parse("sandbox-import-guide-check", &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse("sandbox-import-guide-check", description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -369,7 +368,7 @@ which any Chromium makes), with a file put into the profile to follow it. Then, 
     first start        Thoron starts on the imported profile, and the file is still there
     import, again      into a Thoron that has a profile: it refuses and changes nothing
 
-    py -3 -I tools/qa/sandbox_import_guide_check.py --installer <thoron_AVX2_mini_installer.exe> --tools <folder
+    thoron-qa-sandbox sandbox-import-guide-check --installer <thoron_AVX2_mini_installer.exe> --tools <folder
         with thoron-detect.exe, thoron-import-profile.exe and thoron-qa-sandbox-inside.exe, such as
         target\release> --work <scratch>
 "#;

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_mail_settings_check.py: the check's verdicts (ROADMAP P5.82); the browser itself is driven
-//! only by the check.
+//! The tests of `thoron-qa-mail mail-settings-check`: the check's verdicts (ROADMAP P5.82); the browser itself is
+//! driven only by the check.
 
 use serde_json::{json, Map, Value};
 

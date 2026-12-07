@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! thoron-qa-mail: Thoron M-Notifier, the About page's updater, ThoronSetup and the fuzzing of the updater's
-//! readers, checked end to end and offline, one command a check of tools/qa (`mail-check` is tools/qa/mail_check.py,
-//! and so on), with its arguments, its output and its exit codes.
+//! readers, checked end to end and offline, one command for each Python check of tools/qa it replaced, with its
+//! arguments, its output and its exit codes.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -58,17 +58,11 @@ const COMMANDS: [(&str, &str, Option<MailRun>); 13] = [
     ("update-fuzz", texts::UPDATE_FUZZ_DOC, None),
 ];
 
-/// The docstring as the program's help: its command lines name this program.
-fn doc(name: &str, text: &str) -> String {
-    let script = name.replace('-', "_");
-    text.replace(&format!("py -3 -I tools/qa/{script}.py"), &format!("{PROGRAM} {name}"))
-}
-
 fn usage() -> String {
     let mut text = format!(
         "usage: {PROGRAM} <command> [arguments]\n\n\
          Thoron M-Notifier, the About page's updater, ThoronSetup and the updater's fuzzing, checked end to end\n\
-         and offline, 1:1 with the checks of tools/qa (mail-check is tools/qa/mail_check.py, and so on):\n"
+         and offline, 1:1 with the Python checks of tools/qa:\n"
     );
     for (name, text_of, _) in &COMMANDS {
         // what the docstring's first line says, up to "checked ..." or its first bracket
@@ -126,7 +120,7 @@ fn mail(name: &str, text: &str, run: MailRun, argv: &[String]) -> ExitCode {
             .required()
             .help("scratch folder for the throwaway profile"),
     ];
-    let parsed = match parse(&format!("{PROGRAM} {name}"), &doc(name, text), &opts, argv) {
+    let parsed = match parse(&format!("{PROGRAM} {name}"), text, &opts, argv) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
@@ -148,12 +142,7 @@ fn about_updater(argv: &[String]) -> ExitCode {
         Opt::new("--expect-key", Kind::Flag).help("the build has an update key"),
         Opt::new("--wait", Kind::Float).help("seconds the About page is given (default 8)"),
     ];
-    let parsed = match parse(
-        &format!("{PROGRAM} {name}"),
-        &doc(name, texts::ABOUT_UPDATER_DOC),
-        &opts,
-        argv,
-    ) {
+    let parsed = match parse(&format!("{PROGRAM} {name}"), texts::ABOUT_UPDATER_DOC, &opts, argv) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
@@ -183,8 +172,12 @@ fn about_updater_states(argv: &[String]) -> ExitCode {
              test key",
         ),
     ];
-    let description = doc(name, texts::ABOUT_UPDATER_STATES_DOC);
-    let parsed = match parse(&format!("{PROGRAM} {name}"), &description, &opts, argv) {
+    let parsed = match parse(
+        &format!("{PROGRAM} {name}"),
+        texts::ABOUT_UPDATER_STATES_DOC,
+        &opts,
+        argv,
+    ) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
@@ -217,12 +210,7 @@ fn thoron_setup(argv: &[String]) -> ExitCode {
             .help("a scratch folder; `thoron-setup` is made in it"),
         Opt::new("--shipped", Kind::Text).help("the ThoronSetup.exe that ships"),
     ];
-    let parsed = match parse(
-        &format!("{PROGRAM} {name}"),
-        &doc(name, texts::THORON_SETUP_DOC),
-        &opts,
-        argv,
-    ) {
+    let parsed = match parse(&format!("{PROGRAM} {name}"), texts::THORON_SETUP_DOC, &opts, argv) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
@@ -260,7 +248,7 @@ fn update_fuzz(argv: &[String]) -> ExitCode {
         Opt::new("--md", Kind::Text),
     ];
     // argparse's subparsers (dest="command", required=True), without a help line for either
-    let parser = Parser::new(prog.as_str(), doc(name, texts::UPDATE_FUZZ_DOC), Vec::new()).commands(
+    let parser = Parser::new(prog.as_str(), texts::UPDATE_FUZZ_DOC, Vec::new()).commands(
         Some("command"),
         true,
         vec![

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/about_updater_states_check.py: every state of the About page's update line, in a running Thoron
+//! `thoron-qa-mail about-updater-states-check`: every state of the About page's update line, in a running Thoron
 //! (ROADMAP P3.9, P3.20, P4.3). Windows only. The whole text is [`crate::texts::ABOUT_UPDATER_STATES_DOC`].
 //!
 //! The portable package is made by thoron-release's `portable build`; github.com is a local HTTPS server (Windows'

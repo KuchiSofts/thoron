@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/widevine_check.py: Widevine is not shipped and still works when a site needs it (ROADMAP P2.6). ONLINE,
-//! unlike the other checks: run it on purpose. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux widevine-check`. It runs on Windows and inside the Linux package check's test machines.
+//! `thoron-qa-linux widevine-check`: Widevine is not shipped and still works when a site needs it (ROADMAP P2.6).
+//! ONLINE, unlike the other checks: run it on purpose. Its whole description, its help, is [`DOC`]. It runs on Windows
+//! and inside the Linux package check's test machines.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -333,8 +333,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--visible", Kind::Flag).help("a real window on the screen, not a headless browser"),
     ];
     let prog = format!("{} widevine-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "widevine_check", "widevine-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

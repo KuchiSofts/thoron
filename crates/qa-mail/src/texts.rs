@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The checks' docstrings, word for word: the help of each command (its command line names this program when
-//! it is shown); and the scripts the checks send to their pages that are theirs alone.
+//! The checks' docstrings, word for word: the help of each command, its command lines naming this program; and the
+//! scripts the checks send to their pages that are theirs alone.
 
-/// tools/qa/mail_auto_backup_check.py's docstring: the help of `thoron-qa-mail mail-auto-backup-check`
+/// The help of `thoron-qa-mail mail-auto-backup-check`.
 pub const MAIL_AUTO_BACKUP_DOC: &str = r#"Thoron M-Notifier's backup written by itself into a chosen folder, checked end to end and offline (ROADMAP
 P5.77).
 
@@ -26,11 +26,11 @@ minutes, and is given the folder instead of the system's dialog. Steps:
     gone       the folder taken away: the page says so, "Save one now" answers "folder", nothing crashes
     now        the folder back: "Save one now" writes one at once, even with nothing changed
 
-    py -3 -I tools/qa/mail_auto_backup_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-auto-backup-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_bridge_check.py's docstring: the help of `thoron-qa-mail mail-bridge-check`
+/// The help of `thoron-qa-mail mail-bridge-check`.
 pub const MAIL_BRIDGE_DOC: &str = r#"Thoron M-Notifier reading Proton Mail through Proton Mail Bridge, checked end to end and offline (ROADMAP P5.77).
 
 Proton Mail Bridge is Proton's own app on the person's computer: it serves the mailbox over IMAP on 127.0.0.1
@@ -50,11 +50,11 @@ made for the run), with made-up mailboxes; nothing leaves the PC and no real acc
     kept       the mailbox edited without its password (only its mail page): the pin stays, nothing signed in
     restart    after a restart the mailbox is counted with its pin; its password is in no file as it is
 
-    py -3 -I tools/qa/mail_bridge_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-bridge-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_check.py's docstring: the help of `thoron-qa-mail mail-check`
+/// The help of `thoron-qa-mail mail-check`.
 pub const MAIL_DOC: &str = r#"Thoron M-Notifier, Thoron's mail notifier, checked end to end and offline (ROADMAP P5.75, P5.76).
 
 The notifier reads Gmail's feed of unread mail (mail.google.com/mail/u/N/feed/atom) of every Google account the
@@ -78,11 +78,11 @@ notifier's menu is opened as a tab and asked for what it shows. Steps:
     out       an answer of 401 for the first account (no sign-in) is told as "signed-out", with no account
     broken    a feed that is not XML leaves the notifier working (no account, no crash), and it reads the next
 
-    py -3 -I tools/qa/mail_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_imap_check.py's docstring: the help of `thoron-qa-mail mail-imap-check`
+/// The help of `thoron-qa-mail mail-imap-check`.
 pub const MAIL_IMAP_DOC: &str = r#"Thoron M-Notifier's mailboxes by address and password, and its backup, checked end to end and offline
 (ROADMAP P5.77).
 
@@ -102,11 +102,11 @@ real account is used. The M-Notifier's page is opened as a tab and worked as a p
               none at all unless asked; the mailbox removed and the sealed backup read brings it back; the
               wrong passphrase, no passphrase and a changed file are refused
 
-    py -3 -I tools/qa/mail_imap_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-imap-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_manage_check.py's docstring: the help of `thoron-qa-mail mail-manage-check`
+/// The help of `thoron-qa-mail mail-manage-check`.
 pub const MAIL_MANAGE_DOC: &str = r#"Thoron M-Notifier's accounts in the person's order, its mailboxes and the accounts of its list edited, and its
 backup saved by the browser into a file, checked end to end and offline (ROADMAP P5.81).
 
@@ -127,11 +127,11 @@ through its own buttons where a person would press one. Steps:
                page's own button, sealed with a passphrase, it holds no password and no address as they are
     unwritable a file that cannot be written is told ("write") and nothing is left there
 
-    py -3 -I tools/qa/mail_manage_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-manage-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_place_check.py's docstring: the help of `thoron-qa-mail mail-place-check`
+/// The help of `thoron-qa-mail mail-place-check`.
 pub const MAIL_PLACE_DOC: &str = r#"Thoron M-Notifier's envelope, where it is and what it says, checked end to end and offline (ROADMAP P5.76).
 Windows only.
 
@@ -153,11 +153,11 @@ and its settings are changed there as a person does. Steps:
               is the first button there; a press that moved it opens no menu (the mouse messages are sent to the window; the real
               mouse is not moved)
 
-    py -3 -I tools/qa/mail_place_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-place-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when every step passes (or the check does not apply, on another system).
 "#;
 
-/// tools/qa/mail_settings_check.py's docstring: the help of `thoron-qa-mail mail-settings-check`
+/// The help of `thoron-qa-mail mail-settings-check`.
 pub const MAIL_SETTINGS_DOC: &str = r#"Thoron M-Notifier's settings page and its sounds, checked end to end and offline (ROADMAP P5.82).
 
 A local server stands in for the mail server, with made-up mailboxes (`thoron-qa-mail mail-imap-check`); nothing leaves the
@@ -175,11 +175,11 @@ played and what was held back are read from the page's state. Steps:
     quiet      in quiet hours no sound plays and no notice shows; without them it plays again
     backup     the backup holds the sound, the volume, the quiet rules and each account's own sound
 
-    py -3 -I tools/qa/mail_settings_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-settings-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_signin_check.py's docstring: the help of `thoron-qa-mail mail-signin-check`
+/// The help of `thoron-qa-mail mail-signin-check`.
 pub const MAIL_SIGNIN_DOC: &str = r#"Thoron M-Notifier asks Gmail only while somebody is signed in to Google, checked offline (ROADMAP S.15).
 
 A profile nobody signed in to Google with must not tell Google that it is running, so the notifier looks at
@@ -191,11 +191,11 @@ cases apart: a look that did not ask Gmail ends as "signed-out", one that asked 
     asked     the same profile with a made-up account in the browser's list of signed-in Google accounts (and
               a made-up Google cookie, without which the browser empties that list): the look asks Gmail
 
-    py -3 -I tools/qa/mail_signin_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-signin-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/mail_xn_check.py's docstring: the help of `thoron-qa-mail mail-xn-check`
+/// The help of `thoron-qa-mail mail-xn-check`.
 pub const MAIL_XN_DOC: &str = r#"Thoron M-Notifier reads X-notifier's file of accounts, checked end to end and offline (ROADMAP P5.80).
 
 X-notifier exports its accounts to a file sealed with a passphrase ("chrome.xn"). The M-Notifier's page reads
@@ -217,11 +217,11 @@ Gmail and for a mail server, and no outside name can be resolved: nothing leaves
     backup    the M-Notifier's own backup holds the list: without passwords, with them, and sealed; a removed
               account comes back from it
 
-    py -3 -I tools/qa/mail_xn_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-mail mail-xn-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/about_updater_check.py's docstring: the help of `thoron-qa-mail about-updater-check`
+/// The help of `thoron-qa-mail about-updater-check`.
 pub const ABOUT_UPDATER_DOC: &str = r#"What the About page says about updates, and what the updater asks for, in a real build (ROADMAP P3.9, P3.20).
 
 The build starts headless with a fresh profile of its own and every outside name unresolvable, without
@@ -237,11 +237,11 @@ The About page (chrome://settings/help) is opened, as a person opening it asks f
     based on   when the page shows the line under the version ("Based on Chromium <version>", in builds with a
                Thoron rebuild number), it names Chromium: on 2026-11-25 every 159 build read "Based on Thoron"
 
-    py -3 -I tools/qa/about_updater_check.py --browser <Chrome-bin>\thoron.exe --work <scratch dir> [--expect-key]
+    thoron-qa-mail about-updater-check --browser <Chrome-bin>\thoron.exe --work <scratch dir> [--expect-key]
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/about_updater_states_check.py's docstring: the help of `thoron-qa-mail about-updater-states-check`
+/// The help of `thoron-qa-mail about-updater-states-check`.
 pub const ABOUT_UPDATER_STATES_DOC: &str = r#"Every state of the About page's update line, in a running Thoron (ROADMAP P3.9). Windows only.
 
 It needs a build that trusts the published TEST key (`thoron_update_public_key` set to the test key of
@@ -267,7 +267,7 @@ upstream's string step had not run):
                       comes after 3 s and the package slowly: "checking", then "updating" with its
                       percentage, then "relaunch"; the copy's `current` then names the newer version
 
-    py -3 -I tools/qa/about_updater_states_check.py --chrome-bin <test key build's Chrome-bin>
+    thoron-qa-mail about-updater-states-check --chrome-bin <test key build's Chrome-bin>
         --launcher <out>\thoron_launcher.exe --updater <out>\thoron_update.exe --work <scratch dir>
 With `--through-proxy` (ROADMAP P4.3) every case goes through a local HTTP proxy (CONNECT, as a company's):
 the browser is given it as its proxy and every direct connection fails, so an update arrives only through it;
@@ -278,7 +278,7 @@ the manifests are signed with that key's private half, read from the file the ke
 Exit status 0 only when every case shows its state.
 "#;
 
-/// tools/qa/thoron_setup_check.py's docstring: the help of `thoron-qa-mail thoron-setup-check`
+/// The help of `thoron-qa-mail thoron-setup-check`.
 pub const THORON_SETUP_DOC: &str = r#"ThoronSetup.exe, the one installer for good, with real programs and offline (ROADMAP P3.19).
 
 The build of ThoronSetup for tests (thoron_setup_for_tests.exe: it trusts only the published test key of the
@@ -302,11 +302,11 @@ program (any program that ends by itself; thoron_update.exe prints its usage). T
     shipped     (with --shipped) the ThoronSetup.exe that ships holds none of the test build's switches and
                 not the test key (thoron-release release checks it the same way)
 
-    py -3 -I tools/qa/thoron_setup_check.py --setup <out>\thoron_setup_for_tests.exe
+    thoron-qa-mail thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --stand-in <out>\thoron_update.exe --work <scratch dir> [--shipped <out>\ThoronSetup.exe]
 "#;
 
-/// tools/qa/update_fuzz.py's docstring: the help of `thoron-qa-mail update-fuzz`
+/// The help of `thoron-qa-mail update-fuzz`.
 pub const UPDATE_FUZZ_DOC: &str = r#"Coverage-guided fuzzing of the updater's readers (ROADMAP S.2, U9): seeds and a timed run.
 
 Two libFuzzer targets of components/thoron_update, built with a fuzzing engine (use_libfuzzer = true; on
@@ -324,13 +324,13 @@ format of thoron-release delta), so the run starts from inputs that get all the 
 reports the number of inputs, the coverage it reached and every crash (libFuzzer writes the input that
 crashed as crash-<hash> in the artifact folder).
 
-    py -3 -I tools/qa/update_fuzz.py seeds --out <corpus root>
-    py -3 -I tools/qa/update_fuzz.py run --fuzzer <out>\thoron_update_manifest_fuzzer.exe
+    thoron-qa-mail update-fuzz seeds --out <corpus root>
+    thoron-qa-mail update-fuzz run --fuzzer <out>\thoron_update_manifest_fuzzer.exe
         --corpus <corpus root>\manifest --dict <src>\components\thoron_update\manifest_fuzzer.dict
         --seconds 3600 --artifacts <folder> [--md <report.md>]
 "#;
 
-/// tools/qa/mail_settings_check.py's TAB_SCRIPT: every tab of the settings page pressed, and the parts each
+/// `thoron-qa-mail mail-settings-check`: TAB_SCRIPT, every tab of the settings page pressed, and the parts each
 /// shows.
 pub const TAB_SCRIPT: &str = r#"(async () => {
   const shown = () => [...document.querySelectorAll('#page .panel')].filter((p) => !p.hidden).map((p) => p.id);
@@ -345,5 +345,5 @@ pub const TAB_SCRIPT: &str = r#"(async () => {
   return JSON.stringify(out);
 })()"#;
 
-/// tools/qa/mail_xn_check.py's STATE_TEXT: what the page's backup part says.
+/// `thoron-qa-mail mail-xn-check`: STATE_TEXT, what the page's backup part says.
 pub const STATE_TEXT: &str = "document.getElementById('backup-state').textContent";

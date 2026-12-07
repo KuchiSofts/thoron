@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks' results mean: tools/qa/tests/test_linux_arm64_smoke_check.py, test_linux_sse4_smoke_check.py,
-//! test_linux_per_user_install_check.py, test_linux_dark_mode_check.py, test_linux_keyring_check.py,
-//! test_linux_settings_import_check.py, test_linux_portable_check.py, test_linux_portable_lock_check.py,
-//! test_linux_portable_update.py and test_widevine_check.py, under the same names.
+//! What the checks' results mean: the Python tests of thoron-qa-linux's `linux-arm64-smoke-check`,
+//! `linux-sse4-smoke-check`, `linux-per-user-install-check`, `linux-dark-mode-check`, `linux-keyring-check`,
+//! `linux-settings-import-check`, `linux-portable-check`, `linux-portable-lock-check`, `linux-portable-update` and
+//! `widevine-check`, under the same names.
 
 use serde_json::{json, Value};
 

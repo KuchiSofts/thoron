@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_video_check.py: the video check's own judgement; playing the clips needs a build and ffmpeg.
+//! The tests of `thoron-qa-browser video-check`: the video check's own judgement; playing the clips needs a build and
+//! ffmpeg.
 
 use serde_json::{json, Map, Value};
 

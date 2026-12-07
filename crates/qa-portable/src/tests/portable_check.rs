@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The Windows portable package: the real check's own judgement (ROADMAP P2.8): test_portable_check.py.
+//! The Windows portable package: the real check's own judgement (ROADMAP P2.8): the Python tests of
+//! `thoron-qa-portable portable-check`.
 
 use std::cell::RefCell;
 use std::fs;
@@ -35,8 +36,8 @@ fn program_head(subsystem: u16, tail: &[u8]) -> Vec<u8> {
     head
 }
 
-/// `parts()` of tools/release/tests/test_portable.py: the launcher and the updater as the build writes them into
-/// its out dir.
+/// `parts()` of the Python tests of `thoron-release portable`: the launcher and the updater as the build writes them
+/// into its out dir.
 pub fn parts(root: &Path) -> (PathBuf, PathBuf) {
     fs::create_dir_all(root).unwrap();
     fs::write(root.join(po::BUILT_LAUNCHER), program_head(2, b"launcher")).unwrap(); // a window program

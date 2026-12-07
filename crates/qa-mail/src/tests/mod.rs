@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the checks of this crate, from tools/qa/tests/test_<check>.py under the same names (the tests of
+//! The tests of the checks of this crate, the Python checks' tests under the same names (the tests of
 //! what other checks share, the feeds, the mail server, the test key, are thoron-qa's). None starts a browser.
 
 use std::fs;

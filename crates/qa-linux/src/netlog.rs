@@ -1,11 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/netlog_hosts.py: which outside hosts a fresh profile contacts on its own, what asks for each and when
-//! (ROADMAP S.10, S.15). Its whole description is [`DOC`], the help of `thoron-qa-linux netlog-hosts`. The
-//! reading of a log (`digest`) and the preferences a profile starts with are thoron-qa's
-//! ([`thoron_qa::netlog_hosts`]); the capture, the counts, the report and the command line are here. It runs on
-//! Windows and inside the Linux package check's test machines.
+//! `thoron-qa-linux netlog-hosts`: which outside hosts a fresh profile contacts on its own, what asks for each and when
+//! (ROADMAP S.10, S.15). Its whole description, its help, is [`DOC`]. The reading of a log (`digest`) and the
+//! preferences a profile starts with are thoron-qa's ([`thoron_qa::netlog_hosts`]); the capture, the counts, the report
+//! and the command line are here. It runs on Windows and inside the Linux package check's test machines.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
@@ -660,8 +659,7 @@ pub fn main_with(
 ) -> u8 {
     let opts = opts();
     let prog = format!("{} netlog-hosts", cli::PROGRAM);
-    let description = cli::doc(DOC, "netlog_hosts", "netlog-hosts");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

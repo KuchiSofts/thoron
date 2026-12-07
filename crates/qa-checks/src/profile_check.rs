@@ -27,8 +27,8 @@
 //! thoron-profile-check compare before.json after.json
 //! ```
 //!
-//! Exit status 1 when compare finds a problem. The Rust program of `tools/qa/profile_check.py`, which stays:
-//! the Windows Sandbox and Linux test machine checks run it inside their machines. The update rehearsal
+//! Exit status 1 when compare finds a problem. This is `thoron-profile-check`, the Rust program of the Python profile
+//! check: the Windows Sandbox and Linux test machine checks run it inside their machines. The update rehearsal
 //! (`thoron-qa-portable profile-rehearsal`) uses this module.
 
 use crate::py::{self, Crash};

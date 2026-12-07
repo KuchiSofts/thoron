@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_imap_check.py: Thoron M-Notifier's mailboxes by address and password, and its backup, checked
+//! `thoron-qa-mail mail-imap-check`: Thoron M-Notifier's mailboxes by address and password, and its backup, checked
 //! end to end and offline (ROADMAP P5.77). The whole text is [`crate::texts::MAIL_IMAP_DOC`]. The mail server,
 //! the time as IMAP writes it and the notifier's page are in thoron-qa (`mail_imap_check`).
 

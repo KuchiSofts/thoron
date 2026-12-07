@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/credits_check.py: chrome://credits lists what Thoron is built from, checked offline (ROADMAP P2.5).
+//! `thoron-qa-browser credits-check`: chrome://credits lists what Thoron is built from, checked offline (ROADMAP P2.5).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ depends on, so an entry is missing when its folder is not one of them. Steps:
     texts     Thorium's entry carries the BSD licence with its copyright line, the uBlock Origin entry the
               GNU General Public License version 3, the filter lists' entry names every shipped list
 
-    py -3 -I tools/qa/credits_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-browser credits-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

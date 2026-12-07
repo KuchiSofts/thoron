@@ -27,8 +27,8 @@
 //!     --sse4 <SSE4 build's Chrome-bin> --avx2 <AVX2 build's Chrome-bin> [--timeout 3600]
 //! ```
 //!
-//! Exit status 0 only when every step passes. This is the Rust program that replaced
-//! `tools/qa/sandbox_sse4_sde_check.py`.
+//! Exit status 0 only when every step passes. This is `thoron-sandbox-sse4-sde-check`, the Rust program that replaced
+//! the Python check.
 
 use crate::py::{self, Crash};
 use crate::values::num;

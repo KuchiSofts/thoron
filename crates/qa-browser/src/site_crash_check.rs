@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/site_crash_check.py: does a site crash the browser's page (ROADMAP P5.6: upstream #1288,
+//! `thoron-qa-browser site-crash-check`: does a site crash the browser's page (ROADMAP P5.6: upstream #1288,
 //! "STATUS_ACCESS_VIOLATION" on Discord)?
 
 use std::io::Write;
@@ -21,7 +21,7 @@ Opens each address in a real window on the screen with a throwaway profile, sign
 page for a while through DevTools: a crashed renderer ("Aw, Snap!", STATUS_ACCESS_VIOLATION and its kind) then
 answers every DevTools command with "Target crashed", which is counted. Online: the sites are really visited,
 nothing is typed or sent.
-    py -3 -I tools/qa/site_crash_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-browser site-crash-check --browser <out>\thoron.exe --work <scratch dir>
         [--url https://discord.com/login --url https://discord.com/app] [--seconds 60]
 "#;
 

@@ -19,7 +19,7 @@
 //!     --delta <file.delta> --updater <thoron_update.exe> --work <scratch dir>
 //! ```
 //!
-//! This is the Rust program that replaced `tools/qa/delta_apply_check.py`.
+//! This is `thoron-delta-apply-check`, the Rust program that replaced the Python delta apply check.
 
 use crate::archive;
 use crate::py::{self, Crash};

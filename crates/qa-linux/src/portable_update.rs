@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_portable_update.py: the update of a Linux portable copy (ROADMAP P3.12, P3.6), run inside a
-//! Linux machine by the Linux portable check. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux linux-portable-update`.
+//! `thoron-qa-linux linux-portable-update`: the update of a Linux portable copy (ROADMAP P3.12, P3.6), run inside a
+//! Linux machine by the Linux portable check. Its whole description, its help, is [`DOC`].
 
 use std::fs;
 use std::io::Write;
@@ -386,8 +385,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--out", Kind::Text).required(),
     ];
     let prog = format!("{} linux-portable-update", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_portable_update", "linux-portable-update");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

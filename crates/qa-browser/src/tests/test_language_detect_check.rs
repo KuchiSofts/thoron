@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_language_detect_check.py: a page's language is found without a download, the offline check
-//! (ROADMAP S.15).
+//! The tests of `thoron-qa-browser language-detect-check`: a page's language is found without a download, the offline
+//! check (ROADMAP S.15).
 
 use crate::language_detect_check::{self as ld, Row};
 

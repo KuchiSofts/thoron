@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/soak.py: the memory-leak soak test (ROADMAP Q.4), hours of opening and closing tabs, and a pass/fail
-//! limit on memory growth. What it measures and how a run is judged is in [`DOC`].
+//! `thoron-qa-browser soak`: the memory-leak soak test (ROADMAP Q.4), hours of opening and closing tabs, and a
+//! pass/fail limit on memory growth. What it measures and how a run is judged is in [`DOC`].
 
 use std::fs::File;
 use std::io::Write;
@@ -53,7 +53,7 @@ It also fails when the browser exits or writes a crash dump, when pages did not 
 test), and when there are fewer than 20 settled samples. The shorter the run, the less it can see: over minutes
 only a gross leak rises above the noise, and the limit in MB per hour is what decides over hours.
 
-    py -3 -I tools/qa/soak.py --browser <out>\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
+    thoron-qa-browser soak --browser <out>\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
         [--threshold 10] [--tabs 6] [--settle 10s] [--csv <file>] [--report <file>]
 Exit status 0 only when the run passes. Run nothing heavy beside it. The run is headless, like the other checks:
 a leak that needs a visible window is outside it.

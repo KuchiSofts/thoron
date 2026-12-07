@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The Windows SSE4 check under Intel SDE (ROADMAP P2.7): what passes and what fails, from made-up results and
-//! chip-check reports (the real run is in Windows Sandbox). tools/qa/tests/test_sandbox_sse4_sde_check.py.
+//! chip-check reports (the real run is in Windows Sandbox). The Python tests of `thoron-sandbox-sse4-sde-check`.
 
 use super::{json, Temp};
 use crate::sandbox_sse4_sde_check as sc;

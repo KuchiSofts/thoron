@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Tests of the parts of portable_passphrase_check.py that need no browser: test_portable_passphrase_check.py,
+//! Tests of the parts of `thoron-qa-portable portable-passphrase-check` that need no browser: the Python check's tests,
 //! and the texts the check types into the page, as the Python check had them.
 
 use std::fs;

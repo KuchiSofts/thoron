@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_update_fuzz.py: what needs no fuzzer.
+//! The tests of `thoron-qa-mail update-fuzz`: what needs no fuzzer.
 
 use thoron_update_manifest as mf;
 

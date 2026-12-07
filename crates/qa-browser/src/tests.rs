@@ -1,11 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/qa/tests (test_online_bench.py, test_soak.py, test_sandbox_check.py, test_codec_check.py,
-//! test_video_check.py, test_safe_browsing_check.py, test_credits_check.py, test_glic_check.py,
-//! test_language_detect_check.py, test_cookie_persistence_check.py, test_site_crash_check.py and
-//! test_password_check.py) under the same names, and the ones for what this crate does itself. None starts a
-//! browser.
+//! The Python tests of the commands (online-bench, soak, sandbox-check, codec-check, video-check, safe-browsing-check,
+//! credits-check, glic-check, language-detect-check, cookie-persistence-check, site-crash-check and password-check)
+//! under the same names, and the ones for what this crate does itself. None starts a browser.
 
 use std::path::PathBuf;
 

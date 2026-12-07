@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! X-notifier's file of accounts, written and read for the checks (ROADMAP P5.80):
-//! tools/qa/tests/test_xn_file.py.
+//! The Python tool's tests.
 
 use super::hex;
 use crate::xn_file as xn;

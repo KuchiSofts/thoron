@@ -31,8 +31,8 @@
 //! thoron-adblock-update-check --browser <out>\thoron.exe --work <scratch dir>
 //! ```
 //!
-//! Exit status 0 only when every scenario passes. The Rust program of `tools/qa/adblock_update_check.py`, which
-//! stays: other ad blocker checks import its list server and its list splitter.
+//! Exit status 0 only when every scenario passes. This is `thoron-adblock-update-check`, the Rust program of the Python
+//! check, whose list server and list splitter other ad blocker checks also used.
 
 use crate::py::{self, Crash};
 use crate::values::{num, Num};

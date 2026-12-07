@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_place_check.py: Thoron M-Notifier's envelope, where it is and what it says, checked end to end
+//! `thoron-qa-mail mail-place-check`: Thoron M-Notifier's envelope, where it is and what it says, checked end to end
 //! and offline (ROADMAP P5.76). Windows only: the browser runs with a window placed off the screen and the
 //! envelopes are found with Windows UI Automation (thoron-qa's `adblock_icon_check` and `win`); on other systems
 //! the check says it does not apply. The whole text is [`crate::texts::MAIL_PLACE_DOC`].

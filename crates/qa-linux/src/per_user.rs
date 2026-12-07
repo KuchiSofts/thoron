@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_per_user_install_check.py: Thoron installed for one Linux user, with its update timer (ROADMAP
-//! P3.10, design 7.5a), run on Windows. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux linux-per-user-install-check`.
+//! `thoron-qa-linux linux-per-user-install-check`: Thoron installed for one Linux user, with its update timer (ROADMAP
+//! P3.10, design 7.5a), run on Windows. Its whole description, its help, is [`DOC`].
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -224,8 +223,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--machine", Kind::List),
     ];
     let prog = format!("{} linux-per-user-install-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_per_user_install_check", "linux-per-user-install-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/codec_check.py: video plays, with a picture and without dropped frames, on each graphics adapter
+//! `thoron-qa-browser codec-check`: video plays, with a picture and without dropped frames, on each graphics adapter
 //! (ROADMAP P5.7: upstream #1271 and #1285); see [`DOC`].
 
 use std::io::Write;
@@ -38,7 +38,7 @@ adapter chrome://gpu lists (--use-adapter-luid), so a PC with integrated and dis
 
 The clips are made with ffmpeg from its moving test pattern (--make-media writes them: H.264, HEVC 8 and 10 bit,
 AV1 and VP9, at 1080p and 2160p, 60 frames a second); nothing comes from the network.
-    py -3 -I tools/qa/codec_check.py --browser <out>\thoron.exe --work <scratch dir> --media <clip folder>
+    thoron-qa-browser codec-check --browser <out>\thoron.exe --work <scratch dir> --media <clip folder>
         [--make-media [--ffmpeg ffmpeg]] [--adapter all|default] [--seconds 5] [--drops 1] [--json <file>]
 "#;
 

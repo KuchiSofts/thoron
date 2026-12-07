@@ -31,10 +31,9 @@
 //!     [--sevenzip <7za.exe>] [--brotli <brotli.exe>] [--work <scratch dir>] [--json <file>]
 //! ```
 //!
-//! Exit status 0 only when nothing is "seen" or "unsorted". This is the Rust program that replaced
-//! `tools/qa/identity_check.py`. Python's regular expressions looked around a match (`(?<!...)`, `(?!...)`) and
-//! took `\w` and `\b` by Python's idea of a letter; here those checks are written out by hand, with the same
-//! result.
+//! Exit status 0 only when nothing is "seen" or "unsorted". This is `thoron-identity-check`, the Rust program that
+//! replaced the Python identity check. Python's regular expressions looked around a match (`(?<!...)`, `(?!...)`) and
+//! took `\w` and `\b` by Python's idea of a letter; here those checks are written out by hand, with the same result.
 
 use crate::archive::{gunzip, GzipError};
 use crate::py::{self, Crash};

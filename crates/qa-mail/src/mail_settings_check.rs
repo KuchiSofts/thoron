@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_settings_check.py: Thoron M-Notifier's settings page and its sounds, checked end to end and
+//! `thoron-qa-mail mail-settings-check`: Thoron M-Notifier's settings page and its sounds, checked end to end and
 //! offline (ROADMAP P5.82). The whole text is [`crate::texts::MAIL_SETTINGS_DOC`].
 
 use std::io::Write;

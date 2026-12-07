@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_apparmor_vm_check.py: Thoron's sandbox under AppArmor on a real Ubuntu kernel (ROADMAP S.5, D.2),
-//! run on Windows. Its whole description is [`DOC`], the help of `thoron-qa-linux linux-apparmor-vm-check`. The
-//! test machine serves the VM with `thoron-qa-linux http-server`, and the VM reads chrome://sandbox with
-//! `thoron-qa cdp`, both of the Linux build of the tools (Python's http.server and cdp.py were used there).
+//! `thoron-qa-linux linux-apparmor-vm-check`: Thoron's sandbox under AppArmor on a real Ubuntu kernel (ROADMAP S.5,
+//! D.2), run on Windows. Its whole description, its help, is [`DOC`]. The test machine serves the VM with
+//! `thoron-qa-linux http-server`, and the VM reads chrome://sandbox with `thoron-qa cdp`, both of the Linux build of
+//! the tools (Python's http.server and the Python CDP tool were used there).
 
 use std::fs;
 use std::io::Write;
@@ -131,7 +131,7 @@ pub fn problems(found: &Map<String, Value>) -> Steps {
     out
 }
 
-/// The release's sandbox evidence (release.py sandbox_evidence_problems, platform linux).
+/// The release's sandbox evidence (thoron-release's `sandbox_evidence_problems`, platform linux).
 pub fn evidence_text(found: &Map<String, Value>, version: &str, failed: usize) -> String {
     let part = |title: &str, name: &str, lines: usize| -> String {
         let kept: Vec<&str> = py::splitlines(text(found, name)).into_iter().take(lines).collect();
@@ -293,8 +293,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-apparmor-vm-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_apparmor_vm_check", "linux-apparmor-vm-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_sse4_smoke_check.py: the Linux SSE4 package on an emulated processor without AVX (ROADMAP
-//! P2.7), run on Windows. Its whole description is [`DOC`], the help of `thoron-qa-linux linux-sse4-smoke-check`.
+//! `thoron-qa-linux linux-sse4-smoke-check`: the Linux SSE4 package on an emulated processor without AVX (ROADMAP
+//! P2.7), run on Windows. Its whole description, its help, is [`DOC`].
 
 use std::fs;
 use std::io::Write;
@@ -133,8 +133,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--machine", Kind::List),
     ];
     let prog = format!("{} linux-sse4-smoke-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_sse4_smoke_check", "linux-sse4-smoke-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

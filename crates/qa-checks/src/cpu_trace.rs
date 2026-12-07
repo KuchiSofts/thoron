@@ -18,7 +18,7 @@
 //!     [--limit 50] [--sustain 120] [--csv <file>]
 //! ```
 //!
-//! This is the Rust program that replaced `tools/qa/cpu_trace.py`.
+//! This is `thoron-cpu-trace`, the Rust program that replaced the Python CPU trace.
 
 use crate::py::{self, float_repr, format_g, Crash};
 use crate::{crashed, stop};

@@ -1118,7 +1118,7 @@ fn run_in(a: &Options, root: &Path, steps: &mut Steps) -> Result<()> {
         files: made.files,
     };
     let portable = |e: po::PortableError| Error::Os(e.0);
-    // as `package_audit.py --dir` lists it
+    // as `thoron-release package-audit --dir` lists it
     let browser = made.package.join(po::BROWSER_DIR).join(&made.version);
     let listed: Vec<String> = util::rglob_any(&browser)?
         .iter()

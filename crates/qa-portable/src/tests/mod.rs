@@ -1,12 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of these checks in tools/qa/tests (test_portable_check.py, test_portable_launcher_check.py,
-//! test_portable_update_check.py, test_launcher_variants_check.py, test_portable_passphrase_check.py,
-//! test_passphrase_memory_check.py, test_profile_rehearsal.py, test_session_import_check.py, and the parts of
-//! test_sandbox_portable_drive_check.py and tools/migrate/tests/test_firefox_sessions.py that test
-//! portable_drive_events.py and firefox_session_golden.py), under the same names. None starts a browser, a
-//! launcher, a Sandbox or a disk.
+//! The Python tests of these checks (portable-check, portable-launcher-check, portable-update-check,
+//! launcher-variants-check, portable-passphrase-check, passphrase-memory-check, profile-rehearsal and
+//! session-import-check, and the parts of the tests of `thoron-qa-sandbox sandbox-portable-drive-check` and of the
+//! Firefox session reader that test portable-drive-events and firefox-session-golden), under the same names. None
+//! starts a browser, a launcher, a Sandbox or a disk.
 
 use std::fs;
 use std::path::{Path, PathBuf};

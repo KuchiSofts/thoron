@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_mail_signin_check.py: Thoron M-Notifier asks Gmail only with a Google sign-in (ROADMAP
+//! The tests of `thoron-qa-mail mail-signin-check`: Thoron M-Notifier asks Gmail only with a Google sign-in (ROADMAP
 //! S.15).
 
 use serde_json::json;

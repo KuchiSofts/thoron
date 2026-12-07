@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_keyring_check.py: saved passwords on Linux with GNOME's keyring or KDE's KWallet (ROADMAP P3.16,
-//! P5.8), run on Windows. Its whole description is [`DOC`], the help of `thoron-qa-linux linux-keyring-check`;
-//! `probe` is the part that runs inside the test machine (Linux only). The KDE scripts and the browser on its
-//! password page are thoron-qa's ([`thoron_qa::linux_keyring_check`]), which the settings import check shares.
+//! `thoron-qa-linux linux-keyring-check`: saved passwords on Linux with GNOME's keyring or KDE's KWallet (ROADMAP
+//! P3.16, P5.8), run on Windows. Its whole description, its help, is [`DOC`]; `probe` is the part that runs inside the
+//! test machine (Linux only). The KDE scripts and the browser on its password page are thoron-qa's
+//! ([`thoron_qa::linux_keyring_check`]), which the settings import check shares.
 
 use std::fs;
 use std::io::Write;
@@ -444,8 +444,7 @@ pub fn check_opts() -> [Opt; 7] {
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let (opts, probe_opts) = (check_opts(), probe_opts());
     let prog = format!("{} linux-keyring-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_keyring_check", "linux-keyring-check");
-    let (a, is_probe) = match cli::parse_with_probe(&prog, &description, &opts, &probe_opts, argv, out, err) {
+    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };

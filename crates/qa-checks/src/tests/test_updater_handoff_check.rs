@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Tests of the parts of the updater hand-off check that do not need the updater program
-//! (tools/qa/tests/test_updater_handoff_check.py).
+//! (the Python tests of `thoron-updater-handoff-check`).
 
 use crate::updater_handoff_check as hc;
 use std::collections::BTreeMap;

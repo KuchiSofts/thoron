@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/video_check.py: video and audio in Thoron, every common format played for real, and how smoothly
+//! `thoron-qa-browser video-check`: video and audio in Thoron, every common format played for real, and how smoothly
 //! (ROADMAP Q.8); see [`DOC`].
 
 use std::io::Write;
@@ -33,7 +33,7 @@ A clip passes when it plays to the end and drops under 1 % of its frames; "power
 required (it depends on the PC's GPU). Streaming sites feed video through Media Source Extensions, so the
 H.264 and AV1 clips are played that way too.
 
-    py -3 -I tools/qa/video_check.py --browser <out>\thoron.exe --work <scratch dir> [--out <report.json>]
+    thoron-qa-browser video-check --browser <out>\thoron.exe --work <scratch dir> [--out <report.json>]
 Exit status 0 when every clip passes.
 "#;
 

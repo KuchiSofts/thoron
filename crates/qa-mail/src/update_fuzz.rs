@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/update_fuzz.py: coverage-guided fuzzing of the updater's readers (ROADMAP S.2, U9): seeds made with
+//! `thoron-qa-mail update-fuzz`: coverage-guided fuzzing of the updater's readers (ROADMAP S.2, U9): seeds made with
 //! thoron-update-manifest and the format of thoron-release's delta, and a timed run of a libFuzzer target. The
 //! whole text is [`crate::texts::UPDATE_FUZZ_DOC`].
 

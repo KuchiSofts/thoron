@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Tests of the parts of launcher_variants_check.py that do not need the launcher:
-//! test_launcher_variants_check.py.
+//! Tests of the parts of `thoron-qa-portable launcher-variants-check` that do not need the launcher: the Python check's
+//! tests.
 
 use crate::launcher_variants_check as lv;
 

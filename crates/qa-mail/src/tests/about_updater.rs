@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_about_updater_check.py: the parts of the check that do not need a browser.
+//! The tests of `thoron-qa-mail about-updater-check`: the parts of the check that do not need a browser.
 
 use serde_json::json;
 

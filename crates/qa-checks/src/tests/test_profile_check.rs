@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Profile compatibility check (ROADMAP Q.7): tools/qa/tests/test_profile_check.py.
+//! Profile compatibility check (ROADMAP Q.7): the Python tests of `thoron-profile-check`.
 
 use super::{json, run_cli, Temp};
 use crate::profile_check as pc;

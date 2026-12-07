@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_check.py: sandbox verification for a release (ROADMAP S.5), is the sandbox of the running
+//! `thoron-qa-browser sandbox-check`: sandbox verification for a release (ROADMAP S.5), is the sandbox of the running
 //! browser really on? Three witnesses (the command lines, Windows itself, the browser's own pages) and a negative
 //! control with --no-sandbox; see [`DOC`].
 
@@ -44,7 +44,7 @@ not have caught a real failure, so the check fails.
 
 The evidence file holds what chrome://sandbox showed and what Windows reported, for the release checklist.
 
-    py -3 -I tools/qa/sandbox_check.py --browser <out>\thoron.exe --work <scratch dir> [--evidence <file>]
+    thoron-qa-browser sandbox-check --browser <out>\thoron.exe --work <scratch dir> [--evidence <file>]
         [--switch=--disable-gpu-sandbox]
 Exit status 0 only when the sandbox is on and the negative control is caught; 2 on a system that is not
 checked yet. --switch starts the checked browser with one more switch, to watch the check fail on a browser

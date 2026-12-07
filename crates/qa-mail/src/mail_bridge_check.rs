@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_bridge_check.py: Thoron M-Notifier reading Proton Mail through Proton Mail Bridge, checked end
+//! `thoron-qa-mail mail-bridge-check`: Thoron M-Notifier reading Proton Mail through Proton Mail Bridge, checked end
 //! to end and offline (ROADMAP P5.77): local servers stand in for Bridge (the mail server of thoron-qa behind
 //! TLS, with certificates made for the run). The whole text is [`crate::texts::MAIL_BRIDGE_DOC`].
 

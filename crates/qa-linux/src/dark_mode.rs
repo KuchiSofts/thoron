@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_dark_mode_check.py: Thoron on Linux follows the desktop's light and dark style while it runs
-//! (ROADMAP P2.22), run on Windows. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux linux-dark-mode-check`; `probe` is the part that runs inside the test machine.
+//! `thoron-qa-linux linux-dark-mode-check`: Thoron on Linux follows the desktop's light and dark style while it runs
+//! (ROADMAP P2.22), run on Windows. Its whole description, its help, is [`DOC`]; `probe` is the part that runs inside
+//! the test machine.
 
 use std::fs;
 use std::io::Write;
@@ -256,8 +256,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--out", Kind::Text).required(),
     ];
     let prog = format!("{} linux-dark-mode-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_dark_mode_check", "linux-dark-mode-check");
-    let (a, is_probe) = match cli::parse_with_probe(&prog, &description, &opts, &probe_opts, argv, out, err) {
+    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };

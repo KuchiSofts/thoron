@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of portable_drive_events.py that run without Windows Sandbox: EventsTests, DiskTests, PulledTests
-//! and EndedTests of test_sandbox_portable_drive_check.py.
+//! The parts of `thoron-qa-portable portable-drive-events` that run without Windows Sandbox: EventsTests, DiskTests,
+//! PulledTests and EndedTests of the Python tests of `thoron-qa-sandbox sandbox-portable-drive-check`.
 
 use std::cell::{Cell, RefCell};
 use std::fs;

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Tests of passphrase_memory_check.py's memory search, on this test's own process (Windows only):
-//! test_passphrase_memory_check.py, and the texts it types into the page.
+//! Tests of the memory search of `thoron-qa-portable passphrase-memory-check`, on this test's own process (Windows
+//! only): the Python check's tests, and the texts it types into the page.
 
 use crate::passphrase_memory_check as pm;
 use crate::portable_passphrase_check as pp;

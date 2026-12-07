@@ -1,10 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_apt_repo_check.py: Thoron's signed APT repository with apt itself (ROADMAP P2.10), run on
-//! Windows. Its whole description is [`DOC`], the help of `thoron-qa-linux linux-apt-repo-check`; `probe` is the
-//! part that runs inside the test machine, with the APT repository tool of thoron-release
-//! ([`thoron_release::apt_repo`]).
+//! `thoron-qa-linux linux-apt-repo-check`: Thoron's signed APT repository with apt itself (ROADMAP P2.10), run on
+//! Windows. Its whole description, its help, is [`DOC`]; `probe` is the part that runs inside the test machine, with
+//! the APT repository tool of thoron-release ([`thoron_release::apt_repo`]).
 
 use std::fs;
 use std::io::Write;
@@ -724,8 +723,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--real-key", Kind::Text),
     ];
     let prog = format!("{} linux-apt-repo-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_apt_repo_check", "linux-apt-repo-check");
-    let (a, is_probe) = match cli::parse_with_probe(&prog, &description, &opts, &probe_opts, argv, out, err) {
+    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };

@@ -3,12 +3,12 @@
 
 //! The performance gate of a release (ROADMAP Q.3): a regression blocks the release until it is explained.
 //!
-//! A release's benchmark (`tools/qa/bench.py --out`) is compared with the baseline in `docs/perf/baseline.json`,
+//! A release's benchmark (`thoron-qa bench --out`) is compared with the baseline in `docs/perf/baseline.json`,
 //! a result of the same tool. Every measure is lower-is-better (start-up time, memory, idle CPU). A measure has
 //! regressed when its median rose by more than its limit, both as a share and as an amount, and by more than
 //! twice the larger spread of the two (of their series' medians when measured in series, else of their runs), so
 //! that noise is not called a regression. A baseline measured in series needs a release measured in series too
-//! (`bench.py --series 3`); a measure whose baseline median is 0 (idle CPU) regresses by its amount alone:
+//! (`thoron-qa bench --series 3`); a measure whose baseline median is 0 (idle CPU) regresses by its amount alone:
 //!
 //! ```text
 //! startup_ms          10 % and 30 ms
@@ -28,9 +28,9 @@
 //!     [--explained docs/perf/EXPLAINED.md]
 //! ```
 //!
-//! Exit status 0 when nothing regressed or every regression is explained. The Rust program of
-//! `tools/qa/perf_gate.py`; the comparison itself is thoron-release's `perf_gate`, which the release program asks
-//! before a release.
+//! Exit status 0 when nothing regressed or every regression is explained. This is `thoron-perf-gate`, the Rust program
+//! of the Python performance gate; the comparison itself is thoron-release's `perf_gate`, which the release program
+//! asks before a release.
 
 use crate::py::{self, Crash};
 use crate::{crashed, stop};

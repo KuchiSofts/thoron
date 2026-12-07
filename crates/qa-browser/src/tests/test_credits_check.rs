@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_credits_check.py: chrome://credits lists what Thoron is built from, the offline check
+//! The tests of `thoron-qa-browser credits-check`: chrome://credits lists what Thoron is built from, the offline check
 //! (ROADMAP P2.5).
 
 use serde_json::{json, Value};

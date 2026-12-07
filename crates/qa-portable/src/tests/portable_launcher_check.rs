@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The portable launcher and its update: the offline check's judges (ROADMAP P3.12, P3.11, P4.4):
-//! test_portable_launcher_check.py.
+//! The portable launcher and its update: the offline check's judges (ROADMAP P3.12, P3.11, P4.4): the Python tests of
+//! `thoron-qa-portable portable-launcher-check`.
 
 use std::fs;
 

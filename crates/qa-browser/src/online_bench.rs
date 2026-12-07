@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/online_bench.py: the online benchmark suites (ROADMAP Q.1), Speedometer 3.0, JetStream 2.1 and
+//! `thoron-qa-browser online-bench`: the online benchmark suites (ROADMAP Q.1), Speedometer 3.0, JetStream 2.1 and
 //! MotionMark 1.3.1 from browserbench.org, in a real window, each run with a throwaway profile of its own.
 
 use std::io::Write;
@@ -27,7 +27,7 @@ throwaway profile of its own.
 
 This is an online measurement: the pages come from browserbench.org; nothing is sent but the requests for them.
 Run nothing else on the PC meanwhile (the numbers are only comparable between quiet runs).
-    py -3 -I tools/qa/online_bench.py --browser <out>\thoron.exe --label "Thoron 158" --work <scratch dir>
+    thoron-qa-browser online-bench --browser <out>\thoron.exe --label "Thoron 158" --work <scratch dir>
         [--runs 3] [--suite speedometer3 --suite jetstream2 --suite motionmark] [--json <file>]
 "#;
 

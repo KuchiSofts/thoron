@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_netlog_hosts.py: hosts a fresh profile contacts, what asks for each and when (ROADMAP
-//! S.10, S.15), under the same names: the tests of what this crate does (hosts, the capture, the reports, the
-//! command line); the reading of a log (`digest`) is tested with thoron-qa, where it is. The log lines are written
-//! the way the Python test writes them.
+//! The tests of `thoron-qa-linux netlog-hosts`: hosts a fresh profile contacts, what asks for each and when (ROADMAP
+//! S.10, S.15), the Python tool's tests under the same names: the tests of what this crate does (hosts, the capture,
+//! the reports, the command line); the reading of a log (`digest`) is tested with thoron-qa, where it is. The log lines
+//! are written the way the Python test writes them.
 
 use std::cell::RefCell;
 use std::path::Path;

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! `certificate()` of tools/qa/about_updater_states_check.py: a key and a self-signed certificate for github.com,
+//! `certificate()` of the Python about-updater states check: a key and a self-signed certificate for github.com,
 //! made now, and its SPKI hash (base64 of SHA-256), for a stand-in of github.com that only the test browser trusts
 //! (`--ignore-certificate-errors-spki-list`). As Python's `cryptography` made it: an ECDSA key on P-256, the
 //! certificate signed with ECDSA and SHA-256, valid from a day ago for three days, with github.com as its name and

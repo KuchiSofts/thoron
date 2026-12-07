@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Rehearsal of a browser update on a copy of the profile: test_profile_rehearsal.py.
+//! Rehearsal of a browser update on a copy of the profile: the Python tests of `thoron-qa-portable profile-rehearsal`.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

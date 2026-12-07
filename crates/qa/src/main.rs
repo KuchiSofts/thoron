@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! thoron-qa: the QA tools the checks share, as one program with a command each: `cdp`, `bench`,
-//! `sandbox-install-check`, `wsl-test-vm` and `linux-package-check` take the arguments of tools/qa/cdp.py,
-//! bench.py, sandbox_install_check.py, wsl_test_vm.py and linux_package_check.py and print what they print.
+//! `sandbox-install-check`, `wsl-test-vm` and `linux-package-check` take the arguments of the Python tools of the
+//! same names and print what they printed.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -15,19 +15,14 @@ use thoron_qa::{bench, cdp, linux_package_check, sandbox_install_check, texts, w
 const USAGE: &str = "\
 usage: thoron-qa <command> [arguments]
 
-The QA tools Thoron's checks share (tools/qa), 1:1 with the Python ones:
-    cdp                    a WebUI page's text and picture through DevTools (tools/qa/cdp.py)
-    bench                  the offline benchmark harness (tools/qa/bench.py)
-    sandbox-install-check  the installer on a clean Windows, in Windows Sandbox (tools/qa/sandbox_install_check.py)
-    wsl-test-vm            the Ubuntu test machines in WSL: list, restore, run (tools/qa/wsl_test_vm.py)
-    linux-package-check    the Linux package on clean Ubuntu machines (tools/qa/linux_package_check.py)
+The QA tools Thoron's checks share, 1:1 with the Python ones:
+    cdp                    a WebUI page's text and picture through DevTools
+    bench                  the offline benchmark harness
+    sandbox-install-check  the installer on a clean Windows, in Windows Sandbox
+    wsl-test-vm            the Ubuntu test machines in WSL: list, restore, run
+    linux-package-check    the Linux package on clean Ubuntu machines
 
 thoron-qa <command> -h shows a command's own help.";
-
-/// The docstring as the program's help: its command lines name this program.
-fn doc(text: &str, script: &str, command: &str) -> String {
-    text.replace(&format!("py -3 -I tools/qa/{script}"), &format!("thoron-qa {command}"))
-}
 
 fn read(
     prog: &str,
@@ -63,13 +58,7 @@ fn cdp_main(argv: &[String]) -> ExitCode {
         Opt::new("--start-wait", Kind::Float).help("seconds to wait for the browser to start"),
         Opt::new("--settle", Kind::Float).help("seconds the page gets before it is read"),
     ];
-    let a = match read(
-        "thoron-qa cdp",
-        &doc(texts::CDP_DOC, "cdp.py", "cdp"),
-        &opts,
-        argv,
-        None,
-    ) {
+    let a = match read("thoron-qa cdp", texts::CDP_DOC, &opts, argv, None) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -105,13 +94,7 @@ fn bench_main(argv: &[String]) -> ExitCode {
         Opt::new("--out", Kind::Text).required(),
         Opt::new("--md", Kind::Text),
     ];
-    let a = match read(
-        "thoron-qa bench",
-        &doc(texts::BENCH_DOC, "bench.py", "bench"),
-        &opts,
-        argv,
-        None,
-    ) {
+    let a = match read("thoron-qa bench", texts::BENCH_DOC, &opts, argv, None) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -151,12 +134,13 @@ fn sandbox_install_main(argv: &[String]) -> ExitCode {
         Opt::new("--timeout", Kind::Float),
         Opt::new("--tools", Kind::Text).help(sandbox_install_check::TOOLS_HELP),
     ];
-    let description = doc(
+    let a = match read(
+        "thoron-qa sandbox-install-check",
         texts::SANDBOX_INSTALL_DOC,
-        "sandbox_install_check.py",
-        "sandbox-install-check",
-    );
-    let a = match read("thoron-qa sandbox-install-check", &description, &opts, argv, None) {
+        &opts,
+        argv,
+        None,
+    ) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -179,21 +163,26 @@ fn sandbox_install_main(argv: &[String]) -> ExitCode {
 }
 
 fn wsl_test_vm_main(argv: &[String]) -> ExitCode {
-    let description = doc(texts::WSL_VM_DOC, "wsl_test_vm.py", "wsl-test-vm");
     const ACTIONS: &[(&str, &str)] = &[("list", ""), ("restore", ""), ("run", "")];
     // add_subparsers(dest="action", required=True), as argparse reads it (an unknown option before the action
     // is set aside, abbreviations, "--")
-    let parser = args::Parser::with_commands("thoron-qa wsl-test-vm", &description, "action", ACTIONS, |action| {
-        let mut opts = vec![Opt::new("--root", Kind::Text).required()];
-        if action != "list" {
-            opts.push(Opt::new("--name", Kind::Text).required());
-        }
-        if action == "run" {
-            opts.push(Opt::new("--timeout", Kind::Float));
-            opts.push(Opt::positional("command").nargs(args::Nargs::Remainder));
-        }
-        opts
-    });
+    let parser = args::Parser::with_commands(
+        "thoron-qa wsl-test-vm",
+        texts::WSL_VM_DOC,
+        "action",
+        ACTIONS,
+        |action| {
+            let mut opts = vec![Opt::new("--root", Kind::Text).required()];
+            if action != "list" {
+                opts.push(Opt::new("--name", Kind::Text).required());
+            }
+            if action == "run" {
+                opts.push(Opt::new("--timeout", Kind::Float));
+                opts.push(Opt::positional("command").nargs(args::Nargs::Remainder));
+            }
+            opts
+        },
+    );
     let a = match parser.parse(argv) {
         Ok(a) => a,
         Err(Stop::Help(text)) => {
@@ -243,12 +232,13 @@ fn linux_package_main(argv: &[String]) -> ExitCode {
              its programs run inside the test machine",
         ),
     ];
-    let description = doc(
+    let a = match read(
+        "thoron-qa linux-package-check",
         texts::LINUX_PACKAGE_DOC,
-        "linux_package_check.py",
-        "linux-package-check",
-    );
-    let a = match read("thoron-qa linux-package-check", &description, &opts, argv, None) {
+        &opts,
+        argv,
+        None,
+    ) {
         Ok(a) => a,
         Err(code) => return code,
     };

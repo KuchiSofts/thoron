@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Stand-in browser for the smoke test's tests (tools/build/tests/fake_browser.py). Behaviour is chosen with
+//! Stand-in browser for the tests of `thoron-browser-checks smoke`. Behaviour is chosen with
 //! FAKE_MODE: ok | crash | exit1 | missing | nosandbox | nogpu | nowebgl | empty | null | list. Writes its argv and
 //! the profile's initial contents to FAKE_ARGV_LOG (JSON lines) when set.
 

@@ -1,10 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_about_updater_check.py: the About page and the updater of a Linux copy (ROADMAP P3.23), run on
-//! Windows. Its whole description is [`DOC`], the help of `thoron-qa-linux linux-about-updater-check`. Inside the
-//! test machine it runs `thoron-qa-linux about-updater-check` of the Linux build of the tools (it ran
-//! tools/qa/about_updater_check.py there).
+//! `thoron-qa-linux linux-about-updater-check`: the About page and the updater of a Linux copy (ROADMAP P3.23), run on
+//! Windows. Its whole description, its help, is [`DOC`]. Inside the test machine it runs
+//! `thoron-qa-linux about-updater-check` of the Linux build of the tools (the Python check ran the Python file there).
 
 use std::fs;
 use std::io::Write;
@@ -130,8 +129,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-about-updater-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_about_updater_check", "linux-about-updater-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

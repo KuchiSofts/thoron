@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_thoron_surface_edits.py: Thorium's name where a person still reads it outside the
-//! string files (ROADMAP B.3).
+//! The tests of `thoron-identity`: Thorium's name where a person still reads it outside the string files
+//! (ROADMAP B.3).
 
 use super::fixtures::*;
 use super::*;

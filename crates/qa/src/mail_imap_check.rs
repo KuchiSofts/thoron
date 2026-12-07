@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/mail_imap_check.py (Thoron M-Notifier's mailboxes by address and password, and its
+//! The parts of `thoron-qa-mail mail-imap-check` (Thoron M-Notifier's mailboxes by address and password, and its
 //! backup, ROADMAP P5.77) that the other mail checks use: a time as IMAP writes it, a mail's headers, the
 //! made-up mail server (IMAP in plain text, or behind TLS as Proton Mail Bridge is), the text a profile keeps,
 //! and the notifier's page in one start of the browser.

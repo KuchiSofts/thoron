@@ -19,7 +19,7 @@
 //! the key file and opens it again before it counts (P4.9). The program asks for no passphrase and writes no key
 //! file: the passphrase is typed into Thoron only. The report holds counts only, never a value.
 //!
-//! This is `tools/migrate/adopt_portable.py` as a Rust program: the same checks, words, report and exit codes,
+//! `thoron-adopt-portable` is the Python tool as a Rust program: the same checks, words, report and exit codes,
 //! and the copy's `Local State` written byte for byte as the Python tool wrote it. Where it differs, it is safer
 //! on purpose:
 //! - the Python tool copied `Local State` as it was and rewrote it afterwards, so the clear key reached the

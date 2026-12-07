@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_subscribe_check.py: native ad blocking, subscribe links: the offline check
+//! The tests of `thoron-qa-adblock-ui adblock-subscribe-check`: native ad blocking, subscribe links: the offline check
 //! (ROADMAP P5.53).
 
 use serde_json::json;

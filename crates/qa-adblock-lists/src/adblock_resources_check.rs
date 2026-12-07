@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_resources_check.py: signed updates of Thoron adblock's scriptlets and stand-ins, checked end
-//! to end and offline (ROADMAP P5.23). A local server stands in for the list servers and the place updates come
-//! from, and a key made for this run for Thoron's; the update adds a scriptlet that marks a test page. Forged
+//! `thoron-qa-adblock-lists adblock-resources-check`: signed updates of Thoron adblock's scriptlets and stand-ins,
+//! checked end to end and offline (ROADMAP P5.23). A local server stands in for the list servers and the place updates
+//! come from, and a key made for this run for Thoron's; the update adds a scriptlet that marks a test page. Forged
 //! and older copies must be refused, a signed newer one used at once and after a restart, another key or none
 //! must leave the shipped copy in use. The steps and the command line: [`crate::texts::RESOURCES_DOC`].
 

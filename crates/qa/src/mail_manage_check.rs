@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/mail_manage_check.py (Thoron M-Notifier's accounts in the person's order, its mailboxes
+//! The parts of `thoron-qa-mail mail-manage-check` (Thoron M-Notifier's accounts in the person's order, its mailboxes
 //! and its backup saved by the browser into a file, ROADMAP P5.81) that the other mail checks use: the two
 //! made-up mailboxes, the edit of a mailbox, and the notifier's own page (#manage) in one start of the browser.
 

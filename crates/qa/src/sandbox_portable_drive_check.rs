@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The part of tools/qa/sandbox_portable_drive_check.py (the portable package on exFAT and FAT32 drives, ROADMAP
-//! P2.8, P3.12) that other Sandbox checks use: why Windows Sandbox cannot be started now.
+//! The part of `thoron-qa-sandbox sandbox-portable-drive-check` (the portable package on exFAT and FAT32 drives,
+//! ROADMAP P2.8, P3.12) that other Sandbox checks use: why Windows Sandbox cannot be started now.
 
 use std::path::Path;
 

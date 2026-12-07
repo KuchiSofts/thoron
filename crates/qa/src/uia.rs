@@ -351,7 +351,7 @@ fn find_all<E: Element>(root: &Result<E, Failure>, condition: Condition) -> Opti
     root.as_ref().ok()?.find_all(Scope::Descendants, condition).ok()
 }
 
-/// UIA_BUTTONS (adblock_icon_check.py's UIA_ALL): the small buttons of process `pid` (Button, under 50 px high,
+/// UIA_BUTTONS (the Python icon check's UIA_ALL): the small buttons of process `pid` (Button, under 50 px high,
 /// wider than 0), in the tree's order: `{name, x, y, w, h}` each, as the script printed them.
 pub fn small_buttons<D: Desktop>(desktop: &D, pid: u32) -> Vec<Value> {
     let root = desktop.root();
@@ -376,7 +376,7 @@ pub fn small_buttons<D: Desktop>(desktop: &D, pid: u32) -> Vec<Value> {
         .collect()
 }
 
-/// UIA_MENU_ITEMS (adblock_context_check.py's LIST): the names of the menu items of process `pid`, asked up to 24
+/// UIA_MENU_ITEMS (the Python context menu check's LIST): the names of the menu items of process `pid`, asked up to 24
 /// times 250 ms apart until there is one; read as the callers read the script's lines (the whole stripped, the
 /// blank lines left out).
 pub fn menu_items<D: Desktop>(desktop: &D, pid: u32) -> Vec<String> {
@@ -406,7 +406,7 @@ fn same_text(a: &str, b: &str) -> bool {
     a == b || a.to_lowercase() == b.to_lowercase()
 }
 
-/// UIA_PRESS (password_check.py's): the button named `name` (PowerShell's -eq: in any case) of process `pid`
+/// UIA_PRESS (the Python password check's): the button named `name` (PowerShell's -eq: in any case) of process `pid`
 /// pressed with Invoke, looked for `tries` times 0.5 s apart; whether it was found ("pressed", not "absent"). A
 /// press that fails still counts, as the script went on to say "pressed".
 pub fn press<D: Desktop>(desktop: &D, pid: u32, name: &str, tries: u32) -> bool {
@@ -428,7 +428,7 @@ pub fn press<D: Desktop>(desktop: &D, pid: u32, name: &str, tries: u32) -> bool 
 /// How the shield's name starts.
 pub const SHIELD: &str = "Thoron adblock:";
 
-/// adblock_icon_check.py's UIA: the shields of process `pid` (Buttons whose name starts with "Thoron adblock:"),
+/// The Python icon check's UIA: the shields of process `pid` (Buttons whose name starts with "Thoron adblock:"),
 /// left to right, asked up to `tries` times 250 ms apart until there is one: `{name, x, y, w}` each, x and y the
 /// middle of the button.
 pub fn shields<D: Desktop>(desktop: &D, pid: u32, tries: u32) -> Vec<Value> {
@@ -467,7 +467,7 @@ pub fn shields<D: Desktop>(desktop: &D, pid: u32, tries: u32) -> Vec<Value> {
         .collect()
 }
 
-/// adblock_context_check.py's INVOKE: the menu item of process `pid` whose name starts with `prefix` chosen with
+/// The Python context menu check's INVOKE: the menu item of process `pid` whose name starts with `prefix` chosen with
 /// Invoke, looked for up to 24 times 250 ms apart. What the script printed: "chosen", or "no item". A choice that
 /// fails still says "chosen", as the script did.
 pub fn choose_menu_item<D: Desktop>(desktop: &D, pid: u32, prefix: &str) -> String {
@@ -495,7 +495,7 @@ pub fn choose_menu_item<D: Desktop>(desktop: &D, pid: u32, prefix: &str) -> Stri
     }
 }
 
-/// The demo's UIA (tools/docs/demo/scenes.py): the named elements of process `pid` that have a width (buttons,
+/// The demo's UIA (the scenes of `thoron-demo`): the named elements of process `pid` that have a width (buttons,
 /// fields, the window), in the tree's order: `{name, kind, x, y, w, h}` each, `kind` the control type's
 /// programmatic name (null for one System.Windows.Automation does not know).
 pub fn named_elements<D: Desktop>(desktop: &D, pid: u32) -> Vec<Value> {

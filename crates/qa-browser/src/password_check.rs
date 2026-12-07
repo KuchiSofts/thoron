@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/password_check.py: passwords are saved, kept and filled in again (ROADMAP P5.8: upstream #137, #684,
-//! #1199); see [`DOC`].
+//! `thoron-qa-browser password-check`: passwords are saved, kept and filled in again (ROADMAP P5.8: upstream #137,
+//! #684, #1199); see [`DOC`].
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ shown. Nothing leaves the machine. Steps:
     kept       after the browser is closed and started again, the list still holds both
     filled     after the restart the sign-in page is filled in by the browser
 
-    py -3 -I tools/qa/password_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-browser password-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

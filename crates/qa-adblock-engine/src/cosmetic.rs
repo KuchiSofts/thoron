@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_cosmetic_check.py: native ad blocking, scriptlets and hide rules, checked end to end and
-//! offline (ROADMAP P5.20): a site of the bundled lists with a simple scriptlet rule and a simple hide rule, and
+//! `thoron-qa-adblock-engine adblock-cosmetic-check`: native ad blocking, scriptlets and hide rules, checked end to end
+//! and offline (ROADMAP P5.20): a site of the bundled lists with a simple scriptlet rule and a simple hide rule, and
 //! two class names of generic rules, in four modes (control, native, frame, site-off). The whole text is
 //! [`crate::texts::COSMETIC_DOC`]. What other checks share of it (the warm-up page, the words that keep a host
 //! out of a report, the two https-first features) is in thoron-qa.

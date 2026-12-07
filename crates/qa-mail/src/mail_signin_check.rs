@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_signin_check.py: Thoron M-Notifier asks Gmail only while somebody is signed in to Google,
+//! `thoron-qa-mail mail-signin-check`: Thoron M-Notifier asks Gmail only while somebody is signed in to Google,
 //! checked offline (ROADMAP S.15). The whole text is [`crate::texts::MAIL_SIGNIN_DOC`].
 
 use std::io::Write;

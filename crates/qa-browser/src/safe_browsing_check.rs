@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/safe_browsing_check.py: phishing and malware test pages are blocked, and by what (ROADMAP S.14).
+//! `thoron-qa-browser safe-browsing-check`: phishing and malware test pages are blocked, and by what (ROADMAP S.14).
 //! ONLINE, unlike the other checks; see [`DOC`].
 
 use std::collections::BTreeMap;
@@ -38,7 +38,7 @@ A new profile has no Safe Browsing list: the browser fetches its first one 1 to 
 The check therefore opens the first page again every few seconds until something stops it or --wait seconds
 have passed, and reports how long after the start that was. The other pages are opened once after that.
 
-    py -3 -I tools/qa/safe_browsing_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-browser safe-browsing-check --browser <out>\thoron.exe --work <scratch dir>
     ... --safe-browsing off --wait 0     what Thoron adblock stops alone (the profile starts with Safe
                                          Browsing switched off)
     ... --no-google-keys                 what is left without Google's API keys: that one process is started

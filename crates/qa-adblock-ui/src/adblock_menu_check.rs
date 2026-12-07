@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_menu_check.py: native ad blocking, the toolbar menu, its switches, the element picker and
-//! the zapper, checked end to end and offline (ROADMAP P5.31). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-menu-check`: native ad blocking, the toolbar menu, its switches, the element picker
+//! and the zapper, checked end to end and offline (ROADMAP P5.31). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -46,7 +46,7 @@ the large-media limit, an element to pick and one to zap. Steps:
     zapper    "Zapper" and a click on an element: it is gone, the rest of the page stays, and a page that
               was locked (no scrolling, as under a cookie wall) can scroll again
 
-    py -3 -I tools/qa/adblock_menu_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-menu-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

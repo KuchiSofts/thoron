@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_theme_check.py: native ad blocking, uBlock Origin's theme choice for its pages, checked end
-//! to end and offline (ROADMAP P5.59). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-theme-check`: native ad blocking, uBlock Origin's theme choice for its pages, checked
+//! end to end and offline (ROADMAP P5.59). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::Path;
@@ -32,7 +32,7 @@ way round (DevTools); nothing leaves the PC. Steps:
     light     "Light" with a dark system: both pages are light
     kept      the choice is in the settings after the browser starts again
 
-    py -3 -I tools/qa/adblock_theme_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-theme-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

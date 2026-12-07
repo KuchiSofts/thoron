@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_logger_check.py: native ad blocking, the logger: the offline check (ROADMAP
+//! The tests of `thoron-qa-adblock-ui adblock-logger-check`: native ad blocking, the logger: the offline check (ROADMAP
 //! P5.42).
 
 use serde_json::{json, Value};

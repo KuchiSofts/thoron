@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/bench.py: the offline benchmark harness (ROADMAP Q.1): start-up time, memory (private bytes) with 1
+//! `thoron-qa bench`: the offline benchmark harness (ROADMAP Q.1): start-up time, memory (private bytes) with 1
 //! and 20 tabs, idle CPU. Its whole description is [`BENCH_DOC`], the help of `thoron-qa bench`.
 //!
 //! The browser launcher and its stop ([`launch`], [`stop`]), the local page server ([`PingServer`]) and the
@@ -623,10 +623,6 @@ fn profile_command(browser: &Path, root: &Path, name: &str) -> Vec<String> {
 }
 
 /// A folder of profiles with the four of [`PROFILES`], each made by a start of its own.
-pub fn profiles_template(browser: &Path, work: &Path) -> Result<PathBuf> {
-    profiles_template_with(&Env::default(), browser, work)
-}
-
 pub fn profiles_template_with(env: &Env, browser: &Path, work: &Path) -> Result<PathBuf> {
     let root = files::mkdtemp("profiles-", work)?;
     for name in PROFILES {
@@ -745,10 +741,6 @@ fn settings_command(browser: &Path, template: &Path, name: &str) -> Vec<String> 
 /// Each profile of `template` set, through its own Settings page, to open a page at start (Chromium does not
 /// open a further profile's window that would only show a New Tab page, and it protects this setting against a
 /// changed file).
-pub fn open_page_at_start(browser: &Path, template: &Path) -> Result<()> {
-    open_page_at_start_with(&Env::default(), browser, template)
-}
-
 pub fn open_page_at_start_with(env: &Env, browser: &Path, template: &Path) -> Result<()> {
     for name in PROFILES {
         let _ = fs::remove_file(template.join("DevToolsActivePort"));

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The part of tools/qa/adblock_trust_check.py (native ad blocking, "Allow custom filters requiring trust" for My
-//! filters, ROADMAP P5.48) that other checks use: the local server with its one plain page.
+//! The part of `thoron-qa-adblock-lists adblock-trust-check` (native ad blocking, "Allow custom filters requiring
+//! trust" for My filters, ROADMAP P5.48) that other checks use: the local server with its one plain page.
 
 use crate::error::Result;
 use crate::http::{self, Protocol};

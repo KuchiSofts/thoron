@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_i18n_check.py: native ad blocking, its pages in the browser's language, checked end to end
-//! and offline (ROADMAP P5.51). chrome://adblock and the shield's menu are read with the browser in English, then
-//! in each language: they must say which language they are in, and no text they show may still be one of the
+//! `thoron-qa-adblock-lists adblock-i18n-check`: native ad blocking, its pages in the browser's language, checked end
+//! to end and offline (ROADMAP P5.51). chrome://adblock and the shield's menu are read with the browser in English,
+//! then in each language: they must say which language they are in, and no text they show may still be one of the
 //! English ones. The steps and the command line: [`crate::texts::I18N_DOC`].
 
 use std::collections::BTreeSet;

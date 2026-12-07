@@ -90,7 +90,8 @@ pub fn unpack_previous(package: &Path, place: &Path) -> Result<String> {
     Ok(current)
 }
 
-/// What release.py prepare reads (--update-check): which build was installed over which, by whose updater.
+/// What `thoron-release release prepare` reads (--update-check): which build was installed over which, by whose
+/// updater.
 pub fn report_text(problems: &[String], newer: &str, older: &str, previous: Option<&Path>) -> String {
     let previous = previous.map_or("none (the same package, one version older)".to_string(), |p| {
         p.file_name()

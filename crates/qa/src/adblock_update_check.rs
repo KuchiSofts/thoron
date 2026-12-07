@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_update_check.py (native ad-blocking list updates, ROADMAP P5.15) that other
+//! The parts of `thoron-adblock-update-check` (native ad-blocking list updates, ROADMAP P5.15) that other
 //! checks use: the bundled lists file split by list, and the local server that serves the lists and a page that
 //! keeps making requests. The check itself is in crates/qa-checks.
 

@@ -1,10 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the ad blocking checks' shared parts: tools/qa/tests/test_adblock_earlyhints_check.py (the ad
-//! host), test_adblock_menu_check.py (a generic rule, the WAV file), test_adblock_proof.py (a quiet browser),
-//! test_adblock_strict_check.py (the badware list's page rules), test_adblock_update_check.py (the lists split),
-//! under the same names; and the servers, as BaseHTTPRequestHandler answers.
+//! The tests of the ad blocking checks' shared parts, from the tests of `thoron-qa-adblock-engine
+//! adblock-earlyhints-check` (the ad host), `thoron-qa-adblock-ui adblock-menu-check` (a generic rule, the WAV
+//! file), `thoron-qa-adblock-lists adblock-proof` (a quiet browser), `thoron-qa-adblock-engine adblock-strict-check`
+//! (the badware list's page rules) and `thoron-adblock-update-check` (the lists split), under the same names; and
+//! the servers, as BaseHTTPRequestHandler answers.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_safe_browsing_check.py: phishing and malware test pages are blocked, and by what, the online
-//! check's decisions (ROADMAP S.14).
+//! The tests of `thoron-qa-browser safe-browsing-check`: phishing and malware test pages are blocked, and by what, the
+//! online check's decisions (ROADMAP S.14).
 
 use std::collections::BTreeMap;
 

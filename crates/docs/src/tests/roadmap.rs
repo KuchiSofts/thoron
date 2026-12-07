@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/docs/tests/test_roadmap_progress.py.
+//! The tests of `thoron-docs roadmap`.
 
 use super::Temp;
 use crate::roadmap::*;

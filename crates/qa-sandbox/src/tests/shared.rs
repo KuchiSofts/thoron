@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the checks share: the help, the script written for the Sandbox, the programs copied in.
+//! What the checks share: the help and the programs copied in.
 
 use std::fs;
 
@@ -10,19 +10,11 @@ use crate::shared::*;
 
 #[test]
 fn test_the_help_names_this_program() {
-    let text = "    py -3 -I tools/qa/sandbox_smartscreen_check.py --installer <x> --work <scratch>";
-    assert_eq!(
-        doc(text, "sandbox_smartscreen_check.py", "sandbox-smartscreen-check"),
-        "    thoron-qa-sandbox sandbox-smartscreen-check --installer <x> --work <scratch>"
-    );
-}
-
-#[test]
-fn test_the_script_has_a_bom_and_crlf_line_ends() {
-    let temp = Temp::new("script");
-    let file = temp.path().join("run.ps1");
-    write_script(&file, "a\nb\n").unwrap();
-    assert_eq!(fs::read(&file).unwrap(), b"\xef\xbb\xbfa\r\nb\r\n");
+    // each check's help names this program and the check's command, never a Python script
+    for (name, doc, _) in crate::CHECKS {
+        assert!(doc.contains(&format!("{PROGRAM} {name} ")), "{name}");
+        assert!(!doc.contains(".py"), "{name}");
+    }
 }
 
 #[test]
@@ -42,13 +34,6 @@ fn test_the_programs_are_copied_and_a_missing_one_is_refused() {
             tools.display()
         )
     );
-}
-
-#[test]
-fn test_every_check_has_a_command_of_its_script() {
-    for (name, script, _, _) in crate::CHECKS {
-        assert_eq!(format!("{}.py", name.replace('-', "_")), *script);
-    }
 }
 
 #[test]

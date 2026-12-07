@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_backup_check.py: native ad blocking, back up to a file, reset and restore from the file,
-//! checked end to end and offline (ROADMAP P5.40), with cloud storage (P5.67) and uBlock Origin's own backup file
+//! `thoron-qa-adblock-lists adblock-backup-check`: native ad blocking, back up to a file, reset and restore from the
+//! file, checked end to end and offline (ROADMAP P5.40), with cloud storage (P5.67) and uBlock Origin's own backup file
 //! (P5.1). A few settings, rules, an allowed site, switches and a list are changed on chrome://adblock; each must
 //! be in the backup, gone after a reset and back after a restore. The steps and the command line:
 //! [`crate::texts::BACKUP_DOC`].

@@ -75,8 +75,8 @@ fn get<'a>(result: &'a Value, key: &str) -> Result<Option<&'a Value>, String> {
 }
 
 /// How far the median of a measure moves: the spread of its series' medians when it was measured in series
-/// (`bench.py --series`), else the spread of its runs. The spread of single runs grows with every outlier: 90
-/// starts with two of 900 ms spread by 210 %, while the medians of their three series spread by 18 %.
+/// (`thoron-qa bench --series`), else the spread of its runs. The spread of single runs grows with every outlier:
+/// 90 starts with two of 900 ms spread by 210 %, while the medians of their three series spread by 18 %.
 fn spread(result: &Value) -> Result<f64, String> {
     let zero = Value::int(0);
     let value = result
@@ -141,8 +141,8 @@ fn len_of(value: &Value) -> Result<usize, String> {
     }
 }
 
-/// Measures the release took another way than the baseline: the baseline in series (`bench.py --series`) and the
-/// release in single runs. Their spreads cannot be compared: the range of 30 single starts is many times the
+/// Measures the release took another way than the baseline: the baseline in series (`thoron-qa bench --series`)
+/// and the release in single runs. Their spreads cannot be compared: the range of 30 single starts is many times the
 /// spread of series' medians, and would hide a real regression as noise.
 pub fn unlike(baseline: &Value, results: &Value) -> Result<Vec<String>, String> {
     let mut out = Vec::new();

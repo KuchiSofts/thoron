@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_soak.py: the memory-leak soak test (ROADMAP Q.4), its verdict, the process tree, the test
-//! pages and the report.
+//! The tests of `thoron-qa-browser soak`: the memory-leak soak test (ROADMAP Q.4), its verdict, the process tree, the
+//! test pages and the report.
 
 use std::cell::{Cell, RefCell};
 use std::io::Read;
@@ -547,7 +547,7 @@ fn test_server_serves_the_pages_and_counts_the_finished_ones() {
             .unwrap()
             .contains(&format!("<title>soak {kind}</title>")));
     }
-    // soak.py's handler answers in HTTP/1.1 (its protocol_version) and has do_GET alone
+    // the Python soak test's handler answers in HTTP/1.1 (its protocol_version) and has do_GET alone
     let page = std::net::TcpStream::connect(pages.base.trim_start_matches("http://")).unwrap();
     let mut page = (page.try_clone().unwrap(), std::io::BufReader::new(page));
     std::io::Write::write_all(&mut page.0, b"GET /dom HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();

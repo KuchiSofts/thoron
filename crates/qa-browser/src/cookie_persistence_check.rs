@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/cookie_persistence_check.py: sign-ins survive restarts and updates, cookies and site storage checked
-//! end to end and offline (ROADMAP P5.9).
+//! `thoron-qa-browser cookie-persistence-check`: sign-ins survive restarts and updates, cookies and site storage
+//! checked end to end and offline (ROADMAP P5.9).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ logout. Steps, all on one throwaway profile:
               are there, read back as they were written
     again     the newer build starts once more: still there
 
-    py -3 -I tools/qa/cookie_persistence_check.py --older <older thoron.exe> --newer <newer thoron.exe>
+    thoron-qa-browser cookie-persistence-check --older <older thoron.exe> --newer <newer thoron.exe>
         --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;

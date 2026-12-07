@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_breakage.py: native ad blocking, breakage on popular sites (ROADMAP P5.17).
+//! The tests of `thoron-qa-adblock-lists adblock-breakage`: native ad blocking, breakage on popular sites (ROADMAP
+//! P5.17).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

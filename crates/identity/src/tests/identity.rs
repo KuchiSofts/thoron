@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_thoron_identity.py
+//! The tests of `thoron-identity`.
 
 use super::fixtures::*;
 use super::*;
@@ -172,7 +172,7 @@ mod install_modes_tests {
 
     #[test]
     fn test_interface_iids_are_thorons_own() {
-        // P2.19: MIDL's dynamic GUIDs put Thoron's IDs into the build (test_thoron_com_ids.py), so the install
+        // P2.19: MIDL's dynamic GUIDs put Thoron's IDs into the build (the com_ids tests), so the install
         // mode registers those, not upstream's that the checked-in MIDL output holds
         let out = edit_install_modes(INSTALL_MODES).unwrap();
         assert!(!out.contains("{0xbb19a0e5"));

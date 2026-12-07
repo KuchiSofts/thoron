@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/qa/tests, one module per Python test file and under the same names, and the tests of what
+//! The Python checks' tests, one module per Python test file and under the same names, and the tests of what
 //! the Rust programs do themselves (Python's number and text formats, its JSON, argparse, zip and gzip).
 
 mod test_adblock_update_check;

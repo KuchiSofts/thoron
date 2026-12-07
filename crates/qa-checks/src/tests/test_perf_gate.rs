@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The performance gate of a release (ROADMAP Q.3): tools/qa/tests/test_perf_gate.py.
+//! The performance gate of a release (ROADMAP Q.3): the Python tests of `thoron-perf-gate`.
 
 use super::{run_cli, Temp};
 use crate::perf_gate as pg;

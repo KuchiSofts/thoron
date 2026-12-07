@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the guide run inside the Sandbox (tools/qa/sandbox_chrome_passwords/guide_run.py, now the
-//! `guide-run` command of thoron-qa-sandbox-inside): what can be checked without Windows Sandbox, Chrome or Thoron.
+//! The tests of the guide run inside the Sandbox (the
+//! `guide-run` command of `thoron-qa-sandbox-inside`): what can be checked without Windows Sandbox, Chrome or Thoron.
 
 use crate::guide_run::*;
 

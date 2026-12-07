@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_release_args.py: Thoron's release build configuration (ROADMAP P2.17).
+//! The tests of `thoron-build release-args`: Thoron's release build configuration (ROADMAP P2.17).
 
 use std::collections::BTreeSet;
 
@@ -94,7 +94,7 @@ fn test_header_names_the_source_and_the_tool() {
     let out = ra::compose(UPSTREAM_WIN, "win", "gz83 efc0fff other/AVX2/win_AVX2_args.gn").unwrap();
     let first = py::splitlines(&out)[0];
     assert!(first.contains("gz83 efc0fff other/AVX2/win_AVX2_args.gn"));
-    // the tool that writes it (tools/build/release_args.py before it moved to Rust)
+    // the tool that writes it (the Python script before it moved to Rust)
     assert!(first.contains("thoron-build release-args"));
 }
 

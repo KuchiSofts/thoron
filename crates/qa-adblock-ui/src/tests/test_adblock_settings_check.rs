@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_settings_check.py: the settings page of native ad blocking (ROADMAP P5.30).
+//! The tests of `thoron-qa-adblock-ui adblock-settings-check`: the settings page of native ad blocking (ROADMAP P5.30).
 
 use std::collections::HashSet;
 use std::path::Path;

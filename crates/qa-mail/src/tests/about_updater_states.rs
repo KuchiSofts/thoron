@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_about_updater_states_check.py: the parts of the check that do not need a browser (the
+//! The tests of `thoron-qa-mail about-updater-states-check`: the parts of the check that do not need a browser (the
 //! server and the proxy speak TLS: Windows only).
 
 use std::cell::RefCell;

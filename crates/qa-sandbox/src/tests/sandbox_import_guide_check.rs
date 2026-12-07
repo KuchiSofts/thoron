@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_guide_check.py: the parts of the check that do not need Windows Sandbox.
-//! Its test of `copy_python` is not here: the check never copied Python, and the Sandbox checks that did copy
+//! The tests of `thoron-qa-sandbox sandbox-import-guide-check`: the parts of the check that do not need Windows
+//! Sandbox. Its test of `copy_python` is not here: the check never copied Python, and the Sandbox checks that did copy
 //! Thoron's Rust programs now.
 
 use std::fs;
@@ -124,10 +124,7 @@ fn test_the_sandbox_gets_the_installer_and_the_two_programs() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon() {
-    let wsb = logon::with_logon(
-        &thoron_qa::sandbox_install_check::wsb(std::path::Path::new("work")),
-        LOGON,
-    );
+    let wsb = crate::sandbox_import_guide_check::wsb(std::path::Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-guide-logon</Command>"),
         "{wsb}"

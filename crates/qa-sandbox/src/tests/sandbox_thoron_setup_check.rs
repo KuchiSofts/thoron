@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_thoron_setup_check.py: the parts of the check that run without Windows Sandbox.
+//! The tests of `thoron-qa-sandbox sandbox-thoron-setup-check`: the parts of the check that run without Windows
+//! Sandbox.
 
 use std::cell::Cell;
 use std::fs;

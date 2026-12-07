@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_advanced_check.py: native ad blocking, the settings uBlock Origin has that came last
+//! `thoron-qa-adblock-ui adblock-advanced-check`: native ad blocking, the settings uBlock Origin has that came last
 //! ("Auto-update filter lists", "I am an advanced user", "Block media elements larger than N kB"), checked end to
 //! end and offline (ROADMAP P5.46). Its whole description is [`DOC`].
 
@@ -36,7 +36,7 @@ nothing leaves the PC). The profile starts with "Auto-update filter lists" off. 
     media       with "Block media elements larger than" on: at 50 kB the sound fails to load, at 200 kB it loads
     saved       options.json on disk has the size and auto-update off
 
-    py -3 -I tools/qa/adblock_advanced_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-advanced-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

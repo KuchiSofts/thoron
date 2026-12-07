@@ -1,11 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_guides_check.py: the Windows user guides followed step by step on a clean Windows, in Windows
-//! Sandbox (ROADMAP D.2). Its whole description is [`DOC`], the help of `thoron-qa-sandbox sandbox-guides-check`.
+//! `thoron-qa-sandbox sandbox-guides-check`: the Windows user guides followed step by step on a clean Windows, in
+//! Windows Sandbox (ROADMAP D.2). Its whole description is [`DOC`], its help.
 //!
-//! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py.
+//! The portable package is made with thoron-release's library (`portable::build`, the code of `thoron-release
+//! portable`), where the Python check ran the Python tool as a program.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `guides-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`. The dialogs are found and pressed, and
@@ -22,7 +22,7 @@ use thoron_common::sha256;
 use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb, Results};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb, Results};
 use thoron_qa::uia::{self, Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -56,13 +56,18 @@ default button of the uninstall question), never by their words; UI Automation r
 Not followed here: downloading from GitHub and the minisign check (no network, no published key yet),
 and "Windows protected your PC" (the files carry no mark of a download in the Sandbox).
 
-    py -3 -I tools/qa/sandbox_guides_check.py --installer <thoron_AVX2_mini_installer.exe>
+    thoron-qa-sandbox sandbox-guides-check --installer <thoron_AVX2_mini_installer.exe>
         --chrome-bin <Chrome-bin> --launcher <thoron_launcher.exe> --updater <thoron_update.exe> --work <scratch>
         [--tools <target>\release]
 "#;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "guides-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -756,7 +761,7 @@ pub fn run(
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-guides.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     let results = work.join("out/results.json");
     let end = py::monotonic() + timeout;
@@ -815,8 +820,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-guides-check";
-    let help = shared::doc(DOC, "sandbox_guides_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

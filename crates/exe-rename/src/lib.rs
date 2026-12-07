@@ -15,7 +15,7 @@
 //! restoring `App Paths\thorium.exe` to Thorium's own path. Every changed value, shortcut and file is
 //! saved first in a new backup folder, and `restore` puts everything back.
 //!
-//! This is `tools/migrate/exe_rename.py` as a Rust program: the same command line (argparse's usage, help and
+//! `thoron-exe-rename` is the Python tool as a Rust program: the same command line (argparse's usage, help and
 //! errors), plan, words, undo record (`plan.json`, byte for byte) and exit codes. The registry is read and written
 //! through Windows' own functions as Python's `winreg` does it; shortcuts through the shell's own COM objects
 //! (IShellLinkW, IPersistFile), which WScript.Shell used under the Python tool's PowerShell, with the same fields,

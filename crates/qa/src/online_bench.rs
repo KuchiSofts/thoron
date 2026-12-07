@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The part of tools/qa/online_bench.py (the online benchmark suites, ROADMAP Q.1) that other checks use: the
+//! The part of `thoron-qa-browser online-bench` (the online benchmark suites, ROADMAP Q.1) that other checks use: the
 //! switches that keep a covered window rendering at full speed.
 
 /// A window another window covers is not slowed down, nor are its timers.

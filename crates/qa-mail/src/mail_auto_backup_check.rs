@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_auto_backup_check.py: Thoron M-Notifier's backup written by itself into a chosen folder,
+//! `thoron-qa-mail mail-auto-backup-check`: Thoron M-Notifier's backup written by itself into a chosen folder,
 //! checked end to end and offline (ROADMAP P5.77). The whole text is [`crate::texts::MAIL_AUTO_BACKUP_DOC`].
 
 use std::io::Write;

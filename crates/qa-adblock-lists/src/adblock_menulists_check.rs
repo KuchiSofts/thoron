@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_menulists_check.py: native ad blocking, the filter lists in the blocker's menu, checked end
-//! to end and offline (ROADMAP P5.71). The menu of the shield, opened as a tab, switches EasyPrivacy off and on,
-//! asks for every list again, and adds a list by its address and removes it, against a local list server. The
+//! `thoron-qa-adblock-lists adblock-menulists-check`: native ad blocking, the filter lists in the blocker's menu,
+//! checked end to end and offline (ROADMAP P5.71). The menu of the shield, opened as a tab, switches EasyPrivacy off
+//! and on, asks for every list again, and adds a list by its address and removes it, against a local list server. The
 //! steps and the command line: [`crate::texts::MENULISTS_DOC`].
 
 use std::io::Write;

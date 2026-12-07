@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/ui_look_check.py: pictures of the hand-ported Thorium UI options in a running build, beside the same
-//! in an older one (ROADMAP P2.23). Each configuration starts the browser in a real window on the screen with a
-//! throwaway profile, offline, with three local tabs; only the browser's own windows are captured, each by itself
+//! `thoron-qa-adblock-lists ui-look-check`: pictures of the hand-ported Thorium UI options in a running build, beside
+//! the same in an older one (ROADMAP P2.23). Each configuration starts the browser in a real window on the screen with
+//! a throwaway profile, offline, with three local tabs; only the browser's own windows are captured, each by itself
 //! (PrintWindow), never the screen. The pictures are for a person to compare; nothing is judged. Windows only.
 //! The whole text and the command line: [`crate::texts::UI_LOOK_DOC`].
 

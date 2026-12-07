@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! thoron-demo: Thoron's demo recordings, made again from a build (the port of tools/docs/demo/record.py, with
-//! its arguments and what it prints).
+//! thoron-demo: Thoron's demo recordings, made again from a build (the port of the Python demo recorder, with
+//! its arguments and what it printed).
 
 use std::io::{self, Write};
 use std::path::PathBuf;

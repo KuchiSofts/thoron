@@ -21,7 +21,7 @@ fn write(root: &Path, rel: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// test_patch_licenses.py's test_runs_as_a_script: it runs, and it does not stop on a patch that is missing.
+/// The Python tool's test_runs_as_a_script: it runs, and it does not stop on a patch that is missing.
 #[test]
 fn test_runs_as_a_script() {
     let tmp = TempDir::new("thoron-test-").unwrap();
@@ -51,7 +51,7 @@ fn test_runs_as_a_script() {
         .contains("| `a.patch` | unknown | **UNKNOWN** | patch file missing |"));
 }
 
-/// test_unlicensed_patches.py's test_check_names_a_missing_record_and_main_reports, as the program prints it.
+/// The Python tool's test of the same name, as the program prints it.
 #[test]
 fn test_check_names_a_missing_record_and_main_reports() {
     let tmp = TempDir::new("thoron-test-").unwrap();

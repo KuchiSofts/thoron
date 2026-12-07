@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/credits/tests/test_contributors.py, under the same names, and the program's own.
+//! The tests of `thoron-credits`: the Python tool's tests, under the same names, and the program's own.
 
 use super::*;
 use thoron_common::python::TempDir;
@@ -151,7 +151,7 @@ fn counts_and_names_as_python_reads_them() {
     );
 }
 
-/// Python's exceptions, word for word (checked against contributors.py).
+/// Python's exceptions, word for word (checked against the Python tool).
 #[test]
 fn what_stops_it_is_what_stopped_python() {
     let error = |json: &str| {
@@ -207,7 +207,7 @@ fn a_huge_count_stays_exact() {
     );
 }
 
-/// gh's output as Python's subprocess.run read it (checked against contributors.py with a stand-in gh).
+/// gh's output as Python's subprocess.run read it (checked against the Python tool with a stand-in gh).
 #[test]
 fn gh_output_as_python_reads_it() {
     let args = gh_args("o/r");

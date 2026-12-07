@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_ui_look_check.py: the parts of the UI check that do not need a browser.
+//! The tests of `thoron-qa-adblock-lists ui-look-check`: the parts of the UI check that do not need a browser.
 
 use crate::ui_look_check as ui;
 

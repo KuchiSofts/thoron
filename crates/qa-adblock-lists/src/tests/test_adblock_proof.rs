@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_proof.py: native ad blocking, proof measurements: the offline comparison (ROADMAP
-//! P5.17).
+//! The tests of `thoron-qa-adblock-lists adblock-proof`: native ad blocking, proof measurements: the offline comparison
+//! (ROADMAP P5.17).
 
 use std::collections::BTreeSet;
 use std::io::{Read, Write};

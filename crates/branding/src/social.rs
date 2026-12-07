@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Thoron's GitHub social preview and release banner (ROADMAP B.4), as tools/branding/social.py made them: built
+//! Thoron's GitHub social preview and release banner (ROADMAP B.4), as the Python tool made them: built
 //! from the logo SVG so they never drift from it, and rendered with the same headless browser as the icons and the
 //! wordmark. `thoron-social-preview.png` (1280 x 640, what GitHub shows when the repository is linked; its own text
 //! keeps 80 px from every edge, as GitHub asks) and `thoron-release-banner.png` (1280 x 320, the top of the release

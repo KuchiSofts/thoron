@@ -59,6 +59,7 @@ fn without_a_command_it_says_what_there_is() {
     for command in COMMANDS {
         assert!(usage.contains(&format!("    {command} ")), "{command}");
     }
+    assert!(!usage.contains(".py"), "{usage}");
     assert_eq!(run(&["nothing"]).status.code(), Some(2));
     assert_eq!(run(&["--help"]).status.code(), Some(0));
 }

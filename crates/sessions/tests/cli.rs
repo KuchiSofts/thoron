@@ -31,7 +31,7 @@ fn digest(text: &str) -> String {
 
 #[test]
 fn read_prints_what_the_python_tool_printed() {
-    // sessions.py read --file <the golden file>: json.dumps(reading, indent=2, ensure_ascii=False) (here with
+    // the Python tool's read --file <the golden file>: json.dumps(reading, indent=2, ensure_ascii=False) (here with
     // \n line ends, where Python's print wrote \r\n on Windows)
     for (name, want) in [
         ("chrome/Session_13439326313952943", "d39baf5ba6b2ea4c"),

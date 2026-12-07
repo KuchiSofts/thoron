@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/portable_passphrase_check.py (a portable copy locked with a passphrase, ROADMAP P4.9)
+//! The parts of `thoron-qa-portable portable-passphrase-check` (a portable copy locked with a passphrase, ROADMAP P4.9)
 //! that other checks use: the passphrase page, the made-up passphrase and the key file's name, a local page that
 //! sets a cookie and shows the cookies it gets, and one start of the browser driven through DevTools.
 

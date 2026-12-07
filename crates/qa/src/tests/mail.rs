@@ -1,11 +1,12 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the mail checks' shared parts: tools/qa/tests/test_mail_check.py (the feed made up, a label's
-//! feed), test_mail_imap_check.py (the date, the server) and the server behind TLS (here with a stand-in TLS side,
-//! so that the server's own part is checked on every system), under the same names; and the scripts the pages
-//! send, as the Python pages send them. test_mail_bridge_check.py's tests with Windows' TLS and the certificate's
-//! fingerprint (TLS by `mail_imap_check::Tls`) are thoron-qa-mail's (tests::mail_bridge).
+//! The tests of the mail checks' shared parts: those of `thoron-qa-mail mail-check` (the feed made up, a label's
+//! feed), of `thoron-qa-mail mail-imap-check` (the date, the server) and the server behind TLS (here with a
+//! stand-in TLS side, so that the server's own part is checked on every system), under the same names; and the
+//! scripts the pages send, as the Python pages send them. The tests of `thoron-qa-mail mail-bridge-check` with
+//! Windows' TLS and the certificate's fingerprint (TLS by `mail_imap_check::Tls`) are thoron-qa-mail's
+//! (tests::mail_bridge).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;

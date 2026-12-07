@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_tabs_check.py: open tabs and extensions in Settings' import (ROADMAP P3.22,
-//! P3.14): the browsers made for the Sandbox, the comparison of their windows with Thoron's session, and the
+//! The tests of `thoron-qa-sandbox sandbox-import-tabs-check`: open tabs and extensions in Settings' import (ROADMAP
+//! P3.22, P3.14): the browsers made for the Sandbox, the comparison of their windows with Thoron's session, and the
 //! reading of the results; and the page server handed in, not Python.
 
 use std::cell::Cell;
@@ -510,7 +510,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_and_the_pages_are_handed_in() {
-    let wsb = logon::with_logon(&crate::sandbox_vivaldi_opera_check::wsb(Path::new("work")), LOGON);
+    let wsb = crate::sandbox_import_tabs_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-tabs-logon</Command>"),
         "{wsb}"

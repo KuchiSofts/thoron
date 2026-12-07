@@ -22,9 +22,9 @@
 //!     "grey");
 //!   - a pinned tab is never in a group, and the pinned tabs of a window come first, as Thoron needs them.
 //!
-//! This is the Rust program that replaced `tools/migrate/firefox_sessions.py` (and its fuzzer,
-//! `fuzz_firefox_sessions.py`): the same command lines (argparse's usage, help and errors), readings, refusals,
-//! words and exit codes. Where it differs, it is on purpose:
+//! This is the Rust program that replaced the Python tool (its fuzzer is `thoron-fuzz-firefox-sessions` now): the
+//! same command lines (argparse's usage, help and errors), readings, refusals, words and exit codes. Where it
+//! differs, it is on purpose:
 //! - a title or a page address of hundreds of MB costs what a short one does (only what can come over is
 //!   looked at), with the same reading;
 //! - an import that fails after Thoron's own session was set aside brings it back (as thoron-sessions does);
@@ -1027,7 +1027,7 @@ from 1), the tab groups (`groups`: id, name, colour, collapsed) and the recently
 This module trusts no byte of it: the file size, the unpacked size, the counts and the lengths are capped, the
 LZ4 block is checked as it is unpacked, every value is checked for its type, and bad input raises
 `FirefoxSessionError` (a `sessions.SessionError`), never another exception or a hang. What a reading gives is the
-reading of `sessions.py` (the same keys), so the rest of Thoron's import treats both browsers alike:
+reading of `thoron-sessions` (the same keys), so the rest of Thoron's import treats both browsers alike:
 
   - only web pages come over (http, https, ftp and file addresses); Firefox's own pages (about:, moz-extension:,
     view-source:, ...) have no meaning in Thoron and are counted in `dropped`, and a tab left with no page is
@@ -1042,7 +1042,8 @@ reading of `sessions.py` (the same keys), so the rest of Thoron's import treats 
         writes the session Firefox would restore as a Thoron session file (`Sessions/Session_<time>`), checked by
         reading it back; Firefox's files are only read, and hashed before and after. Refused while either browser
         runs, for a Thoron profile that has never started, and when the Thoron profile has a session of its own
-        (`--set-aside` keeps that one in a folder inside `Sessions/`); `--restore-on-next-start` as in sessions.py.
+        (`--set-aside` keeps that one in a folder inside `Sessions/`); `--restore-on-next-start` as in
+        thoron-sessions.
 ";
 
 /// The command line as the Python tool's argparse read it: `read` and `import`.

@@ -4,7 +4,7 @@
 //! The checks' docstrings, word for word: the help of each command (its command line names this program when
 //! it is shown).
 
-/// tools/qa/adblock_syntax_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-syntax-check`
+/// The help of `thoron-qa-adblock-engine adblock-syntax-check` (the Python check's docstring).
 pub const SYNTAX_DOC: &str = r#"Native ad blocking, the rest of the filter syntax, checked end to end and offline (ROADMAP P5.22):
 procedural hide rules (`:shadow()` among them), `$removeparam`, `$csp`, `$permissions` and `method=`.
 
@@ -41,11 +41,11 @@ in four modes:
 Besides the list rules, the page-side runner for procedural rules (procedural.js) is run on a fixture page
 with a battery of hand-written rules, one per operator, and looked at again after the page changes.
 
-    py -3 -I tools/qa/adblock_syntax_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-syntax-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode and the runner battery pass.
 "#;
 
-/// tools/qa/adblock_cosmetic_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-cosmetic-check`
+/// The help of `thoron-qa-adblock-engine adblock-cosmetic-check` (the Python check's docstring).
 pub const COSMETIC_DOC: &str = r#"Native ad blocking, scriptlets and hide rules, checked end to end and offline (ROADMAP P5.20).
 
 The check uses the browser's own bundled lists. It looks in them for a site that has both a simple
@@ -61,11 +61,11 @@ serves a small page under that site's name from a local server (host-resolver ru
     frame      the same page inside a frame of a page on 127.0.0.1: all of it applies in the frame too
     site-off   ads allowed on that site (the per-site switch): nothing is touched
 
-    py -3 -I tools/qa/adblock_cosmetic_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-cosmetic-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;
 
-/// tools/qa/adblock_redirect_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-redirect-check`
+/// The help of `thoron-qa-adblock-engine adblock-redirect-check` (the Python check's docstring).
 pub const REDIRECT_DOC: &str = r#"Native ad blocking, redirects, checked end to end and offline (ROADMAP P5.25).
 
 A request the lists allow can be redirected by its server to something they block, or to an address with a
@@ -89,11 +89,11 @@ and opens two more addresses in tabs of their own:
 in three modes: control (native blocking off: every redirect is followed as it is), native, and site-off
 (ads allowed on the site: as control).
 
-    py -3 -I tools/qa/adblock_redirect_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-redirect-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;
 
-/// tools/qa/adblock_worker_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-worker-check`
+/// The help of `thoron-qa-adblock-engine adblock-worker-check` (the Python check's docstring).
 pub const WORKER_DOC: &str = r#"Native ad blocking, the scripts workers start from, prefetches and WebSockets, checked offline
 (ROADMAP P5.27, P5.29).
 
@@ -117,11 +117,11 @@ of them:
 in three modes: control (native blocking off: everything is fetched and runs), native, and site-off (ads
 allowed on the site: as control).
 
-    py -3 -I tools/qa/adblock_worker_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-worker-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;
 
-/// tools/qa/adblock_earlyhints_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-earlyhints-check`
+/// The help of `thoron-qa-adblock-engine adblock-earlyhints-check` (the Python check's docstring).
 pub const EARLYHINTS_DOC: &str = r#"Native ad blocking, preloads announced by "103 Early Hints", checked end to end and offline (ROADMAP P5.28).
 
 While a server works on a page, it may send "103 Early Hints" with `Link: <...>; rel=preload` headers, and
@@ -135,11 +135,11 @@ which hosts were asked.
     control    native blocking off: both are asked (this also shows the browser acts on early hints)
     site-off   ads allowed on the page's site: both are asked
 
-    py -3 -I tools/qa/adblock_earlyhints_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-earlyhints-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;
 
-/// tools/qa/adblock_header_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-header-check`
+/// The help of `thoron-qa-adblock-engine adblock-header-check` (the Python check's docstring).
 pub const HEADER_DOC: &str = r#"Native ad blocking, `$header` rules, checked end to end and offline (ROADMAP P5.26).
 
 A `$header` rule ends a request when the server's answer carries a header the rule names. The check takes
@@ -159,11 +159,11 @@ of them, in three modes:
     native     native blocking on: the answer with the header ends the request, the other one loads
     site-off   ads allowed on the page's site (the per-site switch): everything loads
 
-    py -3 -I tools/qa/adblock_header_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-header-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every case passes in every mode.
 "#;
 
-/// tools/qa/adblock_uritransform_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-uritransform-check`
+/// The help of `thoron-qa-adblock-engine adblock-uritransform-check` (the Python check's docstring).
 pub const URITRANSFORM_DOC: &str = r#"Native ad blocking, `$uritransform`, checked end to end and offline (ROADMAP P5.26).
 
 A `$uritransform` rule makes another address of a request's own, with a regular expression and a
@@ -178,11 +178,11 @@ name fails, so nothing leaves the PC. The server writes down every address it is
 blocking on, only the changed address may be asked for; with blocking off (control), and with ads allowed
 on the page's site (site-off), only the address as it was.
 
-    py -3 -I tools/qa/adblock_uritransform_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-uritransform-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every case passes in every mode.
 "#;
 
-/// tools/qa/adblock_htmlfilter_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-htmlfilter-check`
+/// The help of `thoron-qa-adblock-engine adblock-htmlfilter-check` (the Python check's docstring).
 pub const HTMLFILTER_DOC: &str = r#"Native ad blocking, what uBlock Origin does to an answer before the page reads it (in Firefox; here in every
 page), checked end to end and offline (ROADMAP P5.66).
 
@@ -202,11 +202,11 @@ nothing leaves the PC). Steps:
     structure (P5.68) rules on the page's structure (`:upward()`, `:has()` in `:not()`, combinators): a script
               they name does not run where their conditions hold, and runs where they do not
 
-    py -3 -I tools/qa/adblock_htmlfilter_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-htmlfilter-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_cname_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-cname-check`
+/// The help of `thoron-qa-adblock-engine adblock-cname-check` (the Python check's docstring).
 pub const CNAME_DOC: &str = r#"Thoron adblock's CNAME uncloaking, checked end to end and offline (ROADMAP P5.18).
 
 A tracker can hide under a site's own name: in DNS, metrics.news.example is a name for the tracker's host, so
@@ -224,11 +224,11 @@ every name (host-resolver rules; nothing leaves the PC), and a switch the browse
     cost      what the look at a canonical name adds: images from a host with one (checked, let through)
               against images from a host without, taken in turns; the middle times may differ by 15 ms at most
 
-    py -3 -I tools/qa/adblock_cname_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-cname-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_fakes_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-fakes-check`
+/// The help of `thoron-qa-adblock-engine adblock-fakes-check` (the Python check's docstring).
 pub const FAKES_DOC: &str = r#"Thoron adblock, a blocked request that the page's own scriptlet would answer, checked end to end and offline
 (ROADMAP P5.72).
 
@@ -245,11 +245,11 @@ rules; every other name fails, so nothing leaves the PC); My filters block two o
     worker   a worker's call to it: answered by the network the same way (status 200, empty), never sent
     plain    a worker's call to the second address, which no scriptlet answers: refused (status 0), never sent
 
-    py -3 -I tools/qa/adblock_fakes_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-fakes-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_largemedia_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-largemedia-check`
+/// The help of `thoron-qa-adblock-engine adblock-largemedia-check` (the Python check's docstring).
 pub const LARGEMEDIA_DOC: &str = r#"Native ad blocking, "Temporarily allow large media", checked end to end and offline (ROADMAP P5.62).
 
 As uBlock Origin: with "no large media" on for a site, a video over the size set is stopped, and gets a bar to
@@ -262,11 +262,11 @@ leaves the PC). Steps:
     click     a person's click on the bar: the video is asked for again and let through (the logger)
     other     another site still has its large media stopped
 
-    py -3 -I tools/qa/adblock_largemedia_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-largemedia-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_urlrules_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-urlrules-check`
+/// The help of `thoron-qa-adblock-engine adblock-urlrules-check` (the Python check's docstring).
 pub const URLRULES_DOC: &str = r#"Native ad blocking, uBlock Origin's dynamic URL filtering in My rules, checked end to end and offline
 (ROADMAP P5.60).
 
@@ -281,11 +281,11 @@ name fails, so nothing leaves the PC). Steps:
     why       the logger's "Why?" for the /extra/ script names the address rule
     problems  an address rule with another scheme or an unknown type is named as no rule
 
-    py -3 -I tools/qa/adblock_urlrules_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-urlrules-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_urlskip_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-urlskip-check`
+/// The help of `thoron-qa-adblock-engine adblock-urlskip-check` (the Python check's docstring).
 pub const URLSKIP_DOC: &str = r#"Native ad blocking, `$urlskip`, checked end to end and offline (ROADMAP P5.26).
 
 A `$urlskip` rule sends a navigation to a tracking redirector straight to the address that is written
@@ -303,11 +303,11 @@ With native blocking on:
 
 With native blocking off (control), a navigation to the redirector goes to the redirector.
 
-    py -3 -I tools/qa/adblock_urlskip_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-urlskip-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every scenario passes in both modes.
 "#;
 
-/// tools/qa/adblock_rules_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-rules-check`
+/// The help of `thoron-qa-adblock-engine adblock-rules-check` (the Python check's docstring).
 pub const RULES_DOC: &str = r#"Native ad blocking, "My rules" (uBlock Origin's dynamic filtering), checked end to end and offline (ROADMAP
 P5.44).
 
@@ -326,11 +326,11 @@ a person would. Steps:
     allow    `<page> <other host> * allow` added: the other site's script runs (an allow rule beats the
              switch, as in uBlock Origin, where the switch is a rule too)
 
-    py -3 -I tools/qa/adblock_rules_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-rules-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_strict_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-strict-check`
+/// The help of `thoron-qa-adblock-engine adblock-strict-check` (the Python check's docstring).
 pub const STRICT_DOC: &str = r#"Native ad blocking, strict blocking: a page the lists block is not opened, checked end to end and offline
 (ROADMAP P5.37).
 
@@ -346,11 +346,11 @@ and the first `$all` rule of uBlock Origin's badware list.
                a plain address offers it as a link, and the link opens it
     site-off   ads allowed on the host of the plain host rule: its page opens
 
-    py -3 -I tools/qa/adblock_strict_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-strict-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;
 
-/// tools/qa/adblock_proceed_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-proceed-check`
+/// The help of `thoron-qa-adblock-engine adblock-proceed-check` (the Python check's docstring).
 pub const PROCEED_DOC: &str = r#"Native ad blocking, opening a page strict blocking stopped, as uBlock Origin's "Proceed", checked end to end
 and offline (ROADMAP P5.49).
 
@@ -364,11 +364,11 @@ Origin's badware list in the bundled lists: its first `$doc` rule and its first 
     other    the `$all` host's page is still blocked (only that site was opened)
     always   "Always on this site" on it: the page opens and the switch "no-strict" is saved for its host
 
-    py -3 -I tools/qa/adblock_proceed_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-proceed-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_hosts_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-hosts-check`
+/// The help of `thoron-qa-adblock-engine adblock-hosts-check` (the Python check's docstring).
 pub const HOSTS_DOC: &str = r#"Thoron adblock, lines that only name a host: the host is stopped, checked end to end and offline (ROADMAP S.14).
 
 Lists of harmful sites are often written as plain host names ("bad.example"), or as a hosts file
@@ -382,11 +382,11 @@ leaves the PC) and writes down which hosts were asked. Steps:
               (the blocked page names the site, the server is not asked), also under another name of the host
     others    a page that only mentions such a host in its address opens, and so does the page of another host
 
-    py -3 -I tools/qa/adblock_hosts_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-hosts-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_handover_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-handover-check`
+/// The help of `thoron-qa-adblock-engine adblock-handover-check` (the Python check's docstring).
 pub const HANDOVER_DOC: &str = r#"Native ad blocking on by default, and the hand-over from uBlock Origin, checked end to end and offline
 (ROADMAP P5.17, P5.24).
 
@@ -400,11 +400,11 @@ rules; every other name fails, so nothing leaves the PC). Steps:
     kept      that profile started again with the built-in blocker on: uBlock Origin is still there and on
     both      the menu says that both are on; "Keep both" hides it for good, also when the menu opens again
 
-    py -3 -I tools/qa/adblock_handover_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-handover-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 
-/// tools/qa/adblock_site_switch_check.py's docstring: the help of `thoron-qa-adblock-engine adblock-site-switch-check`
+/// The help of `thoron-qa-adblock-engine adblock-site-switch-check` (the Python check's docstring).
 pub const SITE_SWITCH_DOC: &str = r#"Native ad blocking, per-site switch, checked offline (ROADMAP P5.16).
 
 Thoron's native ad blocking uses Chromium's per-site "Ads" setting as its switch: page info and
@@ -424,6 +424,6 @@ with the ThoronNativeAdblock feature, makes the choice the way the Settings page
     restart     the "site" profile after a normal browser exit, with no new choice: the browser kept it,
                 and still blocks nothing there
 
-    py -3 -I tools/qa/adblock_site_switch_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-engine adblock-site-switch-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;

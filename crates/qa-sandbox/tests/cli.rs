@@ -39,7 +39,7 @@ fn without_a_command_it_says_what_there_is() {
 
 #[test]
 fn each_check_has_its_docstring_as_help() {
-    for (command, script, doc, _) in CHECKS {
+    for (command, doc, _) in CHECKS {
         let out = run(PROGRAM, &[command, "-h"]);
         assert_eq!(out.status.code(), Some(0), "{command}");
         let help = text(&out.stdout);
@@ -51,12 +51,14 @@ fn each_check_has_its_docstring_as_help() {
         );
         let first = doc.lines().next().unwrap();
         assert!(help.contains(first), "{command}");
-        assert!(
-            !help.contains(&format!("tools/qa/{script}")),
-            "{command} names the Python script"
+        assert!(!help.contains(".py"), "{command} names a Python script");
+        // the name of the Python script it was works as the command too
+        let script = format!("{}.py", command.replace('-', "_"));
+        assert_eq!(
+            run(PROGRAM, &[script.as_str(), "-h"]).status.code(),
+            Some(0),
+            "{script}"
         );
-        // the Python script's name works as the command too
-        assert_eq!(run(PROGRAM, &[script, "-h"]).status.code(), Some(0), "{script}");
     }
 }
 

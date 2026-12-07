@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Checks of a built browser: the smoke test (`smoke`, from tools/build/smoke.py) and the Manifest V2 ad-blocking
-//! check (`mv2-check`, from tools/build/mv2_check.py), with the Python tools' arguments, output and exit codes.
+//! Checks of a built browser: the smoke test (`smoke`) and the Manifest V2 ad-blocking check (`mv2-check`), with
+//! the Python tools' arguments, output and exit codes.
 //! What Python would have stopped with (an exception the tool did not catch) ends the program with the last line
 //! of its traceback on stderr and exit status 1.
 
@@ -27,7 +27,7 @@ pub struct Uncaught(pub String);
 
 pub const PROGRAM: &str = "thoron-browser-checks";
 
-/// The smoke test's command line (smoke.py's argparse).
+/// The smoke test's command line (the Python tool's argparse).
 pub fn smoke_parser() -> Parser {
     Parser::new(
         "thoron-browser-checks smoke",
@@ -41,7 +41,7 @@ pub fn smoke_parser() -> Parser {
     )
 }
 
-/// The Manifest V2 check's command line (mv2_check.py's argparse).
+/// The Manifest V2 check's command line (the Python tool's argparse).
 pub fn mv2_check_parser() -> Parser {
     Parser::new(
         "thoron-browser-checks mv2-check",

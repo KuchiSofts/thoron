@@ -1,11 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_browser_update_check.py: a Linux copy that updates itself, updated by its own updater (ROADMAP
-//! P3.23), run on Windows. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux linux-browser-update-check`. Inside the test machine, `serve` is the stand-in for github.com
-//! (TLS through the machine's OpenSSL) and `drive` the browser's About page through DevTools (the Python check
-//! wrote them there as serve.py and drive.py); the profile is checked with `thoron-profile-check`.
+//! `thoron-qa-linux linux-browser-update-check`: a Linux copy that updates itself, updated by its own updater (ROADMAP
+//! P3.23), run on Windows. Its whole description, its help, is [`DOC`]. Inside the test machine, `serve` is the
+//! stand-in for github.com (TLS through the machine's OpenSSL) and `drive` the browser's About page through DevTools
+//! (the Python check wrote them there as two Python scripts); the profile is checked with `thoron-profile-check`.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -46,8 +45,8 @@ fn value_error(text: impl Into<String>) -> Error {
     Error::Value(text.into())
 }
 
-/// The portable package with its version folder named `newer` (about_updater_states_check.py does the same for
-/// the Windows .zip).
+/// The portable package with its version folder named `newer` (`thoron-qa-mail about-updater-states-check` does the
+/// same for the Windows .zip).
 pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path) -> Result<PathBuf> {
     let raw = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
     let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
@@ -363,7 +362,7 @@ pub fn connection<S: Read + Write>(conn: &mut S, www: &Path, log: &Path) -> io::
     }
 }
 
-/// `serve.py`: the stand-in for github.com on 127.0.0.1:`port`, over TLS with tls/server.crt and server.key.
+/// `serve`: the stand-in for github.com on 127.0.0.1:`port`, over TLS with tls/server.crt and server.key.
 #[cfg(target_os = "linux")]
 pub fn serve(www: &Path, tls_dir: &Path, port: u16, log: &Path) -> Result<()> {
     use std::sync::Arc;
@@ -439,7 +438,7 @@ fn line(port: u16, read: &str) -> Result<String> {
     })
 }
 
-/// `drive.py`: `update` asks the About page to look and waits for the relaunch request, `close` ends the browser as
+/// `drive`: `update` asks the About page to look and waits for the relaunch request, `close` ends the browser as
 /// from its menu; what it saw goes to `out`.
 pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) -> Result<()> {
     let mut found = json!({"texts": [], "beats": [], "errors": []});
@@ -641,8 +640,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_browser_update_check", "linux-browser-update-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

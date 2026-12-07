@@ -21,8 +21,8 @@
 //! thoron-updater-handoff-check --updater <out>\thoron_update.exe --work <scratch dir>
 //! ```
 //!
-//! Exit status 0 only when every step passes. This is the Rust program that replaced
-//! `tools/qa/updater_handoff_check.py`.
+//! Exit status 0 only when every step passes. This is `thoron-updater-handoff-check`, the Rust program that replaced
+//! the Python check.
 
 use crate::py::{self, Crash};
 use crate::{crashed, stop};

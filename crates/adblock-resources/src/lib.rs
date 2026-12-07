@@ -18,7 +18,7 @@
 //! signature holds and the serial is higher than the one in use, and checks it again each time it reads it
 //! (components/thoron_adblock/list_store.cc). The browser holds only the public key; the private key never enters
 //! the repository, the build machine's tree or any log. The signatures are byte for byte the ones
-//! tools/release/adblock_resources.py makes.
+//! the Python tool made.
 
 use std::io::Write;
 use std::path::Path;

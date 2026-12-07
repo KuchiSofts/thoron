@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/migrate/tests/test_exe_rename.py, under the same names, with an in-memory registry and
+//! The tests of `thoron-exe-rename`: the Python tool's tests, under the same names, with an in-memory registry and
 //! shortcuts; and the ones for what the Rust program does itself (Python's paths, IGNORECASE and undo record).
 
 use super::*;

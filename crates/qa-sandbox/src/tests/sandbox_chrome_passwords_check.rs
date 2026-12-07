@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_chrome_passwords_check.py: the parts of the check that run without Windows
-//! Sandbox. The Sandbox gets the program `thoron-qa-sandbox-inside` (its `guide-run` command) where it got Python
-//! and guide_run.py; the tests of what runs inside are in guide_run.rs.
+//! The tests of `thoron-qa-sandbox sandbox-chrome-passwords-check`: the parts of the check that run without Windows
+//! Sandbox. The Sandbox gets the program `thoron-qa-sandbox-inside` (its `guide-run` command) where it got Python and
+//! the guide script; the tests of what runs inside are in guide_run.rs.
 
 use std::cell::Cell;
 use std::fs;
@@ -115,7 +115,7 @@ fn test_the_sandbox_starts_the_program_inside_at_logon() {
         "{config}"
     );
     // the rest is thoron-qa's Sandbox with networking on, as before
-    let networking = thoron_qa::sandbox_vivaldi_opera_check::wsb(temp.path());
+    let networking = thoron_qa::sandbox_vivaldi_opera_check::wsb(temp.path(), "any-logon");
     let start = networking.find("<LogonCommand>").unwrap();
     assert_eq!(config[..start], networking[..start]);
     assert!(config.contains("<Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>"));

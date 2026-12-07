@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_cookie_persistence_check.py: sign-ins survive restarts and updates, the offline check's
-//! judge (ROADMAP P5.9).
+//! The tests of `thoron-qa-browser cookie-persistence-check`: sign-ins survive restarts and updates, the offline
+//! check's judge (ROADMAP P5.9).
 
 use serde_json::{json, Value};
 

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The upstream patch series file, read as tools/build/rebase_report.py's `parse_series` reads it.
+//! The upstream patch series file, read as `parse_series` of `thoron-build rebase-report` reads it.
 
 use thoron_common::python::{splitlines, strip};
 

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_extensions_check.py: what the check makes of the Sandbox's results (I5 of
-//! the threat model). Its test of data.py (Python run in the Sandbox) is a test of `extensions-data` here.
+//! The tests of `thoron-qa-sandbox sandbox-import-extensions-check`: what the check makes of the Sandbox's results (I5
+//! of the threat model). Its test of the data script (Python run in the Sandbox) is a test of `extensions-data` here.
 
 use std::cell::Cell;
 use std::fs;
@@ -90,7 +90,7 @@ fn test_the_source_must_keep_it() {
 
 #[test]
 fn test_the_steps_name_the_extension_and_run_extensions_data_not_python() {
-    // data.py is the inside program's extensions-data now
+    // the data script is the inside program's extensions-data now
     assert_eq!(INSIDE[0].0, "extensions-data");
     assert_eq!(INSIDE[1].0, LOGON);
     assert!(extension_info().contains(&format!("e.id === '{EXTENSION}'")));
@@ -163,7 +163,7 @@ fn test_the_preferences_keep_what_python_kept_and_fail_where_it_failed() {
     let profile = folder.join("Default");
     fs::create_dir_all(&profile).unwrap();
     let root = folder.display().to_string();
-    // json.loads and json.dumps of data.py: integers of any size, NaN, lone surrogates kept as they were
+    // json.loads and json.dumps of the data script: integers of any size, NaN, lone surrogates kept as they were
     fs::write(
         profile.join("Preferences"),
         r#"{"b": 123456789012345678901234567890, "n": NaN, "s": "\ud800", "e": 1e100}"#,
@@ -175,7 +175,7 @@ fn test_the_preferences_keep_what_python_kept_and_fail_where_it_failed() {
         written.starts_with(r#"{"b": 123456789012345678901234567890, "n": NaN, "s": "\ud800", "e": 1e+100, "#),
         "{written}"
     );
-    // where data.py stopped with a traceback: its last line, exit status 1
+    // where the data script stopped with a traceback: its last line, exit status 1
     let cases = [
         (
             "[1]",
@@ -557,8 +557,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_with_its_network_on() {
-    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON)
-        .replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>");
+    let wsb = crate::sandbox_import_extensions_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-extensions-logon</Command>"),
         "{wsb}"

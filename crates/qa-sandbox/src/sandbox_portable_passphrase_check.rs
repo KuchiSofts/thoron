@@ -1,13 +1,13 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_portable_passphrase_check.py: a portable copy locked with a passphrase on this PC, opened on
-//! another PC, Windows Sandbox (ROADMAP P4.9, P3.12). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-portable-passphrase-check`.
+//! `thoron-qa-sandbox sandbox-portable-passphrase-check`: a portable copy locked with a passphrase on this PC, opened
+//! on another PC, Windows Sandbox (ROADMAP P4.9, P3.12). Its whole description is [`DOC`], its help.
 //!
-//! The portable package is made with thoron-release's library (`portable::build`), where the Python check ran
-//! tools/release/portable.py. What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command
-//! `portable-passphrase-logon` of `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
+//! The portable package is made with thoron-release's library (`portable::build`, the code of `thoron-release
+//! portable`), where the Python check ran the Python tool as a program. What the script run.ps1 did in the Sandbox
+//! at logon is now [`logon`], the command `portable-passphrase-logon` of `thoron-qa-sandbox-inside`, which the check
+//! copies in from `--tools`.
 
 use std::fs;
 use std::io::{self, Write};
@@ -22,7 +22,7 @@ use thoron_qa::files;
 use thoron_qa::portable_passphrase_check::{CookieServer, Session, KEY_FILE, PAGE_URL, PASSPHRASE};
 use thoron_qa::process::Process;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb};
+use thoron_qa::sandbox_install_check::{close_sandbox, read_results, wsb as sandbox_wsb};
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_portable_traces::make_package;
@@ -45,7 +45,7 @@ closes, networking off. The steps:
               new PC
     settings  the home page and the startup pages are still the ones set here, and no settings were reset
 
-    py -3 -I tools/qa/sandbox_portable_passphrase_check.py --chrome-bin <release>\Chrome-bin
+    thoron-qa-sandbox sandbox-portable-passphrase-check --chrome-bin <release>\Chrome-bin
         --launcher <out>\thoron_launcher.exe --updater <out>\thoron_update.exe --work <scratch>
         [--tools <target>\release]
 Exit status 0 only when every step passes.
@@ -63,6 +63,11 @@ pub const SANDBOX_PORT: u16 = 8123;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "portable-passphrase-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -475,7 +480,7 @@ pub fn run(
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-portable-passphrase.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -543,8 +548,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-portable-passphrase-check";
-    let help = shared::doc(DOC, "sandbox_portable_passphrase_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

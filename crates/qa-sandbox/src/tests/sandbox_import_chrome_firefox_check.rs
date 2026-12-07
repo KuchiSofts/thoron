@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_import_chrome_firefox_check.py: the Import guide's Chrome and Firefox sections on
-//! a clean Windows (ROADMAP D.2): the reading of the results; and the page server handed in, not Python.
+//! The tests of `thoron-qa-sandbox sandbox-import-chrome-firefox-check`: the Import guide's Chrome and Firefox sections
+//! on a clean Windows (ROADMAP D.2): the reading of the results; and the page server handed in, not Python.
 
 use std::path::Path;
 
@@ -328,7 +328,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_with_the_program_from_tools() {
-    let wsb = logon::with_logon(&crate::sandbox_vivaldi_opera_check::wsb(Path::new("work")), LOGON);
+    let wsb = crate::sandbox_import_chrome_firefox_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(
             r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe import-chrome-firefox-logon</Command>"

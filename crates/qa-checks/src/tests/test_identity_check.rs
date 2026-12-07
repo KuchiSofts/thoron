@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Where a person can still read "Thorium" in a build: the offline check (ROADMAP B.3).
-//! tools/qa/tests/test_identity_check.py.
+//! The Python tests of `thoron-identity-check`.
 
 use super::{run_cli, Temp};
 use crate::identity_check as ic;

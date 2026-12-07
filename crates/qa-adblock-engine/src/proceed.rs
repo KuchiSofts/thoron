@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_proceed_check.py: native ad blocking, opening a page strict blocking stopped, as uBlock
-//! Origin's "Proceed", checked end to end and offline (ROADMAP P5.49): the choice made in the shield's menu (open
-//! it now, always on this site) with the hosts of the badware list's first `$doc` and `$all` rules. The whole
+//! `thoron-qa-adblock-engine adblock-proceed-check`: native ad blocking, opening a page strict blocking stopped, as
+//! uBlock Origin's "Proceed", checked end to end and offline (ROADMAP P5.49): the choice made in the shield's menu
+//! (open it now, always on this site) with the hosts of the badware list's first `$doc` and `$all` rules. The whole
 //! text is [`crate::texts::PROCEED_DOC`].
 
 use std::io::Write;

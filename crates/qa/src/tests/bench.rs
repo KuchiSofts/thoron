@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_bench.py: the offline benchmark harness (ROADMAP Q.1).
+//! The tests of `thoron-qa bench`: the offline benchmark harness (ROADMAP Q.1).
 
 use std::cell::RefCell;
 use std::fs;

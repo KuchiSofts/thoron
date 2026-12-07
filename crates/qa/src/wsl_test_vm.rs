@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/wsl_test_vm.py: Ubuntu test machines that go back to a clean state in one step (ROADMAP Q.6), as WSL
+//! `thoron-qa wsl-test-vm`: Ubuntu test machines that go back to a clean state in one step (ROADMAP Q.6), as WSL
 //! distributions. Its whole description is [`WSL_VM_DOC`], the help of `thoron-qa wsl-test-vm`.
 //!
 //! Only distributions whose name starts with `thoron-test-` are ever touched ([`checked_name`] refuses any other

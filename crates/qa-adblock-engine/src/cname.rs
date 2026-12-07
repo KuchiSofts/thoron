@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_cname_check.py: Thoron adblock's CNAME uncloaking, checked end to end and offline (ROADMAP
-//! P5.18): canonical names given by a switch the browser accepts only for answers from 127.0.0.1, My filters
+//! `thoron-qa-adblock-engine adblock-cname-check`: Thoron adblock's CNAME uncloaking, checked end to end and offline
+//! (ROADMAP P5.18): canonical names given by a switch the browser accepts only for answers from 127.0.0.1, My filters
 //! naming the tracker, and the steps hidden, learned, kept, off and cost. The whole text is
 //! [`crate::texts::CNAME_DOC`].
 

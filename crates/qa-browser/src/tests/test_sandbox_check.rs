@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_check.py: sandbox verification (ROADMAP S.5), the three witnesses and the negative
-//! control.
+//! The tests of `thoron-qa-browser sandbox-check`: sandbox verification (ROADMAP S.5), the three witnesses and the
+//! negative control.
 
 use thoron_qa::error::Result;
 

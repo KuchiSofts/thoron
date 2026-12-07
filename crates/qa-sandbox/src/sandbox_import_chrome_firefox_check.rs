@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_import_chrome_firefox_check.py: the Import guide's sections for Chrome and Firefox, followed
-//! on a clean Windows (ROADMAP D.2). Its description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-import-chrome-firefox-check`.
+//! `thoron-qa-sandbox sandbox-import-chrome-firefox-check`: the Import guide's sections for Chrome and Firefox,
+//! followed on a clean Windows (ROADMAP D.2). Its description is [`DOC`], its help.
 //!
 //! The Python check copied Python and the repository's tools into the Sandbox for the page server; this one
 //! hands in thoron-qa-sandbox-inside.exe (`serve-pages`) from `--tools` with the guide's two programs.
@@ -21,10 +20,11 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_import_guide_check::{os_error, report, tail, Steps};
-use crate::sandbox_vivaldi_opera_check::{tab_urls, wsb};
+use crate::sandbox_vivaldi_opera_check::tab_urls;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 
 /// The names of the two local pages each browser is opened with.
@@ -167,7 +167,7 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     std::fs::create_dir_all(work.join("in/tools")).map_err(os_error)?;
     files::copy2(&tools.join(&inside), &work.join("in/tools").join(&inside)).map_err(os_error)?;
     let config = work.join("thoron-import-chrome-firefox.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -184,8 +184,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--timeout", Kind::Float),
     ];
     let command = "sandbox-import-chrome-firefox-check";
-    let description = shared::doc(DOC, "sandbox_import_chrome_firefox_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -218,7 +218,7 @@ holds them; they need nothing else) and thoron-qa-sandbox-inside.exe for the pag
                  `thoron-firefox-sessions.exe import --set-aside --restore-on-next-start` writes them as
                  Thoron's; Thoron's next start opens both pages
 
-    py -3 -I tools/qa/sandbox_import_chrome_firefox_check.py --installer <thoron_AVX2_mini_installer.exe>
+    thoron-qa-sandbox sandbox-import-chrome-firefox-check --installer <thoron_AVX2_mini_installer.exe>
         --tools <folder with thoron-sessions.exe, thoron-firefox-sessions.exe and thoron-qa-sandbox-inside.exe,
         such as target\release>
         --work <scratch> [--timeout 2400]
@@ -227,6 +227,11 @@ Exit status 0 only when every step passes. Nothing is installed on the PC itself
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "import-chrome-firefox-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The port of the local pages each browser is opened with (`serve-pages`).

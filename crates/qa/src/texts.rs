@@ -4,13 +4,13 @@
 //! The long texts of the Python modules, word for word: their docstrings (the programs' help), the scripts the
 //! checks run in Windows Sandbox and on the Ubuntu test machines, and the pages and scripts they give the browser.
 
-/// tools/qa/cdp.py's docstring: the help of `thoron-qa cdp`
+/// The help of `thoron-qa cdp` (the Python tool's docstring).
 pub const CDP_DOC: &str = r#"Minimal DevTools client for checking WebUI pages in a test build (ROADMAP P2.23).
 
 Starts the browser headless on a throwaway profile with DevTools on 127.0.0.1 (random port), opens a
 chrome:// page in a new tab and returns its text (shadow DOM included) and a PNG screenshot. Standard
 library only: a small WebSocket client is enough for request/response DevTools calls.
-    py -3 -I tools/qa/cdp.py --browser <out>\thoron.exe --work <scratch> --page chrome://settings/help
+    thoron-qa cdp --browser <out>\thoron.exe --work <scratch> --page chrome://settings/help
         --png about.png [--text about.txt]
 "#;
 
@@ -21,7 +21,7 @@ pub const TEXT_JS: &str = r#"(() => { const out = []; const walk = (n) => {
   for (const c of n.childNodes) walk(c);
 }; walk(document.body); return out.join('\n'); })()"#;
 
-/// tools/qa/bench.py's docstring: the help of `thoron-qa bench`
+/// The help of `thoron-qa bench` (the Python tool's docstring).
 pub const BENCH_DOC: &str = r#"Offline benchmark harness (ROADMAP Q.1): start-up time, memory (private bytes) with 1 and 20 tabs, idle CPU.
 
 Every run uses a throwaway profile of its own in --work (for start-up, a copy of a profile that one earlier start
@@ -42,11 +42,11 @@ the medians of its series agree within 3 % (or within the floor), whatever singl
 still be thrown off by other work, and the per-run spread stays in the report beside it. The overall median and
 per-run spread are then those of every run of every series. The baseline is measured in series, so a release
 benchmark for the gate is too (--series 3); the gate refuses one in single runs.
-    py -3 -I tools/qa/bench.py --browser <out>\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
+    thoron-qa bench --browser <out>\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
 "#;
 
-/// tools/qa/sandbox_install_check.py's docstring: the help of `thoron-qa sandbox-install-check`
+/// The help of `thoron-qa sandbox-install-check` (the Python tool's docstring).
 pub const SANDBOX_INSTALL_DOC: &str = r#"Thoron's installer on a clean Windows, in Windows Sandbox (ROADMAP P2.8, Q.6): install, first start, uninstall.
 
 Nothing runs on this PC itself. A Windows Sandbox starts (a clean Windows every time, gone when it closes) with
@@ -78,7 +78,7 @@ With --system-level every step is the one for all users of the PC: the installer
 `--system-level`, the program goes to Program Files and its entry to the PC's list; the profile stays the
 user's own. Then the program shuts the Sandbox down. Windows Sandbox must be on (Windows 11 Pro; it opens a
 window for a few minutes).
-    py -3 -I tools/qa/sandbox_install_check.py --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch>
+    thoron-qa sandbox-install-check --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch>
         [--update <newer build>\thoron_AVX2_mini_installer.exe] [--system-level] [--timeout 900]
         [--tools <target>\release]
 "#;
@@ -92,15 +92,15 @@ state is a snapshot made right after that (`wsl --export`). `restore` throws the
 snapshot again: one step, a minute or so, whatever a test did to it. Only distributions whose name starts with
 `thoron-test-` are ever touched; a person's own distributions are never named, stopped or changed.
 
-    py -3 -I tools/qa/wsl_test_vm.py list --root <folder with clean\ and the machines' folders>
-    py -3 -I tools/qa/wsl_test_vm.py restore --root <folder> --name thoron-test-2404
-    py -3 -I tools/qa/wsl_test_vm.py run --root <folder> --name thoron-test-2604 -- <command and arguments>
+    thoron-qa wsl-test-vm list --root <folder with clean\ and the machines' folders>
+    thoron-qa wsl-test-vm restore --root <folder> --name thoron-test-2404
+    thoron-qa wsl-test-vm run --root <folder> --name thoron-test-2604 -- <command and arguments>
 
 What WSL is not: it has no AppArmor by default (so the AppArmor side of Chromium's sandbox, P2.9 and S.5, is not
 what a desktop Ubuntu has), and its desktop is WSLg (Wayland and X11 windows, no GNOME or KDE session).
 "#;
 
-/// tools/qa/linux_package_check.py's docstring: the help of `thoron-qa linux-package-check`
+/// The help of `thoron-qa linux-package-check` (the Python tool's docstring).
 pub const LINUX_PACKAGE_DOC: &str = r#"Thoron's Linux package on clean Ubuntu machines (ROADMAP P2.4, P2.9, P2.21, P2.6, S.5). Run on Windows.
 
 On each test machine of thoron-qa wsl-test-vm (Ubuntu 24.04 and 26.04, WSL distributions put back to their
@@ -133,7 +133,7 @@ Wayland can stall every Chromium-based browser at the start (158 and 159 alike) 
 What WSL is not: it has no AppArmor (so chrome://sandbox runs without the AppArmor profile a desktop Ubuntu
 needs for user namespaces; the .deb's profile is installed but not loaded) and no GNOME or KDE session.
 
-    py -3 -I tools/qa/linux_package_check.py --deb <thoron-browser_*.deb> --upstream <thorium-browser_*.deb>
+    thoron-qa linux-package-check --deb <thoron-browser_*.deb> --upstream <thorium-browser_*.deb>
         --root <test machines folder> --work <scratch> [--machine thoron-test-2404] [--online]
 Exit status 0 only when every step passes on every machine.
 "#;
@@ -231,7 +231,7 @@ step done
 /// The warm-up page of the ad blocking checks: it reports nothing and frames nothing.
 pub const WARM_HTML: &str = r#"<!doctype html><html><head><meta charset="utf-8"><title>Thoron cosmetic check, warm-up</title></head><body><p>warm-up</p></body></html>"#;
 
-/// about_updater_check.py: reads the About page's update line.
+/// `thoron-qa-mail about-updater-check`: reads the About page's update line.
 pub const READ_STATUS: &str = r#"
 (() => {
   const all = [];
@@ -253,7 +253,7 @@ pub const READ_STATUS: &str = r#"
 })()
 "#;
 
-/// linux_keyring_check.py: the KDE machine's set-up, as root.
+/// `thoron-qa-linux linux-keyring-check`: the KDE machine's set-up, as root.
 pub const KDE_SCRIPT: &str = r#"#!/bin/bash
 # Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null
@@ -279,7 +279,7 @@ runuser -u tester -- env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE HOME=/home/teste
 echo done > "$out/reached"
 "#;
 
-/// linux_keyring_check.py: the KDE session the probe runs in, as the user tester.
+/// `thoron-qa-linux linux-keyring-check`: the KDE session the probe runs in, as the user tester.
 pub const KDE_SESSION: &str = r#"#!/bin/bash
 # Other work may share this WSL machine: if memory runs out, the kernel ends this check's processes first.
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null
@@ -313,7 +313,7 @@ call $front $front_path folderList "$handle" thoron-keyring-check > "$out/wallet
 call $front $front_path entryList "$handle" 'Chromium Keys' thoron-keyring-check > "$out/wallet-chromium-keys.txt"
 "#;
 
-/// adblock_update_check.py: the test page.
+/// `thoron-adblock-update-check`: the test page.
 pub const UPDATE_PAGE: &str = r#"<!doctype html>
 <meta charset="utf-8"><title>Thoron list update check</title>
 <script>

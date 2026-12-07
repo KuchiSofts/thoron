@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/glic_check.py: Chromium's Gemini plumbing is not loaded or shown, checked offline (ROADMAP S.16).
+//! `thoron-qa-browser glic-check`: Chromium's Gemini plumbing is not loaded or shown, checked offline (ROADMAP S.16).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ so nothing leaves the PC. Steps:
     switch     with the feature's main switch on (`--enable-features=Glic`) the component is back: the switch
                is what was checked
 
-    py -3 -I tools/qa/glic_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-browser glic-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

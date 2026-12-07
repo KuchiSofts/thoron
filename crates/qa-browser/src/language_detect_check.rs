@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/language_detect_check.py: a page's language is found without a download from Google, checked offline
-//! (ROADMAP S.15).
+//! `thoron-qa-browser language-detect-check`: a page's language is found without a download from Google, checked
+//! offline (ROADMAP S.15).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ and no model can arrive. Steps:
     declared  a page that says its language (Spanish, `<html lang="es">`): the same language is adopted
     built-in  every detection was made by the built-in detector (CLD3)
 
-    py -3 -I tools/qa/language_detect_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-browser language-detect-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

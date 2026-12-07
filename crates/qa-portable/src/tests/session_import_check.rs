@@ -3,7 +3,7 @@
 
 //! Tabs import (ROADMAP P3.15): the golden files hold the session that was built, their copies hold nothing of the
 //! PC, and the comparison of a source with Thoron's session after the restore finds every difference that
-//! matters: test_session_import_check.py.
+//! matters: the Python tests of `thoron-qa-portable session-import-check`.
 
 use std::collections::BTreeMap;
 use std::fs;

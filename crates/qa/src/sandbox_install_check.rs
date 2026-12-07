@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_install_check.py: Thoron's installer on a clean Windows, in Windows Sandbox (ROADMAP P2.8,
+//! `thoron-qa sandbox-install-check`: Thoron's installer on a clean Windows, in Windows Sandbox (ROADMAP P2.8,
 //! Q.6): install, first start, uninstall. Its whole description is [`SANDBOX_INSTALL_DOC`], the help of
 //! `thoron-qa sandbox-install-check`.
 //!
@@ -61,19 +61,14 @@ pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('>', "&gt;").replace('<', "&lt;")
 }
 
-/// The Sandbox's configuration: no network, no GPU, the two shared folders, the script at logon.
-pub fn wsb(work: &Path) -> String {
-    let powershell = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1");
-    wsb_with(work, &powershell)
-}
-
 /// This check's configuration: [`wsb`] with the program inside started at logon ([`LOGON`]).
 pub fn install_wsb(work: &Path) -> String {
-    wsb_with(work, &format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe {LOGON}"))
+    wsb(work, &format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe {LOGON}"))
 }
 
-/// [`wsb`] with this command at logon.
-fn wsb_with(work: &Path, command: &str) -> String {
+/// The Sandbox's configuration: no network, no GPU, the two shared folders, `command` at logon (a command of the
+/// program inside, each check its own).
+pub fn wsb(work: &Path, command: &str) -> String {
     let folders: String = ["in", "out"]
         .iter()
         .map(|name| {

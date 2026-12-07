@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Native ad-blocking list updates: the offline end-to-end check (ROADMAP P5.15).
-//! tools/qa/tests/test_adblock_update_check.py, and the list server.
+//! The Python tests of `thoron-adblock-update-check`, and the list server.
 
 use super::json;
 use crate::adblock_update_check as uc;

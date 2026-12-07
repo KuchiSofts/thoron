@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Tests of the parts of the CPU trace that do not need a browser (tools/qa/tests/test_cpu_trace.py).
+//! Tests of the parts of the CPU trace that do not need a browser (the Python tests of `thoron-cpu-trace`).
 
 use crate::cpu_trace as ct;
 use crate::cpu_trace::{Point, Row, Sample};

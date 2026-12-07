@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_trust_check.py: native ad blocking, "Allow custom filters requiring trust" for My filters,
-//! checked end to end and offline (ROADMAP P5.48). My filters hold a rule with a scriptlet any list may use and
-//! one with a scriptlet that needs trust; with the setting off only the first sets its item, with it on both do.
+//! `thoron-qa-adblock-lists adblock-trust-check`: native ad blocking, "Allow custom filters requiring trust" for My
+//! filters, checked end to end and offline (ROADMAP P5.48). My filters hold a rule with a scriptlet any list may use
+//! and one with a scriptlet that needs trust; with the setting off only the first sets its item, with it on both do.
 //! The steps and the command line: [`crate::texts::TRUST_DOC`]. Its [`Server`] (a test page under a name of its
 //! own), which the i18n and icon checks use too, is thoron-qa's.
 

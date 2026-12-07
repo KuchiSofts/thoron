@@ -20,30 +20,24 @@ const USAGE: &str = "\
 usage: thoron-qa-browser <command> [arguments]
 
 Thoron's checks of browser features and performance (tools/qa), 1:1 with the Python ones:
-    online-bench              Speedometer, JetStream and MotionMark online (online_bench.py)
-    soak                      hours of tabs opened and closed, and a limit on memory growth (soak.py)
-    sandbox-check             the sandbox of the running browser and its negative control (sandbox_check.py)
-    codec-check               video plays with a picture and without dropped frames (codec_check.py)
-    video-check               every common video and audio format played to its end (video_check.py)
-    safe-browsing-check       phishing and malware test pages are blocked, ONLINE (safe_browsing_check.py)
-    credits-check             chrome://credits lists what Thoron is built from (credits_check.py)
-    glic-check                Chromium's Gemini plumbing is not loaded or shown (glic_check.py)
-    language-detect-check     a page's language is found without a download (language_detect_check.py)
-    cookie-persistence-check  sign-ins survive restarts and updates (cookie_persistence_check.py)
-    site-crash-check          does a site crash the browser's page, online (site_crash_check.py)
-    password-check            passwords are saved, kept and filled in again (password_check.py)
+    online-bench              Speedometer, JetStream and MotionMark online
+    soak                      hours of tabs opened and closed, and a limit on memory growth
+    sandbox-check             the sandbox of the running browser and its negative control
+    codec-check               video plays with a picture and without dropped frames
+    video-check               every common video and audio format played to its end
+    safe-browsing-check       phishing and malware test pages are blocked, ONLINE
+    credits-check             chrome://credits lists what Thoron is built from
+    glic-check                Chromium's Gemini plumbing is not loaded or shown
+    language-detect-check     a page's language is found without a download
+    cookie-persistence-check  sign-ins survive restarts and updates
+    site-crash-check          does a site crash the browser's page, online
+    password-check            passwords are saved, kept and filled in again
 
 thoron-qa-browser <command> -h shows a command's own help.";
 
-/// The docstring as the command's help: its command lines name this program.
-fn doc(text: &str, command: &str) -> String {
-    let script = format!("{}.py", command.replace('-', "_"));
-    text.replace(&format!("py -3 -I tools/qa/{script}"), &format!("{PROGRAM} {command}"))
-}
-
 fn read(command: &str, description: &str, opts: &[Opt], argv: &[String]) -> Result<Namespace, ExitCode> {
     let prog = format!("{PROGRAM} {command}");
-    match args::parse(&prog, &doc(description, command), opts, argv, None) {
+    match args::parse(&prog, description, opts, argv, None) {
         Ok(parsed) => Ok(parsed),
         Err(Stop::Help(text)) => {
             let _ = io::stdout().write_all(text.as_bytes());
@@ -111,7 +105,7 @@ fn online_bench_main(argv: &[String]) -> ExitCode {
     finish(online_bench::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
-/// soak.py's `type=seconds`: a ValueError for anything that is not a length of time.
+/// The Python soak test's `type=seconds`: a ValueError for anything that is not a length of time.
 fn seconds(text: &str) -> Result<(), Option<String>> {
     soak::seconds(text).map(|_| ()).map_err(|_| None)
 }

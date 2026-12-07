@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_redirect_check.py: native ad blocking, redirects, checked end to end and offline (ROADMAP
-//! P5.25): a page whose requests all meet a redirect first (to the ad host, to an address with a parameter the
+//! `thoron-qa-adblock-engine adblock-redirect-check`: native ad blocking, redirects, checked end to end and offline
+//! (ROADMAP P5.25): a page whose requests all meet a redirect first (to the ad host, to an address with a parameter the
 //! lists take out, within the site), a landing page and a site that insists on its parameter, in three modes
 //! (control, native, site-off). The whole text is [`crate::texts::REDIRECT_DOC`].
 

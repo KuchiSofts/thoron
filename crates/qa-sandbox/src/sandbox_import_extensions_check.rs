@@ -1,12 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_import_extensions_check.py: extensions in Settings' import from another browser, on a clean
-//! Windows (ROADMAP P3.14; I5 of docs/security/THREAT_MODEL.md). Its description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-import-extensions-check`.
+//! `thoron-qa-sandbox sandbox-import-extensions-check`: extensions in Settings' import from another browser, on a clean
+//! Windows (ROADMAP P3.14; I5 of docs/security/THREAT_MODEL.md). Its description is [`DOC`], its help.
 //!
 //! The Python check copied Python into the Sandbox to write the Thorium profile's extension entry and to look
-//! into both profiles afterwards (its data.py); that is `thoron-qa-sandbox-inside extensions-data write|read
+//! into both profiles afterwards (its data script); that is `thoron-qa-sandbox-inside extensions-data write|read
 //! <user data folder>` now ([`extensions_data`]), handed in from `--tools`.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `import-extensions-logon`
@@ -23,7 +22,7 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson;
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{wsb, Results};
+use thoron_qa::sandbox_install_check::{wsb as sandbox_wsb, Results};
 use thoron_qa::uia::{Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -43,7 +42,7 @@ pub const PROGRAMS: [(&str, &str); 1] = [("thoron-qa-sandbox-inside", "thoron-qa
 /// What runs inside the Sandbox for this check: `extensions-data`.
 pub const INSIDE: &[Inside] = &[("extensions-data", extensions_data), (LOGON, logon_main)];
 
-/// `extensions-data write|read <user data folder>`: data.py of the Python check, on stdout and stderr.
+/// `extensions-data write|read <user data folder>`: the data script of the Python check, on stdout and stderr.
 pub fn extensions_data(argv: &[String]) -> u8 {
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     extensions_data_to(argv, &mut out, &mut err)
@@ -54,7 +53,7 @@ fn failed(err: &mut dyn Write, e: impl std::fmt::Display) -> u8 {
     1
 }
 
-/// A JSON file read as data.py read it (`json.loads(path.read_text(encoding="utf-8"))`), or the last line of
+/// A JSON file read as the data script read it (`json.loads(path.read_text(encoding="utf-8"))`), or the last line of
 /// the traceback Python printed.
 fn read_json(path: &Path) -> Result<pyjson::Value, String> {
     let text = files::read_text_py(path).map_err(|e| match e {
@@ -64,7 +63,7 @@ fn read_json(path: &Path) -> Result<pyjson::Value, String> {
     pyjson::loads(&text).map_err(|e| format!("{}: {e}", e.qualified_name()))
 }
 
-/// `value.setdefault(key, {})` of data.py: the value there (or a new object), or Python's AttributeError.
+/// `value.setdefault(key, {})` of the data script: the value there (or a new object), or Python's AttributeError.
 fn setdefault<'a>(value: &'a mut pyjson::Value, key: &str) -> Result<&'a mut pyjson::Value, String> {
     let name = value.type_name();
     let pyjson::Value::Map(pairs) = value else {
@@ -80,7 +79,7 @@ fn setdefault<'a>(value: &'a mut pyjson::Value, key: &str) -> Result<&'a mut pyj
     Ok(&mut pairs[at].1)
 }
 
-/// `value.get(key)` of data.py (`default` when it is not there), or Python's AttributeError for a value that is
+/// `value.get(key)` of the data script (`default` when it is not there), or Python's AttributeError for a value that is
 /// not an object.
 fn py_get<'a>(value: &'a pyjson::Value, key: &str, default: &'a pyjson::Value) -> Result<&'a pyjson::Value, String> {
     match value {
@@ -94,7 +93,7 @@ fn py_get<'a>(value: &'a pyjson::Value, key: &str, default: &'a pyjson::Value) -
 
 /// The Thorium profile's extension entry written (`write`: as Chromium records an extension the person installed
 /// from the store), or what a profile says of it (`read`: listed, its disable reasons and state, as JSON). Where
-/// data.py stopped with a traceback, the last line of it is on stderr and the exit status is 1.
+/// the data script stopped with a traceback, the last line of it is on stderr and the exit status is 1.
 pub fn extensions_data_to(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let [mode, folder] = argv else {
         let _ = writeln!(
@@ -112,7 +111,7 @@ pub fn extensions_data_to(argv: &[String], out: &mut dyn Write, err: &mut dyn Wr
     }
 }
 
-/// What data.py printed, or the last line of its traceback.
+/// What the data script printed, or the last line of its traceback.
 fn extensions_data_text(mode: &str, folder: &Path) -> Result<String, String> {
     let profile = folder.join("Default");
     let prefs = profile.join("Preferences");
@@ -345,10 +344,7 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     .map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let config = work.join("thoron-import-extensions.wsb");
-    // the extension comes from the Chrome Web Store: the one check with the Sandbox's network on
-    let configuration = logon::with_logon(&wsb(work), LOGON)
-        .replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>");
-    files::write_text(&config, &configuration).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(wait_quietly(&work.join("out/results.json"), timeout))
 }
@@ -362,8 +358,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--timeout", Kind::Float),
     ];
     let command = "sandbox-import-extensions-check";
-    let description = shared::doc(DOC, "sandbox_import_extensions_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -409,12 +405,19 @@ port open on 127.0.0.1, and the script uses Settings' import dialog as a person 
                 never from the screen), where Enable shows the access it asks for and Remove takes it away
     the source  Thorium's profile still lists it, unchanged
 
-    py -3 -I tools/qa/sandbox_import_extensions_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+    thoron-qa-sandbox sandbox-import-extensions-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <folder>]
 "#;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "import-extensions-logon";
+
+/// The Sandbox's configuration: thoron-qa's with [`LOGON`] at logon, and the network on: the extension comes
+/// from the Chrome Web Store (the one check with the Sandbox's network on).
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+        .replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>")
+}
 /// Thoron's DevTools port for the import.
 pub const PORT: u16 = 9334;
 /// The store's update address, asked once to see whether the Sandbox reaches it.

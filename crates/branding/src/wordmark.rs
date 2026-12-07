@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Thoron wordmark (logo + "thoron") for the places Chromium shows a product wordmark, such as the header of
-//! chrome://version (ROADMAP B.3), as tools/branding/wordmark.py made it. Built from the logo SVG, so it never
+//! chrome://version (ROADMAP B.3), as the Python tool made it. Built from the logo SVG, so it never
 //! drifts from it, and rendered with the same headless browser as the icons. `thoron_wordmark.png` (dark text) and
 //! `thoron_wordmark_white.png` (white text), 342 x 64 like Chromium's product_logo.png.
 

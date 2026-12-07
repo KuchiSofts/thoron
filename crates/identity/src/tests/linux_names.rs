@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_thoron_linux_names.py: Linux program, package and profile names (ROADMAP P2.4, P2.21).
+//! The tests of `thoron-identity`: Linux program, package and profile names (ROADMAP P2.4, P2.21).
 
 use super::fixtures::*;
 use super::*;

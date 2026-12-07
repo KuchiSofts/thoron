@@ -21,7 +21,7 @@ pub const TAG: &str = "apt";
 pub const KEYRING: &str = "thoron-archive-keyring.gpg";
 pub const KEYRING_PATH: &str = "/usr/share/keyrings/thoron-archive-keyring.gpg";
 pub const DEFAULT_VALID_DAYS: i64 = 30;
-/// variant -> package name (tools/release/release.py's variants)
+/// variant -> package name (the variants of `thoron-release release`)
 pub const PACKAGES: &[(&str, &str)] = &[
     ("linux-x64-avx2", PACKAGE),
     ("linux-x64-sse4", SSE4_PACKAGE),

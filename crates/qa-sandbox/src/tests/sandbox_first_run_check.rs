@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_first_run_check.py: the parts of the check that do not need Windows Sandbox.
+//! The tests of `thoron-qa-sandbox sandbox-first-run-check`: the parts of the check that do not need Windows Sandbox.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -516,7 +516,7 @@ fn test_registry_values_are_written_as_powershell_writes_them() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon_with_the_program_from_tools() {
-    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON);
+    let wsb = crate::sandbox_first_run_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe first-run-logon</Command>"),
         "{wsb}"

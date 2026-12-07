@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_site_crash_check.py: the parts of site_crash_check.py that do not need a browser.
+//! The tests of `thoron-qa-browser site-crash-check`: the parts of the check that do not need a browser.
 
 use crate::site_crash_check as sc;
 

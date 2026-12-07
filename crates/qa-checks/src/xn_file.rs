@@ -18,8 +18,8 @@
 //! An encrypted line is base64 of 8 bytes (where the counter starts) and the text in AES counter mode. The key is
 //! the passphrase's first 32 bytes (UTF-8, filled up with zeros) encrypted once with themselves as the key, and
 //! those 16 bytes twice. AES itself is written out here (FIPS 197) so the tool needs nothing installed; it is for
-//! test files, not for speed. The Rust port of tools/qa/xn_file.py: thoron-qa-mail's mail-xn-check writes its
-//! file with it.
+//! test files, not for speed. The Rust port of the Python tool for these files: thoron-qa-mail's mail-xn-check writes
+//! its file with it.
 
 use regex::Regex;
 use std::sync::LazyLock;

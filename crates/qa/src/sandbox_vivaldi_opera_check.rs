@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/sandbox_vivaldi_opera_check.py (Vivaldi and Opera installed on a clean Windows and read
-//! by Thoron's import tools, ROADMAP P3.13, P3.15) that other Sandbox checks use: a Sandbox with networking on,
+//! The parts of `thoron-qa-sandbox sandbox-vivaldi-opera-check` (Vivaldi and Opera installed on a clean Windows and
+//! read by Thoron's import tools, ROADMAP P3.13, P3.15) that other Sandbox checks use: a Sandbox with networking on,
 //! and the addresses of the open tabs in a reading of the session reader.
 
 use std::path::Path;
@@ -13,8 +13,8 @@ use crate::py;
 use crate::sandbox_install_check::{escape, INSIDE};
 
 /// `wsb()`: the Sandbox with networking on (the installers come from the makers' own addresses), 6 GB of memory,
-/// the two shared folders and the script at logon.
-pub fn wsb(work: &Path) -> String {
+/// the two shared folders and `command` at logon (a command of the program inside, each check its own).
+pub fn wsb(work: &Path, command: &str) -> String {
     let folders: String = ["in", "out"]
         .iter()
         .map(|name| {
@@ -29,8 +29,8 @@ pub fn wsb(work: &Path) -> String {
     format!(
         "<Configuration><VGpu>Disable</VGpu><Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>\
          <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
-         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>powershell.exe -NoProfile \
-         -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1</Command></LogonCommand></Configuration>"
+         <MappedFolders>{folders}</MappedFolders><LogonCommand><Command>{}</Command></LogonCommand></Configuration>",
+        escape(command)
     )
 }
 

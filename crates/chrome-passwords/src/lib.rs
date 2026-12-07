@@ -24,7 +24,7 @@
 //! value. Overwriting does not reach copies that a disk keeps by itself (flash wear levelling, a snapshot, a
 //! backup); the guide says so, and that is why step 2 refuses a synced folder before anything is imported.
 //!
-//! This is `tools/migrate/chrome_passwords.py` as a Rust program: the same command line (argparse's usage, help
+//! `thoron-chrome-passwords` is the Python tool as a Rust program: the same command line (argparse's usage, help
 //! and errors), checks, words and exit codes. Where it differs, it is safer on purpose: the file is also wiped
 //! when the console is closed, the session ends or the program panics; a file another program holds open gets one
 //! more try once the person has closed it; the wipe command it prints runs in PowerShell; and `--wipe` with a

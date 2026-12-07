@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_vivaldi_opera_check.py: the parts of the check that need no Sandbox, and what
+//! The tests of `thoron-qa-sandbox sandbox-vivaldi-opera-check`: the parts of the check that need no Sandbox, and what
 //! runs in the Sandbox in place of Python.
 
 use std::fs;
@@ -314,7 +314,7 @@ fn test_outside_the_sandbox_it_stops_at_once() {
 
 #[test]
 fn test_the_sandbox_runs_the_rust_programs_at_logon() {
-    let wsb = logon::with_logon(&wsb(Path::new("work")), LOGON);
+    let wsb = wsb(Path::new("work"));
     assert!(
         wsb.contains(r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe vivaldi-opera-logon</Command>"),
         "{wsb}"

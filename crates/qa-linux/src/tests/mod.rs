@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the Python checks (tools/qa/tests/test_linux_*.py, test_widevine_check.py, test_netlog_hosts.py)
-//! under the same names, with every assertion, and the ones for what this crate does itself (the certificate, the
-//! VM's results, the stand-in for github.com, the file server). None starts a test machine or a browser.
+//! The tests of the Python checks (the Linux checks, the Widevine check and the netlog hosts check) under the same
+//! names, with every assertion, and the ones for what this crate does itself (the certificate, the VM's results, the
+//! stand-in for github.com, the file server). None starts a test machine or a browser.
 
 use std::path::{Path, PathBuf};
 
@@ -64,7 +64,8 @@ pub fn failed_names(steps: &Steps) -> Vec<String> {
         .collect()
 }
 
-/// chrome://sandbox of a browser whose sandbox is on (tools/qa/tests/test_linux_package_check.py's SANDBOX).
+/// chrome://sandbox of a browser whose sandbox is on (the SANDBOX of the Python tests of
+/// `thoron-qa linux-package-check`).
 pub const SANDBOX: &str = "Sandbox Status
 Layer 1 Sandbox  Namespace
 PID namespaces  Yes

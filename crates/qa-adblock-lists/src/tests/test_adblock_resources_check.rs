@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_resources_check.py: signed updates of Thoron adblock's scriptlets: the offline check
-//! (ROADMAP P5.23).
+//! The tests of `thoron-qa-adblock-lists adblock-resources-check`: signed updates of Thoron adblock's scriptlets: the
+//! offline check (ROADMAP P5.23).
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;

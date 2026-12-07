@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The demo recorder's own logic: the pointer's path, the framing, the made-up site and its ads, the command
-//! lines it runs (tools/docs/tests/test_demo_record.py, and more). The recording itself needs a build and
+//! lines it runs (the Python recorder's tests, and more). The recording itself needs a build and
 //! Windows, and is checked by eye: nothing here starts a browser.
 
 use std::io::{self, Read, Write};

@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_smartscreen_check.py: the install guide's step for the "Windows protected your PC" warning,
-//! on a clean Windows (ROADMAP D.2, S.8). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-smartscreen-check`.
+//! `thoron-qa-sandbox sandbox-smartscreen-check`: the install guide's step for the "Windows protected your PC" warning,
+//! on a clean Windows (ROADMAP D.2, S.8). Its whole description is [`DOC`], its help.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `smartscreen-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`. Its UI Automation is thoron-qa's
@@ -20,7 +19,7 @@ use thoron_qa::error::Result;
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
-use thoron_qa::sandbox_vivaldi_opera_check::wsb;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 use thoron_qa::uia::{self, Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -42,7 +41,7 @@ the PC's language:
     run anyway   its link (More info) shows a second button; pressing it starts Thoron's installer, which
                  shows its own question
 
-    py -3 -I tools/qa/sandbox_smartscreen_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+    thoron-qa-sandbox sandbox-smartscreen-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <target>\release]
 Exit status 0 when the warning came and Run anyway started the installer, or when no warning came and the
 installer started at once (reported). Nothing is installed on the PC itself.
@@ -54,6 +53,11 @@ pub const RELEASE_URL: &str =
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "smartscreen-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program copied into the Sandbox from `--tools`, with its cargo package.
@@ -384,7 +388,7 @@ pub fn run(installer: &Path, work: &Path, tools: &Path, timeout: f64) -> Result<
         files::copy2(&tools.join(&file), &work.join("in").join("tools").join(&file))?;
     }
     let config = work.join("thoron-smartscreen.wsb");
-    fs::write(&config, logon::with_logon(&wsb(work), LOGON))?;
+    fs::write(&config, wsb(work))?;
     shared::start(&config)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -425,8 +429,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-smartscreen-check";
-    let help = shared::doc(DOC, "sandbox_smartscreen_check.py", command);
-    let a = match shared::parse(command, &help, &opts, argv, out, err) {
+    let help = DOC;
+    let a = match shared::parse(command, help, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

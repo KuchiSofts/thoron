@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_thoron_overlay_edits.py: edits to upstream overlay files, which the patch series
-//! cannot change (ROADMAP S.4, B.3).
+//! The tests of `thoron-identity`: edits to upstream overlay files, which the patch series cannot change
+//! (ROADMAP S.4, B.3).
 
 use super::fixtures::*;
 use super::*;

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_glic_check.py: Chromium's Gemini plumbing is not loaded or shown, the offline check
+//! The tests of `thoron-qa-browser glic-check`: Chromium's Gemini plumbing is not loaded or shown, the offline check
 //! (ROADMAP S.16).
 
 use serde_json::{json, Value};

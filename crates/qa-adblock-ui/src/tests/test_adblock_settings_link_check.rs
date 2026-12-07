@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_settings_link_check.py: Thoron adblock in the side menu of chrome://settings: the
-//! offline check (ROADMAP P5.30).
+//! The tests of `thoron-qa-adblock-ui adblock-settings-link-check`: Thoron adblock in the side menu of
+//! chrome://settings: the offline check (ROADMAP P5.30).
 
 use std::path::Path;
 

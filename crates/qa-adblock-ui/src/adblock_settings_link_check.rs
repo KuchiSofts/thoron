@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_settings_link_check.py: Thoron adblock in the side menu of chrome://settings, checked end to
-//! end and offline (ROADMAP P5.30). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-settings-link-check`: Thoron adblock in the side menu of chrome://settings, checked
+//! end to end and offline (ROADMAP P5.30). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::Path;
@@ -27,7 +27,7 @@ The browser's own Settings lead to Thoron adblock's page as they lead to the ext
     opens     a click on it opens chrome://adblock in a new tab
     hidden    with the built-in blocker off, the entry is not shown
 
-    py -3 -I tools/qa/adblock_settings_link_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-settings-link-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_shortcuts_check.py: native ad blocking, keyboard shortcuts: the offline check
-//! (ROADMAP P5.50).
+//! The tests of `thoron-qa-adblock-ui adblock-shortcuts-check`: native ad blocking, keyboard shortcuts: the offline
+//! check (ROADMAP P5.50).
 
 use serde_json::json;
 

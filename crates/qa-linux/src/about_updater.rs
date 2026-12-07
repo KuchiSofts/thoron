@@ -1,10 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/about_updater_check.py: what the About page says about updates, and what the updater asks for, in a
-//! real build (ROADMAP P3.9, P3.20), as `thoron-qa-linux about-updater-check`. The Linux about-and-updater check
-//! runs it inside its test machines (it ran the Python file there). The check itself is thoron-qa-mail's
-//! ([`thoron_qa_mail::about_updater_check`]); its whole description is [`DOC`].
+//! `thoron-qa-linux about-updater-check`: what the About page says about updates, and what the updater asks for,
+//! in a real build (ROADMAP P3.9, P3.20). The Linux about-and-updater check runs it inside its test machines (it
+//! ran the Python file there). The check itself is thoron-qa-mail's ([`thoron_qa_mail::about_updater_check`]); its
+//! whole description is [`DOC`], with this program's name in its command line.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--wait", Kind::Float).help("seconds the About page is given (default 8)"),
     ];
     let prog = format!("{} about-updater-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "about_updater_check", "about-updater-check");
+    let description = DOC.replace("thoron-qa-mail about-updater-check", &prog);
     let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,

@@ -1,10 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_settings_import_check.py: settings' import from another browser of the Chromium family, on Linux
-//! (ROADMAP P3.14), run on Windows. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux linux-settings-import-check`; `probe` is the part that runs inside the test machine (Linux
-//! only). Its "v10" password, new tab and DevTools call are thoron-qa's
+//! `thoron-qa-linux linux-settings-import-check`: settings' import from another browser of the Chromium family, on
+//! Linux (ROADMAP P3.14), run on Windows. Its whole description, its help, is [`DOC`]; `probe` is the part that runs
+//! inside the test machine (Linux only). Its "v10" password, new tab and DevTools call are thoron-qa's
 //! ([`thoron_qa::linux_settings_import_check`]), which the portable lock check shares.
 
 use std::collections::BTreeSet;
@@ -70,7 +69,7 @@ pub const WATCHED: [&str; 5] = [
 /// The programs of the Linux build that go into the machine.
 pub const PROGRAMS: [&str; 1] = ["thoron-qa-linux"];
 
-/// The command the KDE session runs this check's probe with (`linux_keyring_check.py --desktop kde`).
+/// The command the KDE session runs this check's probe with (as with `linux-keyring-check --desktop kde`).
 pub const COMMAND: &str = "linux-settings-import-check";
 
 // ----- inside the test machine ------------------------------------------------------------------------------------
@@ -488,8 +487,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let (opts, probe_opts) = (check_opts(), probe_opts());
     let prog = format!("{} {COMMAND}", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_settings_import_check", COMMAND);
-    let (a, is_probe) = match cli::parse_with_probe(&prog, &description, &opts, &probe_opts, argv, out, err) {
+    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };

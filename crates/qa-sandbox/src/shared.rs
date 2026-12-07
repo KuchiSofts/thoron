@@ -38,11 +38,6 @@ impl SystemExit {
 /// status).
 pub type Inside = (&'static str, fn(&[String]) -> u8);
 
-/// The docstring as the program's help: its command lines name this program and the check's command.
-pub fn doc(text: &str, script: &str, command: &str) -> String {
-    text.replace(&format!("py -3 -I tools/qa/{script}"), &format!("{PROGRAM} {command}"))
-}
-
 /// The command line of `thoron-qa-sandbox <command>` read as the Python check's argparse reads it: the parsed
 /// options, or the exit status after the help (0) or a mistake (2) was written.
 pub fn parse(
@@ -112,14 +107,6 @@ pub fn copy_tools(tools: &Path, programs: &[(&str, &str)], dest: &Path) -> Resul
             .map_err(|e| SystemExit(format!("OSError: {e}")))?;
     }
     Ok(())
-}
-
-/// `path.write_text(text, encoding="utf-8-sig", newline="\r\n")`: UTF-8 with a BOM and CRLF line ends, as Windows
-/// PowerShell reads a script best.
-pub fn write_script(path: &Path, text: &str) -> io::Result<()> {
-    let mut bytes = vec![0xef, 0xbb, 0xbf];
-    bytes.extend_from_slice(text.replace('\n', "\r\n").as_bytes());
-    std::fs::write(path, bytes)
 }
 
 /// `subprocess.Popen([SANDBOX, config])`: Windows Sandbox started with a configuration.

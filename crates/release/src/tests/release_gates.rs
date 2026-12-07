@@ -2526,7 +2526,7 @@ fn test_the_command_line_names_the_tool_and_its_commands() {
     assert!(String::from_utf8_lossy(&err).contains("invalid choice: 'ship'"));
 }
 
-/// What the side-by-side runs with the restored release.py showed (FINAL-CHECK-PLAN, section 2), pinned: where the
+/// What the side-by-side runs with the restored Python script showed (FINAL-CHECK-PLAN, section 2), pinned: where the
 /// script stopped with a traceback, the program stops too, with its last line and exit status 1.
 mod parity_tests {
     use super::*;
@@ -2887,7 +2887,7 @@ mod parity_tests {
 
     #[test]
     fn test_publish_checks_the_minisign_signature_with_the_published_key() {
-        // stricter than release.py on purpose: the Python script only looked for the file
+        // stricter than the Python release script on purpose: it only looked for the file
         let f = ReleaseFixture::new();
         let (code, out, err) = f.prepare(&f.with_manifest(&[]));
         assert_eq!(code, 0, "{out}{err}");

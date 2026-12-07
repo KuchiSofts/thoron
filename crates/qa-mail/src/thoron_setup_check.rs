@@ -1,12 +1,12 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/thoron_setup_check.py: ThoronSetup.exe, the one installer for good, with real programs and offline
+//! `thoron-qa-mail thoron-setup-check`: ThoronSetup.exe, the one installer for good, with real programs and offline
 //! (ROADMAP P3.19, P3.10). The releases are made and signed with the published test key by
 //! thoron-update-manifest. The whole text is [`crate::texts::THORON_SETUP_DOC`].
 //!
-//! `setup_problems` (why a ThoronSetup.exe may not ship) is tools/release/release.py's, which `--shipped` uses; it
-//! is here until release.py's own port has it.
+//! `setup_problems` (why a ThoronSetup.exe may not ship) is the release program's (`thoron-release`), which `--shipped`
+//! uses; a copy is here, as thoron-release keeps its own to itself.
 
 use std::io::Write;
 use std::path::Path;
@@ -300,7 +300,7 @@ pub const SETUP_TEST_MARKS: [&[u8]; 6] = [
     b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=",
 ];
 
-/// tools/release/release.py's `setup_problems(path)`: why a ThoronSetup.exe may not ship: not a program, or the
+/// `setup_problems(path)` of `thoron-release`: why a ThoronSetup.exe may not ship: not a program, or the
 /// build for tests (its switches or the test key in it).
 pub fn setup_problems(path: &Path) -> Vec<String> {
     let name = path

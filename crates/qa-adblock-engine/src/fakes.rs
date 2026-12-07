@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_fakes_check.py: Thoron adblock, a blocked request that the page's own scriptlet would
-//! answer, checked end to end and offline (ROADMAP P5.72): the page's own call answered in the page, a worker's
+//! `thoron-qa-adblock-engine adblock-fakes-check`: Thoron adblock, a blocked request that the page's own scriptlet
+//! would answer, checked end to end and offline (ROADMAP P5.72): the page's own call answered in the page, a worker's
 //! call answered by the network the same way, a call no scriptlet answers refused. The whole text is
 //! [`crate::texts::FAKES_DOC`].
 

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_thoron_setup_check.py: the parts of the check that do not need ThoronSetup; and
-//! release.py's `setup_problems`, as tools/release/tests/test_release.py checks it.
+//! The tests of `thoron-qa-mail thoron-setup-check`: the parts of the check that do not need ThoronSetup; and its copy
+//! of `thoron-release`'s `setup_problems`, as the Python release tool's tests checked it.
 
 use thoron_update_manifest as mf;
 

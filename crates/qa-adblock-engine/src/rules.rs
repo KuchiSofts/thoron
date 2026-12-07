@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_rules_check.py: native ad blocking, "My rules" (uBlock Origin's dynamic filtering), checked
-//! end to end and offline (ROADMAP P5.44): the rules saved on chrome://adblock as a person would, in the steps
+//! `thoron-qa-adblock-engine adblock-rules-check`: native ad blocking, "My rules" (uBlock Origin's dynamic filtering),
+//! checked end to end and offline (ROADMAP P5.44): the rules saved on chrome://adblock as a person would, in the steps
 //! none, rules, noop, switch and allow. The whole text is [`crate::texts::RULES_DOC`].
 
 use std::collections::BTreeSet;

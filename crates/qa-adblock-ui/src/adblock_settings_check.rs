@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_settings_check.py: the settings page of native ad blocking, chrome://adblock, checked end to
-//! end and offline (ROADMAP P5.30). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-settings-check`: the settings page of native ad blocking, chrome://adblock, checked
+//! end to end and offline (ROADMAP P5.30). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ local server and make every other host fail; the built-in lists come from that s
     change after it        the next change is read and used, and the notice is gone
     no filters             the own rules are emptied: their host is no longer blocked
 
-    py -3 -I tools/qa/adblock_settings_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-settings-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

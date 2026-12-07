@@ -1,12 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_chrome_passwords_check.py: the import guide, section 4 (Chrome's saved passwords), followed on
-//! a clean Windows (ROADMAP D.2). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-chrome-passwords-check`.
+//! `thoron-qa-sandbox sandbox-chrome-passwords-check`: the import guide, section 4 (Chrome's saved passwords), followed
+//! on a clean Windows (ROADMAP D.2). Its whole description is [`DOC`], its help.
 //!
-//! The Sandbox gets, where Python's check copied Python, guide_run.py and the PowerShell scripts of
-//! tools/qa/sandbox_chrome_passwords/, the program `thoron-qa-sandbox-inside` from `--tools`. Its configuration
+//! The Sandbox gets, where Python's check copied Python, its guide script and its PowerShell scripts, the program
+//! `thoron-qa-sandbox-inside` from `--tools`. Its configuration
 //! starts that program's `guide-logon` command at logon ([`crate::guide_logon`], run.ps1 was), which runs
 //! `guide-run` ([`crate::guide_run`]), which presses the buttons with `guide-click` and `guide-setpw`
 //! ([`crate::guide_click`], [`crate::guide_setpw`]: click.ps1 and setpw.ps1 were).
@@ -17,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use thoron_common::pyargs::{Kind, Opt};
-use thoron_qa::sandbox_install_check::{self as sb, Results, INSIDE};
+use thoron_qa::sandbox_install_check::{self as sb, Results};
 use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 use thoron_qa::{files, py};
 
@@ -45,7 +44,7 @@ wipe it. In Windows Sandbox (a clean Windows, gone when it closes) the program t
 
 No button is found by its words: the Sandbox shows this PC's Windows language.
 
-    py -3 -I tools/qa/sandbox_chrome_passwords_check.py --installer <thoron_..._mini_installer.exe>
+    thoron-qa-sandbox sandbox-chrome-passwords-check --installer <thoron_..._mini_installer.exe>
         --tool <target>\release\thoron-chrome-passwords.exe --work <scratch> [--tools <target>\release]
 Exit status 0 only when every step passes.
 "#;
@@ -57,8 +56,7 @@ pub const USER: &str = "guide-check";
 /// The Sandbox's configuration; it also marks a work folder as this check's own, which prepare() may empty.
 pub const WSB: &str = "chrome-passwords.wsb";
 
-/// The Sandbox's logon command: the program inside, its `guide-logon` command (where Python's check had
-/// PowerShell run run.ps1).
+/// The Sandbox's logon command: the program inside, its `guide-logon` command.
 pub fn logon_command() -> String {
     format!("{TOOLS_INSIDE}\\{INSIDE_PROGRAM}.exe guide-logon")
 }
@@ -66,11 +64,7 @@ pub fn logon_command() -> String {
 /// `wsb()`: thoron-qa's Sandbox with networking on (Chrome comes from Google's own address), 6 GB of memory and
 /// the two shared folders, with [`logon_command`] at logon.
 pub fn wsb(work: &Path) -> String {
-    let powershell = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {INSIDE}\\in\\run.ps1");
-    networking_wsb(work).replace(
-        &format!("<Command>{powershell}</Command>"),
-        &format!("<Command>{}</Command>", sb::escape(&logon_command())),
-    )
+    networking_wsb(work, &logon_command())
 }
 
 /// Why prepare() did not fill the work folder.
@@ -300,8 +294,8 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
-    let description = shared::doc(DOC, "sandbox_chrome_passwords_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

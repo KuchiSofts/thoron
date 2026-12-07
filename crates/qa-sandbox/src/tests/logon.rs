@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! What the logon commands share: the configuration that starts the program inside where PowerShell ran run.ps1,
-//! the refusal outside the Sandbox, the system's steps as PowerShell's cmdlets took them, and PowerShell's own
+//! What the logon commands share: each check's configuration that starts its command of the program inside, the
+//! refusal outside the Sandbox, the system's steps as PowerShell's cmdlets took them, and PowerShell's own
 //! conversions.
 
 use std::cmp::Ordering;
@@ -14,18 +14,107 @@ use super::fake_system::FakeSystem;
 use super::Temp;
 use crate::logon::{self, Start, System};
 
+/// A configuration byte for byte as the checks wrote it when PowerShell's command was swapped for theirs: no GPU,
+/// the two shared folders of `work` (escaped) and `extra`, `command` of the program inside at logon.
+fn configuration(work: &str, networking: &str, memory: u32, extra: &str, command: &str) -> String {
+    let sep = std::path::MAIN_SEPARATOR;
+    format!(
+        "<Configuration><VGpu>Disable</VGpu><Networking>{networking}</Networking><MemoryInMB>{memory}</MemoryInMB>\
+         <ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>\
+         <MappedFolders><MappedFolder><HostFolder>{work}{sep}in</HostFolder>\
+         <SandboxFolder>C:\\ThoronTest\\in</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>\
+         <MappedFolder><HostFolder>{work}{sep}out</HostFolder><SandboxFolder>C:\\ThoronTest\\out</SandboxFolder>\
+         <ReadOnly>false</ReadOnly></MappedFolder>{extra}</MappedFolders><LogonCommand>\
+         <Command>C:\\ThoronTest\\in\\tools\\thoron-qa-sandbox-inside.exe {command}</Command></LogonCommand>\
+         </Configuration>"
+    )
+}
+
 #[test]
-fn test_the_configuration_starts_the_program_inside_in_place_of_powershell() {
-    let wsb = thoron_qa::sandbox_install_check::wsb(std::path::Path::new(r"C:\work"));
-    assert!(wsb.contains(&format!("<Command>{}</Command>", logon::powershell_logon())));
-    let ours = logon::with_logon(&wsb, "a-logon");
-    assert_eq!(
-        ours,
-        wsb.replace(
-            r"powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ThoronTest\in\run.ps1",
-            r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe a-logon"
-        )
-    );
+fn test_each_check_starts_its_own_command_of_the_program_inside() {
+    // each check builds its configuration with its command; the bytes are those it wrote before
+    let raw = r"C:\work & co";
+    let work = std::path::Path::new(raw);
+    let w = raw.replace('&', "&amp;");
+    let install = |command: &str| configuration(&w, "Disable", 4096, "", command);
+    let networking = |command: &str| configuration(&w, "Enable", 6144, "", command);
+    let browser = r"<MappedFolder><HostFolder>C:\out\Release</HostFolder><SandboxFolder>C:\ThoronTest\browser</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>";
+    let cases = [
+        (
+            thoron_qa::sandbox_install_check::install_wsb(work),
+            install("install-logon"),
+        ),
+        (crate::sandbox_first_run_check::wsb(work), install("first-run-logon")),
+        (crate::sandbox_guides_check::wsb(work), install("guides-logon")),
+        (
+            crate::sandbox_import_guide_check::wsb(work),
+            install("import-guide-logon"),
+        ),
+        (
+            crate::sandbox_portable_drive_check::wsb(work),
+            install("portable-drive-logon"),
+        ),
+        (
+            crate::sandbox_portable_passphrase_check::wsb(work),
+            install("portable-passphrase-logon"),
+        ),
+        (
+            crate::sandbox_portable_traces::wsb(work),
+            install("portable-traces-logon"),
+        ),
+        (
+            crate::sandbox_settings_import_check::wsb(work),
+            install("settings-import-logon"),
+        ),
+        (
+            crate::sandbox_thoron_setup_check::wsb(work),
+            install("thoron-setup-logon"),
+        ),
+        (
+            crate::sandbox_browser_update_check::wsb(work, "direct"),
+            install("browser-update-logon direct"),
+        ),
+        (
+            crate::sandbox_browser_update_check::wsb(work, "ntlm"),
+            install("browser-update-logon ntlm"),
+        ),
+        (
+            crate::sandbox_import_extensions_check::wsb(work),
+            configuration(&w, "Enable", 4096, "", "import-extensions-logon"),
+        ),
+        (
+            crate::sandbox_native_messaging_check::wsb(std::path::Path::new(r"C:\out\Release"), work),
+            configuration(&w, "Disable", 4096, browser, "native-messaging-logon"),
+        ),
+        (
+            crate::sandbox_policy_netlog::wsb(work),
+            configuration(&w, "Default", 4096, "", "policy-netlog-logon"),
+        ),
+        (
+            crate::sandbox_import_chrome_firefox_check::wsb(work),
+            networking("import-chrome-firefox-logon"),
+        ),
+        (
+            crate::sandbox_import_tabs_check::wsb(work),
+            networking("import-tabs-logon"),
+        ),
+        (
+            crate::sandbox_smartscreen_check::wsb(work),
+            networking("smartscreen-logon"),
+        ),
+        (
+            crate::sandbox_vivaldi_opera_check::wsb(work),
+            networking("vivaldi-opera-logon"),
+        ),
+        (
+            crate::sandbox_chrome_passwords_check::wsb(work),
+            networking("guide-logon"),
+        ),
+    ];
+    for (written, expected) in cases {
+        assert_eq!(written, expected);
+        assert!(!written.contains("powershell") && !written.contains("run.ps1"));
+    }
     assert_eq!(
         logon::inside_path(&["out", "inside.txt"]),
         r"C:\ThoronTest\out\inside.txt"

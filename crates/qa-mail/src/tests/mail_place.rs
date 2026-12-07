@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_mail_place_check.py: Thoron M-Notifier's envelope, where it is and what it says (ROADMAP
+//! The tests of `thoron-qa-mail mail-place-check`: Thoron M-Notifier's envelope, where it is and what it says (ROADMAP
 //! P5.76). Windows only, as the check.
 
 use thoron_qa::win::Button;

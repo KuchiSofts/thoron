@@ -27,7 +27,7 @@
 //! thoron-identity --src <Chromium src> [--dry-run]
 //! ```
 //!
-//! This is the Rust program that replaced `tools/build/thoron_identity.py`: the same edits, words, files and exit
+//! This is the Rust program that replaced the Python tool: the same edits, words, files and exit
 //! codes. The messages of the GRD files are still read by the tree's own GRIT (a Python library, which
 //! Chromium's build runs on these files anyway), in a Python child process (`py -3 -I` on Windows, `python3 -I`
 //! elsewhere); their translation IDs are computed here, with GRIT's own formula, and checked against GRIT's.

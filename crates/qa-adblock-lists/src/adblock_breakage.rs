@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_breakage.py: native ad blocking, breakage on popular sites (ROADMAP P5.17; design section 9).
-//! `list` picks the sites from a Tranco list (their home pages fetched over HTTPS); `run` loads them with uBlock
-//! Origin alone, the native engine alone and both, and flags a site where the native configuration does worse
+//! `thoron-qa-adblock-lists adblock-breakage`: native ad blocking, breakage on popular sites (ROADMAP P5.17; design
+//! section 9). `list` picks the sites from a Tranco list (their home pages fetched over HTTPS); `run` loads them with
+//! uBlock Origin alone, the native engine alone and both, and flags a site where the native configuration does worse
 //! (twice in a row); `inner` finds one page beyond each home page; `time` measures load times on the real
 //! network. Online, with throwaway profiles. The whole text and the command lines: [`crate::texts::BREAKAGE_DOC`].
 

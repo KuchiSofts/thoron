@@ -2,10 +2,11 @@
 // LICENSE file.
 
 //! The tests of the other checks' shared parts, under the names of their Python tests: the updater's
-//! (test_about_updater_states_check.py), the Sandbox checks' (test_sandbox_vivaldi_opera_check.py), the Linux
-//! checks' (test_linux_keyring_check.py, test_linux_settings_import_check.py), the session pages'
-//! (test_session_import_check.py), the portable copy's (test_portable_passphrase_check.py) and the online
-//! benchmark's (test_online_bench.py); and what this crate's ports do beyond them.
+//! (`thoron-qa-mail about-updater-states-check`), the Sandbox checks' (`thoron-qa-sandbox
+//! sandbox-vivaldi-opera-check`), the Linux checks' (`thoron-qa-linux linux-keyring-check` and
+//! `linux-settings-import-check`), the session pages' (`thoron-qa-portable session-import-check`), the portable
+//! copy's (`thoron-qa-portable portable-passphrase-check`) and the online benchmark's (`thoron-qa-browser
+//! online-bench`); and what this crate's ports do beyond them.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -90,14 +91,14 @@ fn test_tab_urls() {
 
 #[test]
 fn test_the_sandbox_has_its_network_on() {
-    let config = wsb(Path::new("w&x"));
+    let config = wsb(Path::new("w&x"), "a-logon & more");
     assert!(config.contains("<Networking>Enable</Networking><MemoryInMB>6144</MemoryInMB>"));
     assert!(config.contains(&format!(
         "<HostFolder>{}</HostFolder>",
         Path::new("w&x").join("in").display().to_string().replace('&', "&amp;")
     )));
     assert!(config.contains("<SandboxFolder>C:\\ThoronTest\\out</SandboxFolder><ReadOnly>false</ReadOnly>"));
-    assert!(config.ends_with("-File C:\\ThoronTest\\in\\run.ps1</Command></LogonCommand></Configuration>"));
+    assert!(config.ends_with("<Command>a-logon &amp; more</Command></LogonCommand></Configuration>"));
 }
 
 #[test]

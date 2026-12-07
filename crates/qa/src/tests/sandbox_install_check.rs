@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_install_check.py: the parts of the check that do not need Windows Sandbox.
+//! The tests of `thoron-qa sandbox-install-check`: the parts of the check that do not need Windows Sandbox.
 
 use std::fs;
 use std::path::Path;
@@ -402,7 +402,7 @@ fn unescape(text: &str) -> String {
 #[test]
 fn test_the_sandbox_is_shut_off_from_the_network_and_the_installer_folder_is_read_only() {
     let work = if cfg!(windows) { r"C:\work & co" } else { "/work & co" };
-    let config = wsb(Path::new(work));
+    let config = wsb(Path::new(work), "any-logon");
     assert!(config.starts_with("<Configuration>") && config.ends_with("</Configuration>"));
     assert_eq!(element(&config, "Networking"), vec!["Disable"]);
     assert_eq!(element(&config, "VGpu"), vec!["Disable"]);
@@ -426,7 +426,7 @@ fn test_the_sandbox_is_shut_off_from_the_network_and_the_installer_folder_is_rea
         folders[1],
         (format!(r"{INSIDE}\out"), format!("{work}{sep}out"), "false".into())
     );
-    assert!(element(&config, "Command")[0].contains(r"\in\run.ps1"));
+    assert_eq!(element(&config, "Command"), vec!["any-logon"]);
 }
 
 #[test]
@@ -438,7 +438,7 @@ fn test_the_sandbox_starts_the_program_inside_at_logon() {
         element(&config, "Command"),
         vec![r"C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe install-logon"]
     );
-    let base = wsb(Path::new(work));
+    let base = wsb(Path::new(work), "any-logon");
     assert_eq!(
         config.split("<LogonCommand>").next(),
         base.split("<LogonCommand>").next()
@@ -537,9 +537,9 @@ fn test_the_report_prints_the_findings_and_each_steps_verdict() {
 #[cfg(windows)]
 #[test]
 fn the_shared_folders_are_named_as_python_writes_them() {
-    // str(work / name): "/" becomes "\", empty and "." parts go (as the restored sandbox_install_check.py
-    // writes the configuration)
-    let config = wsb(Path::new("C:/a//b/./w"));
+    // str(work / name): "/" becomes "\", empty and "." parts go (as the restored Python tool wrote the
+    // configuration)
+    let config = wsb(Path::new("C:/a//b/./w"), "any-logon");
     assert!(config.contains("<HostFolder>C:\\a\\b\\w\\in</HostFolder>"), "{config}");
     assert!(config.contains("<HostFolder>C:\\a\\b\\w\\out</HostFolder>"), "{config}");
 }

@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! The key ceremony (ROADMAP P2.11): minisign's formats, the offline check, the encrypted backup, the restore test
-//! and unlock; then the Sandbox's folders. The tests of tools/release/tests/test_key_ceremony.py and
-//! test_key_ceremony_sandbox.py under their names. Every key here is made for a test, in a temporary folder.
+//! and unlock; then the Sandbox's folders. The tests of `thoron-key-ceremony` and `thoron-key-ceremony-sandbox`:
+//! the Python tools' tests under their names. Every key here is made for a test, in a temporary folder.
 //! GnuPG runs for real on Linux; elsewhere a stand-in plays the APT key, as in the Python tests.
 
 use super::*;
@@ -473,7 +473,7 @@ fn test_the_restore_test_takes_the_repository_s_public_folder() {
 
 #[test]
 fn test_apt_repo_signs_with_the_unlocked_subkey() {
-    // apt_repo.py signs InRelease; here the unlocked home signs with gpg itself as apt_repo does, and gpgv checks
+    // `thoron-release apt-repo` signs InRelease; here the unlocked home signs with gpg as it does, and gpgv checks
     if !real_gpg() {
         return; // GnuPG on Linux
     }
@@ -519,7 +519,7 @@ fn test_apt_repo_signs_with_the_unlocked_subkey() {
 
 #[test]
 fn a_backup_the_python_tool_made_opens_and_one_made_here_has_its_form() {
-    // made by tools/release/key_ceremony.py's seal with scrypt at n = 2^14 (its tests' setting)
+    // made by the Python tool's seal with scrypt at n = 2^14 (its tests' setting)
     let python = base64::decode_text(
         "VEhPUk9OLUtFWVMKeyJjaXBoZXIiOiAiQUVTLTI1Ni1HQ00iLCAiZm9ybWF0IjogMSwgImtkZiI6ICJzY3J5cHQiLCAibiI6\
          IDE2Mzg0LCAibm9uY2UiOiAiNjBzN3VqK0Joemhad3FtdiIsICJwIjogMSwgInIiOiA4LCAic2FsdCI6ICJMWmU0bzJhd0xJ\
@@ -602,7 +602,7 @@ fn what_is_no_backup_is_refused_in_the_python_tool_s_words() {
     );
 }
 
-// --- the Sandbox (test_key_ceremony_sandbox.py) ----------------------------------------------------------------------
+// --- the Sandbox (`thoron-key-ceremony-sandbox`) ---------------------------------------------------------------------
 
 #[test]
 fn test_no_network_and_only_the_out_folder_is_writable() {
@@ -712,7 +712,7 @@ fn python_s_text_helpers() {
     assert_eq!(midnight_utc(Some(-0.5)), -86400);
 }
 
-// --- byte for byte as tools/release/key_ceremony.py ---------------------------------------------------------------
+// --- byte for byte as the Python tool -----------------------------------------------------------------------------
 // Computed by the Python tool with os.urandom and its Ed25519 key given (salt 1..16, nonce 101..112, seed 32..63,
 // key id f0 01 02 03 04 05 06 87) and scrypt's n at 2**14.
 
@@ -792,7 +792,7 @@ fn public_json() -> Vec<u8> {
 
 #[test]
 fn test_read_public_words_its_refusals_as_python() {
-    // what key_ceremony.py printed (or the last line of its traceback, for what it did not catch)
+    // what the Python tool printed (or the last line of its traceback, for what it did not catch)
     let case = Case::new();
     let crash = |json: &[u8], minisign_pub: &[u8]| {
         let error = read_public(&odd_public(&case, json, minisign_pub)).unwrap_err();
@@ -839,7 +839,7 @@ fn test_read_public_words_its_refusals_as_python() {
 #[test]
 fn test_the_backup_header_is_read_as_python_reads_it() {
     // int() of a header number takes digits of any script and white space; an infinite float was an OverflowError
-    // that key_ceremony.py did not catch; json.loads() of the bytes takes a UTF-8 byte order mark
+    // that the Python tool did not catch; json.loads() of the bytes takes a UTF-8 byte order mark
     let backup = |header: &str| {
         let mut raw = MAGIC.to_vec();
         raw.extend_from_slice(header.as_bytes());
@@ -897,7 +897,7 @@ fn test_a_missing_backup_is_named_as_python_named_it() {
 
 #[test]
 fn test_a_passphrase_file_that_cannot_be_read_ends_as_python_did() {
-    // key_ceremony_sandbox.py did not catch these: the last line of its traceback, exit status 1, no Sandbox
+    // the Python Sandbox tool did not catch these: the last line of its traceback, exit status 1, no Sandbox
     let case = Case::new();
     let run = |file: &Path| {
         let args: Vec<String> = ["--restore-test", "b.thoronkeys", "--public", "pub", "--passphrase-file"]
@@ -931,7 +931,7 @@ fn test_a_passphrase_file_that_cannot_be_read_ends_as_python_did() {
 
 #[test]
 fn test_an_uncaught_error_is_left_to_the_caller() {
-    // key_ceremony.py's main did not catch it: the program prints its traceback's last line; the Sandbox's ceremony,
+    // the Python tool's main did not catch it: the program prints its traceback's last line; the Sandbox's ceremony,
     // which ran that main, keeps the exception as the step's error, with nothing of the step said
     let case = Case::new();
     let public = odd_public(&case, b"[]", b"");

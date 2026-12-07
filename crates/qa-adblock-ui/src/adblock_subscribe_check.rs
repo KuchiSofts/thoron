@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_subscribe_check.py: native ad blocking, "subscribe" links of filter list sites, checked end to
-//! end and offline (ROADMAP P5.53). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-subscribe-check`: native ad blocking, "subscribe" links of filter list sites, checked
+//! end to end and offline (ROADMAP P5.53). Its whole description is [`DOC`].
 
 use std::io::Write;
 use std::path::Path;
@@ -32,7 +32,7 @@ which lets a list at a local address be added). Steps:
     org       a click on the subscribe.adblockplus.org link opens the page asking about "Org list"
     script    a page that goes to an abp: link on its own, without a click, opens nothing
 
-    py -3 -I tools/qa/adblock_subscribe_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-subscribe-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every step passes.
 "#;
 

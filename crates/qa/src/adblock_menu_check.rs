@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_menu_check.py (native ad blocking, the toolbar menu, ROADMAP P5.31) that other
-//! checks use: the class of the first plain generic hide rule of EasyList, and a real WAV file larger than the
+//! The parts of `thoron-qa-adblock-ui adblock-menu-check` (native ad blocking, the toolbar menu, ROADMAP P5.31) that
+//! other checks use: the class of the first plain generic hide rule of EasyList, and a real WAV file larger than the
 //! large-media limit.
 
 use std::sync::OnceLock;

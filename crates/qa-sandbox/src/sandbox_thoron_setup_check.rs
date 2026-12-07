@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_thoron_setup_check.py: ThoronSetup installs real Thoron releases, one after the other, on a
-//! clean Windows (ROADMAP P3.19). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-thoron-setup-check`.
+//! `thoron-qa-sandbox sandbox-thoron-setup-check`: ThoronSetup installs real Thoron releases, one after the other, on a
+//! clean Windows (ROADMAP P3.19). Its whole description is [`DOC`], its help.
 //!
 //! What the script run.ps1 did in the Sandbox at logon is now [`logon`], the command `thoron-setup-logon` of
 //! `thoron-qa-sandbox-inside`, which the check copies in from `--tools`.
@@ -59,7 +58,7 @@ which it does not have (thoron-qa-mail thoron-setup-check --shipped checks that,
 be pointed at another server, so its own run with Thoron's key waits for the first published release: in the
 Sandbox neither a hosts file entry nor Windows' proxy setting reached its HTTP client (measured 2026-11-27).
 
-    py -3 -I tools/qa/sandbox_thoron_setup_check.py --setup <out>\thoron_setup_for_tests.exe
+    thoron-qa-sandbox sandbox-thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --first <installer of release A> --next <installer of release B> --work <scratch dir>
         [--tools <target>\release]
 Exit status 0 only when every step passes.
@@ -79,6 +78,11 @@ pub const OWN: [&str; 2] = ["in", "out"];
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "thoron-setup-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sb::wsb(work, &logon::logon_command(LOGON))
+}
 /// What runs inside the Sandbox for this check.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The program the check copies into the Sandbox, with its cargo package.
@@ -585,8 +589,7 @@ pub fn run(hooks: &Hooks, work: &Path, timeout: f64) -> Results {
         return found;
     }
     let config = work.join("thoron-setup.wsb");
-    let started =
-        files::write_text(&config, &logon::with_logon(&sb::wsb(work), LOGON)).and_then(|()| (hooks.start)(&config));
+    let started = files::write_text(&config, &wsb(work)).and_then(|()| (hooks.start)(&config));
     if let Err(e) = started {
         let mut found = Map::new();
         found.insert(
@@ -628,8 +631,8 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
-    let description = shared::doc(DOC, "sandbox_thoron_setup_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

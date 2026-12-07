@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_policy_netlog.py: the parts of the check that do not need Windows Sandbox.
+//! The tests of `thoron-qa-sandbox sandbox-policy-netlog`: the parts of the check that do not need Windows Sandbox.
 
 use std::fs;
 use std::path::Path;

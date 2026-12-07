@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_mail_xn_check.py: Thoron M-Notifier reads X-notifier's file of accounts (ROADMAP P5.80).
+//! The tests of `thoron-qa-mail mail-xn-check`: Thoron M-Notifier reads X-notifier's file of accounts (ROADMAP P5.80).
 
 use serde_json::{json, Value};
 use thoron_qa_checks::xn_file;

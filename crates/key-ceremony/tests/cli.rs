@@ -71,7 +71,7 @@ fn help(program: &str, args: &[&str], columns: &str) -> (Option<i32>, String) {
 
 #[test]
 fn test_the_help_is_argparse_s() {
-    // what tools/release/key_ceremony.py and key_ceremony_sandbox.py printed, their docstrings naming these programs
+    // what the two Python tools printed, their docstrings naming these programs
     let top = format!(
         "usage: thoron-key-ceremony [-h] {{make,backup,restore-test,unlock,lock,show}} ...\n\n{}\npositional \
          arguments:\n  {{make,backup,restore-test,unlock,lock,show}}\n\noptions:\n  -h, --help            show this \
@@ -122,7 +122,7 @@ fn test_the_help_is_argparse_s() {
 
 #[test]
 fn test_no_gpg_ends_as_python_s_uncaught_error() {
-    // subprocess raised FileNotFoundError for a missing gpg, which key_ceremony.py did not catch: the traceback's
+    // subprocess raised FileNotFoundError for a missing gpg, which the Python tool did not catch: the traceback's
     // last line, exit status 1; what make had written is wiped
     let folder = std::env::temp_dir().join(format!("thoron-kc-nogpg-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);

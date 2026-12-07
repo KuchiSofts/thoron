@@ -8,7 +8,7 @@
 //! for Linux (cargo-linux.sh), and each check copies the Linux programs it needs from `--linux-tools`.
 //!
 //! - [`linux_about_updater`]: the About page and the updater of a Linux copy (P3.23), with [`about_updater`]
-//!   inside the machine (tools/qa/about_updater_check.py);
+//!   inside the machine (`thoron-qa-linux about-updater-check`);
 //! - [`apparmor`]: the sandbox under AppArmor on Ubuntu's own kernel in QEMU (S.5, D.2), with [`http_server`];
 //! - [`apt_repo`]: the signed APT repository with apt itself (P2.10);
 //! - [`arm64`], [`sse4`]: the ARM64 package under emulation (P2b.3), the SSE4 package without AVX (P2.7);

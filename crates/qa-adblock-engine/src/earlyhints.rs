@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_earlyhints_check.py: native ad blocking, preloads announced by "103 Early Hints", checked
-//! end to end and offline (ROADMAP P5.28): a page that announces a script of an ad host and a style sheet of a
+//! `thoron-qa-adblock-engine adblock-earlyhints-check`: native ad blocking, preloads announced by "103 Early Hints",
+//! checked end to end and offline (ROADMAP P5.28): a page that announces a script of an ad host and a style sheet of a
 //! plain host that way, in three modes (control, native, site-off). The whole text is
 //! [`crate::texts::EARLYHINTS_DOC`]. [`ad_host`] is thoron-qa's: the rules and strict checks use it too.
 

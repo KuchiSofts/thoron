@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_portable_passphrase_check.py: the parts of the check that need no Sandbox.
+//! The tests of `thoron-qa-sandbox sandbox-portable-passphrase-check`: the parts of the check that need no Sandbox.
 
 use std::fs;
 use std::path::Path;
@@ -335,7 +335,7 @@ fn test_the_check_refuses_without_the_program_inside() {
 
 #[test]
 fn test_the_sandbox_starts_the_steps_at_logon() {
-    let wsb = logon::with_logon(&thoron_qa::sandbox_install_check::wsb(Path::new("work")), LOGON);
+    let wsb = crate::sandbox_portable_passphrase_check::wsb(Path::new("work"));
     assert!(
         wsb.contains(
             r"<Command>C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe portable-passphrase-logon</Command>"

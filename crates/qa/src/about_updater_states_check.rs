@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The fixtures of tools/qa/about_updater_states_check.py (every state of the About page's update line, ROADMAP
+//! The fixtures of `thoron-qa-mail about-updater-states-check` (every state of the About page's update line, ROADMAP
 //! P3.9) that other checks use: the test key and where the updater looks, the lines the About page shows while it
 //! updates, versions counted up, a package's entry in a manifest, a manifest signed (`signed`, with
 //! thoron-update-manifest) and a certificate for github.com made for the run (`certificate`, with thoron-common's

@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_site_switch_check.py (native ad blocking, per-site switch, ROADMAP P5.16) that
-//! about seventy other checks use: the DevTools port of a test profile, a new tab through DevTools, a normal
-//! exit of the browser through DevTools, and the Settings page's own handler call for the switch.
+//! The parts of `thoron-qa-adblock-engine adblock-site-switch-check` (native ad blocking, per-site switch, ROADMAP
+//! P5.16) that about seventy other checks use: the DevTools port of a test profile, a new tab through DevTools, a
+//! normal exit of the browser through DevTools, and the Settings page's own handler call for the switch.
 
 use std::path::Path;
 use std::process::Command;

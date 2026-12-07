@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_i18n_check.py: native ad blocking, its pages in the browser's language: the offline
-//! check (ROADMAP P5.51).
+//! The tests of `thoron-qa-adblock-lists adblock-i18n-check`: native ad blocking, its pages in the browser's language:
+//! the offline check (ROADMAP P5.51).
 
 use std::collections::BTreeSet;
 

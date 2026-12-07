@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_vivaldi_opera_check.py: Vivaldi and Opera, installed on a clean Windows, found and read by
-//! Thoron's import tools (ROADMAP P3.13, P3.15). Its description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-vivaldi-opera-check`.
+//! `thoron-qa-sandbox sandbox-vivaldi-opera-check`: Vivaldi and Opera, installed on a clean Windows, found and read by
+//! Thoron's import tools (ROADMAP P3.13, P3.15). Its description is [`DOC`], its help.
 //!
 //! The Python check copied Python and the repository's tools into the Sandbox for the page server and the golden
 //! files; this one copies thoron-qa-sandbox-inside.exe (`serve-pages`) and thoron-qa-portable.exe
@@ -24,7 +23,8 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
-pub use thoron_qa::sandbox_vivaldi_opera_check::{tab_urls, wsb};
+pub use thoron_qa::sandbox_vivaldi_opera_check::tab_urls;
+use thoron_qa::sandbox_vivaldi_opera_check::wsb as networking_wsb;
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_import_chrome_firefox_check::{tool_run, Tool, TOOL_FILES};
@@ -124,7 +124,7 @@ pub fn run(detect: &Path, sessions: &Path, tools: &Path, work: &Path, timeout: f
     files::copy2(sessions, &work.join("in/thoron-sessions.exe")).map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let config = work.join("thoron-vivaldi-opera.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(shared::wait(&work.join("out/results.json"), timeout))
 }
@@ -181,8 +181,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
         Opt::new("--timeout", Kind::Float),
     ];
-    let description = shared::doc(DOC, "sandbox_vivaldi_opera_check.py", "sandbox-vivaldi-opera-check");
-    let a = match shared::parse("sandbox-vivaldi-opera-check", &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse("sandbox-vivaldi-opera-check", description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -212,13 +212,18 @@ thoron-detect.exe and thoron-sessions.exe handed in from the PC (the tools need 
     detect    thoron-detect.exe lists Vivaldi and Opera with their profiles (P3.13)
     tabs      thoron-sessions.exe read finds both local pages among each browser's open tabs (P3.15)
 
-    py -3 -I tools/qa/sandbox_vivaldi_opera_check.py --detect <thoron-detect.exe> --sessions <thoron-sessions.exe>
+    thoron-qa-sandbox sandbox-vivaldi-opera-check --detect <thoron-detect.exe> --sessions <thoron-sessions.exe>
         --work <scratch> [--tools <folder>] [--timeout 1800]
 Exit status 0 only when both steps pass for both browsers. Nothing is installed on the PC itself.
 "#;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "vivaldi-opera-logon";
+
+/// The Sandbox's configuration: thoron-qa's with networking on, with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    networking_wsb(work, &logon::logon_command(LOGON))
+}
 /// The program's commands inside the Sandbox.
 pub const INSIDE: &[Inside] = &[(LOGON, logon_main)];
 /// The port of the page server in the Sandbox.

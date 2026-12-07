@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The command line of `thoron-key-ceremony`: what tools/release/key_ceremony.py printed, and its exit codes (0
+//! The command line of `thoron-key-ceremony`: what the Python tool printed, and its exit codes (0
 //! done, 1 refused, 2 a mistake in the arguments).
 
 use crate::{shown, Ceremony, ADBLOCK_KEY, APT_HOME, MINISIGN_KEY, MIN_PASSPHRASE, PUBLIC, UPDATE_KEY};
@@ -9,7 +9,7 @@ use std::io::{self, Write};
 
 use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 
-/// The help's text: tools/release/key_ceremony.py's docstring, its command lines naming this program.
+/// The help's text: the Python tool's docstring, its command lines naming this program.
 pub const DOC: &str =
     "Thoron's release keys (ROADMAP P2.11, docs/release/KEYS.md): made once on a computer with no network, kept
 in a backup encrypted with a passphrase, and unlocked only for the time a release is signed.
@@ -90,7 +90,7 @@ fn ask_new_passphrase(env: &mut Env) -> crate::Result<String> {
     Ok(first)
 }
 
-/// The command line, as key_ceremony.py's argparse read it.
+/// The command line, as the Python tool's argparse read it.
 pub fn parser() -> Parser {
     let prog = "thoron-key-ceremony";
     let required = |name: &'static str| Opt::value(name).required();
@@ -123,7 +123,7 @@ pub fn main_with(argv: &[String], env: &mut Env) -> i32 {
     }
 }
 
-/// key_ceremony.py's `main`: the exit code, or the exception it did not catch (a crash, for its caller: the
+/// The Python tool's `main`: the exit code, or the exception it did not catch (a crash, for its caller: the
 /// program prints its traceback's last line, the Sandbox's ceremony keeps it as the step's error).
 pub fn run_cli(argv: &[String], env: &mut Env) -> std::result::Result<i32, crate::CeremonyError> {
     let a = match parser().parse(argv) {

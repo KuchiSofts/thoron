@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_xn_check.py: Thoron M-Notifier reads X-notifier's file of accounts, checked end to end and
+//! `thoron-qa-mail mail-xn-check`: Thoron M-Notifier reads X-notifier's file of accounts, checked end to end and
 //! offline (ROADMAP P5.80). The file is written by thoron-qa-checks' `xn_file` with made-up accounts. The whole
 //! text is [`crate::texts::MAIL_XN_DOC`].
 

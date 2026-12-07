@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_check.py: Thoron M-Notifier, Thoron's mail notifier, checked end to end and offline (ROADMAP
+//! `thoron-qa-mail mail-check`: Thoron M-Notifier, Thoron's mail notifier, checked end to end and offline (ROADMAP
 //! P5.75, P5.76): a local server stands in for Gmail's feeds, the notifier's menu is opened as a tab and asked
 //! what it shows. The whole text is [`crate::texts::MAIL_DOC`]. The feeds made up, the server and the page's
 //! script are in thoron-qa (`mail_check`), which the other mail checks share.

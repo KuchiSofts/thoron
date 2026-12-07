@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the Python checks (tools/qa/tests/test_adblock_*_check.py) under the same names, and the ones
-//! for what this crate does itself (its helpers). None starts a browser.
+//! The Python checks' tests, under the same names, and the ones for what this crate does itself (its helpers).
+//! None starts a browser.
 
 mod test_adblock_advanced_check;
 mod test_adblock_catalog_check;

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_online_bench.py: the parts of online_bench.py that do not need a browser or the network.
+//! The tests of `thoron-qa-browser online-bench`: the parts of the benchmark that do not need a browser or the network.
 
 use super::assert_almost;
 use crate::online_bench as ob;

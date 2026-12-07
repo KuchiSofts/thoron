@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_portable_check.py: the Linux portable package on a clean Ubuntu machine (ROADMAP P2.9, P3.12),
-//! run on Windows. Its whole description is [`DOC`], the help of `thoron-qa-linux linux-portable-check`. Inside
-//! the machine it runs `thoron-qa cdp` and `thoron-qa-linux linux-portable-update` of the Linux build of the tools.
+//! `thoron-qa-linux linux-portable-check`: the Linux portable package on a clean Ubuntu machine (ROADMAP P2.9, P3.12),
+//! run on Windows. Its whole description, its help, is [`DOC`]. Inside the machine it runs `thoron-qa cdp` and
+//! `thoron-qa-linux linux-portable-update` of the Linux build of the tools.
 
 use std::fs;
 use std::io::Write;
@@ -150,8 +150,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-portable-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_portable_check", "linux-portable-check");
-    let a = match cli::parse(&prog, &description, &opts, argv, out, err) {
+    let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };

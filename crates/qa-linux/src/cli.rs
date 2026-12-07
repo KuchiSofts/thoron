@@ -14,18 +14,6 @@ pub const PROGRAM: &str = "thoron-qa-linux";
 pub const LINUX_TOOLS: &str = "the Linux build of Thoron's tools (the target folder cargo-linux.sh built them in, \
                                release or debug): its programs run inside the test machine";
 
-/// A docstring as a command's help: its command lines name this program and the command.
-pub fn doc(text: &str, script: &str, command: &str) -> String {
-    text.replace(
-        &format!("py -3 -I tools/qa/{script}.py"),
-        &format!("{PROGRAM} {command}"),
-    )
-    .replace(
-        &format!("python3 -I tools/qa/{script}.py"),
-        &format!("{PROGRAM} {command}"),
-    )
-}
-
 /// `parser.parse_args(argv)`: the options, or the exit code when the help was printed (0) or the command line was
 /// refused (2).
 pub fn parse(

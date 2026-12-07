@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Tests of the parts of the delta apply check that do not need the updater
-//! (tools/qa/tests/test_delta_apply_check.py), and of the zip files it reads and writes.
+//! (the Python tests of `thoron-delta-apply-check`), and of the zip files it reads and writes.
 
 use super::Temp;
 use crate::archive::{self, Entry};

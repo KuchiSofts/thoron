@@ -1,9 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_browser_update_check.py: an installed Thoron updated by its own updater, on a clean Windows
-//! (ROADMAP P3.20, P3.6). Its whole description is [`DOC`], the help of `thoron-qa-sandbox
-//! sandbox-browser-update-check`.
+//! `thoron-qa-sandbox sandbox-browser-update-check`: an installed Thoron updated by its own updater, on a clean Windows
+//! (ROADMAP P3.20, P3.6). Its whole description is [`DOC`], its help.
 //!
 //! The Sandbox runs no Python. What ran there as Python is a command of thoron-qa-sandbox-inside ([`INSIDE`]):
 //! `serve-github` is the stand-in for github.com (and the proxy that asks for an NTLM sign-in), `drive` reads the
@@ -34,7 +33,7 @@ use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
-use thoron_qa::sandbox_install_check::{folders, wsb, Results, INSIDE as SANDBOX_INSIDE};
+use thoron_qa::sandbox_install_check::{folders, wsb as sandbox_wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, py};
 
 use crate::logon::{self, Start, System};
@@ -80,7 +79,7 @@ The Sandbox runs no Python: the check copies in thoron-qa-sandbox-inside (the st
 makes its certificate there, and the reading of the About page) and thoron-profile-check, from --tools (by
 default the folder of this program).
 
-    py -3 -I tools/qa/sandbox_browser_update_check.py --installer <older thoron_AVX2_mini_installer.exe>
+    thoron-qa-sandbox sandbox-browser-update-check --installer <older thoron_AVX2_mini_installer.exe>
         --newer <newer thoron_AVX2_mini_installer.exe> --work <scratch dir> [--manifest-key <file>]
         [--tools <folder>]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
@@ -89,6 +88,12 @@ Exit status 0 only when every step passes. Nothing is installed on the PC itself
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`, with the
 /// way to github.com: `direct` or `ntlm` (through the sign-in proxy).
 pub const LOGON: &str = "browser-update-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] and the route (`direct` or `ntlm`) at
+/// logon.
+pub fn wsb(work: &Path, mode: &str) -> String {
+    sandbox_wsb(work, &logon::logon_command(&format!("{LOGON} {mode}")))
+}
 
 /// A step's outcome: Err is the message of what threw.
 type Step<T> = std::result::Result<T, String>;
@@ -720,7 +725,7 @@ pub fn prepare(
         shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools")).map_err(|e| Error::Os(e.0))?;
     }
     let mode = if ntlm_proxy { "ntlm" } else { "direct" };
-    let config = logon::with_logon(&wsb(work), &format!("{LOGON} {mode}"));
+    let config = wsb(work, mode);
     files::write_text(&work.join("thoron-test.wsb"), &config)?;
     Ok(())
 }
@@ -759,8 +764,8 @@ pub fn run(
     Ok((found, older, newer))
 }
 
-/// `report_text()`: for release.py prepare --installed-update-check (THREAT_MODEL U14): which build the installed
-/// copy of which release updated itself to, and whether every step passed.
+/// `report_text()`: for `thoron-release release prepare --installed-update-check` (THREAT_MODEL U14): which build the
+/// installed copy of which release updated itself to, and whether every step passed.
 pub fn report_text(installer_name: &str, older: &str, newer: &str, ntlm_proxy: bool, found: &[String]) -> String {
     let mut lines = vec![
         "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)".to_string(),
@@ -805,8 +810,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         shared::tools_option(),
     ];
     let command = "sandbox-browser-update-check";
-    let description = shared::doc(DOC, "sandbox_browser_update_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -936,11 +941,21 @@ pub fn clock() -> String {
     format!("{:02}:{:02}:{:02}", t.hour, t.minute, t.second)
 }
 
-/// A line added to a log file, as Python's text mode writes it.
-fn append_line(path: &Path, text: &str) {
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = file.write_all(format!("{text}{}", files::LINESEP).as_bytes());
-    }
+/// A line added to a log file, as Python's `path.open("a", encoding="utf-8")` writes it; Err is the OSError
+/// Python raised.
+fn append_line(path: &Path, text: &str) -> Result<()> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| files::open_error(&e, path))?;
+    file.write_all(format!("{text}{}", files::LINESEP).as_bytes())
+        .map_err(|e| {
+            // a write to an open file: open()'s words, without the file's name
+            let text = files::open_error(&e, path).to_string();
+            let named = format!(": {}", thoron_common::python::repr(&files::py_path(path)));
+            Error::Os(text.strip_suffix(&named).unwrap_or(&text).to_string())
+        })
 }
 
 /// `serve-github <port> <mode> <pin file>`: github.com on the Sandbox's 127.0.0.1 (the files of in\www by their
@@ -1062,39 +1077,99 @@ fn head_end(buffered: &[u8]) -> Option<usize> {
     buffered.windows(4).position(|w| w == b"\r\n\r\n")
 }
 
-/// The next request's head (without its blank line) from the connection; None at its end.
-fn read_head(stream: &mut dyn Read, buffered: &mut Vec<u8>) -> Option<Vec<u8>> {
+/// The next request's head (without its blank line) from the connection; None at its end; Err is what `recv`
+/// raised.
+fn read_head(stream: &mut dyn Read, buffered: &mut Vec<u8>) -> std::result::Result<Option<Vec<u8>>, String> {
     loop {
         if let Some(at) = head_end(buffered) {
             let head = buffered[..at].to_vec();
             buffered.drain(..at + 4);
-            return Some(head);
-        }
-        if buffered.len() > 65536 {
-            return None;
+            return Ok(Some(head));
         }
         let mut block = [0u8; 4096];
         match stream.read(&mut block) {
-            Ok(0) | Err(_) => return None,
+            Ok(0) => return Ok(None),
             Ok(n) => buffered.extend_from_slice(&block[..n]),
+            Err(e) => return Err(socket_raised(&e)),
         }
     }
 }
 
-/// The file a request asks for: in `www` by the last part of its path, under the release paths only.
-pub fn release_file(path: &str, www: &Path) -> Option<PathBuf> {
+/// What Python's socket with a time limit raised for `error`: "TimeoutError: timed out" when the limit passed,
+/// else the OSError of the system's error ("ConnectionResetError: [WinError 10054] ...").
+fn socket_raised(error: &io::Error) -> String {
+    if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
+        "TimeoutError: timed out".to_string()
+    } else {
+        http::raised_by(error)
+    }
+}
+
+/// `conn.sendall(data)`; Err is what it raised.
+fn sendall(conn: &mut TcpStream, data: &[u8]) -> std::result::Result<(), String> {
+    conn.write_all(data).map_err(|e| socket_raised(&e))
+}
+
+/// The file a request asks for: in `www` by the last part of its path, under the release paths only. Err is
+/// what pathlib's `is_file()` raised (an error of `stat` that is not "not there").
+pub fn release_file(path: &str, www: &Path) -> Result<Option<PathBuf>> {
+    if !path.starts_with("/KuchiSofts/thoron/releases/") {
+        return Ok(None);
+    }
     let name = path.rsplit('/').next().unwrap_or("");
-    let file = www.join(name);
-    let found = path.starts_with("/KuchiSofts/thoron/releases/")
-        && !name.contains(':')
-        && file.parent() == Some(www)
-        && file.is_file();
-    found.then_some(file)
+    let file = join_name(www, name);
+    let is_file = stat(&file)?.is_some_and(|meta| meta.is_file());
+    Ok((is_file && file.parent() == Some(www)).then_some(file))
+}
+
+/// `stat` as pathlib's `is_file()` and `is_dir()` use it: None for "not there", any other error raised.
+fn stat(path: &Path) -> Result<Option<fs::Metadata>> {
+    match fs::metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(e) if stat_ignored(&e) => Ok(None),
+        Err(e) => Err(files::os_error(&e, path)),
+    }
+}
+
+/// `WWW / name` as pathlib joins them (`ntpath.join` on Windows): a name with a drive of its own ("c:x") goes on
+/// under `www`, with the name's drive, when it is www's drive in any case; another drive stands alone.
+fn join_name(www: &Path, name: &str) -> PathBuf {
+    let mut chars = name.chars();
+    if let (true, Some(letter), Some(':')) = (cfg!(windows), chars.next(), chars.next()) {
+        let base = www.to_string_lossy();
+        let mut own = base.chars();
+        if letter != '\\' {
+            return match (own.next(), own.next()) {
+                (Some(drive), Some(':')) if drive.to_lowercase().eq(letter.to_lowercase()) => {
+                    PathBuf::from(format!("{letter}:{}", own.as_str())).join(chars.as_str())
+                }
+                _ => PathBuf::from(name),
+            };
+        }
+    }
+    www.join(name)
+}
+
+/// Whether pathlib answers False for an error of `stat` (its `_ignore_error`: ENOENT, ENOTDIR, EBADF, ELOOP, and
+/// Windows' 21, 123 and 1921); any other is raised.
+fn stat_ignored(error: &io::Error) -> bool {
+    let Some(code) = error.raw_os_error() else {
+        // not the system's: a NUL in the name, Python's ValueError, which is_file() answers False for
+        return true;
+    };
+    if cfg!(windows) {
+        let errno = thoron_common::python::winerror_to_errno(code);
+        [2, 9, 20, 114].contains(&errno) || [21, 123, 1921].contains(&code)
+    } else {
+        [2, 9, 20, 40].contains(&code)
+    }
 }
 
 /// The SERVE script's server without its TLS: `http.server.ThreadingHTTPServer` on 127.0.0.1 and a free port, its
 /// handler answering in HTTP/1.1 with `do_GET` only. A release file is sent (update.json after 4 s, an .exe at
-/// about 30 MB a second); anything else gets a 404; each GET is logged with its status.
+/// about 30 MB a second); anything else gets a 404; each GET is logged with its status. What `do_GET` raised
+/// ends its connection, and the server reports it on stderr as socketserver's `handle_error()` does; only the
+/// sending of a file's bytes catches its OSError.
 pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
     let handling = http::Handling {
         protocol: http::Protocol::Http11,
@@ -1104,20 +1179,25 @@ pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
     };
     let (www, log) = (www.to_path_buf(), log.to_path_buf());
     http::Server::start_handling(0, handling, move |request, reply| {
-        let file = release_file(&request.path, &www);
-        append_line(
-            &log,
-            &format!("{} {}", if file.is_some() { 200 } else { 404 }, request.path),
-        );
+        let file = match release_file(&request.path, &www) {
+            Ok(file) => file,
+            Err(e) => return reply.fail(e.line()),
+        };
+        let line = format!("{} {}", if file.is_some() { 200 } else { 404 }, request.path);
+        if let Err(e) = append_line(&log, &line) {
+            return reply.fail(e.line());
+        }
         let Some(file) = file else {
             reply.send_response(404);
             reply.send_header("Content-Length", "0");
-            let _ = reply.end_headers();
+            if let Err(e) = reply.end_headers() {
+                reply.fail_os(&e);
+            }
             return;
         };
-        let Ok(data) = fs::read(&file) else {
-            reply.abort();
-            return;
+        let data = match fs::read(&file) {
+            Ok(data) => data,
+            Err(e) => return reply.fail(files::open_error(&e, &file).line()),
         };
         let name = file
             .file_name()
@@ -1131,10 +1211,11 @@ pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
         reply.send_header("Content-Type", "application/octet-stream");
         reply.send_header("Content-Length", &data.len().to_string());
         reply.send_header("Cache-Control", "no-store");
-        if reply.end_headers().is_err() {
-            return;
+        if let Err(e) = reply.end_headers() {
+            return reply.fail_os(&e);
         }
         for chunk in data.chunks(1 << 20) {
+            // `except OSError: pass`
             if reply.write(chunk).is_err() {
                 return;
             }
@@ -1186,36 +1267,46 @@ pub fn challenge(now: f64, nonce: [u8; 8]) -> Vec<u8> {
 
 /// `proxy_note()`: what happened, never what was in it: an NTLM answer holds the account's name and a hash of its
 /// password.
-fn proxy_note(log: &Path, text: &str) {
-    append_line(log, &format!("{} {text}", clock()));
+fn proxy_note(log: &Path, text: &str) -> std::result::Result<(), String> {
+    append_line(log, &format!("{} {text}", clock())).map_err(|e| e.line())
 }
 
-/// `base64.b64decode(text)`: characters outside the alphabet are left out; wrong padding is an error.
-fn b64decode(text: &str) -> Option<Vec<u8>> {
-    let kept: String = text
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
-        .collect();
-    base64::engine::general_purpose::STANDARD.decode(kept).ok()
+/// The proxy's socketserver for one connection: [`proxy_handle`], what it raised reported on stderr as
+/// `handle_error()` reports it, then `shutdown_request()` (the sending side shut, the connection closed).
+pub fn proxy_connection(conn: TcpStream, upstream: u16, log: &Path) {
+    let client = conn.peer_addr();
+    let closer = conn.try_clone();
+    if let Err(raised) = proxy_handle(conn, upstream, log) {
+        if let Ok(client) = client {
+            let _ = io::stderr().write_all(http::error_report(client, &raised).as_bytes());
+        }
+    }
+    if let Ok(closer) = closer {
+        let _ = closer.shutdown(Shutdown::Write);
+    }
 }
 
 /// `Proxy.handle()`: CONNECT github.com:443 only, and only after an NTLM sign-in on the same connection; then the
-/// connection is a tunnel to the stand-in on `upstream` until it ends or 120 s pass without a byte.
-pub fn proxy_connection(mut conn: TcpStream, upstream: u16, log: &Path) {
-    let _ = conn.set_read_timeout(Some(Duration::from_secs(60)));
+/// connection is a tunnel to the stand-in on `upstream` until it ends or 120 s pass without a byte. Err is what
+/// it raised, as the last line of its traceback.
+pub fn proxy_handle(mut conn: TcpStream, upstream: u16, log: &Path) -> std::result::Result<(), String> {
+    // conn.settimeout(60): sending as well as receiving
+    let limit = Some(Duration::from_secs(60));
+    let _ = conn.set_read_timeout(limit);
+    let _ = conn.set_write_timeout(limit);
     let mut buffered: Vec<u8> = Vec::new();
     loop {
-        let Some(head) = read_head(&mut conn, &mut buffered) else {
-            return;
+        let Some(head) = read_head(&mut conn, &mut buffered)? else {
+            return Ok(());
         };
         let head: String = head.iter().map(|&b| b as char).collect();
         let lines: Vec<&str> = head.split("\r\n").collect();
         let parts = py::split(lines[0]);
         if parts.len() != 3 || parts[0] != "CONNECT" || parts[1] != "github.com:443" {
             let shown: Vec<String> = parts.iter().take(2).map(|p| p.to_string()).collect();
-            proxy_note(log, &format!("refused {}", thoron_common::python::list(&shown)));
-            let _ = conn.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
-            return;
+            proxy_note(log, &format!("refused {}", thoron_common::python::list(&shown)))?;
+            sendall(&mut conn, b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")?;
+            return Ok(());
         }
         let auth = lines[1..]
             .iter()
@@ -1224,53 +1315,62 @@ pub fn proxy_connection(mut conn: TcpStream, upstream: u16, log: &Path) {
             .map(|(_, v)| py::strip(v).to_string())
             .unwrap_or_default();
         if !auth.starts_with("NTLM ") {
-            proxy_note(log, "asked for an NTLM sign-in");
-            let _ = conn.write_all(
+            proxy_note(log, "asked for an NTLM sign-in")?;
+            sendall(
+                &mut conn,
                 b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM\r\n\
                   Content-Length: 0\r\nProxy-Connection: keep-alive\r\n\r\n",
-            );
+            )?;
             continue;
         }
-        let Some(message) = b64decode(&auth[5..]) else {
-            return;
-        };
+        // base64.b64decode(auth[5:]): binascii.Error for bad padding, ValueError for a character not ASCII
+        let message = thoron_common::base64::decode_text(&auth[5..], false).map_err(|e| {
+            let class = if auth[5..].is_ascii() {
+                "binascii.Error"
+            } else {
+                "ValueError"
+            };
+            format!("{class}: {e}")
+        })?;
         let kind = if message.starts_with(b"NTLMSSP\0") {
             match message.get(8..12) {
                 Some(bytes) => u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
-                None => return,
+                None => return Err("struct.error: unpack requires a buffer of 4 bytes".into()),
             }
         } else {
             0
         };
-        proxy_note(log, &format!("NTLM message {kind}"));
+        proxy_note(log, &format!("NTLM message {kind}"))?;
         if kind == 1 {
             let mut nonce = [0u8; 8];
-            let _ = files::urandom(&mut nonce);
+            files::urandom(&mut nonce).map_err(|e| http::raised_by(&e))?;
             let encoded = base64::engine::general_purpose::STANDARD.encode(challenge(py::time(), nonce));
             let reply = format!(
                 "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM {encoded}\r\n\
                  Content-Length: 0\r\nProxy-Connection: keep-alive\r\n\r\n"
             );
-            let _ = conn.write_all(reply.as_bytes());
+            sendall(&mut conn, reply.as_bytes())?;
             continue;
         }
         if kind != 3 {
-            let _ = conn.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n");
-            return;
+            sendall(
+                &mut conn,
+                b"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n",
+            )?;
+            return Ok(());
         }
         break;
     }
-    proxy_note(log, "tunnel to github.com:443");
-    let Ok(mut far) = TcpStream::connect(("127.0.0.1", upstream)) else {
-        return;
-    };
-    if conn.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").is_err() {
-        return;
+    proxy_note(log, "tunnel to github.com:443")?;
+    // socket.create_connection(("127.0.0.1", UPSTREAM)): no time limit
+    let mut far = TcpStream::connect(("127.0.0.1", upstream)).map_err(|e| http::raised_by(&e))?;
+    sendall(&mut conn, b"HTTP/1.1 200 Connection established\r\n\r\n")?;
+    if !buffered.is_empty() {
+        far.write_all(&buffered).map_err(|e| http::raised_by(&e))?;
     }
-    if !buffered.is_empty() && far.write_all(&buffered).is_err() {
-        return;
-    }
+    // its errors end it quietly (`except OSError: return`)
     tunnel(conn, far, Duration::from_secs(120));
+    Ok(())
 }
 
 /// Bytes both ways between two connections until one ends or `idle` passes without a byte either way.
@@ -1320,10 +1420,10 @@ pub fn drive_main(args: &[String]) -> u8 {
         eprintln!("usage: {INSIDE_PROGRAM} drive <update|after|close> <port> <file>");
         return 2;
     };
-    let read = match files::read_text(Path::new(&format!("{SANDBOX_INSIDE}\\in\\read_status.js"))) {
+    let read = match files::read_text_py(Path::new(&format!("{SANDBOX_INSIDE}\\in\\read_status.js"))) {
         Ok(read) => read,
         Err(e) => {
-            eprintln!("OSError: {}", thoron_qa::error::os_text(&e));
+            eprintln!("{}", e.line());
             return 1;
         }
     };
@@ -1336,8 +1436,14 @@ pub fn drive_main(args: &[String]) -> u8 {
         trace: out_file("trace.txt"),
         found: Map::new(),
     };
-    drive.run(what);
-    0
+    match drive.run(what) {
+        Ok(()) => 0,
+        // the last save() raised: the script ended with its traceback
+        Err(e) => {
+            eprintln!("{}", e.line());
+            1
+        }
+    }
 }
 
 /// What `drive` reads and keeps.
@@ -1375,20 +1481,22 @@ fn socket_url(target: &Value) -> Result<String> {
 }
 
 impl Drive {
-    /// The whole drive: what it saw is saved at the end, whatever happened.
-    pub fn run(&mut self, what: &str) {
+    /// The whole drive: what it saw is saved at the end, whatever happened; Err is what that last save raised.
+    pub fn run(&mut self, what: &str) -> Result<()> {
         self.found = Map::new();
         for key in ["texts", "beats", "errors"] {
             self.found.insert(key.into(), json!([]));
         }
         let done = match what {
-            "update" => self.open_about().map(|()| {
-                let last = self.wait(900.0, &|t| t.to_lowercase().contains("relaunch"));
+            "update" => self.open_about().and_then(|()| {
+                let last = self.wait(900.0, &|t| t.to_lowercase().contains("relaunch"))?;
                 self.found.insert("last".into(), json!(last));
+                Ok(())
             }),
-            "after" => self.open_about().map(|()| {
-                let last = self.wait(90.0, &|t| t.to_lowercase().contains("up to date"));
+            "after" => self.open_about().and_then(|()| {
+                let last = self.wait(90.0, &|t| t.to_lowercase().contains("up to date"))?;
                 self.found.insert("last".into(), json!(last));
+                Ok(())
             }),
             "close" => self.close(),
             _ => Ok(()),
@@ -1397,15 +1505,15 @@ impl Drive {
             let text = format!("{what}: {}", kind_and_text(&e));
             list_of(&mut self.found, "errors").push(json!(text));
         }
-        self.save();
+        self.save()
     }
 
-    fn save(&self) {
-        let _ = files::write_text(&self.out, &py::dumps_indent(&Value::Object(self.found.clone()), 1));
+    fn save(&self) -> Result<()> {
+        files::write_text_py(&self.out, &py::dumps_indent(&Value::Object(self.found.clone()), 1))
     }
 
-    fn trace(&self, text: &str) {
-        append_line(&self.trace, &format!("{} drive: {text}", clock()));
+    fn trace(&self, text: &str) -> Result<()> {
+        append_line(&self.trace, &format!("{} drive: {text}", clock()))
     }
 
     fn targets(&self) -> Result<Vec<Value>> {
@@ -1476,8 +1584,9 @@ impl Drive {
         Ok(())
     }
 
-    /// The line read until `done` says so or `seconds` have passed: the last line, or "".
-    fn wait(&mut self, seconds: f64, done: &dyn Fn(&str) -> bool) -> String {
+    /// The line read until `done` says so or `seconds` have passed: the last line, or "". Err is what its trace,
+    /// its saves and its look at the Application folder raised (what reading the line raised is noted).
+    fn wait(&mut self, seconds: f64, done: &dyn Fn(&str) -> bool) -> Result<String> {
         let end = py::time() + seconds;
         let mut beat = 0.0;
         while py::time() < end {
@@ -1495,34 +1604,36 @@ impl Drive {
             let texts = list_of(&mut self.found, "texts");
             if !text.is_empty() && texts.last().is_none_or(|last| last != &json!(text)) {
                 texts.push(json!(text));
-                self.trace(&format!("line: {text}"));
-                self.save();
+                self.trace(&format!("line: {text}"))?;
+                self.save()?;
             }
             if py::time() >= beat {
-                let mut folders: Vec<String> = fs::read_dir(&self.app)
-                    .map(|entries| {
-                        entries
-                            .flatten()
-                            .filter(|e| e.path().is_dir())
-                            .map(|e| e.file_name().to_string_lossy().into_owned())
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                // sorted(p.name for p in APP.iterdir() if p.is_dir()) if APP.is_dir() else []
+                let mut folders: Vec<String> = Vec::new();
+                if stat(&self.app)?.is_some_and(|meta| meta.is_dir()) {
+                    let listed = |e: io::Error| files::os_error(&e, &self.app);
+                    for entry in fs::read_dir(&self.app).map_err(listed)? {
+                        let entry = entry.map_err(listed)?;
+                        if stat(&entry.path())?.is_some_and(|meta| meta.is_dir()) {
+                            folders.push(entry.file_name().to_string_lossy().into_owned());
+                        }
+                    }
+                }
                 folders.sort();
-                let new_exe = self.app.join("new_thoron.exe").is_file();
                 let at = clock();
+                let new_exe = stat(&self.app.join("new_thoron.exe"))?.is_some_and(|meta| meta.is_file());
                 list_of(&mut self.found, "beats").push(json!({
                     "at": at, "line": text, "folders": folders, "new_exe": new_exe
                 }));
-                self.save();
+                self.save()?;
                 beat = py::time() + 30.0;
             }
             if !text.is_empty() && done(&text) {
-                return text;
+                return Ok(text);
             }
             py::sleep(0.7);
         }
-        String::new()
+        Ok(String::new())
     }
 
     fn close(&mut self) -> Result<()> {

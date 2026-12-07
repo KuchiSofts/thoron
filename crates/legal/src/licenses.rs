@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Licence inventory of every patch in an upstream patch series (ROADMAP L.1), as tools/legal/patch_licenses.py
+//! Licence inventory of every patch in an upstream patch series (ROADMAP L.1), as the Python patch-licenses tool
 //! made it.
 //!
 //! Priority: `Origin:` / `License:` header lines in the patch; otherwise our audited research row (`--research`, a

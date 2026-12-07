@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The golden Firefox session: GoldenTests.test_it_is_the_session_that_was_built of
-//! tools/migrate/tests/test_firefox_sessions.py (the reader's own tests are in crates/firefox-sessions), and the
-//! profile's settings as the Python tool wrote them.
+//! The golden Firefox session: GoldenTests.test_it_is_the_session_that_was_built of the Python tests of the Firefox
+//! session reader (the reader's own tests are in crates/firefox-sessions), and the profile's settings as the Python
+//! tool wrote them.
 
 use std::fs;
 

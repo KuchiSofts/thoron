@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/build/tests/test_smoke.py and test_mv2_check.py, under the same names, and the ones for what
-//! the Rust port does itself: Python's JSON, repr, int(), sum() and html.unescape, argparse's wrapping, pathlib's
-//! spelling, and the local server answering as Python's http.server did.
+//! The tests of `thoron-browser-checks smoke` and `mv2-check`: the Python tools' tests, under the same names, and
+//! the ones for what the Rust port does itself: Python's JSON, repr, int(), sum() and html.unescape, argparse's
+//! wrapping, pathlib's spelling, and the local server answering as Python's http.server did.
 
 #[path = "../tests/support/http.rs"]
 mod http_client;
@@ -1429,9 +1429,9 @@ mod python_tests {
     }
 }
 
-/// tests/data/reports.json: what smoke.py and mv2_check.py printed (Python 3.12), run against their own stand-in
-/// browsers (fake_browser.py in each mode, the sandbox check left out; fake_mv2_browser.py with a working, a slow and
-/// a broken extension). The Rust program prints the same bytes with the Rust stand-ins.
+/// tests/data/reports.json: what the Python smoke test and Manifest V2 check printed (Python 3.12), run against their
+/// own stand-in browsers (the smoke test's in each mode, the sandbox check left out; the Manifest V2 check's with a
+/// working, a slow and a broken extension). The Rust program prints the same bytes with the Rust stand-ins.
 #[test]
 fn the_reports_read_as_the_python_tools_printed_them() {
     use crate::smoke::{self, Hooks};

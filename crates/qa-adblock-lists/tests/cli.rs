@@ -105,6 +105,46 @@ fn each_command_has_the_python_checks_help() {
     assert_eq!(run(&["adblock_trust_check.py", "-h"]).status.code(), Some(0));
 }
 
+/// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
+const HELP: [(&str, usize, u64); 12] = [
+    ("adblock-live-update-check", 1475, 0xcbbb06ea9093f75d),
+    ("adblock-menulists-check", 1435, 0x2e6c939640310747),
+    ("adblock-resources-check", 1955, 0xa65d96a9416d2615),
+    ("adblock-backup-check", 1773, 0xb7c2340b3a39c320),
+    ("adblock-trust-check", 1130, 0xe3002482531db0ef),
+    ("adblock-i18n-check", 1327, 0x7fb86692d985785d),
+    ("adblock-icon-check", 2910, 0x9e0fa01530d0cd78),
+    ("adblock-context-check", 1550, 0xeea37a83adb9504d),
+    ("windows-security-check", 1266, 0x57d3b1fbbf61dc57),
+    ("adblock-proof", 3484, 0x20d02c3563b1e4ad),
+    ("adblock-breakage", 3707, 0xc059f029a7776086),
+    ("ui-look-check", 1289, 0x3a1628bbb3e2c28e),
+];
+
+/// FNV-1a (64 bits): the help pinned byte for byte without holding all of it here.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &b| {
+        (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+#[test]
+fn each_commands_help_stays_byte_for_byte_the_same() {
+    let mut wrong = Vec::new();
+    for (command, _) in COMMANDS {
+        let out = Command::new(PROGRAM)
+            .args([command, "-h"])
+            .env("COLUMNS", "120")
+            .output()
+            .unwrap();
+        let (length, hash) = (out.stdout.len(), fnv1a(&out.stdout));
+        if !HELP.contains(&(command, length, hash)) {
+            wrong.push(format!("    (\"{command}\", {length}, {hash:#018x}),"));
+        }
+    }
+    assert!(wrong.is_empty(), "the help changed:\n{}", wrong.join("\n"));
+}
+
 #[test]
 fn a_command_line_without_what_is_needed_is_refused() {
     for (command, _) in COMMANDS {

@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_mail_check.py and test_mail_imap_check.py: the checks' verdicts (the feeds made up, the
+//! The tests of `thoron-qa-mail mail-check` and `mail-imap-check`: the checks' verdicts (the feeds made up, the
 //! mail server and the date as IMAP writes it are tested with thoron-qa).
 
 use serde_json::{json, Map, Value};

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_context_check.py: native ad blocking, "Block element..." in the context menu: the
-//! offline check (ROADMAP P5.41).
+//! The tests of `thoron-qa-adblock-lists adblock-context-check`: native ad blocking, "Block element..." in the context
+//! menu: the offline check (ROADMAP P5.41).
 
 use serde_json::{json, Value};
 

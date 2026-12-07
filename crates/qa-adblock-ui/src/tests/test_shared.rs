@@ -81,7 +81,7 @@ fn the_middle_of_a_box() {
 #[test]
 fn a_typeerror_is_caught_only_where_python_names_it() {
     // except (OSError, RuntimeError, ValueError, KeyError, TypeError) against the same without TypeError (the
-    // popup check's run, adblock_settings_check.py's Browser._wait)
+    // popup check's run, the Python settings check's Browser._wait)
     let type_error = Error::Type("argument of type 'bool' is not iterable".into());
     assert!(caught(&type_error));
     assert!(!caught_key(&type_error));

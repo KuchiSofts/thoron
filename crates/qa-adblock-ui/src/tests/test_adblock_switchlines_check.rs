@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_switchlines_check.py: native ad blocking, uBlock Origin's switch lines in My rules:
-//! the offline check (ROADMAP P5.58).
+//! The tests of `thoron-qa-adblock-ui adblock-switchlines-check`: native ad blocking, uBlock Origin's switch lines in
+//! My rules: the offline check (ROADMAP P5.58).
 
 use serde_json::{json, Map, Value};
 

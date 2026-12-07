@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_linux_browser_update_check.py: the parts of the Linux browser update check that run on this
-//! PC (ROADMAP P3.23), under the same names, and the stand-in for github.com that runs inside the machine.
+//! The tests of `thoron-qa-linux linux-browser-update-check`: the parts of the check that run on this PC (ROADMAP
+//! P3.23), the Python tool's tests under the same names, and the stand-in for github.com that runs inside the machine.
 
 use std::path::{Path, PathBuf};
 

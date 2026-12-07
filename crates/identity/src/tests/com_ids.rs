@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_thoron_com_ids.py: Thoron's own COM interface IDs (ROADMAP P2.19), the IDL
-//! placeholders and MIDL's dynamic GUIDs.
+//! The tests of `thoron-identity`: Thoron's own COM interface IDs (ROADMAP P2.19), the IDL placeholders and
+//! MIDL's dynamic GUIDs.
 
 use super::fixtures::*;
 use super::*;

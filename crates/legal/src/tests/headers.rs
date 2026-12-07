@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/legal/tests/test_patch_headers.py: Origin, Author and License lines in every patch (ROADMAP S.7).
+//! The tests of `thoron-legal patch-headers`: Origin, Author and License lines in every patch (ROADMAP S.7).
 
 use std::collections::BTreeMap;
 

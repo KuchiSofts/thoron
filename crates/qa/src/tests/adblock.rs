@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of the shared parts in tools/qa/tests/test_adblock_site_switch_check.py,
-//! test_adblock_syntax_check.py and test_adblock_cosmetic_check.py.
+//! The tests of the shared parts of `thoron-qa-adblock-engine adblock-site-switch-check`, `adblock-syntax-check`
+//! and `adblock-cosmetic-check`, from the Python checks' tests.
 
 use std::path::Path;
 

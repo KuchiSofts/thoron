@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_popup_check.py: native ad blocking, pop-ups: the lists' `$popup` rules and the menu's "no
-//! pop-ups" switch, checked end to end and offline (ROADMAP P5.36). Its whole description is [`DOC`].
+//! `thoron-qa-adblock-ui adblock-popup-check`: native ad blocking, pop-ups: the lists' `$popup` rules and the menu's
+//! "no pop-ups" switch, checked end to end and offline (ROADMAP P5.36). Its whole description is [`DOC`].
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -37,7 +37,7 @@ blocks with a plain `||host^$popup` rule.
                link to the plain host opens
     site-off   ads allowed on the page's site: the ad window opens
 
-    py -3 -I tools/qa/adblock_popup_check.py --browser <out>\thoron.exe --work <scratch dir>
+    thoron-qa-adblock-ui adblock-popup-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 only when every mode passes.
 "#;
 

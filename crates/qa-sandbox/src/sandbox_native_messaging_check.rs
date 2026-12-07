@@ -1,19 +1,18 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_native_messaging_check.py: native messaging in Thoron on a clean Windows, checked in Windows
-//! Sandbox (ROADMAP P5.83). Its whole description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-native-messaging-check`.
+//! `thoron-qa-sandbox sandbox-native-messaging-check`: native messaging in Thoron on a clean Windows, checked in
+//! Windows Sandbox (ROADMAP P5.83). Its whole description is [`DOC`], its help.
 //!
 //! What ran inside the Sandbox with a copy of Python is now `thoron-qa-sandbox-inside`, copied in from `--tools`:
-//! `native-messaging` registers the hosts, starts the browser and asks each host through the test extension
-//! (Python's nm.py), and `native-host <answer>` is the stand-in host itself (Python's host.py), started by a .bat
-//! file as before. The Sandbox starts `native-messaging-logon` at logon, which runs `native-messaging` and shuts
-//! the PC down (PowerShell's run.ps1 was).
+//! `native-messaging` registers the hosts, starts the browser and asks each host through the test extension (the Python
+//! check's browser script), and `native-host <answer>` is the stand-in host itself (the Python check's host script),
+//! started by a .bat file as before. The Sandbox starts `native-messaging-logon` at logon, which runs
+//! `native-messaging` and shuts the PC down (PowerShell's run.ps1 was).
 //!
-//! On purpose unlike nm.py: the test page is first asked whether it can send a native message ([`READY`]), since
-//! DevTools lists it before its scripts have chrome.runtime, and a question that threw is an error with its words
-//! ([`answers`]), where nm.py read it as no answers at all.
+//! On purpose unlike the Python browser script: the test page is first asked whether it can send a native message
+//! ([`READY`]), since DevTools lists it before its scripts have chrome.runtime, and a question that threw is an error
+//! with its words ([`answers`]), where that script read it as no answers at all.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -55,7 +54,7 @@ time, and a test extension asks each one. Nothing of a real program is used and 
                browser's key
     order      a host registered under both Thoron's and Chrome's key under one name: Thoron's answers
 
-    py -3 -I tools/qa/sandbox_native_messaging_check.py --browser-dir <out folder with thoron.exe> --work <new folder>
+    thoron-qa-sandbox sandbox-native-messaging-check --browser-dir <out folder with thoron.exe> --work <new folder>
         [--tools <target>\release]
 Exit status 0 only when every step passes.
 "#;
@@ -243,8 +242,7 @@ pub fn wsb(browser_dir: &Path, work: &Path) -> String {
          <ReadOnly>true</ReadOnly></MappedFolder>",
         browser_dir.display()
     );
-    let wsb = sb::wsb(work).replace("</MappedFolders>", &format!("{share}</MappedFolders>"));
-    logon::with_logon(&wsb, LOGON)
+    sb::wsb(work, &logon::logon_command(LOGON)).replace("</MappedFolders>", &format!("{share}</MappedFolders>"))
 }
 
 /// `str(Path(text))`: a path as pathlib writes it (this system's separators, no empty or "." steps, no trailing
@@ -277,8 +275,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
-    let description = shared::doc(DOC, "sandbox_native_messaging_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -564,9 +562,9 @@ impl Run {
             .map(py::str)
             .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
         let mut ws = WebSocket::new(&url)?;
-        // Unlike Python's nm.py: the page is listed before its scripts can use chrome.runtime (measured in the
-        // Sandbox: a question 100 ms after it was listed threw, and nm.py read that as no answers), so the page
-        // is asked first whether it can send a native message, for up to READY_SECONDS.
+        // Unlike the Python browser script: the page is listed before its scripts can use chrome.runtime (measured in
+        // the Sandbox: a question 100 ms after it was listed threw, and that script read that as no answers), so the
+        // page is asked first whether it can send a native message, for up to READY_SECONDS.
         let mut ready = false;
         for _ in 0..(READY_SECONDS * 4) {
             let reply = ws.call("Runtime.evaluate", json!({"expression": READY, "returnByValue": true}))?;
@@ -600,8 +598,8 @@ pub const READY: &str =
 /// How long the test page may take to say so.
 pub const READY_SECONDS: u32 = 30;
 
-/// The hosts' answers in the reply of [`ask`]'s Runtime.evaluate: by name, its reply and its error. Unlike
-/// Python's nm.py, a question that threw, or a value that is not a list, is an error with its words (nm.py read
+/// The hosts' answers in the reply of [`ask`]'s Runtime.evaluate: by name, its reply and its error. Unlike the Python
+/// browser script, a question that threw, or a value that is not a list, is an error with its words (that script read
 /// both as no answers at all).
 pub fn answers(reply: &Value) -> Result<Map<String, Value>> {
     if let Some(details) = reply.get("exceptionDetails") {

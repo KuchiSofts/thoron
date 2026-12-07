@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The Python tool's tests (tools/build/tests/test_thoron_*.py), one module per file and one per class, under
+//! The Python tool's tests, one module per test file and one per class, under
 //! the same names, and the tests of what the Rust port adds (MD5, GRIT's IDs, Python's text rules, the GRIT child
 //! process).
 

@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! thoron-qa-linux: Thoron's Linux packages checked on throwaway Ubuntu test machines, one command a check of
-//! tools/qa (`linux-keyring-check` is tools/qa/linux_keyring_check.py, and so on), with its arguments, its output
-//! and its exit codes; and the programs that run inside the machines.
+//! thoron-qa-linux: Thoron's Linux packages checked on throwaway Ubuntu test machines, one command for each Python
+//! check of tools/qa it replaced, with its arguments, its output and its exit codes; and the programs that run
+//! inside the machines.
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -107,8 +107,8 @@ const COMMANDS: [(&str, &str, Run); 17] = [
 fn usage() -> String {
     let mut text = format!(
         "usage: {} <command> [arguments]\n\n\
-         Thoron's Linux packages on throwaway Ubuntu test machines, 1:1 with the checks of tools/qa\n\
-         (linux-keyring-check is tools/qa/linux_keyring_check.py, and so on), and what runs inside them:\n",
+         Thoron's Linux packages on throwaway Ubuntu test machines, 1:1 with the Python checks of tools/qa,\n\
+         and what runs inside them:\n",
         cli::PROGRAM
     );
     for (name, what, _) in COMMANDS {

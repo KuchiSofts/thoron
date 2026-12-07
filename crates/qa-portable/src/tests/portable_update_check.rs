@@ -1,7 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Tests of the parts of portable_update_check.py that do not need a browser: test_portable_update_check.py.
+//! Tests of the parts of `thoron-qa-portable portable-update-check` that do not need a browser: the Python check's
+//! tests.
 
 use std::fs;
 use std::path::Path;

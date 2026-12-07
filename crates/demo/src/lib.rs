@@ -20,7 +20,7 @@
 //! adblock's dashboard and its filter lists); mail (Thoron M-Notifier: a mailbox's unread mail in the toolbar and
 //! its menu, and a new message coming in; the mail server is a local stand-in with a made-up mailbox).
 //!
-//! The port of tools/docs/demo/record.py and ads.py; the made-up page itself stays in
+//! The port of the Python demo recorder and its ads; the made-up page itself stays in
 //! tools/docs/demo/site/article.html (built into the program).
 
 use std::io::Write;

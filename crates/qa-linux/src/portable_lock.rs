@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/linux_portable_lock_check.py: a Linux portable copy locked with a passphrase, end to end (ROADMAP P4.9
-//! on Linux), run on Windows. Its whole description is [`DOC`], the help of
-//! `thoron-qa-linux linux-portable-lock-check`; `probe` is the part that runs inside the test machine (Linux only).
+//! `thoron-qa-linux linux-portable-lock-check`: a Linux portable copy locked with a passphrase, end to end (ROADMAP
+//! P4.9 on Linux), run on Windows. Its whole description, its help, is [`DOC`]; `probe` is the part that runs inside
+//! the test machine (Linux only).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -1336,8 +1336,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--out", Kind::Text).required(),
     ];
     let prog = format!("{} linux-portable-lock-check", cli::PROGRAM);
-    let description = cli::doc(DOC, "linux_portable_lock_check", "linux-portable-lock-check");
-    let (a, is_probe) = match cli::parse_with_probe(&prog, &description, &opts, &probe_opts, argv, out, err) {
+    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };

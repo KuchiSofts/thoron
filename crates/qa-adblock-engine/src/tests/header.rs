@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_header_check.py.
+//! The tests of `thoron-qa-adblock-engine adblock-header-check`.
 
 use serde_json::{json, Map, Value};
 

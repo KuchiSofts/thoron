@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_adblock_cosmetic_check.py, but for the tests thoron-qa has already (the warm-up page and
-//! the two https-first features).
+//! The tests of `thoron-qa-adblock-engine adblock-cosmetic-check`, but for the tests thoron-qa has already (the warm-up
+//! page and the two https-first features).
 
 use serde_json::{json, Value};
 

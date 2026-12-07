@@ -1,11 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_sandbox_native_messaging_check.py: the check's own logic (the run itself needs Windows
-//! Sandbox and a build); and what runs inside the Sandbox in place of Python: the stand-in host's framing, the
-//! .bat and manifest of a host, the refusal outside the Sandbox. The RSA key's encodings (thoron-common's) are
-//! tested here too, with a fixed key made by Python's `cryptography`; reading CNG's public key blob is tested in
-//! thoron-common.
+//! The tests of `thoron-qa-sandbox sandbox-native-messaging-check`: the check's own logic (the run itself needs Windows
+//! Sandbox and a build); and what runs inside the Sandbox in place of Python: the stand-in host's framing, the .bat and
+//! manifest of a host, the refusal outside the Sandbox. The RSA key's encodings (thoron-common's) are tested here too,
+//! with a fixed key made by Python's `cryptography`; reading CNG's public key blob is tested in thoron-common.
 
 use std::fs;
 use std::path::Path;
@@ -247,7 +246,8 @@ fn test_the_host_refuses_a_message_without_its_length() {
 
 #[test]
 fn test_the_host_echoes_what_python_s_json_keeps() {
-    // integers of any size, NaN and lone surrogates come back as host.py's json.loads and json.dumps gave them
+    // integers of any size, NaN and lone surrogates come back as the Python host script's json.loads and json.dumps
+    // gave them
     let message = br#"{"b": 12345678901234567890123, "n": NaN, "s": "\ud800", "f": 1e5}"#;
     let mut input = (message.len() as u32).to_le_bytes().to_vec();
     input.extend_from_slice(message);

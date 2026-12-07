@@ -99,8 +99,8 @@ macro_rules! pattern {
     };
 }
 
-// The patterns of check_docs.py. Python's `\s` is SPACE here; a look-behind, a look-ahead or a `\b` that the regex
-// crate does not have is checked in code where the pattern is used.
+// The patterns of the Python docs check. Python's `\s` is SPACE here; a look-behind, a look-ahead or a `\b` that
+// the regex crate does not have is checked in code where the pattern is used.
 pattern!(inline_link_re, || format!(
     r#"\]\([{SPACE}]*<?([^){SPACE}>]+)>?(?:[{SPACE}]+"[^"]*")?[{SPACE}]*\)"#
 ));

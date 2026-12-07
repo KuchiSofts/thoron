@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/adblock_urlrules_check.py: native ad blocking, uBlock Origin's dynamic URL filtering in My rules,
-//! checked end to end and offline (ROADMAP P5.60): block, allow over a host's block, noop, the logger's "Why?",
+//! `thoron-qa-adblock-engine adblock-urlrules-check`: native ad blocking, uBlock Origin's dynamic URL filtering in My
+//! rules, checked end to end and offline (ROADMAP P5.60): block, allow over a host's block, noop, the logger's "Why?",
 //! and rules that are not rules named. The whole text is [`crate::texts::URLRULES_DOC`].
 
 use std::collections::BTreeSet;

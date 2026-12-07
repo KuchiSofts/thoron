@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Signed updates of Thoron adblock's scriptlets (ROADMAP P5.23): the tests of
-//! tools/release/tests/test_adblock_resources.py under their names, and the bytes the Python tool makes.
+//! `thoron-adblock-resources`: the Python tool's tests under their names, and the bytes the Python tool made.
 
 use super::*;
 
@@ -55,7 +55,7 @@ fn test_the_public_key_as_cpp() {
 
 #[test]
 fn the_signed_file_is_the_python_tool_s() {
-    // made by tools/release/adblock_resources.py (Python's cryptography) with the same made-up key
+    // made by the Python tool (Python's cryptography) with the same made-up key
     let (private, public) = key_pair("old");
     let text = sign(RESOURCES, "2026120100", &private).unwrap();
     assert_eq!(
@@ -249,7 +249,7 @@ fn test_bytes_that_are_no_text_are_refused_in_python_s_words() {
 
 #[test]
 fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
-    // tools/release/adblock_resources.py at 100 columns: argparse's usage first, then the docstring
+    // the Python tool at 100 columns: argparse's usage first, then the docstring
     let help = parser().format_help_for(100);
     assert!(help.starts_with(
         "usage: thoron-adblock-resources [-h] {keygen,sign,verify} ...\n\nSigned updates of Thoron adblock's"

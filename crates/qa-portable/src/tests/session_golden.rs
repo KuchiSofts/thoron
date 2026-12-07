@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! session_golden's reading of the session it built, against what tools/qa/session_golden.py said of it.
+//! `thoron-qa-portable session-golden`'s reading of the session it built, against what the Python tool said of it.
 
 use serde_json::json;
 

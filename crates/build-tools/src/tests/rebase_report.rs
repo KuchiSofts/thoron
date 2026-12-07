@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/build/tests/test_rebase_report.py.
+//! The tests of `thoron-build rebase-report`.
 
 use std::collections::BTreeSet;
 use std::path::Path;

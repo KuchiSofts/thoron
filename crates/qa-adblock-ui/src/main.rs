@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! thoron-qa-adblock-ui: Thoron adblock's own pages and settings checked end to end and offline, a command for
-//! each of the ad blocking UI and settings checks of tools/qa (`adblock-menu-check` for adblock_menu_check.py, and
-//! so on). Each takes the Python check's arguments and prints what it prints.
+//! each of the Python ad blocking UI and settings checks, under its name (`adblock-menu-check`, and so on). Each
+//! takes the Python check's arguments and prints what it printed.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -180,22 +180,13 @@ fn usage() -> String {
     let mut text = format!(
         "usage: {PROG} <command> [arguments]\n\n\
          Thoron adblock's own pages and settings checked end to end and offline, 1:1 with the Python checks of\n\
-         tools/qa (each command is tools/qa/<command with _>.py):\n"
+         the same names:\n"
     );
     for check in CHECKS {
         text.push_str(&format!("    {:<29}{}\n", check.command, check.summary));
     }
     text.push_str(&format!("\n{PROG} <command> -h shows a command's own help."));
     text
-}
-
-/// The check's docstring as the command's help: its command line names this program.
-fn doc(check: &Check) -> String {
-    let script = format!("{}.py", check.command.replace('-', "_"));
-    check.doc.replace(
-        &format!("py -3 -I tools/qa/{script}"),
-        &format!("{PROG} {}", check.command),
-    )
 }
 
 fn run(check: &Check, argv: &[String]) -> ExitCode {
@@ -207,7 +198,7 @@ fn run(check: &Check, argv: &[String]) -> ExitCode {
         opts.push(Opt::new("--lists", Kind::Text).help("the bundled lists file (default: next to the browser)"));
     }
     let prog = format!("{PROG} {}", check.command);
-    let a = match args::parse(&prog, &doc(check), &opts, argv, None) {
+    let a = match args::parse(&prog, check.doc, &opts, argv, None) {
         Ok(parsed) => parsed,
         Err(Stop::Help(text)) => {
             let _ = io::stdout().lock().write_all(text.as_bytes());

@@ -64,6 +64,7 @@ fn text(bytes: &[u8]) -> String {
 #[test]
 fn every_check_is_a_command_with_its_docstring_as_help() {
     let listed = text(&run(&["--help"]).stdout);
+    assert!(!listed.contains(".py"), "{listed}");
     for (command, words) in CHECKS {
         assert!(listed.contains(command), "{command}");
         let out = run(&[command, "-h"]);
@@ -74,8 +75,19 @@ fn every_check_is_a_command_with_its_docstring_as_help() {
             !help.contains("py -3 -I tools/qa/"),
             "{command}: its command lines name this program"
         );
-        assert!(help.contains(&format!("thoron-qa-linux {command}")), "{command}");
+        assert!(help.contains(&format!("    thoron-qa-linux {command} ")), "{command}");
     }
+    // the help of thoron-qa-mail's check, with this program's name
+    let help = text(&run(&["about-updater-check", "-h"]).stdout);
+    assert!(
+        help.starts_with("usage: thoron-qa-linux about-updater-check [-h]"),
+        "{help}"
+    );
+    assert!(
+        help.contains("\n    thoron-qa-linux about-updater-check --browser "),
+        "{help}"
+    );
+    assert!(!help.contains("thoron-qa-mail"), "{help}");
 }
 
 #[test]
@@ -205,7 +217,8 @@ fn a_probe_is_argparses_subcommand() {
     assert!(text(&out.stdout).contains("\npositional arguments:\n  {probe}\n    probe               inside a test"));
 }
 
-/// netlog_hosts.py's metavars, and its `--pref` checked as argparse reads it (before the required options).
+/// The Python netlog hosts check's metavars, and its `--pref` checked as argparse reads it (before the required
+/// options).
 #[test]
 fn the_netlog_options_are_named_as_in_python() {
     let out = run(&["netlog-hosts", "--pref", "x"]);

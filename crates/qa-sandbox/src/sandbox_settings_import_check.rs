@@ -1,12 +1,11 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/sandbox_settings_import_check.py: Settings' import from another browser of the Chromium family, on a
-//! clean Windows (ROADMAP P3.13, P3.14). Its description is [`DOC`], the help of
-//! `thoron-qa-sandbox sandbox-settings-import-check`.
+//! `thoron-qa-sandbox sandbox-settings-import-check`: Settings' import from another browser of the Chromium family, on
+//! a clean Windows (ROADMAP P3.13, P3.14). Its description is [`DOC`], its help.
 //!
 //! The Python check copied Python into the Sandbox to write the made-up bookmark and history entry into the
-//! Thorium profile and to look into both profiles afterwards (its data.py); that is
+//! Thorium profile and to look into both profiles afterwards (its data script); that is
 //! `thoron-qa-sandbox-inside settings-data write|read <user data folder>` now ([`settings_data`], with the
 //! system's own SQLite), handed in from `--tools`.
 //!
@@ -24,7 +23,7 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::sqlite::{self, Connection};
 use thoron_qa::files;
 use thoron_qa::py;
-use thoron_qa::sandbox_install_check::{wsb, Results};
+use thoron_qa::sandbox_install_check::{wsb as sandbox_wsb, Results};
 use thoron_qa::uia::{Condition, Desktop, Element, Failure, Scope};
 
 use crate::logon::{self, Start, System};
@@ -46,7 +45,7 @@ pub const PROGRAMS: [(&str, &str); 1] = [("thoron-qa-sandbox-inside", "thoron-qa
 /// What runs inside the Sandbox for this check: `settings-data`.
 pub const INSIDE: &[Inside] = &[("settings-data", settings_data), (LOGON, logon_main)];
 
-/// `settings-data write|read <user data folder>`: data.py of the Python check, on stdout and stderr.
+/// `settings-data write|read <user data folder>`: the data script of the Python check, on stdout and stderr.
 pub fn settings_data(argv: &[String]) -> u8 {
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     settings_data_to(argv, &mut out, &mut err)
@@ -381,7 +380,7 @@ pub fn run(installer: &Path, tools: &Path, work: &Path, timeout: f64) -> Result<
     .map_err(os_error)?;
     shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools"))?;
     let config = work.join("thoron-settings-import.wsb");
-    files::write_text(&config, &logon::with_logon(&wsb(work), LOGON)).map_err(os_error)?;
+    files::write_text(&config, &wsb(work)).map_err(os_error)?;
     shared::start(&config).map_err(os_error)?;
     Ok(wait_quietly(&work.join("out/results.json"), timeout))
 }
@@ -395,8 +394,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--timeout", Kind::Float),
     ];
     let command = "sandbox-settings-import-check";
-    let description = shared::doc(DOC, "sandbox_settings_import_check.py", command);
-    let a = match shared::parse(command, &description, &opts, argv, out, err) {
+    let description = DOC;
+    let a = match shared::parse(command, description, &opts, argv, out, err) {
         Ok(a) => a,
         Err(code) => return code,
     };
@@ -453,12 +452,17 @@ pressing it by its element ids, never by its words:
                      history entry and the cookie counted, what was left out counted, and no address or other
                      value
 
-    py -3 -I tools/qa/sandbox_settings_import_check.py --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
+    thoron-qa-sandbox sandbox-settings-import-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <folder>]
 "#;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`.
 pub const LOGON: &str = "settings-import-logon";
+
+/// The Sandbox's configuration: thoron-qa's (no network), with [`LOGON`] at logon.
+pub fn wsb(work: &Path) -> String {
+    sandbox_wsb(work, &logon::logon_command(LOGON))
+}
 /// Thoron's DevTools port for the import, and the Thorium profile's while it is made.
 pub const PORT: u16 = 9334;
 pub const THORIUM_PORT: u16 = 9335;

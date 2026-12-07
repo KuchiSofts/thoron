@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/tests/test_mail_bridge_check.py (ROADMAP P5.77): its verdicts, and its stand-in for Proton Mail Bridge
-//! spoken to over STARTTLS and over TLS from the start, as the browser speaks to it, with the certificate's
+//! The tests of `thoron-qa-mail mail-bridge-check` (ROADMAP P5.77): its verdicts, and its stand-in for Proton Mail
+//! Bridge spoken to over STARTTLS and over TLS from the start, as the browser speaks to it, with the certificate's
 //! fingerprint checked (Windows' TLS: Windows only).
 
 use serde_json::{json, Value};

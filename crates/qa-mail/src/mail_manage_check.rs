@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/mail_manage_check.py: Thoron M-Notifier's accounts in the person's order, its mailboxes and the
+//! `thoron-qa-mail mail-manage-check`: Thoron M-Notifier's accounts in the person's order, its mailboxes and the
 //! accounts of its list edited, and its backup saved by the browser into a file, checked end to end and offline
 //! (ROADMAP P5.81). The whole text is [`crate::texts::MAIL_MANAGE_DOC`]. The notifier's own page (#manage) and
 //! the two made-up mailboxes are in thoron-qa (`mail_manage_check`).

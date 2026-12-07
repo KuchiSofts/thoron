@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The parts of tools/qa/adblock_icon_check.py (Thoron adblock, its shield in the address bar and in the toolbar,
-//! ROADMAP P5.52, P5.71, P5.72) that other checks use: the browser's visible windows, whether its menu shows, the
-//! toolbar's buttons by UI Automation and the buttons on one line. Windows only; the windows and UI Automation
+//! The parts of `thoron-qa-adblock-lists adblock-icon-check` (Thoron adblock, its shield in the address bar and in the
+//! toolbar, ROADMAP P5.52, P5.71, P5.72) that other checks use: the browser's visible windows, whether its menu shows,
+//! the toolbar's buttons by UI Automation and the buttons on one line. Windows only; the windows and UI Automation
 //! themselves are in [`crate::win`].
 
 use crate::error::Result;

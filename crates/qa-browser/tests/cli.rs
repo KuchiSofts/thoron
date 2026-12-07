@@ -66,6 +66,7 @@ fn without_a_command_it_says_what_there_is() {
     for (command, _) in COMMANDS {
         assert!(usage.contains(&format!("    {command} ")), "{command}");
     }
+    assert!(!usage.contains(".py"), "{usage}");
     assert_eq!(run(&["nothing"]).status.code(), Some(2));
     assert_eq!(run(&["--help"]).status.code(), Some(0));
 }
@@ -81,7 +82,7 @@ fn each_command_has_the_python_checks_help() {
             !help.contains("py -3 -I tools/qa/"),
             "{command}: its command lines name this program"
         );
-        assert!(help.contains(&format!("thoron-qa-browser {command}")), "{command}");
+        assert!(help.contains(&format!("    thoron-qa-browser {command} ")), "{command}");
         assert!(
             help.starts_with(&format!("usage: thoron-qa-browser {command} [-h]")),
             "{command}"

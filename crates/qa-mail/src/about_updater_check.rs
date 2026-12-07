@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! tools/qa/about_updater_check.py: what the About page says about updates, and what the updater asks for, in a
+//! `thoron-qa-mail about-updater-check`: what the About page says about updates, and what the updater asks for, in a
 //! real build (ROADMAP P3.9, P3.20). The whole text is [`crate::texts::ABOUT_UPDATER_DOC`]; the script that reads
 //! the About page's update line is thoron-qa's (`about_updater_check::READ_STATUS`), which other checks share.
 

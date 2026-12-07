@@ -1,9 +1,9 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of tools/build/tests (test_buildinfo.py, test_pipeline.py, test_patch_edit.py, test_rebase_merge.py,
-//! test_rebase_report.py, test_release_args.py, test_rust_crates.py, test_source_tree.py, test_wslconfig.py) under
-//! the same names, and the ones for what the Rust programs do themselves (Python's text, JSON and arguments).
+//! The tests of `thoron-build` (`buildinfo`, `pipeline`, `patch-edit`, `rebase-merge`, `rebase-report`,
+//! `release-args`, `rust-crates`, `source-tree`, `wslconfig`): the Python tools' tests under the same names, and the
+//! ones for what the Rust programs do themselves (Python's text, JSON and arguments).
 
 mod buildinfo;
 mod patch_edit;
@@ -64,7 +64,7 @@ pub fn git_in(cwd: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n")
 }
 
-/// tools/audit/tests/gitfixture.py: a throwaway git repository.
+/// A throwaway git repository (the Python tests' GitRepo).
 pub struct GitRepo {
     pub path: PathBuf,
 }

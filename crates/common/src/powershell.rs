@@ -9,6 +9,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use crate::netfx;
+
 /// A value as a script held it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ps {
@@ -210,68 +212,31 @@ pub fn string_json(text: &str) -> String {
     out
 }
 
-/// A `[double]` as ConvertTo-Json writes it: .NET Framework's round-trip format ("R": 15 digits when they read
-/// back as the same number, else 17), NaN and Infinity as words.
+/// A `[double]` as ConvertTo-Json writes it: .NET Framework's round-trip format ("R": 15 digits when .NET reads
+/// them back as the same number, else 17; [`netfx::double_r`]), NaN and Infinity as words.
 pub fn double_json(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    let short = general(x, 15);
-    if short.parse::<f64>() == Ok(x) {
-        short
-    } else {
-        general(x, 17)
+    match special(x) {
+        Some(word) => word.into(),
+        None => netfx::double_r(x),
     }
 }
 
-/// A `[double]` as PowerShell turns it into text (.NET Framework's `ToString()`, 15 digits).
+/// A `[double]` as PowerShell turns it into text (.NET Framework's `ToString()`, 15 digits; [`netfx::double_g15`]).
 pub fn double_text(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".into();
+    match special(x) {
+        Some(word) => word.into(),
+        None => netfx::double_g15(x),
     }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    general(x, 15)
 }
 
-/// .NET's "G<precision>" format of a finite double: at most `precision` significant digits, no trailing zeros,
-/// scientific (`1.5E-07`, `1E+20`) when the exponent is below -4 or not below the precision. Zero is "0" whatever
-/// its sign, as .NET Framework wrote it.
-fn general(x: f64, precision: usize) -> String {
-    if x == 0.0 {
-        return "0".into();
-    }
-    let scientific = format!("{:.*e}", precision - 1, x);
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let negative = mantissa.starts_with('-');
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let digits = digits.trim_end_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
-    let sign = if negative { "-" } else { "" };
-    if exponent > -5 && exponent < precision as i32 {
-        let point = exponent + 1;
-        let text = if point <= 0 {
-            format!("0.{}{digits}", "0".repeat((-point) as usize))
-        } else if point as usize >= digits.len() {
-            format!("{digits}{}", "0".repeat(point as usize - digits.len()))
-        } else {
-            format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
-        };
-        format!("{sign}{text}")
+/// NaN and the infinities as .NET writes them.
+fn special(x: f64) -> Option<&'static str> {
+    if x.is_nan() {
+        Some("NaN")
+    } else if x.is_infinite() {
+        Some(if x > 0.0 { "Infinity" } else { "-Infinity" })
     } else {
-        let (first, rest) = digits.split_at(1);
-        let fraction = if rest.is_empty() {
-            String::new()
-        } else {
-            format!(".{rest}")
-        };
-        let exp_sign = if exponent < 0 { '-' } else { '+' };
-        format!("{sign}{first}{fraction}E{exp_sign}{:02}", exponent.abs())
+        None
     }
 }
 

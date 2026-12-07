@@ -5,6 +5,7 @@
 
 mod inflate;
 mod net;
+mod netfx;
 mod paths;
 mod powershell;
 mod pyargs;

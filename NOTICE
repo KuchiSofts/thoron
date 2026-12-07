@@ -64,6 +64,11 @@ Component: adblock-rust (native ad blocking, in development)
   Licence:   MPL-2.0 (source files unmodified; https://github.com/brave/adblock-rust, version 0.13.3)
   With:      MIT or Apache-2.0 crates it depends on, listed in CREDITS.md
 
+Component: .NET number conversion (crates/common/src/netfx.rs, the QA tools' model of Windows PowerShell 5.1)
+  Copyright: .NET Foundation and Contributors
+  Licence:   MIT (https://github.com/dotnet/runtime). The steps of number.cpp written again in Rust, with
+             its tables of powers of ten; no file is copied.
+
 Component: Argon2 reference implementation (the passphrase of portable copies, in development)
   Copyright: Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson and Samuel Neves
   Licence:   CC0 1.0 or Apache-2.0, at the user's option; Thoron takes it under Apache-2.0 (source files

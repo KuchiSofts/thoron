@@ -376,3 +376,30 @@ fn test_the_golden_copies_are_already_taken_out_as_this_takes_them_out() {
     }
     assert!(checked >= 7);
 }
+
+#[test]
+fn test_a_refused_import_is_a_problem_and_an_uncaught_error_ends_the_check() {
+    use thoron_sessions::ImportError;
+    let refused = ImportError::Refused("a browser was started during the import; close both and import again".into());
+    assert_eq!(
+        crate::session_import_check::refused_import(refused).unwrap(),
+        ["the import was refused: a browser was started during the import; close both and import again"]
+    );
+    // the last line of the traceback Python 3.12 printed (measured)
+    let words = "'utf-8' codec can't encode character '\\ud800' in position 20: surrogates not allowed";
+    let uncaught = ImportError::Uncaught {
+        kind: "UnicodeEncodeError".into(),
+        text: words.into(),
+    };
+    let e = crate::session_import_check::refused_import(uncaught).unwrap_err();
+    assert_eq!(e.line(), format!("UnicodeEncodeError: {words}"));
+    let mut err = Vec::new();
+    assert_eq!(crate::crashed(&e, &mut err), 1);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        format!(
+            "UnicodeEncodeError: {words}
+"
+        )
+    );
+}

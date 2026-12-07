@@ -377,6 +377,16 @@ fn session_error(e: sessions::SessionError) -> Error {
     Error::Value(e.0)
 }
 
+/// `except (ImportRefused, VerificationFailed) as e: return [f"the import was refused: {e}"]`; what the Python
+/// check did not catch (UnicodeEncodeError, a ValueError: a Local State it could not write) ends the check as it
+/// ended it.
+pub(crate) fn refused_import(e: ImportError) -> Result<Vec<String>> {
+    match e {
+        ImportError::Uncaught { text, .. } => Err(Error::Value(text)),
+        other => Ok(vec![format!("the import was refused: {other}")]),
+    }
+}
+
 /// Import one golden source into a fresh Thoron profile, restore it, and compare; the problems found.
 pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
     let firefox = source.join("sessionstore.jsonlz4").is_file();
@@ -482,7 +492,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
     })();
     let (imported, unlinked_groups) = match imported {
         Ok(done) => done,
-        Err(e) => return Ok(vec![format!("the import was refused: {e}")]),
+        Err(e) => return refused_import(e),
     };
     // 3. Thoron starts on it and restores the windows (the port file of the first start would mislead the wait)
     let _ = fs::remove_file(user_data.join("DevToolsActivePort"));

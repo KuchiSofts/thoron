@@ -2165,6 +2165,7 @@ pub fn undo_write(target: &Path, aside: Option<&str>, copied: &[PathBuf], error:
         return match error {
             ImportError::Refused(text) => ImportError::Refused(text + &note),
             ImportError::VerificationFailed(text) => ImportError::VerificationFailed(text + &note),
+            uncaught @ ImportError::Uncaught { .. } => uncaught,
         };
     }
     error
@@ -2410,8 +2411,15 @@ pub fn restore_on_next_start_with(
     let tmp = state_file.with_file_name("Local State.thoron-import");
     let written = (|| {
         let unwritable = |why: String| refused(format!("Local State could not be written ({why}); it was not changed"));
-        // text that holds a lone surrogate is no UTF-8: Python could not write it either
-        let text = std::str::from_utf8(&text).map_err(|_| unwritable("it holds text that is not Unicode".into()))?;
+        // text that holds a lone surrogate is no UTF-8: Python's write_text raised UnicodeEncodeError, which its
+        // `except OSError` let through (Local State unchanged, the temporary file taken away)
+        let text = std::str::from_utf8(&text).map_err(|_| {
+            let points: Vec<u32> = pyjson::Text::from_wtf8(text.clone()).code_points().collect();
+            ImportError::Uncaught {
+                kind: "UnicodeEncodeError".into(),
+                text: thoron_common::python::utf8_encode_error(&points).unwrap_or_default(),
+            }
+        })?;
         // on the disk before it takes the real one's place, so a power cut leaves the old file or the whole new one
         File::create(&tmp)
             .and_then(|mut file| {
@@ -2859,6 +2867,11 @@ pub fn main_for(args: &[String], hooks: &Hooks, out: &mut dyn Write, err: &mut d
     });
     let done = match done {
         Ok(done) => done,
+        // what the Python tool did not catch ended it with a traceback, said here in its last line
+        Err(e @ ImportError::Uncaught { .. }) => {
+            let _ = writeln!(err, "{}", e.traceback_line());
+            return 1;
+        }
         Err(e) => {
             let _ = writeln!(out, "sessions: {e}");
             return 1;

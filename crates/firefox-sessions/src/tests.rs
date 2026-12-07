@@ -603,6 +603,27 @@ fn test_the_session_comes_over_and_reads_as_firefox_s() {
 }
 
 #[test]
+fn the_command_line_ends_on_an_uncaught_error_as_python_did() {
+    // firefox_sessions.py caught only SessionError, ImportRefused and VerificationFailed: the UnicodeEncodeError of
+    // a Local State with a lone surrogate ended it with a traceback, said here in its last line
+    let t = Import::new("cli-surrogate");
+    let state = t.thoron.parent().unwrap().join("Local State");
+    let doc = r#"{"a":"\udc00\ud800","\u00e9\ud83d\ude00":1}"#;
+    fs::write(&state, doc).unwrap();
+    let (from, to) = (
+        t.firefox.to_string_lossy().into_owned(),
+        t.thoron.to_string_lossy().into_owned(),
+    );
+    let (code, out, err) = run_main(&["import", "--from", &from, "--to", &to, "--restore-on-next-start"]);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(
+        err,
+        "UnicodeEncodeError: 'utf-8' codec can't encode characters in position 6-7: surrogates not allowed\n"
+    );
+    assert_eq!(fs::read_to_string(&state).unwrap(), doc);
+}
+
+#[test]
 fn test_the_newest_file_that_reads_is_taken() {
     let t = Import::new("newest");
     let newer = packed(&format!(

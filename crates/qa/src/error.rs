@@ -25,6 +25,8 @@ pub enum Error {
     Type(String),
     /// KeyError: a key that is not there (the text is the key's repr, as Python prints it).
     Key(String),
+    /// AttributeError: a method a value of that type does not have (`'list' object has no attribute 'items'`).
+    Attribute(String),
     /// IndexError.
     Index(String),
     /// RuntimeError.
@@ -72,6 +74,7 @@ impl Error {
             Error::Value(t) => value_kind(t),
             Error::Type(_) => "TypeError",
             Error::Key(_) => "KeyError",
+            Error::Attribute(_) => "AttributeError",
             Error::Index(_) => "IndexError",
             Error::Runtime(_) => "RuntimeError",
             Error::Bench(_) => "BenchError",
@@ -102,6 +105,7 @@ impl fmt::Display for Error {
             | Error::Value(t)
             | Error::Type(t)
             | Error::Key(t)
+            | Error::Attribute(t)
             | Error::Index(t)
             | Error::Runtime(t)
             | Error::Bench(t)

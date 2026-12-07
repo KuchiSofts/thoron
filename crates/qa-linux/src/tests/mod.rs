@@ -12,6 +12,7 @@ use crate::machine::Steps;
 mod browser_update;
 mod netlog;
 mod own;
+mod report;
 mod steps;
 
 /// A folder for one test, removed afterwards.

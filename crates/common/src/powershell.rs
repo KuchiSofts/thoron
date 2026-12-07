@@ -97,15 +97,19 @@ impl Ps {
             Ps::Decimal(d) => d.text(),
             Ps::Double(x) => double_text(*x),
             Ps::Str(s) => s.clone(),
+            // an item that is a list is its type, an object nothing (measured)
             Ps::List(items) => items
                 .iter()
                 .map(|item| match item {
                     Ps::List(_) => "System.Object[]".to_string(),
+                    Ps::Object(_) => String::new(),
                     other => other.text(),
                 })
                 .collect::<Vec<_>>()
                 .join(" "),
             Ps::Ordered(_) => "System.Collections.Specialized.OrderedDictionary".into(),
+            // an empty [pscustomobject] is nothing (measured)
+            Ps::Object(pairs) if pairs.is_empty() => String::new(),
             // its properties not in turn as text (measured): a list is its type, an object nothing
             Ps::Object(pairs) => {
                 let inner: Vec<String> = pairs
@@ -154,7 +158,8 @@ impl From<String> for Ps {
 
 /// `ConvertTo-Json -InputObject value -Depth depth`: Windows PowerShell 5.1's layout (a nested value starts where
 /// its key ends, entries four spaces further in, CRLF line ends, two spaces after a colon), no line end after it.
-/// A list or map deeper than `depth` (the value itself is 0) is written as its text.
+/// A list or map deeper than `depth` (the value itself is 0) is written as its text (an empty `[pscustomobject]`
+/// as ""), and a key spelled exactly `__type` (JavaScriptSerializer's type field) is written first (measured).
 ///
 /// Not modeled: the pipeline's unrolling of a list given as the value (`@(1) | ConvertTo-Json` writes `1`, an
 /// empty one nothing), and the order of a plain `@{}` Hashtable's keys (its hash order; [`Ps::Ordered`] keeps
@@ -189,8 +194,9 @@ fn write_value(value: &Ps, level: usize, depth: usize, column: usize, out: &mut 
         }
         Ps::Ordered(pairs) | Ps::Object(pairs) => {
             out.push('{');
-            let entries: Vec<String> = pairs
-                .iter()
+            let typed = pairs.iter().filter(|(key, _)| key == "__type");
+            let entries: Vec<String> = typed
+                .chain(pairs.iter().filter(|(key, _)| key != "__type"))
                 .map(|(key, item)| {
                     let mut text = format!("{}:  ", string_json(key));
                     let at = column + 4 + text.encode_utf16().count();

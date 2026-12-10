@@ -146,14 +146,48 @@ mod urlrules {
 
     #[test]
     fn test_why_and_problems() {
-        assert!(why_problems(&json!({"myRule": format!("* http://{LIB_HOST}/extra/ * block")})).is_empty());
+        assert!(
+            why_problems(&json!({"myRule": format!("* http://{LIB_HOST}/extra/ * block")}))
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
-            why_problems(&json!({"myRule": format!("* {LIB_HOST} * block")})).len(),
+            why_problems(&json!({"myRule": format!("* {LIB_HOST} * block")}))
+                .unwrap()
+                .len(),
             1
         );
         let lines: Vec<&str> = BAD.lines().collect();
-        assert!(bad_problems(&json!(lines)).is_empty());
-        assert_eq!(bad_problems(&json!([])).len(), 1);
+        assert!(bad_problems(&json!(lines)).unwrap().is_empty());
+        assert_eq!(bad_problems(&json!([])).unwrap().len(), 1);
+    }
+
+    /// What the page never gives, judged as Python 3.12 judged it (its words recorded).
+    #[test]
+    fn test_answers_of_another_shape_end_as_python_ended() {
+        let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+        let err = |text: &str| -> std::result::Result<Vec<String>, String> { Err(text.into()) };
+        assert_eq!(
+            line(why_problems(&json!([1]))),
+            err("AttributeError: 'list' object has no attribute 'get'")
+        );
+        assert_eq!(
+            why_problems(&json!({"myRule": 5})).unwrap(),
+            ["why: the rule named is 5, not '* http://lib-host.test/extra/ * block'"]
+        );
+        assert_eq!(
+            line(bad_problems(&json!(5))),
+            err("TypeError: 'int' object is not iterable")
+        );
+        assert_eq!(
+            line(bad_problems(&json!([1, "a"]))),
+            err("TypeError: '<' not supported between instances of 'str' and 'int'")
+        );
+        assert_eq!(
+            bad_problems(&json!({"b": 1, "a": 2})).unwrap(),
+            ["problems: named {'b': 1, 'a': 2}"]
+        );
+        assert_eq!(bad_problems(&json!("ab")).unwrap(), ["problems: named ab"]);
     }
 
     #[test]
@@ -259,6 +293,19 @@ mod proceed {
                 .unwrap()
                 .len(),
             2
+        );
+    }
+
+    /// `offered is not (not want_open)`: 0 and 1 are not False and True (Python 3.12's answers).
+    #[test]
+    fn test_only_a_real_bool_is_an_answer() {
+        assert_eq!(
+            step_problems("now", &json!("x"), &json!(0), &json!({}), "h").unwrap(),
+            ["now: the menu does not offer to open it"]
+        );
+        assert_eq!(
+            step_problems("blocked", &json!(BLOCKED_TITLE), &json!(1), &json!({}), "h").unwrap(),
+            ["blocked: the menu offers to open it"]
         );
     }
 }

@@ -38,7 +38,7 @@ pub fn step_problems(step: &str, title: &Value, offered: &Value, switches: &Valu
         ));
     }
     // `offered is not (not want_open)`: only a real true or false counts
-    if *offered != Value::Bool(!want_open) {
+    if !matches!(offered, Value::Bool(b) if *b == !want_open) {
         let does = if py::truthy(offered) {
             "offers"
         } else {

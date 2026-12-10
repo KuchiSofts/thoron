@@ -570,8 +570,11 @@ impl Tab {
     }
 
     /// Collect messages for up to `seconds`; false when the connection closed.
-    pub fn pump(&mut self, seconds: f64) -> bool {
-        self.ws.as_mut().is_some_and(|w| w.pump(seconds))
+    pub fn pump(&mut self, seconds: f64) -> Result<bool> {
+        match self.ws.as_mut() {
+            Some(w) => w.pump(seconds),
+            None => Ok(false),
+        }
     }
 
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value> {
@@ -629,7 +632,7 @@ pub fn load_site(port: u16, site: &str) -> Result<Value> {
         tab.call("Page.navigate", json!({"url": page_url(site)}))?;
         let end = py::monotonic() + LOAD_TIMEOUT_S;
         while py::monotonic() < end && !tab.loaded()? {
-            if !tab.pump(0.5) {
+            if !tab.pump(0.5)? {
                 break;
             }
         }
@@ -638,7 +641,7 @@ pub fn load_site(port: u16, site: &str) -> Result<Value> {
         } else {
             json!(format!("no load in {} s", py::num(LOAD_TIMEOUT_S)))
         };
-        tab.pump(QUIET_AFTER_LOAD_S);
+        tab.pump(QUIET_AFTER_LOAD_S)?;
         let text = int_answer(tab.call(
             "Runtime.evaluate",
             json!({"expression": TEXT_LENGTH_JS, "returnByValue": true}),
@@ -725,10 +728,10 @@ fn wait_ubo(port: u16, mode: &str) -> Result<f64> {
         let done = (|| -> Result<()> {
             tab.call("Page.enable", Value::Null)?;
             tab.call("Page.navigate", json!({"url": "chrome://settings/content/ads"}))?;
-            tab.pump(3.0);
+            tab.pump(3.0)?;
             let allow = settings_call("site")?.unwrap_or_default();
             tab.call("Runtime.evaluate", json!({"expression": allow}))?;
-            tab.pump(1.0);
+            tab.pump(1.0)?;
             Ok(())
         })();
         tab.close();
@@ -745,7 +748,7 @@ fn wait_ubo(port: u16, mode: &str) -> Result<f64> {
                 "Page.navigate",
                 json!({"url": format!("http://127.0.0.1:{}/?{n}", server.port())}),
             )?;
-            tab.pump(3.0);
+            tab.pump(3.0)?;
             blocker_acted(tab.events())
         })();
         tab.close();
@@ -973,11 +976,11 @@ fn find_inner(port: u16, site: &str) -> Result<String> {
         tab.call("Page.navigate", json!({"url": page_url(site)}))?;
         let end = py::monotonic() + LOAD_TIMEOUT_S;
         while py::monotonic() < end && !tab.loaded()? {
-            if !tab.pump(0.5) {
+            if !tab.pump(0.5)? {
                 break;
             }
         }
-        tab.pump(QUIET_AFTER_LOAD_S);
+        tab.pump(QUIET_AFTER_LOAD_S)?;
         let reply = tab.call(
             "Runtime.evaluate",
             json!({"expression": INNER_LINK_JS, "returnByValue": true}),

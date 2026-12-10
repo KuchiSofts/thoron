@@ -213,12 +213,10 @@ impl WebSocket {
         let text = self.message(method, params);
         self.send(&text)?;
         loop {
+            // `msg.get("id")`: Python's AttributeError for a message that is no dict
             let msg = py::loads(&self.recv()?)?;
-            if msg.get("id").is_some_and(|id| py::eq(id, &json!(self.next_id))) {
-                if let Some(error) = msg.get("error") {
-                    return Err(Error::Runtime(format!("{method}: {}", py::repr(error))));
-                }
-                return Ok(msg.get("result").cloned().unwrap_or_else(|| Value::Map(Map::new())));
+            if py::eq_of(py::get_of(&msg, "id")?, &json!(self.next_id)) {
+                return reply_of(method, &msg);
             }
             if self.keep_events && msg.get("method").is_some() {
                 self.events.push(msg);
@@ -281,22 +279,30 @@ impl WebSocket {
     }
 }
 
-/// The value of a `Runtime.evaluate` reply (None when it has none); [`Error::Runtime`] when the page threw.
+/// A call's answer: `raise RuntimeError(f"{method}: {msg['error']}")` when it holds an error, else
+/// `msg.get("result", {})`, each read as Python reads it.
+pub(crate) fn reply_of(method: &str, msg: &Value) -> Result<Value> {
+    if py::in_of("error", msg)? {
+        let error = py::subscript(msg, &json!("error"))?;
+        return Err(Error::Runtime(format!("{method}: {}", py::str(&error))));
+    }
+    Ok(py::get_of(msg, "result")?
+        .cloned()
+        .unwrap_or_else(|| Value::Map(Map::new())))
+}
+
+/// The value of a `Runtime.evaluate` reply (None when it has none); [`Error::Runtime`] when the page threw. A
+/// reply of another shape ends with Python's error for it.
 pub fn evaluate_reply(reply: Value) -> Result<Value> {
-    if let Some(details) = reply.get("exceptionDetails") {
-        let text = py::str_of(details.get("text"));
-        let description = details
-            .get("exception")
-            .and_then(|e| e.get("description"))
-            .map(py::str)
-            .unwrap_or_default();
+    if py::in_of("exceptionDetails", &reply)? {
+        let details = py::subscript(&reply, &json!("exceptionDetails"))?;
+        let text = py::str_of(py::get_of(&details, "text")?);
+        let exception = py::get_of(&details, "exception")?.cloned().unwrap_or_else(|| json!({}));
+        let description = py::get_of(&exception, "description")?.map(py::str).unwrap_or_default();
         return Err(Error::Runtime(format!("the page threw: {text} {description}")));
     }
-    Ok(reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    let result = py::get_of(&reply, "result")?.cloned().unwrap_or_else(|| json!({}));
+    Ok(py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null))
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -314,35 +320,43 @@ pub struct Pump {
     inbox: Receiver<Option<Value>>,
     /// The events read so far, in order.
     pub events: Vec<Value>,
-    replies: std::collections::HashMap<u64, Value>,
+    /// `self.replies`, a dict by the message's id: kept as pairs, an id found by Python's ==.
+    replies: Vec<(Value, Value)>,
     closed: bool,
 }
 
 impl Pump {
-    /// Collects messages for up to `seconds`; false once the connection has closed.
-    pub fn pump(&mut self, seconds: f64) -> bool {
+    /// Collects messages for up to `seconds`; false once the connection has closed. A message is sorted as
+    /// Python sorted it (`"id" in msg`, then `self.replies[msg["id"]] = msg`), with Python's error for one of
+    /// another shape.
+    pub fn pump(&mut self, seconds: f64) -> Result<bool> {
         if self.closed {
-            return false;
+            return Ok(false);
         }
         let end = py::monotonic() + seconds;
         loop {
             let left = end - py::monotonic();
             if left <= 0.0 {
-                return true;
+                return Ok(true);
             }
             match self.inbox.recv_timeout(Duration::from_secs_f64(left)) {
-                Err(RecvTimeoutError::Timeout) => return true,
+                Err(RecvTimeoutError::Timeout) => return Ok(true),
                 Err(RecvTimeoutError::Disconnected) | Ok(None) => {
                     self.closed = true;
-                    return false;
+                    return Ok(false);
                 }
-                Ok(Some(msg)) => match msg.get("id").and_then(Value::as_u64) {
-                    Some(id) => {
-                        self.replies.insert(id, msg);
+                Ok(Some(msg)) => {
+                    if py::in_of("id", &msg)? {
+                        let id = py::subscript(&msg, &json!("id"))?;
+                        py::hashable(&id)?;
+                        match self.replies.iter_mut().find(|(k, _)| py::eq(k, &id)) {
+                            Some(slot) => slot.1 = msg,
+                            None => self.replies.push((id, msg)),
+                        }
+                    } else {
+                        self.events.push(msg);
                     }
-                    None if msg.get("id").is_some() => {}
-                    None => self.events.push(msg),
-                },
+                }
             }
         }
     }
@@ -354,16 +368,16 @@ impl Pump {
         let id = self.ws.next_id;
         self.ws.send(&text)?;
         let end = py::monotonic() + timeout;
-        while !self.replies.contains_key(&id) {
-            if py::monotonic() > end || !self.pump(0.2) {
+        let mid = json!(id);
+        loop {
+            if let Some(at) = self.replies.iter().position(|(k, _)| py::eq(k, &mid)) {
+                let (_, msg) = self.replies.remove(at);
+                return reply_of(method, &msg);
+            }
+            if py::monotonic() > end || !self.pump(0.2)? {
                 return Err(Error::Runtime(format!("{method}: no answer")));
             }
         }
-        let msg = self.replies.remove(&id).unwrap_or(Value::Null);
-        if let Some(error) = msg.get("error") {
-            return Err(Error::Runtime(format!("{method}: {}", py::repr(error))));
-        }
-        Ok(msg.get("result").cloned().unwrap_or_else(|| Value::Map(Map::new())))
     }
 
     /// Closes the connection (the reading thread ends with it).

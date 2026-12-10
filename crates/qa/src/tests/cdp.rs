@@ -254,7 +254,7 @@ fn test_the_pump_keeps_the_events_that_come_while_a_call_waits() {
         pump.call("Network.enable", Value::Null, 5.0).unwrap(),
         json!({"ok": true})
     );
-    pump.pump(0.1);
+    pump.pump(0.1).unwrap();
     assert_eq!(pump.events.len(), 1);
     assert_eq!(pump.events[0]["method"], "Network.requestWillBeSent");
     pump.close();
@@ -303,4 +303,68 @@ fn an_address_of_another_type_ends_as_python_ended() {
     assert_eq!(made(json!(true)), decode("bool"));
     assert_eq!(made(json!(1.5)), decode("float"));
     assert_eq!(made(json!("")), local());
+}
+
+/// Replies of another shape end as Python 3.12 ended them (its words recorded).
+#[test]
+fn replies_of_another_shape_end_as_python_ended() {
+    let shown = |r: crate::error::Result<Value>| r.map(|v| crate::py::compact(&v)).map_err(|e| e.line());
+    assert_eq!(shown(evaluate_reply(json!({"result": {"value": 3}}))), Ok("3".into()));
+    assert_eq!(shown(evaluate_reply(json!({"result": {}}))), Ok("null".into()));
+    assert_eq!(
+        shown(evaluate_reply(json!({"exceptionDetails": {"text": null}}))),
+        Err("RuntimeError: the page threw: None ".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(
+            json!({"exceptionDetails": {"text": "Uncaught", "exception": {"description": "Error: x"}}})
+        )),
+        Err("RuntimeError: the page threw: Uncaught Error: x".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(json!({"exceptionDetails": 5}))),
+        Err("AttributeError: 'int' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(json!({"exceptionDetails": {"exception": null}}))),
+        Err("AttributeError: 'NoneType' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(json!({"result": 5}))),
+        Err("AttributeError: 'int' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(json!(["exceptionDetails"]))),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(json!("x"))),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shown(evaluate_reply(json!(7))),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        shown(reply_of("m", &json!({"error": "boom"}))),
+        Err("RuntimeError: m: boom".into())
+    );
+    assert_eq!(
+        shown(reply_of("m", &json!({"error": {"code": -1, "message": "m"}}))),
+        Err("RuntimeError: m: {'code': -1, 'message': 'm'}".into())
+    );
+    assert_eq!(shown(reply_of("m", &json!({"result": [1]}))), Ok("[1]".into()));
+    assert_eq!(shown(reply_of("m", &json!({}))), Ok("{}".into()));
+    assert_eq!(
+        shown(reply_of("m", &json!(["error"]))),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        shown(reply_of("m", &json!(["id"]))),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shown(reply_of("m", &json!("id error"))),
+        Err("TypeError: string indices must be integers, not 'str'".into())
+    );
 }

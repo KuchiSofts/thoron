@@ -338,17 +338,25 @@ fn steps(
     let reloaded = p.run(
         "JSON.stringify([...document.querySelectorAll('#page .panel')].filter((p) => !p.hidden).map((p) => p.id))",
     )?;
-    let reloaded = json_of(&reloaded, "[]")?;
-    match seen.as_object_mut() {
-        Some(map) => {
-            map.insert("reloaded".into(), reloaded);
+    // `seen["reloaded"] = page.run(...)`, then `json.loads(seen["reloaded"] or "[]")`: the item assignment Python
+    // refuses for what is not a dict comes before the text is read as JSON
+    match &seen {
+        Value::Map(_) => {}
+        Value::List(_) => {
+            return Err(crate::common::type_error(
+                "list indices must be integers or slices, not str",
+            ))
         }
-        None => {
+        other => {
             return Err(crate::common::type_error(format!(
                 "'{}' object does not support item assignment",
-                crate::common::type_name(&seen)
+                crate::common::type_name(other)
             )))
         }
+    }
+    let reloaded = json_of(&reloaded, "[]")?;
+    if let Some(map) = seen.as_object_mut() {
+        map.insert("reloaded".into(), reloaded);
     }
     report.report("tabs", tabs_problems(&seen), &py::str(&seen));
 

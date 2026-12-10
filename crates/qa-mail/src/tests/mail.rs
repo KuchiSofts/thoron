@@ -211,9 +211,13 @@ fn boxes(found: &[Value]) -> Value {
 
 #[test]
 fn test_refused() {
-    assert!(mi::refused_problems(&json!("sign-in"), &boxes(&[])).is_empty());
-    assert!(!mi::refused_problems(&json!(""), &boxes(&[])).is_empty());
-    assert!(!mi::refused_problems(&json!("sign-in"), &boxes(&[mailbox(3, 0, "", None)])).is_empty());
+    assert!(mi::refused_problems(&json!("sign-in"), &boxes(&[])).unwrap().is_empty());
+    assert!(!mi::refused_problems(&json!(""), &boxes(&[])).unwrap().is_empty());
+    assert!(
+        !mi::refused_problems(&json!("sign-in"), &boxes(&[mailbox(3, 0, "", None)]))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -259,15 +263,21 @@ fn test_new_seen_restart() {
     assert!(mi::new_problems(&json!({"sounds": 0}), &after).unwrap().is_empty());
     let quiet = json!({"sounds": 0, "accounts": [mailbox(3, 0, "", None)]});
     assert_eq!(mi::new_problems(&json!({"sounds": 0}), &quiet).unwrap().len(), 2);
-    assert!(mi::seen_problems(&boxes(&[mailbox(4, 0, "", None)])).is_empty());
-    assert!(!mi::seen_problems(&boxes(&[mailbox(4, 1, "", None)])).is_empty());
-    assert!(mi::restart_problems(&boxes(&[mailbox(4, 0, "", None)])).is_empty());
+    assert!(mi::seen_problems(&boxes(&[mailbox(4, 0, "", None)]))
+        .unwrap()
+        .is_empty());
+    assert!(!mi::seen_problems(&boxes(&[mailbox(4, 1, "", None)]))
+        .unwrap()
+        .is_empty());
+    assert!(mi::restart_problems(&boxes(&[mailbox(4, 0, "", None)]))
+        .unwrap()
+        .is_empty());
     assert_eq!(
-        mi::restart_problems(&boxes(&[])),
+        mi::restart_problems(&boxes(&[])).unwrap(),
         ["restart: after a restart the mailbox is None"]
     );
     assert_eq!(
-        mi::restart_problems(&boxes(&[mailbox(4, 0, "sign-in", None)])),
+        mi::restart_problems(&boxes(&[mailbox(4, 0, "sign-in", None)])).unwrap(),
         ["restart: after a restart the mailbox is (4, 'sign-in')"]
     );
 }
@@ -417,5 +427,34 @@ fn test_mail_check_answers_of_another_shape_end_as_python_ended() {
     assert_eq!(
         line(mc::broken_problems(&json!([]), &json!({}))),
         err("AttributeError: 'list' object has no attribute 'get'")
+    );
+}
+
+/// A mail state the page never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_an_imap_state_of_another_shape_ends_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    fn no_get<T>(t: &str) -> Result<T, String> {
+        Err(format!("AttributeError: '{t}' object has no attribute 'get'"))
+    }
+    let sign_in = json!("sign-in");
+    assert_eq!(line(mi::refused_problems(&sign_in, &json!([]))), no_get("list"));
+    assert_eq!(
+        line(mi::refused_problems(&sign_in, &json!({"accounts": 5}))),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(mi::refused_problems(&sign_in, &json!({"accounts": ["x"]}))),
+        no_get("str")
+    );
+    assert_eq!(line(mi::seen_problems(&json!({"accounts": "ab"}))), no_get("str"));
+    let with_latest = |latest: Value| json!({"accounts": [{"imap": true, "email": mi::EMAIL, "unread": 3, "problem": "", "latest": latest}]});
+    assert_eq!(
+        line(mi::added_problems(&json!(""), &with_latest(json!(5)))),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(mi::added_problems(&json!(""), &with_latest(json!(["m"])))),
+        no_get("str")
     );
 }

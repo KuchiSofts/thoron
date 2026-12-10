@@ -43,6 +43,32 @@ pub fn attr_get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
     py::get_of(value, key)
 }
 
+/// `d.get(key)` of what the page gave, None when it is missing; Python's AttributeError for what is no object.
+pub fn pget(value: &Value, key: &str) -> Result<Value> {
+    Ok(attr_get(value, key)?.cloned().unwrap_or(Value::Null))
+}
+
+/// `state.get("accounts", [])`, iterated as Python iterates it.
+pub fn accounts_of(state: &Value) -> Result<Vec<Value>> {
+    py::iter_of(attr_get(state, "accounts")?.unwrap_or(&NO_ITEMS))
+}
+
+/// `next((a for a in state.get("accounts", []) if pick(a)), None)`: the accounts read up to the first one picked.
+pub fn first_account(state: &Value, pick: impl Fn(&Value) -> Result<bool>) -> Result<Option<Value>> {
+    for a in accounts_of(state)? {
+        if pick(&a)? {
+            return Ok(Some(a));
+        }
+    }
+    Ok(None)
+}
+
+/// `next((a for a in state.get("accounts", []) if a.get("email") == email), {})`.
+pub fn account_of(state: &Value, email: &str) -> Result<Value> {
+    let text = Value::from(email);
+    Ok(first_account(state, |a| Ok(py::eq(&pget(a, "email")?, &text)))?.unwrap_or_else(|| EMPTY.clone()))
+}
+
 /// `d.get(key)` where a missing key is None.
 pub fn get_none<'a>(value: &'a Value, key: &str) -> &'a Value {
     get(value, key).unwrap_or(&NONE)

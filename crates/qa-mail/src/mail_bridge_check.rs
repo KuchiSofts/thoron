@@ -19,8 +19,8 @@ use thoron_qa::mail_manage_check::Page;
 use thoron_qa::{files, py};
 
 use crate::common::{
-    caught, close_finally, ended, get, get_none, get_or, items, json_text, loads, text_of, tuple, type_error,
-    type_name, verdict, Steps, EMPTY, NO_ITEMS,
+    account_of, caught, close_finally, ended, get, get_none, get_or, json_text, loads, text_of, tuple, type_error,
+    type_name, verdict, Steps,
 };
 
 /// Proton's own domain: the made-up addresses are written as parts.
@@ -64,11 +64,8 @@ pub fn bridge_box(email: &str, port: u16, password: &str, before: &str, webmail:
 }
 
 /// `box(state, email)`: the account of that address ({} when there is none).
-pub fn found_box<'a>(state: &'a Value, email: &str) -> &'a Value {
-    items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .find(|a| py::eq(get_none(a, "email"), &json!(email)))
-        .unwrap_or(&EMPTY)
+pub fn found_box(state: &Value, email: &str) -> Result<Value> {
+    account_of(state, email)
 }
 
 /// `pin_of(backup, email)`: the pin a backup holds for that address ("" when it is not JSON or has none).
@@ -76,17 +73,13 @@ pub fn pin_of(backup: &str, email: &str) -> Result<Value> {
     let Ok(data) = loads(backup) else {
         return Ok(json!(""));
     };
-    if !data.is_object() {
-        return Err(type_error(format!(
-            "'{}' object has no attribute 'get'",
-            type_name(&data)
-        )));
-    }
-    Ok(items(get_or(&data, "accounts", &NO_ITEMS))
-        .iter()
-        .find(|e| py::eq(get_none(e, "email"), &json!(email)))
-        .map(|e| get(e, "pin").cloned().unwrap_or(json!("")))
-        .unwrap_or(json!("")))
+    // `json.loads(backup).get("accounts", [])`, then `next((e.get("pin", "") for e in entries if ...), "")`
+    let found = account_of(&data, email)?;
+    Ok(if found.as_object().is_some_and(|m| !m.is_empty()) {
+        get(&found, "pin").cloned().unwrap_or(json!(""))
+    } else {
+        json!("")
+    })
 }
 
 /// `form_problems(filled)`: a Proton address fills in Bridge's address and port, and says to use Bridge's
@@ -113,12 +106,12 @@ pub fn form_problems(filled: &Value) -> Result<Vec<String>> {
 }
 
 /// `counted_problems(name, answer, state, email, secured)`: added without a word, counted, and over TLS.
-pub fn counted_problems(name: &str, answer: &Value, state: &Value, email: &str, secured: usize) -> Vec<String> {
+pub fn counted_problems(name: &str, answer: &Value, state: &Value, email: &str, secured: usize) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !py::eq(answer, &json!("")) {
         out.push(format!("{name}: adding was answered {}", py::repr(answer)));
     }
-    let found = found_box(state, email);
+    let found = &found_box(state, email)?;
     if !py::eq(get_none(found, "unread"), &json!(3)) || py::truthy(get_none(found, "problem")) {
         out.push(format!(
             "{name}: the mailbox is {}, not (3, '')",
@@ -131,7 +124,7 @@ pub fn counted_problems(name: &str, answer: &Value, state: &Value, email: &str, 
     if secured < 1 {
         out.push(format!("{name}: no session reached TLS"));
     }
-    out
+    Ok(out)
 }
 
 /// `text[:12]!r`: the first 12 characters of a text; a TypeError for anything else.
@@ -159,9 +152,10 @@ pub fn pinned_problems(name: &str, pin: &Value, want: &str) -> Result<Vec<String
 
 /// `changed_problems(state, logins_before, logins_after)`: another certificate is told, and no password is sent
 /// to it.
-pub fn changed_problems(state: &Value, logins_before: usize, logins_after: usize) -> Vec<String> {
+pub fn changed_problems(state: &Value, logins_before: usize, logins_after: usize) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let problem = get_none(found_box(state, &carol()), "problem");
+    let found = found_box(state, &carol())?;
+    let problem = get_none(&found, "problem");
     if !py::eq(problem, &json!("certificate")) {
         out.push(format!(
             "changed: the look says {}, not 'certificate'",
@@ -171,7 +165,7 @@ pub fn changed_problems(state: &Value, logins_before: usize, logins_after: usize
     if logins_after != logins_before {
         out.push("changed: the password was sent to a server with another certificate".into());
     }
-    out
+    Ok(out)
 }
 
 /// The form filled in as a person does: a Proton address typed into it; what the form shows then.
@@ -231,7 +225,7 @@ fn steps(
         &[bridge_box(&carol, s.bridge.port, BRIDGE_PASSWORD, "", WEBMAIL)],
     )?;
     let state = p.look()?;
-    let mut found = counted_problems("starttls", &answer, &state, &carol, s.bridge.state().secured);
+    let mut found = counted_problems("starttls", &answer, &state, &carol, s.bridge.state().secured)?;
     found.extend(pinned_problems("starttls", &backup_pin(p, &carol)?, &s.first_pin)?);
     let detail = format!(
         "answer {}, TLS sessions {}",
@@ -245,7 +239,7 @@ fn steps(
         &[bridge_box(&dave, s.ssl_bridge.port, BRIDGE_PASSWORD, "", WEBMAIL)],
     )?;
     let state = p.look()?;
-    let found = counted_problems("ssl", &answer, &state, &dave, s.ssl_bridge.state().secured);
+    let found = counted_problems("ssl", &answer, &state, &dave, s.ssl_bridge.state().secured)?;
     let detail = format!(
         "answer {}, TLS sessions {}",
         py::repr(&answer),
@@ -287,11 +281,11 @@ fn steps(
     let before = s.bridge.state().logins.len();
     s.bridge.state().context = Some(s.second.clone());
     let state = p.look()?;
-    let found = changed_problems(&state, before, s.bridge.state().logins.len());
+    let found = changed_problems(&state, before, s.bridge.state().logins.len())?;
     report.report(
         "changed",
         found,
-        &format!("problem {}", py::repr(get_none(found_box(&state, &carol), "problem"))),
+        &format!("problem {}", py::repr(get_none(&found_box(&state, &carol)?, "problem"))),
     );
 
     let answer = p.ask(
@@ -299,7 +293,7 @@ fn steps(
         &[bridge_box(&carol, s.bridge.port, BRIDGE_PASSWORD, &carol, WEBMAIL)],
     )?;
     let state = p.look()?;
-    let mut found = counted_problems("retrust", &answer, &state, &carol, s.bridge.state().secured);
+    let mut found = counted_problems("retrust", &answer, &state, &carol, s.bridge.state().secured)?;
     found.extend(pinned_problems("retrust", &backup_pin(p, &carol)?, &s.second_pin)?);
     report.report("retrust", found, &format!("answer {}", py::repr(&answer)));
 
@@ -334,7 +328,7 @@ fn steps(
     p.wait_for_passwords()?;
     let state = p.look()?;
     py::sleep(1.5); // the profile writes its settings a moment later
-    let mut found = counted_problems("restart", &json!(""), &state, &carol, s.bridge.state().secured);
+    let mut found = counted_problems("restart", &json!(""), &state, &carol, s.bridge.state().secured)?;
     found.extend(pinned_problems("restart", &backup_pin(p, &carol)?, &s.second_pin)?);
     if profile_text(profile).contains(BRIDGE_PASSWORD) {
         found.push("restart: the Bridge password is in the profile's files as it is".into());
@@ -342,7 +336,7 @@ fn steps(
     if py::dumps(&state).contains(BRIDGE_PASSWORD) {
         found.push("restart: the page was given the password".into());
     }
-    let mailbox = found_box(&state, &carol);
+    let mailbox = &found_box(&state, &carol)?;
     let detail = format!(
         "mailbox {}",
         tuple(&[

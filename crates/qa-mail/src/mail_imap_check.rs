@@ -15,9 +15,10 @@ use thoron_qa::mail_imap_check::{headers, imap_date, profile_text, ImapServer, P
 use thoron_qa::{files, py};
 
 use crate::common::{
-    at, caught, close_finally, count, ended, get, get_none, get_or, items, json_text, len, loads, nth, sorted, text_of,
-    tuple, tuples, verdict, Steps, EMPTY, NO_ITEMS,
+    at, caught, close_finally, count, ended, get, get_none, get_or, json_text, len, loads, nth, sorted, text_of, tuple,
+    tuples, verdict, Steps, EMPTY, NO_ITEMS,
 };
+use crate::common::{first_account, pget};
 
 /// The made-up mailbox, its password, and the passphrase of its sealed backup.
 pub const EMAIL: &str = "carol@example.com";
@@ -25,10 +26,8 @@ pub const PASSWORD: &str = "made-up-app-pass-7";
 pub const PASSPHRASE: &str = "correct horse battery";
 
 /// `mailbox(state)`: the first account read over IMAP; None when there is none.
-pub fn mailbox(state: &Value) -> Option<&Value> {
-    items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .find(|a| py::truthy(get_none(a, "imap")))
+pub fn mailbox(state: &Value) -> Result<Option<Value>> {
+    first_account(state, |a| Ok(py::truthy(&pget(a, "imap")?)))
 }
 
 /// `box and (box.get('unread'), box.get('problem'))`, as written in a message.
@@ -41,7 +40,7 @@ fn unread_and_problem(found: Option<&Value>) -> String {
 }
 
 /// `refused_problems(answer, state)`: a wrong password is refused, and nothing is added.
-pub fn refused_problems(answer: &Value, state: &Value) -> Vec<String> {
+pub fn refused_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !py::eq(answer, &json!("sign-in")) {
         out.push(format!(
@@ -49,16 +48,16 @@ pub fn refused_problems(answer: &Value, state: &Value) -> Vec<String> {
             py::repr(answer)
         ));
     }
-    if mailbox(state).is_some() {
+    if mailbox(state)?.is_some() {
         out.push("refused: the mailbox was added with a wrong password".into());
     }
-    out
+    Ok(out)
 }
 
 /// `added_problems(answer, state)`: the right password adds it, counts it and reads its newest messages.
 pub fn added_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
-    let found = mailbox(state);
-    let Some(found) = found.filter(|_| !py::truthy(answer)) else {
+    let found = mailbox(state)?;
+    let Some(found) = found.as_ref().filter(|_| !py::truthy(answer)) else {
         return Ok(vec![format!(
             "added: the answer was {} and the mailbox is {}",
             py::repr(answer),
@@ -75,12 +74,12 @@ pub fn added_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
             thoron_common::python::repr(EMAIL)
         ));
     }
-    let read = sorted(
-        items(get_or(found, "latest", &NO_ITEMS))
-            .iter()
-            .map(|m| json!([get_none(m, "from"), get_none(m, "fromEmail"), get_none(m, "subject")]))
-            .collect(),
-    )?;
+    // `sorted((m.get("from"), m.get("fromEmail"), m.get("subject")) for m in box.get("latest", []))`
+    let mut read = Vec::new();
+    for m in py::iter_of(get_or(found, "latest", &NO_ITEMS))? {
+        read.push(json!([pget(&m, "from")?, pget(&m, "fromEmail")?, pget(&m, "subject")?]));
+    }
+    let read = sorted(read)?;
     let want = sorted(vec![
         json!(["Dana \u{2713}", "dana@example.com", "Caf\u{e9} plans"]),
         json!(["Eli", "eli@example.org", "Pr\u{e9}sentation"]),
@@ -130,7 +129,7 @@ fn pair_repr(pair: &(Value, Value)) -> String {
 
 /// `new_problems(before, after)`: a message that comes later is new, and makes the sound.
 pub fn new_problems(before: &Value, after: &Value) -> Result<Vec<String>> {
-    let pair = unread_and_new(mailbox(after).unwrap_or(&EMPTY));
+    let pair = unread_and_new(&mailbox(after)?.unwrap_or_else(|| EMPTY.clone()));
     let mut out = Vec::new();
     if !pair_is(&pair, 4, 1) {
         out.push(format!("new: (unread, new) is {}, not (4, 1)", pair_repr(&pair)));
@@ -143,30 +142,31 @@ pub fn new_problems(before: &Value, after: &Value) -> Result<Vec<String>> {
 }
 
 /// `seen_problems(state)`: the mailbox opened from the menu, its new mail counts from then.
-pub fn seen_problems(state: &Value) -> Vec<String> {
-    let pair = unread_and_new(mailbox(state).unwrap_or(&EMPTY));
+pub fn seen_problems(state: &Value) -> Result<Vec<String>> {
+    let pair = unread_and_new(&mailbox(state)?.unwrap_or_else(|| EMPTY.clone()));
     if !pair_is(&pair, 4, 0) {
-        return vec![format!(
+        return Ok(vec![format!(
             "seen: after the mailbox was opened, (unread, new) is {}",
             pair_repr(&pair)
-        )];
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// `restart_problems(state)`: after a restart the mailbox is there and is looked at.
-pub fn restart_problems(state: &Value) -> Vec<String> {
-    let found = mailbox(state);
+pub fn restart_problems(state: &Value) -> Result<Vec<String>> {
+    let found = mailbox(state)?;
+    let found = found.as_ref();
     let ok = found.is_some_and(|b| {
         py::truthy(b) && py::eq(get_none(b, "unread"), &json!(4)) && !py::truthy(get_none(b, "problem"))
     });
     if !ok {
-        return vec![format!(
+        return Ok(vec![format!(
             "restart: after a restart the mailbox is {}",
             unread_and_problem(found)
-        )];
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// `backup_problems(sealed, bare, plain, answers, back)`: what each export holds, how each import was answered,
@@ -207,7 +207,8 @@ pub fn backup_problems(sealed: &str, bare: &str, plain: &str, answers: &Map, bac
             ));
         }
     }
-    let found = mailbox(back);
+    let found = mailbox(back)?;
+    let found = found.as_ref();
     let ok = found.is_some_and(|b| {
         py::truthy(b) && py::eq(get_none(b, "unread"), &json!(4)) && !py::truthy(get_none(b, "problem"))
     });
@@ -256,13 +257,13 @@ fn steps(
     let logins = logins_repr(imap);
     steps.report(
         "refused",
-        refused_problems(&answer, &state),
+        refused_problems(&answer, &state)?,
         &format!("answer {}, sign-ins {logins}", py::repr(&answer)),
     );
 
     let answer = p.ask("addImapAccount", &[account])?;
     let state = p.look()?;
-    let found = mailbox(&state).unwrap_or(&EMPTY).clone();
+    let found = mailbox(&state)?.unwrap_or_else(|| EMPTY.clone());
     let problems = added_problems(&answer, &state)?;
     steps.report(
         "added",
@@ -299,7 +300,7 @@ fn steps(
 
     let index = get(&found, "index").cloned().unwrap_or(json!(-1));
     p.send("openInbox", &[index])?;
-    steps.report("seen", seen_problems(&p.state()?), "opened from the menu");
+    steps.report("seen", seen_problems(&p.state()?)?, "opened from the menu");
     if let Some(p) = page.take() {
         p.close()?;
     }
@@ -310,10 +311,10 @@ fn steps(
     let state = p.look()?;
     steps.report(
         "restart",
-        restart_problems(&state),
+        restart_problems(&state)?,
         &format!(
             "the mailbox after a restart: {} unread",
-            py::str(get_none(mailbox(&state).unwrap_or(&EMPTY), "unread"))
+            py::str(get_none(&mailbox(&state)?.unwrap_or_else(|| EMPTY.clone()), "unread"))
         ),
     );
 
@@ -323,7 +324,7 @@ fn steps(
     p.send("removeImapAccount", &[json!(EMAIL)])?;
     py::sleep(1.0);
     let mut answers = Map::new();
-    answers.insert("removed".into(), json!(mailbox(&p.look()?).is_some()));
+    answers.insert("removed".into(), json!(mailbox(&p.look()?)?.is_some()));
     let got = p.ask("importBackup", &[sealed.clone(), json!("not the passphrase")])?;
     answers.insert("wrong".into(), answer_at(&got, "error")?);
     let got = p.ask("importBackup", &[sealed.clone(), json!("")])?;

@@ -757,21 +757,31 @@ pub fn count(page: &str, hits: &BTreeSet<String>) -> Map {
     out
 }
 
-fn texts(value: Option<&Value>) -> BTreeSet<String> {
-    common::items(value)
-        .iter()
-        .filter_map(|v| v.as_str().map(String::from))
-        .collect()
+/// `set(value or [])`: Python's iteration, and each item must hash.
+fn set_of(value: Option<&Value>) -> Result<Vec<Value>> {
+    let mut out: Vec<Value> = Vec::new();
+    for item in py::iter_of(&py::or_else(value.cloned().unwrap_or(Value::Null), json!([])))? {
+        py::hashable(&item)?;
+        if !out.iter().any(|v| py::eq(v, &item)) {
+            out.push(item);
+        }
+    }
+    Ok(out)
 }
 
 /// The scripts of one page load that a blocker answered with a harmless stand-in: the page saw them load, but
 /// they never reached the server and did not run the real script.
-pub fn stand_ins(result: &Value, hits: &BTreeSet<String>) -> Vec<String> {
-    let real = texts(get(result, "real"));
-    texts(get(result, "ok"))
+pub fn stand_ins(result: &Value, hits: &BTreeSet<String>) -> Result<Vec<String>> {
+    let real = set_of(common::pget(result, "real")?)?;
+    let mut out: Vec<String> = set_of(common::pget(result, "ok")?)?
         .into_iter()
-        .filter(|i| !real.contains(i) && !hits.contains(i) && by_id(i).is_some_and(|r| r.kind == "script"))
-        .collect()
+        .filter(|i| !real.iter().any(|r| py::eq(r, i)))
+        // only a text can be a resource's id: anything else is no script of BY_ID
+        .filter_map(|i| i.as_str().map(String::from))
+        .filter(|i| !hits.contains(i) && by_id(i).is_some_and(|r| r.kind == "script"))
+        .collect();
+    out.sort();
+    Ok(out)
 }
 
 /// The command line of a browser in `mode`.
@@ -866,7 +876,7 @@ fn to_float(value: &Value) -> Result<f64> {
         Value::Str(text) => thoron_common::python::float(&text.to_string_lossy())
             .ok_or_else(|| Error::Value(format!("could not convert string to float: {}", py::repr(value)))),
         other => number_of(other).ok_or_else(|| {
-            Error::Value(format!(
+            Error::Type(format!(
                 "float() argument must be a string or a real number, not '{}'",
                 common::type_name(other)
             ))
@@ -892,8 +902,9 @@ fn load(server: &ProofServer, port: u16, page: &str, run: &str, keep: bool) -> R
     if !keep {
         close_tab(port, &target)?;
     }
-    let result = server.result(run).unwrap_or(Value::Null);
-    to_float(get(&result, "load").ok_or_else(|| Error::key("load"))?)
+    // `float(server.results[run]["load"])`
+    let result = server.result(run).ok_or_else(|| Error::key(run))?;
+    to_float(common::item(&result, "load")?)
 }
 
 /// How many of the `runs` measured rounds each of the `turns` gets (the first ones one more).
@@ -991,7 +1002,7 @@ pub fn result(
         let mut stood_in = BTreeSet::new();
         for (i, run_hits) in per_run.iter().enumerate() {
             let result = server.result(&format!("{mode}-{page}-{i}")).unwrap_or(json!({}));
-            stood_in.extend(stand_ins(&result, run_hits));
+            stood_in.extend(stand_ins(&result, run_hits)?);
         }
         let mut entry = count(page, &hits);
         entry.insert("stand_ins".into(), json!(stood_in.into_iter().collect::<Vec<_>>()));

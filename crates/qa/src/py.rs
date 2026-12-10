@@ -338,12 +338,32 @@ pub fn plus(a: &Value, b: &Value) -> Result<Value> {
                     _ => Ok(serde_like_float(x + y)),
                 }
             }
-            _ => Err(Error::Type(format!(
-                "unsupported operand type(s) for +: '{}' and '{}'",
-                a.type_name(),
-                b.type_name()
-            ))),
+            // a text or a list on the left names what it can be joined with, as Python does
+            _ => Err(Error::Type(match a {
+                Value::Str(_) | Value::List(_) => format!(
+                    "can only concatenate {} (not \"{}\") to {}",
+                    a.type_name(),
+                    b.type_name(),
+                    a.type_name()
+                ),
+                _ => format!(
+                    "unsupported operand type(s) for +: '{}' and '{}'",
+                    a.type_name(),
+                    b.type_name()
+                ),
+            })),
         },
+    }
+}
+
+/// `value / 2`: Python's true division by two (always a float), its TypeError for anything not a number.
+pub fn halve(value: &Value) -> Result<Value> {
+    match number_of(value) {
+        Some(x) => Ok(serde_like_float(x / 2.0)),
+        None => Err(Error::Type(format!(
+            "unsupported operand type(s) for /: '{}' and 'int'",
+            value.type_name()
+        ))),
     }
 }
 

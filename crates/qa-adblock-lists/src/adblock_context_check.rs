@@ -13,11 +13,11 @@ use std::path::Path;
 
 use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::http;
 use thoron_qa::py;
 
-use crate::common::{self, get};
+use crate::common;
 use crate::texts::{CONTEXT_FRAME as FRAME, CONTEXT_PAGE as PAGE};
 
 pub const PAGE_HOST: &str = "context-check.test";
@@ -33,21 +33,22 @@ pub const SETTLE_S: f64 = 2.5;
 pub use crate::texts::CONTEXT_MEDIA_LOG as MEDIA_LOG;
 
 /// On a subscribe link: the item is in the menu and opens the page that asks about the list.
-pub fn subscribe_problems(names: &[String], asked: &Value) -> Vec<String> {
+pub fn subscribe_problems(names: &[String], asked: &Value) -> Result<Vec<String>> {
     if !names.iter().any(|name| name.starts_with(SUBSCRIBE)) {
-        return vec![format!(
+        return Ok(vec![format!(
             "subscribe: {} is not in the menu of the link ({})",
             thoron_common::python::repr(SUBSCRIBE),
             common::repr_list(names)
-        )];
+        )]);
     }
-    if !py::truthy_of(get(asked, "shown")) || !py::eq_of(get(asked, "url"), &json!(LIST_URL)) {
-        return vec![format!(
+    // `not asked.get("shown") or asked.get("url") != LIST_URL`: Python's get, with its AttributeError
+    if !py::truthy_of(common::pget(asked, "shown")?) || !py::eq_of(common::pget(asked, "url")?, &json!(LIST_URL)) {
+        return Ok(vec![format!(
             "subscribe: the page does not ask about the list ({})",
-            py::repr(asked)
-        )];
+            py::str(asked)
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 fn lines(text: &str) -> Vec<&str> {
@@ -74,13 +75,13 @@ pub fn frame_problems(my_filters: &str) -> Vec<String> {
 
 /// `bars`, `log`: the bars of stopped media on the page, and for each request of the video in the logger whether
 /// it was blocked, before and after the item was chosen.
-pub fn large_media_problems(names: &[String], bars: (&Value, &Value), log: (&[Value], &[Value])) -> Vec<String> {
+pub fn large_media_problems(names: &[String], bars: (&Value, &Value), log: (&Value, &Value)) -> Result<Vec<String>> {
     if !names.iter().any(|name| name.starts_with(LARGE_MEDIA)) {
-        return vec![format!(
+        return Ok(vec![format!(
             "large media: {} is not in the menu ({})",
             thoron_common::python::repr(LARGE_MEDIA),
             common::repr_list(names)
-        )];
+        )]);
     }
     let mut out = Vec::new();
     if !(py::eq(bars.0, &json!(1)) && py::eq(bars.1, &json!(0))) {
@@ -90,16 +91,26 @@ pub fn large_media_problems(names: &[String], bars: (&Value, &Value), log: (&[Va
             py::str(bars.1)
         ));
     }
+    // `len(after) <= len(before) or after.count(True) != before.count(True)`: what the logger gave, as Python
+    // measured and counted it
     let (before, after) = log;
-    let trues = |list: &[Value]| list.iter().filter(|v| py::eq(v, &json!(true))).count();
-    if after.len() <= before.len() || trues(after) != trues(before) {
+    if py::len_of(after)? <= py::len_of(before)? || count_true(after)? != count_true(before)? {
         out.push(format!(
             "large media: the video was not let through ({} then {})",
-            py::repr(&Value::List(before.to_vec())),
-            py::repr(&Value::List(after.to_vec()))
+            py::str(before),
+            py::str(after)
         ));
     }
-    out
+    Ok(out)
+}
+
+/// `value.count(True)`: a list counts what equals True (1 too); a text cannot count a bool.
+fn count_true(value: &Value) -> Result<usize> {
+    match value {
+        Value::List(items) => Ok(items.iter().filter(|v| py::eq(v, &json!(true))).count()),
+        Value::Str(_) => Err(Error::Type("must be str, not bool".into())),
+        _ => py::count_of(value, ""),
+    }
 }
 
 /// With "Make use of the context menu" off: the menu opens, without the item.
@@ -207,7 +218,7 @@ mod windows {
     use super::*;
     use thoron_qa::adblock_site_switch_check::{devtools_port, open};
     use thoron_qa::cdp::WebSocket;
-    use thoron_qa::error::Error;
+
     use thoron_qa::win;
 
     use crate::adblock_trust_check::finish_run;
@@ -243,20 +254,16 @@ mod windows {
         Ok(())
     }
 
-    fn number(value: &Value, key: &str) -> Result<f64> {
-        get(value, key)
-            .and_then(common::number_of)
-            .ok_or_else(|| Error::key(key))
+    /// `value[key] + add`: Python's indexing and its `+` (an int stays one, a float stays one).
+    fn plus(value: &Value, key: &str, add: i64) -> Result<Value> {
+        py::plus(common::item(value, key)?, &json!(add))
     }
 
-    /// A number as Python's arithmetic gives it: an int stays one, a float stays one.
-    fn plus(value: &Value, key: &str, add: i64) -> Result<Value> {
-        let v = get(value, key).ok_or_else(|| Error::key(key))?;
-        Ok(match v {
-            n @ Value::Int(_) => json!(n.as_i64().unwrap_or(0) + add),
-            Value::Bool(b) => json!(i64::from(*b) + add),
-            _ => common::float(number(value, key)? + add as f64),
-        })
+    /// `box[at] + box[size] / 2`, as Python computed it.
+    fn middle(rect: &Value, at: &str, size: &str) -> Result<Value> {
+        let origin = common::item(rect, at)?;
+        let half = py::halve(common::item(rect, size)?)?;
+        py::plus(origin, &half)
     }
 
     fn right_click(page: &mut WebSocket, element_id: &str) -> Result<()> {
@@ -265,8 +272,8 @@ mod windows {
             py::dumps(&json!(element_id))
         );
         let rect = loads(&eval(page, &expression)?)?;
-        let x = common::float(number(&rect, "x")? + number(&rect, "width")? / 2.0);
-        let y = common::float(number(&rect, "y")? + number(&rect, "height")? / 2.0);
+        let x = middle(&rect, "x", "width")?;
+        let y = middle(&rect, "y", "height")?;
         mouse(page, &x, &y, "right")
     }
 
@@ -341,17 +348,24 @@ mod windows {
             // a subscribe link: "Subscribe to filter list..." opens the page that asks about the list
             right_click(&mut page, "sub")?;
             let menu = names(pid)?;
-            let before: Vec<Value> = common::targets(port)?
-                .iter()
-                .map(|t| get(t, "id").cloned().ok_or_else(|| Error::key("id")))
-                .collect::<Result<_>>()?;
+            // `{t["id"] for t in _targets(port)}`
+            let mut before = Vec::new();
+            for t in common::targets(port)? {
+                before.push(py::hashable(common::item(&t, "id")?)?.clone());
+            }
             choose(SUBSCRIBE)?;
             py::sleep(3.0);
             let mut asked = json!({});
             for target in common::targets(port)? {
-                let id = get(&target, "id").cloned().ok_or_else(|| Error::key("id"))?;
-                let url = get(&target, "url").map(py::str).unwrap_or_default();
-                if !py::contains(&before, &id) && url.starts_with("chrome://adblock/") {
+                // `target["id"] not in before and target.get("url", "").startswith("chrome://adblock/")`
+                let id = py::hashable(common::item(&target, "id")?)?.clone();
+                let fresh = !py::contains(&before, &id)
+                    && py::text_for(
+                        &common::pget(&target, "url")?.cloned().unwrap_or(json!("")),
+                        "startswith",
+                    )?
+                    .starts_with("chrome://adblock/");
+                if fresh {
                     let mut ws = WebSocket::new(&common::ws_url(&target)?)?;
                     let read = eval(
                         &mut ws,
@@ -363,8 +377,8 @@ mod windows {
                     asked = read?;
                 }
             }
-            let found = subscribe_problems(&menu, &asked);
-            report.report("subscribe", found, &py::repr(&asked));
+            let found = subscribe_problems(&menu, &asked)?;
+            report.report("subscribe", found, &py::str(&asked));
             let page_id = page_id.clone()?;
             common::activate(port, &page_id)?;
             py::sleep(1.0);
@@ -398,15 +412,12 @@ mod windows {
             // open, so its logger keeps the requests let through too)
             let mut settings = common::connect(port, "chrome://adblock/")?;
             let off = (|| -> Result<Value> {
-                let media_log = |settings: &mut WebSocket| -> Result<Vec<Value>> {
+                let media_log = |settings: &mut WebSocket| -> Result<Value> {
                     let reply = settings.call(
                         "Runtime.evaluate",
                         json!({"expression": MEDIA_LOG, "returnByValue": true, "awaitPromise": true}),
                     )?;
-                    Ok(common::items(Some(&common::loads_or(
-                        &common::result_value(&reply)?,
-                        "[]",
-                    )?)))
+                    common::loads_or(&common::result_value(&reply)?, "[]")
                 };
                 py::sleep(1.5);
                 settings.call(
@@ -429,13 +440,13 @@ mod windows {
                 py::sleep(SETTLE_S + 1.0);
                 let bars_after = eval(&mut page, bars)?;
                 let log_after = media_log(&mut settings)?;
-                let found = large_media_problems(&menu, (&bars_before, &bars_after), (&log_before, &log_after));
+                let found = large_media_problems(&menu, (&bars_before, &bars_after), (&log_before, &log_after))?;
                 let line = format!(
                     "bars {} then {}, video {} then {}",
                     py::str(&bars_before),
                     py::str(&bars_after),
-                    py::repr(&Value::List(log_before.clone())),
-                    py::repr(&Value::List(log_after.clone()))
+                    py::str(&log_before),
+                    py::str(&log_after)
                 );
                 report.report("large media", found, &line);
                 // "Make use of the context menu" off on chrome://adblock: the item is gone

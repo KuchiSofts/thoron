@@ -55,10 +55,16 @@ fn test_the_page_has_the_element_and_the_item_is_named() {
 #[test]
 fn test_subscribe() {
     let asked = json!({"shown": true, "url": cc::LIST_URL});
-    assert!(cc::subscribe_problems(&texts(&["Back", "Subscribe to filter list\u{2026}"]), &asked).is_empty());
-    assert_eq!(cc::subscribe_problems(&texts(&["Back"]), &asked).len(), 1);
+    assert!(
+        cc::subscribe_problems(&texts(&["Back", "Subscribe to filter list\u{2026}"]), &asked)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(cc::subscribe_problems(&texts(&["Back"]), &asked).unwrap().len(), 1);
     assert_eq!(
-        cc::subscribe_problems(&texts(&["Subscribe to filter list"]), &json!({"shown": false})).len(),
+        cc::subscribe_problems(&texts(&["Subscribe to filter list"]), &json!({"shown": false}))
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -89,15 +95,27 @@ fn test_the_item_lets_the_video_through() {
     assert!(cc::large_media_problems(
         &names,
         (&json!(1), &json!(0)),
-        (&[f.clone(), t.clone()], &[f.clone(), t.clone(), f.clone()])
+        (
+            &json!([f.clone(), t.clone()]),
+            &json!([f.clone(), t.clone(), f.clone()])
+        )
     )
+    .unwrap()
     .is_empty());
     assert_eq!(
-        cc::large_media_problems(&texts(&["Back"]), (&json!(1), &json!(0)), (&[], &[])).len(),
+        cc::large_media_problems(&texts(&["Back"]), (&json!(1), &json!(0)), (&json!([]), &json!([])))
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        cc::large_media_problems(&names, (&json!(1), &json!(1)), (&[f.clone(), t.clone()], &[f, t])).len(),
+        cc::large_media_problems(
+            &names,
+            (&json!(1), &json!(1)),
+            (&json!([f.clone(), t.clone()]), &json!([f, t]))
+        )
+        .unwrap()
+        .len(),
         2
     );
     assert!(crate::texts::CONTEXT_PAGE.contains("src=\"/big.mp4\""));
@@ -109,17 +127,19 @@ fn test_the_item_lets_the_video_through() {
 fn test_the_texts_are_the_python_checks() {
     let t = json!(true);
     let all = [
-        cc::subscribe_problems(&texts(&["Back"]), &json!({})),
+        cc::subscribe_problems(&texts(&["Back"]), &json!({})).unwrap(),
         cc::subscribe_problems(
             &texts(&["Subscribe to filter list"]),
             &json!({"shown": true, "url": "x"}),
-        ),
+        )
+        .unwrap(),
         cc::frame_problems(" a\n"),
         cc::large_media_problems(
             &texts(&["Temporarily allow large media"]),
             (&Value::Null, &json!(0)),
-            (std::slice::from_ref(&t), std::slice::from_ref(&t)),
-        ),
+            (&json!([t.clone()]), &json!([t])),
+        )
+        .unwrap(),
         cc::off_problems(&texts(&["Block element..."])),
         cc::off_problems(&[]),
         cc::rule_problems("x\n", &Value::Null),
@@ -157,4 +177,38 @@ fn test_the_server_hands_out_the_pages_and_the_video() {
     assert!(get("x", "/page.html").1.contains("Thoron context menu check"));
     assert!(get("x", "/warm.html").1.contains("warm-up"));
     assert_eq!(get("x", "/big.mp4").2, cc::VIDEO_BYTES);
+}
+
+/// What the page and the logger never give, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let err = |text: &str| -> std::result::Result<Vec<String>, String> { Err(text.into()) };
+    let sub = texts(&[cc::SUBSCRIBE]);
+    assert_eq!(
+        line(cc::subscribe_problems(&sub, &json!([]))),
+        err("AttributeError: 'list' object has no attribute 'get'")
+    );
+    assert_eq!(
+        cc::subscribe_problems(&sub, &json!({"shown": 1, "url": 5})).unwrap(),
+        ["subscribe: the page does not ask about the list ({'shown': 1, 'url': 5})"]
+    );
+    let names = texts(&[&format!("{} x", cc::LARGE_MEDIA)]);
+    let bars = (&json!(1), &json!(0));
+    assert_eq!(
+        line(cc::large_media_problems(&names, bars, (&Value::Null, &json!([])))),
+        err("TypeError: object of type 'NoneType' has no len()")
+    );
+    assert_eq!(
+        line(cc::large_media_problems(&names, bars, (&json!("ab"), &json!("abc")))),
+        err("TypeError: must be str, not bool")
+    );
+    assert_eq!(
+        cc::large_media_problems(&names, bars, (&json!([1]), &json!([1, true]))).unwrap(),
+        ["large media: the video was not let through ([1] then [1, True])"]
+    );
+    assert_eq!(
+        line(cc::large_media_problems(&names, bars, (&json!({}), &json!({"a": 1})))),
+        err("AttributeError: 'dict' object has no attribute 'count'")
+    );
 }

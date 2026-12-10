@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use thoron_common::pyjson::{Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::close_browser;
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -167,17 +167,9 @@ pub fn get_is(value: &Value, key: &str, text: &str) -> bool {
     get(value, key).is_some_and(|v| is_text(v, text))
 }
 
-/// `d.get(key, 0)` as a number, for differences of counts (`after.get("sounds", 0) - before.get("sounds", 0)`).
-pub fn count(value: &Value, key: &str) -> Result<i64> {
-    match get(value, key) {
-        None => Ok(0),
-        Some(Value::Bool(b)) => Ok(*b as i64),
-        Some(n @ Value::Int(_)) if n.as_i64().is_some() => Ok(n.as_i64().unwrap_or(0)),
-        Some(other) => Err(type_error(format!(
-            "unsupported operand type(s) for -: '{}' and 'int'",
-            type_name(other)
-        ))),
-    }
+/// `d.get(key, 0)` of what a page gave, for Python's `-` ([`py::sub`]): AttributeError for what is not a dict.
+pub fn get0(value: &Value, key: &str) -> Result<Value> {
+    Ok(attr_get(value, key)?.cloned().unwrap_or_else(|| json!(0)))
 }
 
 fn number(value: &Value) -> Option<f64> {

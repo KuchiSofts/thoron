@@ -424,6 +424,25 @@ pub fn minus(a: &Value, b: &Value) -> Result<f64> {
     }
 }
 
+/// `a - b` as Python computes it on what a page gave: an int of two ints or bools, a float when either is a float;
+/// anything else is Python's TypeError naming both types.
+pub fn sub(a: &Value, b: &Value) -> Result<Value> {
+    match (number_of(a), number_of(b)) {
+        (Some(x), Some(y)) => {
+            let ints = !matches!(a, Value::Float(_)) && !matches!(b, Value::Float(_));
+            match (ints, int_of(a), int_of(b)) {
+                (true, Some(i), Some(j)) => Ok(Value::Int((i - j).to_string())),
+                _ => Ok(serde_like_float(x - y)),
+            }
+        }
+        _ => Err(Error::Type(format!(
+            "unsupported operand type(s) for -: '{}' and '{}'",
+            a.type_name(),
+            b.type_name()
+        ))),
+    }
+}
+
 /// `for x in value` as Python iterates what a page gave: a list's items, a dict's keys, a text's characters;
 /// anything else is Python's TypeError ("'int' object is not iterable").
 pub fn iter_of(value: &Value) -> Result<Vec<Value>> {

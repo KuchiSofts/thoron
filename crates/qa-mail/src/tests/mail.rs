@@ -458,3 +458,12 @@ fn test_an_imap_state_of_another_shape_ends_as_python_ended() {
         no_get("str")
     );
 }
+
+/// A sound count that is no number is Python 3.12's TypeError, naming both sides (its words recorded).
+#[test]
+fn test_a_sound_count_of_another_type_ends_as_python_ended() {
+    assert_eq!(
+        mi::new_problems(&json!({"sounds": null}), &json!({"sounds": 1})).map_err(|e| e.line()),
+        Err("TypeError: unsupported operand type(s) for -: 'int' and 'NoneType'".to_string())
+    );
+}

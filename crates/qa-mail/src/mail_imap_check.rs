@@ -15,7 +15,7 @@ use thoron_qa::mail_imap_check::{headers, imap_date, profile_text, ImapServer, P
 use thoron_qa::{files, py};
 
 use crate::common::{
-    at, caught, close_finally, count, ended, get, get_none, get_or, json_text, len, loads, nth, sorted, text_of, tuple,
+    at, caught, close_finally, ended, get, get0, get_none, get_or, json_text, len, loads, nth, sorted, text_of, tuple,
     tuples, verdict, Steps, EMPTY, NO_ITEMS,
 };
 use crate::common::{first_account, pget};
@@ -134,9 +134,10 @@ pub fn new_problems(before: &Value, after: &Value) -> Result<Vec<String>> {
     if !pair_is(&pair, 4, 1) {
         out.push(format!("new: (unread, new) is {}, not (4, 1)", pair_repr(&pair)));
     }
-    let made = count(after, "sounds")? - count(before, "sounds")?;
-    if made != 1 {
-        out.push(format!("new: the sound was made {made} time(s), not once"));
+    // `after.get("sounds", 0) - before.get("sounds", 0) != 1`, with Python's `-`
+    let made = py::sub(&get0(after, "sounds")?, &get0(before, "sounds")?)?;
+    if !py::eq(&made, &json!(1)) {
+        out.push(format!("new: the sound was made {} time(s), not once", py::str(&made)));
     }
     Ok(out)
 }

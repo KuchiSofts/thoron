@@ -15,8 +15,8 @@ use thoron_qa::mail_manage_check::{mailbox_edit, Page};
 use thoron_qa::{files, http, py};
 
 use crate::common::{
-    attr_get, caught, close_finally, count, ended, get, get_none, get_or, items, json_text, list, loads, sorted, texts,
-    verdict, Steps, EMPTY, NO_ITEMS,
+    attr_get, caught, close_finally, ended, get, get0, get_none, json_text, list, loads, sorted, texts, verdict, Steps,
+    EMPTY, NO_ITEMS,
 };
 use crate::texts::TAB_SCRIPT;
 
@@ -70,33 +70,38 @@ pub fn tabs_problems(seen: &Value) -> Vec<String> {
 }
 
 /// `settings_problems(urls_before, urls_after)`: the menu's Settings button opens the page in a tab.
-pub fn settings_problems(urls_before: &[Value], urls_after: &[Value]) -> Vec<String> {
-    let opened = urls_after
-        .iter()
-        .any(|u| !py::contains(urls_before, u) && u.as_str().is_some_and(|text| text.contains("#manage")));
-    if opened {
-        return Vec::new();
+pub fn settings_problems(urls_before: &[Value], urls_after: &[Value]) -> Result<Vec<String>> {
+    // `[u for u in urls_after if u not in urls_before and "#manage" in u]`: Python's `in` on each address
+    let mut opened = false;
+    for u in urls_after {
+        if !py::contains(urls_before, u) && py::in_of("#manage", u)? {
+            opened = true;
+        }
     }
-    vec![format!(
+    if opened {
+        return Ok(Vec::new());
+    }
+    Ok(vec![format!(
         "settings: the menu's Settings button opened no page (tabs: {})",
         list(&urls_after.iter().map(py::repr).collect::<Vec<_>>())
-    )]
+    )])
 }
 
-/// `list_problems(rows, text)`: every account listed once, and no address shown twice.
-pub fn list_problems(rows: &[Value], text: &str) -> Result<Vec<String>> {
+/// `list_problems(rows, text)`: every account listed once, and no address shown twice. `rows` and `text` are what
+/// the page gave: `sorted(rows)` and `text.count(email)` as Python ran them.
+pub fn list_problems(rows: &Value, text: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let got = sorted(rows.to_vec())?;
+    let got = py::sorted(rows)?;
     let want = sorted(vec![json!(A), json!(B), json!(LISTED)])?;
     if !py::eq(&Value::List(got), &Value::List(want)) {
         out.push(format!(
             "one list: the list holds {}, not each of {} once",
-            list(&rows.iter().map(py::repr).collect::<Vec<_>>()),
+            py::str(rows),
             texts(&[A, B, LISTED])
         ));
     }
     for email in [A, B, LISTED] {
-        let shown = text.matches(email).count();
+        let shown = count_of(text, email)?;
         if shown != 1 {
             out.push(format!("one list: {email} shows {shown} times on the page, not once"));
         }
@@ -104,16 +109,34 @@ pub fn list_problems(rows: &[Value], text: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// `state.get("sound", {})`.
-fn sound(state: &Value) -> &Value {
-    get_or(state, "sound", &EMPTY)
+/// `text.count(email)`: a text's occurrences, a list's equal items; AttributeError for anything else.
+fn count_of(text: &Value, email: &str) -> Result<usize> {
+    match text {
+        Value::Str(t) => Ok(t.to_string_lossy().matches(email).count()),
+        Value::List(items) => Ok(items.iter().filter(|i| py::eq(i, &json!(email))).count()),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'count'",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `state.get("sound", {})`: AttributeError for what is not a dict.
+fn sound(state: &Value) -> Result<Value> {
+    Ok(attr_get(state, "sound")?.cloned().unwrap_or_else(|| EMPTY.clone()))
+}
+
+/// `d.get(key)` of what a page gave: AttributeError for what is not a dict.
+fn at(d: &Value, key: &str) -> Result<Value> {
+    Ok(attr_get(d, key)?.cloned().unwrap_or(Value::Null))
 }
 
 /// `sounds_problems(state, heard, kept)`: Windows' own sound and the ten made ones each heard; the sound and its
 /// volume kept.
 pub fn sounds_problems(state: &Value, heard: &Map, kept: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let names = attr_get(sound(state), "names")?.unwrap_or(&NO_ITEMS);
+    let sound = sound(state)?;
+    let names = attr_get(&sound, "names")?.unwrap_or(&NO_ITEMS);
     if !py::eq(names, &json!(MADE)) {
         out.push(format!(
             "sounds: the made sounds are {}, not {}",
@@ -145,26 +168,30 @@ pub fn sounds_problems(state: &Value, heard: &Map, kept: &Value) -> Result<Vec<S
 /// `own_problems(before, after)`: an account with no sound of its own takes the one for all; one set to "no
 /// sound" stays quiet.
 pub fn own_problems(before: &Value, after: &Value) -> Result<Vec<String>> {
-    let (b, a) = (sound(before), sound(after));
+    let (b, a) = (sound(before)?, sound(after)?);
     let mut out = Vec::new();
-    if !py::eq(get_none(a, "accounts"), &json!({A: "off", B: "pop"})) {
+    let accounts = at(&a, "accounts")?;
+    if !py::eq(&accounts, &json!({A: "off", B: "pop"})) {
         out.push(format!(
             "own sound: the accounts' own sounds are {}",
-            py::str(get_none(a, "accounts"))
+            py::str(&accounts)
         ));
     }
-    let made = count(after, "sounds")? - count(before, "sounds")?;
-    if made != 1 || !py::eq(get_none(a, "last"), &json!("pop")) {
+    // `x - y != 1 or a.get("last") != "pop"`: the message works both out again
+    let made = || -> Result<Value> { py::sub(&get0(after, "sounds")?, &get0(before, "sounds")?) };
+    if !py::eq(&made()?, &json!(1)) || !py::eq(&at(&a, "last")?, &json!("pop")) {
         out.push(format!(
-            "own sound: new mail at both made {made} sound(s), the last {}; not one, 'pop'",
-            py::repr(get_none(a, "last"))
+            "own sound: new mail at both made {} sound(s), the last {}; not one, 'pop'",
+            py::str(&made()?),
+            py::repr(&at(&a, "last")?)
         ));
     }
-    let held = count(a, "held")? - count(b, "held")?;
-    if held != 1 || !py::eq(get_none(a, "lastQuiet"), &json!("account")) {
+    let held = || -> Result<Value> { py::sub(&get0(&a, "held")?, &get0(&b, "held")?) };
+    if !py::eq(&held()?, &json!(1)) || !py::eq(&at(&a, "lastQuiet")?, &json!("account")) {
         out.push(format!(
-            "own sound: {held} sound(s) held, for {}; not one, for the account",
-            py::repr(get_none(a, "lastQuiet"))
+            "own sound: {} sound(s) held, for {}; not one, for the account",
+            py::str(&held()?),
+            py::repr(&at(&a, "lastQuiet")?)
         ));
     }
     Ok(out)
@@ -174,24 +201,28 @@ pub fn own_problems(before: &Value, after: &Value) -> Result<Vec<String>> {
 /// plays again.
 pub fn quiet_problems(before: &Value, during: &Value, after: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let held = count(sound(during), "held")? - count(sound(before), "held")?;
-    let last_quiet = get_none(sound(during), "lastQuiet");
-    if !py::eq(get_none(during, "sounds"), get_none(before, "sounds"))
-        || held != 2
-        || !py::eq(last_quiet, &json!("hours"))
+    let held = py::sub(&get0(&sound(during)?, "held")?, &get0(&sound(before)?, "held")?)?;
+    let last_quiet = || -> Result<Value> { at(&sound(during)?, "lastQuiet") };
+    if !py::eq(&at(during, "sounds")?, &at(before, "sounds")?)
+        || !py::eq(&held, &json!(2))
+        || !py::eq(&last_quiet()?, &json!("hours"))
     {
         out.push(format!(
-            "quiet: in quiet hours {} sound(s) played and {held} were held ({}); not 0 and 2, for the hours",
-            count(during, "sounds")? - count(before, "sounds")?,
-            py::repr(last_quiet)
+            "quiet: in quiet hours {} sound(s) played and {} were held ({}); not 0 and 2, for the hours",
+            py::str(&py::sub(&get0(during, "sounds")?, &get0(before, "sounds")?)?),
+            py::str(&held),
+            py::repr(&last_quiet()?)
         ));
     }
-    if !py::eq(get_none(during, "notices"), get_none(before, "notices")) {
+    if !py::eq(&at(during, "notices")?, &at(before, "notices")?) {
         out.push("quiet: in quiet hours a notice was shown".into());
     }
-    let played = count(after, "sounds")? - count(during, "sounds")?;
-    if played != 2 {
-        out.push(format!("quiet: without quiet hours {played} sound(s), not 2"));
+    let played = || -> Result<Value> { py::sub(&get0(after, "sounds")?, &get0(during, "sounds")?) };
+    if !py::eq(&played()?, &json!(2)) {
+        out.push(format!(
+            "quiet: without quiet hours {} sound(s), not 2",
+            py::str(&played()?)
+        ));
     }
     Ok(out)
 }
@@ -241,10 +272,11 @@ pub fn open_pages(port: u16) -> Result<String> {
 /// `[t.get("url", "") for t in json.loads(open_pages(port))]`.
 fn urls(port: u16) -> Result<Vec<Value>> {
     let pages = loads(&open_pages(port)?)?;
-    Ok(items(&pages)
-        .iter()
-        .map(|t| get(t, "url").cloned().unwrap_or(json!("")))
-        .collect())
+    let mut out = Vec::new();
+    for t in py::iter_of(&pages)? {
+        out.push(attr_get(&t, "url")?.cloned().unwrap_or_else(|| json!("")));
+    }
+    Ok(out)
 }
 
 /// The hour and minute of the clock here (`time.localtime()`).
@@ -366,13 +398,9 @@ fn steps(
         &p.run("JSON.stringify([...document.querySelectorAll('#list .item')].map((item) => item.dataset.email))")?,
         "[]",
     )?;
-    let text = p.run("document.body.innerText")?;
-    let text = if py::truthy(&text) {
-        py::str(&text)
-    } else {
-        String::new()
-    };
-    report.report("one list", list_problems(items(&rows), &text)?, &py::str(&rows));
+    // `page.run(...) or ""`
+    let text = py::or_else(p.run("document.body.innerText")?, json!(""));
+    report.report("one list", list_problems(&rows, &text)?, &py::str(&rows));
 
     let before = urls(p.port)?;
     p.run(&format!("location.href = {}; 1", py::dumps(&json!(MENU_URL))))?;
@@ -380,14 +408,17 @@ fn steps(
     p.run("document.getElementById('gear').click(); 1")?;
     py::sleep(2.0);
     let after = urls(p.port)?;
-    let notifier: Vec<Value> = after
-        .iter()
-        .filter(|u| u.as_str().is_some_and(|t| t.contains("mail-notifier")))
-        .cloned()
-        .collect();
+    let found = settings_problems(&before, &after)?;
+    // `[u for u in after if "mail-notifier" in u]`
+    let mut notifier: Vec<Value> = Vec::new();
+    for u in &after {
+        if py::in_of("mail-notifier", u)? {
+            notifier.push(u.clone());
+        }
+    }
     report.report(
         "settings",
-        settings_problems(&before, &after),
+        found,
         &list(&notifier.iter().map(py::repr).collect::<Vec<_>>()),
     );
     // back to the page (a change of the part after # alone would not load it again)
@@ -401,22 +432,16 @@ fn steps(
     for name in std::iter::once("system").chain(MADE) {
         p.send("previewSound", &[json!(name), json!(50)])?;
         let state = p.state()?;
-        heard.insert(
-            name.into(),
-            attr_get(sound(&state), "last")?.cloned().unwrap_or(Value::Null),
-        );
+        heard.insert(name.into(), at(&sound(&state)?, "last")?);
     }
     p.send("setSound", &[json!("bell"), json!(40)])?;
     let state = p.state()?;
-    let found = sounds_problems(&state, &heard, sound(&state))?;
-    let names = crate::common::len(attr_get(sound(&state), "names")?.unwrap_or(&NO_ITEMS))?;
+    let found = sounds_problems(&state, &heard, &sound(&state)?)?;
+    let names = crate::common::len(attr_get(&sound(&state)?, "names")?.unwrap_or(&NO_ITEMS))?;
     report.report(
         "sounds",
         found,
-        &format!(
-            "{names} made sounds, kept {}",
-            py::str(attr_get(sound(&state), "name")?.unwrap_or(&Value::Null))
-        ),
+        &format!("{names} made sounds, kept {}", py::str(&at(&sound(&state)?, "name")?)),
     );
 
     p.send("setAccountSound", &[json!(A), json!("off")])?;
@@ -430,9 +455,9 @@ fn steps(
         found,
         &format!(
             "sounds {} -> {}, last {}",
-            py::str(get_none(&before_state, "sounds")),
-            py::str(get_none(&after_state, "sounds")),
-            py::repr(attr_get(sound(&after_state), "last")?.unwrap_or(&Value::Null))
+            py::str(&at(&before_state, "sounds")?),
+            py::str(&at(&after_state, "sounds")?),
+            py::repr(&at(&sound(&after_state)?, "last")?)
         ),
     );
 
@@ -461,9 +486,9 @@ fn steps(
         found,
         &format!(
             "held {} -> {}, sounds after {}",
-            py::str(attr_get(sound(&before_state), "held")?.unwrap_or(&Value::Null)),
-            py::str(attr_get(sound(&during), "held")?.unwrap_or(&Value::Null)),
-            py::str(get_none(&after_state, "sounds"))
+            py::str(&at(&sound(&before_state)?, "held")?),
+            py::str(&at(&sound(&during)?, "held")?),
+            py::str(&at(&after_state, "sounds")?)
         ),
     );
 

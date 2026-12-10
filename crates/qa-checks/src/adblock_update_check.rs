@@ -214,11 +214,18 @@ pub fn times_problems(state: Option<&Value>, served: &Lists) -> Result<Vec<Strin
     for (id, record) in lists.as_map().unwrap_or_default() {
         let id = id.to_string_lossy();
         let Some(text) = list(served, &id) else { continue };
+        // `checked + update_hours(...) * 3600`: a text or a list names what it joins with, as Python's + does
         let checked = checked.and_then(num).ok_or_else(|| {
-            Crash(format!(
-                "TypeError: unsupported operand type(s) for +: '{}' and 'int'",
-                checked.map_or("NoneType", Value::type_name)
-            ))
+            Crash(match checked {
+                Some(joined @ (Value::Str(_) | Value::List(_))) => format!(
+                    "TypeError: can only concatenate {0} (not \"int\") to {0}",
+                    joined.type_name()
+                ),
+                other => format!(
+                    "TypeError: unsupported operand type(s) for +: '{}' and 'int'",
+                    other.map_or("NoneType", Value::type_name)
+                ),
+            })
         })?;
         let want = checked.plus(Num::Int(i128::from(update_hours(text) * 3600)));
         let got = or_empty(Some(record))?.and_then(|r| r.get("next"));

@@ -173,15 +173,6 @@ pub fn has_password(readable: &Value, entry: &SavedPassword) -> Result<bool> {
         .any(|(s, text)| s.contains_text(&site.as_str().into()) && py::eq(text, &json!(entry.password))))
 }
 
-/// `found.get(key) or {}`.
-pub fn or_empty(found: &Value, key: &str) -> Value {
-    found
-        .get(key)
-        .filter(|v| py::truthy(v))
-        .cloned()
-        .unwrap_or_else(|| json!({}))
-}
-
 fn names(gdbus_reply: &str) -> Vec<String> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"'([^']*)'").expect("a fixed pattern"));

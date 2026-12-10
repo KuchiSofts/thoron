@@ -620,3 +620,52 @@ fn test_cli_snapshot_and_compare() {
     assert_eq!(refused.0, 1);
     assert!(refused.1.starts_with("profile check: ") && refused.1.contains("no readable 'Local State'"));
 }
+
+/// `settings.update(...)` of what a profile holds, as Python 3.12's dict.update took it (its answers recorded).
+#[test]
+fn test_the_settings_are_merged_as_python_merged_them() {
+    let merged = |given: &str| {
+        let mut settings = vec![(Value::from("a"), Value::Map(Default::default()))];
+        let given = json(given);
+        pc::update(&mut settings, &given).map(|()| settings).map_err(|e| e.0)
+    };
+    let pairs = |items: &[(Value, Value)]| Ok(items.to_vec());
+    let empty = || Value::Map(Default::default());
+    assert_eq!(
+        merged(r#"[["b", {}]]"#),
+        pairs(&[("a".into(), empty()), ("b".into(), empty())])
+    );
+    assert_eq!(merged(r#"["ab"]"#), pairs(&[("a".into(), "b".into())]));
+    assert_eq!(
+        merged(r#"["xyz"]"#),
+        Err("ValueError: dictionary update sequence element #0 has length 3; 2 is required".into())
+    );
+    assert_eq!(
+        merged("[5]"),
+        Err("TypeError: cannot convert dictionary update sequence element #0 to a sequence".into())
+    );
+    assert_eq!(
+        merged("[null]"),
+        Err("TypeError: cannot convert dictionary update sequence element #0 to a sequence".into())
+    );
+    assert_eq!(merged("[[[1], {}]]"), Err("TypeError: unhashable type: 'list'".into()));
+    assert_eq!(
+        merged(r#"[{"k": 1, "j": 2}]"#),
+        pairs(&[("a".into(), empty()), ("k".into(), "j".into())])
+    );
+    assert_eq!(
+        merged(r#""ab""#),
+        Err("ValueError: dictionary update sequence element #0 has length 1; 2 is required".into())
+    );
+    assert_eq!(merged(r#""""#), pairs(&[("a".into(), empty())]));
+    assert_eq!(merged("5"), Err("TypeError: 'int' object is not iterable".into()));
+    assert_eq!(
+        merged("null"),
+        Err("TypeError: 'NoneType' object is not iterable".into())
+    );
+    // True and 1 are one key, the first one kept
+    assert_eq!(
+        merged(r#"[[true, {}], [1, {"state": 0}]]"#),
+        pairs(&[("a".into(), empty()), (Value::Bool(true), json(r#"{"state": 0}"#))])
+    );
+}

@@ -444,7 +444,8 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
     };
     out.set("cookies", cookies);
 
-    let mut settings = Value::Map(Default::default());
+    // a dict by key: kept as pairs, since `update` can give it keys of any type that hashes
+    let mut settings: Vec<(Value, Value)> = Vec::new();
     let mut readable = true;
     let mut startup: Option<Value> = None;
     // the second is the protected one, and wins
@@ -454,20 +455,7 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
             break;
         };
         let extensions = get_or(&prefs, "extensions", &empty)?;
-        match get_or(extensions, "settings", &empty)? {
-            Value::Map(found) => {
-                for (k, v) in found {
-                    settings.set(k.clone(), v.clone());
-                }
-            }
-            Value::List(items) if items.is_empty() => {}
-            other => {
-                return Err(Crash(format!(
-                    "TypeError: '{}' object is not iterable",
-                    other.type_name()
-                )))
-            }
-        }
+        update(&mut settings, get_or(extensions, "settings", &empty)?)?;
         if let Some(session) = get(&prefs, "session")?.filter(|session| session.is_map()) {
             if let Some(value) = session.get("restore_on_startup") {
                 startup = Some(value.clone());
@@ -475,19 +463,17 @@ pub fn profile_summary(profile: &Path) -> Result<Value, Crash> {
         }
     }
     let enabled = if readable {
-        let mut ids: Vec<String> = settings
-            .as_map()
-            .unwrap_or_default()
+        // `sorted(k for k, v in settings.items() if ...)`: the keys as they are, sorted as Python sorts them
+        let ids: Vec<Value> = settings
             .iter()
             .filter(|(_, d)| {
                 d.is_map()
                     && !d.get("disable_reasons").is_some_and(Value::truthy)
                     && !d.get("state").is_some_and(|s| *s == Value::int(0))
             })
-            .map(|(k, _)| k.to_string_lossy())
+            .map(|(k, _)| k.clone())
             .collect();
-        ids.sort();
-        Value::List(ids.into_iter().map(Value::from).collect())
+        Value::List(thoron_qa::py::sorted(&Value::List(ids)).map_err(|e| Crash(e.line()))?)
     } else {
         Value::Null
     };
@@ -597,6 +583,42 @@ fn num(value: &Value) -> Result<Num, Crash> {
             value.type_name()
         ))
     })
+}
+
+/// `settings.update(given)` as Python's dict.update takes what a profile holds: a dict's items, else a pair from
+/// each element of what iterates (a text of two letters and a dict of two keys are pairs too), with Python's
+/// errors for anything else.
+pub fn update(settings: &mut Vec<(Value, Value)>, given: &Value) -> Result<(), Crash> {
+    let crash = |e: thoron_qa::error::Error| Crash(e.line());
+    let mut set = |key: Value, value: Value| match settings.iter_mut().find(|(k, _)| *k == key) {
+        Some(slot) => slot.1 = value,
+        None => settings.push((key, value)),
+    };
+    if let Value::Map(found) = given {
+        for (k, v) in found {
+            set(Value::Str(k.clone()), v.clone());
+        }
+        return Ok(());
+    }
+    for (i, element) in thoron_qa::py::iter_of(given).map_err(crash)?.iter().enumerate() {
+        let parts = match element {
+            Value::List(_) | Value::Str(_) | Value::Map(_) => thoron_qa::py::iter_of(element).map_err(crash)?,
+            _ => {
+                return Err(Crash(format!(
+                    "TypeError: cannot convert dictionary update sequence element #{i} to a sequence"
+                )))
+            }
+        };
+        if parts.len() != 2 {
+            return Err(Crash(format!(
+                "ValueError: dictionary update sequence element #{i} has length {}; 2 is required",
+                parts.len()
+            )));
+        }
+        thoron_qa::py::hashable(&parts[0]).map_err(crash)?;
+        set(parts[0].clone(), parts[1].clone());
+    }
+    Ok(())
 }
 
 /// `a < b` of two values.

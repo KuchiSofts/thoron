@@ -151,6 +151,29 @@ fn test_times() {
         found,
         ["easylist is looked for again at 346600.0, not at 87400.0 as its Expires line says"]
     );
+    // a time of the check that is no number: Python's TypeError for its `+` (recorded from Python 3.12)
+    let ended = |checked: &str| {
+        let state = json(&format!(
+            r#"{{"last_check": {checked}, "lists": {{"easylist": {{"next": 1}}}}}}"#
+        ));
+        uc::times_problems(Some(&state), &served).map_err(|e| e.0)
+    };
+    assert_eq!(
+        ended(r#""a""#),
+        Err(r#"TypeError: can only concatenate str (not "int") to str"#.into())
+    );
+    assert_eq!(
+        ended("[1]"),
+        Err(r#"TypeError: can only concatenate list (not "int") to list"#.into())
+    );
+    assert_eq!(
+        ended("null"),
+        Err("TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'".into())
+    );
+    assert_eq!(
+        ended("{}"),
+        Err("TypeError: unsupported operand type(s) for +: 'dict' and 'int'".into())
+    );
 }
 
 #[test]

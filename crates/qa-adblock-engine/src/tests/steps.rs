@@ -69,21 +69,34 @@ mod largemedia {
     use super::*;
     use crate::largemedia::*;
 
-    fn log(values: &[bool]) -> Vec<Value> {
-        values.iter().map(|v| json!(v)).collect()
+    fn log(values: &[bool]) -> Value {
+        Value::List(values.iter().map(|v| json!(v)).collect())
     }
 
     #[test]
     fn test_blocked() {
-        assert!(blocked_problems(&json!({"bar": true, "next": true}), &log(&[true, false])).is_empty());
-        assert_eq!(blocked_problems(&json!({"bar": false}), &log(&[false])).len(), 2);
+        assert!(
+            blocked_problems(&json!({"bar": true, "next": true}), &log(&[true, false]))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            blocked_problems(&json!({"bar": false}), &log(&[false])).unwrap().len(),
+            2
+        );
     }
 
     #[test]
     fn test_script() {
-        assert!(script_problems(&json!("undefined"), &log(&[true, false]), &log(&[true, false])).is_empty());
+        assert!(
+            script_problems(&json!("undefined"), &log(&[true, false]), &log(&[true, false]))
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
-            script_problems(&json!("function"), &log(&[true]), &log(&[false, true])).len(),
+            script_problems(&json!("function"), &log(&[true]), &log(&[false, true]))
+                .unwrap()
+                .len(),
             2
         );
     }
@@ -95,13 +108,18 @@ mod largemedia {
             &log(&[false, true, false]),
             &json!({"bar": false})
         )
+        .unwrap()
         .is_empty());
         assert_eq!(
-            click_problems(&log(&[true, false]), &log(&[true, false]), &json!({"bar": true})).len(),
+            click_problems(&log(&[true, false]), &log(&[true, false]), &json!({"bar": true}))
+                .unwrap()
+                .len(),
             2
         );
         assert_eq!(
-            click_problems(&log(&[true, false]), &log(&[true, false, true, false]), &json!({})).len(),
+            click_problems(&log(&[true, false]), &log(&[true, false, true, false]), &json!({}))
+                .unwrap()
+                .len(),
             1
         );
     }
@@ -112,10 +130,46 @@ mod largemedia {
         assert!(PAGE.contains("src=\"/big.mp4\""));
     }
 
+    /// A logger or bar that answers something else, judged as Python 3.12 judged it (its words recorded).
+    #[test]
+    fn test_answers_of_another_shape_end_as_python_ended() {
+        let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+        let bar = json!({"bar": true, "next": true});
+        assert_eq!(
+            line(blocked_problems(&json!([]), &log(&[true]))),
+            Err("AttributeError: 'list' object has no attribute 'get'".into())
+        );
+        assert_eq!(
+            line(blocked_problems(&bar, &json!("x"))),
+            Err("TypeError: 'in <string>' requires string as left operand, not bool".into())
+        );
+        assert_eq!(
+            line(blocked_problems(&bar, &json!(5))),
+            Err("TypeError: argument of type 'int' is not iterable".into())
+        );
+        assert_eq!(line(blocked_problems(&bar, &json!([1]))), Ok(vec![]));
+        assert_eq!(
+            line(script_problems(&json!("undefined"), &log(&[]), &json!(5))),
+            Err("TypeError: object of type 'int' has no len()".into())
+        );
+        assert_eq!(
+            line(click_problems(&json!("ab"), &json!("abc"), &json!({}))),
+            Err("TypeError: must be str, not bool".into())
+        );
+        assert_eq!(
+            line(click_problems(&json!({"a": 1}), &json!({"a": 1, "b": 2}), &json!({}))),
+            Err("AttributeError: 'dict' object has no attribute 'count'".into())
+        );
+        assert_eq!(
+            line(click_problems(&log(&[true]), &json!([1, 0]), &json!({}))),
+            Ok(vec![])
+        );
+    }
+
     #[test]
     fn the_logger_is_written_as_python_writes_it() {
         assert_eq!(
-            blocked_problems(&json!({"bar": true, "next": true}), &log(&[false])),
+            blocked_problems(&json!({"bar": true, "next": true}), &log(&[false])).unwrap(),
             vec!["blocked: the logger has the video as [False], never blocked"]
         );
     }

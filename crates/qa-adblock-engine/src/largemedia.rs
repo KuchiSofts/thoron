@@ -15,7 +15,7 @@ use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::adblock_syntax_check::launch;
 use thoron_qa::cdp::WebSocket;
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
@@ -37,32 +37,57 @@ pub const READ_BAR: &str = r#"JSON.stringify((() => { const bar = document.query
   return {bar: true, x: r.x + 20, y: r.y + r.height / 2, next: bar.previousElementSibling === document.getElementById('v')};
 })())"#;
 
-fn count_true(log: &[Value]) -> usize {
-    log.iter().filter(|v| py::eq(v, &json!(true))).count()
+/// `log.count(True)`: a list's count (1 counts, as 1 == True), Python's error for anything else.
+fn count_true(log: &Value) -> Result<usize> {
+    match log {
+        Value::List(items) => Ok(items.iter().filter(|v| py::eq(v, &json!(true))).count()),
+        Value::Str(_) => Err(Error::Type("must be str, not bool".into())),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'count'",
+            other.type_name()
+        ))),
+    }
 }
 
-fn list(log: &[Value]) -> String {
-    py::repr(&Value::List(log.to_vec()))
+/// `True in log`: Python's `in` on what the logger gave.
+fn has_true(log: &Value) -> Result<bool> {
+    match log {
+        Value::List(items) => Ok(py::contains(items, &json!(true))),
+        // a JSON object's keys are texts, and no text is True
+        Value::Map(_) => Ok(false),
+        Value::Str(_) => Err(Error::Type(
+            "'in <string>' requires string as left operand, not bool".into(),
+        )),
+        other => Err(Error::Type(format!(
+            "argument of type '{}' is not iterable",
+            other.type_name()
+        ))),
+    }
+}
+
+/// `str(log)`.
+fn list(log: &Value) -> String {
+    py::str(log)
 }
 
 /// `blocked_problems()`: `log` holds, for each request of the video in the logger, whether it was blocked. A
 /// request is put there as let through when it goes out, and as blocked too when its answer is over the size.
-pub fn blocked_problems(bar: &Value, log: &[Value]) -> Vec<String> {
+pub fn blocked_problems(bar: &Value, log: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !py::truthy_of(get(bar, "bar")) || !py::truthy_of(get(bar, "next")) {
+    if !py::truthy_of(common::pget(bar, "bar")?) || !py::truthy_of(common::pget(bar, "next")?) {
         out.push(format!("blocked: no bar after the stopped video ({})", py::repr(bar)));
     }
-    if count_true(log) == 0 {
+    if !has_true(log)? {
         out.push(format!(
             "blocked: the logger has the video as {}, never blocked",
             list(log)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// `script_problems()`: the page cannot reach what the bar calls, and its own click changes nothing.
-pub fn script_problems(reachable: &Value, before: &[Value], log: &[Value]) -> Vec<String> {
+pub fn script_problems(reachable: &Value, before: &Value, log: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !py::eq(reachable, &json!("undefined")) {
         out.push(format!(
@@ -70,32 +95,32 @@ pub fn script_problems(reachable: &Value, before: &[Value], log: &[Value]) -> Ve
             py::repr(reachable)
         ));
     }
-    if log.len() != before.len() {
+    if py::len_of(log)? != py::len_of(before)? {
         out.push("script: the page's own click made the video load again".into());
     }
-    out
+    Ok(out)
 }
 
 /// `click_problems()`: a person's click: the video asked for again and let through, the bar gone.
-pub fn click_problems(before: &[Value], log: &[Value], bar: &Value) -> Vec<String> {
+pub fn click_problems(before: &Value, log: &Value, bar: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if log.len() <= before.len() {
+    if py::len_of(log)? <= py::len_of(before)? {
         out.push(format!(
             "click: the video was not asked for again ({} then {})",
             list(before),
             list(log)
         ));
-    } else if count_true(log) != count_true(before) {
+    } else if count_true(log)? != count_true(before)? {
         out.push(format!(
             "click: the video was blocked again ({} then {})",
             list(before),
             list(log)
         ));
     }
-    if py::truthy_of(get(bar, "bar")) {
+    if py::truthy_of(common::pget(bar, "bar")?) {
         out.push("click: the bar is still there".into());
     }
-    out
+    Ok(out)
 }
 
 /// `READ_LOG`: for each request of the video in the logger of the tab whose address holds `host`, whether it
@@ -154,11 +179,9 @@ fn media_server() -> Result<(Server, Full)> {
     Ok((server, full))
 }
 
-fn media_log(settings: &mut WebSocket, host: &str) -> Result<Vec<Value>> {
-    Ok(common::items(&common::loads_or(
-        &eval_checked(settings, &read_log(host))?,
-        "[]",
-    )?))
+/// `json.loads(_eval(settings, READ_LOG % json.dumps(host)) or "[]")`: the log as the page gave it.
+fn media_log(settings: &mut WebSocket, host: &str) -> Result<Value> {
+    common::loads_or(&eval_checked(settings, &read_log(host))?, "[]")
 }
 
 /// `run()`: every step on one profile; the problems.
@@ -196,7 +219,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             py::sleep(2.0); // the logger asks every two seconds
             report(
                 "blocked",
-                blocked_problems(&bar, &media_log(&mut settings, PAGE_HOST)?),
+                blocked_problems(&bar, &media_log(&mut settings, PAGE_HOST)?)?,
                 py::repr(&bar),
             );
 
@@ -208,14 +231,14 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             py::sleep(3.0);
             let log = media_log(&mut settings, PAGE_HOST)?;
             let shown = json!([reachable, log]);
-            report("script", script_problems(&reachable, &before, &log), py::repr(&shown));
+            report("script", script_problems(&reachable, &before, &log)?, py::repr(&shown));
             let before = log;
 
             if py::truthy_of(get(&bar, "bar")) {
                 page.call("Page.bringToFront", Value::Null)?;
                 for kind in ["mouseMoved", "mousePressed", "mouseReleased"] {
-                    let x = bar.get("x").cloned().ok_or_else(|| thoron_qa::Error::key("x"))?;
-                    let y = bar.get("y").cloned().ok_or_else(|| thoron_qa::Error::key("y"))?;
+                    let x = py::index_of(&bar, "x")?.clone();
+                    let y = py::index_of(&bar, "y")?.clone();
                     page.call(
                         "Input.dispatchMouseEvent",
                         json!({"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1}),
@@ -228,7 +251,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             let after = common::loads_or(&eval_checked(&mut page, READ_BAR)?, "{}")?;
             let log = media_log(&mut settings, PAGE_HOST)?;
             let shown = json!([before, log]);
-            report("click", click_problems(&before, &log, &after), py::repr(&shown));
+            report("click", click_problems(&before, &log, &after)?, py::repr(&shown));
 
             let mut other = open_tab(devtools, &format!("http://{OTHER_HOST}/page.html"))?;
             py::sleep(SETTLE_S + 1.0);
@@ -236,7 +259,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             other.close();
             py::sleep(2.0);
             let log = media_log(&mut settings, OTHER_HOST)?;
-            let found = if py::truthy_of(get(&seen, "bar")) && count_true(&log) > 0 {
+            // `seen.get("bar") and True in log`
+            let found = if py::truthy_of(common::pget(&seen, "bar")?) && has_true(&log)? {
                 Vec::new()
             } else {
                 vec![format!("other: {OTHER_HOST} shows {}, {}", py::repr(&seen), list(&log))]

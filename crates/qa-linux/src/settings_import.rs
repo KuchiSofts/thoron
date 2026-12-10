@@ -152,21 +152,20 @@ mod probe {
 
     fn cookies(browser: &Browser) -> Result<Value> {
         let all = call(&browser.page, "Network.getAllCookies", 30.0, json!({}))?;
-        let found: Vec<Value> = all
-            .get("cookies")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| c.get("name").is_some_and(|n| n == COOKIE.name))
-            .map(|c| {
-                let mut kept = Map::new();
-                for k in ["name", "value", "domain", "secure", "httpOnly"] {
-                    kept.insert(k.into(), c.get(k).cloned().unwrap_or(Value::Null));
-                }
-                Value::Map(kept)
-            })
-            .collect();
+        // `[{k: c.get(k) for k in (...)} for c in cookies if c.get("name") == COOKIE["name"]]`, the cookies read
+        // with Python's get and iteration
+        let cookies = py::get_of(&all, "cookies")?.cloned().unwrap_or_else(|| json!([]));
+        let mut found = Vec::new();
+        for c in py::iter_of(&cookies)? {
+            if !py::eq_of(py::get_of(&c, "name")?, &json!(COOKIE.name)) {
+                continue;
+            }
+            let mut kept = Map::new();
+            for k in ["name", "value", "domain", "secure", "httpOnly"] {
+                kept.insert(k.into(), py::get_of(&c, k)?.cloned().unwrap_or(Value::Null));
+            }
+            found.push(Value::Map(kept));
+        }
         Ok(Value::List(found))
     }
 
@@ -189,7 +188,7 @@ mod probe {
             )?;
             found.insert(
                 "source_cookie".into(),
-                set.get("success").cloned().unwrap_or(Value::Null),
+                py::get_of(&set, "success")?.cloned().unwrap_or(Value::Null),
             );
             py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds
             b.close();
@@ -206,13 +205,14 @@ mod probe {
                 300.0,
                 json!({"expression": IMPORT_JS, "returnByValue": true, "awaitPromise": true}),
             )?;
-            let text = value
-                .get("result")
-                .and_then(|r| r.get("value"))
-                .filter(|v| py::truthy(v))
-                .map(py::str)
-                .unwrap_or_else(|| "{}".into());
-            found.insert("import".into(), py::loads(&text)?);
+            // `json.loads(value.get("result", {}).get("value") or "{}")`: a value that is no text is json.loads'
+            // TypeError
+            let result = py::get_of(&value, "result")?.cloned().unwrap_or_else(|| json!({}));
+            let text = py::or_else(
+                py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null),
+                json!("{}"),
+            );
+            found.insert("import".into(), py::loads_of(&text)?);
             py::sleep(5.0);
             found.insert("cookies_now".into(), cookies(&b)?);
             py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds

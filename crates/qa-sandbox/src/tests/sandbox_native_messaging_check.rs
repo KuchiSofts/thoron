@@ -45,6 +45,7 @@ fn good() -> Map {
 
 fn failed(found: &Map) -> Vec<String> {
     let mut steps: Vec<String> = problems(found)
+        .unwrap()
         .into_iter()
         .filter(|(_, v)| !v.is_empty())
         .map(|(k, _)| k)
@@ -60,7 +61,7 @@ fn answer_of<'a>(found: &'a mut Map, name: &str) -> &'a mut Value {
 #[test]
 fn test_every_step_passes_when_thoron_reads_its_keys_in_order() {
     assert_eq!(failed(&good()), Vec::<String>::new());
-    let steps: Vec<String> = problems(&good()).into_iter().map(|(k, _)| k).collect();
+    let steps: Vec<String> = problems(&good()).unwrap().into_iter().map(|(k, _)| k).collect();
     assert_eq!(steps, ["thoron", "thorium", "chromium", "chrome", "edge", "order"]);
 }
 
@@ -78,7 +79,12 @@ fn test_a_missing_key_an_extra_key_and_the_wrong_order_fail() {
 fn test_an_answer_to_another_message_does_not_count() {
     let mut found = good();
     answer_of(&mut found, "dev.thoron.test.thoron")["reply"]["echo"] = json!({"ping": "something else"});
-    let thoron = problems(&found).into_iter().find(|(k, _)| k == "thoron").unwrap().1;
+    let thoron = problems(&found)
+        .unwrap()
+        .into_iter()
+        .find(|(k, _)| k == "thoron")
+        .unwrap()
+        .1;
     assert!(!thoron.is_empty());
 }
 
@@ -94,7 +100,11 @@ fn test_the_texts_of_each_problem() {
         .unwrap()
         .remove("dev.thoron.test.chrome");
     found.insert("error".into(), json!("OSError: x"));
-    let all: Vec<(String, Vec<String>)> = problems(&found).into_iter().filter(|(_, v)| !v.is_empty()).collect();
+    let all: Vec<(String, Vec<String>)> = problems(&found)
+        .unwrap()
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
     assert_eq!(
         all,
         vec![
@@ -378,4 +388,50 @@ fn test_the_answers_are_read_and_a_question_that_threw_is_an_error() {
     assert!(crate::sandbox_native_messaging_check::answers(&json!({"result": {"value": [["x", null]]}})).is_err());
     // the page is ready once it can send a native message
     assert!(READY.contains("typeof chrome.runtime.sendNativeMessage === 'function'"));
+}
+
+/// Answers of another shape end the check as Python 3.12 ended it (its words recorded), before any step is
+/// written; a host that answered null is no host.
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let first = HOSTS[0].0;
+    let edge = "dev.thoron.test.edge";
+    let ended = |answers: Value| {
+        let found: Map = [("answers".to_string(), answers)].into_iter().collect();
+        problems(&found).map(|_| ()).map_err(|e| e.line())
+    };
+    let no = |t: &str, m: &str| Err(format!("AttributeError: '{t}' object has no attribute '{m}'"));
+    assert_eq!(ended(json!([1])), no("list", "get"));
+    assert_eq!(ended(json!({first: [1]})), no("list", "get"));
+    assert_eq!(ended(json!({first: {"reply": "x"}})), no("str", "get"));
+    assert_eq!(ended(json!({edge: {"error": null}})), no("NoneType", "lower"));
+    assert_eq!(ended(json!({edge: {"error": 5}})), no("int", "lower"));
+    let found: Map = [(
+        "answers".to_string(),
+        json!({first: {"reply": {"echo": {"ping": first}, "host": null}}}),
+    )]
+    .into_iter()
+    .collect();
+    let thoron = problems(&found)
+        .unwrap()
+        .into_iter()
+        .find(|(k, _)| k == "thoron")
+        .unwrap()
+        .1;
+    assert_eq!(
+        thoron,
+        vec![
+            "the host under Software\\Thoron did not answer: {'reply': {'echo': {'ping': 'dev.thoron.test.thoron'}, \
+              'host': None}}"
+                .to_string()
+        ]
+    );
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let found: Map = [("answers".to_string(), json!([1]))].into_iter().collect();
+    assert_eq!(report(&found, &mut out, &mut err), 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "AttributeError: 'list' object has no attribute 'get'\n"
+    );
 }

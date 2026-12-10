@@ -4,6 +4,7 @@
 //! The tests of `thoron-qa-mail mail-xn-check`: Thoron M-Notifier reads X-notifier's file of accounts (ROADMAP P5.80).
 
 use thoron_common::pyjson::{json, Value};
+use thoron_qa::py;
 use thoron_qa_checks::xn_file;
 
 use crate::mail_xn_check::*;
@@ -242,5 +243,15 @@ fn test_backup() {
     assert_eq!(
         backup_problems(&json!("no"), &plain, &sealed, &gone, &no_error, &plain_state()).unwrap(),
         ["backup: a backup is not JSON with the list of Google accounts"]
+    );
+}
+
+/// An address that is a list makes the backup no list of accounts, as Python 3.12 said (its words recorded).
+#[test]
+fn test_a_backup_whose_address_is_a_list_is_not_the_list() {
+    let b = json!(py::dumps(&json!({"google": [{"email": ["x"]}]})));
+    assert_eq!(
+        backup_problems(&b, &b, &json!(""), &json!("[]"), &json!(""), &json!("[]")).unwrap(),
+        vec!["backup: a backup is not JSON with the list of Google accounts".to_string()]
     );
 }

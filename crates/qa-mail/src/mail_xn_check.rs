@@ -261,7 +261,8 @@ fn google_of(backup: &Value) -> Option<Vec<(Value, Value)>> {
     let entries = entries.into_list()?;
     let mut out: Vec<(Value, Value)> = Vec::new();
     for g in entries {
-        let key = at(&g, "email").ok()?.clone();
+        // a list or a dict as the key is the comprehension's TypeError, which Python's except takes too
+        let key = py::hashable(at(&g, "email").ok()?).ok()?.clone();
         match out.iter_mut().find(|(k, _)| py::eq(k, &key)) {
             Some(slot) => slot.1 = g,
             None => out.push((key, g)),

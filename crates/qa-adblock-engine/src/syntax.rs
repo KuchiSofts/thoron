@@ -561,15 +561,23 @@ pub fn parent_html(found: &Map) -> String {
 
 /// `judgeable()`: False for a case that the run with blocking off shows cannot be judged in this browser: its
 /// page did not load, or the browser does not have the one feature an exception is about.
-pub fn judgeable(kind: &str, case: &Value, control: Option<&Value>) -> bool {
+pub fn judgeable(kind: &str, case: &Value, control: Option<&Value>) -> Result<bool> {
     let Some(control) = control.filter(|c| c.is_object()) else {
-        return false;
+        return Ok(false);
     };
     if kind == "permissions-kept" {
         let kept = get(case, "kept").cloned().unwrap_or(Value::Null);
-        return common::contains_value(&truthy_or_list(get(control, "known")), &kept);
+        return value_in(&kept, &truthy_or_list(get(control, "known")));
     }
-    true
+    Ok(true)
+}
+
+/// `item in container`: Python's `in` on what the page gave (the items are the check's own texts).
+fn value_in(item: &Value, container: &Value) -> Result<bool> {
+    match item {
+        Value::Str(text) => py::in_of(&text.to_string_lossy(), container),
+        other => Ok(common::contains_value(container, other)),
+    }
 }
 
 /// `value or []`.
@@ -692,10 +700,16 @@ pub fn problems(mode: &str, kind: &str, case: &Value, result: Option<&Value>) ->
         "csp" => {
             let violations = truthy_or_list(get(result, "violations"));
             let case_policy = policy(&py::str_of(get(case, "policy")));
-            let mine = common::items(&violations).iter().any(|v| {
-                let directive = get(v, "directive").map(py::str).unwrap_or_default();
-                directive.starts_with("worker-src") && policy(&py::str_of(get(v, "policy"))) == case_policy
-            });
+            // the list `mine` is built whole: every violation is read with Python's get
+            let mut mine = false;
+            for v in py::iter_of(&violations)? {
+                let directive = py::str(&common::pget(&v, "directive")?.cloned().unwrap_or_else(|| json!("")));
+                if directive.starts_with("worker-src")
+                    && policy(&py::str(&common::pget(&v, "policy")?.cloned().unwrap_or(Value::Null))) == case_policy
+                {
+                    mine = true;
+                }
+            }
             if on && !mine {
                 out.push(format!(
                     "nothing was refused under the rule's policy {}: {}",
@@ -737,20 +751,22 @@ pub fn problems(mode: &str, kind: &str, case: &Value, result: Option<&Value>) ->
         }
         "permissions" | "permissions-kept" => {
             let known_list = truthy_or_list(get(result, "known"));
-            let known: Vec<Value> = common::items(get(case, "features").unwrap_or(&Value::Null))
-                .into_iter()
-                .filter(|feature| common::contains_value(&known_list, feature))
-                .collect();
+            let mut known: Vec<Value> = Vec::new();
+            for feature in common::items(get(case, "features").unwrap_or(&Value::Null)) {
+                if value_in(&feature, &known_list)? {
+                    known.push(feature);
+                }
+            }
             let allowed = truthy_or_list(get(result, "allowed"));
             if known.is_empty() {
                 out.push("the browser knows none of the features the rules name".into());
             }
             for feature in &known {
                 let kept = on && py::eq_of(get(case, "kept"), feature);
-                let is_allowed = common::contains_value(&allowed, feature);
-                if on && !kept && is_allowed {
+                // `feature in allowed`, asked where Python's `and` asks it
+                if on && !kept && value_in(feature, &allowed)? {
                     out.push(format!("{} is still allowed", py::str(feature)));
-                } else if (kept || !on) && !is_allowed {
+                } else if (kept || !on) && !value_in(feature, &allowed)? {
                     let why = if kept { "though the exception keeps it" } else { off };
                     out.push(format!("{} is switched off {why}", py::str(feature)));
                 }
@@ -881,7 +897,27 @@ pub fn runner_code(source: &str) -> String {
 }
 
 /// `runner_problems()`: the marks that are not on the elements they must be on, mark by mark.
-pub fn runner_problems(expect: &Value, got: &Value) -> Vec<String> {
+/// `set(value)`: Python's iteration, each item hashed, each kept once.
+fn set_of(value: &Value) -> Result<Vec<Value>> {
+    let mut out: Vec<Value> = Vec::new();
+    for item in py::iter_of(value)? {
+        py::hashable(&item)?;
+        if !py::contains(&out, &item) {
+            out.push(item);
+        }
+    }
+    Ok(out)
+}
+
+/// `got.get(mark) or []`: Python's get on the marks the page gave.
+fn marked(got: &Value, mark: &str) -> Result<Value> {
+    Ok(py::or_else(
+        common::pget(got, mark)?.cloned().unwrap_or(Value::Null),
+        json!([]),
+    ))
+}
+
+pub fn runner_problems(expect: &Value, got: &Value) -> Result<Vec<String>> {
     let mut marks: Vec<(&Text, &Value)> = expect
         .as_object()
         .map(|m| m.iter().map(|(k, v)| (k, v)).collect())
@@ -889,17 +925,17 @@ pub fn runner_problems(expect: &Value, got: &Value) -> Vec<String> {
     marks.sort_by(|a, b| a.0.cmp(b.0));
     let mut out = Vec::new();
     for (mark, ids) in marks {
-        let found = truthy_or_list(get(got, mark));
-        let (found, ids) = (common::items(&found), common::items(ids));
-        if !common::same_set(&found, &ids) {
+        let found = marked(got, &mark.to_string_lossy())?;
+        let (have, want) = (set_of(&found)?, set_of(ids)?);
+        if have.len() != want.len() || !want.iter().all(|id| py::contains(&have, id)) {
             out.push(format!(
                 "{mark}: marked {}, expected {}",
-                py::repr(&common::sorted(&found)),
-                py::repr(&common::sorted(&ids))
+                py::str(&Value::List(py::sorted(&found)?)),
+                py::str(&Value::List(py::sorted(ids)?))
             ));
         }
     }
-    out
+    Ok(out)
 }
 
 /// `_collect_expression()`: the marks of the battery and the state its actions leave, as JSON text.
@@ -1132,23 +1168,24 @@ pub fn run_runner(browser: &Path, work: &Path, runner: &Path) -> Result<Value> {
             evaluate(&mut ws, &format!("{code}({}); 'started'", py::dumps(&runner_filters())))?;
             py::sleep(1.0);
             let first = json_of(evaluate(&mut ws, &collect_expression())?)?;
-            let marks = first.get("marks").ok_or_else(|| Error::key("marks"))?;
-            found_problems.extend(runner_problems(&runner_expect(), marks));
+            // `first["marks"]`: Python's indexing of what the page gave
+            let marks = py::index_of(&first, "marks")?;
+            found_problems.extend(runner_problems(&runner_expect(), marks)?);
             for (mark, want) in runner_expect_not_only().as_object().into_iter().flatten() {
-                let got = common::unique(&common::items(&truthy_or_list(get(marks, mark))));
+                let got = set_of(&marked(marks, &mark.to_string_lossy())?)?;
                 let has = common::items(get(want, "has").unwrap_or(&Value::Null));
                 let not = common::items(get(want, "not").unwrap_or(&Value::Null));
-                let all_there = has.iter().all(|id| got.contains(id));
-                let any_wrong = got.iter().any(|id| not.contains(id));
+                let all_there = has.iter().all(|id| py::contains(&got, id));
+                let any_wrong = got.iter().any(|id| py::contains(&not, id));
                 if !all_there || any_wrong {
                     found_problems.push(format!(
                         "{mark}: marked {}, expected {}",
-                        py::repr(&common::sorted(&got)),
+                        py::str(&Value::List(py::sorted(&Value::List(got))?)),
                         py::repr(want)
                     ));
                 }
             }
-            let state = first.get("state").ok_or_else(|| Error::key("state"))?;
+            let state = py::index_of(&first, "state")?;
             if !py::eq(state, &runner_state()) {
                 found_problems.push(format!(
                     "actions: {}, expected {}",
@@ -1159,9 +1196,9 @@ pub fn run_runner(browser: &Path, work: &Path, runner: &Path) -> Result<Value> {
             evaluate(&mut ws, RUNNER_CHANGE)?;
             py::sleep(1.5);
             let later = json_of(evaluate(&mut ws, &collect_expression())?)?;
-            let marks = later.get("marks").ok_or_else(|| Error::key("marks"))?;
+            let marks = py::index_of(&later, "marks")?;
             found_problems.extend(
-                runner_problems(&runner_expect_later(), marks)
+                runner_problems(&runner_expect_later(), marks)?
                     .into_iter()
                     .map(|p| format!("after the page changed, {p}")),
             );
@@ -1221,17 +1258,16 @@ pub fn run_all(
     // A name the browser will not load over plain http (it forces https for it) cannot be judged, nor an
     // exception for a feature this browser does not have: such cases are left out, by the run with blocking
     // off, and named in the output.
-    let unusable: Vec<Text> = found
-        .iter()
-        .filter(|(kind, case)| {
-            !judgeable(
-                &kind.to_string_lossy(),
-                case,
-                get(&control, "results").and_then(|r| r.get(kind)),
-            )
-        })
-        .map(|(kind, _)| kind.clone())
-        .collect();
+    let mut unusable: Vec<Text> = Vec::new();
+    for (kind, case) in found.iter() {
+        if !judgeable(
+            &kind.to_string_lossy(),
+            case,
+            get(&control, "results").and_then(|r| r.get(kind)),
+        )? {
+            unusable.push(kind.clone());
+        }
+    }
     if !unusable.is_empty() {
         let left_out: Map = unusable.iter().map(|k| (k.clone(), found[k].clone())).collect();
         out.insert("left_out".into(), Value::Map(left_out));

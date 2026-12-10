@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use thoron_common::pyjson::json;
+use thoron_common::pyjson::{json, Value};
 
 use super::{args, put, text, Temp};
 use crate::portable_check::{self as pc, Found, Hooks, Options};
@@ -423,16 +423,16 @@ fn test_small_things() {
     let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
     let key = b64(&[b"DPAPI".as_slice(), &[1u8; 20]].concat());
     assert_eq!(
-        pc::key_kind(&json!({"os_crypt": {"encrypted_key": key}})),
+        pc::key_kind(&json!({"os_crypt": {"encrypted_key": key}})).unwrap(),
         "the Windows account (DPAPI)"
     );
     assert_eq!(
-        pc::key_kind(&json!({"os_crypt": {"encrypted_key": b64(b"other")}})),
+        pc::key_kind(&json!({"os_crypt": {"encrypted_key": b64(b"other")}})).unwrap(),
         "another kind"
     );
-    assert_eq!(pc::key_kind(&json!({})), "no key");
+    assert_eq!(pc::key_kind(&json!({})).unwrap(), "no key");
     assert_eq!(
-        pc::key_kind(&json!({"os_crypt": {"encrypted_key": "%%%"}})),
+        pc::key_kind(&json!({"os_crypt": {"encrypted_key": "%%%"}})).unwrap(),
         "another kind"
     );
     let settings = json!({"a": {"b": ["C:\\x\\Old Place\\y", 5, {"C:/x/old place": true}]}, "c": "elsewhere",
@@ -457,7 +457,7 @@ fn test_what_a_start_left_on_the_disk() {
         saved: None,
         key: "no key".into(),
     };
-    assert_eq!(pc::disk_facts(&profile), nothing);
+    assert_eq!(pc::disk_facts(&profile).unwrap(), nothing);
     fs::create_dir_all(profile.join("Default")).unwrap();
     fs::write(profile.join("Local State"), r#"{"os_crypt": {}}"#).unwrap();
     let settings = json!({"webkit": {"webprefs": {"default_font_size": 19}}, "x": "was in an Old Place"});
@@ -472,7 +472,7 @@ fn test_what_a_start_left_on_the_disk() {
         saved: Some(json!(19)),
         key: "no key".into(),
     };
-    assert_eq!(pc::disk_facts(&profile), saved);
+    assert_eq!(pc::disk_facts(&profile).unwrap(), saved);
     assert_eq!(pc::mentions(&profile, "old place"), ["Default/Preferences: x"]);
     let found = pc::names_in(&[
         ("here".into(), profile.clone()),
@@ -669,4 +669,36 @@ fn test_the_deepest_json_read_fits_a_1_mb_stack() {
         .join()
         .unwrap();
     assert_eq!(found, 1);
+}
+
+/// Local State and Preferences of another shape end the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_settings_files_of_another_shape_end_as_python_ended() {
+    let kind = |v: Value| pc::key_kind(&v).map_err(|e| e.line());
+    assert_eq!(
+        kind(json!({"os_crypt": {"encrypted_key": 5}})),
+        Err("TypeError: argument should be a bytes-like object or ASCII string, not 'int'".into())
+    );
+    assert_eq!(
+        kind(json!({"os_crypt": "x"})),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        kind(json!([])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(kind(json!({"os_crypt": null})), Ok("no key".into()));
+    assert_eq!(
+        kind(json!({"os_crypt": {"encrypted_key": "\u{e9}"}})),
+        Ok("unreadable".into())
+    );
+    let ready = |v: Value| pc::version_ready(&v).map_err(|e| e.line());
+    assert_eq!(
+        ready(json!(5)),
+        Err("TypeError: the JSON object must be str, bytes or bytearray, not int".into())
+    );
+    assert_eq!(
+        ready(json!("[1]")),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
 }

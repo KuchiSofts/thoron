@@ -1246,6 +1246,39 @@ pub fn returncode(status: std::process::ExitStatus) -> i64 {
     })
 }
 
+/// What `subprocess` hands a program it starts, as Python 3.7+ hands it on Windows: only the three standard
+/// handles named for it (`close_fds=True` passes a handle list), never the caller's own. A program started with
+/// Rust's `Command` gets every inheritable handle of this process, and this process's standard handles are
+/// inheritable when its caller made them so: a pipe the caller reads this program's output from would then stay
+/// open in a browser this program left running, and the caller would wait for that browser to end. Called once
+/// at the start of a program, before it starts any other: its own standard handles are made non-inheritable
+/// (`Stdio::inherit()` still hands them on, as a copy made for the child). Elsewhere files are opened
+/// close-on-exec, as Python's are, and nothing is to be done.
+pub fn keep_std_handles_from_children() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
+        }
+        const HANDLE_FLAG_INHERIT: u32 = 1;
+        let handles = [
+            io::stdin().as_raw_handle(),
+            io::stdout().as_raw_handle(),
+            io::stderr().as_raw_handle(),
+        ];
+        for handle in handles {
+            if !handle.is_null() {
+                // SAFETY: a standard handle of this process (or one that is not valid, which the call refuses);
+                // only its inherit flag is changed. A failure leaves it as it was.
+                unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+            }
+        }
+    }
+}
+
 /// The OSError Python's `subprocess` raises when `program` cannot be started: on Windows CreateProcess's error
 /// (`[WinError 267] The directory name is invalid`, its class from the errno Python maps it to), elsewhere
 /// `[Errno 2] No such file or directory: 'program'`.

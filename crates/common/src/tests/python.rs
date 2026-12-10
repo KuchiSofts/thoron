@@ -1400,3 +1400,34 @@ fn os_errors_name_a_file_whose_name_is_not_unicode() {
         assert_eq!(shown, "ConnectionRefusedError: [Errno 111] Connection refused");
     }
 }
+
+/// A program started from here gets only the standard handles named for it, as from Python's subprocess: this
+/// process's own are no longer inheritable, and a child that inherits its output still writes there.
+#[cfg(windows)]
+#[test]
+fn test_children_get_only_their_std_handles() {
+    use std::os::windows::io::AsRawHandle;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetHandleInformation(handle: *mut std::ffi::c_void, flags: *mut u32) -> i32;
+    }
+    crate::python::keep_std_handles_from_children();
+    for handle in [std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
+        if handle.is_null() {
+            continue;
+        }
+        let mut flags = 0u32;
+        // SAFETY: a standard handle of this process and a valid out pointer.
+        if unsafe { GetHandleInformation(handle, &mut flags) } != 0 {
+            assert_eq!(flags & 1, 0, "the handle is still inheritable");
+        }
+    }
+    // a child given this process's output explicitly still gets it (Rust hands it a copy made for it)
+    let status = std::process::Command::new("cmd")
+        .args(["/c", "exit 0"])
+        .stdout(std::process::Stdio::inherit())
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

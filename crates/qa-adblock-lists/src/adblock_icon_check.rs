@@ -616,12 +616,8 @@ mod windows {
                 py::sleep(1.5);
                 let two = ws
                     .call("Runtime.evaluate", json!({"expression": "1+1", "returnByValue": true}))
-                    .and_then(|reply| {
-                        get(&reply, "result")
-                            .and_then(|r| get(r, "value"))
-                            .cloned()
-                            .ok_or_else(|| Error::key("value"))
-                    });
+                    // `["result"]["value"]`: Python's indexing (a TypeError is not caught)
+                    .and_then(|reply| Ok(common::item(common::item(&reply, "result")?, "value")?.clone()));
                 match two {
                     Ok(value) => answered.push(py::eq(&value, &json!(2))),
                     Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Key(_)) => answered.push(false),
@@ -630,11 +626,21 @@ mod windows {
             }
             let mut found = menu_problems(&clicks, &answered);
             found.extend(slow_problems(&opened_ms));
-            let urls: Vec<String> = common::targets(port)?
-                .iter()
-                .map(|t| get(t, "url").map(py::str).unwrap_or_default())
-                .collect();
-            if clicks.first().is_some_and(|c| c.1) && !urls.iter().any(|u| u.starts_with(MENU_URL)) {
+            // `[t.get("url", "") for t in ...]`, then `any(url.startswith(MENU_URL) for url in targets)`
+            let mut urls = Vec::new();
+            for t in common::targets(port)? {
+                urls.push(common::pget(&t, "url")?.cloned().unwrap_or_else(|| json!("")));
+            }
+            let mut menu_open = false;
+            if clicks.first().is_some_and(|c| c.1) {
+                for u in &urls {
+                    if py::text_for(u, "startswith")?.starts_with(MENU_URL) {
+                        menu_open = true;
+                        break;
+                    }
+                }
+            }
+            if clicks.first().is_some_and(|c| c.1) && !menu_open {
                 found.push("menu: what opened is not the blocker's menu".into());
             }
             report.report(

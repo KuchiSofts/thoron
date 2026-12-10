@@ -337,11 +337,12 @@ pub fn lock_here(package: &Path, cookies: &CookieServer) -> Result<(Vec<String>,
     Ok((problems, cookies.value.clone()))
 }
 
-fn field<'a>(object: Option<&'a Value>, key: &str) -> Option<&'a Value> {
-    object
-        .filter(|o| py::truthy(o))
-        .and_then(|o| o.as_object())
-        .and_then(|o| o.get(key))
+/// `(object or {}).get(key)`, with Python's get on what the profile saved.
+fn field<'a>(object: Option<&'a Value>, key: &str) -> Result<Option<&'a Value>> {
+    match object {
+        Some(o) if py::truthy(o) => py::get_of(o, key),
+        _ => Ok(None),
+    }
 }
 
 /// The home page and startup pages set here are still there in the Sandbox, and nothing was reset.
@@ -355,9 +356,15 @@ pub fn settings_problems(out: &Path) -> Result<Vec<String>> {
         let bytes = fs::read(&path)?;
         let body = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
         let text = String::from_utf8(body.to_vec()).map_err(|e| thoron_qa::Error::Value(e.to_string()))?;
-        let Some(data) = py::loads(&files::universal_newlines(&text))?.into_object() else {
-            continue;
-        };
+        // `data.items()`: a file that is no dict has none
+        let loaded = py::loads(&files::universal_newlines(&text))?;
+        if !loaded.is_object() {
+            return Err(thoron_qa::Error::Attribute(format!(
+                "'{}' object has no attribute 'items'",
+                loaded.type_name()
+            )));
+        }
+        let data = loaded.into_object().unwrap_or_default();
         for (key, value) in data {
             match merged.get_mut(&key) {
                 Some(old) if old.is_object() && value.is_object() => {
@@ -388,11 +395,11 @@ pub fn settings_problems(out: &Path) -> Result<Vec<String>> {
             py::repr_of(merged.get("homepage"))
         ));
     }
-    let urls = field(merged.get("session"), "startup_urls");
+    let urls = field(merged.get("session"), "startup_urls")?;
     if !py::eq_of(urls, &json!(STARTUP)) {
         problems.push(format!("settings: the startup pages are {}", py::repr_of(urls)));
     }
-    if py::truthy_of(field(merged.get("prefs"), "preference_reset_time")) {
+    if py::truthy_of(field(merged.get("prefs"), "preference_reset_time")?) {
         problems.push("settings: Thoron reset protected settings on the new PC".into());
     }
     Ok(problems)

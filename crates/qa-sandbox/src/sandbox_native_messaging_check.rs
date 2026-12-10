@@ -557,12 +557,15 @@ impl Run {
         let mut page = None;
         for _ in 0..120 {
             let targets = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-            page = targets.as_array().and_then(|targets| {
-                targets
-                    .iter()
-                    .find(|t| t.get("url").map(py::str).unwrap_or_default().starts_with(&self.origin))
-                    .cloned()
-            });
+            // `next((t for t in targets if t.get("url", "").startswith(origin)), None)`, as Python reads each
+            page = None;
+            for t in py::iter_of(&targets)? {
+                let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+                if py::text_for(&url, "startswith")?.starts_with(&self.origin) {
+                    page = Some(t);
+                    break;
+                }
+            }
             if page.is_some() {
                 break;
             }
@@ -646,7 +649,14 @@ pub fn answers(reply: &Value) -> Result<Map> {
     for item in items {
         let (n, r, e) = match item.as_array().map(Vec::as_slice) {
             Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
-            _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
+            Some(more) if more.len() > 3 => return Err(Error::Value("too many values to unpack (expected 3)".into())),
+            Some(fewer) => {
+                return Err(Error::Value(format!(
+                    "not enough values to unpack (expected 3, got {})",
+                    fewer.len()
+                )))
+            }
+            None => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
         };
         answers.insert(py::str(&n).into(), json!({"reply": r, "error": e}));
     }

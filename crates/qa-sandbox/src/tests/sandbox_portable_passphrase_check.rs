@@ -45,6 +45,28 @@ fn test_a_reset_is_found() {
     assert_eq!(found.len(), 3, "{found:?}");
 }
 
+/// Settings files of another shape end the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_settings_of_another_shape_end_as_python_ended() {
+    let ended = |prefs: Value| {
+        let tmp = Temp::new("shape");
+        write(tmp.path(), "Preferences.json", prefs);
+        settings_problems(tmp.path()).map_err(|e| e.line())
+    };
+    assert_eq!(
+        ended(json!([])),
+        Err("AttributeError: 'list' object has no attribute 'items'".into())
+    );
+    assert_eq!(
+        ended(json!({"homepage": HOME, "session": "x"})),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(json!({"homepage": HOME, "session": "", "prefs": null})).map(|f| f.len()),
+        Ok(1)
+    );
+}
+
 #[test]
 fn test_nothing_saved_is_a_problem() {
     let tmp = Temp::new("nothing");

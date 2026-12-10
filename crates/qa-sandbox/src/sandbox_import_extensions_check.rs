@@ -197,7 +197,32 @@ fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 /// What each step found wrong, by step.
-pub fn problems(r: &Results) -> Steps {
+pub fn problems(r: &Results) -> Result<Steps, SystemExit> {
+    judged(r).map_err(|e| SystemExit(e.line()))
+}
+
+/// `name in s` as Python runs it for a name of any type.
+fn has(name: &Value, s: &Value) -> thoron_qa::error::Result<bool> {
+    match (name, s) {
+        (Value::Str(name), Value::Str(_)) => py::in_of(&name.to_string_lossy(), s),
+        (other, Value::Str(_)) => Err(thoron_qa::Error::Type(format!(
+            "'in <string>' requires string as left operand, not {}",
+            other.type_name()
+        ))),
+        (name, Value::List(items)) => Ok(py::contains(items, name)),
+        (name, Value::Map(map)) => Ok(match py::hashable(name)? {
+            Value::Str(key) => map.get(key).is_some(),
+            _ => false,
+        }),
+        (_, other) => Err(thoron_qa::Error::Type(format!(
+            "argument of type '{}' is not iterable",
+            other.type_name()
+        ))),
+    }
+}
+
+/// [`problems`], with Python's errors for what the report, the page and the probes gave.
+fn judged(r: &Results) -> thoron_qa::error::Result<Steps> {
     let mut out = Steps::new();
     if py::truthy_of(r.get("error")) {
         let error = py::str_of(r.get("error"));
@@ -207,7 +232,7 @@ pub fn problems(r: &Results) -> Steps {
     check(
         &mut out,
         "setup",
-        py::truthy_of(r.get("installed")) && matches!(get(&before, "listed"), Some(Value::Bool(true))),
+        py::truthy_of(r.get("installed")) && matches!(py::get_of(&before, "listed")?, Some(Value::Bool(true))),
         || {
             format!(
                 "Thoron was not installed, or the Thorium profile does not list the extension: {}",
@@ -216,39 +241,35 @@ pub fn problems(r: &Results) -> Steps {
         },
     );
     let found_report = json_of(r.get("report"), json!({}));
-    let imported = get(&found_report, "imported")
-        .filter(|v| py::truthy(v))
-        .cloned()
-        .unwrap_or(json!({}));
+    let imported = py::or_else(
+        py::get_of(&found_report, "imported")?.cloned().unwrap_or(Value::Null),
+        json!({}),
+    );
     check(
         &mut out,
         "import",
         py::str_of(r.get("status")).contains("succeeded"),
         || format!("the import ended with {}", py::repr_of(r.get("status"))),
     );
-    let count = get(&imported, "extensions_to_install_from_the_store")
+    let count = py::get_of(&imported, "extensions_to_install_from_the_store")?
         .cloned()
         .unwrap_or(json!(0));
-    check(&mut out, "import", at_least(Some(&count), 1.0), || {
+    check(&mut out, "import", at_least(&count, 1)?, || {
         format!(
             "the import report counts no extension: {}",
             repr(&head(&py::str_of(r.get("report")), 200))
         )
     });
     let found = json_of(r.get("extension"), json!([])).into_list().unwrap_or_default();
-    let first_name = found.first().and_then(|f| get(f, "name"));
-    check(
-        &mut out,
-        "installed",
-        found.len() == 1 && py::truthy_of(first_name),
-        || {
-            format!(
-                "the extension did not come from the store into Thoron (store answered {}): {}",
-                py::repr_of(r.get("store_reachable")),
-                py::repr_of(r.get("extension"))
-            )
-        },
-    );
+    // `len(found) == 1 and bool(found[0].get("name"))`
+    let installed = found.len() == 1 && py::truthy_of(py::get_of(&found[0], "name")?);
+    check(&mut out, "installed", installed, || {
+        format!(
+            "the extension did not come from the store into Thoron (store answered {}): {}",
+            py::repr_of(r.get("store_reachable")),
+            py::repr_of(r.get("extension"))
+        )
+    });
     let after = json_of(r.get("thoron_after"), json!({}));
     let reasons: Vec<Value> = match get(&after, "disable_reasons") {
         Some(Value::List(items)) => items.clone(),
@@ -264,21 +285,13 @@ pub fn problems(r: &Results) -> Steps {
             _ => 0,
         };
     }
-    check(
-        &mut out,
-        "off",
-        !found.is_empty()
-            && found
-                .first()
-                .and_then(|f| get(f, "state"))
-                .is_some_and(|s| s == "DISABLED"),
-        || {
-            format!(
-                "the extension is not off in Thoron: {}",
-                py::repr_of(r.get("extension"))
-            )
-        },
-    );
+    let off = !found.is_empty() && py::eq_of(py::get_of(&found[0], "state")?, &json!("DISABLED"));
+    check(&mut out, "off", off, || {
+        format!(
+            "the extension is not off in Thoron: {}",
+            py::repr_of(r.get("extension"))
+        )
+    });
     check(
         &mut out,
         "off",
@@ -290,30 +303,34 @@ pub fn problems(r: &Results) -> Steps {
             )
         },
     );
-    let name = found
-        .first()
-        .and_then(|f| get(f, "name"))
-        .map(py::str)
-        .unwrap_or_default();
+    // `found[0].get("name", "") if found else ""`, then `name in s` for each entry seen
+    let name = match found.first() {
+        Some(first) => py::get_of(first, "name")?.cloned().unwrap_or_else(|| json!("")),
+        None => json!(""),
+    };
     let mut seen = names(r.get("menu"));
     seen.extend(names(r.get("bubble")));
-    check(
-        &mut out,
-        "named",
-        !name.is_empty() && seen.iter().any(|s| within(&name, s) && within("added remotely", s)),
-        || {
-            format!(
-                "no menu entry names {} as added remotely: {}",
-                repr(&name),
-                py::repr(&Value::List(seen.clone()))
-            )
-        },
-    );
+    let mut named = false;
+    if py::truthy(&name) {
+        for s in &seen {
+            if has(&name, s)? && within("added remotely", s) {
+                named = true;
+                break;
+            }
+        }
+    }
+    check(&mut out, "named", named, || {
+        format!(
+            "no menu entry names {} as added remotely: {}",
+            py::repr(&name),
+            py::repr(&Value::List(seen.clone()))
+        )
+    });
     let source = json_of(r.get("thorium_after"), json!({}));
     check(
         &mut out,
         "the source",
-        matches!(get(&source, "listed"), Some(Value::Bool(true))),
+        matches!(py::get_of(&source, "listed")?, Some(Value::Bool(true))),
         || {
             format!(
                 "Thorium's profile no longer lists the extension: {}",
@@ -321,7 +338,7 @@ pub fn problems(r: &Results) -> Steps {
             )
         },
     );
-    out
+    Ok(out)
 }
 
 /// The Sandbox run (networking on: the extension comes from the Chrome Web Store), its findings read until it is
@@ -379,7 +396,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         );
         return 1;
     }
-    report(&problems(&found), "IMPORT EXTENSIONS CHECK", out)
+    match problems(&found) {
+        Ok(steps) => report(&steps, "IMPORT EXTENSIONS CHECK", out),
+        Err(stop) => stop.exit(err),
+    }
 }
 
 /// The docstring: the help of the command.

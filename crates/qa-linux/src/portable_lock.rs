@@ -138,7 +138,7 @@ mod probe {
 
     use super::*;
     use crate::dark_mode::named;
-    use crate::keyring::{readable_has, site};
+    use crate::keyring::{has_password, site};
     use crate::machine::{repr, tail};
 
     fn db_error(e: sqlite::Error) -> Error {
@@ -437,10 +437,16 @@ mod probe {
         crate::machine::push(problems, step, issue);
     }
 
-    fn readable_password(readable: &Value) -> bool {
-        readable
-            .as_object()
-            .is_some_and(|m| m.values().any(|t| *t == KEYRING_PASSWORD.password))
+    /// `any(KEYRING_PASSWORD["password"] == t for t in readable.values())`: `.values()` of what is no dict is
+    /// Python's AttributeError.
+    fn readable_password(readable: &Value) -> Result<bool> {
+        match readable {
+            Value::Map(m) => Ok(m.values().any(|t| *t == KEYRING_PASSWORD.password)),
+            other => Err(Error::Attribute(format!(
+                "'{}' object has no attribute 'values'",
+                other.type_name()
+            ))),
+        }
     }
 
     /// Every step inside the test machine, as the user tester in a D-Bus session with GNOME's keyring.
@@ -651,7 +657,7 @@ mod probe {
             let tags = copy.tags()?;
             notes.insert("unlock".into(), json!(tags_json(&tags)));
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-                if !readable_has(&readable, &entry) {
+                if !has_password(&readable, &entry)? {
                     add(
                         &mut problems,
                         "unlock",
@@ -702,9 +708,9 @@ mod probe {
             b = Some(copy.open(&[&typed])?);
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
-            let listed = readable.as_object().map(|m| m.len()).unwrap_or(0);
+            let listed = py::len_of(&readable)?;
             notes.insert("recovery".into(), json!(format!("{listed} password(s) listed")));
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "recovery",
@@ -765,7 +771,7 @@ mod probe {
                     "a remembered PC was asked for the passphrase".into(),
                 );
             }
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "remember",
@@ -805,7 +811,7 @@ mod probe {
             if asked(&copy.zenity(), "--entry") - entries != 2 {
                 add(&mut problems, "change", "the old passphrase was not refused".into());
             }
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "change",
@@ -909,7 +915,7 @@ mod probe {
                     format!("the request was not dropped: {}", py::repr(&state)),
                 );
             }
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "forged",
@@ -987,7 +993,7 @@ mod probe {
                 add(&mut problems, "remove", "the copy still asks for a passphrase".into());
             }
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-                if !readable_has(&readable, &entry) {
+                if !has_password(&readable, &entry)? {
                     add(
                         &mut problems,
                         "remove",
@@ -1057,7 +1063,7 @@ mod probe {
                 add(&mut problems, "relock", issue);
             }
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-                if !readable_has(&readable, &entry) {
+                if !has_password(&readable, &entry)? {
                     add(
                         &mut problems,
                         "relock",

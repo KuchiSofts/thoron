@@ -158,14 +158,6 @@ pub fn site(entry: &SavedPassword) -> String {
     entry.url.split('/').nth(2).unwrap_or_default().to_string()
 }
 
-/// Whether `readable` (site: what the page read back) has the password of `entry` readable.
-pub fn readable_has(readable: &Value, entry: &SavedPassword) -> bool {
-    let site = site(entry);
-    readable
-        .as_object()
-        .is_some_and(|map| map.iter().any(|(s, text)| s.contains(&site) && text == entry.password))
-}
-
 /// `any(_site(entry) in site and text == entry["password"] for site, text in readable.items())`, as Python ran it
 /// on what the probe wrote: `.items()` of what is not a dict is AttributeError.
 pub fn has_password(readable: &Value, entry: &SavedPassword) -> Result<bool> {

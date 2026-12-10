@@ -68,7 +68,9 @@ pub const READ_MENU: &str = r#"JSON.stringify({pill: document.getElementById('ev
 pub const CTRL_ALT: i64 = 3;
 
 /// `seen`: the element's display and how often the image was asked for on the last load.
-pub fn page_problems(step: &str, seen: &Value, blocking: bool) -> Vec<String> {
+pub fn page_problems(step: &str, seen: &Value, blocking: bool) -> Result<Vec<String>> {
+    // Python's first `seen.get("asked")` raises its AttributeError for what is not a dict; past it every get is a dict's
+    shared::pget(seen, "asked")?;
     let mut out = Vec::new();
     let asked = py::truthy_of(shared::get(seen, "asked"));
     let hidden = py::eq_of(shared::get(seen, "banner"), &json!("none"));
@@ -87,12 +89,15 @@ pub fn page_problems(step: &str, seen: &Value, blocking: bool) -> Vec<String> {
     if !blocking && hidden {
         out.push(format!("{step}: the element is still hidden ({shown})"));
     }
-    out
+    Ok(out)
 }
 
-pub fn settings_problems(step: &str, settings: &Value, on: bool, state: &str) -> Vec<String> {
+pub fn settings_problems(step: &str, settings: &Value, on: bool, state: &str) -> Result<Vec<String>> {
+    // Python's first `settings.get("blocking")` raises its AttributeError for what is not a dict; past it every get is a dict's
+    shared::pget(settings, "blocking")?;
     let mut out = Vec::new();
-    if shared::get(settings, "blocking") != Some(&Value::Bool(on)) {
+    // `is not on`: only the very boolean passes (1 is not True)
+    if !matches!(shared::get(settings, "blocking"), Some(Value::Bool(b)) if *b == on) {
         out.push(format!(
             "{step}: chrome://adblock has blocking {}, not {}",
             py::repr_of(shared::get(settings, "blocking")),
@@ -105,10 +110,12 @@ pub fn settings_problems(step: &str, settings: &Value, on: bool, state: &str) ->
             py::repr_of(shared::get(settings, "state"))
         ));
     }
-    out
+    Ok(out)
 }
 
-pub fn menu_problems(step: &str, seen: &Value, on: bool, pause: bool) -> Vec<String> {
+pub fn menu_problems(step: &str, seen: &Value, on: bool, pause: bool) -> Result<Vec<String>> {
+    // Python's first `seen.get("pressed")` raises its AttributeError for what is not a dict; past it every get is a dict's
+    shared::pget(seen, "pressed")?;
     let get = |key: &str| shared::get(seen, key);
     let mut out = Vec::new();
     if !py::eq_of(get("pressed"), &json!(if on { "true" } else { "false" }))
@@ -120,7 +127,7 @@ pub fn menu_problems(step: &str, seen: &Value, on: bool, pause: bool) -> Vec<Str
             py::str_of(get("pressed"))
         ));
     }
-    if get("pause") != Some(&Value::Bool(!pause)) {
+    if !matches!(get("pause"), Some(Value::Bool(b)) if *b == !pause) {
         out.push(format!(
             "{step}: the menu's choices of how long are {}",
             if py::truthy_of(get("pause")) { "hidden" } else { "shown" }
@@ -129,7 +136,7 @@ pub fn menu_problems(step: &str, seen: &Value, on: bool, pause: bool) -> Vec<Str
     if !on && !text_of(seen, "state").starts_with("Thoron adblock is off for every site") {
         out.push(format!("{step}: the menu says {}", py::repr_of(get("state"))));
     }
-    out
+    Ok(out)
 }
 
 /// Off for one minute: back on about a minute from `now_ms`.
@@ -300,20 +307,20 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
     py::sleep(SETTLE_S);
 
     let seen = load(&mut page, server)?;
-    steps.report("on", page_problems("on", &seen, true), &py::repr(&seen));
+    steps.report("on", page_problems("on", &seen, true)?, &py::repr(&seen));
 
     // the box on chrome://adblock, as a person clicks it
     eval_checked(&mut settings, "document.getElementById('blocking').click(); 1")?;
     py::sleep(1.5);
     let now = settings_now(&mut settings)?;
     let seen = load(&mut page, server)?;
-    let mut found = page_problems("off", &seen, false);
+    let mut found = page_problems("off", &seen, false)?;
     found.extend(settings_problems(
         "off",
         &now,
         false,
         "Thoron adblock is off for every site.",
-    ));
+    )?);
     steps.report(
         "off",
         found,
@@ -324,13 +331,13 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
     py::sleep(1.5);
     let now = settings_now(&mut settings)?;
     let seen = load(&mut page, server)?;
-    let mut found = page_problems("back", &seen, true);
+    let mut found = page_problems("back", &seen, true)?;
     found.extend(settings_problems(
         "back",
         &now,
         true,
         "Thoron adblock is on for every site.",
-    ));
+    )?);
     steps.report(
         "back",
         found,
@@ -344,11 +351,11 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
         py::sleep(SETTLE_S);
         let read = |menu: &mut WebSocket| shared::loads_or(&eval_checked(menu, READ_MENU)?, "{}");
         let first = read(&mut menu)?;
-        let mut found = menu_problems("menu", &first, true, false);
+        let mut found = menu_problems("menu", &first, true, false)?;
         eval_checked(&mut menu, "document.getElementById('everywhere').click(); 1")?;
         py::sleep(0.5);
         let asking = read(&mut menu)?;
-        found.extend(menu_problems("menu", &asking, true, true));
+        found.extend(menu_problems("menu", &asking, true, true)?);
         let before = server.asked();
         eval_checked(
             &mut menu,
@@ -356,14 +363,14 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
         )?;
         py::sleep(SETTLE_S + 1.0);
         let off = read(&mut menu)?;
-        found.extend(menu_problems("menu", &off, false, false));
+        found.extend(menu_problems("menu", &off, false, false)?);
         if server.asked() == before {
             found.push("menu: the tab was not loaded again, or the image is still blocked".into());
         }
         eval_checked(&mut menu, "document.getElementById('power').click(); 1")?;
         py::sleep(SETTLE_S);
         let back = read(&mut menu)?;
-        found.extend(menu_problems("menu", &back, true, false));
+        found.extend(menu_problems("menu", &back, true, false)?);
         steps.report(
             "menu",
             found,
@@ -424,7 +431,7 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
             .problems
             .push(format!("while: the page answered {}", py::repr(&answer)));
     }
-    let mut found = settings_problems("while", &now, false, "Thoron adblock is off for every site until ");
+    let mut found = settings_problems("while", &now, false, "Thoron adblock is off for every site until ")?;
     found.extend(while_problems(shared::get(&now, "blocking-back"), now_ms));
     let back_at = shared::number(shared::get(&now, "blocking-back")).unwrap_or(now_ms);
     py::sleep(((back_at - time_ms()) / 1000.0).max(0.0) + 6.0);
@@ -434,9 +441,9 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
         &later,
         true,
         "Thoron adblock is on for every site.",
-    ));
+    )?);
     let seen = load(&mut page, server)?;
-    found.extend(page_problems("while", &seen, true));
+    found.extend(page_problems("while", &seen, true)?);
     steps.report(
         "while",
         found,
@@ -468,14 +475,14 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
     b.stop()?;
     let mut settings = b.start()?;
     let second = settings_now(&mut settings)?;
-    let mut found = settings_problems("kept", &first, false, "");
+    let mut found = settings_problems("kept", &first, false, "")?;
     found.extend(settings_problems(
         "kept",
         &closing,
         false,
         "Thoron adblock is off for every site until the browser closes.",
-    ));
-    found.extend(settings_problems("kept", &second, true, ""));
+    )?);
+    found.extend(settings_problems("kept", &second, true, "")?);
     steps.report(
         "kept",
         found,

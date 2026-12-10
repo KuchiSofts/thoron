@@ -62,10 +62,12 @@ pub fn page_html(port: u16) -> String {
     )
 }
 
-pub fn ask_problems(step: &str, asked: &Value, title: &str, url: &str) -> Vec<String> {
+pub fn ask_problems(step: &str, asked: &Value, title: &str, url: &str) -> Result<Vec<String>> {
+    // Python's first `asked.get("shown")` raises its AttributeError for what is not a dict; past it every get is a dict's
+    shared::pget(asked, "shown")?;
     let get = |key: &str| shared::get(asked, key);
     if !py::truthy_of(get("shown")) {
-        return vec![format!("{step}: no page asks whether to add the list")];
+        return Ok(vec![format!("{step}: no page asks whether to add the list")]);
     }
     let mut out = Vec::new();
     if !py::eq_of(get("title"), &json!(format!("Add the filter list \"{title}\"?"))) {
@@ -78,7 +80,7 @@ pub fn ask_problems(step: &str, asked: &Value, title: &str, url: &str) -> Vec<St
             thoron_common::python::repr(url)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The list and the test page with its links.
@@ -220,7 +222,7 @@ fn steps_on(
         let before = ids(port)?;
         click(page, element)?;
         let (seen, ws) = asked(port, &before)?;
-        let mut found = ask_problems(step, &seen, title, &list_url(server_port, name));
+        let mut found = ask_problems(step, &seen, title, &list_url(server_port, name))?;
         if let Some(mut ws) = ws {
             let added = (|| -> Result<()> {
                 if step == "abp" && found.is_empty() {

@@ -25,7 +25,7 @@ fn test_every_setting_as_wanted() {
         .map(|name| (name.to_string(), json!(*name == "badge")))
         .collect();
     assert_eq!(
-        oc::settings_problems("defaults", &Value::Map(got), &["badge"]),
+        oc::settings_problems("defaults", &Value::Map(got), &["badge"]).unwrap(),
         Vec::<String>::new()
     );
 }
@@ -38,7 +38,7 @@ fn test_a_setting_that_reads_wrong_or_is_missing() {
         .map(|name| (name.to_string(), json!(false)))
         .collect();
     got.insert("prefetch".into(), json!(true));
-    let found = oc::settings_problems("x", &Value::Map(got), &["badge"]);
+    let found = oc::settings_problems("x", &Value::Map(got), &["badge"]).unwrap();
     assert_eq!(
         found,
         [
@@ -52,13 +52,16 @@ fn test_a_setting_that_reads_wrong_or_is_missing() {
 #[test]
 fn test_as_wanted() {
     let seen = json!({"generic": "hidden", "font": true, "report": true});
-    assert_eq!(oc::page_problems("d", &seen, true, true, true), Vec::<String>::new());
+    assert_eq!(
+        oc::page_problems("d", &seen, true, true, true).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn test_each_difference_is_named() {
     let seen = json!({"generic": "hidden", "font": true, "report": true});
-    let found = oc::page_problems("on", &seen, false, false, false);
+    let found = oc::page_problems("on", &seen, false, false, false).unwrap();
     assert_eq!(
         found,
         [
@@ -66,5 +69,27 @@ fn test_each_difference_is_named() {
             "on: the font was asked for",
             "on: the CSP report was sent"
         ]
+    );
+}
+
+/// Answers a page never gives, judged as Python 3.12 judged them (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    assert_eq!(
+        line(oc::settings_problems("d", &json!(["badge"]), &["badge"])),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        line(oc::settings_problems("d", &json!(5), &["badge"])),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        line(oc::settings_problems("d", &json!("badge"), &["badge"])),
+        Err("TypeError: string indices must be integers, not 'str'".into())
+    );
+    assert_eq!(
+        line(oc::page_problems("d", &json!([]), true, true, true)),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
     );
 }

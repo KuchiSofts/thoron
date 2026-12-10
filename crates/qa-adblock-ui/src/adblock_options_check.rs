@@ -89,22 +89,28 @@ pub const READ_PAGE: &str = r#"JSON.stringify({generic: (() => { const e = docum
 pub const READ_SETTINGS: &str = r#"JSON.stringify(Object.fromEntries(Array.from(document.querySelectorAll('[data-setting]'))
   .map((box) => [box.dataset.setting, box.checked])))"#;
 
-pub fn settings_problems(step: &str, got: &Value, want_on: &[&str]) -> Vec<String> {
+pub fn settings_problems(step: &str, got: &Value, want_on: &[&str]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for name in OPTIONS {
-        match shared::get(got, name) {
-            None => out.push(format!("{step}: the setting {name} is not on the page")),
-            Some(value) if !py::eq(value, &json!(want_on.contains(&name))) => out.push(format!(
+        // `name not in got`, then `got[name]`: Python's `in` and indexing on what the page gave
+        if !py::in_of(name, got)? {
+            out.push(format!("{step}: the setting {name} is not on the page"));
+            continue;
+        }
+        let value = py::index_of(got, name)?;
+        if !py::eq(value, &json!(want_on.contains(&name))) {
+            out.push(format!(
                 "{step}: {name} reads {}",
                 if py::truthy(value) { "on" } else { "off" }
-            )),
-            Some(_) => {}
+            ));
         }
     }
-    out
+    Ok(out)
 }
 
-pub fn page_problems(step: &str, seen: &Value, hidden: bool, font: bool, report: bool) -> Vec<String> {
+pub fn page_problems(step: &str, seen: &Value, hidden: bool, font: bool, report: bool) -> Result<Vec<String>> {
+    // Python's first `seen.get("generic")` raises its AttributeError for what is not a dict; past it every get is a dict's
+    shared::pget(seen, "generic")?;
     let mut out = Vec::new();
     let get = |key: &str| shared::get(seen, key);
     let wanted = if hidden { "hidden" } else { "shown" };
@@ -134,7 +140,7 @@ pub fn page_problems(step: &str, seen: &Value, hidden: bool, font: bool, report:
             }
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The warm-up page, the test page with its policy, and the paths the page asked for on its own host.
@@ -332,8 +338,8 @@ pub fn run(browser: &Path, work: &Path, generic: &str, out: &mut dyn Write) -> R
         let run = r.insert(Run::new(browser, work, &server)?);
         let got = run.read_settings()?;
         let seen = run.load_page()?;
-        let mut found = settings_problems("defaults", &got, &["badge"]);
-        found.extend(page_problems("defaults", &seen, true, true, true));
+        let mut found = settings_problems("defaults", &got, &["badge"])?;
+        found.extend(page_problems("defaults", &seen, true, true, true)?);
         if !title_is(&seen, "script ran") {
             found.push("defaults: the script did not run".into());
         }
@@ -343,12 +349,12 @@ pub fn run(browser: &Path, work: &Path, generic: &str, out: &mut dyn Write) -> R
         run.click(&names)?;
         let got = run.read_settings()?;
         let seen = run.load_page()?;
-        let mut found = settings_problems("on", &got, &TURNED_ON);
-        found.extend(page_problems("on", &seen, false, false, false));
+        let mut found = settings_problems("on", &got, &TURNED_ON)?;
+        found.extend(page_problems("on", &seen, false, false, false)?);
         steps.report("on", found, &py::repr(&seen));
         run.fonts_switch_off_for_the_site()?;
         let seen = run.load_page()?;
-        let mut found = page_problems("site", &seen, false, true, false);
+        let mut found = page_problems("site", &seen, false, true, false)?;
         if !run.listed_exception()? {
             found.push("site: chrome://adblock does not list the site's exception".into());
         }
@@ -368,7 +374,7 @@ pub fn run(browser: &Path, work: &Path, generic: &str, out: &mut dyn Write) -> R
         names.extend(TURNED_ON);
         run.click(&names)?;
         let got = run.read_settings()?;
-        steps.report("off", settings_problems("off", &got, &["badge"]), &py::repr(&got));
+        steps.report("off", settings_problems("off", &got, &["badge"])?, &py::repr(&got));
         Ok(())
     })();
     let outcome = match done {

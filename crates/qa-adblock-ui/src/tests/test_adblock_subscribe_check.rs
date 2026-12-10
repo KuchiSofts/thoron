@@ -21,22 +21,36 @@ fn test_the_links() {
 fn test_the_question() {
     let url = sc::list_url(8123, "check");
     let seen = json!({"shown": true, "title": "Add the filter list \"Check list\"?", "url": url});
-    assert_eq!(sc::ask_problems("abp", &seen, "Check list", &url), Vec::<String>::new());
+    assert_eq!(
+        sc::ask_problems("abp", &seen, "Check list", &url).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn test_what_differs_is_named() {
     assert_eq!(
-        sc::ask_problems("abp", &json!({"shown": false}), "Check list", "x").len(),
+        sc::ask_problems("abp", &json!({"shown": false}), "Check list", "x")
+            .unwrap()
+            .len(),
         1
     );
     let seen = json!({"shown": true, "title": "Add this filter list?", "url": "y"});
-    assert_eq!(sc::ask_problems("abp", &seen, "Check list", "x").len(), 2);
+    assert_eq!(sc::ask_problems("abp", &seen, "Check list", "x").unwrap().len(), 2);
     assert_eq!(
-        sc::ask_problems("abp", &seen, "Check list", "x"),
+        sc::ask_problems("abp", &seen, "Check list", "x").unwrap(),
         [
             "abp: the page asks 'Add this filter list?'",
             "abp: the page names 'y', not 'x'"
         ]
+    );
+}
+
+/// An answer a page never gives ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_an_answer_of_another_shape_ends_as_python_ended() {
+    assert_eq!(
+        sc::ask_problems("s", &json!("x"), "T", "u").map_err(|e| e.line()),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
     );
 }

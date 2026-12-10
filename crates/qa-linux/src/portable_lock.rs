@@ -398,21 +398,17 @@ mod probe {
         }
     }
 
-    fn wait_text(run: &dyn Fn(&str) -> Result<Value>, element: &str, want: &str, timeout: f64) -> Result<String> {
+    /// `_wait_text()`: what the page gave (`... or ""`), kept as it is; `want in text` with Python's in.
+    fn wait_text(run: &dyn Fn(&str) -> Result<Value>, element: &str, want: &str, timeout: f64) -> Result<Value> {
         let end = py::monotonic() + timeout;
-        let mut text = String::new();
+        let mut text = json!("");
         let expression = format!(
             "(document.getElementById({}) || {{}}).textContent || ''",
             py::dumps(&json!(element))
         );
         while py::monotonic() < end {
-            let value = run(&expression)?;
-            text = if py::truthy(&value) {
-                py::str(&value)
-            } else {
-                String::new()
-            };
-            if text.contains(want) {
+            text = py::or_else(run(&expression)?, json!(""));
+            if py::in_of(want, &text)? {
                 return Ok(text);
             }
             py::sleep(0.5);
@@ -532,9 +528,9 @@ mod probe {
             let said = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
             let state = copy.local_state()?;
-            notes.insert("lock".into(), json!(crate::machine::head(&said, 200)));
-            if !said.contains("locked with your passphrase") {
-                add(&mut problems, "lock", format!("the page said {}", repr(&said)));
+            notes.insert("lock".into(), py::slice_to(&said, 200)?);
+            if !py::in_of("locked with your passphrase", &said)? {
+                add(&mut problems, "lock", format!("the page said {}", py::repr(&said)));
             }
             if recovery.replace('-', "").chars().count() != 32 {
                 add(
@@ -753,8 +749,8 @@ mod probe {
                 "remember".into(),
                 json!(format!(
                     "{} / {} / keyring items {items_remembered}, then {items_forgotten}",
-                    crate::machine::head(&remembered, 90),
-                    crate::machine::head(&forgotten, 60)
+                    py::str(&py::slice_to(&remembered, 90)?),
+                    py::str(&py::slice_to(&forgotten, 60)?)
                 )),
             );
             if items_remembered != 1 || items_forgotten != 0 {
@@ -767,11 +763,11 @@ mod probe {
                     ),
                 );
             }
-            if !remembered.contains("keyring") {
+            if !py::in_of("keyring", &remembered)? {
                 add(
                     &mut problems,
                     "remember",
-                    format!("the page said {}", repr(&remembered)),
+                    format!("the page said {}", py::repr(&remembered)),
                 );
             }
             if asked_remembered != 0 {
@@ -788,13 +784,13 @@ mod probe {
                     format!("the password is not readable: {}", py::repr(&readable)),
                 );
             }
-            if !forgotten.contains("forgotten") || asked(&copy.zenity(), "--entry") - entries != 1 {
+            if !py::in_of("forgotten", &forgotten)? || asked(&copy.zenity(), "--entry") - entries != 1 {
                 add(
                     &mut problems,
                     "remember",
                     format!(
                         "after forgetting this PC the copy did not ask again ({})",
-                        repr(&forgotten)
+                        py::repr(&forgotten)
                     ),
                 );
             }
@@ -814,9 +810,9 @@ mod probe {
             b = Some(copy.open(&[PASSPHRASE, NEW_PASSPHRASE])?);
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
-            notes.insert("change".into(), json!(crate::machine::head(&changed, 200)));
-            if !changed.contains("changed") {
-                add(&mut problems, "change", format!("the page said {}", repr(&changed)));
+            notes.insert("change".into(), py::slice_to(&changed, 200)?);
+            if !py::in_of("changed", &changed)? {
+                add(&mut problems, "change", format!("the page said {}", py::repr(&changed)));
             }
             if asked(&copy.zenity(), "--entry") - entries != 2 {
                 add(&mut problems, "change", "the old passphrase was not refused".into());
@@ -961,15 +957,23 @@ mod probe {
             close(&mut b);
             notes.insert(
                 "remove".into(),
-                json!(format!("{} / {}", crate::machine::head(&removed, 90), tags_json(&back))),
+                json!(format!(
+                    "{} / {}",
+                    py::str(&py::slice_to(&removed, 90)?),
+                    tags_json(&back)
+                )),
             );
-            if !removed.contains("next start")
+            if !py::in_of("next start", &removed)?
                 || !matches!(py::get_of(&pending, "remove_pending")?, Some(Value::Bool(true)))
             {
                 add(
                     &mut problems,
                     "remove",
-                    format!("the page said {}; Local State {}", repr(&removed), py::repr(&pending)),
+                    format!(
+                        "the page said {}; Local State {}",
+                        py::repr(&removed),
+                        py::repr(&pending)
+                    ),
                 );
             }
             // Chromium's fixed key, which every Linux build reads, even with GNOME's keyring there
@@ -1059,12 +1063,16 @@ mod probe {
                 "relock".into(),
                 json!(format!(
                     "{} / {}",
-                    crate::machine::head(&relocked, 60),
+                    py::str(&py::slice_to(&relocked, 60)?),
                     tags_json(&tags)
                 )),
             );
-            if !relocked.contains("locked with your passphrase") || !key_file.is_file() {
-                add(&mut problems, "relock", format!("the page said {}", repr(&relocked)));
+            if !py::in_of("locked with your passphrase", &relocked)? || !key_file.is_file() {
+                add(
+                    &mut problems,
+                    "relock",
+                    format!("the page said {}", py::repr(&relocked)),
+                );
             }
             if !former.as_ref().is_some_and(py::truthy) || py::truthy_of(py::get_of(&after_lock, "former_key")?) {
                 add(
@@ -1175,11 +1183,11 @@ mod probe {
             run("document.getElementById('lock').click()")?;
             let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
-            if !relocked.contains("locked with your passphrase") {
+            if !py::in_of("locked with your passphrase", &relocked)? {
                 add(
                     &mut problems,
                     "missing",
-                    format!("locking again: the page said {}", repr(&relocked)),
+                    format!("locking again: the page said {}", py::repr(&relocked)),
                 );
             }
             // kept beside the package, on the same drive

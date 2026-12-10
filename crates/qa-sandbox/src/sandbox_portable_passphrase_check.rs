@@ -322,8 +322,9 @@ pub fn lock_here(package: &Path, cookies: &CookieServer) -> Result<(Vec<String>,
             dumps(json!(last(&recovery, 4)))
         ))?;
         let said = session.wait_text("message", "locked with your passphrase", 90.0)?;
-        if !said.contains("locked") {
-            problems.push(format!("here: the page said {}", thoron_common::python::repr(&said)));
+        // `"locked" not in said`, `{said!r}`: Python's in and repr on what the page gave
+        if !py::in_of("locked", &said)? {
+            problems.push(format!("here: the page said {}", py::repr(&said)));
         }
         Ok(())
     };

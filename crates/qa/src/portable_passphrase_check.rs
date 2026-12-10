@@ -128,18 +128,15 @@ impl Session {
 
     /// `wait_text(element, want, timeout)`: the text of the element with id `element`, read every half second
     /// until it holds `want` or `timeout` seconds have passed (the check's default is 90); the last text read.
-    pub fn wait_text(&mut self, element: &str, want: &str, timeout: f64) -> Result<String> {
-        let end = py::monotonic() + timeout;
-        let mut text = String::new();
+    pub fn wait_text(&mut self, element: &str, want: &str, timeout: f64) -> Result<Value> {
+        // `time.time()`, as the Python check's clock
+        let end = py::time() + timeout;
+        let mut text = json!("");
         let expression = format!("document.getElementById({}).textContent", py::dumps(&json!(element)));
-        while py::monotonic() < end {
-            let value = self.run(&expression)?;
-            text = if py::truthy(&value) {
-                py::str(&value)
-            } else {
-                String::new()
-            };
-            if text.contains(want) {
+        while py::time() < end {
+            // `self.run(...) or ""`, kept as the page gave it; `want in text` with Python's in
+            text = py::or_else(self.run(&expression)?, json!(""));
+            if py::in_of(want, &text)? {
                 return Ok(text);
             }
             py::sleep(0.5);

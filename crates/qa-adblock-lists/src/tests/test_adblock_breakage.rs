@@ -199,9 +199,9 @@ fn test_a_block_or_an_extension_stand_in_means_the_blocker_acted() {
     let stand_in = [json!({"method": "Network.requestWillBeSent",
                            "params": {"request": {"url": "chrome-extension://abc/web_accessible_resources/noop.js"}}})];
     let other = [json!({"method": "Network.loadingFailed", "params": {"errorText": "net::ERR_NAME_NOT_RESOLVED"}})];
-    assert!(ab::blocker_acted(&blocked));
-    assert!(ab::blocker_acted(&stand_in));
-    assert!(!ab::blocker_acted(&other));
+    assert!(ab::blocker_acted(&blocked).unwrap());
+    assert!(ab::blocker_acted(&stand_in).unwrap());
+    assert!(!ab::blocker_acted(&other).unwrap());
 }
 
 #[test]
@@ -501,5 +501,56 @@ fn the_browser_and_the_extension_are_named_as_pathlib_names_them() {
     assert!(
         proof.contains(&"--load-extension=C:\\ext\\ubo".to_string()),
         "{proof:?}"
+    );
+}
+
+/// Events a browser never sends, judged as Python 3.12 judged them (its words recorded).
+#[test]
+fn test_events_of_another_shape_end_as_python_ended() {
+    use thoron_common::pyjson::json;
+    let line = |r: thoron_qa::error::Result<thoron_common::pyjson::Map>| r.map(|_| ()).map_err(|e| e.line());
+    let blocked = "net::ERR_BLOCKED_BY_CLIENT";
+    let sent = |url: Value| json!({"method": "Network.requestWillBeSent", "params": {"requestId": 1, "request": {"url": url}}});
+    let failed = json!({"method": "Network.loadingFailed", "params": {"requestId": 1, "errorText": blocked}});
+    assert_eq!(
+        line(ab::summarise("a.com", &[json!([1])], 0)),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(ab::summarise(
+            "a.com",
+            &[json!({"method": "Network.requestWillBeSent", "params": {"requestId": [1], "request": {"url": "x"}}})],
+            0
+        )),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(
+        line(ab::summarise("a.com", &[sent(json!(5)), failed.clone()], 0)),
+        Err("AttributeError: 'int' object has no attribute 'decode'".into())
+    );
+    assert_eq!(
+        ab::summarise("a.com", &[sent(Value::Null), failed], 0).unwrap()["blocked"],
+        json!(1)
+    );
+    assert_eq!(
+        ab::summarise("a.com", &[json!({"method": "x", "params": 5})], 0).unwrap()["loaded"],
+        json!(false)
+    );
+    assert_eq!(
+        line(ab::summarise(
+            "a.com",
+            &[json!({"method": "Network.loadingFailed", "params": 5})],
+            0
+        )),
+        Err("AttributeError: 'int' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ab::blocker_acted(&[json!({"method": "Network.requestWillBeSent", "params": {"request": {"url": 5}}})])
+            .map_err(|e| e.line()),
+        Err("AttributeError: 'int' object has no attribute 'startswith'".into())
+    );
+    assert_eq!(
+        ab::blocker_acted(&[json!("x")]).map_err(|e| e.line()),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
     );
 }

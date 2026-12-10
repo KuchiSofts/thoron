@@ -64,7 +64,10 @@ fn test_a_step_that_matches_has_no_problems() {
                      "cookie": ""});
     let want = json!({"blocked": {"easy": true, "list": false, "mine": true}, "message": "saved", "bad": false,
                       "rows": 8});
-    assert_eq!(sc::step_problems("my filters", &want, &got), Vec::<String>::new());
+    assert_eq!(
+        sc::step_problems("my filters", &want, &got).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -75,7 +78,7 @@ fn test_each_difference_is_named() {
     let want = json!({"blocked": {"easy": true, "list": false, "mine": true}, "message": "saved", "bad": false,
                       "rows": 8, "custom": 0, "no_cookie": "thoron_trusted", "checked": {"easylist": false},
                       "not_applied": true});
-    let problems = sc::step_problems("s", &want, &got);
+    let problems = sc::step_problems("s", &want, &got).unwrap();
     let text = problems.join("\n");
     for word in [
         "easy",
@@ -112,7 +115,9 @@ fn test_each_difference_is_named() {
 fn test_an_undecided_probe_is_a_problem_not_a_pass() {
     let got = json!({"blocked": {"easy": null}, "message": "", "bad": false, "rows": 8});
     assert_eq!(
-        sc::step_problems("s", &json!({"blocked": {"easy": false}}), &got).len(),
+        sc::step_problems("s", &json!({"blocked": {"easy": false}}), &got)
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -176,4 +181,19 @@ fn the_browser_is_started_as_the_python_check_starts_it() {
     );
     assert!(args.contains(&"--thoron-adblock-lists-url-for-testing=http://127.0.0.1:8123/lists/".to_string()));
     assert_eq!(args.last().unwrap(), "about:blank");
+}
+
+/// What a page never shows, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_page_of_another_shape_ends_as_python_ended() {
+    let line = |want: Value, got: Value| sc::step_problems("s", &want, &got).map_err(|e| e.line());
+    let not_iterable = || Err("TypeError: argument of type 'int' is not iterable".to_string());
+    assert_eq!(line(json!({"message": "saved"}), json!({"message": 5})), not_iterable());
+    assert_eq!(line(json!({"title": "T"}), json!({"titles": 5})), not_iterable());
+    assert_eq!(
+        line(json!({"checked": {"easylist": true}}), json!({"checked": [1]})),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    // `in` on a text is Python's substring test
+    assert_eq!(line(json!({"title": "T"}), json!({"titles": "xTx"})), Ok(vec![]));
 }

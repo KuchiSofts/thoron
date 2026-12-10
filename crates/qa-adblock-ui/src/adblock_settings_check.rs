@@ -265,7 +265,7 @@ fn blocked_text(value: bool) -> &'static str {
     }
 }
 
-pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
+pub fn step_problems(name: &str, want: &Value, got: &Value) -> Result<Vec<String>> {
     let mut found = Vec::new();
     let empty = json!({});
     let want_get = |key: &str| shared::get(want, key);
@@ -294,7 +294,8 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     }
     if let Some(message) = want_get("message") {
         let got_message = got_get("message").cloned().unwrap_or(json!(""));
-        if !shared::is_in(&py::str(message), &got_message) {
+        // Python's `in` on the message the page gave
+        if !py::in_of(&py::str(message), &got_message)? {
             found.push(format!(
                 "message is {}, expected one with {}",
                 py::repr(&got_message),
@@ -334,7 +335,7 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     }
     if let Some(title) = want_get("title") {
         let titles = got_get("titles").cloned().unwrap_or(json!([]));
-        if !shared::is_in(&py::str(title), &titles) {
+        if !py::in_of(&py::str(title), &titles)? {
             found.push(format!("no list is shown as {}", py::repr(title)));
         }
     }
@@ -349,7 +350,8 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     }
     for (list_id, expected) in items(want_get("checked")) {
         let list_id = list_id.to_string_lossy();
-        let actual = shared::get(got_get("checked").unwrap_or(&empty), &list_id);
+        // `got.get("checked", {}).get(list_id)`: Python's get on what the page gave
+        let actual = shared::pget(got_get("checked").unwrap_or(&empty), &list_id)?;
         if !py::eq_of(actual, &expected) {
             let shown = match actual {
                 None | Some(Value::Null) => "not shown",
@@ -391,7 +393,7 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
             ));
         }
     }
-    found.into_iter().map(|p| format!("{name}: {p}")).collect()
+    Ok(found.into_iter().map(|p| format!("{name}: {p}")).collect())
 }
 
 /// The test page, the probe script, the built-in lists and the lists a person could add.
@@ -730,7 +732,7 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
             got.insert("still_marked".into(), json!(shared::is_in("building", &b.state())));
             got.insert("first".into(), first);
             let got = Value::Map(got);
-            let found = step_problems(step.name, &step.want, &got);
+            let found = step_problems(step.name, &step.want, &got)?;
             let mut pairs: Vec<(&Text, &Value)> = results
                 .as_object()
                 .map(|m| m.iter().map(|(k, v)| (k, v)).collect())

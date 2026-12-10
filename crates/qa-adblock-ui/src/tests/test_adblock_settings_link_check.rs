@@ -24,12 +24,12 @@ fn with(changes: Value) -> Value {
 
 #[test]
 fn test_shown() {
-    assert_eq!(sl::shown_problems(&good()), Vec::<String>::new());
-    assert!(!sl::shown_problems(&Value::Null).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"shown": false}))).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"text": "Ads"}))).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"target": null}))).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"icon": false}))).is_empty());
+    assert_eq!(sl::shown_problems(&good()).unwrap(), Vec::<String>::new());
+    assert!(!sl::shown_problems(&Value::Null).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"shown": false}))).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"text": "Ads"}))).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"target": null}))).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"icon": false}))).unwrap().is_empty());
 }
 
 #[test]
@@ -43,12 +43,12 @@ fn test_opens() {
 
 #[test]
 fn test_hidden() {
-    assert_eq!(sl::hidden_problems(&Value::Null), Vec::<String>::new());
+    assert_eq!(sl::hidden_problems(&Value::Null).unwrap(), Vec::<String>::new());
     assert_eq!(
-        sl::hidden_problems(&with(json!({"shown": false}))),
+        sl::hidden_problems(&with(json!({"shown": false}))).unwrap(),
         Vec::<String>::new()
     );
-    assert!(!sl::hidden_problems(&good()).is_empty());
+    assert!(!sl::hidden_problems(&good()).unwrap().is_empty());
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn test_the_entry_s_middle_is_found_for_the_click() {
 #[test]
 fn the_texts_are_pythons() {
     assert_eq!(
-        sl::shown_problems(&with(json!({"text": "Ads", "target": null}))),
+        sl::shown_problems(&with(json!({"text": "Ads", "target": null}))).unwrap(),
         [
             "shown: the entry reads 'Ads', not 'Thoron adblock'",
             "shown: the entry leads to 'chrome://adblock' (None), not chrome://adblock in a new tab"

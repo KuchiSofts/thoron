@@ -53,10 +53,12 @@ pub const FIND: &str = r#"(() => {
                          x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2)});
 })()"#;
 
-pub fn shown_problems(found: &Value) -> Vec<String> {
+pub fn shown_problems(found: &Value) -> Result<Vec<String>> {
     if !py::truthy(found) {
-        return vec!["shown: the side menu has no Thoron adblock entry".into()];
+        return Ok(vec!["shown: the side menu has no Thoron adblock entry".into()]);
     }
+    // `found.get(...)`: AttributeError for what is not a dict
+    py::get_of(found, "shown")?;
     let get = |key: &str| shared::get(found, key);
     let mut out = Vec::new();
     if !py::truthy_of(get("shown")) {
@@ -79,7 +81,7 @@ pub fn shown_problems(found: &Value) -> Vec<String> {
             py::repr_of(get("target"))
         ));
     }
-    out
+    Ok(out)
 }
 
 pub fn opens_problems(urls: &[String]) -> Vec<String> {
@@ -92,11 +94,11 @@ pub fn opens_problems(urls: &[String]) -> Vec<String> {
     Vec::new()
 }
 
-pub fn hidden_problems(found: &Value) -> Vec<String> {
-    if py::truthy(found) && py::truthy_of(shared::get(found, "shown")) {
-        return vec!["hidden: the entry is shown while the blocker is off".into()];
+pub fn hidden_problems(found: &Value) -> Result<Vec<String>> {
+    if py::truthy(found) && py::truthy_of(py::get_of(found, "shown")?) {
+        return Ok(vec!["hidden: the entry is shown while the blocker is off".into()]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// The command line [`launch`] starts.
@@ -181,8 +183,8 @@ fn session(browser: &Path, work: &Path, native: bool, steps: &mut StepsFn) -> Re
 pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
     let mut on = |ws: &mut WebSocket, port: u16| -> Result<Vec<String>> {
         let found = eval(ws, FIND)?;
-        let problems = shown_problems(&found);
-        let _ = writeln!(out, "{}  shown: {}", verdict(&problems), py::repr(&found));
+        let problems = shown_problems(&found)?;
+        let _ = writeln!(out, "{}  shown: {}", verdict(&problems), py::str(&found));
         if py::truthy(&found) {
             // a click of the mouse: a page's own click() opens no tab (no user gesture)
             let x = shared::item(&found, "x")?.clone();
@@ -203,8 +205,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let mut problems = session(browser, work, true, &mut on)?;
     let mut off = |ws: &mut WebSocket, _port: u16| -> Result<Vec<String>> {
         let found = eval(ws, FIND)?;
-        let problems = hidden_problems(&found);
-        let _ = writeln!(out, "{}  hidden: {}", verdict(&problems), py::repr(&found));
+        let problems = hidden_problems(&found)?;
+        let _ = writeln!(out, "{}  hidden: {}", verdict(&problems), py::str(&found));
         Ok(problems)
     };
     problems.extend(session(browser, work, false, &mut off)?);

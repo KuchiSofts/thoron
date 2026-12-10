@@ -78,11 +78,13 @@ fn test_the_page() {
     assert!(html.contains("src=\"/first.png\""));
 }
 
-fn rows(urls_and_parties: &[(&str, &str)]) -> Vec<Value> {
-    urls_and_parties
-        .iter()
-        .map(|(u, p)| json!({"kind": "allowed", "url": u, "party": p, "button": ""}))
-        .collect()
+fn rows(urls_and_parties: &[(&str, &str)]) -> Value {
+    Value::List(
+        urls_and_parties
+            .iter()
+            .map(|(u, p)| json!({"kind": "allowed", "url": u, "party": p, "button": ""}))
+            .collect(),
+    )
 }
 
 #[test]

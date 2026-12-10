@@ -107,10 +107,13 @@ fn has(row: &Value, key: &str, part: &str) -> Result<bool> {
     py::in_of(part, py::index_of(row, key)?)
 }
 
-pub fn party_problems(third: &[Value], first: &[Value], host: &str) -> Result<Vec<String>> {
+pub fn party_problems(third: &Value, first: &Value, host: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
+    // `not third`, then `for r in third`; `first` is iterated only where Python reaches it
+    let empty = !py::truthy(third);
+    let third = &py::iter_of(third)?;
     // `not third or any(r["party"] != "3p" for r in third)`
-    let mut wrong = third.is_empty();
+    let mut wrong = empty;
     for r in third {
         if wrong {
             break;
@@ -133,6 +136,7 @@ pub fn party_problems(third: &[Value], first: &[Value], host: &str) -> Result<Ve
         }
     }
     // `not any(r["url"].startswith(FIRST) for r in first) or any(r["party"] for r in first)`
+    let first = &py::iter_of(first)?;
     let mut own = false;
     for r in first {
         if text_field(r, "url", "startswith")?.starts_with(FIRST) {
@@ -155,11 +159,11 @@ pub fn party_problems(third: &[Value], first: &[Value], host: &str) -> Result<Ve
     Ok(out)
 }
 
-pub fn words_problems(words: &[Value], regex: &[Value], host: &str) -> Result<Vec<String>> {
+pub fn words_problems(words: &Value, regex: &Value, host: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
     // `urls = [r["url"] for r in words]`
     let mut urls = Vec::new();
-    for r in words {
+    for r in &py::iter_of(words)? {
         urls.push(field(r, "url")?);
     }
     let ad = format!("//{host}/ad.png");
@@ -196,7 +200,8 @@ pub fn words_problems(words: &[Value], regex: &[Value], host: &str) -> Result<Ve
         out.push("words: 'png -plain' shows the plain image".into());
     }
     // `not regex or any(not r["url"].startswith(FIRST) for r in regex)`
-    let mut wrong = regex.is_empty();
+    let mut wrong = !py::truthy(regex);
+    let regex = &py::iter_of(regex)?;
     for r in regex {
         if wrong {
             break;
@@ -333,10 +338,10 @@ fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     shared::value_of(&shared::evaluate(ws, expression, false)?)
 }
 
-/// `json.loads(_eval(logger, READ_ROWS) or "[]")`, iterated as Python's `for r in rows` iterates it (a list's
-/// items, a dict's keys, a text's characters; TypeError for a number).
-fn read_rows(logger: &mut WebSocket) -> Result<Vec<Value>> {
-    py::iter_of(&shared::loads_or(&eval(logger, READ_ROWS)?, "[]")?)
+/// `json.loads(_eval(logger, READ_ROWS) or "[]")`, as the page gave it (shown as it is; `for r in rows` iterates
+/// it with [`py::iter_of`]).
+fn read_rows(logger: &mut WebSocket) -> Result<Value> {
+    shared::loads_or(&eval(logger, READ_ROWS)?, "[]")
 }
 
 /// `_eval(...) or ""` as text.
@@ -368,16 +373,16 @@ fn steps_on(
     page.call("Page.navigate", json!({"url": format!("http://{PAGE_HOST}/page.html")}))?;
     py::sleep(SETTLE_S + 2.0); // the logger asks every two seconds
     eval(logger, &choose_tab())?;
-    let rows = read_rows(logger)?;
-    let found = rows_problems(&rows, host)?;
-    steps.report("rows", found, &py::str(&Value::List(rows.clone())));
+    let shown = read_rows(logger)?;
+    let found = rows_problems(&py::iter_of(&shown)?, host)?;
+    steps.report("rows", found, &py::str(&shown));
 
     eval(
         logger,
         "document.getElementById('log-kind').value = 'allowed';\
          document.getElementById('log-kind').dispatchEvent(new Event('change')); 1",
     )?;
-    let rows = read_rows(logger)?;
+    let rows = py::iter_of(&read_rows(logger)?)?;
     let found = filter_problems(&rows)?;
     steps.report("filter", found, &column(&rows, "kind")?);
     eval(
@@ -391,18 +396,21 @@ fn steps_on(
     eval(logger, &show("log-party", "first"))?;
     let first = read_rows(logger)?;
     eval(logger, &show("log-party", ""))?;
-    let both: Vec<Value> = third.iter().chain(&first).cloned().collect();
     let found = party_problems(&third, &first, host)?;
-    steps.report("party", found, &url_party(&both)?);
+    // `[(r["url"], r["party"]) for r in third + first]`: Python's + of the two answers
+    steps.report("party", found, &url_party(&py::iter_of(&py::plus(&third, &first)?)?)?);
 
     eval(logger, &show("log-filter", "png -plain"))?;
     let words = read_rows(logger)?;
     eval(logger, &show("log-filter", "/first\\.png$/"))?;
     let regex = read_rows(logger)?;
     eval(logger, &show("log-filter", ""))?;
-    let both: Vec<Value> = words.iter().chain(&regex).cloned().collect();
     let found = words_problems(&words, &regex, host)?;
-    steps.report("words", found, &column(&both, "url")?);
+    steps.report(
+        "words",
+        found,
+        &column(&py::iter_of(&py::plus(&words, &regex)?)?, "url")?,
+    );
 
     let press = |logger: &mut WebSocket, kind: &str, url_part: &str| -> Result<()> {
         eval(

@@ -52,18 +52,20 @@ fn key(letter: &str) -> Result<(&'static str, i64)> {
         .ok_or_else(|| Error::key(letter))
 }
 
-pub fn set_problems(shown: &Value) -> Vec<String> {
-    [("zapper", "Ctrl+Alt+Z"), ("javascript", "Ctrl+Alt+J")]
-        .iter()
-        .filter(|(name, keys)| !py::eq_of(shared::get(shown, name), &json!(keys)))
-        .map(|(name, keys)| {
-            format!(
+pub fn set_problems(shown: &Value) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for (name, keys) in [("zapper", "Ctrl+Alt+Z"), ("javascript", "Ctrl+Alt+J")] {
+        // `shown.get(name)`: AttributeError for what is not a dict
+        let got = py::get_of(shown, name)?;
+        if !py::eq_of(got, &json!(keys)) {
+            out.push(format!(
                 "set: the box for {name} shows {}, not {}",
-                py::repr_of(shared::get(shown, name)),
+                py::repr_of(got),
                 thoron_common::python::repr(keys)
-            )
-        })
-        .collect()
+            ));
+        }
+    }
+    Ok(out)
 }
 
 pub fn page_problems(
@@ -72,7 +74,9 @@ pub fn page_problems(
     script: bool,
     zapped: Option<bool>,
     page_keys: Option<&[&str]>,
-) -> Vec<String> {
+) -> Result<Vec<String>> {
+    // `seen.get(...)`: AttributeError for what is not a dict
+    py::get_of(seen, "title")?;
     let get = |key: &str| shared::get(seen, key);
     let mut out = Vec::new();
     if py::eq_of(get("title"), &json!("script ran")) != script {
@@ -104,7 +108,7 @@ pub fn page_problems(
             ));
         }
     }
-    out
+    Ok(out)
 }
 
 fn press(page: &mut WebSocket, letter: &str) -> Result<()> {
@@ -183,8 +187,8 @@ fn steps_on(
         )?,
         "{}",
     )?;
-    let found = set_problems(&shown);
-    let _ = writeln!(out, "{}  set: {}", verdict(&found), py::repr(&shown));
+    let found = set_problems(&shown)?;
+    let _ = writeln!(out, "{}  set: {}", verdict(&found), py::str(&shown));
     problems.extend(found);
 
     let target = open(port, &format!("http://{PAGE_HOST}/page.html"))?;
@@ -203,8 +207,8 @@ fn steps_on(
     shared::click_at(page, x, y, 0.2)?;
     py::sleep(0.5);
     let seen = read_page(page)?;
-    let found = page_problems("zapper", &seen, true, Some(true), None);
-    let _ = writeln!(out, "{}  zapper: {}", verdict(&found), py::repr(&seen));
+    let found = page_problems("zapper", &seen, true, Some(true), None)?;
+    let _ = writeln!(out, "{}  zapper: {}", verdict(&found), py::str(&seen));
     problems.extend(found);
     page.call(
         "Input.dispatchKeyEvent",
@@ -216,7 +220,7 @@ fn steps_on(
         press(page, "J")?;
         py::sleep(SETTLE_S);
         let seen = read_page(page)?;
-        let found = page_problems(step, &seen, script, None, None);
+        let found = page_problems(step, &seen, script, None, None)?;
         let _ = writeln!(
             out,
             "{}  {step}: {}",
@@ -236,12 +240,12 @@ fn steps_on(
     press(page, "Z")?;
     py::sleep(0.5);
     let seen = read_page(page)?;
-    let found = page_problems("unset", &seen, true, None, Some(&["KeyQ", "KeyZ"]));
+    let found = page_problems("unset", &seen, true, None, Some(&["KeyQ", "KeyZ"]))?;
     let _ = writeln!(
         out,
         "{}  unset: the page got {}",
         verdict(&found),
-        py::str_of(shared::get(&seen, "keys"))
+        py::str_of(py::get_of(&seen, "keys")?)
     );
     problems.extend(found);
     Ok(())

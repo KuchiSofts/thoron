@@ -220,3 +220,17 @@ fn test_an_unknown_mode_is_an_error() {
     let found = problems("other", NAME, &json!({}), &seen(&[], json!({})));
     assert_eq!(found.unwrap_err(), thoron_qa::Error::Value("other".into()));
 }
+
+/// What the page posts of another shape ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_posted_address_of_another_shape_ends_as_python_ended() {
+    let line = |results: Value| problems("native", NAME, &results, &json!({})).map_err(|e| e.line());
+    assert_eq!(
+        line(json!({"page": {}, "landing": [1]})),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(json!({"page": {}, "landing": {}, "insist": "x"})),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+}

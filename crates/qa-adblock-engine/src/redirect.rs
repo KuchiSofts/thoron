@@ -167,7 +167,8 @@ pub fn problems(mode: &str, name: &str, results: &Value, seen: &Value) -> Result
             ));
         }
     }
-    let landing = get(&common::get_object(results, "landing"), "search").cloned();
+    // `(results.get("landing") or {}).get("search")`: Python's get on what the page posted
+    let landing = common::pget(&common::get_object(results, "landing"), "search")?.cloned();
     let wanted = format!("?{want}");
     if !py::eq_of(landing.as_ref(), &json!(wanted)) {
         out.push(format!(
@@ -176,7 +177,8 @@ pub fn problems(mode: &str, name: &str, results: &Value, seen: &Value) -> Result
             common::repr(&wanted)
         ));
     }
-    let insist = get(&common::get_object(results, "insist"), "search").cloned();
+    // `(results.get("insist") or {}).get("search")`: Python's get on what the page posted
+    let insist = common::pget(&common::get_object(results, "insist"), "search")?.cloned();
     let insisted = get(&site, "/insist.html").cloned().unwrap_or(json!([]));
     if !py::eq_of(insist.as_ref(), &json!(format!("?{with_parameter}"))) {
         out.push(format!(

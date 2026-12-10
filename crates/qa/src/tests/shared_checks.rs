@@ -13,7 +13,7 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::time::Duration;
 
-use thoron_common::pyjson::json;
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sqlite::{self, Connection};
 
 use crate::about_updater_check::READ_STATUS;
@@ -84,9 +84,45 @@ fn reading(urls: &[&str]) -> String {
 
 #[test]
 fn test_tab_urls() {
-    assert_eq!(tab_urls(&reading(&["a", "b"])), ["a", "b"]);
-    assert!(tab_urls("{}").is_empty());
-    assert!(tab_urls("x").is_empty());
+    assert_eq!(tab_urls(&json!(reading(&["a", "b"]))).unwrap(), ["a", "b"]);
+    assert!(tab_urls(&json!("{}")).unwrap().is_empty());
+    assert!(tab_urls(&json!("x")).unwrap().is_empty());
+}
+
+/// Readings of another shape end `tab_urls` as Python 3.12 ended it (its answers recorded).
+#[test]
+fn tab_urls_of_readings_of_another_shape_ends_as_python_ended() {
+    let read = |reading: Value| tab_urls(&reading).map_err(|e| e.line());
+    assert_eq!(
+        read(json!(5)),
+        Err("TypeError: the JSON object must be str, bytes or bytearray, not int".to_string())
+    );
+    assert_eq!(
+        read(json!("{\"session\": 5}")),
+        Err("AttributeError: 'int' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(read(json!("[1]")), Ok(vec![]));
+    assert_eq!(
+        read(json!("{\"session\": {\"windows\": 5}}")),
+        Err("TypeError: 'int' object is not iterable".to_string())
+    );
+    assert_eq!(
+        read(json!("{\"session\": {\"windows\": [5]}}")),
+        Err("AttributeError: 'int' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        read(json!(
+            "{\"session\": {\"windows\": [{\"tabs\": [{\"navigations\": [{\"url\": 5}]}]}]}}"
+        )),
+        Ok(vec!["5".to_string()])
+    );
+    assert_eq!(
+        read(json!(
+            "{\"windows\": [{\"tabs\": [{\"entries\": [{\"url\": \"a\"}]}]}]}"
+        )),
+        Ok(vec![])
+    );
+    assert_eq!(read(json!("\"x\"")), Ok(vec![]));
 }
 
 #[test]

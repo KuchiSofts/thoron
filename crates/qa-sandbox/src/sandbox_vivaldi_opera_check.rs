@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::powershell::Ps;
 use thoron_common::pyargs::{Kind, Opt};
-use thoron_common::pyjson::Value;
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
@@ -65,7 +65,7 @@ fn detected_names(found: &Results) -> Vec<String> {
 }
 
 /// What each browser's steps found wrong, by browser (Vivaldi first).
-pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
+pub fn problems(found: &Results) -> thoron_qa::error::Result<Vec<(String, Vec<String>)>> {
     let names = detected_names(found);
     let mut out = Vec::new();
     for browser in BROWSERS {
@@ -77,11 +77,12 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
         if !names.iter().any(|name| name == browser) {
             steps.push(format!("detect: {browser} not listed ({})", list_repr(&names)));
         }
-        let reading = match found.get(&format!("{key}_tabs")) {
-            Some(Value::Str(text)) => text.to_string_lossy(),
-            _ => String::new(),
-        };
-        let urls = tab_urls(&reading);
+        // `tab_urls(found.get(f"{key}_tabs") or "")`
+        let reading = py::or_else(
+            found.get(&format!("{key}_tabs")).cloned().unwrap_or(Value::Null),
+            json!(""),
+        );
+        let urls = tab_urls(&reading)?;
         let missing: Vec<String> = MARKS
             .iter()
             .filter(|m| !urls.iter().any(|u| u.contains(*m)))
@@ -96,7 +97,7 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
         }
         out.push((browser.to_string(), steps));
     }
-    out
+    Ok(out)
 }
 
 /// The Sandbox run: the two programs and the ones of `tools` handed in, the Sandbox started, its findings read
@@ -130,7 +131,8 @@ pub fn run(detect: &Path, sessions: &Path, tools: &Path, work: &Path, timeout: f
 }
 
 /// The report of a run: each browser's verdict and problems; the exit status.
-pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
+/// A reading of another shape ends it with Python's error, written to `err`.
+pub fn report(found: &Results, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     if py::truthy_of(found.get("error")) {
         let _ = writeln!(
             out,
@@ -139,7 +141,10 @@ pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
         );
         return 1;
     }
-    let found_problems = problems(found);
+    let found_problems = match problems(found) {
+        Ok(found) => found,
+        Err(e) => return SystemExit(e.line()).exit(err),
+    };
     for (browser, steps) in &found_problems {
         let version = if browser == "Vivaldi" {
             format!(" {}", found.get("vivaldi_version").map(py::str).unwrap_or_default())
@@ -194,7 +199,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         &path("--work"),
         a.float("--timeout").unwrap_or(1800.0),
     ) {
-        Ok(found) => report(&found, out),
+        Ok(found) => report(&found, out, err),
         Err(stop) => stop.exit(err),
     }
 }

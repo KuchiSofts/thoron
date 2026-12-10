@@ -7,8 +7,9 @@
 
 use std::path::Path;
 
-use thoron_common::pyjson::Value;
+use thoron_common::pyjson::{json, Value};
 
+use crate::error::{Error, Result};
 use crate::py;
 use crate::sandbox_install_check::{escape, INSIDE};
 
@@ -34,27 +35,41 @@ pub fn wsb(work: &Path, command: &str) -> String {
     )
 }
 
-fn list(value: Option<&Value>) -> &[Value] {
-    match value {
-        Some(Value::List(items)) => items,
-        _ => &[],
+/// `json.loads(reading)`: None for a reading that is not JSON (the ValueError the readers catch); a reading that is
+/// no text is Python's TypeError.
+pub fn reading_of(reading: &Value) -> Result<Option<Value>> {
+    match py::loads_of(reading) {
+        Ok(data) => Ok(Some(data)),
+        Err(Error::Value(_)) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
+/// `d.get(key, default)` of what the reader wrote, with Python's get.
+fn get_or(data: &Value, key: &str, default: Value) -> Result<Value> {
+    Ok(py::get_of(data, key)?.cloned().unwrap_or(default))
+}
+
 /// `tab_urls()`: every navigation address of every open tab in a reading of the session reader (JSON), in order;
-/// none when the reading is not JSON.
-pub fn tab_urls(reading: &str) -> Vec<String> {
-    let Ok(data) = py::loads(reading) else {
-        return Vec::new();
+/// none when the reading is not JSON. A reading of another shape ends with Python's error.
+pub fn tab_urls(reading: &Value) -> Result<Vec<String>> {
+    let Some(data) = reading_of(reading)? else {
+        return Ok(Vec::new());
     };
-    let session = data.get("session");
+    // `data.get("session") if isinstance(data, dict) else None`, then `(session or {}).get("windows", [])`
+    let session = if data.is_object() {
+        get_or(&data, "session", Value::Null)?
+    } else {
+        Value::Null
+    };
+    let session = py::or_else(session, json!({}));
     let mut urls = Vec::new();
-    for window in list(session.and_then(|s| s.get("windows"))) {
-        for tab in list(window.get("tabs")) {
-            for nav in list(tab.get("navigations")) {
-                urls.push(nav.get("url").map(py::str).unwrap_or_default());
+    for window in py::iter_of(&get_or(&session, "windows", json!([]))?)? {
+        for tab in py::iter_of(&get_or(&window, "tabs", json!([]))?)? {
+            for nav in py::iter_of(&get_or(&tab, "navigations", json!([]))?)? {
+                urls.push(py::str(&get_or(&nav, "url", json!(""))?));
             }
         }
     }
-    urls
+    Ok(urls)
 }

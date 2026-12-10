@@ -494,6 +494,33 @@ fn test_four_windows_are_four_pages() {
     assert!(profile_windows_ready(&Value::List(four)).unwrap());
 }
 
+/// A Local State of another shape ends as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_local_state_of_another_shape_ends_as_python_ended() {
+    let tmp = Temp::new("bench-windows-shape");
+    let root = tmp.path();
+    let ended = |text: &str| {
+        fs::write(root.join("Local State"), text).unwrap();
+        windows_template(root).map_err(|e| e.line())
+    };
+    assert_eq!(
+        ended("[1]"),
+        Err("AttributeError: 'list' object has no attribute 'setdefault'".into())
+    );
+    assert_eq!(
+        ended(r#"{"profile": [1]}"#),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        ended(r#"{"profile": "x"}"#),
+        Err("TypeError: 'str' object does not support item assignment".into())
+    );
+    assert_eq!(
+        ended(r#"{"profile": null}"#),
+        Err("TypeError: 'NoneType' object does not support item assignment".into())
+    );
+}
+
 #[test]
 fn test_the_four_profiles_open_together() {
     let tmp = Temp::new("bench-windows");

@@ -36,42 +36,38 @@ pub const PROGRAMS: [&str; 3] = [
     "thoron-qa-sandbox-inside.exe",
 ];
 
-fn list(value: Option<&Value>) -> &[Value] {
-    match value {
-        Some(Value::List(items)) => items,
-        _ => &[],
-    }
-}
-
 /// `_all_urls()`: every address in a reading of either program: thoron-sessions' (a session's windows), or
 /// thoron-firefox-sessions' own (its windows, or a session's).
-pub fn all_urls(reading: &str) -> Vec<String> {
-    let urls = tab_urls(reading);
+pub fn all_urls(reading: &Value) -> thoron_qa::error::Result<Vec<String>> {
+    let urls = tab_urls(reading)?;
     if !urls.is_empty() {
-        return urls;
+        return Ok(urls);
     }
-    let Some(data) = py::loads(reading).ok().and_then(Value::into_object) else {
-        return Vec::new();
+    let Some(data) = thoron_qa::sandbox_vivaldi_opera_check::reading_of(reading)? else {
+        return Ok(Vec::new());
     };
-    let windows = match data.get("windows").filter(|w| py::truthy(w)) {
-        Some(windows) => list(Some(windows)),
-        None => list(data.get("session").and_then(|s| s.get("windows"))),
+    let get_or = |data: &Value, key: &str, default: Value| -> thoron_qa::error::Result<Value> {
+        Ok(py::get_of(data, key)?.cloned().unwrap_or(default))
+    };
+    // `data.get("windows") or data.get("session", {}).get("windows") or []`
+    let first = get_or(&data, "windows", Value::Null)?;
+    let windows = if py::truthy(&first) {
+        first
+    } else {
+        let session = get_or(&data, "session", json!({}))?;
+        py::or_else(get_or(&session, "windows", Value::Null)?, json!([]))
     };
     let mut found = Vec::new();
-    for window in windows {
-        for tab in list(window.get("tabs")) {
-            let navigations = match tab.get("navigations") {
-                Some(navigations) => list(Some(navigations)),
-                None => list(tab.get("entries")),
-            };
-            found.extend(
-                navigations
-                    .iter()
-                    .map(|n| n.get("url").map(py::str).unwrap_or_default()),
-            );
+    for window in py::iter_of(&windows)? {
+        for tab in py::iter_of(&get_or(&window, "tabs", json!([]))?)? {
+            // `tab.get("navigations", tab.get("entries", []))`: the default is read first
+            let entries = get_or(&tab, "entries", json!([]))?;
+            for n in py::iter_of(&get_or(&tab, "navigations", entries)?)? {
+                found.push(py::str(&get_or(&n, "url", json!(""))?));
+            }
         }
     }
-    found
+    Ok(found)
 }
 
 /// The addresses Thoron's next start opened, as the script saved them (a list of one may be a text, whose
@@ -89,7 +85,11 @@ fn opened(value: Option<&Value>) -> (Vec<String>, String) {
 }
 
 /// What each step found wrong: the first start, Chrome's and Firefox's.
-pub fn problems(found: &Results) -> Steps {
+pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
+    judged(found).map_err(|e| SystemExit(e.line()))
+}
+
+fn judged(found: &Results) -> thoron_qa::error::Result<Steps> {
     let mut out: Steps = ["first start", "chrome", "firefox"]
         .iter()
         .map(|s| (s.to_string(), Vec::new()))
@@ -108,11 +108,12 @@ pub fn problems(found: &Results) -> Steps {
             steps.push(format!("{browser} was not installed in the Sandbox"));
             continue;
         }
-        let reading = match found.get(&format!("{browser}_read")) {
-            Some(Value::Str(text)) => text.to_string_lossy(),
-            _ => String::new(),
-        };
-        let read = all_urls(&reading);
+        // `_all_urls(found.get(f"{browser}_read") or "")`
+        let reading = py::or_else(
+            found.get(&format!("{browser}_read")).cloned().unwrap_or(Value::Null),
+            json!(""),
+        );
+        let read = all_urls(&reading)?;
         let read_exit = found.get(&format!("{browser}_read_exit"));
         if !py::eq_of(read_exit, &json!(0)) || !MARKS.iter().all(|m| read.iter().any(|u| u.contains(m))) {
             steps.push(format!(
@@ -133,7 +134,7 @@ pub fn problems(found: &Results) -> Steps {
             steps.push(format!("Thoron's next start did not open both pages: {shown}"));
         }
     }
-    out
+    Ok(out)
 }
 
 /// The Sandbox run: the installer and the programs handed in, the Sandbox started, its findings read until it
@@ -199,7 +200,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         &path("--work"),
         a.float("--timeout").unwrap_or(2400.0),
     ) {
-        Ok(found) => report(&problems(&found), "IMPORT GUIDE, CHROME AND FIREFOX", out),
+        Ok(found) => match problems(&found) {
+            Ok(steps) => report(&steps, "IMPORT GUIDE, CHROME AND FIREFOX", out),
+            Err(stop) => stop.exit(err),
+        },
         Err(stop) => stop.exit(err),
     }
 }

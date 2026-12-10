@@ -31,7 +31,7 @@ fn test_both_found_and_read() {
         "vivaldi_tabs": reading(&["http://127.0.0.1:47640/p/thoron-tab-one", "http://127.0.0.1:47640/p/thoron-tab-two"]),
         "opera_tabs": reading(&["http://127.0.0.1:47640/p/thoron-tab-two", "http://127.0.0.1:47640/p/thoron-tab-one"])}));
     assert_eq!(
-        problems(&found),
+        problems(&found).unwrap(),
         vec![("Vivaldi".to_string(), vec![]), ("Opera".to_string(), vec![])]
     );
 }
@@ -42,7 +42,7 @@ fn test_missing_pieces_are_named() {
         json!({"vivaldi_installed": true, "detect": thoron_qa::py::compact(&json!([{"browser": "Vivaldi"}])),
         "vivaldi_tabs": reading(&["http://127.0.0.1:47640/p/thoron-tab-one"]), "opera_tabs": "not json"}),
     );
-    let result = problems(&found);
+    let result = problems(&found).unwrap();
     assert_eq!(steps(&result, "Vivaldi").len(), 1);
     assert_eq!(steps(&result, "Opera").len(), 3);
     assert_eq!(steps(&result, "Opera")[1], "detect: Opera not listed (['Vivaldi'])");
@@ -54,9 +54,9 @@ fn test_missing_pieces_are_named() {
 
 #[test]
 fn test_tab_urls() {
-    assert_eq!(tab_urls(&reading(&["a", "b"])), vec!["a", "b"]);
-    assert_eq!(tab_urls("{}"), Vec::<String>::new());
-    assert_eq!(tab_urls("x"), Vec::<String>::new());
+    assert_eq!(tab_urls(&json!(reading(&["a", "b"]))).unwrap(), vec!["a", "b"]);
+    assert_eq!(tab_urls(&json!("{}")).unwrap(), Vec::<String>::new());
+    assert_eq!(tab_urls(&json!("x")).unwrap(), Vec::<String>::new());
 }
 
 #[test]
@@ -97,14 +97,17 @@ fn test_the_report_names_vivaldis_version() {
         "opera_tabs": reading(&["/p/thoron-tab-one"]), "opera_session_files": ["Session_1"]}),
     );
     let mut out = Vec::new();
-    assert_eq!(report(&found, &mut out), 1);
+    assert_eq!(report(&found, &mut out, &mut Vec::new()), 1);
     assert_eq!(
         String::from_utf8(out).unwrap(),
         "PASS  Vivaldi 7.1\nFAIL  Opera\n    tabs: Opera's open tabs lack ['thoron-tab-two'] (files: ['Session_1'])\n\
          VIVALDI AND OPERA: FAILED\n"
     );
     let mut out = Vec::new();
-    assert_eq!(report(&object(json!({"error": "no end"})), &mut out), 1);
+    assert_eq!(
+        report(&object(json!({"error": "no end"})), &mut out, &mut Vec::new()),
+        1
+    );
     assert_eq!(
         String::from_utf8(out).unwrap(),
         "VIVALDI AND OPERA: NOT CHECKED (no end)\n"
@@ -200,7 +203,7 @@ fn test_both_browsers_are_installed_opened_and_read() {
     assert_eq!(found["opera_session_files"], json!(["Session_9"]));
     assert_eq!(found["vivaldi_tabs_errors"], json!(""));
     assert_eq!(
-        problems(&found),
+        problems(&found).unwrap(),
         vec![("Vivaldi".to_string(), vec![]), ("Opera".to_string(), vec![])]
     );
 

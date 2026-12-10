@@ -800,13 +800,20 @@ pub fn open_page_at_start_with(env: &Env, browser: &Path, template: &Path) -> Re
 pub fn windows_template(template: &Path) -> Result<()> {
     let path = template.join("Local State");
     let mut state = py::loads(&files::read_text(&path)?)?;
+    // `profile = state.setdefault("profile", {})`, then `profile[...] = ...`: Python's errors for another shape
+    let kind = state.type_name();
     let root = state
         .as_object_mut()
-        .ok_or_else(|| Error::Value("Local State is not an object".into()))?;
+        .ok_or_else(|| Error::Attribute(format!("'{kind}' object has no attribute 'setdefault'")))?;
     let profile = root.entry("profile").or_insert_with(|| Value::Map(Map::new()));
-    let profile = profile
-        .as_object_mut()
-        .ok_or_else(|| Error::Value("its profile is not an object".into()))?;
+    let kind = profile.type_name();
+    let profile = profile.as_object_mut().ok_or_else(|| {
+        Error::Type(if kind == "list" {
+            "list indices must be integers or slices, not str".to_string()
+        } else {
+            format!("'{kind}' object does not support item assignment")
+        })
+    })?;
     profile.insert("show_picker_on_startup".into(), json!(false));
     profile.insert("last_active_profiles".into(), json!(PROFILES));
     files::write_text(&path, &py::dumps(&state))?;

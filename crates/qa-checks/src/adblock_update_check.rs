@@ -281,7 +281,6 @@ pub fn problems(
     let easylist = or_empty(state.get("lists"))?.and_then(|lists| lists.get("easylist"));
     let empty = Value::str("");
     let note = or_empty(easylist)?.and_then(|e| e.get("note")).unwrap_or(&empty);
-    let note_text = note.as_str().unwrap_or("");
     let mut out = Vec::new();
     let refused = REFUSED.iter().find(|(s, _)| *s == scenario).map(|(_, reason)| *reason);
     match scenario {
@@ -298,6 +297,10 @@ pub fn problems(
         }
         _ if refused.is_some() => {
             let reason = refused.unwrap_or_default();
+            // `note.startswith("kept: ") and REFUSED[scenario] in note`: a note that is not a text is Python's error
+            let Some(note_text) = note.as_str() else {
+                return Err(no_attribute(note, "startswith"));
+            };
             if !(note_text.starts_with("kept: ") && note_text.contains(reason)) {
                 out.push(format!(
                     "easylist was not refused for the expected reason: {}",

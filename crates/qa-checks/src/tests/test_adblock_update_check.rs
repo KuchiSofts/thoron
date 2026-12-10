@@ -497,3 +497,24 @@ fn the_list_server_reads_n_as_python_s_int_does() {
     assert_eq!(number("-1"), Ok(Int::from(-1i64)));
     assert_eq!(number(""), Ok(Int::from(-1i64)));
 }
+
+/// A refused list's note that is not a text ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_note_of_another_kind_ends_as_python_ended() {
+    let ended = |note: Value| {
+        let state = crate::dict! {"lists" => crate::dict! {"easylist" => crate::dict! {"note" => note}}};
+        uc::problems("shrunk", Some(&state), false, 8, true, &[]).map_err(|e| e.0)
+    };
+    assert_eq!(
+        ended(Value::from(5)),
+        Err("AttributeError: 'int' object has no attribute 'startswith'".into())
+    );
+    assert_eq!(
+        ended(Value::Null),
+        Err("AttributeError: 'NoneType' object has no attribute 'startswith'".into())
+    );
+    assert_eq!(
+        ended(Value::List(vec![])),
+        Err("AttributeError: 'list' object has no attribute 'startswith'".into())
+    );
+}

@@ -15,8 +15,8 @@ use thoron_qa::mail_imap_check::{headers, imap_date, profile_text, ImapServer, P
 use thoron_qa::{files, py};
 
 use crate::common::{
-    at, caught, close_finally, ended, get, get0, get_none, get_or, json_text, len, loads, nth, sorted, text_of, tuple,
-    tuples, verdict, Steps, EMPTY, NO_ITEMS,
+    at, attr_get, caught, close_finally, ended, first_of, get, get0, get_none, get_or, json_text, len, loads, sorted,
+    text_of, tuple, tuples, verdict, Steps, EMPTY, NO_ITEMS,
 };
 use crate::common::{first_account, pget};
 
@@ -177,23 +177,21 @@ pub fn backup_problems(sealed: &str, bare: &str, plain: &str, answers: &Map, bac
     let (Ok(sealed_file), Ok(bare_file), Ok(plain_file)) = (loads(sealed), loads(bare), loads(plain)) else {
         return Ok(vec!["backup: an export is not JSON".into()]);
     };
-    if !py::truthy(get_none(&sealed_file, "sealed")) || sealed.contains(PASSWORD) || sealed.contains(EMAIL) {
+    // `.get(...)` and `.get("accounts", [{}])[0].get(...)` of each export, with Python's errors, in its order
+    let first_get = |file: &Value, key: &str| -> Result<Value> {
+        let accounts = attr_get(file, "accounts")?.cloned().unwrap_or_else(|| json!([{}]));
+        Ok(attr_get(&first_of(&accounts)?, key)?.cloned().unwrap_or(Value::Null))
+    };
+    if !py::truthy_of(attr_get(&sealed_file, "sealed")?) || sealed.contains(PASSWORD) || sealed.contains(EMAIL) {
         out.push("backup: the sealed backup is not sealed, or shows what is in it".into());
     }
-    let one = json!([{}]);
-    let bare_wrong = py::truthy(get_none(&bare_file, "sealed"))
+    let bare_wrong = py::truthy_of(attr_get(&bare_file, "sealed")?)
         || bare.contains(PASSWORD)
-        || !py::eq(
-            get_none(nth(get_or(&bare_file, "accounts", &one), 0)?, "email"),
-            &json!(EMAIL),
-        );
+        || !py::eq(&first_get(&bare_file, "email")?, &json!(EMAIL));
     if bare_wrong {
         out.push("backup: the backup without a passphrase holds a password, or not the mailbox".into());
     }
-    if !py::eq(
-        get_none(nth(get_or(&plain_file, "accounts", &one), 0)?, "password"),
-        &json!(PASSWORD),
-    ) {
+    if !py::eq(&first_get(&plain_file, "password")?, &json!(PASSWORD)) {
         out.push("backup: asked to, the backup does not hold the password".into());
     }
     let want = json!({"removed": false, "wrong": "wrong", "none": "passphrase", "changed": "wrong", "bare": "",

@@ -17,7 +17,8 @@ use thoron_qa::mail_manage_check::{Page, A, B, PASSWORD_A, PASSWORD_B};
 use thoron_qa::{files, py};
 
 use crate::common::{
-    attr_get, caught, close_finally, ended, get_none, items, loads, nth, sorted, texts, verdict, Steps, EMPTY, NO_ITEMS,
+    attr_get, caught, close_finally, ended, first_of, get_none, items, loads, sorted, texts, verdict, Steps, EMPTY,
+    NO_ITEMS,
 };
 use crate::mail_manage_check::add_both;
 
@@ -237,7 +238,7 @@ pub fn now_problems(answer: &str, before: &[String], after: &[String], said: &st
     }
     if after.len() != before.len() + 1 {
         let replaced = after.len() == before.len() && {
-            let first = nth(&json!(after), 0)?.clone();
+            let first = first_of(&json!(after))?;
             !before.iter().any(|b| py::eq(&json!(b), &first))
         };
         if !replaced {

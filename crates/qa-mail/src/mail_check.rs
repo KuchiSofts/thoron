@@ -13,12 +13,12 @@ use std::sync::LazyLock;
 use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port, open};
 use thoron_qa::cdp::WebSocket;
-use thoron_qa::error::{Error, Result};
+use thoron_qa::error::Result;
 use thoron_qa::mail_check::{entry, feed, now_utc, Gmail, GET_STATE, MENU_URL, PRIMARY};
 use thoron_qa::mail_imap_check::{loads_or, reply_value, send_expression};
 use thoron_qa::{bench, files, py};
 
-use crate::common::{at, attr_get, caught, len, list, tuple, type_error, type_name, verdict, NONE};
+use crate::common::{at, attr_get, caught, first_of, len, list, tuple, verdict, NONE};
 
 /// How long a look at the feeds is given (s).
 pub const LOOK_S: f64 = 4.0;
@@ -50,27 +50,6 @@ fn pget<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
 /// `d.get(key, default)` of what the page gave.
 fn pget_or(value: &Value, key: &str, default: Value) -> Result<Value> {
     Ok(attr_get(value, key)?.cloned().unwrap_or(default))
-}
-
-/// `value[0]`, as Python indexes a list, a text or a dict.
-fn first_of(value: &Value) -> Result<Value> {
-    match value {
-        Value::List(items) => items
-            .first()
-            .cloned()
-            .ok_or_else(|| Error::Index("list index out of range".into())),
-        Value::Str(text) => text
-            .to_string_lossy()
-            .chars()
-            .next()
-            .map(|c| json!(c.to_string()))
-            .ok_or_else(|| Error::Index("string index out of range".into())),
-        Value::Map(_) => Err(Error::Key("0".into())),
-        other => Err(type_error(format!(
-            "'{}' object is not subscriptable",
-            type_name(other)
-        ))),
-    }
 }
 
 /// `[(a["email"], a["unread"], len(a["latest"])) for a in accounts]`.

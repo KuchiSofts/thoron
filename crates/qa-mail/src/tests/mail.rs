@@ -467,3 +467,37 @@ fn test_a_sound_count_of_another_type_ends_as_python_ended() {
         Err("TypeError: unsupported operand type(s) for -: 'int' and 'NoneType'".to_string())
     );
 }
+
+/// Exports of another shape end the backup step as Python 3.12 ended it (its words recorded): `.get`, then
+/// `.get("accounts", [{}])[0].get(...)`.
+#[test]
+fn test_exports_of_another_shape_end_as_python_ended() {
+    let ok = r#"{"sealed": true}"#;
+    let ended = |s: &str, b: &str, p: &str| {
+        mi::backup_problems(s, b, p, &Map::new(), &json!({}))
+            .map(|_| ())
+            .map_err(|e| e.line())
+    };
+    assert_eq!(
+        ended("[1]", ok, ok),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(ok, r#"{"accounts": "x"}"#, ok),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(ok, r#"{"accounts": ""}"#, ok),
+        Err("IndexError: string index out of range".into())
+    );
+    assert_eq!(ended(ok, r#"{"accounts": {}}"#, ok), Err("KeyError: 0".into()));
+    assert_eq!(
+        ended(ok, r#"{"accounts": [5]}"#, ok),
+        Err("AttributeError: 'int' object has no attribute 'get'".into())
+    );
+    let bare = format!(r#"{{"sealed": false, "accounts": [{{"email": "{}"}}]}}"#, mi::EMAIL);
+    assert_eq!(
+        ended(ok, &bare, r#"{"accounts": 5}"#),
+        Err("TypeError: 'int' object is not subscriptable".into())
+    );
+}

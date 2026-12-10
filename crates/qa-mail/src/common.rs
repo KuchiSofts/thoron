@@ -105,14 +105,21 @@ pub fn at<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
     }
 }
 
-/// `value[index]` of a list: an IndexError past its end.
-pub fn nth(value: &Value, index: usize) -> Result<&Value> {
+/// `value[0]` as Python indexes what a page or a file gave: a list's first item, a text's first character; KeyError
+/// for a dict, IndexError when empty, TypeError for anything else.
+pub fn first_of(value: &Value) -> Result<Value> {
     match value {
         Value::List(items) => items
-            .get(index)
+            .first()
+            .cloned()
             .ok_or_else(|| Error::Index("list index out of range".into())),
-        Value::Map(_) => Err(Error::Key(index.to_string())),
-        Value::Str(_) => Err(type_error("string index is not a list's here")),
+        Value::Str(text) => text
+            .to_string_lossy()
+            .chars()
+            .next()
+            .map(|c| json!(c.to_string()))
+            .ok_or_else(|| Error::Index("string index out of range".into())),
+        Value::Map(_) => Err(Error::Key("0".into())),
         other => Err(type_error(format!(
             "'{}' object is not subscriptable",
             type_name(other)

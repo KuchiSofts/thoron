@@ -31,7 +31,9 @@ pub const READ: &str =
 pub const CLEAR: &str = "localStorage.clear(); 1";
 
 /// One step: whether the setting is on, and the items the page has (`seen`).
-pub fn step_problems(step: &str, trusted_on: bool, seen: &Value) -> Vec<String> {
+pub fn step_problems(step: &str, trusted_on: bool, seen: &Value) -> Result<Vec<String>> {
+    // `seen.get(...)`: AttributeError for what is not a dict
+    common::pget(seen, "plain")?;
     let mut out = Vec::new();
     if !py::eq_of(get(seen, "plain"), &json!("yes")) {
         out.push(format!(
@@ -48,7 +50,7 @@ pub fn step_problems(step: &str, trusted_on: bool, seen: &Value) -> Vec<String> 
             if trusted_on { "on" } else { "off" }
         ));
     }
-    out
+    Ok(out)
 }
 
 fn checked(settings: &mut WebSocket) -> Result<Value> {
@@ -79,16 +81,16 @@ fn steps(port: u16, settings: &mut Option<WebSocket>, page: &mut Option<WebSocke
         page.call("Page.reload", json!({"ignoreCache": true}))?;
         py::sleep(SETTLE_S);
         let seen = common::loads_or(&eval(page, READ)?, "{}")?;
-        let mut found = step_problems(step, on, &seen);
+        let mut found = step_problems(step, on, &seen)?;
         // `shown is not on`: only the very boolean passes
-        if shown != Value::Bool(on) {
+        if !matches!(shown, Value::Bool(b) if b == on) {
             found.push(format!(
                 "{step}: the setting reads {}, not {}",
                 py::repr(&shown),
                 if on { "True" } else { "False" }
             ));
         }
-        report.report(step, found, &py::repr(&seen));
+        report.report(step, found, &py::str(&seen));
     }
     Ok(())
 }

@@ -106,13 +106,9 @@ pub fn crashed(e: &Error, err: &mut dyn Write) -> u8 {
     1
 }
 
-/// `reply.get("result", {}).get("value")`.
-pub fn result_value(reply: &Value) -> Value {
-    reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null)
+/// `reply.get("result", {}).get("value")`, with Python's AttributeError where a part is not a dict.
+pub fn result_value(reply: &Value) -> Result<Value> {
+    py::result_value(reply)
 }
 
 /// `ws.call("Runtime.evaluate", expression=..., returnByValue=True, awaitPromise=True)`, its value: what the page
@@ -122,7 +118,7 @@ pub fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     )?;
-    Ok(result_value(&reply))
+    result_value(&reply)
 }
 
 /// `target["webSocketDebuggerUrl"]`.
@@ -148,12 +144,9 @@ pub fn activate(port: u16, id: &str) -> Result<()> {
     http::get(&format!("http://127.0.0.1:{port}/json/activate/{id}"), 10.0).map(|_| ())
 }
 
-/// The browser's targets (DevTools' /json/list).
+/// The browser's targets (DevTools' /json/list), iterated as Python's `for t in _targets(port)` iterates them.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    match http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?.try_list() {
-        Ok(items) => Ok(items),
-        Err(other) => Ok(vec![other]),
-    }
+    py::iter_of(&http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?)
 }
 
 /// `json.loads(value or default)`: a TypeError (here a ValueError) for a value that is no text.
@@ -175,7 +168,18 @@ pub fn type_name(value: &Value) -> &'static str {
     value.type_name()
 }
 
-/// `d.get(key)` of a dict; None for anything that is not one.
+/// `d.get(key)` as Python runs it on what a page gave: None for a missing key, AttributeError for anything that
+/// is not a dict.
+pub fn pget<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
+    py::get_of(value, key)
+}
+
+/// `d[key]` as Python runs it on what a page gave (KeyError, or TypeError for what is not a dict).
+pub fn item<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
+    py::index_of(value, key)
+}
+
+/// `d.get(key)` of a dict the check built itself; None for anything that is not one.
 pub fn get<'a, K: MapKey + ?Sized>(value: &'a Value, key: &K) -> Option<&'a Value> {
     value.as_object().and_then(|map| map.get(key))
 }

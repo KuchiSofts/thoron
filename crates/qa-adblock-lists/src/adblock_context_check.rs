@@ -219,7 +219,7 @@ mod windows {
             "Runtime.evaluate",
             json!({"expression": expression, "returnByValue": true}),
         )?;
-        Ok(common::result_value(&reply))
+        common::result_value(&reply)
     }
 
     fn loads(value: &Value) -> Result<Value> {
@@ -404,7 +404,7 @@ mod windows {
                         json!({"expression": MEDIA_LOG, "returnByValue": true, "awaitPromise": true}),
                     )?;
                     Ok(common::items(Some(&common::loads_or(
-                        &common::result_value(&reply),
+                        &common::result_value(&reply)?,
                         "[]",
                     )?)))
                 };

@@ -13,18 +13,30 @@ use crate::adblock_trust_check as tc;
 
 #[test]
 fn test_each_step_as_wanted() {
-    assert!(tc::step_problems("off", false, &json!({"plain": "yes", "trusted": null})).is_empty());
-    assert!(tc::step_problems("on", true, &json!({"plain": "yes", "trusted": "yes"})).is_empty());
+    assert!(
+        tc::step_problems("off", false, &json!({"plain": "yes", "trusted": null}))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tc::step_problems("on", true, &json!({"plain": "yes", "trusted": "yes"}))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
 fn test_what_differs_is_named() {
     assert_eq!(
-        tc::step_problems("off", false, &json!({"plain": null, "trusted": "yes"})).len(),
+        tc::step_problems("off", false, &json!({"plain": null, "trusted": "yes"}))
+            .unwrap()
+            .len(),
         2
     );
     assert_eq!(
-        tc::step_problems("on", true, &json!({"plain": "yes", "trusted": null})).len(),
+        tc::step_problems("on", true, &json!({"plain": "yes", "trusted": null}))
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -44,11 +56,7 @@ fn test_the_filters() {
 #[test]
 fn test_the_texts_are_the_python_checks() {
     assert_eq!(
-        repr(&tc::step_problems(
-            "off",
-            false,
-            &json!({"plain": null, "trusted": "yes"})
-        )),
+        repr(&tc::step_problems("off", false, &json!({"plain": null, "trusted": "yes"})).unwrap()),
         golden::TRUST_STEP
     );
 }

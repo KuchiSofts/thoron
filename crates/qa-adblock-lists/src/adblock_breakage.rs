@@ -576,7 +576,8 @@ fn int_answer(reply: Result<Value>) -> Result<i64> {
         Err(e) if e.is_os() => return Err(e),
         Err(_) => return Ok(0),
     };
-    Ok(match &common::result_value(&reply) {
+    // `.get("result", {}).get("value")` raises AttributeError, which the try does not catch
+    Ok(match &common::result_value(&reply)? {
         Value::Str(s) => py::int(&s.to_string_lossy()).unwrap_or(0),
         other => number_of(other).map(|x| x.trunc() as i64).unwrap_or(0),
     })
@@ -948,7 +949,7 @@ fn find_inner(port: u16, site: &str) -> Result<String> {
             "Runtime.evaluate",
             json!({"expression": INNER_LINK_JS, "returnByValue": true}),
         )?;
-        let value = common::result_value(&reply);
+        let value = common::result_value(&reply)?;
         Ok(if py::truthy(&value) {
             py::str(&value)
         } else {

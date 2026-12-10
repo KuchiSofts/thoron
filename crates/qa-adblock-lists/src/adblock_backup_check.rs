@@ -18,7 +18,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::{http, py};
 
 use crate::adblock_trust_check::finish_run;
-use crate::common::{self, get, items, Steps};
+use crate::common::{self, get, Steps};
 use crate::texts::{BACKUP_CHANGE as CHANGE, BACKUP_READ as READ};
 
 pub const SETTINGS_URL: &str = "chrome://adblock/";
@@ -68,63 +68,78 @@ pub fn ubo_backup() -> Value {
     })
 }
 
-fn object(value: Option<&Value>) -> Option<&Value> {
-    value.filter(|v| v.is_object())
+/// `d.get(key, default)` of what the page or a file gave: AttributeError for what is not a dict.
+fn get_or(value: &Value, key: &str, default: Value) -> Result<Value> {
+    Ok(common::pget(value, key)?.cloned().unwrap_or(default))
 }
 
-/// Whether `word in pattern` for some pattern of the list.
-fn any_contains(list: &[Value], word: &str) -> bool {
-    list.iter().any(|p| p.as_str().is_some_and(|p| p.contains(word)))
+/// `any(word in pattern for pattern in patterns)`: Python's `in` on each, up to the first that holds it.
+fn any_holds(patterns: &Value, word: &str) -> Result<bool> {
+    for pattern in py::iter_of(patterns)? {
+        if py::in_of(word, &pattern)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
-/// `sorted()` of a list of texts, as texts.
-fn sorted_texts(list: &[Value]) -> Vec<String> {
-    let mut texts: Vec<String> = list.iter().map(py::str).collect();
-    texts.sort();
-    texts
+/// `value is True`.
+fn is_true(value: Option<&Value>) -> bool {
+    matches!(value, Some(Value::Bool(true)))
 }
 
 /// What differs from the changed state (`got` as READ gives it, or as the backup file holds it).
-pub fn changed_problems(step: &str, got: &Value) -> Vec<String> {
+pub fn changed_problems(step: &str, got: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let settings = object(get(got, "settings")).cloned().unwrap_or(json!({}));
+    let settings = get_or(got, "settings", json!({}))?;
     for name in TURNED_ON {
-        if !matches!(get(&settings, name), Some(Value::Bool(true))) {
+        if !is_true(common::pget(&settings, name)?) {
             out.push(format!("{step}: the setting {name} is not on"));
         }
     }
-    if !matches!(get(&settings, "badge"), Some(Value::Bool(true))) {
+    if !is_true(common::pget(&settings, "badge")?) {
         out.push(format!("{step}: the badge setting is not on"));
     }
-    if !py::eq_of(get(got, "myFilters"), &json!(MINE)) {
-        out.push(format!("{step}: own rules are {}", py::repr_of(get(got, "myFilters"))));
-    }
-    if !any_contains(&items(get(got, "allowed")), ALLOWED) {
-        out.push(format!("{step}: {ALLOWED} is not allowed"));
-    }
-    let switches = object(get(got, "switches")).and_then(|s| get(s, SWITCH_HOST));
-    let mut want: Vec<String> = SWITCHES.iter().map(|s| s.to_string()).collect();
-    want.sort();
-    if sorted_texts(&items(switches)) != want || switches.is_some_and(|s| !s.is_array()) {
+    if !py::eq_of(common::pget(got, "myFilters")?, &json!(MINE)) {
         out.push(format!(
-            "{step}: the switches of {SWITCH_HOST} are {}",
-            py::str_of(switches)
+            "{step}: own rules are {}",
+            py::repr_of(common::pget(got, "myFilters")?)
         ));
     }
-    if !py::contains(&items(get(got, "disabled")), &json!(LIST_OFF)) {
+    if !any_holds(&get_or(got, "allowed", json!([]))?, ALLOWED)? {
+        out.push(format!("{step}: {ALLOWED} is not allowed"));
+    }
+    // `sorted(got.get("switches", {}).get(SWITCH_HOST, [])) != sorted(SWITCHES)`
+    let switches = get_or(&get_or(got, "switches", json!({}))?, SWITCH_HOST, json!([]))?;
+    let want = py::sorted(&json!(SWITCHES))?;
+    if !py::eq(&Value::List(py::sorted(&switches)?), &Value::List(want)) {
+        let shown = common::pget(&get_or(got, "switches", json!({}))?, SWITCH_HOST)?.cloned();
+        out.push(format!(
+            "{step}: the switches of {SWITCH_HOST} are {}",
+            py::str_of(shown.as_ref())
+        ));
+    }
+    if !py::in_of(LIST_OFF, &get_or(got, "disabled", json!([]))?)? {
         out.push(format!("{step}: the list {LIST_OFF} is not off"));
     }
-    out
+    Ok(out)
 }
 
 /// What differs from the defaults after a reset.
-pub fn default_problems(got: &Value) -> Vec<String> {
+pub fn default_problems(got: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let settings = object(get(got, "settings"))
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    for (name, on) in &settings {
+    // `for name, on in got.get("settings", {}).items()`: AttributeError for what is not a dict
+    let settings = get_or(got, "settings", json!({}))?;
+    let settings = match &settings {
+        Value::Map(map) => map,
+        other => {
+            return Err(Error::Attribute(format!(
+                "'{}' object has no attribute 'items'",
+                other.type_name()
+            )))
+        }
+    };
+    for (name, on) in settings {
         if ["shortcuts", "version", "blocking", "blocking-back"]
             .iter()
             .any(|k| *name == **k)
@@ -166,50 +181,49 @@ pub fn default_problems(got: &Value) -> Vec<String> {
             ));
         }
     }
-    if py::truthy_of(get(got, "myFilters")) {
+    if py::truthy_of(common::pget(got, "myFilters")?) {
         out.push(format!(
             "reset: own rules are left: {}",
-            py::repr_of(get(got, "myFilters"))
+            py::repr_of(common::pget(got, "myFilters")?)
         ));
     }
-    if py::truthy_of(get(got, "allowed")) {
+    if py::truthy_of(common::pget(got, "allowed")?) {
         out.push(format!(
             "reset: sites are still allowed: {}",
-            py::str_of(get(got, "allowed"))
+            py::str_of(common::pget(got, "allowed")?)
         ));
     }
-    if py::truthy_of(get(got, "switches")) {
+    if py::truthy_of(common::pget(got, "switches")?) {
         out.push(format!(
             "reset: switches are left: {}",
-            py::str_of(get(got, "switches"))
+            py::str_of(common::pget(got, "switches")?)
         ));
     }
-    if py::truthy_of(get(got, "disabled")) {
+    if py::truthy_of(common::pget(got, "disabled")?) {
         out.push(format!(
             "reset: lists are still off: {}",
-            py::str_of(get(got, "disabled"))
+            py::str_of(common::pget(got, "disabled")?)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The backup file in the shape READ gives.
-pub fn backup_as_read(backup: &Value) -> Value {
-    let lists = object(get(backup, "lists")).cloned().unwrap_or(json!({}));
-    let or = |value: Option<&Value>, default: Value| value.cloned().unwrap_or(default);
-    json!({
-        "disabled": or(get(&lists, "disabled"), json!([])),
-        "myFilters": or(get(backup, "myFilters"), Value::Null),
-        "allowed": or(get(backup, "allowed"), json!([])),
-        "switches": or(get(backup, "switches"), json!({})),
-        "settings": or(get(backup, "settings"), json!({})),
-    })
+pub fn backup_as_read(backup: &Value) -> Result<Value> {
+    let disabled = get_or(&get_or(backup, "lists", json!({}))?, "disabled", json!([]))?;
+    Ok(json!({
+        "disabled": disabled,
+        "myFilters": get_or(backup, "myFilters", Value::Null)?,
+        "allowed": get_or(backup, "allowed", json!([]))?,
+        "switches": get_or(backup, "switches", json!({}))?,
+        "settings": get_or(backup, "settings", json!({}))?,
+    }))
 }
 
-/// What differs from [`ubo_backup`] brought over (`got` as READ gives it).
-pub fn ublock_problems(got: &Value, message: &str) -> Vec<String> {
+/// What differs from [`ubo_backup`] brought over (`got` as READ gives it); `message` as the page gave it.
+pub fn ublock_problems(got: &Value, message: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let settings = object(get(got, "settings")).cloned().unwrap_or(json!({}));
+    let settings = get_or(got, "settings", json!({}))?;
     let wanted = [
         ("prefetch", json!(true)),
         ("default-fonts", json!(true)),
@@ -218,56 +232,54 @@ pub fn ublock_problems(got: &Value, message: &str) -> Vec<String> {
         ("theme", json!("dark")),
     ];
     for (name, want) in wanted {
-        if !py::eq_of(get(&settings, name), &want) {
+        let have = common::pget(&settings, name)?;
+        if !py::eq_of(have, &want) {
             out.push(format!(
                 "ublock: the setting {name} is {}, not {}",
-                py::repr_of(get(&settings, name)),
+                py::repr_of(have),
                 py::repr(&want)
             ));
         }
     }
-    if !py::eq_of(get(got, "myFilters"), &json!(UBO_FILTERS)) {
+    if !py::eq_of(common::pget(got, "myFilters")?, &json!(UBO_FILTERS)) {
         out.push(format!(
             "ublock: own filters are {}",
-            py::repr_of(get(got, "myFilters"))
+            py::repr_of(common::pget(got, "myFilters")?)
         ));
     }
-    let disabled = get(got, "disabled");
-    if sorted_texts(&items(disabled)) != ["easyprivacy"] || disabled.is_some_and(|d| !d.is_array()) {
+    // `sorted(got.get("disabled", [])) != ["easyprivacy"]`
+    if !py::eq(
+        &Value::List(py::sorted(&get_or(got, "disabled", json!([]))?)?),
+        &json!(["easyprivacy"]),
+    ) {
         out.push(format!(
             "ublock: the lists off are {}, not only easyprivacy (and never Thoron's phishing list)",
-            py::str_of(disabled)
+            py::str_of(common::pget(got, "disabled")?)
         ));
     }
-    let allowed = items(get(got, "allowed"));
-    if !any_contains(&allowed, UBO_TRUSTED) {
+    let allowed = get_or(got, "allowed", json!([]))?;
+    if !any_holds(&allowed, UBO_TRUSTED)? {
         out.push(format!("ublock: {UBO_TRUSTED} is not trusted"));
     }
-    if any_contains(&allowed, "scheme") {
+    if any_holds(&allowed, "scheme")? {
         out.push(format!(
             "ublock: uBlock Origin's own entries came over: {}",
-            py::str(&Value::List(allowed.clone()))
+            py::str(&allowed)
         ));
     }
-    let switches = object(get(got, "switches")).and_then(|s| get(s, UBO_POPUPS));
-    if !py::contains(&items(switches), &json!("popups")) {
+    let switches = get_or(got, "switches", json!({}))?;
+    if !py::in_of("popups", &get_or(&switches, UBO_POPUPS, json!([]))?)? {
         out.push(format!(
             "ublock: the switches of {UBO_POPUPS} are {}",
-            py::str_of(switches)
+            py::str_of(common::pget(&switches, UBO_POPUPS)?)
         ));
     }
-    if !message.contains("uBlock Origin was brought over") {
-        out.push(format!(
-            "ublock: the page said {}",
-            thoron_common::python::repr(message)
-        ));
-    } else if !message.contains("XYZ-0") || !message.contains("1 advanced setting") {
-        out.push(format!(
-            "ublock: what was left out is not named: {}",
-            thoron_common::python::repr(message)
-        ));
+    if !py::in_of("uBlock Origin was brought over", message)? {
+        out.push(format!("ublock: the page said {}", py::repr(message)));
+    } else if !py::in_of("XYZ-0", message)? || !py::in_of("1 advanced setting", message)? {
+        out.push(format!("ublock: what was left out is not named: {}", py::repr(message)));
     }
-    out
+    Ok(out)
 }
 
 /// `_eval()`: the value of `expression`; [`Error::Runtime`] with the text of what the page threw.
@@ -276,21 +288,22 @@ pub fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     )?;
-    if let Some(details) = get(&reply, "exceptionDetails") {
-        let text = get(details, "text")
+    if py::in_of("exceptionDetails", &reply)? {
+        let details = common::item(&reply, "exceptionDetails")?;
+        let text = common::pget(details, "text")?
             .map(py::str)
             .unwrap_or_else(|| "the page threw".into());
         return Err(Error::Runtime(text));
     }
-    Ok(common::result_value(&reply))
+    common::result_value(&reply)
 }
 
 /// `_wait_message()`: whether the page's message said `words` within `seconds`.
 fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<bool> {
     let deadline = py::monotonic() + seconds;
     while py::monotonic() < deadline {
-        let value = eval(ws, MESSAGE)?;
-        if value.as_str().is_some_and(|text| text.contains(words)) || (words.is_empty() && !py::truthy(&value)) {
+        // `words in (_eval(...) or "")`: Python's `in` on what the page gave
+        if py::in_of(words, &py::or_else(eval(ws, MESSAGE)?, json!("")))? {
             return Ok(true);
         }
         py::sleep(0.5);
@@ -380,7 +393,7 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
     py::sleep(3.0);
     eval(page, CHANGE)?;
     let got = loads(&eval(page, READ)?)?;
-    report.report("change", changed_problems("change", &got), &py::repr(&got));
+    report.report("change", changed_problems("change", &got)?, &py::str(&got));
 
     eval(page, "document.getElementById('backup').click(); 1")?;
     // the list switched off is still being built in: the backup waits for the browser's answers
@@ -391,9 +404,9 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
         return Ok(());
     }
     let backup = py::loads(&common::read_text(&files[0])?)?;
-    let mut found = changed_problems("backup", &backup_as_read(&backup));
-    if !py::eq_of(get(&backup, "format"), &json!("thoron-adblock-backup"))
-        || !py::eq_of(get(&backup, "version"), &json!(1))
+    let mut found = changed_problems("backup", &backup_as_read(&backup)?)?;
+    if !py::eq_of(common::pget(&backup, "format")?, &json!("thoron-adblock-backup"))
+        || !py::eq_of(common::pget(&backup, "version")?, &json!(1))
     {
         found.push("backup: the file does not say what it is".into());
     }
@@ -404,7 +417,7 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
         report.report("reset", vec!["reset: the page never said it was done".into()], "{}");
     }
     let got = loads(&eval(page, READ)?)?;
-    report.report("reset", default_problems(&got), &py::repr(&got));
+    report.report("reset", default_problems(&got)?, &py::str(&got));
 
     page.call("DOM.enable", Value::Null)?;
     choose_file(page, &files[0])?;
@@ -412,7 +425,7 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
         report.report("restore", vec!["restore: the page never said it was done".into()], "{}");
     }
     let got = loads(&eval(page, READ)?)?;
-    report.report("restore", changed_problems("restore", &got), &py::repr(&got));
+    report.report("restore", changed_problems("restore", &got)?, &py::str(&got));
 
     // cloud storage: the same backup, in the browser's own (synced) settings
     eval(page, "document.getElementById('cloud-send').click(); 1")?;
@@ -422,14 +435,14 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
     eval(page, "document.getElementById('cloud-restore').click(); 1")?;
     let restored = wait_message(page, "restored from cloud storage", 90.0)?;
     let got = loads(&eval(page, READ)?)?;
-    let mut found = changed_problems("cloud", &got);
+    let mut found = changed_problems("cloud", &got)?;
     if !sent || !restored {
         found.push(format!(
             "cloud: the page never said it was {}",
             if !sent { "sent" } else { "restored" }
         ));
     }
-    report.report("cloud", found, &py::repr(&got));
+    report.report("cloud", found, &py::str(&got));
 
     // P5.1: uBlock Origin's own backup file
     eval(page, RESET)?;
@@ -439,18 +452,13 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
         .map_err(|e| thoron_qa::files::open_error(&e, &ubo_file))?;
     choose_file(page, &ubo_file)?;
     let brought = wait_message(page, "was brought over", 90.0)?;
-    let value = eval(page, MESSAGE)?;
-    let message = if py::truthy(&value) {
-        py::str(&value)
-    } else {
-        String::new()
-    };
+    let message = py::or_else(eval(page, MESSAGE)?, json!(""));
     let got = loads(&eval(page, READ)?)?;
-    let mut found = ublock_problems(&got, &message);
+    let mut found = ublock_problems(&got, &message)?;
     if !brought {
         found.push("ublock: the page never said it was done".into());
     }
-    report.report("ublock", found, &py::repr(&got));
+    report.report("ublock", found, &py::str(&got));
 
     // and round again: a backup made now holds what came over from uBlock Origin
     // the new file has the earlier one's name (the same day): that one goes first
@@ -463,8 +471,8 @@ fn page_steps(page: &mut WebSocket, downloads: &Path, report: &mut Steps) -> Res
     if again.is_empty() {
         report.report("round", vec!["round: no file was saved".into()], "[]");
     } else {
-        let kept = backup_as_read(&py::loads(&common::read_text(&again[0])?)?);
-        let found = ublock_problems(&kept, "uBlock Origin was brought over XYZ-0 1 advanced setting")
+        let kept = backup_as_read(&py::loads(&common::read_text(&again[0])?)?)?;
+        let found = ublock_problems(&kept, &json!("uBlock Origin was brought over XYZ-0 1 advanced setting"))?
             .into_iter()
             .map(|p| p.replacen("ublock:", "round:", 1))
             .collect();

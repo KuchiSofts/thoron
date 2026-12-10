@@ -20,7 +20,7 @@ fn changed() -> Value {
 
 #[test]
 fn test_the_changed_state() {
-    assert!(bc::changed_problems("x", &changed()).is_empty());
+    assert!(bc::changed_problems("x", &changed()).unwrap().is_empty());
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn test_each_part_that_differs_is_named() {
     got["settings"]["default-fonts"] = json!(false);
     got["myFilters"] = json!("");
     got["switches"] = json!({});
-    let found = bc::changed_problems("restore", &got);
+    let found = bc::changed_problems("restore", &got).unwrap();
     assert_eq!(found.len(), 3);
     assert!(found.contains(&"restore: the setting default-fonts is not on".to_string()));
 }
@@ -40,7 +40,9 @@ fn test_the_backup_file_reads_like_the_page() {
                         "lists": {"disabled": [bc::LIST_OFF], "added": []}, "myFilters": bc::MINE,
                         "allowed": [format!("[*.]{}", bc::ALLOWED)], "switches": {bc::SWITCH_HOST: ["popups", "-fonts"]},
                         "settings": {"badge": true, "block-csp-reports": true, "default-fonts": true}});
-    assert!(bc::changed_problems("backup", &bc::backup_as_read(&backup)).is_empty());
+    assert!(bc::changed_problems("backup", &bc::backup_as_read(&backup).unwrap())
+        .unwrap()
+        .is_empty());
 }
 
 // DefaultsTests
@@ -51,11 +53,11 @@ fn test_the_defaults() {
                          "settings": {"badge": true, "webrtc": false, "auto-update": true, "context-menu": true,
                                       "advanced": true, "media-kb": 50, "shortcuts": {"zapper": "Ctrl+Alt+Z"},
                                       "colorblind": false, "version": "158.0.8127.3006", "theme": "auto"}});
-    assert!(bc::default_problems(&got).is_empty());
+    assert!(bc::default_problems(&got).unwrap().is_empty());
     got["settings"]["auto-update"] = json!(false);
     got["settings"]["media-kb"] = json!(300);
     got["settings"]["theme"] = json!("dark");
-    assert_eq!(bc::default_problems(&got).len(), 3);
+    assert_eq!(bc::default_problems(&got).unwrap().len(), 3);
 }
 
 #[test]
@@ -65,13 +67,13 @@ fn test_the_switch_for_every_site_is_left_as_it_is() {
         let got = json!({"disabled": [], "myFilters": "", "allowed": [], "switches": {},
                          "settings": {"badge": true, "auto-update": true, "context-menu": true, "advanced": true,
                                       "blocking": on, "blocking-back": back}});
-        assert!(bc::default_problems(&got).is_empty());
+        assert!(bc::default_problems(&got).unwrap().is_empty());
     }
 }
 
 #[test]
 fn test_whatever_is_left_is_named() {
-    let found = bc::default_problems(&changed());
+    let found = bc::default_problems(&changed()).unwrap();
     assert_eq!(found.len(), 6);
 }
 
@@ -82,12 +84,12 @@ fn test_the_texts_are_the_python_checks() {
                      "settings": {"badge": true, "block-csp-reports": true, "default-fonts": true, "webrtc": false,
                                   "media-kb": 300, "theme": "dark", "accent": "#fff", "toolbar-position": "menu",
                                   "address-position": "icons", "auto-update": 0, "context-menu": 1}});
-    assert_eq!(repr(&bc::default_problems(&got)), golden::BACKUP_DEFAULT_PROBLEMS);
     assert_eq!(
-        repr(&bc::changed_problems(
-            "x",
-            &json!({"settings": {"badge": 1}, "switches": {}})
-        )),
+        repr(&bc::default_problems(&got).unwrap()),
+        golden::BACKUP_DEFAULT_PROBLEMS
+    );
+    assert_eq!(
+        repr(&bc::changed_problems("x", &json!({"settings": {"badge": 1}, "switches": {}})).unwrap()),
         golden::BACKUP_CHANGED_PROBLEMS
     );
     // the made-up uBlock Origin file, as json.dumps(..., indent=2) writes it
@@ -95,7 +97,62 @@ fn test_the_texts_are_the_python_checks() {
     let got =
         json!({"settings": {"badge": 0, "media-kb": 80.0}, "disabled": ["x"], "allowed": ["moz-extension-scheme"]});
     assert_eq!(
-        repr(&bc::ublock_problems(&got, "nothing")),
+        repr(&bc::ublock_problems(&got, &json!("nothing")).unwrap()),
         golden::BACKUP_UBLOCK_PROBLEMS
     );
+}
+
+/// What the page or a file never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let err = |text: &str| -> std::result::Result<Vec<String>, String> { Err(text.into()) };
+    assert_eq!(
+        line(bc::changed_problems("change", &json!([1]))),
+        err("AttributeError: 'list' object has no attribute 'get'")
+    );
+    assert_eq!(
+        line(bc::changed_problems("change", &json!({"settings": [1]}))),
+        err("AttributeError: 'list' object has no attribute 'get'")
+    );
+    assert_eq!(
+        line(bc::changed_problems("change", &json!({"allowed": [5]}))),
+        err("TypeError: argument of type 'int' is not iterable")
+    );
+    assert_eq!(
+        line(bc::changed_problems(
+            "change",
+            &json!({"allowed": "x", "switches": {bc::SWITCH_HOST: 5}})
+        )),
+        err("TypeError: 'int' object is not iterable")
+    );
+    assert_eq!(
+        line(bc::default_problems(&json!({"settings": [1]}))),
+        err("AttributeError: 'list' object has no attribute 'items'")
+    );
+    assert_eq!(
+        bc::default_problems(&json!({"settings": {"media-kb": 5}, "allowed": [1]})).unwrap(),
+        [
+            "reset: the largest media size is 5 kB, not 50",
+            "reset: sites are still allowed: [1]"
+        ]
+    );
+    assert_eq!(
+        bc::backup_as_read(&json!({"lists": [1]})).map_err(|e| e.line()),
+        Err("AttributeError: 'list' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        line(bc::ublock_problems(&json!({}), &json!(5))),
+        err("TypeError: argument of type 'int' is not iterable")
+    );
+    assert_eq!(
+        line(bc::ublock_problems(&json!({"disabled": [1, "a"]}), &json!(""))),
+        err("TypeError: '<' not supported between instances of 'str' and 'int'")
+    );
+    let found = bc::ublock_problems(&json!({}), &json!(["uBlock Origin was brought over"])).unwrap();
+    assert_eq!(
+        found.last().map(String::as_str),
+        Some("ublock: what was left out is not named: ['uBlock Origin was brought over']")
+    );
+    assert_eq!(found.len(), 10);
 }

@@ -6,13 +6,12 @@
 //! then in each language: they must say which language they are in, and no text they show may still be one of the
 //! English ones. The steps and the command line: [`crate::texts::I18N_DOC`].
 
-use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use thoron_common::pyjson::{Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
@@ -20,7 +19,7 @@ use thoron_qa::error::Result;
 use thoron_qa::{bench, py};
 
 use crate::adblock_trust_check::{finish_run, Server};
-use crate::common::{self, eval, get, Steps};
+use crate::common::{self, eval, Steps};
 use crate::texts::I18N_READ as READ;
 
 pub const PAGE_HOST: &str = "i18n-check.test";
@@ -81,58 +80,89 @@ pub fn has_words(text: &str) -> bool {
         .any(|w| !NAMES.contains(&w.as_str().to_lowercase().as_str()))
 }
 
-/// The texts that are still one of the English texts of the page (and are words, not names).
-pub fn english_left(texts: &[String], english: &BTreeSet<String>) -> Vec<String> {
-    texts
-        .iter()
-        .filter(|t| english.contains(*t) && !SAME.contains(&t.as_str()) && has_words(t))
-        .cloned()
-        .collect()
+/// `set(texts)` of what a page gave: its items once each (Python's == decides, so 1, 1.0 and True are one), with
+/// Python's TypeError for what is not iterable or not hashable.
+pub fn english_set(texts: &Value) -> Result<Vec<Value>> {
+    let mut set: Vec<Value> = Vec::new();
+    for t in py::iter_of(texts)? {
+        py::hashable(&t)?;
+        if !py::contains(&set, &t) {
+            set.push(t);
+        }
+    }
+    Ok(set)
 }
 
-/// `seen.get("texts", [])` as texts.
-pub fn texts_of(seen: &Value) -> Vec<String> {
-    common::items(get(seen, "texts")).iter().map(py::str).collect()
+/// `has_words(t)` of a value: re.sub refuses what is not a text (TypeError).
+fn has_words_of(t: &Value) -> Result<bool> {
+    Ok(has_words(&py::text_for_re(t)?))
 }
 
-fn lang_line(seen: &Value) -> (String, String) {
-    (py::repr_of(get(seen, "lang")), py::repr_of(get(seen, "dir")))
+/// The texts that are still one of the English texts of the page (and are words, not names):
+/// `[t for t in texts if t in english and t not in SAME and has_words(t)]`.
+pub fn english_left(texts: &Value, english: &[Value]) -> Result<Vec<Value>> {
+    let mut left = Vec::new();
+    for t in py::iter_of(texts)? {
+        // `t in english`: a set refuses what is not hashable
+        if !py::contains(english, py::hashable(&t)?) {
+            continue;
+        }
+        if SAME.iter().any(|same| py::eq(&t, &Value::Str((*same).into()))) {
+            continue;
+        }
+        if has_words_of(&t)? {
+            left.push(t);
+        }
+    }
+    Ok(left)
+}
+
+/// `seen.get(key, default)` of what the page gave: AttributeError for what is not a dict.
+fn get_or<'a>(seen: &'a Value, key: &str, default: &'a Value) -> Result<&'a Value> {
+    Ok(common::pget(seen, key)?.unwrap_or(default))
+}
+
+/// `seen.get('lang')!r` and `seen.get('dir')!r`.
+fn lang_line(seen: &Value) -> Result<(String, String)> {
+    Ok((
+        py::repr_of(common::pget(seen, "lang")?),
+        py::repr_of(common::pget(seen, "dir")?),
+    ))
 }
 
 /// One language's step for one page.
-pub fn lang_problems(lang: &str, page: &str, seen: &Value, english: &BTreeSet<String>) -> Vec<String> {
+pub fn lang_problems(lang: &str, page: &str, seen: &Value, english: &[Value]) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let page_lang = common::text_of(get(seen, "lang")).to_lowercase();
-    if !page_lang.starts_with(lang) || !py::eq_of(get(seen, "dir"), &Value::Str("ltr".into())) {
-        let (l, d) = lang_line(seen);
+    // `not str(seen.get("lang", "")).lower().startswith(lang) or seen.get("dir") != "ltr"`
+    let page_lang = py::str(get_or(seen, "lang", &json!(""))?).to_lowercase();
+    if !page_lang.starts_with(lang) || !py::eq_of(common::pget(seen, "dir")?, &json!("ltr")) {
+        let (l, d) = lang_line(seen)?;
         out.push(format!("{lang}: {page}: the page is lang {l}, dir {d}"));
     }
-    let left = english_left(&texts_of(seen), english);
+    let left = english_left(get_or(seen, "texts", &json!([]))?, english)?;
     for t in left.iter().take(15) {
-        out.push(format!(
-            "{lang}: {page}: not translated: {}",
-            thoron_common::python::repr(t)
-        ));
+        out.push(format!("{lang}: {page}: not translated: {}", py::repr(t)));
     }
     if left.len() > 15 {
         out.push(format!("{lang}: {page}: and {} more", left.len() - 15));
     }
-    out
+    Ok(out)
 }
 
 /// The English step for one page.
-pub fn english_problems(page: &str, seen: &Value) -> Vec<String> {
+pub fn english_problems(page: &str, seen: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !common::text_of(get(seen, "lang")).starts_with("en") || !py::eq_of(get(seen, "dir"), &Value::Str("ltr".into()))
-    {
-        let (l, d) = lang_line(seen);
+    // `not str(seen.get("lang", "")).startswith("en") or seen.get("dir") != "ltr"`
+    let page_lang = py::str(get_or(seen, "lang", &json!(""))?);
+    if !page_lang.starts_with("en") || !py::eq_of(common::pget(seen, "dir")?, &json!("ltr")) {
+        let (l, d) = lang_line(seen)?;
         out.push(format!("english: {page}: the page is lang {l}, dir {d}"));
     }
-    let n = common::items(get(seen, "texts")).len();
+    let n = py::len_of(get_or(seen, "texts", &json!([]))?)?;
     if n < 20 {
         out.push(format!("english: {page}: only {n} texts were read"));
     }
-    out
+    Ok(out)
 }
 
 /// The command line the browser starts with, in language `lang`.
@@ -203,15 +233,15 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         Err(e) if common::caught(&e) => return Ok(vec![format!("the run failed (en): {e}")]),
         Err(e) => return Err(e),
     };
-    let mut english_sets: Vec<(String, BTreeSet<String>)> = Vec::new();
+    let mut english_sets: Vec<(String, Vec<Value>)> = Vec::new();
     for (page, seen) in &english_pages {
         let page = &page.to_string_lossy();
-        let found = english_problems(page, seen);
-        let set: BTreeSet<String> = texts_of(seen).into_iter().collect();
+        let found = english_problems(page, seen)?;
+        let set = english_set(get_or(seen, "texts", &json!([]))?)?;
         steps.say(&format!(
             "{}  english: {page}: lang {}, {} texts",
             common::verdict(&found),
-            py::repr_of(get(seen, "lang")),
+            py::repr_of(common::pget(seen, "lang")?),
             set.len()
         ));
         english_sets.push((page.clone(), set));
@@ -228,18 +258,18 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         };
         for (page, seen) in &pages {
             let page = &page.to_string_lossy();
-            let empty = BTreeSet::new();
+            let empty = Vec::new();
             let set = english_sets
                 .iter()
                 .find(|(p, _)| p == page)
                 .map(|(_, s)| s)
                 .unwrap_or(&empty);
-            let found = lang_problems(lang, page, seen, set);
+            let found = lang_problems(lang, page, seen, set)?;
             steps.say(&format!(
                 "{}  {lang}: {page}: lang {}, {} texts",
                 common::verdict(&found),
-                py::repr_of(get(seen, "lang")),
-                common::items(get(seen, "texts")).len()
+                py::repr_of(common::pget(seen, "lang")?),
+                py::len_of(get_or(seen, "texts", &json!([]))?)?
             ));
             steps.problems.extend(found);
         }

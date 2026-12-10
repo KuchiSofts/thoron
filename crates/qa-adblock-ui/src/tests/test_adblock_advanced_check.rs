@@ -22,7 +22,7 @@ fn test_each_step_as_wanted() {
         Vec::<String>::new()
     );
     assert_eq!(
-        ac::saved_problems(&json!({"auto-update": false, "media-kb": 200})),
+        ac::saved_problems(&json!({"auto-update": false, "media-kb": 200})).unwrap(),
         Vec::<String>::new()
     );
 }
@@ -32,7 +32,7 @@ fn test_what_differs_is_named() {
     assert_eq!(ac::autoupdate_problems(2, &json!(true), 0).len(), 3);
     assert_eq!(ac::grid_problems(&[json!(true), json!(true), json!(true)]).len(), 1);
     assert_eq!(ac::media_problems(&json!("loaded"), &json!("error")).len(), 2);
-    assert_eq!(ac::saved_problems(&json!({"auto-update": true})).len(), 2);
+    assert_eq!(ac::saved_problems(&json!({"auto-update": true})).unwrap().len(), 2);
 }
 
 #[test]
@@ -67,4 +67,13 @@ fn the_texts_are_pythons() {
     assert!(args.contains(
         &"--host-resolver-rules=MAP advanced-check.test 127.0.0.1:8123, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1".to_string()
     ));
+}
+
+/// An options.json that holds no object ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_options_of_another_shape_end_as_python_ended() {
+    assert_eq!(
+        ac::saved_problems(&json!([])).map_err(|e| e.line()),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
 }

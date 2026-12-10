@@ -83,47 +83,48 @@ pub fn apply_problems(message: &str, rule_box: &str) -> Vec<String> {
     out
 }
 
-pub fn sites_problems(sites: &Value, settings: &Value) -> Vec<String> {
+pub fn sites_problems(sites: &Value, settings: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let mut got = Map::new();
-    for s in shared::get(sites, "switches")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let mut names: Vec<Value> = shared::get(s, "names")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        names.sort_by_key(py::str);
-        got.insert(shared::text_of(s, "host").into(), Value::List(names));
+    // `{s["host"]: sorted(s["names"]) for s in sites.get("switches", [])}`: the key, then the value, then its hash
+    let switches = shared::pget(sites, "switches")?.cloned().unwrap_or_else(|| json!([]));
+    let mut got: Vec<(Value, Value)> = Vec::new();
+    for s in py::iter_of(&switches)? {
+        let host = py::index_of(&s, "host")?.clone();
+        let names = Value::List(py::sorted(py::index_of(&s, "names")?)?);
+        py::hashable(&host)?;
+        match got.iter_mut().find(|(k, _)| py::eq(k, &host)) {
+            Some(slot) => slot.1 = names,
+            None => got.push((host, names)),
+        }
     }
+    let got_of = |host: &str| got.iter().find(|(k, _)| py::eq(k, &json!(host))).map(|(_, v)| v);
     for (host, names) in WANT_SWITCHES {
         let want = json!(names);
-        if !py::eq_of(got.get(host), &want) {
+        if !py::eq_of(got_of(host), &want) {
             out.push(format!(
                 "sites: {host} has {}, not {}",
-                py::str_of(got.get(host)),
+                py::str_of(got_of(host)),
                 py::repr(&want)
             ));
         }
     }
-    let javascript = shared::get(sites, "javascript").cloned().unwrap_or(json!([]));
-    if !shared::is_in(JS_HOST, &javascript) {
+    let javascript = shared::get(sites, "javascript").cloned().unwrap_or_else(|| json!([]));
+    if !py::in_of(JS_HOST, &javascript)? {
         out.push(format!(
             "sites: JavaScript is not off on {JS_HOST}: {}",
             py::str_of(shared::get(sites, "javascript"))
         ));
     }
     for name in ["block-csp-reports", "default-cosmetic"] {
-        if !matches!(shared::get(settings, name), Some(Value::Bool(true))) {
+        // `is not True`: only the very boolean passes
+        if !matches!(shared::pget(settings, name)?, Some(Value::Bool(true))) {
             out.push(format!("sites: the setting {name} is not on"));
         }
     }
-    if got.contains_key("behind-the-scene") {
+    if got_of("behind-the-scene").is_some() {
         out.push("sites: behind-the-scene got switches".into());
     }
-    out
+    Ok(out)
 }
 
 pub fn unknown_problems(message: &str) -> Vec<String> {
@@ -246,7 +247,7 @@ fn steps_on(settings: &mut WebSocket, port: u16, downloads: &Path, steps: &mut S
     let values = shared::loads_or(&eval_checked(settings, &ask("'getSettings'"))?, "{}")?;
     steps.report(
         "sites",
-        sites_problems(&sites, &values),
+        sites_problems(&sites, &values)?,
         &py::str_of(shared::get(&sites, "switches")),
     );
 

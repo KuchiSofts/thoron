@@ -110,7 +110,9 @@ pub fn media_problems(small: &Value, large: &Value) -> Vec<String> {
     out
 }
 
-pub fn saved_problems(options: &Value) -> Vec<String> {
+pub fn saved_problems(options: &Value) -> Result<Vec<String>> {
+    // `options.get(...)`: Python's AttributeError for an options.json that holds no object
+    shared::pget(options, "media-kb")?;
     let mut out = Vec::new();
     if !py::eq_of(shared::get(options, "media-kb"), &json!(200)) {
         out.push(format!(
@@ -124,7 +126,7 @@ pub fn saved_problems(options: &Value) -> Vec<String> {
             py::repr_of(shared::get(options, "auto-update"))
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The filter lists, counted as they are asked for, the sound and the test page.
@@ -302,7 +304,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             Ok(text) => py::loads(&text).unwrap_or_else(|_| json!({})),
             Err(_) => json!({}),
         };
-        let found = saved_problems(&options);
+        let found = saved_problems(&options)?;
         let _ = writeln!(out, "{}  saved: {}", verdict(&found), py::repr(&options));
         problems.extend(found);
         Ok(())

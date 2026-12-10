@@ -313,12 +313,14 @@ fn visit(tab: &mut WebSocket, address: &str) -> Result<Value> {
             break;
         }
     }
-    let error = reply.get("errorText").map_or(String::new(), py::str);
+    // `seen["error"] = str(reply.get("errorText", ""))`
+    let error = py::str(&py::get_of(&reply, "errorText")?.cloned().unwrap_or_else(|| json!("")));
+    let kind = seen.type_name();
     match seen.as_object_mut() {
         Some(map) => {
             map.insert("error".into(), json!(error));
         }
-        None => return Err(Error::Value("'str' object does not support item assignment".into())),
+        None => return Err(Error::Type(format!("'{kind}' object does not support item assignment"))),
     }
     Ok(seen)
 }

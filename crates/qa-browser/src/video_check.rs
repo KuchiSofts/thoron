@@ -505,12 +505,15 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
             };
             let targets = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
             let prefix = format!("http://127.0.0.1:{}", server.port());
-            page = targets
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|t| t.get("url").map_or(String::new(), py::str).starts_with(&prefix))
-                .cloned();
+            // `next((t for t in targets if t.get("url", "").startswith(...)), None)`, as Python reads each
+            page = None;
+            for t in py::iter_of(&targets)? {
+                let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+                if py::text_for(&url, "startswith")?.starts_with(&prefix) {
+                    page = Some(t);
+                    break;
+                }
+            }
             if page.is_some() {
                 break;
             }
@@ -550,13 +553,15 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
             results.insert(name.into(), got);
         }
         let four_k = py::loads(&files::read_text(&clips.join("four-k.json"))?)?;
-        for name in four_k.as_array().into_iter().flatten() {
-            let name = py::str(name);
+        // `for name in json.loads(...)`: `FOUR_K[name][1]`, Python's KeyError for a name it does not hold
+        for name in py::iter_of(&four_k)? {
+            py::hashable(&name)?;
             let kind = FOUR_K
                 .iter()
-                .find(|(n, _, _)| *n == name)
+                .find(|(n, _, _)| matches!(&name, Value::Str(s) if s.to_string_lossy() == *n))
                 .map(|(_, _, kind)| *kind)
-                .ok_or_else(|| Error::key(&name))?;
+                .ok_or_else(|| Error::Key(py::repr(&name)))?;
+            let name = py::str(&name);
             let got = call(format!(
                 "playFile({}, {}, true)",
                 quoted(&format!("/{name}")),

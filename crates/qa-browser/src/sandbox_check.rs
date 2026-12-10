@@ -122,7 +122,8 @@ pub struct Seen {
     pub rows: Vec<Row>,
     pub features: Vec<String>,
     pub gpu: Option<bool>,
-    pub browser: String,
+    /// `version.get("Browser", "")` as the browser gave it.
+    pub browser: Value,
 }
 
 /// What each witness reports, in the order of [`WITNESSES`].
@@ -550,10 +551,11 @@ pub fn notes(seen: &Seen) -> Vec<String> {
 
 /// One observed browser as text: what Windows reported for each process and what the pages showed.
 pub fn describe(title: &str, seen: &Seen) -> String {
-    let version = if seen.browser.is_empty() {
-        "version unknown"
+    // `seen['browser'] or 'version unknown'`
+    let version = if py::truthy(&seen.browser) {
+        py::str(&seen.browser)
     } else {
-        &seen.browser
+        "version unknown".to_string()
     };
     let mut lines = vec![format!("{title} ({version})"), "  Windows reports:".to_string()];
     for p in &seen.procs {
@@ -810,7 +812,7 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
             rows: parse_table(&table)?,
             features: parse_features(&py::text_for_re(&raw)?),
             gpu,
-            browser: version.get("Browser").map(py::str).unwrap_or_default(),
+            browser: py::get_of(&version, "Browser")?.cloned().unwrap_or_else(|| json!("")),
         })
     })();
     soak::stop(&mut proc, port, &profile, &soak::HOOKS)?;

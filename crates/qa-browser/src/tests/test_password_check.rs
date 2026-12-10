@@ -3,7 +3,7 @@
 
 //! The tests of `thoron-qa-browser password-check`: the parts of the check that do not need a browser.
 
-use thoron_common::pyjson::json;
+use thoron_common::pyjson::{json, Value};
 
 use crate::password_check as pc;
 
@@ -17,13 +17,44 @@ fn utf16(text: &str) -> Vec<u8> {
 
 #[test]
 fn test_listed() {
-    let entries = [json!({"user": "a", "where": "[]"}), json!({"user": "b", "where": "[]"})];
+    let entries = json!([{"user": "a", "where": "[]"}, {"user": "b", "where": "[]"}]);
     assert_eq!(
-        pc::listed_problems("kept", Some(&entries), &["a", "b"]),
+        pc::listed_problems("kept", &entries, &["a", "b"]).unwrap(),
         Vec::<String>::new()
     );
-    assert!(pc::listed_problems("kept", Some(&entries), &["a", "c"])[0].contains("c is not in"));
-    assert!(pc::listed_problems("kept", None, &["a"])[0].contains("could not be read"));
+    assert!(pc::listed_problems("kept", &entries, &["a", "c"]).unwrap()[0].contains("c is not in"));
+    assert!(pc::listed_problems("kept", &Value::Null, &["a"]).unwrap()[0].contains("could not be read"));
+}
+
+/// A list of another shape ends as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_list_of_another_shape_ends_as_python_ended() {
+    let listed = |entries: Value| pc::listed_problems("kept", &entries, &["a", "b"]).map_err(|e| e.line());
+    let failed = |text: &str| Err(text.to_string());
+    assert_eq!(listed(json!(5)), failed("TypeError: 'int' object is not iterable"));
+    assert_eq!(
+        listed(json!([1])),
+        failed("AttributeError: 'int' object has no attribute 'get'")
+    );
+    assert_eq!(
+        listed(json!([{"user": [1]}])),
+        failed("TypeError: unhashable type: 'list'")
+    );
+    assert_eq!(
+        listed(json!({"a": 1})),
+        failed("AttributeError: 'str' object has no attribute 'get'")
+    );
+    assert_eq!(
+        listed(json!("")),
+        Ok(vec![
+            "kept: a is not in the password list".to_string(),
+            "kept: b is not in the password list".to_string()
+        ])
+    );
+    assert_eq!(
+        listed(json!([{"user": "a"}, {}])),
+        Ok(vec!["kept: b is not in the password list".to_string()])
+    );
 }
 
 #[test]

@@ -118,8 +118,10 @@ pub fn plays_problems(samples: &[Value]) -> Result<Vec<String>> {
         return Ok(vec![format!("plays: the video failed: {last}")]);
     }
     if spread(&found)? < 2.0 {
-        let low = py::extreme(&found, false)?.as_f64().unwrap_or_default();
-        let high = py::extreme(&found, true)?.as_f64().unwrap_or_default();
+        // `{min(times):.1f}`: numbers here (the subtraction took them), a bool as 0 or 1
+        let shown = |v: Value| py::number(&v).map_or(0.0, |n| n.as_f64());
+        let low = shown(py::extreme(&found, false)?);
+        let high = shown(py::extreme(&found, true)?);
         return Ok(vec![format!(
             "plays: the stream's time did not move on ({low:.1} s to {high:.1} s)"
         )]);

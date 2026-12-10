@@ -774,3 +774,13 @@ mod about_updater {
         assert_eq!(issues(&got, "portable")[1], "about_updater_check: ");
     }
 }
+
+/// A time that is a bool is shown as Python's `:.1f` shows it (recorded from Python 3.12).
+#[test]
+fn a_bool_time_is_shown_as_python_shows_it() {
+    let samples = [json!({"time": true, "error": ""}), json!({"time": 1.5, "error": ""})];
+    assert_eq!(
+        crate::widevine::plays_problems(&samples).unwrap(),
+        vec!["plays: the stream's time did not move on (1.0 s to 1.5 s)".to_string()]
+    );
+}

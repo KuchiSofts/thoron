@@ -1154,7 +1154,18 @@ pub fn get(port: u16, what: &str) -> Result<Value> {
 }
 
 fn id_of(target: &Value) -> Result<String> {
-    target.get("id").map(py::str).ok_or_else(|| Error::key("id"))
+    Ok(py::str(&py::subscript(target, &json!("id"))?))
+}
+
+/// `next(t for t in targets if t.get(field) == value)`: the first such target, with Python's errors (StopIteration
+/// when there is none).
+pub(crate) fn first_where(targets: &[Value], field: &str, value: &Value) -> Result<Value> {
+    for t in targets {
+        if py::eq_of(py::get_of(t, field)?, value) {
+            return Ok(t.clone());
+        }
+    }
+    Err(util::stop_iteration())
 }
 
 /// A new tab; its target id. A busy browser may miss one request; it must not end a run of hours.
@@ -1179,26 +1190,22 @@ fn close_tab(port: u16, target: &str) -> Result<()> {
 }
 
 fn targets(port: u16) -> Result<Vec<Value>> {
-    get(port, "list")?
-        .try_list()
-        .map_err(|other| Error::Value(format!("not a list: {}", py::repr(&other))))
+    // iterated as Python iterates what it is given (a dict by its keys, a text by its letters)
+    py::iter_of(&get(port, "list")?)
 }
 
 /// Bring the browser to its resting state: every tab but the first closed, garbage collected in that tab, a
 /// memory-pressure notification. Returns what could not be forced, if anything.
-fn settle(port: u16, base: &str) -> Result<String> {
+fn settle(port: u16, base: &Value) -> Result<String> {
     for target in targets(port)? {
-        if py::eq_of(target.get("type"), &json!("page")) && !py::eq_of(target.get("id"), &json!(base)) {
+        if py::eq_of(py::get_of(&target, "type")?, &json!("page")) && !py::eq_of(py::get_of(&target, "id")?, base) {
             close_tab(port, &id_of(&target)?)?;
         }
     }
     let forced = (|| -> Result<()> {
         let listed = targets(port)?;
-        let tab = listed
-            .iter()
-            .find(|t| py::eq_of(t.get("id"), &json!(base)))
-            .ok_or_else(util::stop_iteration)?;
-        let mut ws = WebSocket::of_target(tab, 30.0)?;
+        let tab = first_where(&listed, "id", base)?;
+        let mut ws = WebSocket::of_target(&tab, 30.0)?;
         let called = ws
             .call("HeapProfiler.collectGarbage", Value::Null)
             .and_then(|_| ws.call("Memory.simulatePressureNotification", json!({"level": "critical"})));
@@ -1207,7 +1214,7 @@ fn settle(port: u16, base: &str) -> Result<String> {
     })();
     match forced {
         Ok(()) => Ok(String::new()),
-        Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Index(_) | Error::Key(_) | Error::Value(_)) => {
+        Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Iteration | Error::Key(_) | Error::Value(_)) => {
             Ok(format!("garbage collection could not be forced: {e}"))
         }
         Err(e) => Err(e),
@@ -1248,7 +1255,7 @@ impl Sampler<'_> {
         Ok(memory)
     }
 
-    fn rest(&mut self, port: u16, base: &str, settle_s: f64, rounds: i64, unforced: &mut Vec<String>) -> Result<()> {
+    fn rest(&mut self, port: u16, base: &Value, settle_s: f64, rounds: i64, unforced: &mut Vec<String>) -> Result<()> {
         let missed = settle(port, base)?;
         if !missed.is_empty() {
             unforced.push(missed);
@@ -1298,11 +1305,8 @@ pub fn run(s: &Setup, say: &mut dyn FnMut(&str)) -> Result<SoakResult> {
         let found = devtools_port(&profile)?;
         port = Some(found);
         let listed = targets(found)?;
-        let first = listed
-            .iter()
-            .find(|t| py::eq_of(t.get("type"), &json!("page")))
-            .ok_or_else(util::stop_iteration)?;
-        let base = id_of(first)?;
+        // `next(t["id"] for t in _get(port, "list") if t.get("type") == "page")`: the id as the browser gave it
+        let base = py::subscript(&first_where(&listed, "type", &json!("page"))?, &json!("id"))?;
         let mut sampler = Sampler {
             pid: u64::from(proc.pid()),
             start: py::monotonic(),

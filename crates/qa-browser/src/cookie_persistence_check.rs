@@ -175,8 +175,9 @@ fn visit(browser: &Path, profile: &Path, path: &str, store: bool, site: &Site) -
                 py::sleep(2.0);
             }
             let reply = util::evaluate(&mut ws, READ)?;
-            let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-            util::loads_or(result.get("value").unwrap_or(&Value::Null), "{}")
+            // `json.loads(reply["result"].get("value") or "{}")`
+            let result = py::subscript(&reply, &json!("result"))?;
+            util::loads_or(py::get_of(&result, "value")?.unwrap_or(&Value::Null), "{}")
         })();
         ws.close();
         let seen = seen?;

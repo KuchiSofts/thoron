@@ -45,7 +45,7 @@ pub fn caught(e: &Error) -> bool {
 
 /// `StopIteration` of `next()` on an empty generator: its text is empty.
 pub fn stop_iteration() -> Error {
-    Error::Index(String::new())
+    Error::Iteration
 }
 
 /// `reply.get("result", {}).get("value")`: Null when there is none, Python's AttributeError where a part is not a
@@ -90,12 +90,12 @@ pub fn type_name(value: &Value) -> &'static str {
 /// The first page of the browser's targets, connected (`next(t for t in listing if t.get("type") == "page")`).
 pub fn first_page(port: u16) -> Result<WebSocket> {
     let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    let items = listing.as_array().cloned().unwrap_or_default();
-    let page = items
-        .iter()
-        .find(|t| py::eq_of(t.get("type"), &json!("page")))
-        .ok_or_else(stop_iteration)?;
-    WebSocket::of_target(page, 30.0)
+    for t in py::iter_of(&listing)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            return WebSocket::of_target(&t, 30.0);
+        }
+    }
+    Err(stop_iteration())
 }
 
 /// `_open(port, url)["webSocketDebuggerUrl"]`, connected.

@@ -198,10 +198,11 @@ pub fn text_of(value: Option<&Value>) -> String {
 }
 
 /// An int as Python has one (`isinstance(v, int)`: True and False are ints too).
-pub fn int_of(value: &Value) -> Option<i64> {
+pub fn int_of(value: &Value) -> Option<i128> {
+    // 128 bits hold every whole number a page's JavaScript writes as one (from 1e21 it writes an exponent)
     match value {
-        Value::Bool(b) => Some(i64::from(*b)),
-        n @ Value::Int(_) => n.as_i64(),
+        Value::Bool(b) => Some(i128::from(*b)),
+        Value::Int(digits) => digits.parse().ok(),
         _ => None,
     }
 }

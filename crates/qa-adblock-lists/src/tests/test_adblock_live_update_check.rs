@@ -151,3 +151,10 @@ fn test_answers_of_another_shape_end_as_python_ended() {
         err("AttributeError: 'int' object has no attribute 'get'")
     );
 }
+
+/// A count past 64 bits is an int to Python too: no problem, and it is in the total.
+#[test]
+fn test_a_count_past_64_bits_is_an_int() {
+    let lists = thoron_qa::py::loads(r#"[{"enabled": true, "id": "x", "rules": 100000000000000000000}]"#).unwrap();
+    assert_eq!(lc::rules_problems(&lists).unwrap(), Vec::<String>::new());
+}

@@ -224,8 +224,11 @@ fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         if request.method == "POST" {
+            let Some(length) = common::content_length(request) else {
+                reply.abort();
+                return;
+            };
             let kind = request.path.strip_prefix("/result/");
-            let length = common::content_length(request);
             let Some(kind) = kind.filter(|k| RESULTS.contains(k) && length <= 65536) else {
                 send(reply, 404, "text/plain", b"refused", None);
                 return;

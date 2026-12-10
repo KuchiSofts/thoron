@@ -187,14 +187,16 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16) -> Vec<String> 
     ]
 }
 
-fn titles(seen: &Value) -> String {
-    let brief: Map = seen
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(name, shown)| (name.clone(), get(shown, "title").cloned().unwrap_or(Value::Null)))
-        .collect();
-    py::repr(&Value::Map(brief))
+/// `{n: s.get('title') for n, s in seen.items()}`: each page's answer read with Python's get.
+fn titles(seen: &Value) -> Result<String> {
+    let mut brief = Map::new();
+    for (name, shown) in seen.as_object().into_iter().flatten() {
+        brief.insert(
+            name.clone(),
+            py::get_of(shown, "title")?.cloned().unwrap_or(Value::Null),
+        );
+    }
+    Ok(py::repr(&Value::Map(brief)))
 }
 
 /// `run()`: the steps before, stopped and others on one profile; the problems.
@@ -205,21 +207,24 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let mut proc = bench::spawn(&launch_command(browser, &profile, server.port()), false)?;
     let mut port = None;
     let ran = (|| -> Result<()> {
-        let mut step = |name: &str, found: Vec<String>, seen: &Value| {
-            let _ = writeln!(out, "{}  {name}: {}", common::verdict(&found), titles(seen));
+        // the line is written whole or not at all: a page's answer that is no dict ends the run there
+        let mut step = |name: &str, found: Vec<String>, seen: &Value| -> Result<()> {
+            let shown = titles(seen)?;
+            let _ = writeln!(out, "{}  {name}: {shown}", common::verdict(&found));
             problems.extend(found);
+            Ok(())
         };
         let devtools = devtools_port(&profile)?;
         port = Some(devtools);
         py::sleep(4.0);
         let seen = visit_all(devtools)?;
-        step("before", before_problems(&seen)?, &seen);
+        step("before", before_problems(&seen)?, &seen)?;
         type_lines(devtools)?;
         asked.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let seen = visit_all(devtools)?;
         let hosts = asked.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        step("stopped", stopped_problems(&seen, &hosts)?, &seen);
-        step("others", others_problems(&seen)?, &seen);
+        step("stopped", stopped_problems(&seen, &hosts)?, &seen)?;
+        step("others", others_problems(&seen)?, &seen)?;
         Ok(())
     })();
     match ran {

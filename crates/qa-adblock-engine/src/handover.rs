@@ -19,7 +19,7 @@ use thoron_qa::http::{Protocol, Server};
 use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 
-use crate::common::{self, eval_checked, get, open_tab};
+use crate::common::{self, eval_checked, open_tab};
 use crate::Options;
 
 pub const UBO_ID: &str = "fkgkibajhfbepljeaefdnfnegdcjomkh";
@@ -249,7 +249,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             "{}",
         )?;
         extensions.close();
-        let kept = installed(&profile) && py::eq_of(get(&info, "state"), &json!("ENABLED"));
+        // `installed(profile) and info.get("state") == "ENABLED"`: get only when it is installed
+        let kept = installed(&profile) && py::eq_of(common::pget(&info, "state")?, &json!("ENABLED"));
         let found = if kept {
             Vec::new()
         } else {

@@ -135,9 +135,9 @@ pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     )?;
+    // `if "exceptionDetails" in reply: raise RuntimeError(reply["exceptionDetails"].get("text", "the page threw"))`
     if let Some(details) = reply.get("exceptionDetails") {
-        let text = details
-            .get("text")
+        let text = py::get_of(details, "text")?
             .map(py::str)
             .unwrap_or_else(|| "the page threw".into());
         return Err(Error::Runtime(text));
@@ -186,13 +186,13 @@ pub fn host_of(request: &Request) -> String {
     host.split(':').next().unwrap_or("").to_string()
 }
 
-/// `int(self.headers.get("Content-Length") or 0)`.
-pub fn content_length(request: &Request) -> i64 {
-    request
-        .header("Content-Length")
-        .filter(|v| !v.is_empty())
-        .and_then(py::int)
-        .unwrap_or(0)
+/// `int(self.headers.get("Content-Length") or 0)`: None where int() raises ValueError, which ends Python's handler
+/// with no answer (the caller aborts the connection).
+pub fn content_length(request: &Request) -> Option<i64> {
+    match request.header("Content-Length").filter(|v| !v.is_empty()) {
+        None => Some(0),
+        Some(text) => py::int(text),
+    }
 }
 
 /// What a page posted: `json.loads(body.decode("utf-8"))`, None when it is not JSON.

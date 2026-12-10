@@ -25,8 +25,8 @@ pub const MENU_URL: &str = "chrome://adblock-menu.top-chrome/";
 pub const ADDED_LIST: &str = "https://ublockorigin.github.io/uAssets/filters/lan-block.txt";
 pub const SETTLE_S: f64 = 3.0;
 pub const TAKEN: [&str; 2] = ["updated", "unchanged"];
-pub const MIN_RULES_EACH: i64 = 100;
-pub const MIN_RULES_ALL: i64 = 100_000;
+pub const MIN_RULES_EACH: i128 = 100;
+pub const MIN_RULES_ALL: i128 = 100_000;
 
 /// `[entry for entry in lists if entry.get("enabled")]`: Python's iteration and its errors.
 fn used(lists: &Value) -> Result<Vec<Value>> {

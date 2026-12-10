@@ -985,7 +985,10 @@ fn is_method_target(found: &Map, request: &Request) -> bool {
 fn handle(found: &Map, state: &Mutex<Seen>, request: &Request, reply: &mut Responder) {
     let html = "text/html; charset=utf-8";
     if request.method == "POST" {
-        let length = common::content_length(request);
+        let Some(length) = common::content_length(request) else {
+            reply.abort();
+            return;
+        };
         if is_method_target(found, request) && length <= 65536 {
             send(reply, 200, "text/plain", b"ok", &[]);
             return;

@@ -298,7 +298,11 @@ fn header_server(found: &Map) -> Result<(Server, Posted)> {
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let plain = of(&[("Content-Type", "text/plain")]);
         if request.method == "POST" {
-            if request.path != "/result" || common::content_length(request) > 65536 {
+            let Some(length) = common::content_length(request) else {
+                reply.abort();
+                return;
+            };
+            if request.path != "/result" || length > 65536 {
                 send(reply, 404, &plain, b"refused");
                 return;
             }

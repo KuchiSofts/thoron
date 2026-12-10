@@ -252,7 +252,7 @@ fn one(
     let mut run = Map::new();
     run.insert("hosts".into(), Value::Map(hosts(&text)));
     run.insert("build".into(), build_of(&text).map(Value::from).unwrap_or(Value::Null));
-    if let Some(parts) = digest(&text, names, Some(launched)).into_object() {
+    if let Some(parts) = digest(&text, names, Some(launched))?.into_object() {
         run.extend(parts);
     }
     run.insert("arrived".into(), Value::Map(held));

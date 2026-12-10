@@ -65,16 +65,20 @@ pub const READ: &str = r#"JSON.stringify(Array.from(document.querySelectorAll('.
   text: (p.querySelector('.licence, .license') || {}).textContent || '',
 })))"#;
 
-fn field(p: &Value, key: &str) -> Result<String> {
-    p.get(key).map(py::str).ok_or_else(|| Error::key(key))
+/// `p["name"].strip()`: Python's indexing and its `str.strip`, with their errors.
+fn name_of(p: &Value) -> Result<String> {
+    Ok(py::strip(&py::text_for(py::index_of(p, "name")?, "strip")?).to_string())
 }
 
-/// `{p["name"].strip(): p[key]}`: a later product of the same name counts.
-fn by_name(products: &[Value], key: &str) -> Result<Vec<(String, String)>> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    for p in products {
-        let name = py::strip(&field(p, "name")?).to_string();
-        let value = field(p, key)?;
+/// `{p["name"].strip(): p[key] for p in products}`: a later product of the same name counts.
+fn by_name(products: &Value, key: Option<&str>) -> Result<Vec<(String, Value)>> {
+    let mut out: Vec<(String, Value)> = Vec::new();
+    for p in py::iter_of(products)? {
+        let name = name_of(&p)?;
+        let value = match key {
+            Some(key) => py::index_of(&p, key)?.clone(),
+            None => p.clone(),
+        };
         match out.iter_mut().find(|(n, _)| *n == name) {
             Some(entry) => entry.1 = value,
             None => out.push((name, value)),
@@ -83,28 +87,23 @@ fn by_name(products: &[Value], key: &str) -> Result<Vec<(String, String)>> {
     Ok(out)
 }
 
-fn lookup<'a>(names: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    names.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+fn lookup<'a>(names: &'a [(String, Value)], name: &str) -> Option<&'a Value> {
+    names.iter().find(|(n, _)| n == name).map(|(_, v)| v)
 }
 
-pub fn listed_problems(products: &[Value]) -> Result<Vec<String>> {
-    let mut names: Vec<(String, Value)> = Vec::new();
-    for p in products {
-        let name = py::strip(&field(p, "name")?).to_string();
-        match names.iter_mut().find(|(n, _)| *n == name) {
-            Some(entry) => entry.1 = p.clone(),
-            None => names.push((name, p.clone())),
-        }
-    }
+pub fn listed_problems(products: &Value) -> Result<Vec<String>> {
+    let names = by_name(products, None)?;
     let repr = thoron_common::python::repr;
     let mut out: Vec<String> = ENTRIES
         .iter()
-        .filter(|name| !names.iter().any(|(n, _)| n == *name))
+        .filter(|name| lookup(&names, name).is_none())
         .map(|name| format!("listed: {} is not on the page", repr(name)))
         .collect();
     for name in ENTRIES {
-        if let Some((_, p)) = names.iter().find(|(n, _)| n == name) {
-            if py::strip(&field(p, "text")?).chars().count() < 100 {
+        if let Some(p) = lookup(&names, name) {
+            // `len(names[name]["text"].strip()) < 100`
+            let text = py::text_for(py::index_of(p, "text")?, "strip")?;
+            if py::strip(&text).chars().count() < 100 {
                 out.push(format!("listed: {} has no licence text", repr(name)));
             }
         }
@@ -112,8 +111,8 @@ pub fn listed_problems(products: &[Value]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-pub fn texts_problems(products: &[Value]) -> Result<Vec<String>> {
-    let names = by_name(products, "text")?;
+pub fn texts_problems(products: &Value) -> Result<Vec<String>> {
+    let names = by_name(products, Some("text"))?;
     let repr = thoron_common::python::repr;
     let mut out = Vec::new();
     for (name, wants) in TEXTS {
@@ -121,7 +120,8 @@ pub fn texts_problems(products: &[Value]) -> Result<Vec<String>> {
             continue;
         };
         for want in wants {
-            if !text.contains(want) {
+            // `want not in names[name]`: Python's `in` on whatever the page gave
+            if !py::in_of(want, text)? {
                 out.push(format!("texts: {} does not hold {}", repr(name), repr(want)));
             }
         }
@@ -156,10 +156,6 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         let reply = util::evaluate(&mut ws, READ)?;
         ws.close();
         let products = util::loads_or(&util::result_value(&reply)?, "[]")?;
-        let products = products
-            .as_array()
-            .cloned()
-            .ok_or_else(|| Error::Value(format!("not a list: {}", py::repr(&products))))?;
         let steps = [
             ("listed", listed_problems(&products)?),
             ("texts", texts_problems(&products)?),
@@ -169,7 +165,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 out,
                 "{}  {name}: {} entries on the page",
                 if found.is_empty() { "PASS" } else { "FAIL" },
-                products.len()
+                py::len_of(&products)?
             );
             problems.extend(found);
         }

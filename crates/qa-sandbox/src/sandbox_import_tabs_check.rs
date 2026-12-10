@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Map, Value};
+use thoron_qa::error::{Error, Result as QaResult};
 use thoron_qa::files;
 use thoron_qa::py;
 use thoron_qa::sandbox_install_check::Results;
@@ -321,6 +322,17 @@ fn object_at(map: &Map, key: &str) -> Map {
         .unwrap_or_default()
 }
 
+/// `any((store.get("reasons") or {}).values())`: Python's AttributeError for reasons that are not a dict.
+fn reasons_given(reasons: Option<&Value>) -> QaResult<bool> {
+    match &py::or_else(reasons.cloned().unwrap_or(Value::Null), json!({})) {
+        Value::Map(map) => Ok(map.values().any(py::truthy)),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'values'",
+            other.type_name()
+        ))),
+    }
+}
+
 /// What each step found wrong: the imports, the tabs, the extensions and the report.
 pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
     let mut imported = Vec::new();
@@ -354,11 +366,14 @@ pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
         None => String::new(),
     };
     tabs.extend(compare_tabs(&expected_windows()?, &session));
+    // Python's errors on what the browser gave end the check as its uncaught exception did: its last line, exit 1
+    let raised = |e: Error| SystemExit(e.line());
+    // `{e.get("id"): e for e in listed if isinstance(e, dict)}`: Python's iteration, a key that must hash
     let listed = json_of(found.get("extensions"), json!([]));
     let mut by_id: Vec<(Value, Map)> = Vec::new();
-    for e in list(Some(&listed)) {
-        if let Value::Map(e) = e {
-            let id = value(e.get("id"));
+    for e in py::iter_of(&listed).map_err(raised)? {
+        if let Value::Map(e) = &e {
+            let id = py::hashable(&value(e.get("id"))).map_err(raised)?.clone();
             match by_id.iter_mut().find(|(k, _)| py::eq(k, &id)) {
                 Some(slot) => slot.1 = e.clone(),
                 None => by_id.push((id, e.clone())),
@@ -368,8 +383,9 @@ pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
     let store = by_id.iter().find(|(k, _)| k == STORE_EXTENSION).map(|(_, e)| e);
     match store.filter(|e| !e.is_empty()) {
         None => {
-            let mut ids: Vec<Value> = by_id.iter().map(|(k, _)| k.clone()).collect();
-            ids.sort_by_key(py::str);
+            // `sorted(by_id)`: keys of mixed types are Python's TypeError
+            let ids = Value::List(by_id.iter().map(|(k, _)| k.clone()).collect());
+            let ids = py::sorted(&ids).map_err(raised)?;
             extensions.push(format!(
                 "the store extension is not installed ({})",
                 py::repr(&Value::List(ids))
@@ -384,7 +400,7 @@ pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
                     py::repr_of(state),
                     py::repr_of(store.get("location"))
                 ));
-            } else if state.is_some_and(|s| s == "DISABLED") && object_at(store, "reasons").values().any(py::truthy) {
+            } else if state.is_some_and(|s| s == "DISABLED") && reasons_given(store.get("reasons")).map_err(raised)? {
                 // off until its access is accepted: none of the other reasons (a suspicious or damaged install, a
                 // policy)
                 extensions.push(format!(
@@ -397,30 +413,48 @@ pub fn problems(found: &Results) -> Result<Steps, SystemExit> {
     if by_id.iter().any(|(k, _)| k == UNPACKED_EXTENSION) {
         extensions.push("the unpacked extension was installed".to_string());
     }
-    let report_found = object_of(&json_of(found.get("report"), json!({})));
-    let counted = object_at(&report_found, "imported");
-    let left_out = object_at(&report_found, "left_out");
+    // `report.get("imported") or {}`, `report.get("left_out") or {}` and their gets: Python's AttributeError for
+    // what is not a dict
+    let report_found = json_of(found.get("report"), json!({}));
+    let counted = py::or_else(
+        py::get_of(&report_found, "imported")
+            .map_err(raised)?
+            .cloned()
+            .unwrap_or(Value::Null),
+        json!({}),
+    );
+    let left_out = py::or_else(
+        py::get_of(&report_found, "left_out")
+            .map_err(raised)?
+            .cloned()
+            .unwrap_or(Value::Null),
+        json!({}),
+    );
+    let count = |of: &Value, key: &str| py::get_of(of, key).map(|v| v.cloned()).map_err(raised);
+    let open_tabs = count(&counted, "open_tabs")?;
+    let to_install = count(&counted, "extensions_to_install_from_the_store")?;
+    let not_from_store = count(&left_out, "extensions_not_from_the_store")?;
     let chrome = read_golden("chrome")?;
     let want_tabs: usize = list(chrome.get("session").and_then(|s| s.get("windows")))
         .iter()
         .map(|w| list(w.get("tabs")).len())
         .sum();
-    if !py::eq_of(counted.get("open_tabs"), &json!(want_tabs)) {
+    if !py::eq_of(open_tabs.as_ref(), &json!(want_tabs)) {
         the_report.push(format!(
             "open tabs counted {}, not {want_tabs}",
-            py::repr_of(counted.get("open_tabs"))
+            py::repr_of(open_tabs.as_ref())
         ));
     }
-    if !py::eq_of(counted.get("extensions_to_install_from_the_store"), &json!(1)) {
+    if !py::eq_of(to_install.as_ref(), &json!(1)) {
         the_report.push(format!(
             "extensions to install counted {}",
-            py::repr_of(counted.get("extensions_to_install_from_the_store"))
+            py::repr_of(to_install.as_ref())
         ));
     }
-    if !py::eq_of(left_out.get("extensions_not_from_the_store"), &json!(1)) {
+    if !py::eq_of(not_from_store.as_ref(), &json!(1)) {
         the_report.push(format!(
             "extensions left out counted {}",
-            py::repr_of(left_out.get("extensions_not_from_the_store"))
+            py::repr_of(not_from_store.as_ref())
         ));
     }
     let report_text = py::str_of(found.get("report"));

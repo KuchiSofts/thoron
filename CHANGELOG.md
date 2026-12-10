@@ -371,6 +371,7 @@ Explanations live in the design docs under `docs/design/`.
 ### Fixed
 - **QA tools:** the Linux apt repository and portable lock checks report a broken probe result as their Python versions did: a result of the wrong shape ends the check with Python's error and exit 1, where the Rust checks could report PASSED.
 - **QA tools:** the site crash check no longer reports a page as fine when the page gives back an answer of an unexpected type; it ends as the Python check did.
+- **QA tools:** every check reads what a page, the ad blocker's menu, a probe or the browser answers as its Python version did, with Python's errors: an answer of the wrong type ends the check with the Python check's verdict or error, where the Rust check could pass it or name another problem. The proceed and trust checks accept only a real true or false, as Python's `is` did, and step lines show values as Python printed them.
 - **QA tools:** the Linux settings import and dark mode checks, and the ad blocker's strict page and list viewer checks, test what a page or probe gave the way Python did: an address is found in a list only as a whole item, not as part of a longer one, and a text is shown without quotes.
 - **QA tools:** the Windows Sandbox checks read every value the way Windows PowerShell 5.1 read it (a number like 1.50 keeps its digits; keys that differ only in case and numbers past a double are refused with PowerShell's words) and send DevTools messages exactly as the scripts sent them.
 - **QA tools:** a benchmark series with no runs is refused with Python's exact words.

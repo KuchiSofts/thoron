@@ -146,11 +146,11 @@ fn test_export() {
 fn test_sites() {
     let exported = tc::WANTED_SITES.join("\n") + "\n";
     assert_eq!(
-        tc::sites_problems("3 sites were allowed.", &json!(tc::WANTED_SITES), &exported).unwrap(),
+        tc::sites_problems(&json!("3 sites were allowed."), &json!(tc::WANTED_SITES), &exported).unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
-        tc::sites_problems("0 sites were allowed.", &json!([]), "")
+        tc::sites_problems(&json!("0 sites were allowed."), &json!([]), "")
             .unwrap()
             .len(),
         7
@@ -344,7 +344,7 @@ fn test_rows_and_answers_of_another_shape_end_as_python_ended() {
         "TypeError: '<' not supported between instances of 'str' and 'int'"
     );
     assert_eq!(
-        line(tc::sites_problems("3 sites were allowed.", &json!(5), "")),
+        line(tc::sites_problems(&json!("3 sites were allowed."), &json!(5), "")),
         "TypeError: argument of type 'int' is not iterable"
     );
     assert_eq!(

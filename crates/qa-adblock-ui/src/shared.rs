@@ -264,13 +264,9 @@ pub fn text_of(value: &Value, key: &str) -> String {
 }
 
 /// `needle in haystack` for what the page gave: a list's item, a text's part, a dict's key.
-pub fn is_in(needle: &str, haystack: &Value) -> bool {
-    match haystack {
-        Value::List(items) => items.iter().any(|item| item.as_str() == Some(needle)),
-        Value::Str(text) => text.contains(needle),
-        Value::Map(map) => map.contains_key(needle),
-        _ => false,
-    }
+pub fn is_in(needle: &str, haystack: &Value) -> Result<bool> {
+    // Python's TypeError for what `in` cannot look into
+    py::in_of(needle, haystack)
 }
 
 /// `d.get(key)` as Python runs it on what a page gave: None for a missing key, AttributeError for a value that
@@ -361,8 +357,9 @@ pub fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 /// The checks' `_eval` that raises: a RuntimeError with the page's own text when it threw.
 pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     let reply = evaluate(ws, expression, true)?;
+    // `reply["exceptionDetails"].get("text", "the page threw")`: Python's get on what the page gave
     if let Some(details) = reply.get("exceptionDetails") {
-        let text = get(details, "text")
+        let text = py::get_of(details, "text")?
             .map(py::str)
             .unwrap_or_else(|| "the page threw".to_string());
         return Err(Error::Runtime(text));
@@ -393,10 +390,8 @@ pub fn activate(port: u16, target: &Value) -> Result<()> {
 
 /// `json.loads(urlopen(f"http://127.0.0.1:{port}/json/list").read())`: the browser's targets.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    listing
-        .try_list()
-        .map_err(|other| Error::Type(format!("'{}' object is not iterable", type_name(&other))))
+    // `for t in json.loads(...)`: a dict gives its keys, as in Python
+    py::iter_of(&http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?)
 }
 
 /// The middle of an element's box as the checks read it (`box["x"] + box["width"] / 2`, and so on).

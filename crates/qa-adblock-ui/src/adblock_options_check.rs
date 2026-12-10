@@ -213,8 +213,8 @@ impl Server {
 /// `_title()`: the title DevTools lists for the target `target_id` ("" when it lists none).
 fn title(port: u16, target_id: &Value) -> Result<Value> {
     for target in shared::targets(port)? {
-        if py::eq_of(shared::get(&target, "id"), target_id) {
-            return Ok(shared::get(&target, "title").cloned().unwrap_or(json!("")));
+        if py::eq_of(py::get_of(&target, "id")?, target_id) {
+            return Ok(py::get_of(&target, "title")?.cloned().unwrap_or(json!("")));
         }
     }
     Ok(json!(""))
@@ -313,7 +313,7 @@ impl<'a> Run<'a> {
         if !py::truthy(&text) {
             text = json!("");
         }
-        Ok(shared::is_in(PAGE_HOST, &text) && shared::is_in("remote fonts allowed", &text))
+        Ok(shared::is_in(PAGE_HOST, &text)? && shared::is_in("remote fonts allowed", &text)?)
     }
 
     fn close(mut self) -> Result<()> {

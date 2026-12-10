@@ -145,16 +145,22 @@ pub fn launch(browser: &Path, profile: &Path, port: u16) -> Result<Process> {
 
 /// `_settings_tabs()`: the browser's chrome://adblock tabs.
 fn settings_tabs(port: u16) -> Result<Vec<Value>> {
-    Ok(shared::targets(port)?
-        .into_iter()
-        .filter(|t| shared::text_of(t, "url").starts_with("chrome://adblock/"))
-        .collect())
+    // `t.get("url", "").startswith("chrome://adblock/")` of each, as Python reads it
+    let mut out = Vec::new();
+    for t in shared::targets(port)? {
+        let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+        if py::text_for(&url, "startswith")?.starts_with("chrome://adblock/") {
+            out.push(t);
+        }
+    }
+    Ok(out)
 }
 
 fn ids(port: u16) -> Result<Vec<Value>> {
     settings_tabs(port)?
         .iter()
-        .map(|t| shared::item(t, "id").cloned())
+        // `{t["id"] for t in ...}`: each id must hash
+        .map(|t| shared::item(t, "id").and_then(|id| py::hashable(id).cloned()))
         .collect()
 }
 
@@ -196,10 +202,13 @@ fn click(page: &mut WebSocket, element_id: &str) -> Result<()> {
 fn asked(port: u16, before: &[Value]) -> Result<(Value, Option<WebSocket>)> {
     for _ in 0..20 {
         py::sleep(0.5);
-        let new: Vec<Value> = settings_tabs(port)?
-            .into_iter()
-            .filter(|t| !shared::get(t, "id").is_some_and(|id| py::contains(before, id)))
-            .collect();
+        // `[t for t in _settings_tabs(port) if t["id"] not in before]`
+        let mut new: Vec<Value> = Vec::new();
+        for t in settings_tabs(port)? {
+            if !py::contains(before, py::hashable(shared::item(&t, "id")?)?) {
+                new.push(t);
+            }
+        }
         if let Some(first) = new.first() {
             let mut ws = shared::connect(first)?;
             py::sleep(1.5);
@@ -236,7 +245,7 @@ fn steps_on(
                         )?,
                         "[]",
                     )?;
-                    if !shared::is_in(&list_url(server_port, name), &lists) {
+                    if !shared::is_in(&list_url(server_port, name), &lists)? {
                         found.push(format!("abp: the list was not added ({})", py::str(&lists)));
                     }
                 }
@@ -253,10 +262,12 @@ fn steps_on(
     let before = ids(port)?;
     eval(page, "location.href = document.getElementById('abp').href; 1")?;
     py::sleep(3.0);
-    let opened = settings_tabs(port)?
-        .iter()
-        .filter(|t| !shared::get(t, "id").is_some_and(|id| py::contains(&before, id)))
-        .count();
+    let mut opened = 0;
+    for t in settings_tabs(port)? {
+        if !py::contains(&before, py::hashable(shared::item(&t, "id")?)?) {
+            opened += 1;
+        }
+    }
     let found = if opened > 0 {
         vec![format!("script: a page opened {opened} tab(s) without a click")]
     } else {

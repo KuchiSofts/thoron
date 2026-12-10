@@ -84,14 +84,17 @@ pub fn shown_problems(found: &Value) -> Result<Vec<String>> {
     Ok(out)
 }
 
-pub fn opens_problems(urls: &[String]) -> Vec<String> {
-    if !urls.iter().any(|u| u.starts_with("chrome://adblock")) {
-        return vec![format!(
-            "opens: no chrome://adblock tab after the click ({})",
-            shared::str_list(urls)
-        )];
+pub fn opens_problems(urls: &[Value]) -> Result<Vec<String>> {
+    // `any(u.startswith("chrome://adblock") for u in urls)`: stops at the first that does
+    for u in urls {
+        if py::text_for(u, "startswith")?.starts_with("chrome://adblock") {
+            return Ok(Vec::new());
+        }
     }
-    Vec::new()
+    Ok(vec![format!(
+        "opens: no chrome://adblock tab after the click ({})",
+        py::repr(&Value::List(urls.to_vec()))
+    )])
 }
 
 pub fn hidden_problems(found: &Value) -> Result<Vec<String>> {
@@ -138,12 +141,15 @@ fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 }
 
 /// `_tabs()`: the addresses of the pages the browser has open.
-fn tabs(port: u16) -> Result<Vec<String>> {
-    Ok(shared::targets(port)?
-        .iter()
-        .filter(|t| py::eq_of(shared::get(t, "type"), &json!("page")))
-        .map(|t| shared::text_of(t, "url"))
-        .collect())
+fn tabs(port: u16) -> Result<Vec<Value>> {
+    // `[t.get("url", "") for t in ... if t.get("type") == "page"]`
+    let mut out = Vec::new();
+    for t in shared::targets(port)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            out.push(py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!("")));
+        }
+    }
+    Ok(out)
 }
 
 type StepsFn<'a> = dyn FnMut(&mut WebSocket, u16) -> Result<Vec<String>> + 'a;
@@ -198,8 +204,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         }
         py::sleep(2.0);
         let urls = tabs(port)?;
-        let more = opens_problems(&urls);
-        let _ = writeln!(out, "{}  opens: {}", verdict(&more), shared::str_list(&urls));
+        let more = opens_problems(&urls)?;
+        let _ = writeln!(out, "{}  opens: {}", verdict(&more), py::repr(&Value::List(urls)));
         Ok(problems.into_iter().chain(more).collect())
     };
     let mut problems = session(browser, work, true, &mut on)?;

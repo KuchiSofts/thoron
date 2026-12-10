@@ -257,7 +257,7 @@ pub fn step_problems(step: &str, seen: &Value, host: &str) -> Result<Vec<String>
     }
     let saved = shared::get(seen, "saved").cloned().unwrap_or(json!(""));
     for line in &want.saved_has {
-        if !shared::is_in(line, &saved) {
+        if !shared::is_in(line, &saved)? {
             out.push(format!(
                 "{step}: My rules on disk do not have {}",
                 thoron_common::python::repr(line)
@@ -265,7 +265,7 @@ pub fn step_problems(step: &str, seen: &Value, host: &str) -> Result<Vec<String>
         }
     }
     for text in &want.saved_not {
-        if shared::is_in(text, &saved) {
+        if shared::is_in(text, &saved)? {
             out.push(format!(
                 "{step}: My rules on disk have {}",
                 thoron_common::python::repr(text)

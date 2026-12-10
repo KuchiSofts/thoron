@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
-use thoron_common::pyjson::{json, Map, Value, NULL};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
@@ -147,7 +147,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
             shared::type_name(&about)
         )));
     }
-    if !shared::is_in("Expires: ", &about) {
+    if !shared::is_in("Expires: ", &about)? {
         out.push(format!(
             "builtin: what the list says of itself is {}",
             py::repr_of(get("about"))
@@ -305,7 +305,8 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<()> {
     let deadline = py::monotonic() + seconds;
     while py::monotonic() < deadline {
         let text = eval_checked(ws, "document.getElementById('message').textContent")?;
-        if shared::is_in(words, if py::truthy(&text) { &text } else { &NULL }) {
+        // `words in (text or "")`
+        if shared::is_in(words, &py::or_else(text, json!("")))? {
             return Ok(());
         }
         py::sleep(0.5);

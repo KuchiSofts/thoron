@@ -363,10 +363,11 @@ pub fn export_problems(text: &str, rows: &Value) -> Result<Vec<String>> {
     Ok(out)
 }
 
-pub fn sites_problems(message: &str, allowed: &Value, exported: &str) -> Result<Vec<String>> {
+pub fn sites_problems(message: &Value, allowed: &Value, exported: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if message != format!("{} sites were allowed.", WANTED_SITES.len()) {
-        out.push(format!("sites: the page says {}", thoron_common::python::repr(message)));
+    // `message != f"..."`: what the page said, of whatever type
+    if !py::eq(message, &json!(format!("{} sites were allowed.", WANTED_SITES.len()))) {
+        out.push(format!("sites: the page says {}", py::repr(message)));
     }
     let lines = py::splitlines(exported);
     for pattern in WANTED_SITES {
@@ -518,7 +519,7 @@ impl Server {
 }
 
 /// `_wait_message()`: the page's message once it has `words`, or the last one after `seconds`.
-fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String> {
+fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<Value> {
     let deadline = py::monotonic() + seconds;
     let mut text = json!("");
     while py::monotonic() < deadline {
@@ -529,7 +530,8 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String>
         }
         py::sleep(0.5);
     }
-    Ok(py::str(&text))
+    // what the page gave, as it is: the caller reads it as Python's text
+    Ok(text)
 }
 
 /// `_wait_file()`: the text of the file the page saved as `pattern`, once it is complete; "" when none came.
@@ -570,14 +572,6 @@ fn rows(ws: &mut WebSocket) -> Result<Value> {
     shared::loads_or(&eval_checked(ws, READ_ROWS)?, "[]")
 }
 
-fn text_or_empty(value: Value) -> String {
-    if py::truthy(&value) {
-        py::str(&value)
-    } else {
-        String::new()
-    }
-}
-
 fn steps_on(
     settings: &mut WebSocket,
     page: &mut WebSocket,
@@ -598,7 +592,7 @@ fn steps_on(
             py::dumps(&json!(filters))
         ),
     )?;
-    let message = wait_message(settings, "not filters", 30.0)?;
+    let message = py::text_for(&wait_message(settings, "not filters", 30.0)?, "startswith")?;
     steps.report("filters", filters_problems(&message), &message);
     py::sleep(SETTLE_S); // the rules are built in
 
@@ -694,9 +688,14 @@ fn steps_on(
     files::write_text(&rules_file, IMPORTED_RULES).map_err(|e| files::open_error(&e, &rules_file))?;
     pick_file(settings, "#import-rules-file", &rules_file)?;
     wait_message(settings, "added below your rules", 30.0)?;
-    let rule_box = text_or_empty(eval_checked(settings, "document.getElementById('my-rules').value")?);
+    let rule_box = py::or_else(
+        eval_checked(settings, "document.getElementById('my-rules').value")?,
+        json!(""),
+    );
     eval_checked(settings, "document.getElementById('export-rules').click(); 1")?;
     let exported = wait_file(downloads, "my-rules-*.txt", 20.0)?;
+    // `box.splitlines()` is the first thing done with it
+    let rule_box = py::text_for(&rule_box, "splitlines")?;
     steps.report("rules", rules_problems(&rule_box, &exported), py::strip(&rule_box));
 
     // colorblind: the menu's colours follow the setting (on, off, then on again for the troubleshooting info,
@@ -769,7 +768,8 @@ fn steps_on(
     )?;
     eval_checked(settings, "document.getElementById('copy-info').click(); 1")?;
     wait_message(settings, "troubleshooting info was", 30.0)?;
-    let text = text_or_empty(eval_checked(settings, "window.copiedInfo || ''")?);
+    let text = py::or_else(eval_checked(settings, "window.copiedInfo || ''")?, json!(""));
+    let text = py::text_for(&text, "splitlines")?;
     steps.report("info", info_problems(&text), py::strip(&text));
     Ok(())
 }

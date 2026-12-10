@@ -35,10 +35,10 @@ fn test_shown() {
 #[test]
 fn test_opens() {
     assert_eq!(
-        sl::opens_problems(&["chrome://settings/".into(), "chrome://adblock/".into()]),
+        sl::opens_problems(&[json!("chrome://settings/"), json!("chrome://adblock/")]).unwrap(),
         Vec::<String>::new()
     );
-    assert!(!sl::opens_problems(&["chrome://settings/".into()]).is_empty());
+    assert!(!sl::opens_problems(&[json!("chrome://settings/")]).unwrap().is_empty());
 }
 
 #[test]
@@ -67,10 +67,26 @@ fn the_texts_are_pythons() {
         ]
     );
     assert_eq!(
-        sl::opens_problems(&["chrome://settings/".into()]),
+        sl::opens_problems(&[json!("chrome://settings/")]).unwrap(),
         ["opens: no chrome://adblock tab after the click (['chrome://settings/'])"]
     );
     let args = sl::launch_command(Path::new("b"), Path::new("p"), false);
     assert!(args.contains(&"--disable-features=ThoronNativeAdblock".to_string()));
     assert!(args.contains(&"--window-size=1400,900".to_string()));
+}
+
+/// A tab's address that is no text ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_an_address_of_another_type_ends_as_python_ended() {
+    let line = |urls: &[Value]| sl::opens_problems(urls).map_err(|e| e.line());
+    assert_eq!(
+        line(&[json!(5)]),
+        Err("AttributeError: 'int' object has no attribute 'startswith'".into())
+    );
+    // `any` stops at the first that does
+    assert_eq!(line(&[json!("chrome://adblock/"), json!(5)]), Ok(vec![]));
+    assert_eq!(
+        line(&[json!(null), json!("chrome://adblock/")]),
+        Err("AttributeError: 'NoneType' object has no attribute 'startswith'".into())
+    );
 }

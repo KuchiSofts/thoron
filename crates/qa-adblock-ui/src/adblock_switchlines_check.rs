@@ -197,7 +197,7 @@ impl Server {
     }
 }
 
-fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String> {
+fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<Value> {
     let deadline = py::monotonic() + seconds;
     let mut text = json!("");
     while py::monotonic() < deadline {
@@ -211,7 +211,8 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String>
         }
         py::sleep(0.5);
     }
-    Ok(py::str(&text))
+    // what the page gave, as it is: the caller reads it as Python's text
+    Ok(text)
 }
 
 /// ASK: a message of chrome://adblock, as its own script sends it; its answer as JSON text.
@@ -235,12 +236,13 @@ fn steps_on(settings: &mut WebSocket, port: u16, downloads: &Path, steps: &mut S
     py::sleep(SETTLE_S);
     eval_checked(settings, &save_script(&format!("{RULES}{SWITCHES}")))?;
     let message = wait_message(settings, "Your rules are saved", 30.0)?;
-    let value = eval_checked(settings, "document.getElementById('my-rules').value")?;
-    let rule_box = if py::truthy(&value) {
-        py::str(&value)
-    } else {
-        String::new()
-    };
+    let rule_box = py::or_else(
+        eval_checked(settings, "document.getElementById('my-rules').value")?,
+        json!(""),
+    );
+    // `message.startswith(...)`, then `box.strip()`: Python's AttributeError for what is no text
+    let message = py::text_for(&message, "startswith")?;
+    let rule_box = py::text_for(&rule_box, "strip")?;
     steps.report("apply", apply_problems(&message, &rule_box), &message);
 
     let sites = shared::loads_or(&eval_checked(settings, &ask("'getSites'"))?, "{}")?;
@@ -252,7 +254,7 @@ fn steps_on(settings: &mut WebSocket, port: u16, downloads: &Path, steps: &mut S
     );
 
     eval_checked(settings, &save_script(&format!("{RULES}{UNKNOWN}")))?;
-    let message = wait_message(settings, "These lines", 30.0)?;
+    let message = py::text_for(&wait_message(settings, "These lines", 30.0)?, "startswith")?;
     steps.report("unknown", unknown_problems(&message), &message);
 
     let mut titles = Map::new();

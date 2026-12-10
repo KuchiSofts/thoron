@@ -403,8 +403,9 @@ fn steps_on(b: &mut Browser, server: &Server, steps: &mut Steps) -> Result<()> {
     };
     let blocking_now = |settings: &mut WebSocket| -> Result<Value> {
         let answer = call(settings, "getSettings", json!([]))?;
-        let answer = if py::truthy(&answer) { answer } else { json!({}) };
-        Ok(get_or_none(&answer, "blocking"))
+        // `(_call(...) or {}).get("blocking")`
+        let answer = py::or_else(answer, json!({}));
+        Ok(shared::pget(&answer, "blocking")?.cloned().unwrap_or(Value::Null))
     };
     press(&mut page)?;
     let first = blocking_now(&mut settings)?;

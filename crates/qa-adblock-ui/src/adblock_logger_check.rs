@@ -344,15 +344,6 @@ fn read_rows(logger: &mut WebSocket) -> Result<Value> {
     shared::loads_or(&eval(logger, READ_ROWS)?, "[]")
 }
 
-/// `_eval(...) or ""` as text.
-fn text_or_empty(value: Value) -> String {
-    if py::truthy(&value) {
-        py::str(&value)
-    } else {
-        String::new()
-    }
-}
-
 fn steps_on(
     logger: &mut WebSocket,
     page: &mut WebSocket,
@@ -439,14 +430,23 @@ fn steps_on(
         let mut text = String::new();
         for _ in 0..60 {
             py::sleep(0.5);
-            text = text_or_empty(eval(
-                logger,
-                &why_row(
-                    kind,
-                    url_part,
-                    "const w = tr.querySelector('.why'); return w ? w.textContent : '';",
-                ),
-            )?);
+            let value = py::or_else(
+                eval(
+                    logger,
+                    &why_row(
+                        kind,
+                        url_part,
+                        "const w = tr.querySelector('.why'); return w ? w.textContent : '';",
+                    ),
+                )?,
+                json!(""),
+            );
+            // `if text and not text.startswith("Looking")`: an empty answer is "", what is no text has no startswith
+            text = if py::truthy(&value) {
+                py::text_for(&value, "startswith")?
+            } else {
+                String::new()
+            };
             if !text.is_empty() && !text.starts_with("Looking") {
                 break;
             }

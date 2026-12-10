@@ -10,7 +10,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use thoron_common::pyjson::json;
+use thoron_common::pyjson::{json, Value};
 
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
 use thoron_qa::error::Result;
@@ -86,24 +86,31 @@ pub const TEXT: &str = r#"(() => {
   return parts.join('\n');
 })()"#;
 
-pub fn language_problems(lang: &str, text: &str) -> Vec<String> {
+pub fn language_problems(lang: &str, text: &Value) -> Result<Vec<String>> {
     let want = WANT
         .iter()
         .find(|(l, _)| *l == lang)
         .map(|(_, words)| words.to_vec())
         .unwrap_or_default();
-    let mut out: Vec<String> = want
-        .iter()
-        .filter(|words| !text.contains(*words))
-        .map(|words| format!("{lang}: {} is not on the page", thoron_common::python::repr(words)))
-        .collect();
-    out.extend(
-        ENGLISH
-            .iter()
-            .filter(|english| text.contains(*english))
-            .map(|english| format!("{lang}: the English {} is shown", thoron_common::python::repr(english))),
-    );
-    out
+    // `want not in text`, `english in text`: Python's in on what the page gave
+    let mut out = Vec::new();
+    for words in &want {
+        if !py::in_of(words, text)? {
+            out.push(format!(
+                "{lang}: {} is not on the page",
+                thoron_common::python::repr(words)
+            ));
+        }
+    }
+    for english in ENGLISH {
+        if py::in_of(english, text)? {
+            out.push(format!(
+                "{lang}: the English {} is shown",
+                thoron_common::python::repr(english)
+            ));
+        }
+    }
+    Ok(out)
 }
 
 /// The command line [`launch`] starts.
@@ -147,12 +154,10 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             let reply = ws.call("Runtime.evaluate", json!({"expression": TEXT, "returnByValue": true}))?;
             ws.close();
             let value = shared::value_of(&reply)?;
-            let text = if py::truthy(&value) {
-                py::str(&value)
-            } else {
-                String::new()
-            };
-            let found = language_problems(lang, &text);
+            // `text = ... or ""`: `in` and `splitlines()` on it as Python runs them
+            let text = py::or_else(value, json!(""));
+            let found = language_problems(lang, &text)?;
+            let text = py::text_for(&text, "splitlines")?;
             let first: Vec<String> = py::splitlines(&text).iter().take(1).map(|l| l.to_string()).collect();
             let _ = writeln!(out, "{}  {lang}: {}", verdict(&found), shared::str_list(&first));
             Ok(found)

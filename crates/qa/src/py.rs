@@ -214,6 +214,54 @@ pub fn index_of<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
     }
 }
 
+/// `value[index]` as Python runs it on parsed JSON: a list or a text by a whole number (a bool is one too; from the
+/// end when it is below 0), a dict by a key that hashes; Python's IndexError, KeyError or TypeError otherwise.
+pub fn subscript(value: &Value, index: &Value) -> Result<Value> {
+    let whole = |i: &Value| -> Option<i128> {
+        match i {
+            Value::Bool(b) => Some(i128::from(*b)),
+            Value::Int(digits) => digits.parse().ok(),
+            _ => None,
+        }
+    };
+    let at = |len: usize, i: i128| -> Option<usize> {
+        let i = if i < 0 { i + len as i128 } else { i };
+        usize::try_from(i).ok().filter(|i| *i < len)
+    };
+    match value {
+        Value::List(items) => match whole(index) {
+            Some(i) => at(items.len(), i)
+                .map(|i| items[i].clone())
+                .ok_or_else(|| Error::Index("list index out of range".into())),
+            None => Err(Error::Type(format!(
+                "list indices must be integers or slices, not {}",
+                index.type_name()
+            ))),
+        },
+        Value::Str(text) => match whole(index) {
+            Some(i) => {
+                let points: Vec<u32> = text.code_points().collect();
+                at(points.len(), i)
+                    .map(|i| Value::Str(pyjson::Text::from_code_points([points[i]])))
+                    .ok_or_else(|| Error::Index("string index out of range".into()))
+            }
+            None => Err(Error::Type(format!(
+                "string indices must be integers, not '{}'",
+                index.type_name()
+            ))),
+        },
+        // JSON's keys are texts: any other key that hashes is missing
+        Value::Map(map) => match hashable(index)? {
+            Value::Str(key) => map.get(key).cloned().ok_or_else(|| Error::key_text(key)),
+            other => Err(Error::Key(repr(other))),
+        },
+        other => Err(Error::Type(format!(
+            "'{}' object is not subscriptable",
+            other.type_name()
+        ))),
+    }
+}
+
 /// A number Python can compare and subtract (an int, a float or a bool), as a float.
 fn number_of(value: &Value) -> Option<f64> {
     match value {

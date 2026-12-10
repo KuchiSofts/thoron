@@ -287,3 +287,20 @@ fn test_only_chrome_and_about_pages_are_checked() {
     assert!(out.is_empty());
     assert!(!a.work.exists());
 }
+
+/// An address of another type ends as Python 3.12's WebSocket(url) ended (its words recorded); nothing connects.
+#[test]
+fn an_address_of_another_type_ends_as_python_ended() {
+    let made = |v: Value| WebSocket::of_value(&v, 1.0).map(|_| ()).map_err(|e| e.line());
+    let local = || Err("ValueError: only local DevTools endpoints are allowed".to_string());
+    let decode = |t: &str| Err(format!("AttributeError: '{t}' object has no attribute 'decode'"));
+    assert_eq!(made(json!(5)), decode("int"));
+    assert_eq!(made(json!(null)), local());
+    assert_eq!(made(json!(0)), local());
+    assert_eq!(made(json!([])), local());
+    assert_eq!(made(json!(["x"])), decode("list"));
+    assert_eq!(made(json!({"a": 1})), decode("dict"));
+    assert_eq!(made(json!(true)), decode("bool"));
+    assert_eq!(made(json!(1.5)), decode("float"));
+    assert_eq!(made(json!("")), local());
+}

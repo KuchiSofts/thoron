@@ -349,12 +349,9 @@ pub fn minimize_windows(
     let walked = (|| -> Result<()> {
         while now() < deadline {
             let targets = ws.call("Target.getTargets", Json::Null)?;
-            let infos = targets
-                .get("targetInfos")
-                .ok_or_else(|| Error::key("targetInfos"))?
-                .clone();
-            for target in infos.as_array().cloned().unwrap_or_default() {
-                if target.get("type").map(py::str).as_deref() != Some("page") {
+            // `for target in ws.call(...)["targetInfos"]: if target.get("type") != "page": continue`
+            for target in py::iter_of(py::index_of(&targets, "targetInfos")?)? {
+                if !py::eq_of(py::get_of(&target, "type")?, &json!("page")) {
                     continue;
                 }
                 let window = (|| -> Result<Json> {

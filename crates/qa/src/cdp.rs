@@ -70,6 +70,19 @@ impl WebSocket {
         WebSocket::with_timeout(url, 30.0)
     }
 
+    /// `WebSocket(target["webSocketDebuggerUrl"], timeout=timeout)` with the address as DevTools gave it:
+    /// urlparse reads an empty value as no address and decodes any other that is no text (AttributeError).
+    pub fn of_value(url: &Value, timeout: f64) -> Result<WebSocket> {
+        match url {
+            Value::Str(text) => WebSocket::with_timeout(&text.to_string_lossy(), timeout),
+            empty if !crate::py::truthy(empty) => Err(Error::Value("only local DevTools endpoints are allowed".into())),
+            other => Err(Error::Attribute(format!(
+                "'{}' object has no attribute 'decode'",
+                other.type_name()
+            ))),
+        }
+    }
+
     /// `WebSocket(url, timeout=timeout)`. Only an endpoint on 127.0.0.1 is accepted.
     pub fn with_timeout(url: &str, timeout: f64) -> Result<WebSocket> {
         let (host, port, path) = parse_ws(url)?;

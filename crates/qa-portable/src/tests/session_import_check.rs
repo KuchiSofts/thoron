@@ -287,15 +287,15 @@ fn test_a_normal_window_saved_as_default_passes_only_while_it_shows_normal() {
     let mut result = s.result();
     result["windows"][0]["show_state"] = json!("default");
     assert_eq!(s.compare(&result).len(), 1);
-    let live = [Some("normal".to_string()), Some("minimized".to_string())];
+    let live = [json!("normal"), json!("minimized")];
     assert!(check::compare(&s.source, &result, &title, None, None, Some(&live)).is_empty());
-    let live = [Some("minimized".to_string()), None];
+    let live = [json!("minimized"), Value::Null];
     assert_eq!(
         check::compare(&s.source, &result, &title, None, None, Some(&live)).len(),
         1
     );
-    assert!(!check::saved_as_default("minimized", "default", Some("normal")));
-    assert!(!check::saved_as_default("normal", "maximized", Some("normal")));
+    assert!(!check::saved_as_default("minimized", "default", Some(&json!("normal"))));
+    assert!(!check::saved_as_default("normal", "maximized", Some(&json!("normal"))));
 }
 
 #[test]
@@ -338,11 +338,13 @@ fn test_the_live_state_of_each_window_is_found_by_its_chosen_page() {
         .as_str()
         .unwrap()
         .to_string();
-    let states = BTreeMap::from([(url, "normal".to_string())]);
+    let states = vec![(json!(url), json!("normal"))];
     assert_eq!(
         check::live_show_states(&s.source, &states),
-        [Some("normal".to_string()), None]
+        [json!("normal"), Value::Null]
     );
+    // a state DevTools gave as None stays None, as Python keeps it
+    assert_eq!(check::states_repr(&[Value::Null, json!(5)]), "[None, 5]");
 }
 
 #[test]
@@ -402,4 +404,31 @@ fn test_a_refused_import_is_a_problem_and_an_uncaught_error_ends_the_check() {
 "
         )
     );
+}
+
+/// A Firefox session file of another shape ends as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_firefox_file_of_another_shape_ends_as_python_ended() {
+    let moved = |state: Value| {
+        let data = thoron_firefox_sessions::encode_mozlz4(thoron_qa::py::compact(&state).as_bytes());
+        check::offscreen_firefox(&data).map(|_| ()).map_err(|e| e.line())
+    };
+    assert_eq!(
+        moved(json!({"windows": {"a": 1}})),
+        Err("AttributeError: 'str' object has no attribute 'update'".into())
+    );
+    assert_eq!(
+        moved(json!({"windows": [1]})),
+        Err("AttributeError: 'int' object has no attribute 'update'".into())
+    );
+    assert_eq!(
+        moved(json!([1])),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        moved(json!({"windows": 5})),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(moved(json!({})), Err("KeyError: 'windows'".into()));
+    assert_eq!(moved(json!({"windows": []})), Ok(()));
 }

@@ -153,10 +153,11 @@ impl Marionette {
             if items.len() >= 2 && py::eq(&items[0], &json!(1)) && py::eq(&items[1], &json!(self.next_id)) {
                 let error = items.get(2).cloned().unwrap_or(Value::Null);
                 if py::truthy(&error) {
+                    // `reply[2].get('error')`, `reply[2].get('message')`: Python's get on what Firefox gave
                     return Err(Error::Runtime(format!(
                         "{name}: {}: {}",
-                        py::str_of(error.get("error")),
-                        py::str_of(error.get("message"))
+                        py::str_of(py::get_of(&error, "error")?),
+                        py::str_of(py::get_of(&error, "message")?)
                     )));
                 }
                 return items

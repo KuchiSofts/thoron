@@ -3,7 +3,7 @@
 
 //! Values written the way Python 3.12 writes them (each expected text is what Python printed).
 
-use thoron_common::pyjson::json;
+use thoron_common::pyjson::{json, Value};
 
 use crate::py::*;
 
@@ -187,4 +187,51 @@ fn test_a_page_s_answer_is_read_as_python_read_it() {
     assert_eq!(or_else(json!(""), json!("null")), json!("null"));
     assert_eq!(or_else(json!(0), json!("d")), json!("d"));
     assert_eq!(or_else(json!([1]), json!("d")), json!([1]));
+}
+
+/// `value[index]` as Python 3.12 answered each case (its words recorded).
+#[test]
+fn subscript_is_pythons() {
+    let at = |v: Value, i: Value| subscript(&v, &i).map_err(|e| e.line());
+    let list = || json!([1, 2, 3]);
+    assert_eq!(at(list(), json!(1)), Ok(json!(2)));
+    assert_eq!(at(list(), json!(-1)), Ok(json!(3)));
+    assert_eq!(at(list(), json!(3)), Err("IndexError: list index out of range".into()));
+    assert_eq!(at(list(), json!(true)), Ok(json!(2)));
+    assert_eq!(
+        at(list(), json!(2.0)),
+        Err("TypeError: list indices must be integers or slices, not float".into())
+    );
+    assert_eq!(
+        at(list(), json!("a")),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        at(list(), json!(null)),
+        Err("TypeError: list indices must be integers or slices, not NoneType".into())
+    );
+    assert_eq!(at(json!("abc"), json!(-1)), Ok(json!("c")));
+    assert_eq!(
+        at(json!("abc"), json!(5)),
+        Err("IndexError: string index out of range".into())
+    );
+    assert_eq!(
+        at(json!("abc"), json!(1.0)),
+        Err("TypeError: string indices must be integers, not 'float'".into())
+    );
+    assert_eq!(at(json!({"a": 1}), json!("a")), Ok(json!(1)));
+    assert_eq!(at(json!({"a": 1}), json!(0)), Err("KeyError: 0".into()));
+    assert_eq!(
+        at(json!({"a": 1}), json!([1])),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(at(json!({"a": 1}), json!("b")), Err("KeyError: 'b'".into()));
+    assert_eq!(
+        at(json!(5), json!(0)),
+        Err("TypeError: 'int' object is not subscriptable".into())
+    );
+    assert_eq!(
+        at(json!(null), json!(0)),
+        Err("TypeError: 'NoneType' object is not subscriptable".into())
+    );
 }

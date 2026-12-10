@@ -250,18 +250,18 @@ pub fn one_start(package: &Path, change: Option<i64>) -> Result<Started> {
     let port = pc::devtools_port(&profile, 3)?;
     let mut ws = pc::open_socket(port, "chrome://version/")?;
     let seen = (|| -> Result<Started> {
+        // `all(json.loads(v or "{}").get(k) for k in pc.NEEDED)`
         let ready = |v: &Value| -> Result<bool> {
-            let text = if py::truthy(v) { py::str(v) } else { "{}".into() };
-            let told = py::loads(&text)?;
-            Ok(pc::NEEDED.iter().all(|k| told.get(k).is_some_and(py::truthy)))
+            let told = py::loads_of(&py::or_else(v.clone(), json!("{}")))?;
+            for k in pc::NEEDED {
+                if !py::truthy_of(py::get_of(&told, k)?) {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
         };
         let found = pc::wait_for(&mut ws, pc::VERSION_JS, &ready, 40.0)?;
-        let text = if py::truthy(&found) {
-            py::str(&found)
-        } else {
-            "{}".into()
-        };
-        let told = py::loads(&text)?;
+        let told = py::loads_of(&py::or_else(found, json!("{}")))?;
         let field = |key: &str| told.get(key).map(py::str);
         let mut found = Started {
             executable_path: field("executable_path"),

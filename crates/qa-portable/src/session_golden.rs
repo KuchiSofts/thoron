@@ -308,11 +308,12 @@ mod pipe {
                 let end = self.buf.iter().position(|b| *b == 0).unwrap_or(self.buf.len());
                 let raw: Vec<u8> = self.buf.drain(..=end).collect();
                 let message = py::loads_bytes(&raw[..raw.len() - 1])?;
-                if message.get("id").is_some_and(|id| py::eq(id, &json!(self.next))) {
-                    if let Some(error) = message.get("error") {
-                        return Err(Error::Runtime(format!("{method}: {}", py::repr(error))));
+                // `message.get("id") == self._next`, `f"{method}: {message['error']}"`, `message.get("result", {})`
+                if py::eq_of(py::get_of(&message, "id")?, &json!(self.next)) {
+                    if let Some(error) = py::get_of(&message, "error")? {
+                        return Err(Error::Runtime(format!("{method}: {}", py::str(error))));
                     }
-                    return Ok(message.get("result").cloned().unwrap_or_else(|| json!({})));
+                    return Ok(py::get_of(&message, "result")?.cloned().unwrap_or_else(|| json!({})));
                 }
             }
         }
@@ -408,17 +409,19 @@ pub fn devtools_port(profile: &Path, limit: f64) -> Result<u16> {
     Err(Error::Runtime("DevTools did not start".into()))
 }
 
+/// `json.loads(...)` of the target list, iterated as Python iterates it (a dict gives its keys).
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    Ok(listing.as_array().cloned().unwrap_or_default())
+    py::iter_of(&http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?)
+}
+
+/// `t.get("type") == kind`, with Python's get on a target.
+fn is_kind(target: &Value, kind: &str) -> Result<bool> {
+    Ok(py::eq_of(py::get_of(target, "type")?, &json!(kind)))
 }
 
 pub fn browser_socket(port: u16) -> Result<WebSocket> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-    let url = version
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::with_timeout(&py::str(url), 60.0)
+    WebSocket::of_value(py::index_of(&version, "webSocketDebuggerUrl")?, 60.0)
 }
 
 /// A normal exit through DevTools, so the browser writes its session; true when it exited by itself.
@@ -455,33 +458,38 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str, gesture: bool) -> Result<V
         "Runtime.evaluate",
         json!({"expression": expression, "awaitPromise": true, "returnByValue": true, "userGesture": gesture}),
     )?;
+    // `(detail.get("exception") or {}).get("description") or detail.get("text")`, with Python's get
     if let Some(detail) = reply.get("exceptionDetails") {
-        let description = detail
-            .get("exception")
-            .filter(|e| py::truthy(e))
-            .and_then(|e| e.get("description"))
-            .filter(|d| py::truthy(d));
-        let text = description.or_else(|| detail.get("text"));
-        return Err(Error::Runtime(format!("the script failed: {}", py::str_of(text))));
+        let exception = py::or_else(
+            py::get_of(detail, "exception")?.cloned().unwrap_or(Value::Null),
+            json!({}),
+        );
+        let description = py::get_of(&exception, "description")?.cloned().unwrap_or(Value::Null);
+        let text = if py::truthy(&description) {
+            description
+        } else {
+            py::get_of(detail, "text")?.cloned().unwrap_or(Value::Null)
+        };
+        return Err(Error::Runtime(format!("the script failed: {}", py::str(&text))));
     }
     py::result_value(&reply)
 }
 
-fn text_of(target: &Value, key: &str) -> String {
-    target.get(key).map(py::str).unwrap_or_default()
+/// `t.get("type") == "page" and t.get("url") == url`.
+fn shows(target: &Value, url: &str) -> Result<bool> {
+    Ok(is_kind(target, "page")? && py::eq_of(py::get_of(target, "url")?, &json!(url)))
 }
 
 pub fn page_socket(port: u16, url: &str) -> Result<WebSocket> {
-    let target = targets(port)?
-        .into_iter()
-        .find(|t| {
-            t.get("type").map(py::str).as_deref() == Some("page") && t.get("url").map(py::str).as_deref() == Some(url)
-        })
-        .ok_or_else(|| Error::Runtime(format!("no tab shows {url}")))?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::with_timeout(&py::str(address), 60.0)
+    let mut found = None;
+    for t in targets(port)? {
+        if shows(&t, url)? {
+            found = Some(t);
+            break;
+        }
+    }
+    let target = found.ok_or_else(|| Error::Runtime(format!("no tab shows {url}")))?;
+    WebSocket::of_value(py::index_of(&target, "webSocketDebuggerUrl")?, 60.0)
 }
 
 pub fn wait_url(ws: &mut WebSocket, url: &str, limit: f64) -> Result<()> {
@@ -500,10 +508,14 @@ pub fn wait_url(ws: &mut WebSocket, url: &str, limit: f64) -> Result<()> {
 pub fn wait_target(port: u16, url: &str, limit: f64) -> Result<()> {
     let end = py::monotonic() + limit;
     while py::monotonic() < end {
-        if targets(port)?
-            .iter()
-            .any(|t| text_of(t, "type") == "page" && t.get("url").map(py::str).as_deref() == Some(url))
-        {
+        let mut any = false;
+        for t in targets(port)? {
+            if shows(&t, url)? {
+                any = true;
+                break;
+            }
+        }
+        if any {
             let mut ws = page_socket(port, url)?;
             let loaded = wait_url(&mut ws, url, 15.0);
             ws.close();
@@ -534,21 +546,13 @@ pub fn go_back(port: u16, url: &str) -> Result<()> {
     let mut ws = page_socket(port, url)?;
     let done = (|| -> Result<()> {
         let history = ws.call("Page.getNavigationHistory", Value::Null)?;
-        let entries = history.get("entries").ok_or_else(|| Error::key("entries"))?;
-        let current = history
-            .get("currentIndex")
-            .and_then(Value::as_i64)
-            .ok_or_else(|| Error::key("currentIndex"))?;
-        let list = entries.as_array().cloned().unwrap_or_default();
-        let index = current - 1;
-        let at = if index < 0 { list.len() as i64 + index } else { index };
-        let entry = usize::try_from(at)
-            .ok()
-            .and_then(|i| list.get(i))
-            .ok_or_else(|| Error::Index("list index out of range".into()))?;
-        let id = entry.get("id").cloned().ok_or_else(|| Error::key("id"))?;
+        // `history["entries"][history["currentIndex"] - 1]`, then `entry["id"]` and `entry["url"]`
+        let entries = py::index_of(&history, "entries")?;
+        let before = py::sub(py::index_of(&history, "currentIndex")?, &json!(1))?;
+        let entry = py::subscript(entries, &before)?;
+        let id = py::index_of(&entry, "id")?.clone();
         ws.call("Page.navigateToHistoryEntry", json!({"entryId": id}))?;
-        wait_url(&mut ws, &text_of(entry, "url"), 15.0)
+        wait_url(&mut ws, &py::str(py::index_of(&entry, "url")?), 15.0)
     })();
     ws.close();
     done
@@ -558,12 +562,17 @@ pub fn go_back(port: u16, url: &str) -> Result<()> {
 pub fn find_worker(port: u16, limit: f64) -> Result<Option<Value>> {
     let end = py::monotonic() + limit;
     while py::monotonic() < end {
-        let worker = targets(port)?.into_iter().find(|t| {
-            let url = text_of(t, "url");
-            text_of(t, "type") == "service_worker" && url.starts_with("chrome-extension://") && url.ends_with("/bg.js")
-        });
-        if worker.is_some() {
-            return Ok(worker);
+        // `t.get("type") == "service_worker" and t.get("url", "").startswith(...) and t["url"].endswith(...)`
+        for t in targets(port)? {
+            if !is_kind(&t, "service_worker")? {
+                continue;
+            }
+            let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+            if py::text_for(&url, "startswith")?.starts_with("chrome-extension://")
+                && py::text_for(py::index_of(&t, "url")?, "endswith")?.ends_with("/bg.js")
+            {
+                return Ok(Some(t));
+            }
         }
         py::sleep(0.5);
     }
@@ -576,10 +585,7 @@ pub fn build(port: u16, base: &str, worker: Option<&Value>) -> Result<()> {
     let mut extension = match worker {
         None => None,
         Some(worker) => {
-            let address = worker
-                .get("webSocketDebuggerUrl")
-                .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-            match WebSocket::with_timeout(&py::str(address), 180.0) {
+            match py::index_of(worker, "webSocketDebuggerUrl").and_then(|address| WebSocket::of_value(address, 180.0)) {
                 Ok(ws) => Some(ws),
                 Err(e) => {
                     browser.close();
@@ -608,7 +614,7 @@ pub fn build(port: u16, base: &str, worker: Option<&Value>) -> Result<()> {
                 }
             }
             let created = browser.call("Target.createTarget", params)?;
-            let tid = created.get("targetId").cloned().ok_or_else(|| Error::key("targetId"))?;
+            let tid = py::index_of(&created, "targetId")?.clone();
             wait_target(port, &format!("{base}{}", names[0]), 15.0)?;
             navigate(port, &format!("{base}{}", names[0]), &names[1..], base)?;
             Ok(tid)
@@ -648,14 +654,14 @@ pub fn build(port: u16, base: &str, worker: Option<&Value>) -> Result<()> {
         run(scripts::GROUPS_JS, "grouped")?;
         // move the first window and minimize the second, so the browser writes where they are
         let first = browser.call("Browser.getWindowForTarget", json!({"targetId": d}))?;
-        let first = first.get("windowId").cloned().ok_or_else(|| Error::key("windowId"))?;
+        let first = py::index_of(&first, "windowId")?.clone();
         browser.call(
             "Browser.setWindowBounds",
             json!({"windowId": first, "bounds": {"left": BOUNDS[0] + 10, "top": BOUNDS[1] + 10,
                                                  "width": BOUNDS[2], "height": BOUNDS[3]}}),
         )?;
         let second = browser.call("Browser.getWindowForTarget", json!({"targetId": e}))?;
-        let second = second.get("windowId").cloned().ok_or_else(|| Error::key("windowId"))?;
+        let second = py::index_of(&second, "windowId")?.clone();
         browser.call(
             "Browser.setWindowBounds",
             json!({"windowId": second, "bounds": {"windowState": "minimized"}}),

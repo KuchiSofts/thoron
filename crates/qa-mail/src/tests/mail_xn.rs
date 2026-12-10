@@ -63,13 +63,13 @@ fn test_the_file_is_made_up_and_opens() {
 #[test]
 fn test_wrong() {
     let said = "The passphrase does not open this file of X-notifier.";
-    assert!(wrong_problems(said, &json!({"wanted": []})).unwrap().is_empty());
+    assert!(wrong_problems(&json!(said), &json!({"wanted": []})).unwrap().is_empty());
     assert_eq!(
-        wrong_problems("", &json!({"wanted": []})).unwrap(),
+        wrong_problems(&json!(""), &json!({"wanted": []})).unwrap(),
         ["wrong: with a wrong passphrase the page says ''"]
     );
     assert_eq!(
-        wrong_problems(said, &plain_state()).unwrap(),
+        wrong_problems(&json!(said), &plain_state()).unwrap(),
         [
             "wrong: accounts were taken all the same: ['alice@example.com', 'carol@example.com', 'BARE']"
                 .replace("BARE", &bare())
@@ -79,38 +79,40 @@ fn test_wrong() {
 
 #[test]
 fn test_read() {
-    assert!(read_problems(SAID, &plain_state()).unwrap().is_empty());
+    assert!(read_problems(&json!(SAID), &plain_state()).unwrap().is_empty());
     assert_eq!(
-        read_problems(&SAID.replace(": 3;", ": 2;"), &plain_state())
+        read_problems(&json!(SAID.replace(": 3;", ": 2;")), &plain_state())
             .unwrap()
             .len(),
         1
     );
     let first = default_listed()[..1].to_vec();
     assert_eq!(
-        read_problems(SAID, &state(Some(first), &[(BOX, "")], 0)).unwrap().len(),
+        read_problems(&json!(SAID), &state(Some(first), &[(BOX, "")], 0))
+            .unwrap()
+            .len(),
         1
     );
     let nameless = listed(&[], true, "");
     assert_eq!(
-        read_problems(SAID, &state(Some(nameless), &[(BOX, "")], 0))
+        read_problems(&json!(SAID), &state(Some(nameless), &[(BOX, "")], 0))
             .unwrap()
             .len(),
         1
     );
     let without = listed(&[], false, LISTED_NAME);
     assert_eq!(
-        read_problems(SAID, &state(Some(without), &[(BOX, "")], 0))
+        read_problems(&json!(SAID), &state(Some(without), &[(BOX, "")], 0))
             .unwrap()
             .len(),
         1
     );
     assert_eq!(
-        read_problems(SAID, &state(None, &[], 0)).unwrap(),
+        read_problems(&json!(SAID), &state(None, &[], 0)).unwrap(),
         ["read: the mailboxes are [], not ['carol@example.com']"]
     );
     assert_eq!(
-        read_problems(SAID, &state(None, &[(BOX, "sign-in")], 0)).unwrap(),
+        read_problems(&json!(SAID), &state(None, &[(BOX, "sign-in")], 0)).unwrap(),
         ["read: the mailbox by app password was not read: 'sign-in'"]
     );
 }
@@ -149,25 +151,29 @@ fn test_many() {
 
 #[test]
 fn test_sign_in() {
-    let texts = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let texts = |list: &[&str]| list.iter().map(|s| json!(s)).collect::<Vec<_>>();
     let before = texts(&["chrome://mail-notifier.top-chrome/#manage"]);
     let page = "https://accounts.google.com/AddSession?service=mail&continue=x&Email=alice%40example.com";
     let with = |more: &str| {
         let mut out = before.clone();
-        out.push(more.to_string());
+        out.push(json!(more));
         out
     };
-    assert!(signin_problems(&before, &before, &with(page)).is_empty());
+    assert!(signin_problems(&before, &before, &with(page)).unwrap().is_empty());
     assert_eq!(
-        signin_problems(&before, &before, &before),
+        signin_problems(&before, &before, &before).unwrap(),
         ["sign-in: Google's page with the address was not opened: []"]
     );
     assert_eq!(
-        signin_problems(&before, &with("https://accounts.google.com/x"), &with(page)).len(),
+        signin_problems(&before, &with("https://accounts.google.com/x"), &with(page))
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        signin_problems(&before, &before, &with(&page.replace("alice", "eve"))).len(),
+        signin_problems(&before, &before, &with(&page.replace("alice", "eve")))
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -253,5 +259,56 @@ fn test_a_backup_whose_address_is_a_list_is_not_the_list() {
     assert_eq!(
         backup_problems(&b, &b, &json!(""), &json!("[]"), &json!(""), &json!("[]")).unwrap(),
         vec!["backup: a backup is not JSON with the list of Google accounts".to_string()]
+    );
+}
+
+/// What the page said, its state and its open pages of another shape end the check as Python 3.12 ended it
+/// (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map(|_| ()).map_err(|e| e.line());
+    let no = |t: &str, m: &str| Err(format!("AttributeError: '{t}' object has no attribute '{m}'"));
+    assert_eq!(line(wrong_problems(&json!(null), &json!({}))), no("NoneType", "lower"));
+    assert_eq!(
+        line(wrong_problems(&json!("passphrase"), &json!([1]))),
+        no("list", "get")
+    );
+    assert_eq!(
+        line(read_problems(&json!(5), &json!({}))),
+        Err("TypeError: expected string or bytes-like object, got 'int'".into())
+    );
+    let wanted_of = |w: Value| wanted(&json!({"wanted": w})).map(|_| ()).map_err(|e| e.line());
+    assert_eq!(
+        wanted_of(json!([{"email": ["x"]}])),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(
+        wanted_of(json!(["x"])),
+        Err("TypeError: string indices must be integers, not 'str'".into())
+    );
+    assert_eq!(
+        wanted_of(json!(5)),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(read_problems(&json!("3 1 2"), &json!({"accounts": ["x"]}))),
+        no("str", "get")
+    );
+    assert_eq!(
+        line(many_problems(&json!({"accounts": [{"imap": true}, 5]}))),
+        no("int", "get")
+    );
+    let a = [json!("a")];
+    assert_eq!(
+        line(signin_problems(&a, &a, &[json!("a"), json!(5)])),
+        no("int", "startswith")
+    );
+    assert_eq!(
+        line(signin_problems(
+            &a,
+            &a,
+            &[json!("a"), json!(["https://accounts.google.com/AddSession"])]
+        )),
+        no("list", "startswith")
     );
 }

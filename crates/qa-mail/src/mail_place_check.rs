@@ -65,7 +65,7 @@ mod imp {
     use thoron_qa::{bench, files, py};
 
     use super::{LOOK_S, NAME, PLACES, POSITIONS, SETTLE_S, SHIELD};
-    use crate::common::{at, caught, get_none, get_or, texts, EMPTY};
+    use crate::common::{at, attr_get, caught, texts};
 
     /// A button as Python prints the dict UI Automation gave.
     pub fn button_repr(b: &Button) -> String {
@@ -416,8 +416,10 @@ mod imp {
         }
 
         fn choice(&mut self, key: &str) -> Result<Value> {
+            // `state().get("choices", {}).get(key)`: Python's get, with its AttributeError
             let state = self.state()?;
-            Ok(get_none(get_or(&state, "choices", &EMPTY), key).clone())
+            let choices = attr_get(&state, "choices")?.cloned().unwrap_or_else(|| json!({}));
+            Ok(attr_get(&choices, key)?.cloned().unwrap_or(Value::Null))
         }
     }
 

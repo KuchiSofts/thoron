@@ -15,7 +15,7 @@ use thoron_qa::mail_check::{GET_STATE, MENU_URL};
 use thoron_qa::mail_imap_check::{loads_or, reply_value};
 use thoron_qa::{bench, files, py};
 
-use crate::common::{at, caught, ended, get, get_none, len, loads, type_error, type_name, verdict, NO_ITEMS};
+use crate::common::{at, attr_get, caught, ended, len, loads, type_error, type_name, verdict, NONE};
 
 /// How long the look is given (s).
 pub const LOOK_S: f64 = 6.0;
@@ -83,35 +83,37 @@ pub fn with_list(preferences: &Value, emails: &[&str]) -> Result<Value> {
     Ok(Value::Map(out))
 }
 
+/// `state.get(key)`: Python's get, with its AttributeError for what is not a dict.
+fn pget<'a>(state: &'a Value, key: &str) -> Result<&'a Value> {
+    Ok(attr_get(state, key)?.unwrap_or(&NONE))
+}
+
 /// `len(state.get("accounts") or [])`.
 fn accounts(state: &Value) -> Result<usize> {
-    match get(state, "accounts") {
-        Some(v) if py::truthy(v) => len(v),
-        _ => len(&NO_ITEMS),
-    }
+    len(&py::or_else(pget(state, "accounts")?.clone(), json!([])))
 }
 
 /// `quiet_problems(state)`: without a Google sign-in the look ends as "signed-out", Gmail unasked.
 pub fn quiet_problems(state: &Value) -> Result<Vec<String>> {
-    if py::eq(get_none(state, "problem"), &json!("signed-out")) && !py::truthy(get_none(state, "accounts")) {
+    if py::eq(pget(state, "problem")?, &json!("signed-out")) && !py::truthy(pget(state, "accounts")?) {
         return Ok(Vec::new());
     }
     Ok(vec![format!(
         "quiet: without a Google sign-in the look ended as {} with {} account(s): Gmail was asked",
-        py::repr(get_none(state, "problem")),
+        py::repr(pget(state, "problem")?),
         accounts(state)?
     )])
 }
 
 /// `asked_problems(state)`: with an account in the browser's list the look asks Gmail (and ends as "offline").
-pub fn asked_problems(state: &Value) -> Vec<String> {
-    if py::eq(get_none(state, "problem"), &json!("offline")) {
-        return Vec::new();
+pub fn asked_problems(state: &Value) -> Result<Vec<String>> {
+    if py::eq(pget(state, "problem")?, &json!("offline")) {
+        return Ok(Vec::new());
     }
-    vec![format!(
+    Ok(vec![format!(
         "asked: with a Google account in the browser's list the look ended as {}, not 'offline': Gmail was not asked",
-        py::repr(get_none(state, "problem"))
-    )]
+        py::repr(pget(state, "problem")?)
+    )])
 }
 
 /// The command line `_look` starts the browser with.
@@ -179,7 +181,7 @@ fn step(out: &mut dyn Write, problems: &mut Vec<String>, name: &str, found: Vec<
     let _ = writeln!(
         out,
         "{verdict}  {name}: problem {}, {} account(s)",
-        py::repr(get_none(state, "problem")),
+        py::repr(pget(state, "problem")?),
         accounts(state)?
     );
     problems.extend(found);
@@ -199,7 +201,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         let current = loads(&files::read_text_py(&preferences)?)?;
         files::write_text_py(&preferences, &py::dumps(&with_list(&current, &[ACCOUNT])?))?;
         let state = look(browser, &profile, false)?;
-        step(out, &mut problems, "asked", asked_problems(&state), &state)?;
+        let found = asked_problems(&state)?;
+        step(out, &mut problems, "asked", found, &state)?;
         Ok(())
     })();
     let failed = match result {

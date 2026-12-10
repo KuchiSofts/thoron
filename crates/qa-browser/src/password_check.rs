@@ -110,14 +110,17 @@ pub fn stored_problems(rows: &[LoginRow], secrets: &[(&str, &str)]) -> Vec<Strin
     out
 }
 
-pub fn filled_problems(state: Option<&Value>) -> Vec<String> {
+pub fn filled_problems(state: Option<&Value>) -> Result<Vec<String>> {
     let Some(state) = state.filter(|s| py::truthy(s)) else {
-        return vec!["filled: the sign-in page could not be read".into()];
+        return Ok(vec!["filled: the sign-in page could not be read".into()]);
     };
-    if !py::truthy_of(state.get("pass")) {
-        return vec!["filled: the browser did not fill in the password on the sign-in page".into()];
+    // `state.get("pass")`: Python's AttributeError for an answer that is no object
+    if !py::truthy_of(py::get_of(state, "pass")?) {
+        return Ok(vec![
+            "filled: the browser did not fill in the password on the sign-in page".into(),
+        ]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// The local sign-in page; it keeps its port for the whole run, so the saved password fits it again.
@@ -364,15 +367,20 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         for _ in 0..10 {
             py::sleep(1.0);
             state = eval(&mut page, FILLED)?;
-            if state
-                .as_ref()
-                .is_some_and(|s| py::truthy(s) && py::truthy_of(s.get("pass")))
-            {
-                break;
+            // `if state and state.get("pass")`: Python's get, past the truth test
+            if let Some(s) = state.as_ref().filter(|s| py::truthy(s)) {
+                if py::truthy_of(py::get_of(s, "pass")?) {
+                    break;
+                }
             }
         }
         page.close();
-        report(&mut problems, "filled", filled_problems(state.as_ref()), state.as_ref());
+        report(
+            &mut problems,
+            "filled",
+            filled_problems(state.as_ref())?,
+            state.as_ref(),
+        );
         Ok(None)
     })();
     let outcome = match ran {

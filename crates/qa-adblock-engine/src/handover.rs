@@ -58,18 +58,18 @@ pub fn default_problems(asked: usize, has_ubo: bool, blocking: &Value) -> Vec<St
 }
 
 /// `both_problems()`: the menu says both are on; "Keep both" hides it for good.
-pub fn both_problems(first: &Value, after_keep: &Value, again: &Value) -> Vec<String> {
+pub fn both_problems(first: &Value, after_keep: &Value, again: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !py::truthy_of(get(first, "shown")) {
+    if !py::truthy_of(common::pget(first, "shown")?) {
         out.push("both: the menu does not say that uBlock Origin is on as well".into());
     }
-    if py::truthy_of(get(after_keep, "shown")) {
+    if py::truthy_of(common::pget(after_keep, "shown")?) {
         out.push("both: \"Keep both\" did not hide it".into());
     }
-    if py::truthy_of(get(again, "shown")) {
+    if py::truthy_of(common::pget(again, "shown")?) {
         out.push("both: it shows again after \"Keep both\"".into());
     }
-    out
+    Ok(out)
 }
 
 fn handover_server() -> Result<(Server, Arc<AtomicUsize>)> {
@@ -187,11 +187,9 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             )));
         }
         let current = call(&mut settings, "getSettings", &[])?;
-        let blocking = if py::truthy(&current) {
-            get(&current, "blocking").cloned().unwrap_or(Value::Null)
-        } else {
-            Value::Null
-        };
+        // `(_call(settings, "getSettings") or {}).get("blocking")`
+        let current = py::or_else(current, json!({}));
+        let blocking = common::pget(&current, "blocking")?.cloned().unwrap_or(Value::Null);
         settings.close();
         let before = count();
         let page = open_tab(devtools, &format!("http://{PAGE_HOST}/page.html"))?;
@@ -279,7 +277,12 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         menu.close();
         page.close();
         let shown = py::repr(&json!([first, after_keep, again]));
-        report("both", both_problems(&first, &after_keep, &again), shown, &mut problems);
+        report(
+            "both",
+            both_problems(&first, &after_keep, &again)?,
+            shown,
+            &mut problems,
+        );
         Ok(())
     })();
     match ran {

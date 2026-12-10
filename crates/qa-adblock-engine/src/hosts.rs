@@ -15,7 +15,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Server};
 use thoron_qa::{bench, py};
 
-use crate::common::{self, get, get_text, open_tab};
+use crate::common::{self, get, open_tab};
 use crate::Options;
 
 pub const PLAIN: &str = "plain-line.test";
@@ -34,8 +34,10 @@ pub const PAGES: [(&str, &str, bool); 5] = [
 ];
 pub const READ: &str = "JSON.stringify({title: document.title, text: document.body ? document.body.innerText : ''})";
 
-fn page(seen: &Value, name: &str) -> Value {
-    get(seen, name).cloned().unwrap_or(json!({}))
+/// `seen[name].get(key)`: the page's answer read with Python's get (`seen` holds every page).
+fn page_get(seen: &Value, name: &str, key: &str) -> Result<Value> {
+    let page = get(seen, name).cloned().unwrap_or_else(|| json!({}));
+    Ok(common::pget(&page, key)?.cloned().unwrap_or(Value::Null))
 }
 
 fn host_of(address: &str) -> &str {
@@ -43,58 +45,62 @@ fn host_of(address: &str) -> &str {
 }
 
 /// `before_problems()`: without the lines every page opens.
-pub fn before_problems(seen: &Value) -> Vec<String> {
-    PAGES
-        .iter()
-        .filter(|(name, _, _)| !py::eq_of(get(&page(seen, name), "title"), &json!("a page")))
-        .map(|(name, _, _)| {
-            format!(
+pub fn before_problems(seen: &Value) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for (name, _, _) in PAGES {
+        let title = page_get(seen, name, "title")?;
+        if !py::eq(&title, &json!("a page")) {
+            out.push(format!(
                 "before: {name} did not open without the lines ({})",
-                py::repr_of(get(&page(seen, name), "title"))
-            )
-        })
-        .collect()
+                py::repr(&title)
+            ));
+        }
+    }
+    Ok(out)
 }
 
 /// `stopped_problems()`: the pages of the hosts the lines name are not opened, the blocked page names the site,
 /// and the server is not asked (`asked`: the hosts it was asked for).
-pub fn stopped_problems(seen: &Value, asked: &[String]) -> Vec<String> {
+pub fn stopped_problems(seen: &Value, asked: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for (name, address, stopped) in PAGES {
         if !stopped {
             continue;
         }
         let host = host_of(address);
-        let shown = page(seen, name);
-        if !py::eq_of(get(&shown, "title"), &json!(BLOCKED_TITLE)) {
-            out.push(format!(
-                "stopped: {address} was opened ({})",
-                py::repr_of(get(&shown, "title"))
-            ));
-        } else if !get_text(&shown, "text").contains(host.strip_prefix("www.").unwrap_or(host)) {
-            out.push(format!(
-                "stopped: the blocked page for {address} does not name the site"
-            ));
+        let title = page_get(seen, name, "title")?;
+        if !py::eq(&title, &json!(BLOCKED_TITLE)) {
+            out.push(format!("stopped: {address} was opened ({})", py::repr(&title)));
+        } else {
+            // `host.removeprefix("www.") not in seen[name].get("text", "")`: Python's `in` on the page's text
+            let page = get(seen, name).cloned().unwrap_or_else(|| json!({}));
+            let text = common::pget(&page, "text")?.cloned().unwrap_or_else(|| json!(""));
+            if !py::in_of(host.strip_prefix("www.").unwrap_or(host), &text)? {
+                out.push(format!(
+                    "stopped: the blocked page for {address} does not name the site"
+                ));
+            }
         }
         if asked.iter().any(|a| a == host) {
             out.push(format!("stopped: {host} was asked although its page is blocked"));
         }
     }
-    out
+    Ok(out)
 }
 
 /// `others_problems()`: a page that only mentions such a host opens, and so does the page of another host.
-pub fn others_problems(seen: &Value) -> Vec<String> {
-    PAGES
-        .iter()
-        .filter(|(name, _, stopped)| !stopped && !py::eq_of(get(&page(seen, name), "title"), &json!("a page")))
-        .map(|(name, address, _)| {
-            format!(
-                "others: {address} was not opened ({})",
-                py::repr_of(get(&page(seen, name), "title"))
-            )
-        })
-        .collect()
+pub fn others_problems(seen: &Value) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for (name, address, stopped) in PAGES {
+        if stopped {
+            continue;
+        }
+        let title = page_get(seen, name, "title")?;
+        if !py::eq(&title, &json!("a page")) {
+            out.push(format!("others: {address} was not opened ({})", py::repr(&title)));
+        }
+    }
+    Ok(out)
 }
 
 fn hosts_server() -> Result<(Server, Arc<Mutex<Vec<String>>>)> {
@@ -207,13 +213,13 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         port = Some(devtools);
         py::sleep(4.0);
         let seen = visit_all(devtools)?;
-        step("before", before_problems(&seen), &seen);
+        step("before", before_problems(&seen)?, &seen);
         type_lines(devtools)?;
         asked.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let seen = visit_all(devtools)?;
         let hosts = asked.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        step("stopped", stopped_problems(&seen, &hosts), &seen);
-        step("others", others_problems(&seen), &seen);
+        step("stopped", stopped_problems(&seen, &hosts)?, &seen);
+        step("others", others_problems(&seen)?, &seen);
         Ok(())
     })();
     match ran {

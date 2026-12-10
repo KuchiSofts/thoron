@@ -321,6 +321,15 @@ mod handover {
         assert_eq!(default_problems(0, false, &Value::Null).len(), 1);
     }
 
+    /// A menu that answers no object ends the check as Python 3.12 ended it (its words recorded).
+    #[test]
+    fn test_a_menu_answer_of_another_shape_ends_as_python_ended() {
+        assert_eq!(
+            both_problems(&json!({"shown": 1}), &json!([]), &json!({})).map_err(|e| e.line()),
+            Err("AttributeError: 'list' object has no attribute 'get'".into())
+        );
+    }
+
     #[test]
     fn test_both() {
         assert!(both_problems(
@@ -328,6 +337,7 @@ mod handover {
             &json!({"shown": false}),
             &json!({"shown": false})
         )
+        .unwrap()
         .is_empty());
         assert_eq!(
             both_problems(
@@ -335,6 +345,7 @@ mod handover {
                 &json!({"shown": true}),
                 &json!({"shown": true})
             )
+            .unwrap()
             .len(),
             3
         );

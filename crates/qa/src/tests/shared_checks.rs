@@ -137,17 +137,27 @@ fn test_the_password_page_s_answers() {
     assert_eq!(keyring::readable_of(&json!(null)), json!({"error": "None"}));
     assert_eq!(keyring::readable_of(&json!("not json")), json!({"error": "not json"}));
     assert_eq!(
-        keyring::evaluated(&json!({"result": {"type": "string", "value": "added"}})),
+        keyring::evaluated(&json!({"result": {"type": "string", "value": "added"}})).unwrap(),
         json!("added")
     );
     assert_eq!(
-        keyring::evaluated(&json!({"result": {"type": "object"}, "exceptionDetails": {"text": "x"}})),
+        keyring::evaluated(&json!({"result": {"type": "object"}, "exceptionDetails": {"text": "x"}})).unwrap(),
         json!({"text": "x"})
     );
     assert_eq!(
-        keyring::evaluated(&json!({"result": {"type": "undefined"}})),
+        keyring::evaluated(&json!({"result": {"type": "undefined"}})).unwrap(),
         json!(null)
     );
+    // a reply of another shape: Python's error (recorded from Python 3.12)
+    assert_eq!(
+        keyring::evaluated(&json!({"result": [1]})).map_err(|e| e.line()),
+        Err("AttributeError: 'list' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        keyring::evaluated(&json!({"result": null})).map_err(|e| e.line()),
+        Err("AttributeError: 'NoneType' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(keyring::evaluated(&json!({"exceptionDetails": 5})).unwrap(), json!(5));
 }
 
 #[test]

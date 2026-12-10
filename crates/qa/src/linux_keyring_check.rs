@@ -31,17 +31,17 @@ pub fn evaluate(target: &Value, expression: &str) -> Result<Value> {
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     );
     ws.close();
-    Ok(evaluated(&got?))
+    evaluated(&got?)
 }
 
 /// What [`evaluate`] gives for a `Runtime.evaluate` reply: the value, or the exception's details (None when there
-/// is neither).
-pub fn evaluated(got: &Value) -> Value {
-    let result = got.get("result").filter(|r| r.is_object());
-    match result.and_then(|r| r.get("value")) {
-        Some(value) => value.clone(),
-        None => got.get("exceptionDetails").cloned().unwrap_or(Value::Null),
-    }
+/// is neither): `got.get("result", {}).get("value", got.get("exceptionDetails"))`, with Python's error for a reply
+/// of another shape.
+pub fn evaluated(got: &Value) -> Result<Value> {
+    let result = py::get_of(got, "result")?.cloned().unwrap_or_else(|| json!({}));
+    let value = py::get_of(&result, "value")?.cloned();
+    let details = py::get_of(got, "exceptionDetails")?.cloned().unwrap_or(Value::Null);
+    Ok(value.unwrap_or(details))
 }
 
 /// The expression [`Browser::add`] saves a password with.

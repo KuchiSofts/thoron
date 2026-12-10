@@ -156,7 +156,7 @@ fn test_the_machine_folder_has_a_manifest_for_the_next_version() {
 #[test]
 fn test_a_good_run_passes() {
     assert_eq!(
-        problems(&reader(good()), OLDER, NEWER, false, false),
+        problems(&reader(good()), OLDER, NEWER, false, false).unwrap(),
         Vec::<String>::new()
     );
 }
@@ -172,7 +172,7 @@ fn test_each_failure_is_named() {
         ("folders-after-update.txt", OLDER, "folder after the update"),
     ];
     for (field, value, words) in cases {
-        let found = problems(&reader(with(&[(field, value)])), OLDER, NEWER, false, false);
+        let found = problems(&reader(with(&[(field, value)])), OLDER, NEWER, false, false).unwrap();
         assert!(found.iter().any(|f| f.contains(words)), "{field}: {found:?}");
     }
 }
@@ -189,16 +189,16 @@ fn test_a_scheduled_run_needs_no_page_but_must_end_by_itself() {
         ),
     ];
     assert_eq!(
-        problems(&reader(with(&good)), OLDER, NEWER, true, true),
+        problems(&reader(with(&good)), OLDER, NEWER, true, true).unwrap(),
         Vec::<String>::new()
     );
     let mut hung = good.to_vec();
     hung.push(("scheduled_exit", "124"));
-    let found = problems(&reader(with(&hung)), OLDER, NEWER, true, true);
+    let found = problems(&reader(with(&hung)), OLDER, NEWER, true, true).unwrap();
     assert!(found.iter().any(|f| f.contains("did not end by itself")), "{found:?}");
     let mut failed = good.to_vec();
     failed.push(("per-user_exit", "4"));
-    let found = problems(&reader(with(&failed)), OLDER, NEWER, true, true);
+    let found = problems(&reader(with(&failed)), OLDER, NEWER, true, true).unwrap();
     assert!(found.iter().any(|f| f.contains("per-user install failed")), "{found:?}");
 }
 
@@ -219,7 +219,8 @@ fn test_the_lines_are_shown_as_python_shows_them() {
         NEWER,
         false,
         false,
-    );
+    )
+    .unwrap();
     assert_eq!(
         found,
         [
@@ -234,7 +235,8 @@ fn test_the_lines_are_shown_as_python_shows_them() {
         NEWER,
         false,
         false,
-    );
+    )
+    .unwrap();
     assert!(
         found.contains(&"update: the line never asked for a relaunch ([]; tls)".to_string()),
         "{found:?}"
@@ -299,4 +301,31 @@ fn test_the_beats_name_a_folder_as_pythons_str_of_it() {
     }
     #[cfg(windows)]
     assert_eq!(thoron_qa::py::dumps(&json!(app_folders(&app).unwrap())), r#"["2.0"]"#);
+}
+
+/// The update's results of another shape end the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_results_of_another_shape_end_as_python_ended() {
+    let ended = |drive: &str| {
+        problems(
+            &reader(with(&[("drive-update.json", drive)])),
+            OLDER,
+            NEWER,
+            false,
+            false,
+        )
+        .map_err(|e| e.line())
+    };
+    assert_eq!(
+        ended("{\"texts\": 5}"),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        ended("{\"texts\": [1]}"),
+        Err("TypeError: expected string or bytes-like object, got 'int'".into())
+    );
+    assert_eq!(
+        ended("[1]"),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
 }

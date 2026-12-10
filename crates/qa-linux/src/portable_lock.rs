@@ -178,15 +178,15 @@ mod probe {
 
     fn cookies(b: &Browser) -> Result<Vec<Value>> {
         let found = call(&b.page, "Network.getAllCookies", 30.0, json!({}))?;
-        Ok(found
-            .get("cookies")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| c.get("name").is_some_and(|n| n == COOKIE_NAME))
-            .map(|c| c.get("value").cloned().unwrap_or(Value::Null))
-            .collect())
+        // `[c.get("value") for c in found.get("cookies", []) if c.get("name") == COOKIE["name"]]`
+        let listed = py::get_of(&found, "cookies")?.cloned().unwrap_or_else(|| json!([]));
+        let mut out = Vec::new();
+        for c in py::iter_of(&listed)? {
+            if py::eq_of(py::get_of(&c, "name")?, &json!(COOKIE_NAME)) {
+                out.push(py::get_of(&c, "value")?.cloned().unwrap_or(Value::Null));
+            }
+        }
+        Ok(out)
     }
 
     impl Copy {
@@ -306,20 +306,29 @@ mod probe {
 
         pub fn local_state(&self) -> Result<Value> {
             let state = py::loads(&files::read_text(&self.data.join("Local State"))?)?;
-            Ok(state.get("thoron_portable").cloned().unwrap_or_else(|| json!({})))
+            Ok(py::get_of(&state, "thoron_portable")?
+                .cloned()
+                .unwrap_or_else(|| json!({})))
         }
 
         /// What someone holding the drive can do: Local State is plain JSON.
         pub fn edit_local_state(&self, changes: &[(&str, Value)]) -> Result<()> {
             let path = self.data.join("Local State");
             let mut state = py::loads(&files::read_text(&path)?)?;
-            if let Value::Map(map) = &mut state {
-                let portable = map.entry("thoron_portable").or_insert_with(|| json!({}));
-                if let Value::Map(portable) = portable {
-                    for (key, value) in changes {
-                        portable.insert((*key).into(), value.clone());
-                    }
-                }
+            // `state.setdefault("thoron_portable", {}).update(changes)`, with Python's errors for another shape
+            let kind = state.type_name();
+            let Value::Map(map) = &mut state else {
+                return Err(Error::Attribute(format!(
+                    "'{kind}' object has no attribute 'setdefault'"
+                )));
+            };
+            let portable = map.entry("thoron_portable").or_insert_with(|| json!({}));
+            let kind = portable.type_name();
+            let Value::Map(portable) = portable else {
+                return Err(Error::Attribute(format!("'{kind}' object has no attribute 'update'")));
+            };
+            for (key, value) in changes {
+                portable.insert((*key).into(), value.clone());
             }
             files::write_text(&path, &py::dumps(&state))?;
             Ok(())
@@ -470,10 +479,8 @@ mod probe {
                 30.0,
                 json!({"name": COOKIE_NAME, "value": COOKIE_VALUE, "domain": COOKIE_DOMAIN, "path": "/",
                        "secure": true, "httpOnly": true, "expires": py::time() + 30.0 * 86400.0}),
-            )?
-            .get("success")
-            .cloned()
-            .unwrap_or(Value::Null);
+            )?;
+            let set_cookie = py::get_of(&set_cookie, "success")?.cloned().unwrap_or(Value::Null);
             py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds
             close(&mut b);
             add_fixed_password(&copy.data)?;
@@ -539,8 +546,8 @@ mod probe {
             if !key_file.is_file() {
                 add(&mut problems, "lock", "no key file".into());
             }
-            if !matches!(state.get("locked"), Some(Value::Bool(true)))
-                || !matches!(state.get("reencrypt_pending"), Some(Value::Bool(true)))
+            if !matches!(py::get_of(&state, "locked")?, Some(Value::Bool(true)))
+                || !matches!(py::get_of(&state, "reencrypt_pending")?, Some(Value::Bool(true)))
             {
                 add(&mut problems, "lock", format!("Local State: {}", py::repr(&state)));
             }
@@ -685,7 +692,10 @@ mod probe {
                     format!("checked copies left: {}", crate::machine::list_repr(&copy.leftovers())),
                 );
             }
-            if !matches!(copy.local_state()?.get("reencrypt_pending"), Some(Value::Bool(false))) {
+            if !matches!(
+                py::get_of(&copy.local_state()?, "reencrypt_pending")?,
+                Some(Value::Bool(false))
+            ) {
                 add(
                     &mut problems,
                     "unlock",
@@ -888,10 +898,15 @@ mod probe {
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
             let state = copy.local_state()?;
-            let shown: Map = state
-                .as_object()
-                .into_iter()
-                .flatten()
+            // `{k: v for k, v in state.items() if k != "former_key"}`
+            let Value::Map(items) = &state else {
+                return Err(Error::Attribute(format!(
+                    "'{}' object has no attribute 'items'",
+                    state.type_name()
+                )));
+            };
+            let shown: Map = items
+                .iter()
                 .filter(|(k, _)| *k != "former_key")
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
@@ -906,8 +921,8 @@ mod probe {
                     format!("the values changed: {}", py::repr(&tags_value(&copy.tags()?))),
                 );
             }
-            if !matches!(state.get("remove_pending"), Some(Value::Bool(false)))
-                || py::truthy_of(state.get("remove_proof"))
+            if !matches!(py::get_of(&state, "remove_pending")?, Some(Value::Bool(false)))
+                || py::truthy_of(py::get_of(&state, "remove_proof")?)
             {
                 add(
                     &mut problems,
@@ -948,7 +963,9 @@ mod probe {
                 "remove".into(),
                 json!(format!("{} / {}", crate::machine::head(&removed, 90), tags_json(&back))),
             );
-            if !removed.contains("next start") || !matches!(pending.get("remove_pending"), Some(Value::Bool(true))) {
+            if !removed.contains("next start")
+                || !matches!(py::get_of(&pending, "remove_pending")?, Some(Value::Bool(true)))
+            {
                 add(
                     &mut problems,
                     "remove",
@@ -960,8 +977,8 @@ mod probe {
                 add(&mut problems, "remove", issue);
             }
             if key_file.exists()
-                || !matches!(state.get("locked"), Some(Value::Bool(false)))
-                || !matches!(state.get("remove_pending"), Some(Value::Bool(false)))
+                || !matches!(py::get_of(&state, "locked")?, Some(Value::Bool(false)))
+                || !matches!(py::get_of(&state, "remove_pending")?, Some(Value::Bool(false)))
             {
                 add(
                     &mut problems,
@@ -973,12 +990,9 @@ mod probe {
                     ),
                 );
             }
-            let former = state
-                .get("former_key")
-                .filter(|v| py::truthy(v))
-                .map(py::str)
-                .unwrap_or_default();
-            if former.chars().count() != 44 {
+            // `len(py::get_of(&state, "former_key")? or "")`
+            let former = py::get_of(&state, "former_key")?.cloned().unwrap_or(Value::Null);
+            if py::len_of(&py::or_else(former, json!("")))? != 44 {
                 // 32 bytes in base64
                 add(
                     &mut problems,
@@ -986,7 +1000,7 @@ mod probe {
                     "the copy's key was not kept for reading".into(),
                 );
             }
-            if !py::truthy_of(pending.get("remove_proof")) {
+            if !py::truthy_of(py::get_of(&pending, "remove_proof")?) {
                 add(&mut problems, "remove", "the page's request carries no proof".into());
             }
             if asked(&copy.zenity(), "--entry") != entries {
@@ -1024,7 +1038,7 @@ mod probe {
             }
 
             // relock
-            let former = copy.local_state()?.get("former_key").cloned();
+            let former = py::get_of(&copy.local_state()?, "former_key")?.cloned();
             b = Some(copy.open(&[])?);
             let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
             let run = |expression: &str| evaluate(&tab, expression);
@@ -1052,7 +1066,7 @@ mod probe {
             if !relocked.contains("locked with your passphrase") || !key_file.is_file() {
                 add(&mut problems, "relock", format!("the page said {}", repr(&relocked)));
             }
-            if !former.as_ref().is_some_and(py::truthy) || py::truthy_of(after_lock.get("former_key")) {
+            if !former.as_ref().is_some_and(py::truthy) || py::truthy_of(py::get_of(&after_lock, "former_key")?) {
                 add(
                     &mut problems,
                     "relock",
@@ -1143,7 +1157,7 @@ mod probe {
                     ),
                 );
             }
-            if !matches!(copy.local_state()?.get("locked"), Some(Value::Bool(false))) {
+            if !matches!(py::get_of(&copy.local_state()?, "locked")?, Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "taken",
@@ -1181,7 +1195,7 @@ mod probe {
                     "the launcher did not ask before starting without the key file".into(),
                 );
             }
-            if !matches!(copy.local_state()?.get("locked"), Some(Value::Bool(false))) {
+            if !matches!(py::get_of(&copy.local_state()?, "locked")?, Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "missing",

@@ -45,7 +45,8 @@ pub fn named(e: &Error) -> String {
 
 fn targets(port: u16) -> Result<Vec<Value>> {
     let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    Ok(listed.as_array().cloned().unwrap_or_default())
+    // iterated as Python iterates what it is given
+    py::iter_of(&listed)
 }
 
 fn evaluate(target: &Value, expression: &str) -> Result<Value> {
@@ -56,8 +57,9 @@ fn evaluate(target: &Value, expression: &str) -> Result<Value> {
     );
     ws.close();
     let got = got?;
-    let result = got.get("result").ok_or_else(|| Error::key("result"))?;
-    Ok(result.get("value").cloned().unwrap_or(Value::Null))
+    // `...["result"].get("value")`
+    let result = py::subscript(&got, &json!("result"))?;
+    Ok(py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null))
 }
 
 /// Run in the machine's D-Bus session: start Thoron, switch the style, read what pages see.
@@ -94,9 +96,15 @@ pub fn probe(browser: &Path, out: &Path) -> Result<u8> {
             ))
         })?;
         py::sleep(3.0);
-        let found = targets(port)?
-            .into_iter()
-            .find(|t| t.get("url").map(py::str).unwrap_or_default().starts_with("data:"));
+        // `next(x for x in _targets(port) if x.get("url", "").startswith("data:"))`, as Python reads each
+        let mut found = None;
+        for t in targets(port)? {
+            let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+            if py::text_for(&url, "startswith")?.starts_with("data:") {
+                found = Some(t);
+                break;
+            }
+        }
         let Some(page) = found else {
             // next() of no target: Python's StopIteration
             no_page = true;

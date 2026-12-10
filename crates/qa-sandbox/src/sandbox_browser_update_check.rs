@@ -1470,10 +1470,7 @@ fn kind_and_text(e: &Error) -> String {
 
 /// `tab["webSocketDebuggerUrl"]`.
 fn socket_url(target: &Value) -> Result<String> {
-    target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))
+    Ok(py::str(py::index_of(target, "webSocketDebuggerUrl")?))
 }
 
 impl Drive {
@@ -1512,26 +1509,28 @@ impl Drive {
         append_line(&self.trace, &format!("{} drive: {text}", clock()))
     }
 
+    /// `[t for t in json.load(r) if t.get("type") == kind]`: Python's iteration and get.
     fn targets(&self) -> Result<Vec<Value>> {
         let all = http::get_json(&format!("http://127.0.0.1:{}/json/list", self.port), 10.0)?;
-        Ok(all
-            .as_array()
-            .map(|all| {
-                all.iter()
-                    .filter(|t| t.get("type").is_some_and(|k| k == "page"))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default())
+        let mut pages = Vec::new();
+        for t in py::iter_of(&all)? {
+            if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+                pages.push(t);
+            }
+        }
+        Ok(pages)
     }
 
+    /// The first page whose `t.get("url", "").startswith("chrome://settings")`, a url of another type refused by
+    /// Python's startswith.
     fn settings_tab(&self) -> Result<Option<Value>> {
-        Ok(self.targets()?.into_iter().find(|t| {
-            t.get("url")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .starts_with("chrome://settings")
-        }))
+        for t in self.targets()? {
+            let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+            if py::text_for(&url, "startswith")?.starts_with("chrome://settings") {
+                return Ok(Some(t));
+            }
+        }
+        Ok(None)
     }
 
     /// The update line as the page shows it ("" when it is not shown).

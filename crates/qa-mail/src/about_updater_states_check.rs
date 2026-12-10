@@ -33,7 +33,7 @@ use thoron_qa::{bench, files, http, process, py, win32_process};
 use thoron_release::zip;
 use thoron_update_manifest as mf;
 
-use crate::common::{at, ended, get, get_none, list, texts, tuple};
+use crate::common::{at, ended, list, texts, tuple};
 
 /// The other published test key: a manifest signed with it cannot be verified.
 pub fn other_key() -> [u8; 32] {
@@ -499,8 +499,15 @@ pub fn watch(
                     py::get_of(at(&reply, "result")?, "value")?.unwrap_or(&thoron_common::pyjson::NULL),
                     "{}",
                 )?;
-                let text = if py::truthy(get_none(&status, "shown")) {
-                    py::str(get(&status, "text").unwrap_or(&json!("")))
+                // `status.get("text", "") if status.get("shown") else ""`; a text that is something else and true
+                // reaches `pattern.search(text)`, Python's TypeError (a false one is no text)
+                let text = if py::truthy_of(py::get_of(&status, "shown")?) {
+                    py::get_of(&status, "text")?.cloned().unwrap_or_else(|| json!(""))
+                } else {
+                    json!("")
+                };
+                let text = if py::truthy(&text) {
+                    py::text_for_re(&text)?
                 } else {
                     String::new()
                 };

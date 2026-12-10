@@ -231,3 +231,23 @@ fn test_a_state_or_backup_of_another_shape_ends_as_python_ended() {
         json!("p")
     );
 }
+
+/// A filled-in form of another shape is judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_form_of_another_shape_is_judged_as_python_judged() {
+    let judged = |filled: Value| form_problems(&filled).map_err(|e| e.line());
+    assert_eq!(
+        judged(json!([1])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    let form = |hint: Value| json!({"host": "127.0.0.1", "port": "1143", "hint": hint});
+    assert_eq!(judged(form(json!(["Bridge"]))), Ok(vec![]));
+    assert_eq!(
+        judged(form(json!(5))),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        judged(form(json!(null))),
+        Err("TypeError: argument of type 'NoneType' is not iterable".into())
+    );
+}

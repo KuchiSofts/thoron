@@ -19,8 +19,8 @@ use thoron_qa::mail_manage_check::Page;
 use thoron_qa::{files, py};
 
 use crate::common::{
-    account_of, caught, close_finally, ended, get, get_none, get_or, json_text, loads, text_of, tuple, type_error,
-    type_name, verdict, Steps,
+    account_of, attr_get, caught, close_finally, ended, get, get_none, json_text, loads, tuple, type_error, type_name,
+    verdict, Steps,
 };
 
 /// Proton's own domain: the made-up addresses are written as parts.
@@ -85,21 +85,23 @@ pub fn pin_of(backup: &str, email: &str) -> Result<Value> {
 /// `form_problems(filled)`: a Proton address fills in Bridge's address and port, and says to use Bridge's
 /// password.
 pub fn form_problems(filled: &Value) -> Result<Vec<String>> {
+    // what the page filled in, read with Python's get and `in`
+    let at = |key: &str| -> Result<Value> { Ok(attr_get(filled, key)?.cloned().unwrap_or(Value::Null)) };
     let mut out = Vec::new();
-    let (host, port) = (get_none(filled, "host"), get_none(filled, "port"));
-    if !(py::eq(host, &json!("127.0.0.1")) && py::eq(port, &json!("1143"))) {
+    let (host, port) = (at("host")?, at("port")?);
+    if !(py::eq(&host, &json!("127.0.0.1")) && py::eq(&port, &json!("1143"))) {
         out.push(format!(
             "form: a Proton address filled in {}:{}",
-            py::repr(host),
-            py::repr(port)
+            py::repr(&host),
+            py::repr(&port)
         ));
     }
-    let hint = text_of(get_or(filled, "hint", &json!("")))?.to_string();
-    if !hint.contains("Bridge") || py::truthy(get_none(filled, "blocked")) {
+    let hint = attr_get(filled, "hint")?.cloned().unwrap_or_else(|| json!(""));
+    if !py::in_of("Bridge", &hint)? || py::truthy(&at("blocked")?) {
         out.push(format!(
             "form: the hint is {}, the Add button blocked: {}",
-            py::repr(get_none(filled, "hint")),
-            py::str(get_none(filled, "blocked"))
+            py::repr(&at("hint")?),
+            py::str(&at("blocked")?)
         ));
     }
     Ok(out)

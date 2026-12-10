@@ -18,7 +18,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::{http, py};
 
 use crate::adblock_trust_check::finish_run;
-use crate::common::{self, get, Steps};
+use crate::common::{self, Steps};
 use crate::texts::{BACKUP_CHANGE as CHANGE, BACKUP_READ as READ};
 
 pub const SETTINGS_URL: &str = "chrome://adblock/";
@@ -371,15 +371,13 @@ fn wait_files(downloads: &Path) -> Vec<PathBuf> {
 /// `#restore-file` given `file`, as a person chooses it.
 fn choose_file(page: &mut WebSocket, file: &Path) -> Result<()> {
     let document = page.call("DOM.getDocument", Value::Null)?;
-    let root = get(&document, "root")
-        .and_then(|r| get(r, "nodeId"))
-        .cloned()
-        .ok_or_else(|| Error::key("root"))?;
+    // `page.call(...)["root"]["nodeId"]` and `[...]["nodeId"]`: Python's item reads
+    let root = py::index_of(py::index_of(&document, "root")?, "nodeId")?.clone();
     let found = page.call(
         "DOM.querySelector",
         json!({"nodeId": root, "selector": "#restore-file"}),
     )?;
-    let node = get(&found, "nodeId").cloned().ok_or_else(|| Error::key("nodeId"))?;
+    let node = py::index_of(&found, "nodeId")?.clone();
     page.call(
         "DOM.setFileInputFiles",
         json!({"files": [file.display().to_string()], "nodeId": node}),

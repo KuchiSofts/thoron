@@ -97,11 +97,7 @@ impl Session {
             ws.close();
         }
         let target = open(self.port, url)?;
-        let ws_url = target
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        self.ws = Some(WebSocket::new(&ws_url)?);
+        self.ws = Some(WebSocket::of_target(&target, 30.0)?);
         py::sleep(settle);
         Ok(())
     }

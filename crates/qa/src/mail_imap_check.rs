@@ -484,11 +484,7 @@ pub fn open_page(proc: &mut Process, profile: &Path, url: &str) -> Result<(u16, 
     let opened = (|| -> Result<(u16, WebSocket)> {
         let port = devtools_port(profile)?;
         let target = open(port, url)?;
-        let ws_url = target
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        Ok((port, WebSocket::new(&ws_url)?))
+        Ok((port, WebSocket::of_target(&target, 30.0)?))
     })();
     if let Err(e) = &opened {
         if stops_browser(e) {

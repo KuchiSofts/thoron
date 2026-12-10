@@ -185,11 +185,7 @@ fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 
 fn socket(port: u16, url: &str) -> Result<WebSocket> {
     let target = open(port, url)?;
-    let ws = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&ws)
+    WebSocket::of_target(&target, 30.0)
 }
 
 fn keys(port: u16, local_port: u16) -> Result<Value> {

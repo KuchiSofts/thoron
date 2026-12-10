@@ -296,10 +296,7 @@ pub fn one_start(package: &Path, change: Option<i64>) -> Result<Started> {
 /// A normal exit through DevTools, so the profile is saved as when a person closes the browser.
 pub fn close(port: u16) -> Result<()> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-    let url = version
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&py::str(url))?;
+    let mut ws = WebSocket::of_target(&version, 30.0)?;
     let called = ws.call("Browser.close", Value::Null);
     ws.close();
     match called {

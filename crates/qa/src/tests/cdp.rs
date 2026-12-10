@@ -368,3 +368,34 @@ fn replies_of_another_shape_end_as_python_ended() {
         Err("TypeError: string indices must be integers, not 'str'".into())
     );
 }
+
+/// `WebSocket(target["webSocketDebuggerUrl"])` of targets of another shape ends as Python 3.12 ended it (its words
+/// recorded); no connection is tried.
+#[test]
+fn targets_of_another_shape_end_as_python_ended() {
+    let ended = |target: Value| WebSocket::of_target(&target, 1.0).err().map(|e| e.line());
+    let cases = [
+        (json!({}), "KeyError: 'webSocketDebuggerUrl'"),
+        (
+            json!([1]),
+            "TypeError: list indices must be integers or slices, not str",
+        ),
+        (json!("x"), "TypeError: string indices must be integers, not 'str'"),
+        (Value::Null, "TypeError: 'NoneType' object is not subscriptable"),
+        (
+            json!({"webSocketDebuggerUrl": ""}),
+            "ValueError: only local DevTools endpoints are allowed",
+        ),
+        (
+            json!({"webSocketDebuggerUrl": 5}),
+            "AttributeError: 'int' object has no attribute 'decode'",
+        ),
+        (
+            json!({"webSocketDebuggerUrl": "ws://example.com/x"}),
+            "ValueError: only local DevTools endpoints are allowed",
+        ),
+    ];
+    for (target, want) in cases {
+        assert_eq!(ended(target), Some(want.to_string()));
+    }
+}

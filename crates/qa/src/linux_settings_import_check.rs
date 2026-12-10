@@ -121,11 +121,7 @@ pub fn page(port: u16, url: &str) -> Result<Value> {
 /// `_call(target, method, wait, **params)`: one DevTools call on `target`, waited for up to `wait` seconds (the
 /// check's default is 30); its result.
 pub fn call(target: &Value, method: &str, wait: f64, params: Value) -> Result<Value> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::with_timeout(&url, wait)?;
+    let mut ws = WebSocket::of_target(target, wait)?;
     let result = ws.call(method, params);
     ws.close();
     result

@@ -49,11 +49,7 @@ fn targets(port: u16) -> Result<Vec<Value>> {
 }
 
 fn evaluate(target: &Value, expression: &str) -> Result<Value> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&url)?;
+    let mut ws = WebSocket::of_target(target, 30.0)?;
     let got = ws.call(
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true}),

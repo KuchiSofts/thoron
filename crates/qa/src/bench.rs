@@ -579,11 +579,7 @@ pub fn run_startup_with(env: &Env, browser: &Path, work: &Path, runs: i64, timeo
 /// Closes the browser through DevTools, as a person closes it.
 pub fn close_by_devtools(port: u16) -> Result<()> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-    let url = version
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&url)?;
+    let mut ws = WebSocket::of_target(&version, 30.0)?;
     let result = match ws.call("Browser.close", Value::Null) {
         Err(e) if e.is_os() => Ok(()),
         other => other.map(|_| ()),
@@ -759,11 +755,7 @@ pub fn open_page_at_start_with(env: &Env, browser: &Path, template: &Path) -> Re
             (env.sleep)(2.0);
             let page = http::put_json(&format!("http://127.0.0.1:{port}/json/new?chrome://settings/"), 10.0)?;
             (env.sleep)(3.0);
-            let url = page
-                .get("webSocketDebuggerUrl")
-                .map(py::str)
-                .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-            let mut ws = WebSocket::new(&url)?;
+            let mut ws = WebSocket::of_target(&page, 30.0)?;
             let called = (|| -> Result<()> {
                 for (pref, value) in [
                     ("session.restore_on_startup", json!(4)),

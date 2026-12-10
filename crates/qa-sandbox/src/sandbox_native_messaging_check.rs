@@ -573,11 +573,7 @@ impl Run {
         }
         self.results.insert("extension_page".into(), json!(page.is_some()));
         let page = page.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
-        let url = page
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let mut ws = WebSocket::of_target(&page, 30.0)?;
         // Unlike the Python browser script: the page is listed before its scripts can use chrome.runtime (measured in
         // the Sandbox: a question 100 ms after it was listed threw, and that script read that as no answers), so the
         // page is asked first whether it can send a native message, for up to READY_SECONDS.

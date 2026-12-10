@@ -95,19 +95,13 @@ pub fn first_page(port: u16) -> Result<WebSocket> {
         .iter()
         .find(|t| py::eq_of(t.get("type"), &json!("page")))
         .ok_or_else(stop_iteration)?;
-    let url = page
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(url))
+    WebSocket::of_target(page, 30.0)
 }
 
 /// `_open(port, url)["webSocketDebuggerUrl"]`, connected.
 pub fn open_tab(port: u16, url: &str) -> Result<WebSocket> {
     let target = thoron_qa::adblock_site_switch_check::open(port, url)?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(address))
+    WebSocket::of_target(&target, 30.0)
 }
 
 /// `repr()` of a tuple of texts: ('a', 'b').

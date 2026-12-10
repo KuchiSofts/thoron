@@ -73,14 +73,12 @@ impl WebSocket {
     /// `WebSocket(target["webSocketDebuggerUrl"], timeout=timeout)` with the address as DevTools gave it:
     /// urlparse reads an empty value as no address and decodes any other that is no text (AttributeError).
     pub fn of_value(url: &Value, timeout: f64) -> Result<WebSocket> {
-        match url {
-            Value::Str(text) => WebSocket::with_timeout(&text.to_string_lossy(), timeout),
-            empty if !crate::py::truthy(empty) => Err(Error::Value("only local DevTools endpoints are allowed".into())),
-            other => Err(Error::Attribute(format!(
-                "'{}' object has no attribute 'decode'",
-                other.type_name()
-            ))),
-        }
+        WebSocket::with_timeout(&address(url)?, timeout)
+    }
+
+    /// `WebSocket(target["webSocketDebuggerUrl"], timeout=timeout)`: Python's error for a target of another shape.
+    pub fn of_target(target: &Value, timeout: f64) -> Result<WebSocket> {
+        WebSocket::of_value(&crate::py::subscript(target, &json!("webSocketDebuggerUrl"))?, timeout)
     }
 
     /// `WebSocket(url, timeout=timeout)`. Only an endpoint on 127.0.0.1 is accepted.
@@ -279,6 +277,19 @@ impl WebSocket {
     }
 }
 
+/// The text of a DevTools address as `WebSocket()` reads it: urlparse reads an empty value as no address (the
+/// ValueError for a host that is not 127.0.0.1) and decodes any other that is no text (AttributeError).
+pub fn address(url: &Value) -> Result<String> {
+    match url {
+        Value::Str(text) => Ok(text.to_string_lossy()),
+        empty if !py::truthy(empty) => Err(Error::Value("only local DevTools endpoints are allowed".into())),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'decode'",
+            other.type_name()
+        ))),
+    }
+}
+
 /// A call's answer: `raise RuntimeError(f"{method}: {msg['error']}")` when it holds an error, else
 /// `msg.get("result", {})`, each read as Python reads it.
 pub(crate) fn reply_of(method: &str, msg: &Value) -> Result<Value> {
@@ -425,11 +436,7 @@ pub fn inspect(
         })?;
         let target = http::put_json(&format!("http://127.0.0.1:{port}/json/new?{page}"), 10.0)?;
         py::sleep(settle);
-        let url = target
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let mut ws = WebSocket::of_target(&target, 30.0)?;
         let read = (|| {
             let reply = ws.call(
                 "Runtime.evaluate",

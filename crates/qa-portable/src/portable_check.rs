@@ -680,10 +680,7 @@ pub fn version_ready(value: &Value) -> Result<bool> {
 /// A new tab through DevTools, and a connection to it.
 pub fn open_socket(port: u16, url: &str) -> Result<WebSocket> {
     let target = site::open(port, url)?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(address))
+    WebSocket::of_target(&target, 30.0)
 }
 
 /// `_close_browser()` for a process held by its number: a normal exit through DevTools, and the whole tree ended
@@ -691,11 +688,7 @@ pub fn open_socket(port: u16, url: &str) -> Result<WebSocket> {
 pub fn close_held(port: u16, browser: &Started) -> Result<()> {
     let closed = (|| -> Result<()> {
         let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-        let url = version
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let mut ws = WebSocket::of_target(&version, 30.0)?;
         let called = ws.call("Browser.close", Value::Null);
         ws.close();
         match called {

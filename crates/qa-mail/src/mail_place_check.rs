@@ -65,7 +65,7 @@ mod imp {
     use thoron_qa::{bench, files, py};
 
     use super::{LOOK_S, NAME, PLACES, POSITIONS, SETTLE_S, SHIELD};
-    use crate::common::{at, attr_get, caught, texts};
+    use crate::common::{attr_get, caught, texts};
 
     /// A button as Python prints the dict UI Automation gave.
     pub fn button_repr(b: &Button) -> String {
@@ -575,7 +575,7 @@ mod imp {
             let devtools = devtools_port(&profile)?;
             port = Some(devtools);
             let target = open(devtools, MENU_URL)?;
-            let ws = WebSocket::new(&py::str(at(&target, "webSocketDebuggerUrl")?))?;
+            let ws = WebSocket::of_target(&target, 30.0)?;
             py::sleep(3.0);
             let mut menu = Menu {
                 ws,

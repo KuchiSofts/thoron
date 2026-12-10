@@ -416,10 +416,7 @@ fn read_result(ws: &mut WebSocket) -> Result<Option<Map>> {
 /// One clip in a tab of its own; what the page said, with the decoder.
 fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Option<Map>> {
     let target = thoron_qa::adblock_site_switch_check::open(port, "about:blank")?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&py::str(address))?;
+    let mut ws = WebSocket::of_target(&target, 30.0)?;
     ws.keep_events = true;
     let played = (|| -> Result<Option<Map>> {
         ws.call("Media.enable", Value::Null)?;

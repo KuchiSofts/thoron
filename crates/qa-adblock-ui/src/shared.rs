@@ -369,7 +369,7 @@ pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 
 /// `target["webSocketDebuggerUrl"]`.
 pub fn ws_url(target: &Value) -> Result<String> {
-    item(target, "webSocketDebuggerUrl").map(py::str)
+    thoron_qa::cdp::address(&py::subscript(target, &json!("webSocketDebuggerUrl"))?)
 }
 
 /// `WebSocket(target["webSocketDebuggerUrl"])`.

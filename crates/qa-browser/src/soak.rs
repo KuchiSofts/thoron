@@ -1115,10 +1115,8 @@ pub fn stop(proc: &mut dyn Browser, port: Option<u16>, profile: &Path, hooks: &H
     if let Some(port) = port.filter(|_| proc.poll().is_none()) {
         let asked = (|| -> Result<()> {
             let version = (hooks.get)(port, "version")?;
-            let url = version
-                .get("webSocketDebuggerUrl")
-                .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-            let mut ws = (hooks.connect)(&py::str(url))?;
+            let url = thoron_qa::cdp::address(&py::subscript(&version, &json!("webSocketDebuggerUrl"))?)?;
+            let mut ws = (hooks.connect)(&url)?;
             let called = ws.call("Browser.close", Value::Null);
             ws.close();
             match called {
@@ -1200,10 +1198,7 @@ fn settle(port: u16, base: &str) -> Result<String> {
             .iter()
             .find(|t| py::eq_of(t.get("id"), &json!(base)))
             .ok_or_else(util::stop_iteration)?;
-        let url = tab
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&py::str(url))?;
+        let mut ws = WebSocket::of_target(tab, 30.0)?;
         let called = ws
             .call("HeapProfiler.collectGarbage", Value::Null)
             .and_then(|_| ws.call("Memory.simulatePressureNotification", json!({"level": "critical"})));

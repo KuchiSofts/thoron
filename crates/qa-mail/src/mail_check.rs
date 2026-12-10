@@ -586,9 +586,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         let devtools = devtools_port(&profile)?;
         port = Some(devtools);
         let target = open(devtools, MENU_URL)?;
-        let url = py::str(at(&target, "webSocketDebuggerUrl")?);
         menu = Some(Menu {
-            ws: WebSocket::new(&url)?,
+            ws: WebSocket::of_target(&target, 30.0)?,
         });
         py::sleep(3.0);
         let Some(m) = menu.as_mut() else { return Ok(()) };

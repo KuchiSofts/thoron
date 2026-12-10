@@ -352,10 +352,7 @@ fn download(port: u16, folder: &Path, name: &str, address: &str) -> Result<Visit
     let target = open(port, address)?;
     py::sleep(2.0);
     let looked = (|| -> Result<Option<&'static str>> {
-        let url = target
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut tab = WebSocket::new(&py::str(url))?;
+        let mut tab = WebSocket::of_target(&target, 30.0)?;
         let seen = eval(&mut tab, LOOK);
         tab.close();
         let seen = seen?;
@@ -376,10 +373,7 @@ fn download(port: u16, folder: &Path, name: &str, address: &str) -> Result<Visit
     let mut listed: Option<Value> = None;
     let mut saved = false;
     let page = open(port, DOWNLOADS_URL)?;
-    let url = page
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut page = WebSocket::new(&py::str(url))?;
+    let mut page = WebSocket::of_target(&page, 30.0)?;
     let file = folder.join(address.rsplit('/').next().unwrap_or(""));
     let watched = (|| -> Result<()> {
         let deadline = py::monotonic() + DOWNLOAD_S;

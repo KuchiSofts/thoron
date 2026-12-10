@@ -15,7 +15,7 @@ use thoron_qa::mail_check::{GET_STATE, MENU_URL};
 use thoron_qa::mail_imap_check::{loads_or, reply_value};
 use thoron_qa::{bench, files, py};
 
-use crate::common::{at, attr_get, caught, ended, len, loads, type_error, type_name, verdict, NONE};
+use crate::common::{attr_get, caught, ended, len, loads, type_error, type_name, verdict, NONE};
 
 /// How long the look is given (s).
 pub const LOOK_S: f64 = 6.0;
@@ -145,7 +145,7 @@ pub fn look(browser: &Path, profile: &Path, cookie: bool) -> Result<Value> {
         let devtools = devtools_port(profile)?;
         port = Some(devtools);
         let target = open(devtools, MENU_URL)?;
-        let ws = socket.insert(WebSocket::new(&py::str(at(&target, "webSocketDebuggerUrl")?))?);
+        let ws = socket.insert(WebSocket::of_target(&target, 30.0)?);
         py::sleep(3.0);
         ws.call("Runtime.evaluate", json!({"expression": "chrome.send('checkNow'); 1"}))?;
         py::sleep(LOOK_S);

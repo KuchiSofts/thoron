@@ -408,7 +408,7 @@ pub fn close_copy(devtools: Option<u16>, folder: &Path) -> Result<()> {
     if let Some(port) = devtools {
         let tried = (|| -> Result<()> {
             let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-            let mut ws = WebSocket::new(&py::str(at(&version, "webSocketDebuggerUrl")?))?;
+            let mut ws = WebSocket::of_target(&version, 30.0)?;
             let called = ws.call("Browser.close", Value::Null);
             ws.close();
             match called {
@@ -486,7 +486,7 @@ pub fn watch(
         let devtools_port = devtools_port(&copy.join("User Data"))?;
         devtools = Some(devtools_port);
         let target = open(devtools_port, "about:blank")?;
-        let mut ws = WebSocket::new(&py::str(at(&target, "webSocketDebuggerUrl")?))?;
+        let mut ws = WebSocket::of_target(&target, 30.0)?;
         let read = (|| -> Result<()> {
             let started = py::monotonic();
             ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;

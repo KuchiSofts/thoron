@@ -414,10 +414,7 @@ mod imp {
         )?;
         py::sleep(4.0);
         let socket = |target: &Value| -> Result<String> {
-            target
-                .get("webSocketDebuggerUrl")
-                .map(py::str)
-                .ok_or_else(|| Error::key("webSocketDebuggerUrl"))
+            thoron_qa::cdp::address(&py::subscript(target, &json!("webSocketDebuggerUrl"))?)
         };
         let mut ws = WebSocket::new(&socket(&page)?)?;
         let expression = format!(

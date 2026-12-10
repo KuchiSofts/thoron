@@ -14,9 +14,8 @@ use crate::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use crate::adblock_site_switch_check::open;
 use crate::bench;
 use crate::cdp::WebSocket;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::process::Process;
-use crate::py;
 
 /// A transparent 1x1 GIF.
 pub const GIF: &[u8] = &[
@@ -98,11 +97,7 @@ pub fn launch(
 /// `_navigate()`: `url` opened exactly as written (its query included) in a new tab.
 pub fn navigate(port: u16, url: &str) -> Result<()> {
     let target = open(port, "about:blank")?;
-    let ws_url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&ws_url)?;
+    let mut ws = WebSocket::of_target(&target, 30.0)?;
     let result = ws.call("Page.navigate", json!({"url": url}));
     ws.close();
     result.map(|_| ())

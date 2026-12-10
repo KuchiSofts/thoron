@@ -233,10 +233,7 @@ impl Session {
             ws.close();
         }
         let target = site::open(self.port, url)?;
-        let address = target
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        self.ws = Some(WebSocket::new(&py::str(address))?);
+        self.ws = Some(WebSocket::of_target(&target, 30.0)?);
         py::sleep(settle);
         Ok(())
     }

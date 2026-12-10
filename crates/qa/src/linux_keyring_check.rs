@@ -9,7 +9,7 @@
 use thoron_common::pyjson::{json, Value};
 
 use crate::cdp::WebSocket;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::py;
 
 pub use crate::texts::{KDE_SCRIPT, KDE_SESSION};
@@ -25,11 +25,7 @@ pub struct SavedPassword<'a> {
 /// `_evaluate(target, expression)`: `expression` evaluated in the DevTools target `target` (its description from
 /// /json), promises awaited; its value, or the exception's details when it has none.
 pub fn evaluate(target: &Value, expression: &str) -> Result<Value> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&url)?;
+    let mut ws = WebSocket::of_target(target, 30.0)?;
     let got = ws.call(
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),

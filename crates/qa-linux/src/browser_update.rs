@@ -428,11 +428,7 @@ fn pages(port: u16) -> Result<Vec<Value>> {
 }
 
 fn socket(target: &Value) -> Result<WebSocket> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::with_timeout(&url, 20.0)
+    WebSocket::of_target(target, 20.0)
 }
 
 fn line(port: u16, read: &str) -> Result<String> {

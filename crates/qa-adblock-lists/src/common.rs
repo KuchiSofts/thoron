@@ -123,10 +123,7 @@ pub fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
 
 /// `target["webSocketDebuggerUrl"]`.
 pub fn ws_url(target: &Value) -> Result<String> {
-    target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))
+    thoron_qa::cdp::address(&py::subscript(target, &json!("webSocketDebuggerUrl"))?)
 }
 
 /// `WebSocket(_open(port, url)["webSocketDebuggerUrl"])`.

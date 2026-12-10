@@ -110,7 +110,7 @@ pub fn run(browser: &Path, work: &Path, expect_key: bool, wait: f64, out: &mut d
         let port = devtools_port(&profile)?;
         devtools = Some(port);
         let target = open(port, "about:blank")?;
-        let mut ws = WebSocket::new(&py::str(at(&target, "webSocketDebuggerUrl")?))?;
+        let mut ws = WebSocket::of_target(&target, 30.0)?;
         let read = (|| -> Result<Value> {
             ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
             py::sleep(wait);

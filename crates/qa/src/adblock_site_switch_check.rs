@@ -78,11 +78,7 @@ pub fn open(port: u16, url: &str) -> Result<Value> {
 pub fn close_browser(port: u16, proc: &mut Process) -> Result<()> {
     let closed = (|| -> Result<()> {
         let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-        let url = version
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let mut ws = WebSocket::of_target(&version, 30.0)?;
         let called = ws.call("Browser.close", Value::Null);
         ws.close();
         match called {

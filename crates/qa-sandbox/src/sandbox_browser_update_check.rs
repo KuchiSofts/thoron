@@ -1470,7 +1470,7 @@ fn kind_and_text(e: &Error) -> String {
 
 /// `tab["webSocketDebuggerUrl"]`.
 fn socket_url(target: &Value) -> Result<String> {
-    Ok(py::str(py::index_of(target, "webSocketDebuggerUrl")?))
+    thoron_qa::cdp::address(py::index_of(target, "webSocketDebuggerUrl")?)
 }
 
 impl Drive {

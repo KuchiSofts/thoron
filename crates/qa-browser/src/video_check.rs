@@ -517,10 +517,7 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
             py::sleep(0.5);
         }
         let page = page.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
-        let url = page
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&py::str(url))?;
+        let mut ws = WebSocket::of_target(&page, 30.0)?;
         py::sleep(2.0);
         let mut call = |expression: String| -> Result<Value> {
             // ws.call("Runtime.evaluate", expression=..., awaitPromise=True, returnByValue=True): in that order

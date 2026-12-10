@@ -289,10 +289,7 @@ pub fn devtools_port(copy: &Path, proc: &mut dyn Browser, timeout: f64) -> Resul
 
 fn browser_socket(port: u16) -> Result<WebSocket> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 30.0)?;
-    let url = version
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(url))
+    WebSocket::of_target(&version, 30.0)
 }
 
 /// The exit a person causes by closing the browser, so the profile is saved the same way.

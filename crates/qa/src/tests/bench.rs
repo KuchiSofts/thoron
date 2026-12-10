@@ -476,24 +476,22 @@ fn test_a_failed_measure_is_reported_as_bench_says_it() {
 
 #[test]
 fn test_the_picker_is_told_by_its_address() {
-    assert!(picker_ready(
-        &json!([{"type": "browser_ui", "url": "chrome://profile-picker/"}])
-    ));
-    assert!(!picker_ready(&json!([{"type": "page", "url": "chrome://newtab/"}])));
-    assert!(!picker_ready(&json!([])));
+    assert!(picker_ready(&json!([{"type": "browser_ui", "url": "chrome://profile-picker/"}])).unwrap());
+    assert!(!picker_ready(&json!([{"type": "page", "url": "chrome://newtab/"}])).unwrap());
+    assert!(!picker_ready(&json!([])).unwrap());
     assert_eq!(PROFILES.len(), 4);
 }
 
 #[test]
 fn test_four_windows_are_four_pages() {
     let pages = vec![json!({"type": "page", "url": "chrome://newtab/"}); 3];
-    assert!(!profile_windows_ready(&Value::List(pages.clone())));
+    assert!(!profile_windows_ready(&Value::List(pages.clone())).unwrap());
     let mut more = pages.clone();
     more.push(json!({"type": "service_worker", "url": "x"}));
-    assert!(!profile_windows_ready(&Value::List(more)));
+    assert!(!profile_windows_ready(&Value::List(more)).unwrap());
     let mut four = pages;
     four.push(json!({"type": "page", "url": "about:blank"}));
-    assert!(profile_windows_ready(&Value::List(four)));
+    assert!(profile_windows_ready(&Value::List(four)).unwrap());
 }
 
 #[test]
@@ -550,4 +548,25 @@ fn test_the_port_file_gives_the_first_line() {
         port_file(missing.path(), 0.1).unwrap_err(),
         Error::Bench("DevTools did not start".into())
     );
+}
+
+/// A DevTools listing of another shape, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_listing_of_another_shape_ends_as_python_ended() {
+    let line = |r: crate::error::Result<bool>| r.map_err(|e| e.line());
+    let no_get = || Err("AttributeError: 'str' object has no attribute 'get'".to_string());
+    assert_eq!(
+        line(picker_ready(&json!(5))),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(line(picker_ready(&json!(["x"]))), no_get());
+    assert_eq!(line(picker_ready(&json!({"a": 1}))), no_get());
+    // any() stops at the first target that holds the picker
+    assert_eq!(
+        line(picker_ready(&json!([{"url": "chrome://profile-picker/"}, "x"]))),
+        Ok(true)
+    );
+    assert_eq!(line(picker_ready(&json!([{"url": null}]))), Ok(false));
+    // sum() reads every target
+    assert_eq!(line(profile_windows_ready(&json!([{"type": "page"}, "x"]))), no_get());
 }

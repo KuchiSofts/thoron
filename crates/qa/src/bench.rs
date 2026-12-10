@@ -649,15 +649,15 @@ pub fn profiles_template_with(env: &Env, browser: &Path, work: &Path) -> Result<
 }
 
 /// Whether the targets DevTools lists hold the loaded profile picker.
-pub fn picker_ready(listing: &Value) -> bool {
-    listing.as_array().is_some_and(|targets| {
-        targets.iter().any(|t| {
-            t.get("url")
-                .map(py::str)
-                .unwrap_or_default()
-                .starts_with("chrome://profile-picker")
-        })
-    })
+pub fn picker_ready(listing: &Value) -> Result<bool> {
+    // `any(str(t.get("url", "")).startswith(...) for t in listing)`: Python's iteration and get, up to the first
+    for t in py::iter_of(listing)? {
+        let url = py::get_of(&t, "url")?.map(py::str).unwrap_or_default();
+        if url.starts_with("chrome://profile-picker") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn picker_command(browser: &Path, profile: &Path) -> Vec<String> {
@@ -674,12 +674,19 @@ fn picker_command(browser: &Path, profile: &Path) -> Vec<String> {
 }
 
 /// Polls the browser's target list until `ready` says yes: the time since `start` in ms.
-fn time_until(env: &Env, port: u16, start: f64, timeout: f64, ready: fn(&Value) -> bool, late: &str) -> Result<f64> {
+fn time_until(
+    env: &Env,
+    port: u16,
+    start: f64,
+    timeout: f64,
+    ready: fn(&Value) -> Result<bool>,
+    late: &str,
+) -> Result<f64> {
     let end = start + timeout;
     loop {
         match http::get(&format!("http://127.0.0.1:{port}/json/list"), 2.0) {
             Ok(body) => {
-                if ready(&py::loads_bytes(&body)?) {
+                if ready(&py::loads_bytes(&body)?)? {
                     return Ok((py::perf_counter() - start) * 1000.0);
                 }
             }
@@ -816,17 +823,15 @@ pub fn windows_template(template: &Path) -> Result<()> {
 
 /// Whether the targets DevTools lists hold a page of each of the four profiles' windows (the browser has one
 /// DevTools endpoint for all its profiles).
-pub fn profile_windows_ready(listing: &Value) -> bool {
-    let pages = listing
-        .as_array()
-        .map(|targets| {
-            targets
-                .iter()
-                .filter(|t| t.get("type").is_some_and(|k| k == "page"))
-                .count()
-        })
-        .unwrap_or(0);
-    pages >= PROFILES.len()
+pub fn profile_windows_ready(listing: &Value) -> Result<bool> {
+    // `sum(1 for t in listing if t.get("type") == "page")`: every target read with Python's get
+    let mut pages = 0;
+    for t in py::iter_of(listing)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            pages += 1;
+        }
+    }
+    Ok(pages >= PROFILES.len())
 }
 
 fn windows_command(browser: &Path, profile: &Path) -> Vec<String> {

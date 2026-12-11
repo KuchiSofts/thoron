@@ -60,10 +60,10 @@ Linux and ARM64 stay on the roadmap and continue after that.
 | [P0](#p0---foundation) | Repository foundation: docs, credits, tooling, brand | ✅ | P0.1-P0.11 done; owner approved push | - |
 | [P1](#p1---build-environment) | Reproduce upstream M156 from source on Windows and Linux; measure (build work done; open: P1.9 on a clean Windows machine, L.1 permission or rewrite for 6 patches) | 🔄 | M156 builds reproduced on both OSes; MV2 verdict; licence inventory complete | P0 |
 | [P2](#p2---first-release) | First Thoron release, 0.1.1, for Windows x64 on Chromium 158 | 🔄 | Signed draft release with full changelog, published by the owner | P1 |
-| [P2b](#p2b---arm64) | ARM64 builds for Windows and Linux | ⬜ | ARM64 releases published (beta until device-tested) | P2 |
-| [P3](#p3---updater-v1--import) | Updater v1 (full packages) and import from other browsers, including tabs and tab groups | ⬜ | Safe update and rollback; import from the Chromium family | P2 |
-| [P4](#p4---updater-v2) | Delta updates, smart behaviour, Firefox import, portable passphrase encryption | ⬜ | Deltas shipped; portable encryption passes its security review | P3 |
-| [P5](#p5---quality) | uBlock migration, ad-blocking decision, performance, Windows bug fixes | ⬜ | Issue map items resolved or explained | P2 (some items P3) |
+| [P2b](#p2b---arm64) | ARM64 builds for Windows and Linux | 🔄 | ARM64 releases published (beta until device-tested) | P2 |
+| [P3](#p3---updater-v1--import) | Updater v1 (full packages) and import from other browsers, including tabs and tab groups | 🔄 | Safe update and rollback; import from the Chromium family | P2 |
+| [P4](#p4---updater-v2) | Delta updates, smart behaviour, Firefox import, portable passphrase encryption | 🔄 | Deltas shipped; portable encryption passes its security review | P3 |
+| [P5](#p5---quality) | uBlock migration, ad-blocking decision, performance, Windows bug fixes | 🔄 | Issue map items resolved or explained | P2 (some items P3) |
 | [Ongoing](#release-policy) | Security releases on schedule, docs current, audits | 🔄 | - | - |
 
 ---
@@ -377,20 +377,20 @@ Upstream Thorium issues that Thoron will address, and where.
 
 | Upstream issue | Summary | Thoron task | Status |
 |---|---|---|---|
-| [#1313](https://github.com/Alex313031/thorium/issues/1313) | M156 high CPU and "Unknown Hard Error" on Windows | P5.3 | ⬜ |
+| [#1313](https://github.com/Alex313031/thorium/issues/1313) | M156 high CPU and "Unknown Hard Error" on Windows | P5.3 | 🔄 |
 | [#1230](https://github.com/Alex313031/thorium/issues/1230) | Breakpoint crash in `sqlite3_dbdata_init` | P5.4 | ✅ |
 | [#1278](https://github.com/Alex313031/thorium/issues/1278) | Suspended tabs crash (AVX-512 build) | P5.5 | ⬜ |
-| [#1288](https://github.com/Alex313031/thorium/issues/1288) | Discord `STATUS_ACCESS_VIOLATION` | P5.6 | ⬜ |
-| [#1271](https://github.com/Alex313031/thorium/issues/1271) | HEVC/AV1 playback regression | P5.7 | ⬜ |
-| [#1285](https://github.com/Alex313031/thorium/issues/1285) | Video stutter on NVIDIA GPUs | P5.7 | ⬜ |
-| [#137](https://github.com/Alex313031/thorium/issues/137), [#684](https://github.com/Alex313031/thorium/issues/684), [#1199](https://github.com/Alex313031/thorium/issues/1199) | Passwords not saved | P5.8 | ⬜ |
-| [#1005](https://github.com/Alex313031/thorium/issues/1005), [#458](https://github.com/Alex313031/thorium/issues/458) | Logged out of sites / lost sessions | P5.9 | ⬜ |
-| [#803](https://github.com/Alex313031/thorium/issues/803) | Slow start-up with multiple profiles | P5.10 | ⬜ |
-| [#1164](https://github.com/Alex313031/thorium/issues/1164), [#1049](https://github.com/Alex313031/thorium/issues/1049) | APT repository not signed | P2.10 | ⬜ |
+| [#1288](https://github.com/Alex313031/thorium/issues/1288) | Discord `STATUS_ACCESS_VIOLATION` | P5.6 | ✅ |
+| [#1271](https://github.com/Alex313031/thorium/issues/1271) | HEVC/AV1 playback regression | P5.7 | 🔄 |
+| [#1285](https://github.com/Alex313031/thorium/issues/1285) | Video stutter on NVIDIA GPUs | P5.7 | 🔄 |
+| [#137](https://github.com/Alex313031/thorium/issues/137), [#684](https://github.com/Alex313031/thorium/issues/684), [#1199](https://github.com/Alex313031/thorium/issues/1199) | Passwords not saved | P5.8 | 🔄 |
+| [#1005](https://github.com/Alex313031/thorium/issues/1005), [#458](https://github.com/Alex313031/thorium/issues/458) | Logged out of sites / lost sessions | P5.9 | ✅ |
+| [#803](https://github.com/Alex313031/thorium/issues/803) | Slow start-up with multiple profiles | P5.10 | ✅ |
+| [#1164](https://github.com/Alex313031/thorium/issues/1164), [#1049](https://github.com/Alex313031/thorium/issues/1049) | APT repository not signed | P2.10 | ✅ |
 | [#1231](https://github.com/Alex313031/thorium/issues/1231) | Hardware acceleration not working on Ubuntu | P5.12 | ⬜ |
-| [#126](https://github.com/Alex313031/thorium/issues/126) | Which servers does the browser contact? | S.10 | ⬜ |
-| [#592](https://github.com/Alex313031/thorium/issues/592) | Portable is not fully portable | P3.12, P4.9 | ⬜ |
-| [#1295](https://github.com/Alex313031/thorium/issues/1295) | Get uBlock Origin from its GitHub release | P5.1 | ⬜ |
+| [#126](https://github.com/Alex313031/thorium/issues/126) | Which servers does the browser contact? | S.10 | ✅ |
+| [#592](https://github.com/Alex313031/thorium/issues/592) | Portable is not fully portable | P3.12, P4.9 | 🔄 |
+| [#1295](https://github.com/Alex313031/thorium/issues/1295) | Get uBlock Origin from its GitHub release | P5.1 | ✅ |
 
 ## Risk register
 

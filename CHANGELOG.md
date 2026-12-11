@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Docs:** `thoron-docs check` verifies that `ROADMAP.md`'s Phase summary and Upstream issue map tables match their tasks' current status, and both tables are brought up to date (ROADMAP D.1).
 - **QA tools:** `thoron-qa-browser update-perf` measures a new release against the one before it on the same PC with the Q.1 suite, writes a `docs/perf/` report with SVG charts and Q.3 gate checks, and `thoron-release release prepare --perf-report` links it from the release notes (ROADMAP Q.9).
 - **Branding:** three concepts for a new Thoron icon in a deeper indigo that uses its whole square (`branding/thoron/concepts/2026-12-11/`, with every size on light and dark); the Vortex stays the logo until one is chosen.
 - **Docs:** a report of Thoron's tools before and after the port to Rust, measured on twelve everyday tasks with the same outputs (among them the release audits of 0.1.1's installer files, programs and portable `.zip`): 1.2 to 16 times faster and up to 24 times less memory, with charts and side-by-side replays (`docs/perf/2026-12-11-python-and-rust.md`).

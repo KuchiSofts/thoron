@@ -123,9 +123,12 @@ pattern!(last_updated_re, || format!(
     r"Last updated:?\**[{SPACE}]*(\d{{4}}-\d{{2}}-\d{{2}})"
 ));
 pattern!(task_line_re, || format!(r"^[{SPACE}]*- \[[ xX]\]"));
+pattern!(task_done_re, || format!(r"^[{SPACE}]*- \[[xX]\]"));
 pattern!(task_id_re, || format!(
     r"^[{SPACE}]*- \[[ xX]\] \*\*((?:P\d+b?|S|Q|D|L|B|R)\.\d+)\*\*"
 ));
+pattern!(any_task_id_re, || r"\b((?:P\d+b?|S|Q|D|L|B|R)\.\d+)\b".to_string());
+pattern!(phase_link_re, || r"^\[(P\d+b?)\]\(".to_string());
 pattern!(md_heading_re, || format!(
     r"^[{SPACE}]{{0,3}}#{{1,6}}[{SPACE}]+(.*?)[{SPACE}]*#*[{SPACE}]*$"
 ));
@@ -497,6 +500,7 @@ pub fn check_roadmap(path: &Path) -> io::Result<Vec<String>> {
         ));
     }
     let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut statuses: HashMap<String, &'static str> = HashMap::new();
     for (index, line) in lines.iter().enumerate() {
         let number = index + 1;
         if !task_line_re().is_match(line) {
@@ -512,12 +516,124 @@ pub fn check_roadmap(path: &Path) -> io::Result<Vec<String>> {
                     &id[1]
                 )),
                 None => {
+                    let status = task_status(line);
                     seen.insert(id[1].to_string(), number);
+                    statuses.insert(id[1].to_string(), status);
                 }
             },
         }
     }
+    check_roadmap_tables(&lines, &name, &statuses, &mut problems);
     Ok(problems)
+}
+
+fn task_status(line: &str) -> &'static str {
+    if task_done_re().is_match(line) {
+        "\u{2705}"
+    } else if line.contains("\u{26d4}") {
+        "\u{26d4}"
+    } else if line.contains("\u{1f504}") {
+        "\u{1f504}"
+    } else {
+        "\u{2b1c}"
+    }
+}
+
+fn combined_status(items: &[&str]) -> &'static str {
+    if !items.is_empty() && items.iter().all(|&s| s == "\u{2705}") {
+        "\u{2705}"
+    } else if items.iter().any(|&s| s == "\u{2705}" || s == "\u{1f504}") {
+        "\u{1f504}"
+    } else if !items.is_empty() && items.iter().all(|&s| s == "\u{26d4}") {
+        "\u{26d4}"
+    } else {
+        "\u{2b1c}"
+    }
+}
+
+fn table_cells(line: &str) -> Option<Vec<&str>> {
+    let trimmed = strip(line);
+    if !trimmed.starts_with('|') || !trimmed.ends_with('|') {
+        return None;
+    }
+    let cells: Vec<&str> = trimmed[1..trimmed.len() - 1].split('|').map(strip).collect();
+    if cells.is_empty()
+        || cells
+            .iter()
+            .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'))
+    {
+        return None;
+    }
+    Some(cells)
+}
+
+fn check_roadmap_tables(
+    lines: &[&str],
+    name: &str,
+    statuses: &HashMap<String, &'static str>,
+    problems: &mut Vec<String>,
+) {
+    let mut section = "";
+    for (index, line) in lines.iter().enumerate() {
+        let number = index + 1;
+        let trimmed = strip(line);
+        if let Some(heading) = trimmed.strip_prefix("## ") {
+            section = strip(heading);
+            continue;
+        }
+        let Some(cells) = table_cells(line) else {
+            continue;
+        };
+        if section == "Phase summary" && cells.len() >= 3 {
+            if let Some(cap) = phase_link_re().captures(cells[0]) {
+                let phase = &cap[1];
+                let prefix = format!("{phase}.");
+                let phase_statuses: Vec<&str> = statuses
+                    .iter()
+                    .filter(|(id, _)| id.starts_with(&prefix))
+                    .map(|(_, &s)| s)
+                    .collect();
+                if !phase_statuses.is_empty() {
+                    let expected = combined_status(&phase_statuses);
+                    let actual = cells[2];
+                    if actual != expected {
+                        problems.push(format!(
+                            "{name}:{number}: Phase summary status for {phase} is {actual}, but its tasks are {expected}"
+                        ));
+                    }
+                }
+            }
+        } else if section == "Upstream issue map" && cells.len() >= 4 {
+            let ids: Vec<&str> = any_task_id_re()
+                .captures_iter(cells[2])
+                .filter_map(|c| c.get(1).map(|m| m.as_str()))
+                .collect();
+            if ids.is_empty() {
+                continue;
+            }
+            let mut found = Vec::new();
+            let mut unknown = false;
+            for id in &ids {
+                match statuses.get(*id) {
+                    Some(&s) => found.push(s),
+                    None => {
+                        problems.push(format!("{name}:{number}: Upstream issue map names unknown task {id}"));
+                        unknown = true;
+                    }
+                }
+            }
+            if !unknown {
+                let expected = combined_status(&found);
+                let actual = cells[3];
+                if actual != expected {
+                    problems.push(format!(
+                        "{name}:{number}: Upstream issue map status for {} is {actual}, but its task(s) are {expected}",
+                        cells[2]
+                    ));
+                }
+            }
+        }
+    }
 }
 
 /// Where the owner's list of private strings is kept: outside every repository.

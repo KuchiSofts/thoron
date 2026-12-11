@@ -513,3 +513,84 @@ fn test_a_roadmap_dated_before_its_newest_task_note_is_a_problem() {
     );
     assert_eq!(check_roadmap(&current).unwrap(), Vec::<String>::new());
 }
+
+#[test]
+fn test_roadmap_tables_must_match_task_statuses() {
+    let t = Temp::new();
+    let stale = t.write(
+        "stale/ROADMAP.md",
+        &format!(
+            "**Last updated:** 2026-12-11\n\
+             {LEGEND}\
+             ## Phase summary\n\
+             | Phase | Goal | Status | Exit criteria | Depends on |\n\
+             |---|---|---|---|---|\n\
+             | [P0](#p0) | Done | ✅ | - | - |\n\
+             | [P1](#p1) | Active | ⬜ | - | P0 |\n\
+             \n\
+             ## Tasks\n\
+             - [x] **P0.1** foundation · ✅ 2026-12-11\n\
+             - [x] **P1.1** done part · ✅ 2026-12-11\n\
+             - [ ] **P1.2** open part · 🔄\n\
+             - [x] **S.10** endpoints · ✅ 2026-12-11\n\
+             \n\
+             ## Upstream issue map\n\
+             | Upstream issue | Summary | Thoron task | Status |\n\
+             |---|---|---|---|\n\
+             | #1 | one | S.10 | ⬜ |\n\
+             | #2 | two | P1.1, P1.2 | ✅ |\n\
+             | #3 | three | P9.9 | ⬜ |\n"
+        ),
+    );
+    let problems = check_roadmap(&stale).unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("Phase summary status for P1 is ⬜, but its tasks are 🔄")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("Upstream issue map status for S.10 is ⬜, but its task(s) are ✅")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("Upstream issue map status for P1.1, P1.2 is ✅, but its task(s) are 🔄")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("Upstream issue map names unknown task P9.9")),
+        "{problems:?}"
+    );
+
+    let synced = t.write(
+        "synced/ROADMAP.md",
+        &format!(
+            "**Last updated:** 2026-12-11\n\
+             {LEGEND}\
+             ## Phase summary\n\
+             | Phase | Goal | Status | Exit criteria | Depends on |\n\
+             |---|---|---|---|---|\n\
+             | [P0](#p0) | Done | ✅ | - | - |\n\
+             | [P1](#p1) | Active | 🔄 | - | P0 |\n\
+             \n\
+             ## Tasks\n\
+             - [x] **P0.1** foundation · ✅ 2026-12-11\n\
+             - [x] **P1.1** done part · ✅ 2026-12-11\n\
+             - [ ] **P1.2** open part · 🔄\n\
+             - [x] **S.10** endpoints · ✅ 2026-12-11\n\
+             \n\
+             ## Upstream issue map\n\
+             | Upstream issue | Summary | Thoron task | Status |\n\
+             |---|---|---|---|\n\
+             | #1 | one | S.10 | ✅ |\n\
+             | #2 | two | P1.1, P1.2 | 🔄 |\n"
+        ),
+    );
+    assert_eq!(check_roadmap(&synced).unwrap(), Vec::<String>::new());
+}

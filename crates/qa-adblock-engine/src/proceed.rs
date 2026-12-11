@@ -16,7 +16,7 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
 use thoron_qa::{http, py};
 
-use crate::common::{self, eval_value, get};
+use crate::common::{self, eval_value};
 use crate::strict::{host, page_hosts, strict_server, PLAIN_HOST};
 use crate::Options;
 
@@ -26,19 +26,19 @@ pub const SETTLE_S: f64 = 3.0;
 
 /// `step_problems()`: whether the page is blocked or open, the menu offers to open it, and the switch
 /// "no-strict" is saved for its host, as the step wants.
-pub fn step_problems(step: &str, title: &str, offered: &Value, switches: &Value, host: &str) -> Vec<String> {
+pub fn step_problems(step: &str, title: &Value, offered: &Value, switches: &Value, host: &str) -> Result<Vec<String>> {
     let want_open = step == "now" || step == "always";
     let mut out = Vec::new();
-    let blocked = title == BLOCKED_TITLE;
+    let blocked = py::eq(title, &json!(BLOCKED_TITLE));
     if blocked == want_open {
         out.push(format!(
             "{step}: the page is {} ({})",
             if blocked { "blocked" } else { "open" },
-            common::repr(title)
+            py::repr(title)
         ));
     }
     // `offered is not (not want_open)`: only a real true or false counts
-    if *offered != Value::Bool(!want_open) {
+    if !matches!(offered, Value::Bool(b) if *b == !want_open) {
         let does = if py::truthy(offered) {
             "offers"
         } else {
@@ -46,12 +46,13 @@ pub fn step_problems(step: &str, title: &str, offered: &Value, switches: &Value,
         };
         out.push(format!("{step}: the menu {does} to open it"));
     }
-    let saved = get(switches, host).is_some_and(|list| common::contains_value(list, &json!("no-strict")));
+    // `"no-strict" in switches.get(host, [])`
+    let saved = common::pcontains(common::pget(switches, host)?.unwrap_or(&json!([])), &json!("no-strict"))?;
     if saved != (step == "always") {
         let state = if saved { "saved" } else { "not saved" };
         out.push(format!("{step}: the switch no-strict is {state} for {host}"));
     }
-    out
+    Ok(out)
 }
 
 /// `run()`: the steps blocked, now, other and always on one profile; the problems.
@@ -96,19 +97,15 @@ pub fn run(browser: &Path, work: &Path, hosts: &[(String, String)], out: &mut dy
             }
         };
         let mut look = |page: &mut WebSocket, menu: &mut WebSocket, step: &str, host: &str| -> Result<()> {
-            let title = eval_value(page, "document.title")?;
-            let title = if py::truthy(&title) {
-                py::str(&title)
-            } else {
-                String::new()
-            };
+            // `title = _eval(page, "document.title") or ""`: the page's value as it came
+            let title = py::or_else(eval_value(page, "document.title")?, json!(""));
             let offered = eval_value(menu, "!document.getElementById('blocked-box').hidden")?;
-            let found = step_problems(step, &title, &offered, &switches(), host);
+            let found = step_problems(step, &title, &offered, &switches(), host)?;
             let _ = writeln!(
                 out,
                 "{}  {step}: {host}: {}, offered {}",
                 common::verdict(&found),
-                common::repr(&title),
+                py::repr(&title),
                 py::str(&offered)
             );
             problems.extend(found);

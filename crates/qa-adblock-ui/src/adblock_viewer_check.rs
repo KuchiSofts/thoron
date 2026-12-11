@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
-use thoron_common::pyjson::{json, Map, Value, NULL};
+use thoron_common::pyjson::{json, Map, Value};
 
 use thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST;
 use thoron_qa::adblock_site_switch_check::{close_browser, devtools_port};
@@ -112,6 +112,7 @@ fn less(value: Option<&Value>, default: f64, than: f64) -> Result<bool> {
 }
 
 pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
+    shared::pget(seen, "open")?;
     let get = |key: &str| shared::get(seen, key);
     let mut out = Vec::new();
     if !py::truthy_of(get("open")) {
@@ -127,7 +128,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
         None => String::new(),
         Some(Value::Str(text)) => text.to_string_lossy(),
         Some(other) => {
-            return Err(Error::Value(format!(
+            return Err(Error::Type(format!(
                 "expected string or bytes-like object, got '{}'",
                 shared::type_name(other)
             )))
@@ -146,7 +147,7 @@ pub fn builtin_problems(seen: &Value) -> Result<Vec<String>> {
             shared::type_name(&about)
         )));
     }
-    if !shared::is_in("Expires: ", &about) {
+    if !shared::is_in("Expires: ", &about)? {
         out.push(format!(
             "builtin: what the list says of itself is {}",
             py::repr_of(get("about"))
@@ -162,13 +163,14 @@ fn int_of(digits: &str) -> u128 {
         .fold(0u128, |n, d| n * 10 + d as u128)
 }
 
-pub fn find_problems(seen: &Value, total: &str) -> Vec<String> {
-    let count = shared::text_of(seen, "count");
+pub fn find_problems(seen: &Value, total: &Value) -> Result<Vec<String>> {
+    // `re.fullmatch(..., seen.get("count", ""))`: what is not a text is refused by the pattern
+    let count = py::text_for_re(shared::pget(seen, "count")?.unwrap_or(&json!("")))?;
     let Some(m) = of_re().captures(&count) else {
-        return vec![format!(
+        return Ok(vec![format!(
             "find: the count says {}",
-            py::repr_of(shared::get(seen, "count"))
-        )];
+            py::repr_of(shared::pget(seen, "count")?)
+        )]);
     };
     let mut out = Vec::new();
     let shown = int_of(&m[1].replace(',', ""));
@@ -176,23 +178,24 @@ pub fn find_problems(seen: &Value, total: &str) -> Vec<String> {
     if !(0 < shown && shown < int_of(&of.replace(',', ""))) {
         out.push(format!("find: {shown} of {of} lines are shown"));
     }
-    if format!("{of} lines") != total {
-        out.push(format!("find: of {of} lines, but the list has {total}"));
+    if !py::eq(&json!(format!("{of} lines")), total) {
+        out.push(format!("find: of {of} lines, but the list has {}", py::str(total)));
     }
-    if !py::truthy_of(shared::get(seen, "every")) {
+    if !py::truthy_of(shared::pget(seen, "every")?) {
         out.push(format!(
             "find: a line shown does not have {}",
             thoron_common::python::repr(FIND)
         ));
     }
-    out
+    Ok(out)
 }
 
-pub fn added_problems(seen: &Value) -> Vec<String> {
+pub fn added_problems(seen: &Value) -> Result<Vec<String>> {
+    shared::pget(seen, "open")?;
     let get = |key: &str| shared::get(seen, key);
     let mut out = Vec::new();
     if !py::truthy_of(get("open")) {
-        return vec!["added: the viewer did not open".into()];
+        return Ok(vec!["added: the viewer did not open".into()]);
     }
     if !py::eq_of(get("title"), &json!("Viewer check")) {
         out.push(format!("added: the viewer is titled {}", py::repr_of(get("title"))));
@@ -202,19 +205,19 @@ pub fn added_problems(seen: &Value) -> Vec<String> {
     }
     // `"Expires: 2 days" not in seen.get("about", "")`: Python's `in` on what the page gave
     let about = get("about").cloned().unwrap_or(json!(""));
-    if !shared::is_in("Expires: 2 days", &about) || !shared::is_in("Homepage: ", &about) {
+    if !shared::pin("Expires: 2 days", &about)? || !shared::pin("Homepage: ", &about)? {
         out.push(format!(
             "added: what the list says of itself is {}",
             py::repr_of(get("about"))
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The added list after "Update now": its time on record 2 days on, and the page says it.
-pub fn next_problems(seen: &Value, now: f64) -> Vec<String> {
+pub fn next_problems(seen: &Value, now: f64) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let next = shared::get(seen, "next");
+    let next = shared::pget(seen, "next")?;
     let due = now + 2.0 * 86400.0;
     let fine = shared::number(next).is_some_and(|n| (n - due).abs() <= 300.0);
     if !fine {
@@ -224,13 +227,15 @@ pub fn next_problems(seen: &Value, now: f64) -> Vec<String> {
             py::float_repr(due)
         ));
     }
-    if !shared::text_of(seen, "shown").starts_with("Next check: ") {
+    // `str(seen.get("shown", "")).startswith(...)`
+    let shown = shared::pget(seen, "shown")?.map_or(String::new(), py::str);
+    if !shown.starts_with("Next check: ") {
         out.push(format!(
             "next: the page says {}",
-            py::repr_of(shared::get(seen, "shown"))
+            py::repr_of(shared::pget(seen, "shown")?)
         ));
     }
-    out
+    Ok(out)
 }
 
 pub fn refused_problems(answers: &[Value]) -> Vec<String> {
@@ -300,7 +305,8 @@ fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<()> {
     let deadline = py::monotonic() + seconds;
     while py::monotonic() < deadline {
         let text = eval_checked(ws, "document.getElementById('message').textContent")?;
-        if shared::is_in(words, if py::truthy(&text) { &text } else { &NULL }) {
+        // `words in (text or "")`
+        if shared::is_in(words, &py::or_else(text, json!("")))? {
             return Ok(());
         }
         py::sleep(0.5);
@@ -313,7 +319,7 @@ fn wait_viewer(ws: &mut WebSocket, word: &str) -> Result<Value> {
     for _ in 0..60 {
         py::sleep(0.5);
         seen = shared::loads_or(&eval_checked(ws, &read_viewer(word))?, "{}")?;
-        let count = shared::get(&seen, "count");
+        let count = shared::pget(&seen, "count")?;
         if py::truthy_of(count) && !py::eq_of(count, &json!("Loading...")) {
             break;
         }
@@ -329,12 +335,16 @@ pub fn ask(action: &str) -> String {
 }
 
 /// `{k: seen.get(k) for k in keys}`.
-fn pick(seen: &Value, keys: &[&str]) -> Value {
-    let map: Map = keys
-        .iter()
-        .map(|k| (k.to_string(), shared::get(seen, k).cloned().unwrap_or(Value::Null)))
-        .collect();
-    Value::Map(map)
+/// `{k: seen.get(k) for k in keys}`.
+fn pick(seen: &Value, keys: &[&str]) -> Result<Value> {
+    let mut map = Map::new();
+    for k in keys {
+        map.insert(
+            k.to_string().into(),
+            shared::pget(seen, k)?.cloned().unwrap_or(Value::Null),
+        );
+    }
+    Ok(Value::Map(map))
 }
 
 fn time_now() -> f64 {
@@ -349,8 +359,9 @@ fn steps_on(page: &mut WebSocket, server_port: u16, steps: &mut Steps) -> Result
     eval_checked(page, &view("easylist"))?;
     let seen = wait_viewer(page, "")?;
     let found = builtin_problems(&seen)?;
-    steps.report("builtin", found, &py::repr(&pick(&seen, &["title", "count", "rules"])));
-    let total = shared::text_of(&seen, "count");
+    steps.report("builtin", found, &py::str(&pick(&seen, &["title", "count", "rules"])?));
+    // `total = seen.get("count", "")`, as the page gave it
+    let total = shared::pget(&seen, "count")?.cloned().unwrap_or(json!(""));
 
     eval_checked(
         page,
@@ -363,8 +374,8 @@ fn steps_on(page: &mut WebSocket, server_port: u16, steps: &mut Steps) -> Result
     let seen = shared::loads_or(&eval_checked(page, &read_viewer(FIND))?, "{}")?;
     steps.report(
         "find",
-        find_problems(&seen, &total),
-        &py::str_of(shared::get(&seen, "count")),
+        find_problems(&seen, &total)?,
+        &py::str_of(shared::pget(&seen, "count")?),
     );
     eval_checked(page, "document.getElementById('viewer-close').click(); 1")?;
 
@@ -393,8 +404,8 @@ fn steps_on(page: &mut WebSocket, server_port: u16, steps: &mut Steps) -> Result
         let seen = wait_viewer(page, "")?;
         steps.report(
             "added",
-            added_problems(&seen),
-            &py::repr(&pick(&seen, &["title", "about", "count"])),
+            added_problems(&seen)?,
+            &py::str(&pick(&seen, &["title", "about", "count"])?),
         );
         eval_checked(page, "document.getElementById('viewer-close').click(); 1")?;
 
@@ -412,7 +423,7 @@ fn steps_on(page: &mut WebSocket, server_port: u16, steps: &mut Steps) -> Result
             )?,
             "{}",
         )?;
-        steps.report("next", next_problems(&seen, now), &py::repr(&seen));
+        steps.report("next", next_problems(&seen, now)?, &py::str(&seen));
     }
 
     let off = py::dumps(&json!(LIST_OFF));

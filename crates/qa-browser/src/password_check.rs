@@ -67,16 +67,23 @@ pub const FILLED: &str = "JSON.stringify((() => { const p = document.getElementB
                           document.getElementById('user'); const m = (e) => e.matches(':autofill') || \
                           e.matches(':-webkit-autofill'); return {user: m(u), pass: m(p)}; })())";
 
-/// What is missing from the password list (`entries`: None when it could not be read).
-pub fn listed_problems(step: &str, entries: Option<&[Value]>, users: &[&str]) -> Vec<String> {
-    let Some(entries) = entries else {
-        return vec![format!("{step}: the password list could not be read")];
-    };
-    users
+/// What is missing from the password list (`entries`: what the page gave, None when it could not be read). A list
+/// of another shape ends with Python's error (`{e.get("user") for e in entries}`).
+pub fn listed_problems(step: &str, entries: &Value, users: &[&str]) -> Result<Vec<String>> {
+    if entries.is_null() {
+        return Ok(vec![format!("{step}: the password list could not be read")]);
+    }
+    let mut found = Vec::new();
+    for e in py::iter_of(entries)? {
+        let user = py::get_of(&e, "user")?.cloned().unwrap_or(Value::Null);
+        py::hashable(&user)?;
+        found.push(user);
+    }
+    Ok(users
         .iter()
-        .filter(|user| !entries.iter().any(|e| py::eq_of(e.get("user"), &json!(user))))
+        .filter(|user| !found.iter().any(|f| py::eq(f, &json!(user))))
         .map(|user| format!("{step}: {user} is not in the password list"))
-        .collect()
+        .collect())
 }
 
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
@@ -110,14 +117,17 @@ pub fn stored_problems(rows: &[LoginRow], secrets: &[(&str, &str)]) -> Vec<Strin
     out
 }
 
-pub fn filled_problems(state: Option<&Value>) -> Vec<String> {
+pub fn filled_problems(state: Option<&Value>) -> Result<Vec<String>> {
     let Some(state) = state.filter(|s| py::truthy(s)) else {
-        return vec!["filled: the sign-in page could not be read".into()];
+        return Ok(vec!["filled: the sign-in page could not be read".into()]);
     };
-    if !py::truthy_of(state.get("pass")) {
-        return vec!["filled: the browser did not fill in the password on the sign-in page".into()];
+    // `state.get("pass")`: Python's AttributeError for an answer that is no object
+    if !py::truthy_of(py::get_of(state, "pass")?) {
+        return Ok(vec![
+            "filled: the browser did not fill in the password on the sign-in page".into(),
+        ]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// The local sign-in page; it keeps its port for the whole run, so the saved password fits it again.
@@ -158,7 +168,7 @@ fn launch(browser: &Path, profile: &Path) -> Result<Process> {
 /// What an expression gives, read as JSON when it is a text (None otherwise).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Option<Value>> {
     let reply = util::evaluate_awaited(ws, expression)?;
-    match &util::result_value(&reply) {
+    match &util::result_value(&reply)? {
         Value::Str(text) => Ok(Some(py::loads_text(text)?)),
         _ => Ok(None),
     }
@@ -205,7 +215,7 @@ fn press(pid: u32, name: &str, tries: u32) -> Result<bool> {
 }
 
 /// The password list (None when it could not be read).
-fn list(port: u16) -> Result<Option<Vec<Value>>> {
+fn list(port: u16) -> Result<Value> {
     let mut ws = util::open_tab(port, "chrome://password-manager/passwords")?;
     let read = (|| -> Result<Option<Value>> {
         if !wait(
@@ -219,13 +229,10 @@ fn list(port: u16) -> Result<Option<Vec<Value>>> {
     })();
     ws.close();
     match read {
-        Err(e) if e.is_runtime() => Ok(None),
+        Err(e) if e.is_runtime() => Ok(Value::Null),
         Err(e) => Err(e),
-        Ok(None) | Ok(Some(Value::Null)) => Ok(None),
-        Ok(Some(value)) => value
-            .try_list()
-            .map(Some)
-            .map_err(|other| Error::Value(format!("not a list: {}", py::repr(&other)))),
+        // what the page gave, as it gave it
+        Ok(value) => Ok(value.unwrap_or(Value::Null)),
     }
 }
 
@@ -325,7 +332,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         report(&mut problems, "prompted", prompted, None);
         py::sleep(1.5);
         let saved = if pressed {
-            listed_problems("saved", list(found)?.as_deref(), &[USER])
+            listed_problems("saved", &list(found)?, &[USER])?
         } else {
             vec!["saved: nothing to look for".to_string()]
         };
@@ -336,7 +343,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         let answer = eval(&mut ws, &add(MANUAL_URL, MANUAL_USER, &manual_password))?;
         ws.close();
         py::sleep(1.0);
-        let manual = listed_problems("manual", list(found)?.as_deref(), &[MANUAL_USER]);
+        let manual = listed_problems("manual", &list(found)?, &[MANUAL_USER])?;
         report(&mut problems, "manual", manual, answer.as_ref());
 
         close_browser(found, &mut proc)?;
@@ -356,7 +363,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         let found = devtools_port(&profile)?;
         port = Some(found);
         py::sleep(2.0);
-        let kept = listed_problems("kept", list(found)?.as_deref(), &[USER, MANUAL_USER]);
+        let kept = listed_problems("kept", &list(found)?, &[USER, MANUAL_USER])?;
         report(&mut problems, "kept", kept, None);
         let mut page = util::open_tab(found, &format!("http://127.0.0.1:{site_port}/login"))?;
         wait(&mut page, "document.getElementById('pass')", 15.0)?;
@@ -364,15 +371,20 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         for _ in 0..10 {
             py::sleep(1.0);
             state = eval(&mut page, FILLED)?;
-            if state
-                .as_ref()
-                .is_some_and(|s| py::truthy(s) && py::truthy_of(s.get("pass")))
-            {
-                break;
+            // `if state and state.get("pass")`: Python's get, past the truth test
+            if let Some(s) = state.as_ref().filter(|s| py::truthy(s)) {
+                if py::truthy_of(py::get_of(s, "pass")?) {
+                    break;
+                }
             }
         }
         page.close();
-        report(&mut problems, "filled", filled_problems(state.as_ref()), state.as_ref());
+        report(
+            &mut problems,
+            "filled",
+            filled_problems(state.as_ref())?,
+            state.as_ref(),
+        );
         Ok(None)
     })();
     let outcome = match ran {

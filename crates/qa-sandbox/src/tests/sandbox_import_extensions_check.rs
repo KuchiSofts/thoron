@@ -34,6 +34,7 @@ fn good() -> Results {
 
 fn failures(changes: Value) -> Vec<String> {
     problems(&merge(&[&good(), &object(changes)]))
+        .unwrap()
         .into_iter()
         .flat_map(|(_, issues)| issues)
         .collect()
@@ -250,10 +251,16 @@ fn test_the_preferences_keep_what_python_kept_and_fail_where_it_failed() {
 #[test]
 fn test_the_menu_entries_are_printed_as_python_printed_them() {
     // `_names()` keeps what it is given (a dict as its keys), and the problem prints them as Python's list did
-    let found = failures(json!({"menu": {"Other": 1}, "bubble": [1, null]}));
+    let found = failures(json!({"menu": {"Other": 1}, "bubble": ["More"]}));
     assert!(
-        found.contains(&"no menu entry names 'Dark Reader' as added remotely: ['Other', 1, None]".to_string()),
+        found.contains(&"no menu entry names 'Dark Reader' as added remotely: ['Other', 'More']".to_string()),
         "{found:?}"
+    );
+    // `name in s` of an entry that is a number: Python 3.12's TypeError ends the check
+    let r = merge(&[&good(), &object(json!({"menu": {"Other": 1}, "bubble": [1, null]}))]);
+    assert_eq!(
+        problems(&r).map(|_| ()).map_err(|e| e.0),
+        Err("TypeError: argument of type 'int' is not iterable".into())
     );
     assert_eq!(
         failures(json!({"menu": {"Dark Reader was added remotely": 1}, "bubble": []})),
@@ -447,7 +454,7 @@ fn test_the_import_the_store_and_the_menu_are_followed() {
     assert_eq!(found["bubble"], names);
     assert_eq!(found["menu"], names);
     // and the check finds nothing wrong
-    let issues: Vec<String> = problems(&found).into_iter().flat_map(|(_, v)| v).collect();
+    let issues: Vec<String> = problems(&found).unwrap().into_iter().flat_map(|(_, v)| v).collect();
     assert_eq!(issues, Vec::<String>::new());
 
     let done = s.done.borrow();
@@ -563,4 +570,26 @@ fn test_the_sandbox_starts_the_steps_at_logon_with_its_network_on() {
         "{wsb}"
     );
     assert!(crate::inside_commands().iter().any(|(name, _)| *name == LOGON));
+}
+
+/// A report or a page answer of another shape ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let ended = |r: Value| problems(&object(r)).map(|_| ()).map_err(|e| e.0);
+    assert_eq!(
+        ended(json!({"report": "[1]"})),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(json!({"extension": r#"["x"]"#})),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(json!({"extension": r#"[{"name": 5, "state": "DISABLED"}]"#, "menu": ["x added remotely"]})),
+        Err("TypeError: 'in <string>' requires string as left operand, not int".into())
+    );
+    assert_eq!(
+        ended(json!({"report": r#"{"imported": {"extensions_to_install_from_the_store": null}}"#})),
+        Err("TypeError: '>=' not supported between instances of 'NoneType' and 'int'".into())
+    );
 }

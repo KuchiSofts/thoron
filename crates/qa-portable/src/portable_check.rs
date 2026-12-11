@@ -388,20 +388,34 @@ pub fn masked_repr(kinds: &[(String, i64)]) -> String {
 }
 
 /// How a profile keeps its key for passwords and cookies: the kind only, never the key.
-pub fn key_kind(local_state: &Value) -> String {
-    let raw = local_state
-        .get("os_crypt")
-        .filter(|v| py::truthy(v))
-        .and_then(|c| c.get("encrypted_key"));
-    let raw = match raw {
-        Some(v) if py::truthy(v) => py::str(v),
-        _ => return "no key".into(),
+pub fn key_kind(local_state: &Value) -> Result<String> {
+    // `(local_state.get("os_crypt") or {}).get("encrypted_key")`, with Python's get
+    let crypt = py::or_else(
+        py::get_of(local_state, "os_crypt")?.cloned().unwrap_or(Value::Null),
+        json!({}),
+    );
+    let raw = match py::get_of(&crypt, "encrypted_key")? {
+        Some(v) if py::truthy(v) => v.clone(),
+        _ => return Ok("no key".into()),
     };
-    match util::b64decode(&raw) {
+    // `base64.b64decode(raw)`: a text of ASCII only (ValueError otherwise), and nothing but a text
+    let raw = match &raw {
+        Value::Str(text) => text.to_string(),
+        other => {
+            return Err(Error::Type(format!(
+                "argument should be a bytes-like object or ASCII string, not '{}'",
+                other.type_name()
+            )))
+        }
+    };
+    if !raw.is_ascii() {
+        return Ok("unreadable".into());
+    }
+    Ok(match util::b64decode(&raw) {
         Err(_) => "unreadable".into(),
         Ok(bytes) if bytes.starts_with(b"DPAPI") => "the Windows account (DPAPI)".into(),
         Ok(_) => "another kind".into(),
-    }
+    })
 }
 
 /// The settings in parsed settings whose text, or whose own name, holds `needle`: a folder the package was
@@ -480,7 +494,7 @@ pub struct DiskFacts {
 }
 
 /// What a start left in the profile folder: which files, the saved setting, how the key is kept.
-pub fn disk_facts(profile: &Path) -> DiskFacts {
+pub fn disk_facts(profile: &Path) -> Result<DiskFacts> {
     let mut out = DiskFacts {
         local_state: profile.join("Local State").is_file(),
         preferences: profile.join("Default").join("Preferences").is_file(),
@@ -488,18 +502,25 @@ pub fn disk_facts(profile: &Path) -> DiskFacts {
         key: "no key".into(),
     };
     if let Ok(prefs) = read_json(&profile.join("Default").join("Preferences")) {
-        let dig = |v: Option<&Value>, key: &str| v.filter(|v| py::truthy(v)).and_then(|v| v.get(key)).cloned();
-        let webprefs = dig(dig(Some(&prefs), "webkit").as_ref(), "webprefs");
-        let webprefs = webprefs.filter(py::truthy);
-        out.saved = Some(match &webprefs {
-            Some(w) => w.get("default_font_size").cloned().unwrap_or(json!(DEFAULT)),
-            None => json!(DEFAULT),
-        });
+        // `((prefs.get("webkit") or {}).get("webprefs") or {}).get("default_font_size", DEFAULT)`: Python's get,
+        // whose AttributeError the `except (OSError, ValueError)` lets through
+        let dig = |v: &Value, key: &str| -> Result<Value> {
+            Ok(py::or_else(
+                py::get_of(v, key)?.cloned().unwrap_or(Value::Null),
+                json!({}),
+            ))
+        };
+        let webprefs = dig(&dig(&prefs, "webkit")?, "webprefs")?;
+        out.saved = Some(
+            py::get_of(&webprefs, "default_font_size")?
+                .cloned()
+                .unwrap_or(json!(DEFAULT)),
+        );
         if let Ok(state) = read_json(&profile.join("Local State")) {
-            out.key = key_kind(&state);
+            out.key = key_kind(&state)?;
         }
     }
-    out
+    Ok(out)
 }
 
 /// The names in each folder (label -> folder), None when it is not there. Nothing is opened.
@@ -618,11 +639,7 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
     )?;
-    Ok(reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    py::result_value(&reply)
 }
 
 /// The value of `expression` once `good` takes it, asked every 0.3 s for up to `limit_s`.
@@ -650,12 +667,11 @@ pub fn version_ready(value: &Value) -> Result<bool> {
     if !py::truthy(value) {
         return Ok(false);
     }
-    let told = py::loads(&py::str(value))?;
+    // `json.loads(v)[k]`: Python's TypeError for what is no text, and for what takes no key
+    let told = py::loads_of(value)?;
     for key in NEEDED {
-        match told.get(key) {
-            Some(v) if py::truthy(v) => {}
-            Some(_) => return Ok(false),
-            None => return Err(Error::key(key)),
+        if !py::truthy(py::index_of(&told, key)?) {
+            return Ok(false);
         }
     }
     Ok(true)
@@ -664,10 +680,7 @@ pub fn version_ready(value: &Value) -> Result<bool> {
 /// A new tab through DevTools, and a connection to it.
 pub fn open_socket(port: u16, url: &str) -> Result<WebSocket> {
     let target = site::open(port, url)?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(address))
+    WebSocket::of_target(&target, 30.0)
 }
 
 /// `_close_browser()` for a process held by its number: a normal exit through DevTools, and the whole tree ended
@@ -675,11 +688,7 @@ pub fn open_socket(port: u16, url: &str) -> Result<WebSocket> {
 pub fn close_held(port: u16, browser: &Started) -> Result<()> {
     let closed = (|| -> Result<()> {
         let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-        let url = version
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let mut ws = WebSocket::of_target(&version, 30.0)?;
         let called = ws.call("Browser.close", Value::Null);
         ws.close();
         match called {
@@ -811,7 +820,7 @@ pub fn one_start(
         sockets.push(open_socket(port, "chrome://version")?);
         let ws = sockets.last_mut().expect("just pushed");
         let told = wait_for(ws, VERSION_JS, &version_ready, 40.0)?;
-        let told = py::loads(&py::str(&told))?;
+        let told = py::loads_of(&told)?;
         let text = |key: &str| told.get(key).map(py::str);
         found.executable_path = text("executable_path");
         found.profile_path = text("profile_path");
@@ -842,7 +851,7 @@ pub fn one_start(
     if let Some(mut held) = browser {
         held.close();
     }
-    found.apply(disk_facts(&profile));
+    found.apply(disk_facts(&profile)?);
     Ok(found)
 }
 

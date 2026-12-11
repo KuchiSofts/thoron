@@ -44,9 +44,12 @@ fn identity_and_membership_are_pythons() {
     assert!(is_same(Some(&json!(true)), Some(&json!(true))));
     assert!(is_same(None, Some(&json!(null))));
     assert!(!is_same(Some(&json!(true)), Some(&json!(1))));
-    assert!(is_in("a", &json!(["a", "b"])));
-    assert!(is_in("ell", &json!("hello")));
-    assert!(!is_in("a", &json!(null)));
+    assert!(is_in("a", &json!(["a", "b"])).unwrap());
+    assert!(is_in("ell", &json!("hello")).unwrap());
+    assert_eq!(
+        is_in("a", &json!(null)).map_err(|e| e.line()),
+        Err("TypeError: argument of type 'NoneType' is not iterable".into())
+    );
     assert_eq!(number(Some(&json!(true))), Some(1.0));
     assert_eq!(number(Some(&json!("1"))), None);
 }

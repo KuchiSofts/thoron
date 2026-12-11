@@ -148,7 +148,7 @@ impl Page {
             "Runtime.evaluate",
             json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
         )?;
-        Ok(reply_value(&reply))
+        reply_value(&reply)
     }
 
     /// `ask(name, *args)`: a message that is answered (sendWithPromise); its answer.
@@ -180,7 +180,7 @@ impl Page {
     /// `wait_for_passwords()`: up to 10 s for the page to take mailboxes (the browser's password store is ready).
     pub fn wait_for_passwords(&mut self) -> Result<()> {
         for _ in 0..40 {
-            if py::truthy_of(self.state()?.get("canAddMailbox")) {
+            if py::truthy_of(py::get_of(&self.state()?, "canAddMailbox")?) {
                 return Ok(());
             }
             py::sleep(0.25);

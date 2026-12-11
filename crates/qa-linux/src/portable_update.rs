@@ -81,21 +81,13 @@ pub fn files_list(folder: &Path) -> Result<Vec<Value>> {
 }
 
 fn evaluate(target: &Value, expression: &str) -> Result<Value> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&url)?;
+    let mut ws = WebSocket::of_target(target, 30.0)?;
     let got = ws.call(
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     );
     ws.close();
-    Ok(got?
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    py::result_value(&got?)
 }
 
 /// Start the package through its launcher, read where the browser runs from and its home page, maybe set the home
@@ -153,11 +145,7 @@ pub fn one_start(package: &Path, set_home: bool) -> Result<Value> {
             )?,
         );
         let browser = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-        let url = browser
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let mut ws = WebSocket::of_target(&browser, 30.0)?;
         let closed = ws.call("Browser.close", json!({})); // a normal exit: the profile is saved
         ws.close();
         match closed {

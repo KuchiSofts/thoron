@@ -77,73 +77,95 @@ pub const READ_GRID: &str = r#"JSON.stringify({open: document.getElementById('gr
             type: row.classList.contains('type'), global: cell(0), local: cell(1)};
   })})"#;
 
-fn rows_of(grid: &Value) -> Vec<Value> {
-    shared::get(grid, "rows")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
+/// `grid.get("rows", [])` iterated as Python iterates it.
+fn rows_of(grid: &Value) -> Result<Vec<Value>> {
+    py::iter_of(shared::pget(grid, "rows")?.unwrap_or(&json!([])))
 }
 
-fn is_type(row: &Value) -> bool {
-    py::truthy_of(shared::get(row, "type"))
+/// `r["type"]`, truthy.
+fn is_type(row: &Value) -> Result<bool> {
+    Ok(py::truthy(py::index_of(row, "type")?))
 }
 
-pub fn row_of(grid: &Value, name: &str) -> Option<Value> {
-    rows_of(grid)
-        .into_iter()
-        .find(|r| py::eq_of(shared::get(r, "name"), &json!(name)) && !is_type(r))
-}
-
-pub fn rows_problems(grid: &Value, host: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    if py::truthy_of(shared::get(grid, "hidden")) {
-        return vec!["rows: the grid is not shown".into()];
+/// `next((r for r in grid.get("rows", []) if r["name"] == name and not r["type"]), None)`.
+pub fn row_of(grid: &Value, name: &str) -> Result<Option<Value>> {
+    for r in rows_of(grid)? {
+        if py::eq(py::index_of(&r, "name")?, &json!(name)) && !is_type(&r)? {
+            return Ok(Some(r));
+        }
     }
-    let rows = rows_of(grid);
-    let types = rows.iter().filter(|r| is_type(r)).count();
+    Ok(None)
+}
+
+pub fn rows_problems(grid: &Value, host: &str) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    if py::truthy_of(shared::pget(grid, "hidden")?) {
+        return Ok(vec!["rows: the grid is not shown".into()]);
+    }
+    let mut types = 0;
+    for r in rows_of(grid)? {
+        if is_type(&r)? {
+            types += 1;
+        }
+    }
     if types != TYPE_ROWS {
         out.push(format!("rows: {types} type rows, not {TYPE_ROWS}"));
     }
-    let hosts: Vec<Value> = rows
-        .iter()
-        .filter(|r| !is_type(r))
-        .map(|r| shared::get(r, "name").cloned().unwrap_or(Value::Null))
-        .collect();
+    // `[r["name"] for r in grid.get("rows", []) if not r["type"]]`
+    let mut hosts = Vec::new();
+    for r in rows_of(grid)? {
+        if !is_type(&r)? {
+            hosts.push(py::index_of(&r, "name")?.clone());
+        }
+    }
     if hosts.is_empty() || !py::eq(&hosts[0], &json!(PAGE_HOST)) {
         out.push(format!(
             "rows: the page's own host is not the first ({})",
-            py::repr(&Value::List(hosts.iter().take(3).cloned().collect()))
+            py::str(&Value::List(hosts.iter().take(3).cloned().collect()))
         ));
     }
-    let (other, ad) = (row_of(grid, OTHER_HOST), row_of(grid, host));
-    let shown = |row: &Option<Value>| row.as_ref().map(py::repr).unwrap_or_else(|| "None".into());
-    if !other.as_ref().is_some_and(|o| py::truthy_of(shared::get(o, "n"))) {
+    let (other, ad) = (row_of(grid, OTHER_HOST)?, row_of(grid, host)?);
+    let shown = |row: &Option<Value>| row.as_ref().map(py::str).unwrap_or_else(|| "None".into());
+    let other_n = match other.as_ref().filter(|o| py::truthy(o)) {
+        Some(o) => py::truthy(py::index_of(o, "n")?),
+        None => false,
+    };
+    if !other_n {
         out.push(format!(
             "rows: no row with requests for the other host ({})",
             shown(&other)
         ));
     }
-    if !ad.as_ref().is_some_and(|a| shared::text_of(a, "n").contains('/')) {
+    // `not ad or "/" not in ad["n"]`
+    let ad_blocked = match ad.as_ref().filter(|a| py::truthy(a)) {
+        Some(a) => py::in_of("/", py::index_of(a, "n")?)?,
+        None => false,
+    };
+    if !ad_blocked {
         out.push(format!(
             "rows: the ad host's row does not show it blocked ({})",
             shown(&ad)
         ));
     }
-    if py::truthy_of(shared::get(grid, "changed")) {
+    if py::truthy_of(shared::pget(grid, "changed")?) {
         out.push("rows: the grid says something is not saved before anything was changed".into());
     }
-    out
+    Ok(out)
 }
 
-pub fn for_now_problems(before: &Value, saved: &str, after: &Value) -> Vec<String> {
+pub fn for_now_problems(before: &Value, saved: &str, after: &Value) -> Result<Vec<String>> {
     let rule = saved_rule(PAGE_HOST, OTHER_HOST, "block");
     let want = format!("+ {rule}");
     let mut out = Vec::new();
-    let lines = shared::text_of(before, "lines");
-    if !py::truthy_of(shared::get(before, "shown")) || !py::splitlines(&lines).contains(&want.as_str()) {
+    // `not before.get("shown") or want not in before.get("lines", "").splitlines()`
+    let missing = !py::truthy_of(shared::pget(before, "shown")?) || {
+        let lines = py::text_for(shared::pget(before, "lines")?.unwrap_or(&json!("")), "splitlines")?;
+        !py::splitlines(&lines).contains(&want.as_str())
+    };
+    if missing {
         out.push(format!(
             "for-now: the settings page shows {}, not {}",
-            py::repr(before),
+            py::str(before),
             thoron_common::python::repr(&want)
         ));
     }
@@ -153,10 +175,10 @@ pub fn for_now_problems(before: &Value, saved: &str, after: &Value) -> Vec<Strin
             thoron_common::python::repr(saved)
         ));
     }
-    if py::truthy_of(shared::get(after, "shown")) {
+    if py::truthy_of(shared::pget(after, "shown")?) {
         out.push("for-now: the section is still there after 'Save them'".into());
     }
-    out
+    Ok(out)
 }
 
 pub const READ_FOR_NOW: &str = "JSON.stringify({shown: !document.getElementById('for-now').hidden, \
@@ -235,7 +257,7 @@ pub fn step_problems(step: &str, seen: &Value, host: &str) -> Result<Vec<String>
     }
     let saved = shared::get(seen, "saved").cloned().unwrap_or(json!(""));
     for line in &want.saved_has {
-        if !shared::is_in(line, &saved) {
+        if !shared::is_in(line, &saved)? {
             out.push(format!(
                 "{step}: My rules on disk do not have {}",
                 thoron_common::python::repr(line)
@@ -243,7 +265,7 @@ pub fn step_problems(step: &str, seen: &Value, host: &str) -> Result<Vec<String>
         }
     }
     for text in &want.saved_not {
-        if shared::is_in(text, &saved) {
+        if shared::is_in(text, &saved)? {
             out.push(format!(
                 "{step}: My rules on disk have {}",
                 thoron_common::python::repr(text)
@@ -401,7 +423,8 @@ impl<'a> Run<'a> {
     fn see(&mut self, row: &str) -> Result<Map> {
         py::sleep(1.5);
         let grid = self.grid()?;
-        let cells = row_of(&grid, row).unwrap_or(json!({}));
+        // `cells = row_of(grid, row) or {}`
+        let cells = py::or_else(row_of(&grid, row)?.unwrap_or(Value::Null), json!({}));
         let asked = self.server.asked();
         let mut seen = Map::new();
         seen.insert(
@@ -411,16 +434,16 @@ impl<'a> Run<'a> {
         seen.insert("ad".into(), json!(asked.iter().any(|(name, _)| *name == self.host)));
         seen.insert(
             "changed".into(),
-            shared::get(&grid, "changed").cloned().unwrap_or(Value::Null),
+            shared::pget(&grid, "changed")?.cloned().unwrap_or(Value::Null),
         );
         seen.insert("saved".into(), json!(self.saved()?));
         seen.insert(
             "local".into(),
-            shared::get(&cells, "local").cloned().unwrap_or(json!("")),
+            shared::pget(&cells, "local")?.cloned().unwrap_or(json!("")),
         );
         seen.insert(
             "global".into(),
-            shared::get(&cells, "global").cloned().unwrap_or(json!("")),
+            shared::pget(&cells, "global")?.cloned().unwrap_or(json!("")),
         );
         Ok(seen)
     }
@@ -445,16 +468,14 @@ pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Resu
     let done = (|| -> Result<()> {
         let run = r.insert(Run::new(browser, work, &server, host)?);
         let grid = run.grid()?;
-        let found = rows_problems(&grid, host);
-        let pairs: Vec<String> = rows_of(&grid)
-            .iter()
-            .filter(|x| !is_type(x))
-            .map(|x| {
-                let name = shared::get(x, "name").cloned().unwrap_or(Value::Null);
-                let n = shared::get(x, "n").cloned().unwrap_or(Value::Null);
-                shared::tuple(&[&name, &n])
-            })
-            .collect();
+        let found = rows_problems(&grid, host)?;
+        // `[(x['name'], x['n']) for x in grid.get('rows', []) if not x['type']]`
+        let mut pairs: Vec<String> = Vec::new();
+        for x in rows_of(&grid)? {
+            if !is_type(&x)? {
+                pairs.push(shared::tuple(&[py::index_of(&x, "name")?, py::index_of(&x, "n")?]));
+            }
+        }
         let _ = writeln!(out, "{}  rows: {}", verdict(&found), shared::list(&pairs));
         problems.extend(found);
 
@@ -538,7 +559,7 @@ pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Resu
         })();
         settings.close();
         let (before, after) = read?;
-        let found = for_now_problems(&before, &run.saved()?, &after);
+        let found = for_now_problems(&before, &run.saved()?, &after)?;
         let _ = writeln!(
             out,
             "{}  for-now: {} then {}",

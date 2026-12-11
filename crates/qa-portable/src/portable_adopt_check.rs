@@ -208,10 +208,8 @@ fn steps(
     }
     *session = Some(pp::Session::new(proc, &thoron_data).map_err(caught)?);
     let s = session.as_mut().expect("just made");
-    let seen = s
-        .body(&cookies.url("/get"))
-        .map_err(caught)?
-        .contains(&format!("thoronportable={}", cookies.value));
+    let body = s.body(&cookies.url("/get")).map_err(caught)?;
+    let seen = py::in_of(&format!("thoronportable={}", cookies.value), &body).map_err(caught)?;
     c.report(
         "opens",
         if seen {
@@ -248,19 +246,17 @@ fn steps(
     win.press(dialog, pp::IDOK);
     *session = Some(pp::Session::new(proc, &thoron_data).map_err(caught)?);
     let s = session.as_mut().expect("just made");
-    let seen = s
-        .body(&cookies.url("/get"))
-        .map_err(caught)?
-        .contains(&format!("thoronportable={}", cookies.value));
-    let mut found = if said.contains("locked") {
+    let body = s.body(&cookies.url("/get")).map_err(caught)?;
+    let seen = py::in_of(&format!("thoronportable={}", cookies.value), &body).map_err(caught)?;
+    let mut found = if py::in_of("locked", &said).map_err(caught)? {
         Vec::new()
     } else {
-        vec![format!("lock: the page said {}", thoron_common::python::repr(&said))]
+        vec![format!("lock: the page said {}", py::repr(&said))]
     };
     if !seen {
         found.push("lock: the cookie is not readable after the passphrase".into());
     }
-    c.report("lock", found, &said);
+    c.report("lock", found, &py::str(&said));
     Ok(())
 }
 

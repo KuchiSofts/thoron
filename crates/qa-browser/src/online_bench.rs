@@ -112,11 +112,15 @@ pub fn score_of(text: &str) -> Option<f64> {
     number.find(&plain).and_then(|m| m.as_str().parse().ok())
 }
 
-fn value_text(value: &Value) -> String {
-    match value {
-        Value::Str(s) => s.to_string_lossy(),
-        other if !py::truthy(other) => String::new(),
-        other => py::str(other),
+/// `score_of(value or "")` of what the page gave: the score in a text; what is not a text is Python's
+/// AttributeError ("'float' object has no attribute 'replace'").
+fn score_of_value(value: Value) -> Result<Option<f64>> {
+    match &py::or_else(value, json!("")) {
+        Value::Str(text) => Ok(score_of(&text.to_string_lossy())),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'replace'",
+            other.type_name()
+        ))),
     }
 }
 
@@ -154,7 +158,7 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
                 let mut started = false;
                 while py::monotonic() < end {
                     let got = util::evaluate(&mut ws, start)?;
-                    if py::eq(&util::result_value(&got), &json!("started")) {
+                    if py::eq(&util::result_value(&got)?, &json!("started")) {
                         started = true;
                         break;
                     }
@@ -168,7 +172,7 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
             while py::monotonic() < end {
                 py::sleep(5.0);
                 let got = util::evaluate(&mut ws, suite.done)?;
-                if let Some(value) = score_of(&value_text(&util::result_value(&got))) {
+                if let Some(value) = score_of_value(util::result_value(&got)?)? {
                     return Ok(value);
                 }
             }

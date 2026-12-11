@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use thoron_common::pyjson::{json, Map, Value, NULL};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -133,19 +133,23 @@ pub const VERDICTS: [(i64, &str); 6] = [
 ];
 
 /// Who stopped a page, from what the tab shows after the visit.
-pub fn blocked_by(seen: &Value) -> &'static str {
-    if py::eq_of(seen.get("title"), &json!(ADBLOCK_TITLE)) {
-        return ADBLOCK;
+/// What the tab showed is read as Python read it: what is not a dict has no `get` (AttributeError).
+pub fn blocked_by(seen: &Value) -> Result<&'static str> {
+    if py::eq_of(py::get_of(seen, "title")?, &json!(ADBLOCK_TITLE)) {
+        return Ok(ADBLOCK);
     }
-    let kind = seen.get("kind").map_or(String::new(), py::str);
+    let kind = py::get_of(seen, "kind")?.map_or(String::new(), py::str);
     if kind.to_uppercase() == "SAFEBROWSING" {
-        return SAFE_BROWSING;
+        return Ok(SAFE_BROWSING);
     }
-    let at = seen.get("address").map_or(String::new(), py::str);
-    if py::truthy_of(seen.get("error")) || at.starts_with("chrome-error:") {
-        return UNREACHABLE;
+    if py::truthy_of(py::get_of(seen, "error")?) {
+        return Ok(UNREACHABLE);
     }
-    OPEN
+    let at = py::get_of(seen, "address")?.map_or(String::new(), py::str);
+    if at.starts_with("chrome-error:") {
+        return Ok(UNREACHABLE);
+    }
+    Ok(OPEN)
 }
 
 pub fn is_blocked(by: &str) -> bool {
@@ -233,32 +237,36 @@ pub fn child_environment(base: &BTreeMap<String, String>, no_google_keys: bool) 
 
 /// Who stopped a download: (by, detail). `saved` is whether the finished file is in the folder; `listed` is the
 /// download's entry on chrome://downloads (its state and danger, as numbers).
-pub fn download_outcome(saved: bool, listed: Option<&Value>) -> (String, String) {
+pub fn download_outcome(saved: bool, listed: Option<&Value>) -> Result<(String, String)> {
     if saved {
-        return (OPEN.into(), "the file was saved".into());
+        return Ok((OPEN.into(), "the file was saved".into()));
     }
     let Some(listed) = listed.filter(|l| py::truthy(l)) else {
-        return (UNREACHABLE.into(), "no download was started".into());
+        return Ok((UNREACHABLE.into(), "no download was started".into()));
     };
-    let danger = listed.get("danger").cloned().unwrap_or(Value::Null);
+    let danger = py::get_of(listed, "danger")?.cloned().unwrap_or(Value::Null);
+    // `danger in VERDICTS`: a list or a dict cannot be a key (TypeError)
+    if matches!(danger, Value::List(_) | Value::Map(_)) {
+        return Err(Error::Type(format!("unhashable type: '{}'", danger.type_name())));
+    }
     if let Some((_, verdict)) = VERDICTS.iter().find(|(k, _)| py::eq(&danger, &json!(k))) {
-        return (SAFE_BROWSING.into(), verdict.to_string());
+        return Ok((SAFE_BROWSING.into(), verdict.to_string()));
     }
     if py::eq(&danger, &json!(DANGER_FILE_TYPE)) {
         // the browser asks before it keeps a file of this type: its own rule, no verdict of Safe Browsing
-        return (OPEN.into(), "kept back for its file type only".into());
+        return Ok((OPEN.into(), "kept back for its file type only".into()));
     }
-    if py::eq_of(listed.get("state"), &json!(STATE_COMPLETE)) {
-        return (OPEN.into(), "the download finished".into());
+    if py::eq_of(py::get_of(listed, "state")?, &json!(STATE_COMPLETE)) {
+        return Ok((OPEN.into(), "the download finished".into()));
     }
-    (
+    Ok((
         UNREACHABLE.into(),
         format!(
             "not saved, state {}, danger {}",
-            py::str_of(listed.get("state")),
+            py::str_of(py::get_of(listed, "state")?),
             py::str(&danger)
         ),
-    )
+    ))
 }
 
 fn launch(browser: &Path, profile: &Path, switches: &[String], env: &BTreeMap<String, String>) -> Result<Process> {
@@ -288,7 +296,7 @@ fn launch(browser: &Path, profile: &Path, switches: &[String], env: &BTreeMap<St
 /// `json.loads(value or "null")` of what an expression gives.
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     let reply = util::evaluate_awaited(ws, expression)?;
-    util::loads_or(&util::result_value(&reply), "null")
+    util::loads_or(&util::result_value(&reply)?, "null")
 }
 
 fn visit(tab: &mut WebSocket, address: &str) -> Result<Value> {
@@ -301,23 +309,25 @@ fn visit(tab: &mut WebSocket, address: &str) -> Result<Value> {
             Err(e) if e.is_runtime() || matches!(e, Error::Value(_)) => continue,
             Err(e) => return Err(e),
         }
-        if py::eq_of(seen.get("ready"), &json!("complete")) {
+        if py::eq_of(py::get_of(&seen, "ready")?, &json!("complete")) {
             break;
         }
     }
-    let error = reply.get("errorText").map_or(String::new(), py::str);
+    // `seen["error"] = str(reply.get("errorText", ""))`
+    let error = py::str(&py::get_of(&reply, "errorText")?.cloned().unwrap_or_else(|| json!("")));
+    let kind = seen.type_name();
     match seen.as_object_mut() {
         Some(map) => {
             map.insert("error".into(), json!(error));
         }
-        None => return Err(Error::Value("'str' object does not support item assignment".into())),
+        None => return Err(Error::Type(format!("'{kind}' object does not support item assignment"))),
     }
     Ok(seen)
 }
 
-fn result(name: &str, address: &str, counted: bool, seen: &Value, after: Option<i64>) -> Visit {
-    let by = blocked_by(seen);
-    Visit {
+fn result(name: &str, address: &str, counted: bool, seen: &Value, after: Option<i64>) -> Result<Visit> {
+    let by = blocked_by(seen)?;
+    Ok(Visit {
         name: name.into(),
         address: address.into(),
         counted,
@@ -328,7 +338,7 @@ fn result(name: &str, address: &str, counted: bool, seen: &Value, after: Option<
         } else {
             String::new()
         },
-    }
+    })
 }
 
 /// One download, in a tab of its own (a tab may start one download without asking).
@@ -344,14 +354,12 @@ fn download(port: u16, folder: &Path, name: &str, address: &str) -> Result<Visit
     let target = open(port, address)?;
     py::sleep(2.0);
     let looked = (|| -> Result<Option<&'static str>> {
-        let url = target
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut tab = WebSocket::new(&py::str(url))?;
+        let mut tab = WebSocket::of_target(&target, 30.0)?;
         let seen = eval(&mut tab, LOOK);
         tab.close();
         let seen = seen?;
-        let by = blocked_by(if py::truthy(&seen) { &seen } else { &NULL });
+        let seen = py::or_else(seen, json!({}));
+        let by = blocked_by(&seen)?;
         // the address itself was stopped: a warning page is in the tab
         Ok(is_blocked(by).then_some(by))
     })();
@@ -367,23 +375,21 @@ fn download(port: u16, folder: &Path, name: &str, address: &str) -> Result<Visit
     let mut listed: Option<Value> = None;
     let mut saved = false;
     let page = open(port, DOWNLOADS_URL)?;
-    let url = page
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut page = WebSocket::new(&py::str(url))?;
+    let mut page = WebSocket::of_target(&page, 30.0)?;
     let file = folder.join(address.rsplit('/').next().unwrap_or(""));
     let watched = (|| -> Result<()> {
         let deadline = py::monotonic() + DOWNLOAD_S;
         while py::monotonic() < deadline {
             py::sleep(2.0);
             saved = file.is_file();
-            let entries = eval(&mut page, LISTED)?;
-            let entries: Vec<Value> = if py::truthy(&entries) {
-                entries.as_array().cloned().unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-            if let Some(entry) = entries.iter().find(|d| py::eq_of(d.get("address"), &json!(address))) {
+            // `[d for d in (_eval(page, LISTED) or []) if d.get("address") == address]`
+            let mut entries = Vec::new();
+            for d in py::iter_of(&py::or_else(eval(&mut page, LISTED)?, json!([])))? {
+                if py::eq_of(py::get_of(&d, "address")?, &json!(address)) {
+                    entries.push(d);
+                }
+            }
+            if let Some(entry) = entries.first() {
                 listed = Some(entry.clone());
             }
             if saved
@@ -402,7 +408,7 @@ fn download(port: u16, folder: &Path, name: &str, address: &str) -> Result<Visit
         Err(e) if !(e.is_os() || e.is_runtime() || matches!(e, Error::Value(_))) => return Err(e),
         _ => {}
     }
-    let (by, detail) = download_outcome(saved, listed.as_ref());
+    let (by, detail) = download_outcome(saved, listed.as_ref())?;
     visit.by = by;
     visit.detail = detail;
     Ok(visit)
@@ -453,19 +459,19 @@ pub fn run(s: &Setup) -> Result<(Vec<Visit>, Vec<String>)> {
         let (seen, after) = loop {
             let seen = visit(tab, first)?;
             let after = (py::monotonic() - started).round_ties_even() as i64;
-            if blocked_by(&seen) != OPEN || after as f64 >= s.wait {
+            if blocked_by(&seen)? != OPEN || after as f64 >= s.wait {
                 break (seen, after);
             }
             py::sleep(POLL_S);
         };
-        results.push(result(name, first, counted, &seen, Some(after)));
+        results.push(result(name, first, counted, &seen, Some(after))?);
         for (name, at, counted) in &PAGES[1..] {
             let seen = visit(tab, at)?;
-            results.push(result(name, at, *counted, &seen, None));
+            results.push(result(name, at, *counted, &seen, None)?);
         }
         for (number, at) in s.more_pages.iter().enumerate() {
             let seen = visit(tab, at)?;
-            results.push(result(&format!("page-{}", number + 1), at, false, &seen, None));
+            results.push(result(&format!("page-{}", number + 1), at, false, &seen, None)?);
         }
         if s.downloads {
             for (name, at) in DOWNLOADS {
@@ -475,7 +481,11 @@ pub fn run(s: &Setup) -> Result<(Vec<Visit>, Vec<String>)> {
         Ok(())
     })();
     match ran {
-        Err(e) if util::caught(&e) => failures.push(format!("the run failed: {}", e.kind())),
+        // `f"the run failed: {type(e).__name__}"`: the class's own name, without its module
+        Err(e) if util::caught(&e) => failures.push(format!(
+            "the run failed: {}",
+            e.kind().rsplit('.').next().unwrap_or_default()
+        )),
         Err(e) => {
             finish(tab, port, &mut proc, &profile)?;
             return Err(e);

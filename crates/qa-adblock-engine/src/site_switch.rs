@@ -48,56 +48,58 @@ pub fn blocked_count(log: &str) -> i64 {
 }
 
 /// `a + b` of two numbers of the page's result (an int when both are).
-fn add(a: &Value, b: &Value) -> Value {
-    match (a.as_i64(), b.as_i64()) {
-        (Some(x), Some(y)) => json!(x + y),
-        _ => json!(a.as_f64().unwrap_or(0.0) + b.as_f64().unwrap_or(0.0)),
-    }
-}
-
 /// `count_problems()`: the badge count must cover every blocked request (ended with an error, or answered with
-/// a stand-in).
-pub fn count_problems(run: &Value, count: i64) -> Vec<String> {
-    let page = common::get_object(run, "page");
-    let errors = get(&page, "errors").cloned().unwrap_or(json!(0));
-    let stand_ins = get(&page, "stand_ins").cloned().unwrap_or(json!(0));
-    let blocked = add(&errors, &stand_ins);
-    if (count as f64) < blocked.as_f64().unwrap_or(0.0) {
-        return vec![format!(
+/// a stand-in). `page.get("errors", 0) + page.get("stand_ins", 0)`, then `count < blocked`, as Python ran them.
+pub fn count_problems(run: &Value, count: i64) -> Result<Vec<String>> {
+    let run = py::or_else(run.clone(), json!({}));
+    let page = py::or_else(common::pget(&run, "page")?.cloned().unwrap_or(Value::Null), json!({}));
+    let errors = common::pget(&page, "errors")?.cloned().unwrap_or(json!(0));
+    let stand_ins = common::pget(&page, "stand_ins")?.cloned().unwrap_or(json!(0));
+    let blocked = py::plus(&errors, &stand_ins)?;
+    if py::less(&json!(count), &blocked)? {
+        return Ok(vec![format!(
             "the page counted {count} blocked requests, but {} ad requests were blocked",
             py::str(&blocked)
-        )];
+        )]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// `label_problems()`: Thoron's labels missing, or upstream's still shown.
-pub fn label_problems(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = LABELS_EXPECTED
-        .iter()
-        .filter(|label| !text.contains(*label))
-        .map(|label| format!("missing label: {}", common::repr(label)))
-        .collect();
-    out.extend(
-        LABELS_UPSTREAM
-            .iter()
-            .filter(|label| text.contains(*label))
-            .map(|label| format!("upstream wording still shown: {}", common::repr(label))),
-    );
-    out
+/// (`label not in text` and `label in text` as Python ran them on what the page gave.)
+pub fn label_problems(text: &Value) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for label in LABELS_EXPECTED {
+        if !py::in_of(label, text)? {
+            out.push(format!("missing label: {}", common::repr(label)));
+        }
+    }
+    for label in LABELS_UPSTREAM {
+        if py::in_of(label, text)? {
+            out.push(format!("upstream wording still shown: {}", common::repr(label)));
+        }
+    }
+    Ok(out)
 }
 
 /// `problems()`: what is wrong with a mode's run; a ValueError for a mode that is not one.
 pub fn problems(mode: &str, run: &Value) -> Result<Vec<String>> {
-    let page = get(run, "page").filter(|p| p.is_object());
-    let Some(page) = page.filter(|_| py::truthy_of(get(run, "ok"))) else {
-        let error = get(run, "error")
+    // `page = run.get("page") if isinstance(run, dict) else None`, then `run.get("ok")`, `run.get("error", ...)`
+    let page = if run.is_object() {
+        common::pget(run, "page")?.cloned()
+    } else {
+        None
+    };
+    let ok = py::truthy_of(common::pget(run, "ok")?);
+    let page = page.filter(Value::is_object);
+    let Some(page) = page.filter(|_| ok) else {
+        let error = common::pget(run, "error")?
             .map(py::str)
             .unwrap_or_else(|| "no page result".into());
         return Ok(vec![format!("the run failed: {error}")]);
     };
-    let number = |key: &str| get(page, key).cloned().unwrap_or(json!(0));
-    let (attempts, loaded, errors) = (number("attempts"), number("loaded"), number("errors"));
+    let number = |key: &str| -> Result<Value> { Ok(common::pget(&page, key)?.cloned().unwrap_or(json!(0))) };
+    let (attempts, loaded, errors) = (number("attempts")?, number("loaded")?, number("errors")?);
     match mode {
         "none" => Ok(if py::truthy(&loaded) {
             vec![format!(
@@ -228,8 +230,8 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
             );
             ws.close();
             let reply = reply?;
-            let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-            labels = get(result, "value").cloned().unwrap_or(json!(""));
+            let result = py::index_of(&reply, "result")?;
+            labels = common::pget(result, "value")?.cloned().unwrap_or(json!(""));
         }
         if let Some(call) = call {
             let mut ws = settings_tab(devtools)?;
@@ -243,7 +245,9 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
         while py::monotonic() < deadline {
             let r = posted(&server);
             if let Some(r) = r.filter(py::truthy) {
-                if py::eq_of(get(&r, "attempts"), &json!(mv2::ATTEMPTS)) && py::truthy_of(get(&r, "frame")) {
+                if py::eq_of(common::pget(&r, "attempts")?, &json!(mv2::ATTEMPTS))
+                    && py::truthy_of(common::pget(&r, "frame")?)
+                {
                     py::sleep(2.0);
                     break;
                 }
@@ -251,9 +255,11 @@ pub fn run_mode(browser: &Path, profile: &Path, mode: &str) -> Result<Value> {
             py::sleep(0.5);
         }
         let page = posted(&server);
-        let ok = page
-            .as_ref()
-            .is_some_and(|p| py::truthy(p) && py::eq_of(get(p, "attempts"), &json!(mv2::ATTEMPTS)));
+        // `bool(page and page.get("attempts") == ATTEMPTS)`
+        let ok = match page.as_ref().filter(|p| py::truthy(p)) {
+            Some(p) => py::eq_of(common::pget(p, "attempts")?, &json!(mv2::ATTEMPTS)),
+            None => false,
+        };
         let mut run = Map::new();
         run.insert("ok".into(), json!(ok));
         run.insert("page".into(), page.unwrap_or(Value::Null));
@@ -314,12 +320,12 @@ pub fn run_all(browser: &Path, work: &Path) -> Result<Vec<Value>> {
                     None => String::new(),
                 };
                 let count = blocked_count(&text_log);
-                let mut r = result("count", count_problems(&run, count), Value::Null);
+                let mut r = result("count", count_problems(&run, count)?, Value::Null);
                 r.insert("count".into(), json!(count));
                 results.push(r);
-                let labels = get(&run, "labels").filter(|l| py::truthy(l));
-                let found = match labels {
-                    Some(text) => label_problems(&py::str(text)),
+                // `text = run.get("labels") or ""`
+                let found = match get(&run, "labels").filter(|l| py::truthy(l)) {
+                    Some(text) => label_problems(text)?,
                     None => vec!["the Settings page text could not be read".to_string()],
                 };
                 results.push(result("labels", found, Value::Null));

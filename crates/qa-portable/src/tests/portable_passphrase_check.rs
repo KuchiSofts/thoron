@@ -7,6 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::pyjson::{json, Value};
 use thoron_common::sqlite::Connection;
 use thoron_qa::http;
 
@@ -103,7 +104,33 @@ fn test_the_texts_typed_into_the_page_are_the_python_check_s() {
         "document.getElementById('check-pass').value = \"quiet orchard copper ninety\";\n                         \
          document.getElementById('remove').click();"
     );
-    assert_eq!(check::last4("ABCD-EFGH-1234"), "1234");
-    assert_eq!(check::last4("ab"), "ab");
+    let last4 = |v: Value| check::last4(&v).map_err(|e| e.line());
+    assert_eq!(last4(json!("ABCD-EFGH-1234")), Ok(json!("1234")));
+    assert_eq!(last4(json!("ab")), Ok(json!("ab")));
+    // `recovery[-4:]` of what the page gave, as Python 3.12 sliced it (its words recorded)
+    assert_eq!(last4(json!([1, 2, 3, 4, 5])), Ok(json!([2, 3, 4, 5])));
+    assert_eq!(
+        last4(json!(5)),
+        Err("TypeError: 'int' object is not subscriptable".into())
+    );
+    assert_eq!(last4(json!({"a": 1})), Err("KeyError: slice(-4, None, None)".into()));
+    assert_eq!(
+        last4(json!(true)),
+        Err("TypeError: 'bool' object is not subscriptable".into())
+    );
+    let dig = |v: Value| {
+        check::dig(&v, "os_crypt", "encrypted_key")
+            .map(|o| o.cloned())
+            .map_err(|e| e.line())
+    };
+    assert_eq!(
+        dig(json!({"os_crypt": null})),
+        Err("AttributeError: 'NoneType' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        dig(json!([])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(dig(json!({})), Ok(None));
     assert_eq!(check::token_hex(12).len(), 24);
 }

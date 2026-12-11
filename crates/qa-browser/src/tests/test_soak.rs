@@ -823,3 +823,25 @@ fn test_a_build_out_folder_names_its_build_by_the_program_s_file_version() {
     assert!(!soak::file_version(&source).is_empty());
     assert_eq!(soak::file_version(&tmp.0.join("missing.exe")), "");
 }
+
+/// `next(t for t in targets if t.get("type") == "page")` ends as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_the_first_page_is_found_as_python_found_it() {
+    let found = |targets: Value| {
+        crate::soak::first_where(targets.as_array().unwrap(), "type", &json!("page")).map_err(|e| e.line())
+    };
+    assert_eq!(found(json!([])), Err("StopIteration".to_string()));
+    assert_eq!(found(json!([{"type": "other"}])), Err("StopIteration".to_string()));
+    assert_eq!(
+        found(json!([{"type": "other"}, 5])),
+        Err("AttributeError: 'int' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        found(json!(["x"])),
+        Err("AttributeError: 'str' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        found(json!([{"type": "page", "id": 7}])),
+        Ok(json!({"type": "page", "id": 7}))
+    );
+}

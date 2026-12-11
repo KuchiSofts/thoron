@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
 use thoron_qa::py;
@@ -158,21 +158,19 @@ pub fn site(entry: &SavedPassword) -> String {
     entry.url.split('/').nth(2).unwrap_or_default().to_string()
 }
 
-/// Whether `readable` (site: what the page read back) has the password of `entry` readable.
-pub fn readable_has(readable: &Value, entry: &SavedPassword) -> bool {
+/// `any(_site(entry) in site and text == entry["password"] for site, text in readable.items())`, as Python ran it
+/// on what the probe wrote: `.items()` of what is not a dict is AttributeError.
+pub fn has_password(readable: &Value, entry: &SavedPassword) -> Result<bool> {
+    let Value::Map(map) = readable else {
+        return Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'items'",
+            readable.type_name()
+        )));
+    };
     let site = site(entry);
-    readable
-        .as_object()
-        .is_some_and(|map| map.iter().any(|(s, text)| s.contains(&site) && text == entry.password))
-}
-
-/// `found.get(key) or {}`.
-pub fn or_empty(found: &Value, key: &str) -> Value {
-    found
-        .get(key)
-        .filter(|v| py::truthy(v))
-        .cloned()
-        .unwrap_or_else(|| json!({}))
+    Ok(map
+        .iter()
+        .any(|(s, text)| s.contains_text(&site.as_str().into()) && py::eq(text, &json!(entry.password))))
 }
 
 fn names(gdbus_reply: &str) -> Vec<String> {
@@ -208,80 +206,82 @@ pub fn wallet_problems(folders: &str, chromium_keys: &str) -> Vec<String> {
 
 /// What failed, by step; `keyring` is GNOME's (secret-tool's lists by application), `wallet` what
 /// [`wallet_problems`] found in KWallet instead.
-pub fn problems(found: &Value, keyring: &[(&str, String)], wallet: Option<Vec<String>>) -> Steps {
+pub fn problems(found: &Value, keyring: &[(&str, String)], wallet: Option<Vec<String>>) -> Result<Steps> {
     let mut out = machine::steps(&STEPS);
-    let get = |key: &str| found.get(key);
-    if py::truthy_of(get("error")) {
+    let get = |key: &str| py::get_of(found, key);
+    if py::truthy_of(get("error")?) {
         push(
             &mut out,
             "thorium saves",
-            format!("the probe stopped: {}", py::str_of(get("error"))),
+            format!("the probe stopped: {}", py::str(py::index_of(found, "error")?)),
         );
     }
-    if !py::eq_of(get("thorium_added"), &json!("added"))
-        || !py::eq_of(get("thorium_stored"), &json!(["v11"]))
-        || py::truthy_of(get("thorium_plain"))
+    if !py::eq_of(get("thorium_added")?, &json!("added"))
+        || !py::eq_of(get("thorium_stored")?, &json!(["v11"]))
+        || py::truthy_of(get("thorium_plain")?)
     {
         push(
             &mut out,
             "thorium saves",
             format!(
                 "Thorium: added {}, stored as {}, plain text in the file: {}",
-                py::repr_of(get("thorium_added")),
-                py::repr_of(get("thorium_stored")),
-                py::str_of(get("thorium_plain"))
+                py::repr_of(get("thorium_added")?),
+                py::repr_of(get("thorium_stored")?),
+                py::str_of(get("thorium_plain")?)
             ),
         );
     }
-    let readable = or_empty(found, "imported_readable");
-    if !py::eq_of(get("import_exit"), &json!(0)) {
+    let readable = py::or_else(get("imported_readable")?.cloned().unwrap_or(Value::Null), json!({}));
+    if !py::eq_of(get("import_exit")?, &json!(0)) {
         push(
             &mut out,
             "imported",
-            format!("the copy failed: {}", py::repr_of(get("import_text"))),
+            format!("the copy failed: {}", py::repr_of(get("import_text")?)),
         );
     }
-    if !readable_has(&readable, &FIRST) {
+    if !has_password(&readable, &FIRST)? {
         push(
             &mut out,
             "imported",
-            format!("Thoron does not read Thorium's password: {}", py::repr(&readable)),
+            format!("Thoron does not read Thorium's password: {}", py::str(&readable)),
         );
     }
-    let after = or_empty(found, "after_restart");
+    let after = py::or_else(get("after_restart")?.cloned().unwrap_or(Value::Null), json!({}));
     for entry in [FIRST, SECOND] {
-        if !readable_has(&after, &entry) {
+        if !has_password(&after, &entry)? {
             push(
                 &mut out,
                 "thoron saves",
-                format!("after a restart {} is not readable: {}", site(&entry), py::repr(&after)),
+                format!("after a restart {} is not readable: {}", site(&entry), py::str(&after)),
             );
         }
     }
-    let mut stored: Vec<Value> = get("thoron_stored")
-        .filter(|v| py::truthy(v))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    stored.sort_by_key(py::str);
-    if !py::eq_of(get("thoron_added"), &json!("added"))
-        || !py::eq(&Value::List(stored), &json!(["v11", "v11"]))
-        || py::truthy_of(get("thoron_plain"))
-    {
+    // `found.get("thoron_added") != "added" or sorted(found.get("thoron_stored") or []) != [...] or ...`: `or`
+    // stops at the first true part, so sorted runs only when Thoron's password was added
+    let thoron_bad = !py::eq_of(get("thoron_added")?, &json!("added"))
+        || {
+            let stored = py::sorted(&py::or_else(
+                get("thoron_stored")?.cloned().unwrap_or(Value::Null),
+                json!([]),
+            ))?;
+            !py::eq(&Value::List(stored), &json!(["v11", "v11"]))
+        }
+        || py::truthy_of(get("thoron_plain")?);
+    if thoron_bad {
         push(
             &mut out,
             "thoron saves",
             format!(
                 "Thoron: added {}, stored as {}, plain text in the file: {}",
-                py::repr_of(get("thoron_added")),
-                py::repr_of(get("thoron_stored")),
-                py::str_of(get("thoron_plain"))
+                py::repr_of(get("thoron_added")?),
+                py::repr_of(get("thoron_stored")?),
+                py::str_of(get("thoron_plain")?)
             ),
         );
     }
     if let Some(wallet) = wallet {
         machine::extend(&mut out, "one key", wallet);
-        return out;
+        return Ok(out);
     }
     let of = |app: &str| {
         keyring
@@ -310,7 +310,7 @@ pub fn problems(found: &Value, keyring: &[(&str, String)], wallet: Option<Vec<St
             );
         }
     }
-    out
+    Ok(out)
 }
 
 /// One machine: put back to its clean state, both browsers installed with the desktop's keyring, the probe run.
@@ -372,13 +372,13 @@ pub fn run_machine(
             r("wallet-open.txt")
         );
         let wallet = wallet_problems(&r("wallet-folders.txt"), &r("wallet-chromium-keys.txt"));
-        return Ok(problems(&found, &[], Some(wallet)));
+        return problems(&found, &[], Some(wallet));
     }
     let keyring: Vec<(&str, String)> = ["chromium", "thorium", "thoron"]
         .into_iter()
         .map(|app| (app, r(&format!("keyring-{app}.txt"))))
         .collect();
-    Ok(problems(&found, &keyring, None))
+    problems(&found, &keyring, None)
 }
 
 /// The command line.

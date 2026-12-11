@@ -123,12 +123,15 @@ pub fn json_of(found: Option<&Value>, default: Value) -> Value {
     }
 }
 
-/// `x >= n` for a number as Python compares it (a bool counts as 0 or 1; anything else is not counted).
-pub fn at_least(value: Option<&Value>, n: f64) -> bool {
+/// `x >= n` as Python compares it: a number (a bool counts as 0 or 1), Python's TypeError for anything else.
+pub fn at_least(value: &Value, n: i64) -> thoron_qa::error::Result<bool> {
     match value {
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)) >= n,
-        Some(x @ (Value::Int(_) | Value::Float(_))) => x.as_f64().is_some_and(|x| x >= n),
-        _ => false,
+        Value::Bool(b) => Ok(i64::from(*b) >= n),
+        x @ (Value::Int(_) | Value::Float(_)) => Ok(x.as_f64().is_some_and(|x| x >= n as f64)),
+        other => Err(thoron_qa::Error::Type(format!(
+            "'>=' not supported between instances of '{}' and 'int'",
+            other.type_name()
+        ))),
     }
 }
 

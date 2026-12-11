@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use thoron_browser_checks::smoke::{level_name, MEDIUM_INTEGRITY};
-use thoron_common::pyjson::Value;
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::bench::{Pages, PingServer};
 use thoron_qa::cdp::TEXT_JS;
@@ -122,7 +122,8 @@ pub struct Seen {
     pub rows: Vec<Row>,
     pub features: Vec<String>,
     pub gpu: Option<bool>,
-    pub browser: String,
+    /// `version.get("Browser", "")` as the browser gave it.
+    pub browser: Value,
 }
 
 /// What each witness reports, in the order of [`WITNESSES`].
@@ -321,6 +322,89 @@ pub fn parse_rows(table: &[Vec<String>]) -> Vec<Row> {
     out
 }
 
+/// `parse_rows(table)` of what chrome://sandbox's script gave, as Python ran it on it: the column names are the
+/// first row's items (the last of a name counts), each later row is read through `cell(name)` (`cells[i]` when
+/// `i < len(cells)`), a Process cell `isdigit()` (any Unicode digit) gives its pid, and the Integrity cell is
+/// searched for its RID. What a real page never gives ends as Python ended (TypeError, AttributeError, KeyError).
+pub fn parse_table(table: &Value) -> Result<Vec<Row>> {
+    if !py::truthy(table) {
+        return Ok(Vec::new());
+    }
+    let head = py::iter_of(&item_at(table, 0)?)?;
+    let mut names: Vec<(Value, usize)> = Vec::new();
+    for (i, name) in head.into_iter().enumerate() {
+        if matches!(name, Value::List(_) | Value::Map(_)) {
+            return Err(Error::Type(format!("unhashable type: '{}'", name.type_name())));
+        }
+        match names.iter_mut().find(|(n, _)| py::eq(n, &name)) {
+            Some(entry) => entry.1 = i,
+            None => names.push((name, i)),
+        }
+    }
+    let rows = match table {
+        Value::List(items) => items[1..].to_vec(),
+        Value::Str(_) => py::iter_of(table)?.into_iter().skip(1).collect(),
+        other => {
+            return Err(Error::Type(format!(
+                "'{}' object is not subscriptable",
+                other.type_name()
+            )))
+        }
+    };
+    let mut out = Vec::new();
+    for cells in rows {
+        let cell = |name: &str| -> Result<Value> {
+            let Some((_, i)) = names.iter().find(|(n, _)| py::eq(n, &json!(name))) else {
+                return Ok(json!(""));
+            };
+            if *i < py::len_of(&cells)? {
+                item_at(&cells, *i)
+            } else {
+                Ok(json!(""))
+            }
+        };
+        let process = py::text_for(&cell("Process")?, "isdigit")?;
+        if process.is_empty() || !process.chars().all(py::is_decimal) {
+            continue;
+        }
+        let integrity = cell("Integrity")?;
+        let text = py::text_for_re(&integrity)?;
+        static RID: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+        let rid = regex(&RID, r"S-1-16-(\d+)")
+            .captures(&text)
+            .and_then(|m| py::decimal(&m[1]));
+        out.push(Row {
+            pid: py::decimal(&process).unwrap_or_default(),
+            kind: py::str(&cell("Type")?),
+            name: py::str(&cell("Name")?),
+            sandbox: py::str(&cell("Sandbox")?),
+            lockdown: py::str(&cell("Lockdown")?),
+            integrity: text,
+            rid: rid.map(|r| r as u32),
+        });
+    }
+    Ok(out)
+}
+
+/// `value[i]` with an int index: a list's or a text's item, a dict's key `i` (KeyError), else not subscriptable.
+fn item_at(value: &Value, i: usize) -> Result<Value> {
+    match value {
+        Value::List(items) => items
+            .get(i)
+            .cloned()
+            .ok_or_else(|| Error::Index("list index out of range".into())),
+        Value::Str(_) => py::iter_of(value)?
+            .into_iter()
+            .nth(i)
+            .ok_or_else(|| Error::Index("string index out of range".into())),
+        Value::Map(_) => Err(Error::Key(i.to_string())),
+        other => Err(Error::Type(format!(
+            "'{}' object is not subscriptable",
+            other.type_name()
+        ))),
+    }
+}
+
 /// The sandbox features of chrome://sandbox's raw information, as "name: on" or "name: off".
 pub fn parse_features(raw: &str) -> Vec<String> {
     static FEATURES: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
@@ -467,10 +551,11 @@ pub fn notes(seen: &Seen) -> Vec<String> {
 
 /// One observed browser as text: what Windows reported for each process and what the pages showed.
 pub fn describe(title: &str, seen: &Seen) -> String {
-    let version = if seen.browser.is_empty() {
-        "version unknown"
+    // `seen['browser'] or 'version unknown'`
+    let version = if py::truthy(&seen.browser) {
+        py::str(&seen.browser)
     } else {
-        &seen.browser
+        "version unknown".to_string()
     };
     let mut lines = vec![format!("{title} ({version})"), "  Windows reports:".to_string()];
     for p in &seen.procs {
@@ -652,6 +737,8 @@ pub fn system() -> Option<System> {
 // --- one observed browser ----------------------------------------------------------------------------------------
 
 /// Open a page in a new tab and return what `expression` gives once `ready` accepts it.
+/// The page's value goes to `ready` (and the caller) as it came: what is not a text fails in the regular
+/// expression that reads it (Python's TypeError).
 fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> bool, wait: f64) -> Result<String> {
     let mut ws = util::open_tab(port, url)?;
     let read = (|| -> Result<String> {
@@ -659,7 +746,7 @@ fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> boo
         loop {
             py::sleep(1.0);
             let reply = util::evaluate(&mut ws, expression)?;
-            let value = py::str(&util::value_or_empty(&reply)?);
+            let value = py::text_for_re(&util::value_or_empty(&reply)?)?;
             if ready(&value) || py::monotonic() > deadline {
                 return Ok(value);
             }
@@ -667,19 +754,6 @@ fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> boo
     })();
     ws.close();
     read
-}
-
-fn table_of(value: &Value) -> Result<Vec<Vec<String>>> {
-    let rows = value
-        .as_array()
-        .ok_or_else(|| Error::Value(format!("not a table: {}", py::repr(value))))?;
-    rows.iter()
-        .map(|row| {
-            row.as_array()
-                .map(|cells| cells.iter().map(py::str).collect())
-                .ok_or_else(|| Error::Value(format!("not a row: {}", py::repr(row))))
-        })
-        .collect()
 }
 
 /// Start the browser, open a local page and the two pages, and collect what the system and the pages say.
@@ -703,17 +777,18 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
             30.0,
         )?);
         let mut ws = util::open_tab(found, "chrome://sandbox")?;
-        let read = (|| -> Result<(Vec<Vec<String>>, String)> {
+        // `while len(table) < 2 ...: table = json.loads(...["result"].get("value") or "[]")`, then the raw text
+        let read = (|| -> Result<(Value, Value)> {
             let deadline = py::monotonic() + 30.0;
-            let mut table = Vec::new();
-            while table.len() < 2 && py::monotonic() < deadline {
+            let mut table = json!([]);
+            while py::len_of(&table)? < 2 && py::monotonic() < deadline {
                 py::sleep(1.0);
                 let reply = util::evaluate(&mut ws, ROWS_JS)?;
-                let value = reply.get("result").ok_or_else(|| Error::key("result"))?;
-                table = table_of(&util::loads_or(value.get("value").unwrap_or(&Value::Null), "[]")?)?;
+                let result = py::index_of(&reply, "result")?;
+                table = util::loads_or(py::get_of(result, "value")?.unwrap_or(&Value::Null), "[]")?;
             }
             let reply = util::evaluate(&mut ws, RAW_JS)?;
-            Ok((table, py::str(&util::value_or_empty(&reply)?)))
+            Ok((table, util::value_or_empty(&reply)?))
         })();
         ws.close();
         let (table, raw) = read?;
@@ -734,10 +809,10 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
         let version = soak::get(found, "version")?;
         Ok(Seen {
             procs,
-            rows: parse_rows(&table),
-            features: parse_features(&raw),
+            rows: parse_table(&table)?,
+            features: parse_features(&py::text_for_re(&raw)?),
             gpu,
-            browser: version.get("Browser").map(py::str).unwrap_or_default(),
+            browser: py::get_of(&version, "Browser")?.cloned().unwrap_or_else(|| json!("")),
         })
     })();
     soak::stop(&mut proc, port, &profile, &soak::HOOKS)?;

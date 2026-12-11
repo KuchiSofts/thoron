@@ -33,6 +33,8 @@ fn usage() -> String {
 }
 
 fn main() -> ExitCode {
+    // children get only the standard handles named for them, as from Python's subprocess
+    thoron_common::python::keep_std_handles_from_children();
     let argv: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())

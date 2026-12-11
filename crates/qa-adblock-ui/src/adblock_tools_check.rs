@@ -4,7 +4,6 @@
 //! `thoron-qa-adblock-ui adblock-tools-check`: native ad blocking, the tools of chrome://adblock that uBlock Origin has
 //! too, checked end to end and offline (ROADMAP P5.54). Its whole description is [`DOC`].
 
-use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -19,7 +18,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::Protocol;
 use thoron_qa::{bench, files, http, py};
 
-use crate::shared::{self, caught, eval_checked, text_of, Options, Steps};
+use crate::shared::{self, caught, eval_checked, Options, Steps};
 
 pub const DOC: &str = r#"Native ad blocking, the tools of chrome://adblock that uBlock Origin has too, checked end to end and offline
 (ROADMAP P5.54).
@@ -148,25 +147,55 @@ pub fn filters_problems(message: &str) -> Vec<String> {
     out
 }
 
-fn field(row: &Value, key: &str) -> Value {
-    shared::get(row, key).cloned().unwrap_or(Value::Null)
+/// `r[key]`: Python's indexing of a row the page listed.
+fn field(row: &Value, key: &str) -> Result<Value> {
+    Ok(py::index_of(row, key)?.clone())
 }
 
-fn is(row: &Value, key: &str, text: &str) -> bool {
-    py::eq(&field(row, key), &json!(text))
+/// `r[key] == text`.
+fn is(row: &Value, key: &str, text: &str) -> Result<bool> {
+    Ok(py::eq(&field(row, key)?, &json!(text)))
 }
 
-pub fn types_problems(options: &Value, rows: &[Value], script_rows: &[Value]) -> Vec<String> {
+/// `part in r["url"]`: Python's `in` on the address a row gives.
+fn url_has(row: &Value, part: &str) -> Result<bool> {
+    py::in_of(part, &field(row, "url")?)
+}
+
+/// `{r["url"] for r in rows} == want`: the set of the rows' addresses, each of them hashed as Python does.
+fn urls_are(rows: &[Value], want: &[&str]) -> Result<bool> {
+    let mut urls: Vec<Value> = Vec::new();
+    for r in rows {
+        let url = field(r, "url")?;
+        py::hashable(&url)?;
+        if !py::contains(&urls, &url) {
+            urls.push(url);
+        }
+    }
+    let mut wanted: Vec<Value> = Vec::new();
+    for w in want {
+        if !py::contains(&wanted, &json!(*w)) {
+            wanted.push(json!(*w));
+        }
+    }
+    Ok(urls.len() == wanted.len() && wanted.iter().all(|w| py::contains(&urls, w)))
+}
+
+pub fn types_problems(options: &Value, rows: &Value, script_rows: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let ad = format!("//{BLOCKED_HOST}/ad.png");
-    if !rows
-        .iter()
-        .any(|r| is(r, "kind", "blocked") && text_of(r, "url").contains(&ad))
-    {
+    let mut blocked = false;
+    for r in py::iter_of(rows)? {
+        if is(&r, "kind", "blocked")? && url_has(&r, &ad)? {
+            blocked = true;
+            break;
+        }
+    }
+    if !blocked {
         out.push("types: the image My filters block is not listed as blocked".into());
     }
     for kind in ["image", "script"] {
-        if !shared::is_in(kind, options) {
+        if !py::in_of(kind, options)? {
             out.push(format!(
                 "types: the type filter does not offer {kind} ({})",
                 py::str(options)
@@ -174,38 +203,70 @@ pub fn types_problems(options: &Value, rows: &[Value], script_rows: &[Value]) ->
         }
     }
     let script = format!("//{PLAIN_HOST}/plain.js");
-    if script_rows.is_empty() || script_rows.iter().any(|r| !is(r, "type", "script")) {
-        let types: Vec<Value> = script_rows.iter().map(|r| field(r, "type")).collect();
-        out.push(format!("types: 'script' shows {}", py::repr(&Value::List(types))));
-    } else if !script_rows.iter().any(|r| text_of(r, "url").contains(&script)) {
-        out.push("types: 'script' does not show the page's script".into());
-    }
-    out
-}
-
-/// The sorted texts of a set of values (`sorted({...})`).
-fn sorted_set(values: impl Iterator<Item = Value>) -> Vec<Value> {
-    let mut out: Vec<Value> = Vec::new();
-    for value in values {
-        if !py::contains(&out, &value) {
-            out.push(value);
+    let mut other = !py::truthy(script_rows);
+    if !other {
+        for r in py::iter_of(script_rows)? {
+            if !is(&r, "type", "script")? {
+                other = true;
+                break;
+            }
         }
     }
-    out.sort_by_key(py::str);
-    out
+    if other {
+        let types = py::iter_of(script_rows)?
+            .iter()
+            .map(|r| field(r, "type"))
+            .collect::<Result<Vec<_>>>()?;
+        out.push(format!("types: 'script' shows {}", py::str(&Value::List(types))));
+    } else {
+        let mut shown = false;
+        for r in py::iter_of(script_rows)? {
+            if url_has(&r, &script)? {
+                shown = true;
+                break;
+            }
+        }
+        if !shown {
+            out.push("types: 'script' does not show the page's script".into());
+        }
+    }
+    Ok(out)
 }
 
-pub fn hidden_problems(rows: &[Value], ran: &Value) -> Vec<String> {
-    let cosmetic: Vec<&Value> = rows.iter().filter(|r| is(r, "type", "cosmetic")).collect();
-    let injected: Vec<&Value> = rows.iter().filter(|r| is(r, "type", "scriptlet")).collect();
+/// `sorted({...})`: a set of the values, each hashed, then sorted as Python sorts.
+fn sorted_set(values: Vec<Value>) -> Result<Vec<Value>> {
+    let mut set: Vec<Value> = Vec::new();
+    for value in values {
+        py::hashable(&value)?;
+        if !py::contains(&set, &value) {
+            set.push(value);
+        }
+    }
+    py::sorted(&Value::List(set))
+}
+
+/// `[r for r in rows if r["type"] == kind]`.
+fn of_type(rows: &Value, kind: &str) -> Result<Vec<Value>> {
     let mut out = Vec::new();
-    let urls = |rows: &[&Value]| -> BTreeSet<String> { rows.iter().map(|r| text_of(r, "url")).collect() };
-    let want = |set: &[&str]| -> BTreeSet<String> { set.iter().map(|s| s.to_string()).collect() };
-    if urls(&injected) != want(&INJECTED) || injected.iter().any(|r| !is(r, "shown", "injected")) {
-        let pairs: Vec<String> = injected
-            .iter()
-            .map(|r| shared::tuple(&[&field(r, "url"), &field(r, "shown")]))
-            .collect();
+    for r in py::iter_of(rows)? {
+        if is(&r, "type", kind)? {
+            out.push(r);
+        }
+    }
+    Ok(out)
+}
+
+pub fn hidden_problems(rows: &Value, ran: &Value) -> Result<Vec<String>> {
+    let cosmetic = of_type(rows, "cosmetic")?;
+    let injected = of_type(rows, "scriptlet")?;
+    // a row past `r["type"]` is a dict: its get is a dict's
+    let shown = |r: &Value| shared::get(r, "shown").cloned().unwrap_or(Value::Null);
+    let mut out = Vec::new();
+    if !urls_are(&injected, &INJECTED)? || injected.iter().any(|r| !py::eq(&shown(r), &json!("injected"))) {
+        let mut pairs = Vec::new();
+        for r in &injected {
+            pairs.push(shared::tuple(&[&field(r, "url")?, &shown(r)]));
+        }
         out.push(format!("hidden: the scriptlets listed are {}", shared::list(&pairs)));
     }
     if !py::eq(ran, &json!(1)) {
@@ -214,70 +275,73 @@ pub fn hidden_problems(rows: &[Value], ran: &Value) -> Vec<String> {
             py::repr(ran)
         ));
     }
-    if urls(&cosmetic) != want(&HIDDEN) {
-        let mut listed: Vec<String> = cosmetic.iter().map(|r| text_of(r, "url")).collect();
-        listed.sort();
+    if !urls_are(&cosmetic, &HIDDEN)? {
+        let listed = cosmetic.iter().map(|r| field(r, "url")).collect::<Result<Vec<_>>>()?;
+        let listed = py::sorted(&Value::List(listed))?;
         let mut hidden: Vec<String> = HIDDEN.iter().map(|s| s.to_string()).collect();
         hidden.sort();
         out.push(format!(
             "hidden: the hide rules listed are {}, not {}",
-            shared::str_list(&listed),
+            py::str(&Value::List(listed)),
             shared::str_list(&hidden)
         ));
     }
-    if cosmetic.iter().any(|r| !is(r, "shown", "hidden")) {
-        let shown = sorted_set(cosmetic.iter().map(|r| field(r, "shown")));
-        out.push(format!("hidden: they are shown as {}", py::repr(&Value::List(shown))));
+    if cosmetic.iter().any(|r| !py::eq(&shown(r), &json!("hidden"))) {
+        let kinds = sorted_set(cosmetic.iter().map(shown).collect())?;
+        out.push(format!("hidden: they are shown as {}", py::str(&Value::List(kinds))));
     }
-    out
+    Ok(out)
 }
 
-fn has(rows: &[Value], name: &str) -> bool {
+/// `_has(rows, name)`.
+fn has(rows: &Value, name: &str) -> Result<bool> {
     let part = format!("//{PLAIN_HOST}/{name}.png");
-    rows.iter().any(|r| text_of(r, "url").contains(&part))
+    for r in py::iter_of(rows)? {
+        if url_has(&r, &part)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
-pub fn pause_problems(paused: &[Value], resumed: &[Value], label: &Value) -> Vec<String> {
+pub fn pause_problems(paused: &Value, resumed: &Value, label: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !py::eq(label, &json!("Resume")) {
         out.push(format!("pause: the button says {} while paused", py::repr(label)));
     }
-    if has(paused, "while-paused") {
+    if has(paused, "while-paused")? {
         out.push("pause: a request made while paused is shown".into());
     }
-    if !has(resumed, "while-paused") {
+    if !has(resumed, "while-paused")? {
         out.push("pause: after 'Resume' the request made while paused is not shown".into());
     }
-    out
+    Ok(out)
 }
 
-pub fn clear_problems(cleared: &[Value], after: &[Value]) -> Vec<String> {
+pub fn clear_problems(cleared: &Value, after: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !cleared.is_empty() {
-        out.push(format!("clear: {} requests are still shown", cleared.len()));
+    if py::truthy(cleared) {
+        out.push(format!("clear: {} requests are still shown", py::len_of(cleared)?));
     }
-    if !has(after, "after-clear") {
+    if !has(after, "after-clear")? {
         out.push("clear: a request made after 'Clear' is not shown".into());
     }
-    if has(after, "while-paused") {
+    if has(after, "while-paused")? {
         out.push("clear: a request from before 'Clear' is shown again".into());
     }
-    out
+    Ok(out)
 }
 
-pub fn export_problems(text: &str, rows: &[Value]) -> Vec<String> {
+pub fn export_problems(text: &str, rows: &Value) -> Result<Vec<String>> {
     let lines: Vec<Vec<&str>> = py::splitlines(text)
         .into_iter()
         .filter(|line| !line.is_empty())
         .map(|line| line.split('\t').collect())
         .collect();
     let mut out = Vec::new();
-    if lines.len() != rows.len() {
-        out.push(format!(
-            "export: {} lines for {} requests shown",
-            lines.len(),
-            rows.len()
-        ));
+    let count = py::len_of(rows)?;
+    if lines.len() != count {
+        out.push(format!("export: {} lines for {count} requests shown", lines.len()));
     }
     if lines.iter().any(|fields| fields.len() != 5) {
         out.push("export: a line is not time, blocked or let through, type, party and address".into());
@@ -287,29 +351,34 @@ pub fn export_problems(text: &str, rows: &[Value]) -> Vec<String> {
         .map(|fields| fields.last().copied().unwrap_or("").to_string())
         .collect();
     addresses.sort();
-    let mut shown: Vec<String> = rows.iter().map(|r| text_of(r, "url")).collect();
-    shown.sort();
-    if addresses != shown {
+    let addresses: Vec<Value> = addresses.into_iter().map(|a| json!(a)).collect();
+    let shown = py::iter_of(rows)?
+        .iter()
+        .map(|r| field(r, "url"))
+        .collect::<Result<Vec<_>>>()?;
+    let shown = py::sorted(&Value::List(shown))?;
+    if !py::eq(&Value::List(addresses), &Value::List(shown)) {
         out.push("export: the addresses are not the ones shown".into());
     }
-    out
+    Ok(out)
 }
 
-pub fn sites_problems(message: &str, allowed: &Value, exported: &str) -> Vec<String> {
+pub fn sites_problems(message: &Value, allowed: &Value, exported: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if message != format!("{} sites were allowed.", WANTED_SITES.len()) {
-        out.push(format!("sites: the page says {}", thoron_common::python::repr(message)));
+    // `message != f"..."`: what the page said, of whatever type
+    if !py::eq(message, &json!(format!("{} sites were allowed.", WANTED_SITES.len()))) {
+        out.push(format!("sites: the page says {}", py::repr(message)));
     }
     let lines = py::splitlines(exported);
     for pattern in WANTED_SITES {
-        if !shared::is_in(pattern, allowed) {
+        if !py::in_of(pattern, allowed)? {
             out.push(format!("sites: {pattern} is not allowed ({})", py::str(allowed)));
         }
         if !lines.contains(&pattern) {
             out.push(format!("sites: {pattern} is not in the exported file"));
         }
     }
-    out
+    Ok(out)
 }
 
 pub fn rules_problems(rule_box: &str, exported: &str) -> Vec<String> {
@@ -333,22 +402,26 @@ pub fn is_colorblind_allow(colour: &str) -> bool {
     COLORBLIND_ALLOW.iter().any(|shade| lower.contains(shade))
 }
 
-pub fn colorblind_problems(on: bool, seen: &Value) -> Vec<String> {
-    let class = shared::get(seen, "class");
-    let allow = is_colorblind_allow(&text_of(seen, "allow"));
+pub fn colorblind_problems(on: bool, seen: &Value) -> Result<Vec<String>> {
+    let class = shared::pget(seen, "class")?;
+    // `is_colorblind_allow(seen.get("allow", ""))`, asked only past `is True` / `is False`: its lower() of the value
+    let allow = || -> Result<bool> {
+        let colour = shared::get(seen, "allow").cloned().unwrap_or_else(|| json!(""));
+        Ok(is_colorblind_allow(&py::text_for(&colour, "lower")?))
+    };
     let ok = if on {
-        matches!(class, Some(Value::Bool(true))) && allow
+        matches!(class, Some(Value::Bool(true))) && allow()?
     } else {
-        matches!(class, Some(Value::Bool(false))) && !allow
+        matches!(class, Some(Value::Bool(false))) && !allow()?
     };
     if ok {
-        Vec::new()
+        Ok(Vec::new())
     } else {
-        vec![format!(
+        Ok(vec![format!(
             "colorblind: with the setting {} the menu has {}",
             if on { "on" } else { "off" },
             py::repr(seen)
-        )]
+        )])
     }
 }
 
@@ -446,21 +519,18 @@ impl Server {
 }
 
 /// `_wait_message()`: the page's message once it has `words`, or the last one after `seconds`.
-fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<String> {
+fn wait_message(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<Value> {
     let deadline = py::monotonic() + seconds;
-    let mut text = String::new();
+    let mut text = json!("");
     while py::monotonic() < deadline {
-        let value = eval_checked(ws, MESSAGE)?;
-        text = if py::truthy(&value) {
-            py::str(&value)
-        } else {
-            String::new()
-        };
-        if text.contains(words) {
+        // `text = _eval(ws, ...) or ""`, then `words in text` on what the page gave (TypeError for a number)
+        text = py::or_else(eval_checked(ws, MESSAGE)?, json!(""));
+        if py::in_of(words, &text)? {
             break;
         }
         py::sleep(0.5);
     }
+    // what the page gave, as it is: the caller reads it as Python's text
     Ok(text)
 }
 
@@ -492,19 +562,14 @@ fn pick_file(ws: &mut WebSocket, selector: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn rows(ws: &mut WebSocket) -> Result<Vec<Value>> {
-    match shared::loads_or(&eval_checked(ws, READ_ROWS)?, "[]")?.try_list() {
-        Ok(rows) => Ok(rows),
-        Err(other) => Ok(vec![other]),
-    }
+/// `answer.get(key)`: Python's get on what the page gave.
+fn look_value(answer: &Value, key: &str) -> Result<Value> {
+    Ok(shared::pget(answer, key)?.cloned().unwrap_or(Value::Null))
 }
 
-fn text_or_empty(value: Value) -> String {
-    if py::truthy(&value) {
-        py::str(&value)
-    } else {
-        String::new()
-    }
+/// `json.loads(_eval(settings, READ_ROWS) or "[]")`: the rows as the page gave them.
+fn rows(ws: &mut WebSocket) -> Result<Value> {
+    shared::loads_or(&eval_checked(ws, READ_ROWS)?, "[]")
 }
 
 fn steps_on(
@@ -527,7 +592,7 @@ fn steps_on(
             py::dumps(&json!(filters))
         ),
     )?;
-    let message = wait_message(settings, "not filters", 30.0)?;
+    let message = py::text_for(&wait_message(settings, "not filters", 30.0)?, "startswith")?;
     steps.report("filters", filters_problems(&message), &message);
     py::sleep(SETTLE_S); // the rules are built in
 
@@ -542,17 +607,20 @@ fn steps_on(
     eval_checked(settings, &choose_type(""))?;
     steps.report(
         "types",
-        types_problems(&options, &all, &script_rows),
+        types_problems(&options, &all, &script_rows)?,
         &py::str(&options),
     );
     let ran = eval_checked(page, "window.thoronToolsCheck")?;
-    let mut listed: Vec<String> = all
-        .iter()
-        .filter(|r| is(r, "type", "cosmetic") || is(r, "type", "scriptlet"))
-        .map(|r| text_of(r, "url"))
-        .collect();
-    listed.sort();
-    steps.report("hidden", hidden_problems(&all, &ran), &shared::str_list(&listed));
+    let found = hidden_problems(&all, &ran)?;
+    // `sorted(r["url"] for r in rows if r["type"] in ("cosmetic", "scriptlet"))`
+    let mut listed = Vec::new();
+    for r in py::iter_of(&all)? {
+        if is(&r, "type", "cosmetic")? || is(&r, "type", "scriptlet")? {
+            listed.push(field(&r, "url")?);
+        }
+    }
+    let listed = py::sorted(&Value::List(listed))?;
+    steps.report("hidden", found, &py::str(&Value::List(listed)));
 
     // pause: what is shown stays as it is until "Resume"
     eval_checked(settings, "document.getElementById('log-pause').click(); 1")?;
@@ -564,10 +632,11 @@ fn steps_on(
     py::sleep(SETTLE_S);
     eval_checked(settings, &choose_tab())?;
     let resumed = rows(settings)?;
+    let found = pause_problems(&paused, &resumed, &label)?;
     steps.report(
         "pause",
-        pause_problems(&paused, &resumed, &label),
-        &format!("{} then {} shown", paused.len(), resumed.len()),
+        found,
+        &format!("{} then {} shown", py::len_of(&paused)?, py::len_of(&resumed)?),
     );
 
     // clear: only what comes after it is shown
@@ -578,17 +647,21 @@ fn steps_on(
     py::sleep(SETTLE_S + 2.0);
     eval_checked(settings, &choose_tab())?;
     let after = rows(settings)?;
-    let urls: Vec<Value> = after.iter().map(|r| field(r, "url")).collect();
+    let found = clear_problems(&cleared, &after)?;
+    let urls = py::iter_of(&after)?
+        .iter()
+        .map(|r| field(r, "url"))
+        .collect::<Result<Vec<_>>>()?;
     steps.report(
         "clear",
-        clear_problems(&cleared, &after),
-        &format!("{} then {}", cleared.len(), py::repr(&Value::List(urls))),
+        found,
+        &format!("{} then {}", py::len_of(&cleared)?, py::str(&Value::List(urls))),
     );
 
     // export: what is shown, one request a line
     eval_checked(settings, "document.getElementById('log-export').click(); 1")?;
     let text = wait_file(downloads, "thoron-logger-*.txt", 20.0)?;
-    steps.report("export", export_problems(&text, &after), py::strip(&text));
+    steps.report("export", export_problems(&text, &after)?, py::strip(&text));
 
     // sites: import a site, a pattern and an address, then export them
     let sites = picked.join("sites.txt");
@@ -606,7 +679,7 @@ fn steps_on(
     let exported = wait_file(downloads, "allowed-sites-*.txt", 20.0)?;
     steps.report(
         "sites",
-        sites_problems(&message, &allowed, &exported),
+        sites_problems(&message, &allowed, &exported)?,
         &py::str(&allowed),
     );
 
@@ -615,9 +688,14 @@ fn steps_on(
     files::write_text(&rules_file, IMPORTED_RULES).map_err(|e| files::open_error(&e, &rules_file))?;
     pick_file(settings, "#import-rules-file", &rules_file)?;
     wait_message(settings, "added below your rules", 30.0)?;
-    let rule_box = text_or_empty(eval_checked(settings, "document.getElementById('my-rules').value")?);
+    let rule_box = py::or_else(
+        eval_checked(settings, "document.getElementById('my-rules').value")?,
+        json!(""),
+    );
     eval_checked(settings, "document.getElementById('export-rules').click(); 1")?;
     let exported = wait_file(downloads, "my-rules-*.txt", 20.0)?;
+    // `box.splitlines()` is the first thing done with it
+    let rule_box = py::text_for(&rule_box, "splitlines")?;
     steps.report("rules", rules_problems(&rule_box, &exported), py::strip(&rule_box));
 
     // colorblind: the menu's colours follow the setting (on, off, then on again for the troubleshooting info,
@@ -635,7 +713,7 @@ fn steps_on(
         })();
         menu.close();
         let seen = seen?;
-        steps.report("colorblind", colorblind_problems(on, &seen), &py::repr(&seen));
+        steps.report("colorblind", colorblind_problems(on, &seen)?, &py::repr(&seen));
     }
 
     // look: the accent colour and tooltips on both pages, storage used, the logger's reload
@@ -652,8 +730,8 @@ fn steps_on(
     py::sleep(1.5);
     let mut seen = Map::new();
     let mine = shared::loads_or(&eval_checked(settings, LOOK)?, "{}")?;
-    seen.insert("settings-accent".into(), field(&mine, "accent"));
-    seen.insert("settings-titles".into(), field(&mine, "titles"));
+    seen.insert("settings-accent".into(), look_value(&mine, "accent")?);
+    seen.insert("settings-titles".into(), look_value(&mine, "titles")?);
     let mut menu = shared::open_ws(port, MENU_URL)?;
     let theirs = (|| -> Result<Value> {
         py::sleep(SETTLE_S);
@@ -661,8 +739,8 @@ fn steps_on(
     })();
     menu.close();
     let theirs = theirs?;
-    seen.insert("menu-accent".into(), field(&theirs, "accent"));
-    seen.insert("menu-titles".into(), field(&theirs, "titles"));
+    seen.insert("menu-accent".into(), look_value(&theirs, "accent")?);
+    seen.insert("menu-titles".into(), look_value(&theirs, "titles")?);
     seen.insert(
         "storage".into(),
         eval_checked(settings, "document.getElementById('storage-used').textContent")?,
@@ -690,7 +768,8 @@ fn steps_on(
     )?;
     eval_checked(settings, "document.getElementById('copy-info').click(); 1")?;
     wait_message(settings, "troubleshooting info was", 30.0)?;
-    let text = text_or_empty(eval_checked(settings, "window.copiedInfo || ''")?);
+    let text = py::or_else(eval_checked(settings, "window.copiedInfo || ''")?, json!(""));
+    let text = py::text_for(&text, "splitlines")?;
     steps.report("info", info_problems(&text), py::strip(&text));
     Ok(())
 }

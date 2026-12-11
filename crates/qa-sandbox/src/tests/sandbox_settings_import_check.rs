@@ -43,7 +43,7 @@ fn step<'a>(found: &'a Steps, name: &str) -> &'a Vec<String> {
 
 #[test]
 fn test_an_import_that_did_what_settings_says() {
-    let found = problems(&good());
+    let found = problems(&good()).unwrap();
     assert_eq!(count(&found), 0, "{found:?}");
 }
 
@@ -107,7 +107,7 @@ fn test_each_step_that_goes_wrong() {
         (json!({"named": GOOD_NAMED.replace("thoron-start", "other")}), "named"),
     ];
     for (change, name) in cases {
-        let found = problems(&merge(&[&good(), &object(change.clone())]));
+        let found = problems(&merge(&[&good(), &object(change.clone())])).unwrap();
         assert_eq!(step(&found, name).len(), 1, "{change:?}: {found:?}");
         assert_eq!(count(&found), 1, "{change:?}: {found:?}");
     }
@@ -401,7 +401,7 @@ fn test_the_import_waits_for_thorium_to_close_and_try_again() {
     // the first press was not taken: it was made once more, 20 s on
     assert_eq!(found["presses"], json!(2));
     assert_eq!(found["named"], json!(GOOD_NAMED));
-    let steps = problems(&found);
+    let steps = problems(&found).unwrap();
     assert_eq!(count(&steps), 0, "{steps:?}");
 
     // the request had the focus for each press
@@ -473,4 +473,26 @@ fn test_the_sandbox_starts_the_steps_at_logon_with_no_network() {
     );
     assert!(wsb.contains("<Networking>Disable</Networking>"));
     assert!(crate::inside_commands().iter().any(|(name, _)| *name == LOGON));
+}
+
+/// A report or a dialog reading of another shape ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_readings_of_another_shape_end_as_python_ended() {
+    let ended = |r: Value| problems(&object(r)).map(|_| ()).map_err(|e| e.0);
+    assert_eq!(
+        ended(json!({"report": "[1]"})),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(json!({"report": r#"{"imported": "x", "format": 1, "source": "Thorium"}"#})),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(json!({"report": r#"{"imported": {"bookmarks": "3"}, "format": 1, "source": "Thorium"}"#})),
+        Err("TypeError: '>=' not supported between instances of 'str' and 'int'".into())
+    );
+    assert_eq!(
+        ended(json!({"named": r#"{"items": 5}"#})),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
 }

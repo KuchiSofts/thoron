@@ -182,17 +182,21 @@ mod dark_mode {
 
     #[test]
     fn test_a_browser_that_follows_the_style_passes() {
-        assert_eq!(problems(&found(None)), Vec::<String>::new());
+        assert_eq!(problems(&found(None)).unwrap(), Vec::<String>::new());
     }
 
     #[test]
     fn test_a_page_or_settings_that_stays_light_is_found() {
         assert_eq!(
-            problems(&found(Some(json!({"page": "dark", "settings": "light"})))).len(),
+            problems(&found(Some(json!({"page": "dark", "settings": "light"}))))
+                .unwrap()
+                .len(),
             1
         );
         assert_eq!(
-            problems(&found(Some(json!({"page": "light", "settings": "light"})))).len(),
+            problems(&found(Some(json!({"page": "light", "settings": "light"}))))
+                .unwrap()
+                .len(),
             1
         );
     }
@@ -201,8 +205,13 @@ mod dark_mode {
     fn test_a_missing_step_or_an_error_is_found() {
         let mut partial = found(None);
         partial["steps"].as_object_mut().unwrap().remove("back light");
-        assert_eq!(problems(&partial), ["back light: not reached"]);
-        assert_eq!(problems(&json!({"error": "no DevTools port", "steps": {}})).len(), 4);
+        assert_eq!(problems(&partial).unwrap(), ["back light: not reached"]);
+        assert_eq!(
+            problems(&json!({"error": "no DevTools port", "steps": {}}))
+                .unwrap()
+                .len(),
+            4
+        );
     }
 
     #[test]
@@ -213,7 +222,7 @@ mod dark_mode {
 
     #[test]
     fn test_the_issue_shows_what_was_seen_as_python_prints_it() {
-        let got = problems(&found(Some(json!({"page": "dark", "settings": "light"}))));
+        let got = problems(&found(Some(json!({"page": "dark", "settings": "light"})))).unwrap();
         assert_eq!(
             got,
             ["goes dark: wanted dark, the page and Settings saw {'page': 'dark', 'settings': 'light'}"]
@@ -255,7 +264,10 @@ attribute.application = chromium
 
     #[test]
     fn test_a_good_run_passes() {
-        assert_eq!(failing(&problems(&good(), &chromium(KEYRING), None)), Steps::new());
+        assert_eq!(
+            failing(&problems(&good(), &chromium(KEYRING), None).unwrap()),
+            Steps::new()
+        );
     }
 
     #[test]
@@ -271,21 +283,21 @@ attribute.application = chromium
                 json!({"after_restart": {"https://example.org": FIRST.password}}),
             ),
         ] {
-            let got = problems(&changed(change), &chromium(KEYRING), None);
+            let got = problems(&changed(change), &chromium(KEYRING), None).unwrap();
             assert!(!issues(&got, step).is_empty(), "{step}");
         }
-        let got = problems(&changed(json!({"thoron_plain": true})), &chromium(KEYRING), None);
+        let got = problems(&changed(json!({"thoron_plain": true})), &chromium(KEYRING), None).unwrap();
         assert!(!issues(&got, "thoron saves").is_empty());
     }
 
     #[test]
     fn test_the_key_is_one_entry_shared_by_both() {
-        assert!(!issues(&problems(&good(), &chromium(""), None), "one key").is_empty());
+        assert!(!issues(&problems(&good(), &chromium(""), None).unwrap(), "one key").is_empty());
         let doubled = format!("{KEYRING}{KEYRING}");
-        assert!(!issues(&problems(&good(), &chromium(&doubled), None), "one key").is_empty());
+        assert!(!issues(&problems(&good(), &chromium(&doubled), None).unwrap(), "one key").is_empty());
         let own = KEYRING.replace("chromium", "thoron");
         let keyring = vec![("chromium", KEYRING.to_string()), ("thoron", own)];
-        assert!(!issues(&problems(&good(), &keyring, None), "one key").is_empty());
+        assert!(!issues(&problems(&good(), &keyring, None).unwrap(), "one key").is_empty());
     }
 
     const FOLDERS: &str = "(['Chromium Keys'],)\n";
@@ -294,7 +306,7 @@ attribute.application = chromium
     #[test]
     fn test_a_good_wallet_passes() {
         assert_eq!(wallet_problems(FOLDERS, KEYS), Vec::<String>::new());
-        let found = problems(&good(), &[], Some(wallet_problems(FOLDERS, KEYS)));
+        let found = problems(&good(), &[], Some(wallet_problems(FOLDERS, KEYS))).unwrap();
         assert_eq!(failing(&found), Steps::new());
     }
 
@@ -305,7 +317,7 @@ attribute.application = chromium
         assert!(!wallet_problems(FOLDERS, "(['Chromium Safe Storage', 'Other'],)").is_empty());
         assert!(!wallet_problems("(['Chromium Keys', 'Thoron Keys'],)", KEYS).is_empty());
         assert!(!wallet_problems("(['Chromium Keys', 'Thorium Keys'],)", KEYS).is_empty());
-        let got = problems(&good(), &[], Some(vec!["x".into()]));
+        let got = problems(&good(), &[], Some(vec!["x".into()])).unwrap();
         assert!(!issues(&got, "one key").is_empty());
     }
 
@@ -319,7 +331,7 @@ attribute.application = chromium
 
     #[test]
     fn test_the_issues_read_as_python_prints_them() {
-        let got = problems(&changed(json!({"thorium_stored": ["v10"]})), &chromium(KEYRING), None);
+        let got = problems(&changed(json!({"thorium_stored": ["v10"]})), &chromium(KEYRING), None).unwrap();
         assert_eq!(
             issues(&got, "thorium saves"),
             ["Thorium: added 'added', stored as ['v10'], plain text in the file: False"]
@@ -355,7 +367,7 @@ mod settings_import {
 
     #[test]
     fn test_a_good_run_has_none() {
-        assert_eq!(failing(&problems(&good())), Steps::new());
+        assert_eq!(failing(&problems(&good()).unwrap()), Steps::new());
     }
 
     #[test]
@@ -379,7 +391,7 @@ mod settings_import {
         for (step, spoil) in cases {
             let mut found = good();
             spoil(&mut found);
-            let got = problems(&found);
+            let got = problems(&found).unwrap();
             assert!(!issues(&got, step).is_empty(), "{step}");
             assert_eq!(failed_names(&got), [step], "{step}");
         }
@@ -390,7 +402,7 @@ mod settings_import {
         let mut found = good();
         found["report"] = json!("");
         found["before"] = json!({});
-        let got = problems(&found);
+        let got = problems(&found).unwrap();
         assert!(!issues(&got, "the report").is_empty());
         assert!(!issues(&got, "untouched").is_empty());
     }
@@ -666,33 +678,36 @@ mod widevine {
     #[test]
     fn test_absent() {
         assert_eq!(
-            absent_problems(&json!({"version": "0.0.0.0", "status": "new"})),
+            absent_problems(&json!({"version": "0.0.0.0", "status": "new"})).unwrap(),
             Vec::<String>::new()
         );
-        assert!(!absent_problems(&Value::Null).is_empty());
-        assert!(!absent_problems(&json!({"version": "4.10.2891.0"})).is_empty());
+        assert!(!absent_problems(&Value::Null).unwrap().is_empty());
+        assert!(!absent_problems(&json!({"version": "4.10.2891.0"})).unwrap().is_empty());
     }
 
     #[test]
     fn test_fetched() {
         assert_eq!(
-            fetched_problems(&json!({"version": "4.10.2891.0"})),
+            fetched_problems(&json!({"version": "4.10.2891.0"})).unwrap(),
             Vec::<String>::new()
         );
-        assert!(!fetched_problems(&json!({"version": "0.0.0.0"})).is_empty());
-        assert!(!fetched_problems(&Value::Null).is_empty());
+        assert!(!fetched_problems(&json!({"version": "0.0.0.0"})).unwrap().is_empty());
+        assert!(!fetched_problems(&Value::Null).unwrap().is_empty());
     }
 
     #[test]
     fn test_keys() {
         assert_eq!(
-            keys_problems(&json!({"access": true, "message": 1234})),
+            keys_problems(&json!({"access": true, "message": 1234})).unwrap(),
             Vec::<String>::new()
         );
         assert!(
-            keys_problems(&json!({"access": false, "error": "NotSupportedError: x"}))[0].contains("NotSupportedError")
+            keys_problems(&json!({"access": false, "error": "NotSupportedError: x"})).unwrap()[0]
+                .contains("NotSupportedError")
         );
-        assert!(!keys_problems(&json!({"access": true, "message": 0})).is_empty());
+        assert!(!keys_problems(&json!({"access": true, "message": 0}))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -702,10 +717,14 @@ mod widevine {
             Value::Null,
             json!({"time": 3.2, "error": ""}),
         ];
-        assert_eq!(plays_problems(&moving), Vec::<String>::new());
-        assert!(!plays_problems(&[Value::Null, Value::Null]).is_empty());
-        assert!(!plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.4, "error": ""})]).is_empty());
-        assert!(plays_problems(&[json!({"time": 0.0, "error": "decode"})])[0].contains("failed"));
+        assert_eq!(plays_problems(&moving).unwrap(), Vec::<String>::new());
+        assert!(!plays_problems(&[Value::Null, Value::Null]).unwrap().is_empty());
+        assert!(
+            !plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.4, "error": ""})])
+                .unwrap()
+                .is_empty()
+        );
+        assert!(plays_problems(&[json!({"time": 0.0, "error": "decode"})]).unwrap()[0].contains("failed"));
     }
 
     #[test]
@@ -729,11 +748,11 @@ mod widevine {
     #[test]
     fn test_a_still_stream_is_named_with_its_times() {
         assert_eq!(
-            plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.44, "error": ""})]),
+            plays_problems(&[json!({"time": 0.0, "error": ""}), json!({"time": 0.44, "error": ""})]).unwrap(),
             ["plays: the stream's time did not move on (0.0 s to 0.4 s)"]
         );
         assert_eq!(
-            fetched_problems(&json!({"version": "0.0.0.0"})),
+            fetched_problems(&json!({"version": "0.0.0.0"})).unwrap(),
             ["fetched: the module was not installed ({'version': '0.0.0.0'})"]
         );
     }
@@ -754,4 +773,14 @@ mod about_updater {
         assert_eq!(issues(&got, "portable")[0], "the portable package did not unpack");
         assert_eq!(issues(&got, "portable")[1], "about_updater_check: ");
     }
+}
+
+/// A time that is a bool is shown as Python's `:.1f` shows it (recorded from Python 3.12).
+#[test]
+fn a_bool_time_is_shown_as_python_shows_it() {
+    let samples = [json!({"time": true, "error": ""}), json!({"time": 1.5, "error": ""})];
+    assert_eq!(
+        crate::widevine::plays_problems(&samples).unwrap(),
+        vec!["plays: the stream's time did not move on (1.0 s to 1.5 s)".to_string()]
+    );
 }

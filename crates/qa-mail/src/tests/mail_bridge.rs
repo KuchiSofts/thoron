@@ -46,10 +46,14 @@ fn test_the_form() {
 fn test_counted() {
     let carol = carol();
     let counted = state(&[(&carol, json!({"unread": 3, "problem": ""}))]);
-    assert!(counted_problems("x", &json!(""), &counted, &carol, 1).is_empty());
-    assert!(!counted_problems("x", &json!(""), &counted, &carol, 0).is_empty());
+    assert!(counted_problems("x", &json!(""), &counted, &carol, 1)
+        .unwrap()
+        .is_empty());
+    assert!(!counted_problems("x", &json!(""), &counted, &carol, 0)
+        .unwrap()
+        .is_empty());
     assert_eq!(
-        counted_problems("x", &json!("sign-in"), &state(&[]), &carol, 1),
+        counted_problems("x", &json!("sign-in"), &state(&[]), &carol, 1).unwrap(),
         [
             "x: adding was answered 'sign-in'",
             "x: the mailbox is (None, None), not (3, '')"
@@ -74,9 +78,11 @@ fn test_pins() {
 fn test_changed() {
     let carol = carol();
     let told = state(&[(&carol, json!({"problem": "certificate"}))]);
-    assert!(changed_problems(&told, 2, 2).is_empty());
-    assert!(!changed_problems(&state(&[(&carol, json!({"problem": ""}))]), 2, 2).is_empty());
-    assert!(!changed_problems(&told, 2, 3).is_empty());
+    assert!(changed_problems(&told, 2, 2).unwrap().is_empty());
+    assert!(!changed_problems(&state(&[(&carol, json!({"problem": ""}))]), 2, 2)
+        .unwrap()
+        .is_empty());
+    assert!(!changed_problems(&told, 2, 3).unwrap().is_empty());
 }
 
 #[test]
@@ -201,4 +207,47 @@ mod stand_in {
         raw.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         assert!(tls::connect(raw, "127.0.0.1", &fingerprint(&other_pin)).is_err());
     }
+}
+
+/// A state or backup of another shape, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_state_or_backup_of_another_shape_ends_as_python_ended() {
+    fn no_get<T>(t: &str) -> Result<T, String> {
+        Err(format!("AttributeError: '{t}' object has no attribute 'get'"))
+    }
+    assert_eq!(
+        counted_problems("x", &json!(""), &json!([]), "c@example.com", 1).map_err(|e| e.line()),
+        no_get("list")
+    );
+    // json.loads(backup).get(...): an AttributeError, as Python raised it
+    assert_eq!(pin_of("[]", "c@example.com").map_err(|e| e.line()), no_get("list"));
+    assert_eq!(pin_of("\"x\"", "c@example.com").map_err(|e| e.line()), no_get("str"));
+    assert_eq!(
+        pin_of(
+            r#"{"accounts": [{"email": "c@example.com", "pin": "p"}]}"#,
+            "c@example.com"
+        )
+        .unwrap(),
+        json!("p")
+    );
+}
+
+/// A filled-in form of another shape is judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_form_of_another_shape_is_judged_as_python_judged() {
+    let judged = |filled: Value| form_problems(&filled).map_err(|e| e.line());
+    assert_eq!(
+        judged(json!([1])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    let form = |hint: Value| json!({"host": "127.0.0.1", "port": "1143", "hint": hint});
+    assert_eq!(judged(form(json!(["Bridge"]))), Ok(vec![]));
+    assert_eq!(
+        judged(form(json!(5))),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        judged(form(json!(null))),
+        Err("TypeError: argument of type 'NoneType' is not iterable".into())
+    );
 }

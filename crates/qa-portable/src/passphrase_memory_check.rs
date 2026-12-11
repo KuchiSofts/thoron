@@ -117,13 +117,13 @@ fn steps(s: &mut Search, session: &mut Option<pp::Session>) -> Result<()> {
     first.page(&pp::lock_script(&repr(&passphrase), true, 25))?;
     py::sleep(1.5);
     let recovery = first.run_text("document.getElementById('recovery-key').textContent")?;
-    first.page(&pp::last_group_script(&repr(&pp::last4(&recovery)), 25))?;
+    first.page(&pp::last_group_script(&py::repr(&pp::last4(&recovery)?), 25))?;
     let said = first.wait_text("message", "locked with your passphrase", 90.0)?;
     first.close()?;
     *session = None;
-    if !said.contains("locked with your passphrase") {
+    if !py::in_of("locked with your passphrase", &said)? {
         s.problems
-            .push(format!("lock: the copy was not locked ({})", repr(&said)));
+            .push(format!("lock: the copy was not locked ({})", py::repr(&said)));
         return Ok(());
     }
 
@@ -137,6 +137,7 @@ fn steps(s: &mut Search, session: &mut Option<pp::Session>) -> Result<()> {
     }
     // the recovery key as a person might type it (small letters, no dashes); searched for as typed, as shown,
     // and without its dashes
+    let recovery = py::text_for(&recovery, "replace")?;
     let typed = recovery.replace('-', "").to_lowercase();
     let forms = [typed.clone(), recovery.clone(), recovery.replace('-', "")];
     s.unlock_and_search("recovery key", &typed, &forms, true)?;

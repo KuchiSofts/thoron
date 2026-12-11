@@ -124,7 +124,7 @@ mod windows {
     use thoron_qa::cdp::WebSocket;
     use thoron_qa::{bench, files, http, py, win};
 
-    use crate::common::{self, get};
+    use crate::common;
 
     #[link(name = "user32")]
     extern "system" {
@@ -153,10 +153,15 @@ mod windows {
 
     fn right_click_link(port: u16) -> Result<()> {
         let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 5.0)?;
-        let page = common::items(Some(&listing))
-            .into_iter()
-            .find(|t| py::eq_of(get(t, "type"), &json!("page")))
-            .ok_or(Error::Iteration)?;
+        // `next(t for t in listing if t.get("type") == "page")`: Python's iteration and get
+        let mut page = None;
+        for t in py::iter_of(&listing)? {
+            if py::eq_of(common::pget(&t, "type")?, &json!("page")) {
+                page = Some(t);
+                break;
+            }
+        }
+        let page = page.ok_or(Error::Iteration)?;
         let mut ws = WebSocket::new(&common::ws_url(&page)?)?;
         let clicked = (|| -> Result<()> {
             let reply = ws.call(
@@ -165,9 +170,7 @@ mod windows {
                        r.top + r.height / 2}))(document.getElementById('link').getBoundingClientRect()))"}),
             )?;
             // ["result"]["value"]: a KeyError names the key that is missing
-            let value = get(&reply, "result")
-                .ok_or_else(|| Error::key("result"))
-                .and_then(|r| get(r, "value").cloned().ok_or_else(|| Error::key("value")))?;
+            let value = common::item(common::item(&reply, "result")?, "value")?.clone();
             let at = match &value {
                 Value::Str(text) => py::loads_text(text)?,
                 other => {
@@ -177,8 +180,8 @@ mod windows {
                     )))
                 }
             };
-            let x = get(&at, "x").cloned().ok_or_else(|| Error::key("x"))?;
-            let y = get(&at, "y").cloned().ok_or_else(|| Error::key("y"))?;
+            let x = common::item(&at, "x")?.clone();
+            let y = common::item(&at, "y")?.clone();
             for kind in ["mousePressed", "mouseReleased"] {
                 ws.call(
                     "Input.dispatchMouseEvent",

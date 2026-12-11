@@ -201,7 +201,12 @@ fn count(value: Option<&Value>) -> f64 {
 }
 
 /// What each step found wrong, by step.
-pub fn problems(r: &Results) -> Steps {
+pub fn problems(r: &Results) -> Result<Steps, SystemExit> {
+    judged(r).map_err(|e| SystemExit(e.line()))
+}
+
+/// [`problems`], with Python's errors for what the report and the probes gave.
+fn judged(r: &Results) -> thoron_qa::error::Result<Steps> {
     let mut out = Steps::new();
     let truthy = |key: &str| py::truthy_of(r.get(key));
     let both = json!({"bookmark": true, "history": true});
@@ -286,27 +291,25 @@ pub fn problems(r: &Results) -> Steps {
             )
         },
     );
+    // `report.get(...)`, `imported.get(..., 0) >= 1`: Python's get and >= on the report, read in Python's order
     let found_report = flags(r.get("report"));
-    let imported = get(&found_report, "imported")
-        .filter(|v| py::truthy(v))
-        .cloned()
-        .unwrap_or(json!({}));
-    let source = get(&found_report, "source").map(py::str).unwrap_or_default();
-    check(
-        &mut out,
-        "the report",
-        py::eq_of(get(&found_report, "format"), &json!(1))
-            && source.starts_with("Thorium")
-            && at_least(Some(get(&imported, "bookmarks").unwrap_or(&json!(0))), 1.0)
-            && at_least(Some(get(&imported, "history").unwrap_or(&json!(0))), 1.0)
-            && get(&found_report, "left_out").is_some_and(Value::is_object),
-        || {
-            format!(
-                "no report with the counts of the import: {}",
-                repr(&head(&py::str_of(r.get("report")), 200))
-            )
-        },
+    let imported = py::or_else(
+        py::get_of(&found_report, "imported")?.cloned().unwrap_or(Value::Null),
+        json!({}),
     );
+    let count =
+        |key: &str| -> thoron_qa::error::Result<bool> { at_least(py::get_of(&imported, key)?.unwrap_or(&json!(0)), 1) };
+    let counted = py::eq_of(py::get_of(&found_report, "format")?, &json!(1))
+        && py::str(py::get_of(&found_report, "source")?.unwrap_or(&json!(""))).starts_with("Thorium")
+        && count("bookmarks")?
+        && count("history")?
+        && py::get_of(&found_report, "left_out")?.is_some_and(Value::is_object);
+    check(&mut out, "the report", counted, || {
+        format!(
+            "no report with the counts of the import: {}",
+            repr(&head(&py::str_of(r.get("report")), 200))
+        )
+    });
     let report_text = py::str_of(r.get("report"));
     check(
         &mut out,
@@ -318,6 +321,7 @@ pub fn problems(r: &Results) -> Steps {
         "the cookie Thorium set is not in Thoron's cookie jar".into()
     });
     let start = flags(r.get("thoron_settings"));
+    py::get_of(&start, "home")?;
     check(
         &mut out,
         "the start",
@@ -334,10 +338,9 @@ pub fn problems(r: &Results) -> Steps {
         },
     );
     let named = flags(r.get("named"));
-    let items: Vec<String> = match get(&named, "items") {
-        Some(Value::List(items)) => items.iter().map(py::str).collect(),
-        _ => Vec::new(),
-    };
+    // `[str(i) for i in named.get("items") or []]`
+    let listed = py::or_else(py::get_of(&named, "items")?.cloned().unwrap_or(Value::Null), json!([]));
+    let items: Vec<String> = py::iter_of(&listed)?.iter().map(py::str).collect();
     check(
         &mut out,
         "named",
@@ -354,14 +357,11 @@ pub fn problems(r: &Results) -> Steps {
     );
     if py::truthy(&imported) {
         // a missing report is the report's own finding
-        check(
-            &mut out,
-            "the cookie",
-            at_least(Some(get(&imported, "cookies").unwrap_or(&json!(0))), 1.0),
-            || "the report counts no cookie".into(),
-        );
+        check(&mut out, "the cookie", count("cookies")?, || {
+            "the report counts no cookie".into()
+        });
     }
-    out
+    Ok(out)
 }
 
 /// The Sandbox run (networking off), its findings read until it is done or `timeout` seconds have passed.
@@ -418,7 +418,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         );
         return 1;
     }
-    report(&problems(&found), "SETTINGS IMPORT CHECK", out)
+    match problems(&found) {
+        Ok(steps) => report(&steps, "SETTINGS IMPORT CHECK", out),
+        Err(stop) => stop.exit(err),
+    }
 }
 
 /// The docstring: the help of the command.

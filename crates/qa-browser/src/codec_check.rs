@@ -108,21 +108,19 @@ fn regex(cell: &'static std::sync::OnceLock<Regex>, pattern: &str) -> &'static R
 }
 
 /// The video decoder the Media domain's events name, and whether it is the platform's (hardware) one.
-pub fn decoder_of(events: &[Value]) -> Map {
+/// Events of another shape end it with Python's error.
+pub fn decoder_of(events: &[Value]) -> Result<Map> {
     let mut found = Map::new();
     for e in events {
-        if !py::eq_of(e.get("method"), &json!("Media.playerPropertiesChanged")) {
+        if !py::eq_of(py::get_of(e, "method")?, &json!("Media.playerPropertiesChanged")) {
             continue;
         }
-        let properties = e
-            .get("params")
-            .and_then(|p| p.get("properties"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        for prop in &properties {
-            let name = prop.get("name");
-            let value = py::str_of(prop.get("value"));
+        // `e.get("params", {}).get("properties", [])`
+        let params = py::get_of(e, "params")?.cloned().unwrap_or_else(|| json!({}));
+        let properties = py::get_of(&params, "properties")?.cloned().unwrap_or_else(|| json!([]));
+        for prop in py::iter_of(&properties)? {
+            let name = py::get_of(&prop, "name")?;
+            let value = py::str_of(py::get_of(&prop, "value")?);
             let value = value.trim_matches('"');
             if py::eq_of(name, &json!("kVideoDecoderName")) {
                 found.insert("decoder".into(), json!(value));
@@ -131,15 +129,24 @@ pub fn decoder_of(events: &[Value]) -> Map {
             }
         }
     }
-    found
+    Ok(found)
 }
 
-fn number(value: Option<&Value>, default: f64) -> f64 {
-    match value {
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(v) => v.as_f64().unwrap_or(default),
-        None => default,
+/// A number from the page that Python has already compared as one (an int, a float or a bool).
+fn number(value: &Value) -> f64 {
+    py::number(value).map_or(0.0, |n| n.as_f64())
+}
+
+/// `dropped * 100 / total` as Python computes it: `* 100` repeats a text or a list (the error is then the
+/// division's) and refuses anything else that is no number.
+fn dropped_share(dropped: &Value, total: &Value) -> Result<f64> {
+    if !matches!(dropped, Value::Str(_) | Value::List(_)) && py::number(dropped).is_none() {
+        return Err(Error::Type(format!(
+            "unsupported operand type(s) for *: '{}' and 'int'",
+            dropped.type_name()
+        )));
     }
+    py::share(dropped, total)
 }
 
 /// `f"{x:.{digits}f}"` of a number from the page.
@@ -148,41 +155,47 @@ fn fixed(value: f64, digits: usize) -> String {
 }
 
 /// What is wrong with one clip's playback (`got`: what the page said, None when it could not be read).
-pub fn clip_problems(name: &str, got: Option<&Map>, seconds: f64, drops_pct: f64) -> Vec<String> {
-    let Some(got) = got.filter(|g| !g.is_empty()) else {
-        return vec![format!("{name}: the page could not be read")];
-    };
-    if py::truthy_of(got.get("error")) {
-        return vec![format!("{name}: the video failed ({})", py::str_of(got.get("error")))];
+/// What the page said of another shape ends it with Python's error.
+pub fn clip_problems(name: &str, got: &Value, seconds: f64, drops_pct: f64) -> Result<Vec<String>> {
+    if !py::truthy(got) {
+        return Ok(vec![format!("{name}: the page could not be read")]);
+    }
+    if py::truthy_of(py::get_of(got, "error")?) {
+        return Ok(vec![format!(
+            "{name}: the video failed ({})",
+            py::str(&py::subscript(got, &json!("error"))?)
+        )]);
     }
     let mut out = Vec::new();
-    let zero = json!(0);
-    let (total_value, dropped_value) = (got.get("total").unwrap_or(&zero), got.get("dropped").unwrap_or(&zero));
-    let (total, dropped) = (number(Some(total_value), 0.0), number(Some(dropped_value), 0.0));
-    if total < FPS * seconds * 0.8 {
+    let total_value = py::get_of(got, "total")?.cloned().unwrap_or_else(|| json!(0));
+    let dropped_value = py::get_of(got, "dropped")?.cloned().unwrap_or_else(|| json!(0));
+    if py::less(&total_value, &json!(FPS * seconds * 0.8))? {
         out.push(format!(
             "{name}: {} frames in {} s, not about {}",
-            py::str(total_value),
+            py::str(&total_value),
             py::format_g(seconds),
             py::format_g(FPS * seconds)
         ));
     }
-    if total != 0.0 && dropped * 100.0 / total > drops_pct {
-        out.push(format!(
-            "{name}: {} of {} frames dropped ({} %)",
-            py::str(dropped_value),
-            py::str(total_value),
-            fixed(dropped * 100.0 / total, 1)
-        ));
+    if py::truthy(&total_value) {
+        let share = dropped_share(&dropped_value, &total_value)?;
+        if share > drops_pct {
+            out.push(format!(
+                "{name}: {} of {} frames dropped ({} %)",
+                py::str(&dropped_value),
+                py::str(&total_value),
+                fixed(share, 1)
+            ));
+        }
     }
-    let bright = number(got.get("bright"), -1.0);
-    if bright < 8.0 {
+    let bright = py::get_of(got, "bright")?.cloned().unwrap_or_else(|| json!(-1));
+    if py::less(&bright, &json!(8))? {
         out.push(format!(
             "{name}: the picture is black (brightness {})",
-            fixed(bright, 1)
+            fixed(number(&bright), 1)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The graphics adapters chrome://gpu lists: vendor, device, LUID (for --use-adapter-luid), in use or not.
@@ -364,14 +377,16 @@ fn launch_args(browser: &Path, profile: &Path, luid: Option<&str>) -> Vec<String
 }
 
 fn value(ws: &mut WebSocket, expression: &str) -> Result<Value> {
-    Ok(util::result_value(&util::evaluate_awaited(ws, expression)?))
+    util::result_value(&util::evaluate_awaited(ws, expression)?)
 }
 
 /// chrome://gpu's text, waited for until it names a vendor (20 s at most).
+/// chrome://gpu's text, read as Python read it: `_value(...) or ""` and `"VENDOR" in text`; what is not a text
+/// goes on to the adapters' pattern, which refuses it (TypeError).
 pub fn gpu_page(port: u16) -> Result<String> {
     let mut ws = util::open_tab(port, "chrome://gpu")?;
-    let read = (|| -> Result<String> {
-        let mut text = String::new();
+    let read = (|| -> Result<Value> {
+        let mut text = json!("");
         for _ in 0..20 {
             py::sleep(1.0);
             // the page's text is inside its <info-view>'s shadow tree
@@ -380,46 +395,32 @@ pub fn gpu_page(port: u16) -> Result<String> {
                 "(document.querySelector('info-view') || {}).shadowRoot ? \
                  document.querySelector('info-view').shadowRoot.textContent : ''",
             )?;
-            text = if py::truthy(&got) { py::str(&got) } else { String::new() };
-            if text.contains("VENDOR") {
+            text = py::or_else(got, json!(""));
+            if py::in_of("VENDOR", &text)? {
                 break;
             }
         }
         Ok(text)
     })();
     ws.close();
-    read
+    py::text_for_re(&read?)
 }
 
-/// `x - y` of two numbers from the page, an int when both are.
-fn minus(x: &Value, y: &Value) -> Value {
-    match (x.as_i64(), y.as_i64()) {
-        (Some(a), Some(b)) => json!(a - b),
-        _ => json!(number(Some(x), 0.0) - number(Some(y), 0.0)),
-    }
-}
-
-fn read_result(ws: &mut WebSocket) -> Result<Option<Map>> {
+/// `json.loads(raw) if raw else None` of what the page's result() gave: any value JSON holds (None for none).
+fn read_result(ws: &mut WebSocket) -> Result<Value> {
     let raw = value(ws, "window.result ? window.result() : ''")?;
     if !py::truthy(&raw) {
-        return Ok(None);
+        return Ok(Value::Null);
     }
-    match util::loads_or(&raw, "null")?.try_object() {
-        Ok(map) => Ok(Some(map)),
-        Err(Value::Null) => Ok(None),
-        Err(other) => Err(Error::Value(format!("not an object: {}", py::repr(&other)))),
-    }
+    util::loads_or(&raw, "null")
 }
 
 /// One clip in a tab of its own; what the page said, with the decoder.
-fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Option<Map>> {
+fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Value> {
     let target = thoron_qa::adblock_site_switch_check::open(port, "about:blank")?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&py::str(address))?;
+    let mut ws = WebSocket::of_target(&target, 30.0)?;
     ws.keep_events = true;
-    let played = (|| -> Result<Option<Map>> {
+    let played = (|| -> Result<Value> {
         ws.call("Media.enable", Value::Null)?;
         ws.call(
             "Page.navigate",
@@ -431,24 +432,33 @@ fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Option<Ma
         let first = read_result(&mut ws)?;
         py::sleep(seconds);
         let mut got = read_result(&mut ws)?;
-        if let (Some(got), Some(first)) = (got.as_mut(), first.as_ref()) {
-            let zero = json!(0);
+        if !got.is_null() && !first.is_null() {
+            // `got[key] -= first.get(key, 0)`
             for key in ["total", "dropped"] {
-                let now = got.get(key).cloned().ok_or_else(|| Error::key(key))?;
-                got.insert(key.into(), minus(&now, first.get(key).unwrap_or(&zero)));
+                let now = py::subscript(&got, &json!(key))?;
+                let before = py::get_of(&first, key)?.cloned().unwrap_or_else(|| json!(0));
+                let left = py::sub(&now, &before)?;
+                if let Value::Map(map) = &mut got {
+                    map.insert(key.into(), left);
+                }
             }
         }
-        if let Some(got) = got.as_mut() {
-            got.extend(decoder_of(&ws.events));
+        if !got.is_null() {
+            // `got.update(decoder_of(ws.events))`: the method is looked up first
+            let Value::Map(map) = &mut got else {
+                return Err(Error::Attribute(format!(
+                    "'{}' object has no attribute 'update'",
+                    got.type_name()
+                )));
+            };
+            map.extend(decoder_of(&ws.events)?);
         }
         Ok(got)
     })();
     ws.close();
     match played {
         Err(e) if e.is_os() || e.is_runtime() || matches!(e, Error::Value(_)) => {
-            let mut failed = Map::new();
-            failed.insert("error".into(), json!(format!("the page failed ({e})")));
-            Ok(Some(failed))
+            Ok(json!({"error": format!("the page failed ({e})")}))
         }
         other => other,
     }
@@ -488,14 +498,19 @@ pub fn run_adapter(
         result.insert("active".into(), active);
         for clip in clips {
             let got = play(found, site.port, clip, seconds)?;
-            let problems = clip_problems(clip, got.as_ref(), seconds, drops);
+            let problems = clip_problems(clip, &got, seconds, drops)?;
             if let Some(Value::Map(all)) = result.get_mut("clips") {
-                all.insert(clip.as_str().into(), got.clone().map_or(Value::Null, Value::Map));
+                all.insert(clip.as_str().into(), got.clone());
             }
             if let Some(Value::List(all)) = result.get_mut("problems") {
                 all.extend(problems.iter().map(|p| json!(p)));
             }
-            let shown = got.unwrap_or_default();
+            // `(got or {})`: a dict here, or a value that is false
+            let shown = if py::truthy(&got) {
+                got.into_object().unwrap_or_default()
+            } else {
+                Map::new()
+            };
             let said = |key: &str| shown.get(key).map_or_else(|| "?".to_string(), py::str);
             let _ = writeln!(
                 out,
@@ -509,7 +524,7 @@ pub fn run_adapter(
                 },
                 said("dropped"),
                 said("total"),
-                fixed(number(shown.get("bright"), -1.0), 0)
+                fixed(shown.get("bright").map_or(-1.0, number), 0)
             );
             for f in &problems {
                 let _ = writeln!(out, "        {f}");

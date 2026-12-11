@@ -10,13 +10,13 @@
 use std::io::Write;
 use std::path::Path;
 
-use thoron_common::pyjson::{json, Map, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::Result;
 use thoron_qa::{bench, py};
 
-use crate::common::{self, get, items, Steps};
+use crate::common::{self, Steps};
 use crate::texts::LIVE_UPDATE_MENU_ROWS as MENU_ROWS;
 
 pub const SETTINGS_URL: &str = "chrome://adblock/";
@@ -25,70 +25,110 @@ pub const MENU_URL: &str = "chrome://adblock-menu.top-chrome/";
 pub const ADDED_LIST: &str = "https://ublockorigin.github.io/uAssets/filters/lan-block.txt";
 pub const SETTLE_S: f64 = 3.0;
 pub const TAKEN: [&str; 2] = ["updated", "unchanged"];
-pub const MIN_RULES_EACH: i64 = 100;
-pub const MIN_RULES_ALL: i64 = 100_000;
+pub const MIN_RULES_EACH: i128 = 100;
+pub const MIN_RULES_ALL: i128 = 100_000;
 
-fn used(lists: &[Value]) -> Vec<&Value> {
-    lists.iter().filter(|e| py::truthy_of(get(e, "enabled"))).collect()
+/// `[entry for entry in lists if entry.get("enabled")]`: Python's iteration and its errors.
+fn used(lists: &Value) -> Result<Vec<Value>> {
+    let mut out = Vec::new();
+    for entry in py::iter_of(lists)? {
+        if py::truthy_of(common::pget(&entry, "enabled")?) {
+            out.push(entry);
+        }
+    }
+    Ok(out)
+}
+
+/// A Python dict built key by key: a key equal to an earlier one keeps its place and takes the new value.
+#[derive(Default)]
+struct Dict(Vec<(Value, Value)>);
+
+impl Dict {
+    fn insert(&mut self, key: Value, value: Value) -> Result<()> {
+        py::hashable(&key)?;
+        match self.0.iter_mut().find(|(k, _)| py::eq(k, &key)) {
+            Some(slot) => slot.1 = value,
+            None => self.0.push((key, value)),
+        }
+        Ok(())
+    }
+
+    /// `str(dict)`.
+    fn text(&self) -> String {
+        let pairs: Vec<String> = self
+            .0
+            .iter()
+            .map(|(k, v)| format!("{}: {}", py::repr(k), py::repr(v)))
+            .collect();
+        format!("{{{}}}", pairs.join(", "))
+    }
+}
+
+/// `{e.get("id"): e.get(key) for e in lists if e.get("enabled")}`.
+fn by_id(lists: &Value, key: &str) -> Result<Dict> {
+    let mut out = Dict::default();
+    for e in py::iter_of(lists)? {
+        if py::truthy_of(common::pget(&e, "enabled")?) {
+            let id = common::pget(&e, "id")?.cloned().unwrap_or(Value::Null);
+            let value = common::pget(&e, key)?.cloned().unwrap_or(Value::Null);
+            out.insert(id, value)?;
+        }
+    }
+    Ok(out)
 }
 
 /// The "update" step: "Update now" answered `answer` ("" when all went well), the lists as the page has them.
-pub fn update_problems(answer: &Value, lists: &[Value]) -> Vec<String> {
+pub fn update_problems(answer: &Value, lists: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !matches!(answer, Value::Str(s) if s.is_empty()) {
+    if !py::eq(answer, &json!("")) {
         out.push(format!("update: \"Update now\" answered {}", py::repr(answer)));
     }
-    let used = used(lists);
+    let used = used(lists)?;
     if used.is_empty() {
         out.push("update: no list is in use".into());
     }
-    for entry in used {
-        let note = get(entry, "note");
+    for entry in &used {
+        let note = common::pget(entry, "note")?;
         if !note.is_some_and(|n| TAKEN.iter().any(|t| py::eq(n, &json!(t)))) {
             out.push(format!(
                 "update: {} was not taken in: {}",
-                py::str_of(get(entry, "id")),
+                py::str_of(common::pget(entry, "id")?),
                 py::repr_of(note)
             ));
         }
     }
-    out
+    Ok(out)
 }
 
 /// The "rules" step: each list in use holds a plausible number of rules, all together more than 100,000.
-pub fn rules_problems(lists: &[Value]) -> Vec<String> {
-    let used = used(lists);
+pub fn rules_problems(lists: &Value) -> Result<Vec<String>> {
+    let used = used(lists)?;
     let mut out = Vec::new();
     let mut total = 0;
+    // `isinstance(e.get("rules"), int)`: True and False are ints too
     for e in &used {
-        match get(e, "rules").and_then(common::int_of) {
-            Some(n) if n >= MIN_RULES_EACH => total += n,
-            Some(n) => {
-                total += n;
-                out.push(format!(
-                    "rules: {} holds only {} rules",
-                    py::str_of(get(e, "id")),
-                    py::str_of(get(e, "rules"))
-                ));
-            }
-            None => out.push(format!(
+        let rules = common::pget(e, "rules")?;
+        let n = rules.and_then(common::int_of);
+        if n.is_none_or(|n| n < MIN_RULES_EACH) {
+            out.push(format!(
                 "rules: {} holds only {} rules",
-                py::str_of(get(e, "id")),
-                py::str_of(get(e, "rules"))
-            )),
+                py::str_of(common::pget(e, "id")?),
+                py::str_of(rules)
+            ));
         }
+        total += n.unwrap_or(0);
     }
     if total < MIN_RULES_ALL {
         out.push(format!("rules: the lists hold {total} rules together"));
     }
-    out
+    Ok(out)
 }
 
 /// The "switch" step: the menu's state line once EasyPrivacy was switched off there, and whether the blocker had
 /// it on then (`off`) and once switched on again (`on`).
-pub fn switch_problems(menu: &Value, off: &Value, on: &Value) -> Vec<String> {
+pub fn switch_problems(menu: &Value, off: &Value, on: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let state = get(menu, "state");
+    let state = common::pget(menu, "state")?;
     if !py::eq_of(state, &json!("EasyPrivacy is switched off.")) {
         out.push(format!("switch: the menu says {}", py::repr_of(state)));
     }
@@ -104,26 +144,26 @@ pub fn switch_problems(menu: &Value, off: &Value, on: &Value) -> Vec<String> {
             py::repr(on)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The "add" step: the menu's state line once the list was added, the rows that came with it, and whether it was
 /// gone once removed (None: it was never removed).
-pub fn add_problems(state: &Value, new: &[Value], gone: Option<bool>) -> Vec<String> {
+pub fn add_problems(state: &Value, new: &[Value], gone: Option<bool>) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !py::eq(state, &json!("The list was added and is in use.")) {
         out.push(format!("add: the menu says {}", py::repr(state)));
     }
-    if new.len() != 1 || !py::truthy_of(get(&new[0], "remove")) {
+    if new.len() != 1 || !py::truthy_of(common::pget(&new[0], "remove")?) {
         out.push(format!(
             "add: the menu shows {} as the new list",
-            py::repr(&Value::List(new.to_vec()))
+            py::str(&Value::List(new.to_vec()))
         ));
     }
     if gone != Some(true) {
         out.push("add: the list is still there after it was removed".into());
     }
-    out
+    Ok(out)
 }
 
 fn eval_await(ws: &mut WebSocket, expression: &str) -> Result<Value> {
@@ -131,7 +171,7 @@ fn eval_await(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"awaitPromise": true, "returnByValue": true, "expression": expression}),
     )?;
-    Ok(common::result_value(&reply))
+    common::result_value(&reply)
 }
 
 /// The settings page's `sendWithPromise(name)`, its answer read as JSON.
@@ -145,25 +185,35 @@ fn call(ws: &mut WebSocket, name: &str) -> Result<Value> {
 }
 
 /// `(call("getState") or {}).get("lists", [])`.
-fn state_lists(ws: &mut WebSocket) -> Result<Vec<Value>> {
-    let state = call(ws, "getState")?;
-    Ok(if py::truthy(&state) {
-        items(get(&state, "lists"))
-    } else {
-        Vec::new()
-    })
+fn state_lists(ws: &mut WebSocket) -> Result<Value> {
+    let state = py::or_else(call(ws, "getState")?, json!({}));
+    Ok(common::pget(&state, "lists")?.cloned().unwrap_or(json!([])))
 }
 
 fn rows(menu: &mut WebSocket) -> Result<Value> {
     common::loads_or(&eval_await(menu, MENU_ROWS)?, "{}")
 }
 
+/// `rows().get("rows") or []`, iterated as Python iterates it.
+fn rows_now(menu: &mut WebSocket) -> Result<Vec<Value>> {
+    rows_of(&rows(menu)?)
+}
+
+fn rows_of(seen: &Value) -> Result<Vec<Value>> {
+    py::iter_of(&py::or_else(
+        common::pget(seen, "rows")?.cloned().unwrap_or(Value::Null),
+        json!([]),
+    ))
+}
+
+/// `next((e.get("enabled") for e in lists if e.get("id") == list_id), None)`.
 fn enabled(ws: &mut WebSocket, list_id: &str) -> Result<Value> {
-    Ok(state_lists(ws)?
-        .iter()
-        .find(|e| py::eq_of(get(e, "id"), &json!(list_id)))
-        .map(|e| get(e, "enabled").cloned().unwrap_or(Value::Null))
-        .unwrap_or(Value::Null))
+    for e in py::iter_of(&state_lists(ws)?)? {
+        if py::eq_of(common::pget(&e, "id")?, &json!(list_id)) {
+            return Ok(common::pget(&e, "enabled")?.cloned().unwrap_or(Value::Null));
+        }
+    }
+    Ok(Value::Null)
 }
 
 const TOGGLE: &str = "(() => { const r = Array.from(document.querySelectorAll('#lists .list')).find((r) => \
@@ -178,16 +228,15 @@ fn steps(port: u16, steps: &mut Steps) -> Result<()> {
         let answer = call(&mut ws, "updateNow")?;
         let took = (now() - start).round_ties_even() as i64;
         let lists = state_lists(&mut ws)?;
-        let mut used = Map::new();
-        let mut rules = Map::new();
-        for e in lists.iter().filter(|e| py::truthy_of(get(e, "enabled"))) {
-            let id = get(e, "id").cloned().unwrap_or(Value::Null);
-            common::insert(&mut used, &id, get(e, "note").cloned().unwrap_or(Value::Null));
-            common::insert(&mut rules, &id, get(e, "rules").cloned().unwrap_or(Value::Null));
-        }
-        let seen = json!({"seconds": took, "lists": used});
-        steps.report("update", update_problems(&answer, &lists), &py::repr(&seen));
-        steps.report("rules", rules_problems(&lists), &py::repr(&Value::Map(rules)));
+        let used = by_id(&lists, "note")?;
+        let found = update_problems(&answer, &lists)?;
+        steps.report(
+            "update",
+            found,
+            &format!("{{'seconds': {took}, 'lists': {}}}", used.text()),
+        );
+        let found = rules_problems(&lists)?;
+        steps.report("rules", found, &by_id(&lists, "rules")?.text());
 
         // the menu, opened as a tab (it works on the tab before it), with its lists shown
         let mut menu = common::connect(port, MENU_URL)?;
@@ -213,14 +262,16 @@ fn menu_steps(ws: &mut WebSocket, menu: &mut WebSocket, steps: &mut Steps) -> Re
     eval_await(menu, TOGGLE)?;
     py::sleep(SETTLE_S + 3.0);
     let on_state = enabled(ws, "easyprivacy")?;
-    let seen = json!({"menu": get(&off, "state").cloned().unwrap_or(Value::Null), "off": off_state,
+    let found = switch_problems(&off, &off_state, &on_state)?;
+    let seen = json!({"menu": common::pget(&off, "state")?.cloned().unwrap_or(Value::Null), "off": off_state,
                       "on again": on_state});
-    steps.report("switch", switch_problems(&off, &off_state, &on_state), &py::repr(&seen));
+    steps.report("switch", found, &py::str(&seen));
 
-    let before: Vec<Value> = items(get(&rows(menu)?, "rows"))
-        .iter()
-        .map(|r| get(r, "name").cloned().unwrap_or(Value::Null))
-        .collect();
+    // `{r.get("name") for r in rows().get("rows") or []}`: a set, so each name must hash
+    let mut before = Vec::new();
+    for r in rows_now(menu)? {
+        before.push(py::hashable(common::pget(&r, "name")?.unwrap_or(&Value::Null))?.clone());
+    }
     eval_await(
         menu,
         &format!(
@@ -232,22 +283,25 @@ fn menu_steps(ws: &mut WebSocket, menu: &mut WebSocket, steps: &mut Steps) -> Re
     for _ in 0..60 {
         py::sleep(0.5);
         let added = rows(menu)?;
-        let state = get(&added, "state");
-        if py::truthy_of(state) && !py::eq_of(state, &json!("Updating the lists...")) {
+        if py::truthy_of(common::pget(&added, "state")?)
+            && !py::eq_of(common::pget(&added, "state")?, &json!("Updating the lists..."))
+        {
             break;
         }
     }
     py::sleep(1.0);
     let added = rows(menu)?;
-    let new: Vec<Value> = items(get(&added, "rows"))
-        .into_iter()
-        .filter(|r| !py::contains(&before, get(r, "name").unwrap_or(&Value::Null)))
-        .collect();
+    // `[r for r in added.get("rows") or [] if r.get("name") not in before]`: `in` a set hashes the name
+    let mut new = Vec::new();
+    for r in rows_of(&added)? {
+        let name = common::pget(&r, "name")?.cloned().unwrap_or(Value::Null);
+        if !py::contains(&before, py::hashable(&name)?) {
+            new.push(r);
+        }
+    }
     let mut gone = None;
-    if !new.is_empty() && py::truthy_of(get(&new[0], "remove")) {
-        let name = get(&new[0], "name")
-            .cloned()
-            .ok_or_else(|| thoron_qa::Error::key("name"))?;
+    if !new.is_empty() && py::truthy_of(common::pget(&new[0], "remove")?) {
+        let name = common::item(&new[0], "name")?.clone();
         eval_await(
             menu,
             &format!(
@@ -258,19 +312,23 @@ fn menu_steps(ws: &mut WebSocket, menu: &mut WebSocket, steps: &mut Steps) -> Re
             ),
         )?;
         py::sleep(SETTLE_S + 2.0);
-        gone = Some(
-            !items(get(&rows(menu)?, "rows"))
-                .iter()
-                .any(|r| py::eq_of(get(r, "name"), &name)),
-        );
+        let mut any = false;
+        for r in rows_now(menu)? {
+            if py::eq_of(common::pget(&r, "name")?, &name) {
+                any = true;
+                break;
+            }
+        }
+        gone = Some(!any);
     }
-    let state = get(&added, "state").cloned().unwrap_or(Value::Null);
-    let names: Vec<Value> = new
-        .iter()
-        .map(|r| get(r, "name").cloned().unwrap_or(Value::Null))
-        .collect();
+    let state = common::pget(&added, "state")?.cloned().unwrap_or(Value::Null);
+    let found = add_problems(&state, &new, gone)?;
+    let mut names = Vec::new();
+    for r in &new {
+        names.push(common::pget(r, "name")?.cloned().unwrap_or(Value::Null));
+    }
     let seen = json!({"state": state, "added": names, "removed": gone});
-    steps.report("add", add_problems(&state, &new, gone), &py::repr(&seen));
+    steps.report("add", found, &py::str(&seen));
     Ok(())
 }
 

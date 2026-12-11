@@ -138,7 +138,7 @@ mod probe {
 
     use super::*;
     use crate::dark_mode::named;
-    use crate::keyring::{readable_has, site};
+    use crate::keyring::{has_password, site};
     use crate::machine::{repr, tail};
 
     fn db_error(e: sqlite::Error) -> Error {
@@ -178,15 +178,15 @@ mod probe {
 
     fn cookies(b: &Browser) -> Result<Vec<Value>> {
         let found = call(&b.page, "Network.getAllCookies", 30.0, json!({}))?;
-        Ok(found
-            .get("cookies")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| c.get("name").is_some_and(|n| n == COOKIE_NAME))
-            .map(|c| c.get("value").cloned().unwrap_or(Value::Null))
-            .collect())
+        // `[c.get("value") for c in found.get("cookies", []) if c.get("name") == COOKIE["name"]]`
+        let listed = py::get_of(&found, "cookies")?.cloned().unwrap_or_else(|| json!([]));
+        let mut out = Vec::new();
+        for c in py::iter_of(&listed)? {
+            if py::eq_of(py::get_of(&c, "name")?, &json!(COOKIE_NAME)) {
+                out.push(py::get_of(&c, "value")?.cloned().unwrap_or(Value::Null));
+            }
+        }
+        Ok(out)
     }
 
     impl Copy {
@@ -306,20 +306,29 @@ mod probe {
 
         pub fn local_state(&self) -> Result<Value> {
             let state = py::loads(&files::read_text(&self.data.join("Local State"))?)?;
-            Ok(state.get("thoron_portable").cloned().unwrap_or_else(|| json!({})))
+            Ok(py::get_of(&state, "thoron_portable")?
+                .cloned()
+                .unwrap_or_else(|| json!({})))
         }
 
         /// What someone holding the drive can do: Local State is plain JSON.
         pub fn edit_local_state(&self, changes: &[(&str, Value)]) -> Result<()> {
             let path = self.data.join("Local State");
             let mut state = py::loads(&files::read_text(&path)?)?;
-            if let Value::Map(map) = &mut state {
-                let portable = map.entry("thoron_portable").or_insert_with(|| json!({}));
-                if let Value::Map(portable) = portable {
-                    for (key, value) in changes {
-                        portable.insert((*key).into(), value.clone());
-                    }
-                }
+            // `state.setdefault("thoron_portable", {}).update(changes)`, with Python's errors for another shape
+            let kind = state.type_name();
+            let Value::Map(map) = &mut state else {
+                return Err(Error::Attribute(format!(
+                    "'{kind}' object has no attribute 'setdefault'"
+                )));
+            };
+            let portable = map.entry("thoron_portable").or_insert_with(|| json!({}));
+            let kind = portable.type_name();
+            let Value::Map(portable) = portable else {
+                return Err(Error::Attribute(format!("'{kind}' object has no attribute 'update'")));
+            };
+            for (key, value) in changes {
+                portable.insert((*key).into(), value.clone());
             }
             files::write_text(&path, &py::dumps(&state))?;
             Ok(())
@@ -389,21 +398,17 @@ mod probe {
         }
     }
 
-    fn wait_text(run: &dyn Fn(&str) -> Result<Value>, element: &str, want: &str, timeout: f64) -> Result<String> {
+    /// `_wait_text()`: what the page gave (`... or ""`), kept as it is; `want in text` with Python's in.
+    fn wait_text(run: &dyn Fn(&str) -> Result<Value>, element: &str, want: &str, timeout: f64) -> Result<Value> {
         let end = py::monotonic() + timeout;
-        let mut text = String::new();
+        let mut text = json!("");
         let expression = format!(
             "(document.getElementById({}) || {{}}).textContent || ''",
             py::dumps(&json!(element))
         );
         while py::monotonic() < end {
-            let value = run(&expression)?;
-            text = if py::truthy(&value) {
-                py::str(&value)
-            } else {
-                String::new()
-            };
-            if text.contains(want) {
+            text = py::or_else(run(&expression)?, json!(""));
+            if py::in_of(want, &text)? {
                 return Ok(text);
             }
             py::sleep(0.5);
@@ -437,10 +442,16 @@ mod probe {
         crate::machine::push(problems, step, issue);
     }
 
-    fn readable_password(readable: &Value) -> bool {
-        readable
-            .as_object()
-            .is_some_and(|m| m.values().any(|t| *t == KEYRING_PASSWORD.password))
+    /// `any(KEYRING_PASSWORD["password"] == t for t in readable.values())`: `.values()` of what is no dict is
+    /// Python's AttributeError.
+    fn readable_password(readable: &Value) -> Result<bool> {
+        match readable {
+            Value::Map(m) => Ok(m.values().any(|t| *t == KEYRING_PASSWORD.password)),
+            other => Err(Error::Attribute(format!(
+                "'{}' object has no attribute 'values'",
+                other.type_name()
+            ))),
+        }
     }
 
     /// Every step inside the test machine, as the user tester in a D-Bus session with GNOME's keyring.
@@ -464,10 +475,8 @@ mod probe {
                 30.0,
                 json!({"name": COOKIE_NAME, "value": COOKIE_VALUE, "domain": COOKIE_DOMAIN, "path": "/",
                        "secure": true, "httpOnly": true, "expires": py::time() + 30.0 * 86400.0}),
-            )?
-            .get("success")
-            .cloned()
-            .unwrap_or(Value::Null);
+            )?;
+            let set_cookie = py::get_of(&set_cookie, "success")?.cloned().unwrap_or(Value::Null);
             py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds
             close(&mut b);
             add_fixed_password(&copy.data)?;
@@ -519,9 +528,9 @@ mod probe {
             let said = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
             let state = copy.local_state()?;
-            notes.insert("lock".into(), json!(crate::machine::head(&said, 200)));
-            if !said.contains("locked with your passphrase") {
-                add(&mut problems, "lock", format!("the page said {}", repr(&said)));
+            notes.insert("lock".into(), py::slice_to(&said, 200)?);
+            if !py::in_of("locked with your passphrase", &said)? {
+                add(&mut problems, "lock", format!("the page said {}", py::repr(&said)));
             }
             if recovery.replace('-', "").chars().count() != 32 {
                 add(
@@ -533,8 +542,8 @@ mod probe {
             if !key_file.is_file() {
                 add(&mut problems, "lock", "no key file".into());
             }
-            if !matches!(state.get("locked"), Some(Value::Bool(true)))
-                || !matches!(state.get("reencrypt_pending"), Some(Value::Bool(true)))
+            if !matches!(py::get_of(&state, "locked")?, Some(Value::Bool(true)))
+                || !matches!(py::get_of(&state, "reencrypt_pending")?, Some(Value::Bool(true)))
             {
                 add(&mut problems, "lock", format!("Local State: {}", py::repr(&state)));
             }
@@ -651,7 +660,7 @@ mod probe {
             let tags = copy.tags()?;
             notes.insert("unlock".into(), json!(tags_json(&tags)));
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-                if !readable_has(&readable, &entry) {
+                if !has_password(&readable, &entry)? {
                     add(
                         &mut problems,
                         "unlock",
@@ -679,7 +688,10 @@ mod probe {
                     format!("checked copies left: {}", crate::machine::list_repr(&copy.leftovers())),
                 );
             }
-            if !matches!(copy.local_state()?.get("reencrypt_pending"), Some(Value::Bool(false))) {
+            if !matches!(
+                py::get_of(&copy.local_state()?, "reencrypt_pending")?,
+                Some(Value::Bool(false))
+            ) {
                 add(
                     &mut problems,
                     "unlock",
@@ -702,9 +714,9 @@ mod probe {
             b = Some(copy.open(&[&typed])?);
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
-            let listed = readable.as_object().map(|m| m.len()).unwrap_or(0);
+            let listed = py::len_of(&readable)?;
             notes.insert("recovery".into(), json!(format!("{listed} password(s) listed")));
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "recovery",
@@ -737,8 +749,8 @@ mod probe {
                 "remember".into(),
                 json!(format!(
                     "{} / {} / keyring items {items_remembered}, then {items_forgotten}",
-                    crate::machine::head(&remembered, 90),
-                    crate::machine::head(&forgotten, 60)
+                    py::str(&py::slice_to(&remembered, 90)?),
+                    py::str(&py::slice_to(&forgotten, 60)?)
                 )),
             );
             if items_remembered != 1 || items_forgotten != 0 {
@@ -751,11 +763,11 @@ mod probe {
                     ),
                 );
             }
-            if !remembered.contains("keyring") {
+            if !py::in_of("keyring", &remembered)? {
                 add(
                     &mut problems,
                     "remember",
-                    format!("the page said {}", repr(&remembered)),
+                    format!("the page said {}", py::repr(&remembered)),
                 );
             }
             if asked_remembered != 0 {
@@ -765,20 +777,20 @@ mod probe {
                     "a remembered PC was asked for the passphrase".into(),
                 );
             }
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "remember",
                     format!("the password is not readable: {}", py::repr(&readable)),
                 );
             }
-            if !forgotten.contains("forgotten") || asked(&copy.zenity(), "--entry") - entries != 1 {
+            if !py::in_of("forgotten", &forgotten)? || asked(&copy.zenity(), "--entry") - entries != 1 {
                 add(
                     &mut problems,
                     "remember",
                     format!(
                         "after forgetting this PC the copy did not ask again ({})",
-                        repr(&forgotten)
+                        py::repr(&forgotten)
                     ),
                 );
             }
@@ -798,14 +810,14 @@ mod probe {
             b = Some(copy.open(&[PASSPHRASE, NEW_PASSPHRASE])?);
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
-            notes.insert("change".into(), json!(crate::machine::head(&changed, 200)));
-            if !changed.contains("changed") {
-                add(&mut problems, "change", format!("the page said {}", repr(&changed)));
+            notes.insert("change".into(), py::slice_to(&changed, 200)?);
+            if !py::in_of("changed", &changed)? {
+                add(&mut problems, "change", format!("the page said {}", py::repr(&changed)));
             }
             if asked(&copy.zenity(), "--entry") - entries != 2 {
                 add(&mut problems, "change", "the old passphrase was not refused".into());
             }
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "change",
@@ -882,10 +894,15 @@ mod probe {
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
             close(&mut b);
             let state = copy.local_state()?;
-            let shown: Map = state
-                .as_object()
-                .into_iter()
-                .flatten()
+            // `{k: v for k, v in state.items() if k != "former_key"}`
+            let Value::Map(items) = &state else {
+                return Err(Error::Attribute(format!(
+                    "'{}' object has no attribute 'items'",
+                    state.type_name()
+                )));
+            };
+            let shown: Map = items
+                .iter()
                 .filter(|(k, _)| *k != "former_key")
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
@@ -900,8 +917,8 @@ mod probe {
                     format!("the values changed: {}", py::repr(&tags_value(&copy.tags()?))),
                 );
             }
-            if !matches!(state.get("remove_pending"), Some(Value::Bool(false)))
-                || py::truthy_of(state.get("remove_proof"))
+            if !matches!(py::get_of(&state, "remove_pending")?, Some(Value::Bool(false)))
+                || py::truthy_of(py::get_of(&state, "remove_proof")?)
             {
                 add(
                     &mut problems,
@@ -909,7 +926,7 @@ mod probe {
                     format!("the request was not dropped: {}", py::repr(&state)),
                 );
             }
-            if !readable_password(&readable) {
+            if !readable_password(&readable)? {
                 add(
                     &mut problems,
                     "forged",
@@ -940,13 +957,23 @@ mod probe {
             close(&mut b);
             notes.insert(
                 "remove".into(),
-                json!(format!("{} / {}", crate::machine::head(&removed, 90), tags_json(&back))),
+                json!(format!(
+                    "{} / {}",
+                    py::str(&py::slice_to(&removed, 90)?),
+                    tags_json(&back)
+                )),
             );
-            if !removed.contains("next start") || !matches!(pending.get("remove_pending"), Some(Value::Bool(true))) {
+            if !py::in_of("next start", &removed)?
+                || !matches!(py::get_of(&pending, "remove_pending")?, Some(Value::Bool(true)))
+            {
                 add(
                     &mut problems,
                     "remove",
-                    format!("the page said {}; Local State {}", repr(&removed), py::repr(&pending)),
+                    format!(
+                        "the page said {}; Local State {}",
+                        py::repr(&removed),
+                        py::repr(&pending)
+                    ),
                 );
             }
             // Chromium's fixed key, which every Linux build reads, even with GNOME's keyring there
@@ -954,8 +981,8 @@ mod probe {
                 add(&mut problems, "remove", issue);
             }
             if key_file.exists()
-                || !matches!(state.get("locked"), Some(Value::Bool(false)))
-                || !matches!(state.get("remove_pending"), Some(Value::Bool(false)))
+                || !matches!(py::get_of(&state, "locked")?, Some(Value::Bool(false)))
+                || !matches!(py::get_of(&state, "remove_pending")?, Some(Value::Bool(false)))
             {
                 add(
                     &mut problems,
@@ -967,12 +994,9 @@ mod probe {
                     ),
                 );
             }
-            let former = state
-                .get("former_key")
-                .filter(|v| py::truthy(v))
-                .map(py::str)
-                .unwrap_or_default();
-            if former.chars().count() != 44 {
+            // `len(py::get_of(&state, "former_key")? or "")`
+            let former = py::get_of(&state, "former_key")?.cloned().unwrap_or(Value::Null);
+            if py::len_of(&py::or_else(former, json!("")))? != 44 {
                 // 32 bytes in base64
                 add(
                     &mut problems,
@@ -980,14 +1004,14 @@ mod probe {
                     "the copy's key was not kept for reading".into(),
                 );
             }
-            if !py::truthy_of(pending.get("remove_proof")) {
+            if !py::truthy_of(py::get_of(&pending, "remove_proof")?) {
                 add(&mut problems, "remove", "the page's request carries no proof".into());
             }
             if asked(&copy.zenity(), "--entry") != entries {
                 add(&mut problems, "remove", "the copy still asks for a passphrase".into());
             }
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-                if !readable_has(&readable, &entry) {
+                if !has_password(&readable, &entry)? {
                     add(
                         &mut problems,
                         "remove",
@@ -1018,7 +1042,7 @@ mod probe {
             }
 
             // relock
-            let former = copy.local_state()?.get("former_key").cloned();
+            let former = py::get_of(&copy.local_state()?, "former_key")?.cloned();
             b = Some(copy.open(&[])?);
             let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
             let run = |expression: &str| evaluate(&tab, expression);
@@ -1039,14 +1063,18 @@ mod probe {
                 "relock".into(),
                 json!(format!(
                     "{} / {}",
-                    crate::machine::head(&relocked, 60),
+                    py::str(&py::slice_to(&relocked, 60)?),
                     tags_json(&tags)
                 )),
             );
-            if !relocked.contains("locked with your passphrase") || !key_file.is_file() {
-                add(&mut problems, "relock", format!("the page said {}", repr(&relocked)));
+            if !py::in_of("locked with your passphrase", &relocked)? || !key_file.is_file() {
+                add(
+                    &mut problems,
+                    "relock",
+                    format!("the page said {}", py::repr(&relocked)),
+                );
             }
-            if !former.as_ref().is_some_and(py::truthy) || py::truthy_of(after_lock.get("former_key")) {
+            if !former.as_ref().is_some_and(py::truthy) || py::truthy_of(py::get_of(&after_lock, "former_key")?) {
                 add(
                     &mut problems,
                     "relock",
@@ -1057,7 +1085,7 @@ mod probe {
                 add(&mut problems, "relock", issue);
             }
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-                if !readable_has(&readable, &entry) {
+                if !has_password(&readable, &entry)? {
                     add(
                         &mut problems,
                         "relock",
@@ -1137,7 +1165,7 @@ mod probe {
                     ),
                 );
             }
-            if !matches!(copy.local_state()?.get("locked"), Some(Value::Bool(false))) {
+            if !matches!(py::get_of(&copy.local_state()?, "locked")?, Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "taken",
@@ -1155,11 +1183,11 @@ mod probe {
             run("document.getElementById('lock').click()")?;
             let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
-            if !relocked.contains("locked with your passphrase") {
+            if !py::in_of("locked with your passphrase", &relocked)? {
                 add(
                     &mut problems,
                     "missing",
-                    format!("locking again: the page said {}", repr(&relocked)),
+                    format!("locking again: the page said {}", py::repr(&relocked)),
                 );
             }
             // kept beside the package, on the same drive
@@ -1175,7 +1203,7 @@ mod probe {
                     "the launcher did not ask before starting without the key file".into(),
                 );
             }
-            if !matches!(copy.local_state()?.get("locked"), Some(Value::Bool(false))) {
+            if !matches!(py::get_of(&copy.local_state()?, "locked")?, Some(Value::Bool(false))) {
                 add(
                     &mut problems,
                     "missing",

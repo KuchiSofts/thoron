@@ -78,10 +78,10 @@ fn test_quiet() {
 
 #[test]
 fn test_asked() {
-    assert!(asked_problems(&json!({"problem": "offline"})).is_empty());
-    assert_eq!(asked_problems(&json!({"problem": "signed-out"})).len(), 1);
+    assert!(asked_problems(&json!({"problem": "offline"})).unwrap().is_empty());
+    assert_eq!(asked_problems(&json!({"problem": "signed-out"})).unwrap().len(), 1);
     assert_eq!(
-        asked_problems(&json!({})),
+        asked_problems(&json!({})).unwrap(),
         [
             "asked: with a Google account in the browser's list the look ended as None, not 'offline': Gmail was not \
           asked"
@@ -93,4 +93,27 @@ fn test_asked() {
 fn test_the_stand_ins_are_made_up() {
     assert!(ACCOUNT.ends_with("@example.com"));
     assert_eq!(set_cookie()["value"], json!("stand-in"));
+}
+
+/// What the menu never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_state_of_another_shape_ends_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let err = |text: &str| -> std::result::Result<Vec<String>, String> { Err(text.into()) };
+    assert_eq!(
+        line(quiet_problems(&json!([]))),
+        err("AttributeError: 'list' object has no attribute 'get'")
+    );
+    assert_eq!(
+        line(quiet_problems(&json!({"problem": "signed-out", "accounts": 5}))),
+        err("TypeError: object of type 'int' has no len()")
+    );
+    assert_eq!(
+        quiet_problems(&json!({"accounts": "ab"})).unwrap(),
+        ["quiet: without a Google sign-in the look ended as None with 2 account(s): Gmail was asked"]
+    );
+    assert_eq!(
+        line(asked_problems(&json!("x"))),
+        err("AttributeError: 'str' object has no attribute 'get'")
+    );
 }

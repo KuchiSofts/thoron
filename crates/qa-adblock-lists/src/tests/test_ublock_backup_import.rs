@@ -53,24 +53,27 @@ const MESSAGE: &str =
 
 #[test]
 fn test_what_came_over() {
-    assert!(bc::ublock_problems(&brought_over(), MESSAGE).is_empty());
+    assert!(bc::ublock_problems(&brought_over(), &json!(MESSAGE))
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
 fn test_each_part_that_differs_is_named() {
     let mut got = brought_over();
     got["disabled"] = json!(["easyprivacy", "phishing-1"]);
-    assert!(bc::ublock_problems(&got, MESSAGE)[0].contains("phishing"));
+    assert!(bc::ublock_problems(&got, &json!(MESSAGE)).unwrap()[0].contains("phishing"));
     let mut got = brought_over();
     got["allowed"] = json!([bc::UBO_TRUSTED, "chrome-extension-scheme"]);
-    assert!(bc::ublock_problems(&got, MESSAGE)[0].contains("own entries"));
+    assert!(bc::ublock_problems(&got, &json!(MESSAGE)).unwrap()[0].contains("own entries"));
     let mut got = brought_over();
     got["settings"]["media-kb"] = json!(50);
-    assert!(bc::ublock_problems(&got, MESSAGE)[0].contains("media-kb"));
+    assert!(bc::ublock_problems(&got, &json!(MESSAGE)).unwrap()[0].contains("media-kb"));
     assert!(
-        bc::ublock_problems(&brought_over(), "The backup of uBlock Origin was brought over.")[0].contains("not named")
+        bc::ublock_problems(&brought_over(), &json!("The backup of uBlock Origin was brought over.")).unwrap()[0]
+            .contains("not named")
     );
-    assert!(bc::ublock_problems(&brought_over(), "This file is not a backup")[0].contains("said"));
+    assert!(bc::ublock_problems(&brought_over(), &json!("This file is not a backup")).unwrap()[0].contains("said"));
 }
 
 #[test]

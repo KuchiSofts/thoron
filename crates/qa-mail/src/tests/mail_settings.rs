@@ -50,27 +50,33 @@ fn test_what_is_wrong() {
 #[test]
 fn test_the_settings_button_opens_the_page() {
     let menu = "chrome://mail-notifier.top-chrome/";
-    assert!(settings_problems(&[json!(menu)], &[json!(menu), json!(format!("{menu}#manage"))]).is_empty());
+    assert!(
+        settings_problems(&[json!(menu)], &[json!(menu), json!(format!("{menu}#manage"))])
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
-        settings_problems(&[json!(menu)], &[json!(menu)]),
+        settings_problems(&[json!(menu)], &[json!(menu)]).unwrap(),
         ["settings: the menu's Settings button opened no page (tabs: ['chrome://mail-notifier.top-chrome/'])"]
     );
 }
 
 #[test]
 fn test_each_address_once() {
-    let rows = |list: &[&str]| list.iter().map(|e| json!(e)).collect::<Vec<_>>();
-    assert!(list_problems(&rows(&[A, B, LISTED]), &format!("{A}\n{B}\n{LISTED}"))
-        .unwrap()
-        .is_empty());
+    let rows = |list: &[&str]| Value::List(list.iter().map(|e| json!(e)).collect::<Vec<_>>());
     assert!(
-        !list_problems(&rows(&[A, B, LISTED, A]), &format!("{A}\n{B}\n{LISTED}"))
+        list_problems(&rows(&[A, B, LISTED]), &json!(format!("{A}\n{B}\n{LISTED}")))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !list_problems(&rows(&[A, B, LISTED, A]), &json!(format!("{A}\n{B}\n{LISTED}")))
             .unwrap()
             .is_empty()
     );
     // shown twice
     assert_eq!(
-        list_problems(&rows(&[A, B, LISTED]), &format!("{A}\n{B}\n{LISTED}\n{A}")).unwrap(),
+        list_problems(&rows(&[A, B, LISTED]), &json!(format!("{A}\n{B}\n{LISTED}\n{A}"))).unwrap(),
         ["one list: carol@example.com shows 2 times on the page, not once"]
     );
 }
@@ -166,5 +172,69 @@ fn test_the_tabs_script_is_the_python_check_s() {
          = {tabs: tabs.map((tab) => tab.dataset.tab)};\n  for (const tab of tabs) {\n    tab.click();\n    await new \
          Promise((done) => setTimeout(done, 150));\n    out[tab.dataset.tab] = shown();\n  }\n  out.address = \
          location.hash;\n  return JSON.stringify(out);\n})()"
+    );
+}
+
+/// Sound counts, the page's state, the tabs' addresses and the list of another shape are judged as Python 3.12
+/// judged them (its words recorded): a float count is subtracted, a text count is Python's TypeError.
+#[test]
+fn test_answers_of_another_shape_are_judged_as_python_judged() {
+    let line = |r: Result<Vec<String>, thoron_qa::error::Error>| r.map_err(|e| e.line());
+    let good = json!({"sounds": 2.0, "sound": {"accounts": {A: "off", B: "pop"}, "last": "pop", "held": 1.0,
+                      "lastQuiet": "account"}});
+    assert_eq!(
+        line(own_problems(&json!({"sounds": 1, "sound": {}}), &good)),
+        Ok(vec![])
+    );
+    assert_eq!(
+        line(own_problems(
+            &json!({"sounds": "1", "sound": {}}),
+            &json!({"sounds": 2, "sound": {}})
+        )),
+        Err("TypeError: unsupported operand type(s) for -: 'int' and 'str'".into())
+    );
+    assert_eq!(
+        line(own_problems(&json!({"sound": [1]}), &json!({}))),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(quiet_problems(
+            &json!({"sound": {"held": 0}, "sounds": 1}),
+            &json!({"sound": {"held": 2, "lastQuiet": "hours"}, "sounds": 1}),
+            &json!({"sounds": 3.5})
+        )),
+        Ok(vec!["quiet: without quiet hours 2.5 sound(s), not 2".to_string()])
+    );
+    assert_eq!(
+        line(quiet_problems(&json!({}), &json!({"sound": "x"}), &json!({}))),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(settings_problems(&[json!("a")], &[json!("a"), json!(5)])),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        line(settings_problems(&[json!("a")], &[json!(["#manage"])])),
+        Ok(vec![])
+    );
+    let all = json!([A, B, LISTED]);
+    assert_eq!(
+        line(list_problems(&json!("abc"), &json!(A))),
+        Ok(vec![
+            "one list: the list holds abc, not each of ['carol@example.com', 'dave@example.org', 'erin@example.net'] \
+             once"
+                .to_string(),
+            "one list: dave@example.org shows 0 times on the page, not once".to_string(),
+            "one list: erin@example.net shows 0 times on the page, not once".to_string(),
+        ])
+    );
+    assert_eq!(
+        line(list_problems(&json!(5), &json!(""))),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(line(list_problems(&all, &all)), Ok(vec![]));
+    assert_eq!(
+        line(list_problems(&all, &json!({}))),
+        Err("AttributeError: 'dict' object has no attribute 'count'".into())
     );
 }

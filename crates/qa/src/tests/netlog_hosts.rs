@@ -245,7 +245,7 @@ fn test_numbers_are_the_ones_the_browser_logs() {
 
 #[test]
 fn test_requests_with_who_asked_when_and_the_answer() {
-    let found = digest(&log(&requests(), false), None, None);
+    let found = digest(&log(&requests(), false), None, None).unwrap();
     let found = found["requests"].as_array().unwrap();
     let hosts: Vec<&str> = found.iter().map(|r| r["host"].as_str().unwrap()).collect();
     assert_eq!(hosts, ["accounts.google.com", "first.example", "second.example"]);
@@ -280,21 +280,24 @@ fn test_requests_with_who_asked_when_and_the_answer() {
 #[test]
 fn test_the_whole_reading_is_the_python_module_s() {
     let want = r#"{"requests": [{"host": "accounts.google.com", "at": 1.0, "asked_by": "gaia_auth_list_accounts", "method": "POST", "path": "/ListAccounts", "initiator": "not an origin", "sent": true, "answer": "200"}, {"host": "first.example", "at": 1.2, "asked_by": "annotation 424242", "method": "GET", "path": "/a", "initiator": "chrome-extension://<id>", "sent": true, "answer": "302"}, {"host": "second.example", "at": 1.3, "asked_by": "annotation 424242", "method": "GET", "path": "/v2/items/<id>:fetchItemSnippet", "initiator": "", "sent": false, "answer": "ERR_NAME_NOT_RESOLVED"}], "lookups": {"wpad": 1, "(single-label name)": 1, "(local network address)": 1, "www.google.com": 1}, "preconnects": [{"host": "www.google.com", "at": 1.8}, {"host": "www.google.com", "at": 61.8}]}"#;
-    assert_eq!(crate::py::dumps(&digest(&log(&requests(), false), None, None)), want);
+    assert_eq!(
+        crate::py::dumps(&digest(&log(&requests(), false), None, None).unwrap()),
+        want
+    );
 }
 
 #[test]
 fn test_times_count_from_the_launch_when_it_is_known() {
     // one second before the first event
     let launched = (TICK_OFFSET + 3000) as f64 / 1000.0;
-    let found = digest(&log(&requests(), false), None, Some(launched));
+    let found = digest(&log(&requests(), false), None, Some(launched)).unwrap();
     assert_eq!(found["requests"][0]["at"], json!(2.0));
     assert_eq!(found["preconnects"][1]["at"], json!(62.8));
 }
 
 #[test]
 fn test_names_only_looked_up() {
-    let found = digest(&log(&requests(), false), None, None);
+    let found = digest(&log(&requests(), false), None, None).unwrap();
     let want = json!({"wpad": 1, SINGLE_LABEL: 1, LOCAL_NETWORK: 1, "www.google.com": 1});
     assert_eq!(found["lookups"], want);
     let order: Vec<String> = found["lookups"]
@@ -309,29 +312,29 @@ fn test_names_only_looked_up() {
 #[test]
 fn test_connections_opened_before_any_request() {
     assert_eq!(
-        digest(&log(&requests(), false), None, None)["preconnects"],
+        digest(&log(&requests(), false), None, None).unwrap()["preconnects"],
         json!([{"host": "www.google.com", "at": 1.8}, {"host": "www.google.com", "at": 61.8}])
     );
 }
 
 #[test]
 fn test_a_log_cut_off_loses_only_its_last_line() {
-    let found = digest(&log(&requests(), true), None, None);
+    let found = digest(&log(&requests(), true), None, None).unwrap();
     assert_eq!(found["requests"].as_array().unwrap().len(), 3);
 }
 
 #[test]
 fn test_more_names_can_be_given() {
     let names = HashMap::from([(424242, "some_caller (a/file.cc)".to_string())]);
-    let found = digest(&log(&requests(), false), Some(&names), None);
+    let found = digest(&log(&requests(), false), Some(&names), None).unwrap();
     assert_eq!(found["requests"][1]["asked_by"], "some_caller (a/file.cc)");
 }
 
 #[test]
 fn test_a_log_without_constants_has_no_requests() {
     let nothing = json!({"requests": [], "lookups": {}, "preconnects": []});
-    assert_eq!(digest(LOG, None, None), nothing);
-    assert_eq!(digest("", None, None), nothing);
+    assert_eq!(digest(LOG, None, None).unwrap(), nothing);
+    assert_eq!(digest("", None, None).unwrap(), nothing);
 }
 
 #[test]
@@ -375,7 +378,7 @@ fn test_ids_are_found_as_python_s_re_finds_them() {
 #[test]
 fn test_nothing_of_the_log_that_names_the_pc_is_in_the_report() {
     // the reading's part of it (the hosts and the report move with the check)
-    let text = crate::py::dumps(&digest(&log(&requests(), false), None, None));
+    let text = crate::py::dumps(&digest(&log(&requests(), false), None, None).unwrap());
     for private in [EXTENSION, "10.0.0.5", "thispc", "gpsia", "x=1"] {
         assert!(!text.contains(private), "{private}");
     }
@@ -418,5 +421,134 @@ fn preferences_are_seeded_as_a_tree() {
         text,
         "{\"download\": {\"default_directory\": \"x\", \"prompt_for_download\": false}, \
          \"safebrowsing\": {\"enabled\": false}}"
+    );
+}
+
+/// Logs of another shape end the parser as Python 3.12 ended it (its words recorded).
+#[test]
+fn logs_of_another_shape_end_as_python_ended() {
+    let read = |text: &str| {
+        digest(text, None, None)
+            .map(|v| crate::py::compact(&v))
+            .map_err(|e| e.line())
+    };
+    // constants null
+    assert_eq!(
+        read(
+            r#"{"constants": null,
+"events": [
+
+]}"#
+        ),
+        Err("AttributeError: 'NoneType' object has no attribute 'get'".to_string())
+    );
+    // types list
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": [1], "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+
+]}"#
+        ),
+        Err("AttributeError: 'list' object has no attribute 'items'".to_string())
+    );
+    // types unhashable
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"A": [1]}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+
+]}"#
+        ),
+        Err("TypeError: unhashable type: 'list'".to_string())
+    );
+    // phase int
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": 5, "netError": {"ERR_X": -2}},
+"events": [
+
+]}"#
+        ),
+        Err("AttributeError: 'int' object has no attribute 'get'".to_string())
+    );
+    // event type list
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": 1}, "type": [1], "time": "1"}
+]}"#
+        ),
+        Err("TypeError: unhashable type: 'list'".to_string())
+    );
+    // source type list
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": [1]}, "type": 2, "time": "1"}
+]}"#
+        ),
+        Err("TypeError: unhashable type: 'list'".to_string())
+    );
+    // source id list
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": [7], "type": 1}, "type": 2, "time": "1"}
+]}"#
+        ),
+        Err("TypeError: unhashable type: 'list'".to_string())
+    );
+    // time inf
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": 1}, "type": 2, "time": Infinity}
+]}"#
+        ),
+        Err("OverflowError: cannot convert float infinity to integer".to_string())
+    );
+    // headers dict
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": 1}, "type": 2, "phase": 1, "time": "5", "params": {"url": "https://a.example/x"}},
+{"source": {"id": 7, "type": 1}, "type": 3, "phase": 1, "time": "6", "params": {"headers": {"a": 1}}}
+]}"#
+        ),
+        Err("KeyError: 0".to_string())
+    );
+    // headers int
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": 1}, "type": 2, "phase": 1, "time": "5", "params": {"url": "https://a.example/x"}},
+{"source": {"id": 7, "type": 1}, "type": 3, "phase": 1, "time": "6", "params": {"headers": 5}}
+]}"#
+        ),
+        Err("TypeError: 'int' object is not subscriptable".to_string())
+    );
+    // headers text
+    assert_eq!(read(r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": 1}, "type": 2, "phase": 1, "time": "5", "params": {"url": "https://a.example/x"}},
+{"source": {"id": 7, "type": 1}, "type": 3, "phase": 1, "time": "6", "params": {"headers": "HTTP/1.1 200"}}
+]}"#), Ok("{\"requests\":[{\"host\":\"a.example\",\"at\":0.0,\"asked_by\":\"annotation None\",\"method\":\"\",\"path\":\"/x\",\"initiator\":\"\",\"sent\":false,\"answer\":\"H\"}],\"lookups\":{},\"preconnects\":[]}".to_string()));
+    // net_error list
+    assert_eq!(
+        read(
+            r#"{"constants": {"logEventTypes": {"REQUEST_ALIVE": 1, "URL_REQUEST_START_JOB": 2, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3}, "logSourceType": {"URL_REQUEST": 1}, "logEventPhase": {"PHASE_BEGIN": 1}, "netError": {"ERR_X": -2}},
+"events": [
+{"source": {"id": 7, "type": 1}, "type": 2, "phase": 1, "time": "5", "params": {"url": "https://a.example/x"}},
+{"source": {"id": 7, "type": 1}, "type": 1, "phase": 2, "time": "6", "params": {"net_error": [1]}}
+]}"#
+        ),
+        Err("TypeError: unhashable type: 'list'".to_string())
     );
 }

@@ -214,15 +214,18 @@ fn click(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "userGesture": true}),
     )?;
-    Ok(shared::value_of(&reply))
+    shared::value_of(&reply)
 }
 
 /// `_pages()`: the targets that are pages.
 fn pages(port: u16) -> Result<Vec<Value>> {
-    Ok(shared::targets(port)?
-        .into_iter()
-        .filter(|t| py::eq_of(shared::get(t, "type"), &json!("page")))
-        .collect())
+    let mut out = Vec::new();
+    for t in shared::targets(port)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            out.push(t);
+        }
+    }
+    Ok(out)
 }
 
 /// `_activate()`: the target brought to the front, a second given to it.
@@ -272,10 +275,14 @@ fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &
         py::sleep(SETTLE_S);
         let mut leftover = Vec::new();
         for t in pages(port)? {
-            let (id, url) = (shared::item(&t, "id")?, shared::item(&t, "url")?);
-            let url_text = py::str(url);
-            if !py::contains(&before, id)
-                && (url_text == "about:blank" || url_text.starts_with(&format!("http://{host}/")))
+            // `t["id"] not in before and (t["url"] == "about:blank" or t["url"].startswith(...))`
+            let id = shared::item(&t, "id")?;
+            if py::contains(&before, py::hashable(id)?) {
+                continue;
+            }
+            let url = shared::item(&t, "url")?;
+            if py::eq(url, &json!("about:blank"))
+                || py::text_for(url, "startswith")?.starts_with(&format!("http://{host}/"))
             {
                 leftover.push(url.clone());
             }
@@ -287,12 +294,12 @@ fn native_steps(port: u16, page: &Value, ws: &mut WebSocket, host: &str, seen: &
             "Runtime.evaluate",
             json!({"returnByValue": true, "expression": "document.getElementById('page-count').textContent"}),
         )?;
-        let value = shared::value_of(&count);
+        let value = shared::value_of(&count)?;
         let text = match &value {
             Value::Str(s) => s.to_string_lossy(),
             other if !py::truthy(other) => String::new(),
             other => {
-                return Err(Error::Value(format!(
+                return Err(Error::Type(format!(
                     "expected string or bytes-like object, got '{}'",
                     shared::type_name(other)
                 )))

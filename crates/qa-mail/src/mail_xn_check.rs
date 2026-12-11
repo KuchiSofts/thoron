@@ -18,8 +18,7 @@ use thoron_qa::{files, http, py};
 use thoron_qa_checks::xn_file;
 
 use crate::common::{
-    at, attr_get, caught, ended, get, get_none, get_or, items, list, loads, sorted, text_of, tuple, verdict, Steps,
-    EMPTY, NO_ITEMS,
+    at, attr_get, caught, ended, get, get_none, list, loads, sorted, text_of, tuple, verdict, Steps, EMPTY, NO_ITEMS,
 };
 use crate::texts::STATE_TEXT;
 
@@ -66,8 +65,10 @@ fn bare() -> String {
 /// `wanted(state)`: the list the M-Notifier keeps, by address (a KeyError for an entry without one).
 pub fn wanted(state: &Value) -> Result<Vec<(Value, Value)>> {
     let mut out: Vec<(Value, Value)> = Vec::new();
-    for w in items(get_or(state, "wanted", &NO_ITEMS)) {
-        let key = at(w, "email")?.clone();
+    // `state.get("wanted", [])`, each `w["email"]` a key that must hash
+    let all = attr_get(state, "wanted")?.cloned().unwrap_or_else(|| NO_ITEMS.clone());
+    for w in &py::iter_of(&all)? {
+        let key = py::hashable(at(w, "email")?)?.clone();
         match out.iter_mut().find(|(k, _)| py::eq(k, &key)) {
             Some(slot) => slot.1 = w.clone(),
             None => out.push((key, w.clone())),
@@ -90,15 +91,16 @@ fn reprs(values: &[Value]) -> String {
 }
 
 /// `wrong_problems(said, state)`: a wrong passphrase is told, and nothing is taken.
-pub fn wrong_problems(said: &str, state: &Value) -> Result<Vec<String>> {
+pub fn wrong_problems(said: &Value, state: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !said.to_lowercase().contains("passphrase") {
+    // `"passphrase" not in said.lower()`: what the page said, as it is
+    if !py::text_for(said, "lower")?.to_lowercase().contains("passphrase") {
         out.push(format!(
             "wrong: with a wrong passphrase the page says {}",
-            thoron_common::python::repr(said)
+            py::repr(said)
         ));
     }
-    if py::truthy(get_none(state, "wanted")) {
+    if py::truthy_of(attr_get(state, "wanted")?) {
         out.push(format!(
             "wrong: accounts were taken all the same: {}",
             reprs(&sorted_wanted(state)?)
@@ -110,13 +112,15 @@ pub fn wrong_problems(said: &str, state: &Value) -> Result<Vec<String>> {
 static NUMBERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").expect("a valid pattern"));
 
 /// `read_problems(said, state)`: three Google accounts in the list, one a mailbox too, two entries left out.
-pub fn read_problems(said: &str, state: &Value) -> Result<Vec<String>> {
+pub fn read_problems(said: &Value, state: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let numbers: Vec<i64> = NUMBERS.find_iter(said).filter_map(|m| py::int(m.as_str())).collect();
+    // `re.findall(r"\d+", said)`: Python's TypeError for what is not a text
+    let text = py::text_for_re(said)?;
+    let numbers: Vec<i64> = NUMBERS.find_iter(&text).filter_map(|m| py::int(m.as_str())).collect();
     if numbers != [3, 1, 2] {
         out.push(format!(
             "read: the page says {}, not 3 Google accounts, 1 mailbox and 2 left out",
-            thoron_common::python::repr(said)
+            py::repr(said)
         ));
     }
     let listed = wanted(state)?;
@@ -137,10 +141,17 @@ pub fn read_problems(said: &str, state: &Value) -> Result<Vec<String>> {
             out.push("read: an account of the list has no password kept".into());
         }
     }
-    let boxes: Vec<&Value> = items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .filter(|a| py::truthy(get_none(a, "imap")))
-        .collect();
+    // `[a for a in state.get("accounts", []) if a.get("imap")]`
+    let accounts = attr_get(state, "accounts")?
+        .cloned()
+        .unwrap_or_else(|| NO_ITEMS.clone());
+    let mut owned = Vec::new();
+    for a in py::iter_of(&accounts)? {
+        if py::truthy_of(attr_get(&a, "imap")?) {
+            owned.push(a);
+        }
+    }
+    let boxes: Vec<&Value> = owned.iter().collect();
     let emails: Vec<Value> = boxes.iter().map(|a| at(a, "email").cloned()).collect::<Result<_>>()?;
     if !py::eq(&Value::List(emails.clone()), &json!([BOX])) {
         out.push(format!(
@@ -200,8 +211,11 @@ pub fn counted_problems(state: &Value) -> Result<Vec<String>> {
 /// The Google accounts found (those not read over IMAP).
 fn google_found(state: &Value) -> Result<usize> {
     let mut n = 0;
-    for a in items(get_or(state, "accounts", &NO_ITEMS)) {
-        if !py::truthy(get_none(a, "imap")) {
+    let accounts = attr_get(state, "accounts")?
+        .cloned()
+        .unwrap_or_else(|| NO_ITEMS.clone());
+    for a in &py::iter_of(&accounts)? {
+        if !py::truthy_of(attr_get(a, "imap")?) {
             at(a, "email")?;
             n += 1;
         }
@@ -220,24 +234,28 @@ pub fn many_problems(state: &Value) -> Result<Vec<String>> {
 
 /// `signin_problems(before, other, after)`: "Sign in" opens Google's page with the address, and only for an
 /// address of the list.
-pub fn signin_problems(before: &[String], other: &[String], after: &[String]) -> Vec<String> {
+pub fn signin_problems(before: &[Value], other: &[Value], after: &[Value]) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let opened: Vec<&String> = after.iter().filter(|u| !before.contains(u)).collect();
-    if other.iter().any(|u| !before.contains(u)) {
+    let opened: Vec<&Value> = after.iter().filter(|u| !py::contains(before, u)).collect();
+    if other.iter().any(|u| !py::contains(before, u)) {
         out.push("sign-in: a page was opened for an address that is not in the list".into());
     }
+    // `u.startswith(...) and "Email=..." in u` of each opened page, as Python reads it
     let email = format!("Email={}", py::quote(LISTED, ""));
-    let pages = opened
-        .iter()
-        .filter(|u| u.starts_with("https://accounts.google.com/AddSession") && u.contains(&email))
-        .count();
+    let mut pages = 0;
+    for u in &opened {
+        if py::text_for(u, "startswith")?.starts_with("https://accounts.google.com/AddSession") && py::in_of(&email, u)?
+        {
+            pages += 1;
+        }
+    }
     if pages != 1 {
         out.push(format!(
             "sign-in: Google's page with the address was not opened: {}",
-            crate::common::texts(&opened)
+            list(&opened.iter().map(|u| py::repr(u)).collect::<Vec<_>>())
         ));
     }
-    out
+    Ok(out)
 }
 
 /// `kept_problems(state)`: after a restart the list is there, with its passwords.
@@ -261,7 +279,8 @@ fn google_of(backup: &Value) -> Option<Vec<(Value, Value)>> {
     let entries = entries.into_list()?;
     let mut out: Vec<(Value, Value)> = Vec::new();
     for g in entries {
-        let key = at(&g, "email").ok()?.clone();
+        // a list or a dict as the key is the comprehension's TypeError, which Python's except takes too
+        let key = py::hashable(at(&g, "email").ok()?).ok()?.clone();
         match out.iter_mut().find(|(k, _)| py::eq(k, &key)) {
             Some(slot) => slot.1 = g,
             None => out.push((key, g)),
@@ -315,17 +334,19 @@ pub fn backup_problems(
 }
 
 /// `_pages(port)`: the addresses of the browser's open pages.
-pub fn pages(port: u16) -> Result<Vec<String>> {
+pub fn pages(port: u16) -> Result<Vec<Value>> {
     let data = thoron_qa::py::loads_bytes(&http::get(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?)?;
-    Ok(items(&data)
-        .iter()
-        .map(|t| py::str(get(t, "url").unwrap_or(&json!(""))))
-        .collect())
+    // `[t.get("url", "") for t in json.loads(...)]`
+    let mut out = Vec::new();
+    for t in py::iter_of(&data)? {
+        out.push(attr_get(&t, "url")?.cloned().unwrap_or_else(|| json!("")));
+    }
+    Ok(out)
 }
 
 /// `_read_file(page, path, passphrase)`: the page made to read `path` as a person would: the passphrase typed,
 /// the file chosen. What the page says.
-pub fn read_file(page: &mut Page, path: &Path, passphrase: &str) -> Result<String> {
+pub fn read_file(page: &mut Page, path: &Path, passphrase: &str) -> Result<Value> {
     page.ws.call(
         "Runtime.evaluate",
         json!({"expression": format!(
@@ -351,7 +372,9 @@ pub fn read_file(page: &mut Page, path: &Path, passphrase: &str) -> Result<Strin
             "Runtime.evaluate",
             json!({"expression": STATE_TEXT, "returnByValue": true}),
         )?;
-        said = get(at(&reply, "result")?, "value").cloned().unwrap_or(json!(""));
+        said = attr_get(at(&reply, "result")?, "value")?
+            .cloned()
+            .unwrap_or_else(|| json!(""));
         if py::truthy(&said) {
             break;
         }
@@ -363,7 +386,7 @@ pub fn read_file(page: &mut Page, path: &Path, passphrase: &str) -> Result<Strin
             )?;
         }
     }
-    Ok(py::str(&said))
+    Ok(said)
 }
 
 fn steps(
@@ -385,7 +408,7 @@ fn steps(
     report.report(
         "wrong",
         wrong_problems(&said, &state)?,
-        &format!("the page says {}", thoron_common::python::repr(&said)),
+        &format!("the page says {}", py::repr(&said)),
     );
 
     let said = read_file(p, file, PASSPHRASE)?;
@@ -393,7 +416,7 @@ fn steps(
     let found = read_problems(&said, &state)?;
     let detail = format!(
         "{}; list {}; sign-ins at the mail server {}",
-        thoron_common::python::repr(&said),
+        py::repr(&said),
         reprs(&sorted_wanted(&state)?),
         crate::mail_imap_check::logins_repr(imap)
     );
@@ -457,16 +480,13 @@ fn steps(
     p.send("signInGoogle", &[json!(LISTED)])?;
     py::sleep(2.5);
     let after = pages(p.port)?;
-    let opened: Vec<String> = after
-        .iter()
-        .filter(|u| !before.contains(u))
-        .map(|u| u.chars().take(90).collect())
-        .collect();
-    report.report(
-        "sign-in",
-        signin_problems(&before, &other, &after),
-        &crate::common::texts(&opened),
-    );
+    let found = signin_problems(&before, &other, &after)?;
+    // `[u[:90] for u in after if u not in before]`
+    let mut opened = Vec::new();
+    for u in after.iter().filter(|u| !py::contains(&before, u)) {
+        opened.push(py::repr(&py::slice_to(u, 90)?));
+    }
+    report.report("sign-in", found, &list(&opened));
 
     if let Some(p) = page.take() {
         p.close()?;
@@ -509,7 +529,7 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let result = steps(&mut page, browser, &profile, &file, &gmail, &imap, &mut report);
     let failed = match result {
         Ok(()) => None,
-        Err(e) if caught(&e, false) => {
+        Err(e) if caught(&e, &["OSError", "RuntimeError", "ValueError", "KeyError", "TypeError"]) => {
             report.problems.push(format!("the run failed: {e}"));
             None
         }

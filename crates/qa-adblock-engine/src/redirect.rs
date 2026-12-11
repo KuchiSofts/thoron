@@ -167,7 +167,8 @@ pub fn problems(mode: &str, name: &str, results: &Value, seen: &Value) -> Result
             ));
         }
     }
-    let landing = get(&common::get_object(results, "landing"), "search").cloned();
+    // `(results.get("landing") or {}).get("search")`: Python's get on what the page posted
+    let landing = common::pget(&common::get_object(results, "landing"), "search")?.cloned();
     let wanted = format!("?{want}");
     if !py::eq_of(landing.as_ref(), &json!(wanted)) {
         out.push(format!(
@@ -176,7 +177,8 @@ pub fn problems(mode: &str, name: &str, results: &Value, seen: &Value) -> Result
             common::repr(&wanted)
         ));
     }
-    let insist = get(&common::get_object(results, "insist"), "search").cloned();
+    // `(results.get("insist") or {}).get("search")`: Python's get on what the page posted
+    let insist = common::pget(&common::get_object(results, "insist"), "search")?.cloned();
     let insisted = get(&site, "/insist.html").cloned().unwrap_or(json!([]));
     if !py::eq_of(insist.as_ref(), &json!(format!("?{with_parameter}"))) {
         out.push(format!(
@@ -222,8 +224,11 @@ fn page_server(name: &str) -> Result<(Server, Arc<Mutex<State>>)> {
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         if request.method == "POST" {
+            let Some(length) = common::content_length(request) else {
+                reply.abort();
+                return;
+            };
             let kind = request.path.strip_prefix("/result/");
-            let length = common::content_length(request);
             let Some(kind) = kind.filter(|k| RESULTS.contains(k) && length <= 65536) else {
                 send(reply, 404, "text/plain", b"refused", None);
                 return;

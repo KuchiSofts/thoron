@@ -527,3 +527,49 @@ fn test_chrome_alone_has_its_extensions_ticked() {
     assert!(tick_boxes("Edge").contains("const want = ['importDialogOpenTabs'];"));
     assert!(choose_browser("Opera").contains("startsWith('Opera')"));
 }
+
+/// An extension list or an import report of another shape ends the check as Python 3.12 ended it (its words
+/// recorded; Python's traceback ends with the same line).
+#[test]
+fn test_a_list_or_report_of_another_shape_ends_as_python_ended() {
+    let ended = |key: &str, value: Value| {
+        let mut f = found();
+        f.insert(key.into(), value);
+        problems(&f).map(|_| ()).map_err(|e| e.0)
+    };
+    let store = |reasons: Value| json!([{"id": STORE_EXTENSION, "state": "DISABLED", "location": "FROM_STORE", "reasons": reasons}]);
+    assert_eq!(
+        ended("extensions", json!("null")),
+        Err("TypeError: 'NoneType' object is not iterable".into())
+    );
+    assert_eq!(
+        ended("extensions", json!(5)),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        ended("extensions", json!([{"id": [1]}])),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(
+        ended("extensions", json!([{"id": null}, {"id": "b"}])),
+        Err("TypeError: '<' not supported between instances of 'str' and 'NoneType'".into())
+    );
+    assert_eq!(
+        ended("extensions", store(json!([1]))),
+        Err("AttributeError: 'list' object has no attribute 'values'".into())
+    );
+    assert_eq!(
+        ended("report", json!("[1]")),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended("report", json!({"imported": 3})),
+        Err("AttributeError: 'int' object has no attribute 'get'".into())
+    );
+    // a report that is not JSON is no report: its counts are None
+    let mut f = found();
+    f.insert("report".into(), json!("not json"));
+    let steps = problems(&f).unwrap();
+    let report = &steps.iter().find(|(name, _)| name == "the report").unwrap().1;
+    assert_eq!(report[0], "open tabs counted None, not 7");
+}

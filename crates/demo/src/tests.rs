@@ -809,3 +809,37 @@ fn the_out_folder_is_made_as_pathlib_makes_it() {
         );
     }
 }
+
+/// A DevTools target of another shape ends the search as Python 3.12 ended it (its words recorded).
+#[cfg(windows)]
+#[test]
+fn a_target_of_another_shape_ends_as_python_ended() {
+    use thoron_common::pyjson::json;
+    let shows = |t| crate::scenes::shows(&t, "chrome://").map_err(|e| e.line());
+    assert_eq!(
+        shows(json!({"url": "chrome://x", "webSocketDebuggerUrl": "ws"})),
+        Ok(true)
+    );
+    assert_eq!(
+        shows(json!({"url": 5})),
+        Err("AttributeError: 'int' object has no attribute 'startswith'".into())
+    );
+    assert_eq!(shows(json!({"webSocketDebuggerUrl": "ws"})), Ok(false));
+    assert_eq!(shows(json!({"url": "chrome://x"})), Ok(false));
+    assert_eq!(
+        shows(json!({"url": "chrome://x", "webSocketDebuggerUrl": ""})),
+        Ok(false)
+    );
+    assert_eq!(
+        shows(json!("chrome")),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shows(json!([1])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        shows(json!(null)),
+        Err("AttributeError: 'NoneType' object has no attribute 'get'".into())
+    );
+}

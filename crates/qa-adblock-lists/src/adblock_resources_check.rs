@@ -44,7 +44,7 @@ pub fn with_mark(shipped_json: &str, mark: &str) -> Result<String> {
     );
     let list = items
         .as_array_mut()
-        .ok_or_else(|| Error::Value("'dict' object has no attribute 'append'".into()))?;
+        .ok_or_else(|| Error::Attribute("'dict' object has no attribute 'append'".into()))?;
     list.push(
         json!({"name": "thoron-resources-mark.js", "aliases": [], "kind": {"mime": "application/javascript"},
                      "content": STANDARD.encode(code.as_bytes())}),

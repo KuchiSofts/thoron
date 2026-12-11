@@ -48,7 +48,7 @@ use crate::sandbox_import_guide_check::Steps;
 
 #[test]
 fn test_a_good_run_passes() {
-    let found = problems(&good());
+    let found = problems(&good()).unwrap();
     assert!(found.iter().all(|(_, v)| v.is_empty()), "{found:?}");
 }
 
@@ -60,24 +60,24 @@ fn test_each_failure_is_named_for_its_browser() {
     ];
     for (name, change) in cases {
         assert!(
-            !step(&problems(&merge(&[&good(), &object(change)])), name).is_empty(),
+            !step(&problems(&merge(&[&good(), &object(change)])).unwrap(), name).is_empty(),
             "{name}"
         );
     }
     assert!(!step(
-        &problems(&merge(&[&good(), &object(json!({"firefox_read": "{}"}))])),
+        &problems(&merge(&[&good(), &object(json!({"firefox_read": "{}"}))])).unwrap(),
         "firefox"
     )
     .is_empty());
     assert_eq!(
         step(
-            &problems(&merge(&[&good(), &object(json!({"chrome_installed": false}))])),
+            &problems(&merge(&[&good(), &object(json!({"chrome_installed": false}))])).unwrap(),
             "chrome"
         ),
         &vec!["chrome was not installed in the Sandbox".to_string()]
     );
     assert!(!step(
-        &problems(&merge(&[&good(), &object(json!({"thoron_profile": false}))])),
+        &problems(&merge(&[&good(), &object(json!({"thoron_profile": false}))])).unwrap(),
         "first start"
     )
     .is_empty());
@@ -85,9 +85,9 @@ fn test_each_failure_is_named_for_its_browser() {
 
 #[test]
 fn test_both_readings_give_their_addresses() {
-    assert_eq!(all_urls(&chrome_reading()), pages());
-    assert_eq!(all_urls(&firefox_reading()), pages());
-    assert_eq!(all_urls("not json"), Vec::<String>::new());
+    assert_eq!(all_urls(&json!(chrome_reading())).unwrap(), pages());
+    assert_eq!(all_urls(&json!(firefox_reading())).unwrap(), pages());
+    assert_eq!(all_urls(&json!("not json")).unwrap(), Vec::<String>::new());
 }
 
 // --- inside the Sandbox --------------------------------------------------------------------------------------------
@@ -252,7 +252,7 @@ fn test_the_browsers_are_installed_and_the_guide_followed() {
     assert_eq!(found["chrome_opened"], json!(pages()));
     assert_eq!(found["firefox_read"], json!(firefox_reading()));
     // and the check finds nothing wrong
-    let issues = problems(&found);
+    let issues = problems(&found).unwrap();
     assert!(issues.iter().all(|(_, v)| v.is_empty()), "{issues:?}");
 }
 
@@ -364,7 +364,8 @@ fn test_what_the_steps_say() {
             json!({"firefox_read_exit": "timeout", "firefox_import_exit": 2, "firefox_import": "refused",
             "chrome_opened": "x"}),
         ),
-    ]));
+    ]))
+    .unwrap();
     assert_eq!(
         step(&found, "firefox"),
         &vec![
@@ -375,5 +376,47 @@ fn test_what_the_steps_say() {
     assert_eq!(
         step(&found, "chrome"),
         &vec!["Thoron's next start did not open both pages: x".to_string()]
+    );
+}
+
+/// Readings of another shape end `all_urls` as Python 3.12 ended it (its answers recorded).
+#[test]
+fn all_urls_of_readings_of_another_shape_ends_as_python_ended() {
+    let read = |reading: Value| all_urls(&reading).map_err(|e| e.line());
+    assert_eq!(
+        read(json!(5)),
+        Err("TypeError: the JSON object must be str, bytes or bytearray, not int".to_string())
+    );
+    assert_eq!(
+        read(json!("{\"session\": 5}")),
+        Err("AttributeError: 'int' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        read(json!("[1]")),
+        Err("AttributeError: 'list' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        read(json!("{\"session\": {\"windows\": 5}}")),
+        Err("TypeError: 'int' object is not iterable".to_string())
+    );
+    assert_eq!(
+        read(json!("{\"session\": {\"windows\": [5]}}")),
+        Err("AttributeError: 'int' object has no attribute 'get'".to_string())
+    );
+    assert_eq!(
+        read(json!(
+            "{\"session\": {\"windows\": [{\"tabs\": [{\"navigations\": [{\"url\": 5}]}]}]}}"
+        )),
+        Ok(vec!["5".to_string()])
+    );
+    assert_eq!(
+        read(json!(
+            "{\"windows\": [{\"tabs\": [{\"entries\": [{\"url\": \"a\"}]}]}]}"
+        )),
+        Ok(vec!["a".to_string()])
+    );
+    assert_eq!(
+        read(json!("\"x\"")),
+        Err("AttributeError: 'str' object has no attribute 'get'".to_string())
     );
 }

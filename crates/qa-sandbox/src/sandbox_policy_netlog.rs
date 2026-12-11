@@ -288,14 +288,14 @@ pub fn wsb(work: &Path) -> String {
 }
 
 /// The hosts a run asked (requests), each with how many requests.
-pub fn hosts_of(log_text: &str, launched: Option<f64>) -> Hosts {
+pub fn hosts_of(log_text: &str, launched: Option<f64>) -> Result<Hosts> {
     let mut found = Hosts::new();
-    let digest = nh::digest(log_text, None, launched);
+    let digest = nh::digest(log_text, None, launched)?;
     for request in digest.get("requests").and_then(Value::as_array).into_iter().flatten() {
         let host = request.get("host").map(py::str).unwrap_or_else(|| "None".into());
         *found.entry(host).or_insert(0) += 1;
     }
-    found
+    Ok(found)
 }
 
 /// Where the policies did not do what they are meant to (problems), and what this run could not show (notes: a
@@ -432,7 +432,7 @@ pub fn report_run(a: &Options, found: &Results, out: &mut dyn Write) -> Result<u
         logs.push(if text.is_empty() {
             Hosts::new()
         } else {
-            hosts_of(&text, launched)
+            hosts_of(&text, launched)?
         });
     }
     let text = report(&logs[0], &logs[1], a.seconds);

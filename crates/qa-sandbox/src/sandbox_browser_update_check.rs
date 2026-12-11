@@ -1470,10 +1470,7 @@ fn kind_and_text(e: &Error) -> String {
 
 /// `tab["webSocketDebuggerUrl"]`.
 fn socket_url(target: &Value) -> Result<String> {
-    target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))
+    thoron_qa::cdp::address(py::index_of(target, "webSocketDebuggerUrl")?)
 }
 
 impl Drive {
@@ -1512,26 +1509,28 @@ impl Drive {
         append_line(&self.trace, &format!("{} drive: {text}", clock()))
     }
 
+    /// `[t for t in json.load(r) if t.get("type") == kind]`: Python's iteration and get.
     fn targets(&self) -> Result<Vec<Value>> {
         let all = http::get_json(&format!("http://127.0.0.1:{}/json/list", self.port), 10.0)?;
-        Ok(all
-            .as_array()
-            .map(|all| {
-                all.iter()
-                    .filter(|t| t.get("type").is_some_and(|k| k == "page"))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default())
+        let mut pages = Vec::new();
+        for t in py::iter_of(&all)? {
+            if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+                pages.push(t);
+            }
+        }
+        Ok(pages)
     }
 
+    /// The first page whose `t.get("url", "").startswith("chrome://settings")`, a url of another type refused by
+    /// Python's startswith.
     fn settings_tab(&self) -> Result<Option<Value>> {
-        Ok(self.targets()?.into_iter().find(|t| {
-            t.get("url")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .starts_with("chrome://settings")
-        }))
+        for t in self.targets()? {
+            let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+            if py::text_for(&url, "startswith")?.starts_with("chrome://settings") {
+                return Ok(Some(t));
+            }
+        }
+        Ok(None)
     }
 
     /// The update line as the page shows it ("" when it is not shown).
@@ -1546,23 +1545,22 @@ impl Drive {
         );
         ws.close();
         let reply = reply?;
-        let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-        let value = match result.get("value") {
-            Some(Value::Str(s)) if !s.is_empty() => s.clone(),
-            Some(v) if py::truthy(v) => {
-                return Err(Error::Value("the JSON object must be str, bytes or bytearray".into()))
-            }
-            _ => "{}".into(),
-        };
-        let status = py::loads_text(&value)?;
-        let value = value.to_string_lossy();
-        let shown = py::truthy_of(status.get("shown"));
-        let errors = list_of(&mut self.found, "errors");
-        if !shown && errors.len() < 3 {
-            errors.push(json!(format!("line not shown: {}", first_chars(&value, 300))));
+        // `value = ...["result"].get("value") or "{}"`, `status = json.loads(value)`, then `status.get(...)` and
+        // `value[:300]`, as Python read them
+        let result = py::index_of(&reply, "result")?;
+        let value = py::or_else(
+            py::get_of(result, "value")?.cloned().unwrap_or(Value::Null),
+            json!("{}"),
+        );
+        let status = py::loads_of(&value)?;
+        let shown = py::truthy_of(py::get_of(&status, "shown")?);
+        let errors_len = list_of(&mut self.found, "errors").len();
+        if !shown && errors_len < 3 {
+            let cut = py::slice_to(&value, 300)?;
+            list_of(&mut self.found, "errors").push(json!(format!("line not shown: {}", py::str(&cut))));
         }
         Ok(if shown {
-            status.get("text").map(py::str).unwrap_or_default()
+            py::str(py::get_of(&status, "text")?.unwrap_or(&json!("")))
         } else {
             String::new()
         })

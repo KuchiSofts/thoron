@@ -14,25 +14,30 @@ fn test_both_images_in_their_kind() {
         json!({"kind": "blocked", "url": "http://ads.example/ad.png", "button": "Allow"}),
         json!({"kind": "allowed", "url": format!("http://{}/pic.png", lc::PLAIN_HOST), "button": "Block"}),
     ];
-    assert_eq!(lc::rows_problems(&rows, "ads.example"), Vec::<String>::new());
+    assert_eq!(lc::rows_problems(&rows, "ads.example").unwrap(), Vec::<String>::new());
 }
 
 #[test]
 fn test_a_missing_or_wrong_kind_is_named() {
     let rows = [json!({"kind": "allowed", "url": "http://ads.example/ad.png", "button": "Block"})];
-    assert_eq!(lc::rows_problems(&rows, "ads.example").len(), 2);
+    assert_eq!(lc::rows_problems(&rows, "ads.example").unwrap().len(), 2);
 }
 
 #[test]
 fn test_the_filter_shows_one_kind() {
-    assert_eq!(lc::filter_problems(&[json!({"kind": "allowed"})]), Vec::<String>::new());
     assert_eq!(
-        lc::filter_problems(&[json!({"kind": "allowed"}), json!({"kind": "blocked"})]).len(),
+        lc::filter_problems(&[json!({"kind": "allowed"})]).unwrap(),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        lc::filter_problems(&[json!({"kind": "allowed"}), json!({"kind": "blocked"})])
+            .unwrap()
+            .len(),
         1
     );
-    assert_eq!(lc::filter_problems(&[]).len(), 1);
+    assert_eq!(lc::filter_problems(&[]).unwrap().len(), 1);
     assert_eq!(
-        lc::filter_problems(&[json!({"kind": "allowed"}), json!({"kind": "blocked"})]),
+        lc::filter_problems(&[json!({"kind": "allowed"}), json!({"kind": "blocked"})]).unwrap(),
         ["filter: 'Let through' shows ['allowed', 'blocked']"]
     );
 }
@@ -73,11 +78,13 @@ fn test_the_page() {
     assert!(html.contains("src=\"/first.png\""));
 }
 
-fn rows(urls_and_parties: &[(&str, &str)]) -> Vec<Value> {
-    urls_and_parties
-        .iter()
-        .map(|(u, p)| json!({"kind": "allowed", "url": u, "party": p, "button": ""}))
-        .collect()
+fn rows(urls_and_parties: &[(&str, &str)]) -> Value {
+    Value::List(
+        urls_and_parties
+            .iter()
+            .map(|(u, p)| json!({"kind": "allowed", "url": u, "party": p, "button": ""}))
+            .collect(),
+    )
 }
 
 #[test]
@@ -89,23 +96,29 @@ fn test_party() {
         (lc::FIRST, ""),
     );
     assert_eq!(
-        lc::party_problems(&rows(&[ad, plain]), &rows(&[first]), "ads.example"),
+        lc::party_problems(&rows(&[ad, plain]), &rows(&[first]), "ads.example").unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
-        lc::party_problems(&rows(&[ad]), &rows(&[first]), "ads.example").len(),
+        lc::party_problems(&rows(&[ad]), &rows(&[first]), "ads.example")
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        lc::party_problems(&rows(&[ad, plain, (lc::FIRST, "")]), &rows(&[first]), "ads.example").len(),
+        lc::party_problems(&rows(&[ad, plain, (lc::FIRST, "")]), &rows(&[first]), "ads.example")
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        lc::party_problems(&rows(&[ad, plain]), &rows(&[ad]), "ads.example").len(),
+        lc::party_problems(&rows(&[ad, plain]), &rows(&[ad]), "ads.example")
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        lc::party_problems(&rows(&[ad, plain]), &rows(&[ad]), "ads.example"),
+        lc::party_problems(&rows(&[ad, plain]), &rows(&[ad]), "ads.example").unwrap(),
         ["party: 'First party' shows [('http://ads.example/ad.png', '3p')]"]
     );
 }
@@ -119,14 +132,21 @@ fn test_words() {
         (lc::FIRST, ""),
     );
     assert_eq!(
-        lc::words_problems(&rows(&[ad, first]), &rows(&[first]), "ads.example"),
+        lc::words_problems(&rows(&[ad, first]), &rows(&[first]), "ads.example").unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
-        lc::words_problems(&rows(&[ad, first, plain]), &rows(&[first]), "ads.example").len(),
+        lc::words_problems(&rows(&[ad, first, plain]), &rows(&[first]), "ads.example")
+            .unwrap()
+            .len(),
         1
     );
-    assert_eq!(lc::words_problems(&rows(&[ad]), &rows(&[ad]), "ads.example").len(), 2);
+    assert_eq!(
+        lc::words_problems(&rows(&[ad]), &rows(&[ad]), "ads.example")
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 #[test]
@@ -140,5 +160,37 @@ fn test_the_scripts() {
         "(() => { const tr = Array.from(document.querySelectorAll('#log-rows tr')).find((t) =>\n  \
          t.className === \"blocked\" && t.querySelector('td.url').firstChild.textContent.includes(\"//a/ad.png\"));\n  \
          if (!tr) return null;\n  X })()"
+    );
+}
+
+/// What the logger never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_rows_of_another_shape_end_as_python_ended() {
+    use crate::adblock_logger_check::{filter_problems, rows_problems};
+    use thoron_common::pyjson::json;
+    let rows = |r: thoron_common::pyjson::Value| -> Vec<thoron_common::pyjson::Value> { r.into_list().unwrap() };
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    assert_eq!(
+        line(rows_problems(&rows(json!([null])), "ads.example")),
+        Err("TypeError: 'NoneType' object is not subscriptable".into())
+    );
+    assert_eq!(
+        line(rows_problems(&rows(json!(["ab"])), "ads.example")),
+        Err("TypeError: string indices must be integers, not 'str'".into())
+    );
+    assert_eq!(
+        line(rows_problems(
+            &rows(json!([{"kind": "blocked", "url": 5}])),
+            "ads.example"
+        )),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        filter_problems(&rows(json!([{"kind": "blocked", "url": 5}]))).unwrap(),
+        ["filter: 'Let through' shows ['blocked']"]
+    );
+    assert_eq!(
+        line(filter_problems(&rows(json!([null])))),
+        Err("TypeError: 'NoneType' object is not subscriptable".into())
     );
 }

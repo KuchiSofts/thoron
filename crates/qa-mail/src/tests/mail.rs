@@ -117,13 +117,27 @@ fn test_settings() {
     let unwatched = json!({"accounts": [account("alice@example.com", 4, json!([]), 0, false)], "total": 0,
                            "totalNew": 0});
     let back = json!({"choices": mc::DEFAULT_CHOICES.clone(), "total": 4});
-    assert!(mc::settings_problems(&changed, &changed, &unwatched, &back).is_empty());
+    assert!(mc::settings_problems(&changed, &changed, &unwatched, &back)
+        .unwrap()
+        .is_empty());
     let plain = json!({"choices": mc::DEFAULT_CHOICES.clone()});
-    assert!(!mc::settings_problems(&plain, &changed, &unwatched, &back).is_empty());
+    assert!(!mc::settings_problems(&plain, &changed, &unwatched, &back)
+        .unwrap()
+        .is_empty());
     let nowhere = json!({"choices": with(&changed["choices"], &[("place", json!("nowhere"))])});
-    assert!(!mc::settings_problems(&changed, &nowhere, &unwatched, &back).is_empty());
-    assert!(!mc::settings_problems(&changed, &changed, &with(&unwatched, &[("total", json!(4))]), &back).is_empty());
-    assert!(!mc::settings_problems(&changed, &changed, &unwatched, &with(&back, &[("total", json!(0))])).is_empty());
+    assert!(!mc::settings_problems(&changed, &nowhere, &unwatched, &back)
+        .unwrap()
+        .is_empty());
+    assert!(
+        !mc::settings_problems(&changed, &changed, &with(&unwatched, &[("total", json!(4))]), &back)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !mc::settings_problems(&changed, &changed, &unwatched, &with(&back, &[("total", json!(0))]))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -141,8 +155,10 @@ fn test_out_and_broken() {
         .unwrap()
         .is_empty());
     assert!(!mc::out_problems(&good()).unwrap().is_empty());
-    assert!(mc::broken_problems(&json!({"accounts": []}), &good()).is_empty());
-    assert_eq!(mc::broken_problems(&good(), &json!({"accounts": []})).len(), 2);
+    assert!(mc::broken_problems(&json!({"accounts": []}), &good())
+        .unwrap()
+        .is_empty());
+    assert_eq!(mc::broken_problems(&good(), &json!({"accounts": []})).unwrap().len(), 2);
 }
 
 #[test]
@@ -195,9 +211,13 @@ fn boxes(found: &[Value]) -> Value {
 
 #[test]
 fn test_refused() {
-    assert!(mi::refused_problems(&json!("sign-in"), &boxes(&[])).is_empty());
-    assert!(!mi::refused_problems(&json!(""), &boxes(&[])).is_empty());
-    assert!(!mi::refused_problems(&json!("sign-in"), &boxes(&[mailbox(3, 0, "", None)])).is_empty());
+    assert!(mi::refused_problems(&json!("sign-in"), &boxes(&[])).unwrap().is_empty());
+    assert!(!mi::refused_problems(&json!(""), &boxes(&[])).unwrap().is_empty());
+    assert!(
+        !mi::refused_problems(&json!("sign-in"), &boxes(&[mailbox(3, 0, "", None)]))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -243,15 +263,21 @@ fn test_new_seen_restart() {
     assert!(mi::new_problems(&json!({"sounds": 0}), &after).unwrap().is_empty());
     let quiet = json!({"sounds": 0, "accounts": [mailbox(3, 0, "", None)]});
     assert_eq!(mi::new_problems(&json!({"sounds": 0}), &quiet).unwrap().len(), 2);
-    assert!(mi::seen_problems(&boxes(&[mailbox(4, 0, "", None)])).is_empty());
-    assert!(!mi::seen_problems(&boxes(&[mailbox(4, 1, "", None)])).is_empty());
-    assert!(mi::restart_problems(&boxes(&[mailbox(4, 0, "", None)])).is_empty());
+    assert!(mi::seen_problems(&boxes(&[mailbox(4, 0, "", None)]))
+        .unwrap()
+        .is_empty());
+    assert!(!mi::seen_problems(&boxes(&[mailbox(4, 1, "", None)]))
+        .unwrap()
+        .is_empty());
+    assert!(mi::restart_problems(&boxes(&[mailbox(4, 0, "", None)]))
+        .unwrap()
+        .is_empty());
     assert_eq!(
-        mi::restart_problems(&boxes(&[])),
+        mi::restart_problems(&boxes(&[])).unwrap(),
         ["restart: after a restart the mailbox is None"]
     );
     assert_eq!(
-        mi::restart_problems(&boxes(&[mailbox(4, 0, "sign-in", None)])),
+        mi::restart_problems(&boxes(&[mailbox(4, 0, "sign-in", None)])).unwrap(),
         ["restart: after a restart the mailbox is (4, 'sign-in')"]
     );
 }
@@ -322,4 +348,156 @@ fn test_lists_compare_as_python_compares_them_at_any_depth() {
         .join()
         .unwrap();
     assert!(less);
+}
+
+/// What the menu never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_mail_check_answers_of_another_shape_end_as_python_ended() {
+    use crate::mail_check as mc;
+    use thoron_common::pyjson::json;
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let err = |text: &str| -> std::result::Result<Vec<String>, String> { Err(text.into()) };
+    assert_eq!(
+        line(mc::accounts_problems(&json!([1]))),
+        err("AttributeError: 'list' object has no attribute 'get'")
+    );
+    assert_eq!(
+        line(mc::accounts_problems(&json!({"accounts": "ab"}))),
+        err("TypeError: string indices must be integers, not 'str'")
+    );
+    assert_eq!(mc::accounts_problems(&json!({"accounts": {}})).unwrap().len(), 5);
+    assert_eq!(
+        mc::accounts_problems(&json!({"accounts": [], "totalNew": 1, "notify": false}))
+            .unwrap()
+            .len(),
+        4
+    );
+    assert_eq!(
+        line(mc::accounts_problems(
+            &json!({"accounts": [{"email": "a", "unread": 1, "latest": [{"from": "Sender 1", "link": 5}]}]})
+        )),
+        err("AttributeError: 'int' object has no attribute 'startswith'")
+    );
+    assert_eq!(
+        line(mc::alerts_problems(&json!({}), &json!({"notices": "x"}), &json!({}))),
+        err("TypeError: unsupported operand type(s) for -: 'int' and 'str'")
+    );
+    assert_eq!(
+        mc::alerts_problems(&json!({}), &json!({"sounds": 1}), &json!({"sounds": 2, "notices": "x"})).unwrap(),
+        [
+            "alerts: as it comes, new mail made None sound(s) and None notice(s), not 1 and 0",
+            "alerts: with the notice on and the sound off, sounds went from 1 to 2 and notices from None to x"
+        ]
+    );
+    assert_eq!(
+        line(mc::new_problems(&json!({"accounts": "ab"}))),
+        err("TypeError: string indices must be integers, not 'str'")
+    );
+    assert_eq!(
+        line(mc::new_problems(&json!({"accounts": {"a": 1}}))),
+        err("KeyError: 0")
+    );
+    assert_eq!(
+        line(mc::seen_problems(&json!({"accounts": ["x"]}))),
+        err("AttributeError: 'str' object has no attribute 'get'")
+    );
+    assert_eq!(
+        line(mc::settings_problems(
+            &json!({}),
+            &json!({}),
+            &json!({"accounts": "ab"}),
+            &json!({})
+        )),
+        err("AttributeError: 'str' object has no attribute 'get'")
+    );
+    let everything =
+        json!({"accounts": [{"email": "alice@example.com", "unread": 7, "latest": [{"spam": 1}, {"spam": 1}]}]});
+    assert_eq!(
+        line(mc::which_problems(&json!({}), &everything, &json!({}), &json!({}))),
+        err("TypeError: '<' not supported between instances of 'NoneType' and 'NoneType'")
+    );
+    assert_eq!(
+        line(mc::links_problems(&json!({"accounts": [{"latest": "ab"}]}))),
+        err("AttributeError: 'str' object has no attribute 'get'")
+    );
+    assert_eq!(
+        line(mc::out_problems(&json!({"accounts": 5}))),
+        err("TypeError: object of type 'int' has no len()")
+    );
+    assert_eq!(
+        line(mc::broken_problems(&json!([]), &json!({}))),
+        err("AttributeError: 'list' object has no attribute 'get'")
+    );
+}
+
+/// A mail state the page never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_an_imap_state_of_another_shape_ends_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    fn no_get<T>(t: &str) -> Result<T, String> {
+        Err(format!("AttributeError: '{t}' object has no attribute 'get'"))
+    }
+    let sign_in = json!("sign-in");
+    assert_eq!(line(mi::refused_problems(&sign_in, &json!([]))), no_get("list"));
+    assert_eq!(
+        line(mi::refused_problems(&sign_in, &json!({"accounts": 5}))),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(mi::refused_problems(&sign_in, &json!({"accounts": ["x"]}))),
+        no_get("str")
+    );
+    assert_eq!(line(mi::seen_problems(&json!({"accounts": "ab"}))), no_get("str"));
+    let with_latest = |latest: Value| json!({"accounts": [{"imap": true, "email": mi::EMAIL, "unread": 3, "problem": "", "latest": latest}]});
+    assert_eq!(
+        line(mi::added_problems(&json!(""), &with_latest(json!(5)))),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(mi::added_problems(&json!(""), &with_latest(json!(["m"])))),
+        no_get("str")
+    );
+}
+
+/// A sound count that is no number is Python 3.12's TypeError, naming both sides (its words recorded).
+#[test]
+fn test_a_sound_count_of_another_type_ends_as_python_ended() {
+    assert_eq!(
+        mi::new_problems(&json!({"sounds": null}), &json!({"sounds": 1})).map_err(|e| e.line()),
+        Err("TypeError: unsupported operand type(s) for -: 'int' and 'NoneType'".to_string())
+    );
+}
+
+/// Exports of another shape end the backup step as Python 3.12 ended it (its words recorded): `.get`, then
+/// `.get("accounts", [{}])[0].get(...)`.
+#[test]
+fn test_exports_of_another_shape_end_as_python_ended() {
+    let ok = r#"{"sealed": true}"#;
+    let ended = |s: &str, b: &str, p: &str| {
+        mi::backup_problems(s, b, p, &Map::new(), &json!({}))
+            .map(|_| ())
+            .map_err(|e| e.line())
+    };
+    assert_eq!(
+        ended("[1]", ok, ok),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(ok, r#"{"accounts": "x"}"#, ok),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        ended(ok, r#"{"accounts": ""}"#, ok),
+        Err("IndexError: string index out of range".into())
+    );
+    assert_eq!(ended(ok, r#"{"accounts": {}}"#, ok), Err("KeyError: 0".into()));
+    assert_eq!(
+        ended(ok, r#"{"accounts": [5]}"#, ok),
+        Err("AttributeError: 'int' object has no attribute 'get'".into())
+    );
+    let bare = format!(r#"{{"sealed": false, "accounts": [{{"email": "{}"}}]}}"#, mi::EMAIL);
+    assert_eq!(
+        ended(ok, &bare, r#"{"accounts": 5}"#),
+        Err("TypeError: 'int' object is not subscriptable".into())
+    );
 }

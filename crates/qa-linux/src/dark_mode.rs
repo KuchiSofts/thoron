@@ -45,23 +45,21 @@ pub fn named(e: &Error) -> String {
 
 fn targets(port: u16) -> Result<Vec<Value>> {
     let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    Ok(listed.as_array().cloned().unwrap_or_default())
+    // iterated as Python iterates what it is given
+    py::iter_of(&listed)
 }
 
 fn evaluate(target: &Value, expression: &str) -> Result<Value> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&url)?;
+    let mut ws = WebSocket::of_target(target, 30.0)?;
     let got = ws.call(
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true}),
     );
     ws.close();
     let got = got?;
-    let result = got.get("result").ok_or_else(|| Error::key("result"))?;
-    Ok(result.get("value").cloned().unwrap_or(Value::Null))
+    // `...["result"].get("value")`
+    let result = py::subscript(&got, &json!("result"))?;
+    Ok(py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null))
 }
 
 /// Run in the machine's D-Bus session: start Thoron, switch the style, read what pages see.
@@ -98,9 +96,15 @@ pub fn probe(browser: &Path, out: &Path) -> Result<u8> {
             ))
         })?;
         py::sleep(3.0);
-        let found = targets(port)?
-            .into_iter()
-            .find(|t| t.get("url").map(py::str).unwrap_or_default().starts_with("data:"));
+        // `next(x for x in _targets(port) if x.get("url", "").startswith("data:"))`, as Python reads each
+        let mut found = None;
+        for t in targets(port)? {
+            let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+            if py::text_for(&url, "startswith")?.starts_with("data:") {
+                found = Some(t);
+                break;
+            }
+        }
         let Some(page) = found else {
             // next() of no target: Python's StopIteration
             no_page = true;
@@ -143,31 +147,30 @@ pub fn probe(browser: &Path, out: &Path) -> Result<u8> {
 // ----- on Windows -------------------------------------------------------------------------------------------------
 
 /// What the probe's results say is wrong.
-pub fn problems(found: &Value) -> Vec<String> {
+pub fn problems(found: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if py::truthy_of(found.get("error")) {
-        out.push(format!("the probe stopped: {}", py::str_of(found.get("error"))));
+    if py::truthy_of(py::get_of(found, "error")?) {
+        out.push(format!("the probe stopped: {}", py::str(py::index_of(found, "error")?)));
     }
-    let steps = found
-        .get("steps")
-        .filter(|s| py::truthy(s))
-        .cloned()
-        .unwrap_or_else(|| json!({}));
+    // `steps = found.get("steps") or {}`, then `steps.get(name)` and `step.get("seen")` on what the probe wrote
+    let steps = py::or_else(py::get_of(found, "steps")?.cloned().unwrap_or(Value::Null), json!({}));
     for (name, _style, dark) in STEPS {
-        let step = steps.get(name).filter(|s| py::truthy(s));
+        let step = py::get_of(&steps, name)?.filter(|s| py::truthy(s));
         let want = if dark { "dark" } else { "light" };
         match step {
             None => out.push(format!("{name}: not reached")),
-            Some(step) if step.get("seen") != Some(&json!({"page": want, "settings": want})) => {
-                out.push(format!(
-                    "{name}: wanted {want}, the page and Settings saw {}",
-                    py::str_of(step.get("seen"))
-                ));
+            Some(step) => {
+                let seen = py::get_of(step, "seen")?;
+                if !py::eq_of(seen, &json!({"page": want, "settings": want})) {
+                    out.push(format!(
+                        "{name}: wanted {want}, the page and Settings saw {}",
+                        py::str_of(seen)
+                    ));
+                }
             }
-            Some(_) => {}
         }
     }
-    out
+    Ok(out)
 }
 
 /// One machine: put back to its clean state, the .deb and the portal installed, the probe run in a D-Bus session.
@@ -202,7 +205,7 @@ pub fn run_machine(name: &str, root: &Path, work: &Path, deb: &Path, linux_tools
             tail(&read(&out, "probe.txt"), 400)
         )]);
     }
-    Ok(problems(&found))
+    problems(&found)
 }
 
 /// `json.loads(text or "{}")`, {} when it is not JSON.

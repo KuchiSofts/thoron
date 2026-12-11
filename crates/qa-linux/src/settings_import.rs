@@ -6,12 +6,11 @@
 //! inside the test machine (Linux only). Its "v10" password, new tab and DevTools call are thoron-qa's
 //! ([`thoron_qa::linux_settings_import_check`]), which the portable lock check shares.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use thoron_common::pyjson::{json, Text, Value};
+use thoron_common::pyjson::{json, Value};
 use thoron_qa::error::Result;
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -20,7 +19,7 @@ use thoron_qa::wsl_test_vm as vm;
 
 use crate::cli;
 use crate::dark_mode::probe_results;
-use crate::keyring::{self, check_opts, or_empty, probe_opts, readable_has, site, KDE_SCRIPT, KDE_SESSION};
+use crate::keyring::{self, check_opts, probe_opts, site, KDE_SCRIPT, KDE_SESSION};
 use crate::machine::{self, head, push, tail, Steps};
 
 pub use crate::texts::{
@@ -153,21 +152,20 @@ mod probe {
 
     fn cookies(browser: &Browser) -> Result<Value> {
         let all = call(&browser.page, "Network.getAllCookies", 30.0, json!({}))?;
-        let found: Vec<Value> = all
-            .get("cookies")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| c.get("name").is_some_and(|n| n == COOKIE.name))
-            .map(|c| {
-                let mut kept = Map::new();
-                for k in ["name", "value", "domain", "secure", "httpOnly"] {
-                    kept.insert(k.into(), c.get(k).cloned().unwrap_or(Value::Null));
-                }
-                Value::Map(kept)
-            })
-            .collect();
+        // `[{k: c.get(k) for k in (...)} for c in cookies if c.get("name") == COOKIE["name"]]`, the cookies read
+        // with Python's get and iteration
+        let cookies = py::get_of(&all, "cookies")?.cloned().unwrap_or_else(|| json!([]));
+        let mut found = Vec::new();
+        for c in py::iter_of(&cookies)? {
+            if !py::eq_of(py::get_of(&c, "name")?, &json!(COOKIE.name)) {
+                continue;
+            }
+            let mut kept = Map::new();
+            for k in ["name", "value", "domain", "secure", "httpOnly"] {
+                kept.insert(k.into(), py::get_of(&c, k)?.cloned().unwrap_or(Value::Null));
+            }
+            found.push(Value::Map(kept));
+        }
         Ok(Value::List(found))
     }
 
@@ -190,7 +188,7 @@ mod probe {
             )?;
             found.insert(
                 "source_cookie".into(),
-                set.get("success").cloned().unwrap_or(Value::Null),
+                py::get_of(&set, "success")?.cloned().unwrap_or(Value::Null),
             );
             py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds
             b.close();
@@ -207,13 +205,14 @@ mod probe {
                 300.0,
                 json!({"expression": IMPORT_JS, "returnByValue": true, "awaitPromise": true}),
             )?;
-            let text = value
-                .get("result")
-                .and_then(|r| r.get("value"))
-                .filter(|v| py::truthy(v))
-                .map(py::str)
-                .unwrap_or_else(|| "{}".into());
-            found.insert("import".into(), py::loads(&text)?);
+            // `json.loads(value.get("result", {}).get("value") or "{}")`: a value that is no text is json.loads'
+            // TypeError
+            let result = py::get_of(&value, "result")?.cloned().unwrap_or_else(|| json!({}));
+            let text = py::or_else(
+                py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null),
+                json!("{}"),
+            );
+            found.insert("import".into(), py::loads_of(&text)?);
             py::sleep(5.0);
             found.insert("cookies_now".into(), cookies(&b)?);
             py::sleep(40.0); // Chromium writes cookies to disk every 30 seconds
@@ -269,49 +268,46 @@ pub fn probe(_tools: &Path, _out: &Path, _store: &str) -> Result<u8> {
 // ----- on Windows -------------------------------------------------------------------------------------------------
 
 /// What failed, by step.
-pub fn problems(found: &Value) -> Steps {
+pub fn problems(found: &Value) -> Result<Steps> {
     let mut out = machine::steps(&STEPS);
-    let get = |key: &str| found.get(key);
-    if py::truthy_of(get("error")) {
+    let get = |key: &str| py::get_of(found, key);
+    let or_dict = |v: Option<&Value>| py::or_else(v.cloned().unwrap_or(Value::Null), json!({}));
+    if py::truthy_of(get("error")?) {
         push(
             &mut out,
             "source",
-            format!("the probe stopped: {}", py::str_of(get("error"))),
+            format!("the probe stopped: {}", py::str(py::index_of(found, "error")?)),
         );
     }
-    if !py::eq_of(get("source_added"), &json!("added")) || !matches!(get("source_cookie"), Some(Value::Bool(true))) {
+    if !py::eq_of(get("source_added")?, &json!("added")) || !matches!(get("source_cookie")?, Some(Value::Bool(true))) {
         push(
             &mut out,
             "source",
             format!(
                 "Thorium: password {}, cookie {}",
-                py::repr_of(get("source_added")),
-                py::repr_of(get("source_cookie"))
+                py::repr_of(get("source_added")?),
+                py::repr_of(get("source_cookie")?)
             ),
         );
     }
-    let import = or_empty(found, "import");
-    let names = import
-        .get("names")
-        .filter(|n| py::truthy(n))
-        .cloned()
-        .unwrap_or_else(|| json!([]));
-    // `"Thorium" not in names or any("Thoron" in n for n in names)`: Python's `in` on what names is (a list's
-    // items, a dict's keys, a text's characters)
-    let items: Vec<Value> = match &names {
-        Value::List(items) => items.clone(),
-        Value::Map(map) => map.keys().map(|k| Value::Str(k.clone())).collect(),
-        Value::Str(text) => text
-            .code_points()
-            .map(|cp| Value::Str(Text::from_code_points([cp])))
-            .collect(),
-        _ => Vec::new(),
-    };
-    let thoron = items.iter().any(|n| py::text_in("Thoron", n).unwrap_or(false));
-    if !py::text_in("Thorium", &names).unwrap_or(false) || thoron {
+    // `names = (found.get("import") or {}).get("names") or []`
+    let import = or_dict(get("import")?);
+    let names = py::or_else(py::get_of(&import, "names")?.cloned().unwrap_or(Value::Null), json!([]));
+    // `"Thorium" not in names or any("Thoron" in n for n in names)`
+    let mut listed = !py::in_of("Thorium", &names)?;
+    if !listed {
+        for n in py::iter_of(&names)? {
+            if py::in_of("Thoron", &n)? {
+                listed = true;
+                break;
+            }
+        }
+    }
+    if listed {
         push(&mut out, "listed", format!("the dialog lists {}", py::str(&names)));
     }
-    let status = import.get("status");
+    let import = or_dict(get("import")?);
+    let status = py::get_of(&import, "status")?;
     if !py::eq_of(status, &json!("succeeded")) {
         push(
             &mut out,
@@ -319,13 +315,13 @@ pub fn problems(found: &Value) -> Steps {
             format!("the import ended with {}", py::repr_of(status)),
         );
     }
-    let readable = or_empty(found, "readable");
+    let readable = or_dict(get("readable")?);
     for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
-        if !readable_has(&readable, &entry) {
+        if !keyring::has_password(&readable, &entry)? {
             push(
                 &mut out,
                 "passwords",
-                format!("{} is not readable in Thoron: {}", site(&entry), py::repr(&readable)),
+                format!("{} is not readable in Thoron: {}", site(&entry), py::str(&readable)),
             );
         }
     }
@@ -333,47 +329,45 @@ pub fn problems(found: &Value) -> Steps {
         ("right after the import", "cookies_now"),
         ("after a restart", "cookies"),
     ] {
-        let jar = get(key).and_then(Value::as_array).cloned().unwrap_or_default();
-        let kept = jar.iter().any(|c| {
-            c.get("value").is_some_and(|v| v == COOKIE.value)
-                && py::truthy_of(c.get("secure"))
-                && py::truthy_of(c.get("httpOnly"))
-        });
+        // `any(c.get("value") == COOKIE["value"] and c.get("secure") and c.get("httpOnly") for c in ... or [])`
+        let jar = py::or_else(get(key)?.cloned().unwrap_or(Value::Null), json!([]));
+        let mut kept = false;
+        for c in py::iter_of(&jar)? {
+            if py::eq_of(py::get_of(&c, "value")?, &json!(COOKIE.value))
+                && py::truthy_of(py::get_of(&c, "secure")?)
+                && py::truthy_of(py::get_of(&c, "httpOnly")?)
+            {
+                kept = true;
+                break;
+            }
+        }
         if !kept {
             push(
                 &mut out,
                 "cookie",
                 format!(
                     "{when} the cookie is not in Thoron's jar as it was: {}",
-                    py::str_of(get(key))
+                    py::str_of(get(key)?)
                 ),
             );
         }
     }
     // Chromium puts imported bookmarks straight onto an empty bookmarks bar, into a folder of their own otherwise
-    // `BOOKMARK not in (found.get("bookmarks") or "")`
-    let bookmarks = get("bookmarks")
-        .filter(|b| py::truthy(b))
-        .cloned()
-        .unwrap_or_else(|| json!(""));
-    if !py::text_in(BOOKMARK, &bookmarks).unwrap_or(false) {
+    let bookmarks = py::or_else(get("bookmarks")?.cloned().unwrap_or(Value::Null), json!(""));
+    if !py::in_of(BOOKMARK, &bookmarks)? {
         push(&mut out, "the data", "the bookmark is not in Thoron's bookmarks");
     }
-    if !py::eq_of(get("history"), &json!([HISTORY])) {
+    if !py::eq_of(get("history")?, &json!([HISTORY])) {
         push(
             &mut out,
             "the data",
             format!(
                 "the history entry is not in Thoron's history: {}",
-                py::str_of(get("history"))
+                py::str_of(get("history")?)
             ),
         );
     }
-    // `text = found.get("report") or ""`, then `secret in text`: Python's `in` on what the report is
-    let text = get("report")
-        .filter(|r| py::truthy(r))
-        .cloned()
-        .unwrap_or_else(|| json!(""));
+    let text = py::or_else(get("report")?.cloned().unwrap_or(Value::Null), json!(""));
     if !py::truthy(&text) {
         push(&mut out, "the report", "there is no import report");
     } else {
@@ -385,7 +379,7 @@ pub fn problems(found: &Value) -> Steps {
             COOKIE.value,
             KEYRING_PASSWORD.username,
         ] {
-            if py::text_in(secret, &text).unwrap_or(false) {
+            if py::in_of(secret, &text)? {
                 push(
                     &mut out,
                     "the report",
@@ -393,36 +387,54 @@ pub fn problems(found: &Value) -> Steps {
                 );
             }
         }
-        if !py::text_in("Thorium", &text).unwrap_or(false) {
+        if !py::in_of("Thorium", &text)? {
             push(&mut out, "the report", "the report does not name Thorium");
         }
     }
-    let before = or_empty(found, "before");
-    let after = or_empty(found, "after");
-    if !py::truthy_of(get("before")) || !py::eq(&before, &after) {
-        let keys: BTreeSet<Text> = [&before, &after]
-            .iter()
-            .filter_map(|m| m.as_object())
-            .flat_map(|m| m.keys().cloned())
-            .collect();
-        let changed: Vec<String> = keys
-            .into_iter()
-            // `.get(k)`: a missing key is None, so a key that is null on one side only did not change
-            .filter(|k| {
-                !py::eq(
-                    before.get(k).unwrap_or(&Value::Null),
-                    after.get(k).unwrap_or(&Value::Null),
-                )
-            })
-            .map(|k| k.repr())
-            .collect();
+    if !py::truthy_of(get("before")?) || !py::eq_of(get("before")?, get("after")?.unwrap_or(&Value::Null)) {
+        let before = or_dict(get("before")?);
+        let after = or_dict(get("after")?);
+        // `set(before) | set(after)`: each set is made whole before the next (its items must be hashable)
+        let as_set = |v: &Value| -> Result<Vec<Value>> {
+            let items = py::iter_of(v)?;
+            if let Some(k) = items.iter().find(|k| matches!(k, Value::List(_) | Value::Map(_))) {
+                return Err(thoron_qa::error::Error::Type(format!(
+                    "unhashable type: '{}'",
+                    k.type_name()
+                )));
+            }
+            Ok(items)
+        };
+        let mut keys: Vec<Value> = Vec::new();
+        for k in as_set(&before)?.into_iter().chain(as_set(&after)?) {
+            if !keys.iter().any(|x| py::eq(x, &k)) {
+                keys.push(k);
+            }
+        }
+        let mut changed = Vec::new();
+        for k in keys {
+            // `(found.get("before") or {}).get(k)`: a key that is not a text is in no dict the probe wrote
+            let of = |m: &Value| -> Result<Value> {
+                match &k {
+                    Value::Str(t) => Ok(py::get_of(m, &t.to_string_lossy())?.cloned().unwrap_or(Value::Null)),
+                    _ => {
+                        py::get_of(m, "")?;
+                        Ok(Value::Null)
+                    }
+                }
+            };
+            if !py::eq(&of(&before)?, &of(&after)?) {
+                changed.push(k);
+            }
+        }
+        let changed = py::sorted(&Value::List(changed))?;
         push(
             &mut out,
             "untouched",
-            format!("Thorium's files changed: [{}]", changed.join(", ")),
+            format!("Thorium's files changed: {}", py::str(&Value::List(changed))),
         );
     }
-    out
+    Ok(out)
 }
 
 /// One machine: put back to its clean state, both browsers installed with the desktop's keyring, the probe run.
@@ -475,7 +487,7 @@ pub fn run_machine(
         let issue = format!("the probe wrote nothing: {}", tail(&read(&out, "probe.txt"), 400));
         return Ok((vec![("probe".into(), vec![issue])], json!({})));
     }
-    Ok((problems(&found), found))
+    Ok((problems(&found)?, found))
 }
 
 /// The command line.

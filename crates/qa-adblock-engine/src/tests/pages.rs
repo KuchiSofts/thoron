@@ -192,7 +192,7 @@ mod strict {
 
     #[test]
     fn test_everything_as_it_should_be() {
-        assert!(native_problems(&good(), &hosts()).is_empty());
+        assert!(native_problems(&good(), &hosts()).unwrap().is_empty());
     }
 
     #[test]
@@ -204,7 +204,7 @@ mod strict {
             .unwrap()
             .push(json!(["harm.example", "/page"]));
         assert_eq!(
-            native_problems(&seen, &hosts()),
+            native_problems(&seen, &hosts()).unwrap(),
             vec!["the doc page was opened (title 'plain')", "the all host was asked"]
         );
     }
@@ -214,7 +214,7 @@ mod strict {
         let mut seen = good();
         seen["host"]["text"] = json!("something else");
         assert_eq!(
-            native_problems(&seen, &hosts()),
+            native_problems(&seen, &hosts()).unwrap(),
             vec!["the blocked host page does not name its site ads.example"]
         );
     }
@@ -224,13 +224,13 @@ mod strict {
         let mut seen = good();
         seen["redirect"] = json!({"title": "plain"});
         seen["onward"]["links"] = json!([]);
-        let found = native_problems(&seen, &hosts());
+        let found = native_problems(&seen, &hosts()).unwrap();
         assert!(found.contains(&"a redirect to a blocked host was followed".to_string()));
         assert!(found.contains(&"the blocked redirector's page does not offer where it sends on to".to_string()));
         let mut seen = good();
         seen["asked"] = json!([[PLAIN_HOST, "/page"]]);
         assert_eq!(
-            native_problems(&seen, &hosts()),
+            native_problems(&seen, &hosts()).unwrap(),
             vec!["the link to where the redirector sends on to did not open it"]
         );
     }
@@ -240,9 +240,9 @@ mod strict {
         let kinds = ["host", "doc", "all", "plain"];
         let mut seen = json!({"host": {"title": "plain"}, "doc": {"title": "plain"}, "all": {"title": "plain"},
                               "plain": {"title": "plain"}});
-        assert!(opened_problems(&seen, &kinds).is_empty());
+        assert!(opened_problems(&seen, &kinds).unwrap().is_empty());
         seen["all"] = json!({"title": BLOCKED_TITLE});
-        assert_eq!(opened_problems(&seen, &kinds).len(), 1);
+        assert_eq!(opened_problems(&seen, &kinds).unwrap().len(), 1);
     }
 
     #[test]
@@ -298,30 +298,59 @@ mod hosts {
         }
     }
 
+    /// Pages that answer something else, judged as Python 3.12 judged them (its words recorded).
+    #[test]
+    fn test_answers_of_another_shape_end_as_python_ended() {
+        let seen = |name: &str, page: Value| {
+            let mut all = json!({});
+            for (n, _, _) in PAGES {
+                all[n] = json!({"title": "a page"});
+            }
+            all[name] = page;
+            all
+        };
+        assert_eq!(
+            before_problems(&seen("plain", json!([1]))).map_err(|e| e.line()),
+            Err("AttributeError: 'list' object has no attribute 'get'".into())
+        );
+        assert_eq!(
+            others_problems(&seen("other", json!("x"))).map_err(|e| e.line()),
+            Err("AttributeError: 'str' object has no attribute 'get'".into())
+        );
+        let mut blocked = json!({});
+        for (n, _, _) in PAGES {
+            blocked[n] = json!({"title": BLOCKED_TITLE, "text": 5});
+        }
+        assert_eq!(
+            stopped_problems(&blocked, &[]).map_err(|e| e.line()),
+            Err("TypeError: argument of type 'int' is not iterable".into())
+        );
+    }
+
     #[test]
     fn test_before() {
-        assert!(before_problems(&all_open()).is_empty());
-        assert_eq!(before_problems(&after()).len(), 3);
+        assert!(before_problems(&all_open()).unwrap().is_empty());
+        assert_eq!(before_problems(&after()).unwrap().len(), 3);
     }
 
     #[test]
     fn test_stopped() {
-        assert!(stopped_problems(&after(), &[OTHER.to_string()]).is_empty());
-        assert_eq!(stopped_problems(&all_open(), &[]).len(), 3);
-        assert_eq!(stopped_problems(&after(), &[PLAIN.to_string()]).len(), 1);
+        assert!(stopped_problems(&after(), &[OTHER.to_string()]).unwrap().is_empty());
+        assert_eq!(stopped_problems(&all_open(), &[]).unwrap().len(), 3);
+        assert_eq!(stopped_problems(&after(), &[PLAIN.to_string()]).unwrap().len(), 1);
         let mut unnamed = after();
         unnamed["plain"] = json!({"title": BLOCKED_TITLE, "text": "Thoron blocked this page"});
-        assert_eq!(stopped_problems(&unnamed, &[]).len(), 1);
+        assert_eq!(stopped_problems(&unnamed, &[]).unwrap().len(), 1);
     }
 
     #[test]
     fn test_others() {
-        assert!(others_problems(&after()).is_empty());
+        assert!(others_problems(&after()).unwrap().is_empty());
         let mut seen = after();
         seen["mention"] = blocked(OTHER);
-        assert_eq!(others_problems(&seen).len(), 1);
+        assert_eq!(others_problems(&seen).unwrap().len(), 1);
         let mut seen = after();
         seen["other"] = json!({"title": "", "text": ""});
-        assert_eq!(others_problems(&seen).len(), 1);
+        assert_eq!(others_problems(&seen).unwrap().len(), 1);
     }
 }

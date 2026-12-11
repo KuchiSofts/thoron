@@ -391,50 +391,73 @@ pub fn id_free(path: &str) -> String {
     ids.replace_all(path, "*").into_owned()
 }
 
-fn params(e: &Value) -> Value {
-    get(e, "params").cloned().unwrap_or(json!({}))
+/// `e.get("params", {})`: Python's get, with its AttributeError for an event that is not a dict.
+fn params(e: &Value) -> Result<Value> {
+    Ok(common::pget(e, "params")?.cloned().unwrap_or_else(|| json!({})))
 }
 
-fn method(e: &Value) -> Option<&str> {
-    get(e, "method").and_then(Value::as_str)
+/// `e.get("method")`.
+fn method(e: &Value) -> Result<Value> {
+    Ok(common::pget(e, "method")?.cloned().unwrap_or(Value::Null))
+}
+
+/// `p.get("request", {}).get("url", "")`.
+fn request_url(p: &Value) -> Result<Value> {
+    let request = common::pget(p, "request")?.cloned().unwrap_or_else(|| json!({}));
+    Ok(common::pget(&request, "url")?.cloned().unwrap_or_else(|| json!("")))
+}
+
+/// The host and path of `urllib.parse.urlsplit(url)` for what a browser gave as an address: a text is split, None
+/// has no host, anything else is Python's error.
+fn split_value(url: &Value) -> Result<(Option<String>, String)> {
+    match url {
+        Value::Str(text) => split_url(&text.to_string_lossy()),
+        Value::Null => Ok((None, String::new())),
+        Value::List(_) | Value::Map(_) => Err(Error::Type(format!("unhashable type: '{}'", url.type_name()))),
+        other => Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'decode'",
+            other.type_name()
+        ))),
+    }
 }
 
 /// One site's load as the events of its tab show it.
 pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Result<Map> {
-    let mut urls: Vec<(Value, String)> = Vec::new();
+    let mut urls: Vec<(Value, Value)> = Vec::new();
     let (mut blocked, mut first_party, mut exceptions, mut loaded) = (0, BTreeSet::new(), 0, false);
     for e in events {
-        let p = params(e);
-        match method(e) {
-            Some("Network.requestWillBeSent") => {
-                let id = get(&p, "requestId").cloned().unwrap_or(Value::Null);
-                let url = get(&p, "request")
-                    .and_then(|r| get(r, "url"))
-                    .map(py::str)
-                    .unwrap_or_default();
-                match urls.iter_mut().find(|(k, _)| py::eq(k, &id)) {
-                    Some(slot) => slot.1 = url,
-                    None => urls.push((id, url)),
+        // `m, p = e.get("method"), e.get("params", {})`
+        let m = method(e)?;
+        let p = params(e)?;
+        if py::eq(&m, &json!("Network.requestWillBeSent")) {
+            // `urls[p.get("requestId")] = p.get("request", {}).get("url", "")`: the value first, then the key
+            let url = request_url(&p)?;
+            let id = py::hashable(common::pget(&p, "requestId")?.unwrap_or(&Value::Null))?.clone();
+            match urls.iter_mut().find(|(k, _)| py::eq(k, &id)) {
+                Some(slot) => slot.1 = url,
+                None => urls.push((id, url)),
+            }
+        } else if py::eq(&m, &json!("Network.loadingFailed"))
+            && py::eq_of(common::pget(&p, "errorText")?, &json!("net::ERR_BLOCKED_BY_CLIENT"))
+        {
+            blocked += 1;
+            // `urlsplit(urls.get(p.get("requestId"), ""))`
+            let id = py::hashable(common::pget(&p, "requestId")?.unwrap_or(&Value::Null))?.clone();
+            let url = urls
+                .iter()
+                .find(|(k, _)| py::eq(k, &id))
+                .map(|(_, u)| u.clone())
+                .unwrap_or_else(|| json!(""));
+            let (host, path) = split_value(&url)?;
+            if let Some(host) = host.filter(|h| !h.is_empty()) {
+                if site_of(&host) == site_of(site) {
+                    first_party.insert(format!("{host}{}", id_free(&path)));
                 }
             }
-            Some("Network.loadingFailed") if py::eq_of(get(&p, "errorText"), &json!("net::ERR_BLOCKED_BY_CLIENT")) => {
-                blocked += 1;
-                let id = get(&p, "requestId").cloned().unwrap_or(Value::Null);
-                let url = urls
-                    .iter()
-                    .find(|(k, _)| py::eq(k, &id))
-                    .map(|(_, u)| u.clone())
-                    .unwrap_or_default();
-                let (host, path) = split_url(&url)?;
-                if let Some(host) = host {
-                    if site_of(&host) == site_of(site) {
-                        first_party.insert(format!("{host}{}", id_free(&path)));
-                    }
-                }
-            }
-            Some("Runtime.exceptionThrown") => exceptions += 1,
-            Some("Page.loadEventFired") => loaded = true,
-            _ => {}
+        } else if py::eq(&m, &json!("Runtime.exceptionThrown")) {
+            exceptions += 1;
+        } else if py::eq(&m, &json!("Page.loadEventFired")) {
+            loaded = true;
         }
     }
     let mut out = Map::new();
@@ -451,17 +474,21 @@ pub fn summarise(site: &str, events: &[Value], text_length: i64) -> Result<Map> 
 }
 
 /// True when a request was blocked or sent to an extension's stand-in.
-pub fn blocker_acted(events: &[Value]) -> bool {
-    events.iter().any(|e| {
-        let p = params(e);
-        (method(e) == Some("Network.loadingFailed")
-            && py::eq_of(get(&p, "errorText"), &json!("net::ERR_BLOCKED_BY_CLIENT")))
-            || (method(e) == Some("Network.requestWillBeSent")
-                && get(&p, "request")
-                    .and_then(|r| get(r, "url"))
-                    .and_then(Value::as_str)
-                    .is_some_and(|u| u.starts_with("chrome-extension://")))
-    })
+pub fn blocker_acted(events: &[Value]) -> Result<bool> {
+    for e in events {
+        let p = params(e)?;
+        if py::eq(&method(e)?, &json!("Network.loadingFailed"))
+            && py::eq_of(common::pget(&p, "errorText")?, &json!("net::ERR_BLOCKED_BY_CLIENT"))
+        {
+            return Ok(true);
+        }
+        if py::eq(&method(e)?, &json!("Network.requestWillBeSent"))
+            && py::text_for(&request_url(&p)?, "startswith")?.starts_with("chrome-extension://")
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn int(value: &Value, name: &str) -> i64 {
@@ -543,8 +570,11 @@ impl Tab {
     }
 
     /// Collect messages for up to `seconds`; false when the connection closed.
-    pub fn pump(&mut self, seconds: f64) -> bool {
-        self.ws.as_mut().is_some_and(|w| w.pump(seconds))
+    pub fn pump(&mut self, seconds: f64) -> Result<bool> {
+        match self.ws.as_mut() {
+            Some(w) => w.pump(seconds),
+            None => Ok(false),
+        }
     }
 
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value> {
@@ -554,8 +584,14 @@ impl Tab {
         }
     }
 
-    fn loaded(&self) -> bool {
-        self.events().iter().any(|e| method(e) == Some("Page.loadEventFired"))
+    /// `any(e["method"] == "Page.loadEventFired" for e in tab.events)`: Python's indexing of each event.
+    fn loaded(&self) -> Result<bool> {
+        for e in self.events() {
+            if py::eq(common::item(e, "method")?, &json!("Page.loadEventFired")) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn close(mut self) {
@@ -576,7 +612,8 @@ fn int_answer(reply: Result<Value>) -> Result<i64> {
         Err(e) if e.is_os() => return Err(e),
         Err(_) => return Ok(0),
     };
-    Ok(match &common::result_value(&reply) {
+    // `.get("result", {}).get("value")` raises AttributeError, which the try does not catch
+    Ok(match &common::result_value(&reply)? {
         Value::Str(s) => py::int(&s.to_string_lossy()).unwrap_or(0),
         other => number_of(other).map(|x| x.trunc() as i64).unwrap_or(0),
     })
@@ -594,17 +631,17 @@ pub fn load_site(port: u16, site: &str) -> Result<Value> {
         tab.call("Network.setUserAgentOverride", json!({"userAgent": USER_AGENT}))?;
         tab.call("Page.navigate", json!({"url": page_url(site)}))?;
         let end = py::monotonic() + LOAD_TIMEOUT_S;
-        while py::monotonic() < end && !tab.loaded() {
-            if !tab.pump(0.5) {
+        while py::monotonic() < end && !tab.loaded()? {
+            if !tab.pump(0.5)? {
                 break;
             }
         }
-        let error = if tab.loaded() {
+        let error = if tab.loaded()? {
             Value::Null
         } else {
             json!(format!("no load in {} s", py::num(LOAD_TIMEOUT_S)))
         };
-        tab.pump(QUIET_AFTER_LOAD_S);
+        tab.pump(QUIET_AFTER_LOAD_S)?;
         let text = int_answer(tab.call(
             "Runtime.evaluate",
             json!({"expression": TEXT_LENGTH_JS, "returnByValue": true}),
@@ -691,10 +728,10 @@ fn wait_ubo(port: u16, mode: &str) -> Result<f64> {
         let done = (|| -> Result<()> {
             tab.call("Page.enable", Value::Null)?;
             tab.call("Page.navigate", json!({"url": "chrome://settings/content/ads"}))?;
-            tab.pump(3.0);
+            tab.pump(3.0)?;
             let allow = settings_call("site")?.unwrap_or_default();
             tab.call("Runtime.evaluate", json!({"expression": allow}))?;
-            tab.pump(1.0);
+            tab.pump(1.0)?;
             Ok(())
         })();
         tab.close();
@@ -711,8 +748,8 @@ fn wait_ubo(port: u16, mode: &str) -> Result<f64> {
                 "Page.navigate",
                 json!({"url": format!("http://127.0.0.1:{}/?{n}", server.port())}),
             )?;
-            tab.pump(3.0);
-            Ok(blocker_acted(tab.events()))
+            tab.pump(3.0)?;
+            blocker_acted(tab.events())
         })();
         tab.close();
         if acted? {
@@ -938,17 +975,17 @@ fn find_inner(port: u16, site: &str) -> Result<String> {
         tab.call("Network.setUserAgentOverride", json!({"userAgent": USER_AGENT}))?;
         tab.call("Page.navigate", json!({"url": page_url(site)}))?;
         let end = py::monotonic() + LOAD_TIMEOUT_S;
-        while py::monotonic() < end && !tab.loaded() {
-            if !tab.pump(0.5) {
+        while py::monotonic() < end && !tab.loaded()? {
+            if !tab.pump(0.5)? {
                 break;
             }
         }
-        tab.pump(QUIET_AFTER_LOAD_S);
+        tab.pump(QUIET_AFTER_LOAD_S)?;
         let reply = tab.call(
             "Runtime.evaluate",
             json!({"expression": INNER_LINK_JS, "returnByValue": true}),
         )?;
-        let value = common::result_value(&reply);
+        let value = common::result_value(&reply)?;
         Ok(if py::truthy(&value) {
             py::str(&value)
         } else {

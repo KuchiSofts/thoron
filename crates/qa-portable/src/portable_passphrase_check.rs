@@ -233,10 +233,7 @@ impl Session {
             ws.close();
         }
         let target = site::open(self.port, url)?;
-        let address = target
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        self.ws = Some(WebSocket::new(&py::str(address))?);
+        self.ws = Some(WebSocket::of_target(&target, 30.0)?);
         py::sleep(settle);
         Ok(())
     }
@@ -250,37 +247,31 @@ impl Session {
             "Runtime.evaluate",
             json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
         )?;
-        Ok(reply
-            .get("result")
-            .and_then(|r| r.get("value"))
-            .cloned()
-            .unwrap_or(Value::Null))
+        // `reply.get("result", {}).get("value")`
+        let result = py::get_of(&reply, "result")?.cloned().unwrap_or_else(|| json!({}));
+        Ok(py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null))
     }
 
-    /// `run(expression) or ""` as text.
-    pub fn run_text(&mut self, expression: &str) -> Result<String> {
-        let value = self.run(expression)?;
-        Ok(if py::truthy(&value) {
-            py::str(&value)
-        } else {
-            String::new()
-        })
+    /// `run(expression) or ""`: what the page gave, as it is.
+    pub fn run_text(&mut self, expression: &str) -> Result<Value> {
+        Ok(py::or_else(self.run(expression)?, json!("")))
     }
 
-    pub fn body(&mut self, url: &str) -> Result<String> {
+    pub fn body(&mut self, url: &str) -> Result<Value> {
         self.go(url, 1.5)?;
         self.run_text("document.body.innerText")
     }
 
-    pub fn wait_text(&mut self, element: &str, want: &str, timeout: f64) -> Result<String> {
+    pub fn wait_text(&mut self, element: &str, want: &str, timeout: f64) -> Result<Value> {
         let end = crate::util::now() + timeout;
-        let mut text = String::new();
+        let mut text = json!("");
         while crate::util::now() < end {
             text = self.run_text(&format!(
                 "document.getElementById({}).textContent",
                 py::dumps(&json!(element))
             ))?;
-            if text.contains(want) {
+            // `want in text`: Python's in on what the page gave
+            if py::in_of(want, &text)? {
                 return Ok(text);
             }
             py::sleep(0.5);
@@ -316,9 +307,12 @@ pub fn local_state(user_data: &Path) -> Result<Value> {
     py::loads(&files::read_text(&user_data.join("Local State"))?)
 }
 
-/// `state.get(a, {}).get(b)`.
-pub fn dig<'a>(state: &'a Value, a: &str, b: &str) -> Option<&'a Value> {
-    state.get(a).and_then(|v| v.get(b))
+/// `state.get(a, {}).get(b)`, with Python's get on the browser's Local State.
+pub fn dig<'a>(state: &'a Value, a: &str, b: &str) -> Result<Option<&'a Value>> {
+    match py::get_of(state, a)? {
+        Some(inner) => py::get_of(inner, b),
+        None => Ok(None),
+    }
 }
 
 /// The cookie is in the profile's database, encrypted (v10), and its value is not there as it is.
@@ -432,7 +426,7 @@ impl Check<'_> {
 
     fn cookie_seen(&self, s: &mut Session) -> Result<bool> {
         let body = s.body(&self.cookies.url("/get"))?;
-        Ok(body.contains(&format!("thoronportable={}", self.cookies.value)))
+        py::in_of(&format!("thoronportable={}", self.cookies.value), &body)
     }
 }
 
@@ -491,22 +485,37 @@ pub fn remove_script() -> String {
 }
 
 /// `text[-4:]`.
-pub fn last4(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    chars[chars.len().saturating_sub(4)..].iter().collect()
+/// `recovery[-4:]`: the last four of a text or a list, Python's TypeError for what does not slice.
+pub fn last4(value: &Value) -> Result<Value> {
+    match value {
+        Value::Str(text) => {
+            let points: Vec<_> = text.code_points().collect();
+            let from = points.len().saturating_sub(4);
+            Ok(Value::Str(thoron_common::pyjson::Text::from_code_points(
+                points[from..].iter().copied(),
+            )))
+        }
+        Value::List(items) => Ok(Value::List(items[items.len().saturating_sub(4)..].to_vec())),
+        // a dict is looked up with the slice as its key (Python 3.12 hashes slices)
+        Value::Map(_) => Err(Error::Key("slice(-4, None, None)".into())),
+        other => Err(Error::Type(format!(
+            "'{}' object is not subscriptable",
+            other.type_name()
+        ))),
+    }
 }
 
-fn lock_on_page(s: &mut Session) -> Result<String> {
+fn lock_on_page(s: &mut Session) -> Result<Value> {
     s.go(PAGE_URL, 3.0)?;
     s.page(&lock_script(&js(PASSPHRASE), true, 19))?;
     py::sleep(1.5);
     let recovery = s.run_text("document.getElementById('recovery-key').textContent")?;
-    s.page(&last_group_script(&js(&last4(&recovery)), 19))?;
+    s.page(&last_group_script(&py::dumps(&last4(&recovery)?), 19))?;
     s.wait_text("message", "locked with your passphrase", 90.0)?;
     Ok(recovery)
 }
 
-fn locked_flag(state: &Value) -> Option<&Value> {
+fn locked_flag(state: &Value) -> Result<Option<&Value>> {
     dig(state, "thoron_portable", "locked")
 }
 
@@ -532,6 +541,8 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     s.close()?;
     *session = None;
     let state = local_state(&c.user_data)?;
+    // `recovery.replace("-", "")` is the next thing done with it
+    let recovery = py::text_for(&recovery, "replace")?;
     let mut found = if before_lock {
         Vec::new()
     } else {
@@ -543,10 +554,10 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     if !key_file.is_file() {
         found.push("lock: no key file".into());
     }
-    if dig(&state, "os_crypt", "encrypted_key").is_some_and(py::truthy) {
+    if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
         found.push("lock: Local State still holds the key".into());
     }
-    if !is_true(locked_flag(&state)) {
+    if !is_true(locked_flag(&state)?) {
         found.push("lock: the copy is not marked as locked".into());
     }
     if !cookie_encrypted(&c.user_data, &c.cookies.value)? {
@@ -667,10 +678,10 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     } else {
         vec!["forget: the next start did not ask for the passphrase".to_string()]
     };
-    if !forgotten.contains("forgotten") {
-        found.push(format!("forget: the page said {}", repr(&forgotten)));
+    if !py::in_of("forgotten", &forgotten)? {
+        found.push(format!("forget: the page said {}", py::repr(&forgotten)));
     }
-    c.report("forget", found, &forgotten);
+    c.report("forget", found, &py::str(&forgotten));
 
     // change
     let s = session.as_mut().expect("still open");
@@ -683,10 +694,10 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     let said = c.unlock(&proc, NEW_PASSPHRASE, false, false, PASSPHRASE)?;
     *session = Some(Session::new(proc, &c.user_data)?);
     let s = session.as_mut().expect("just made");
-    let mut found = if changed.contains("changed") {
+    let mut found = if py::in_of("changed", &changed)? {
         Vec::new()
     } else {
-        vec![format!("change: the page said {}", repr(&changed))]
+        vec![format!("change: the page said {}", py::repr(&changed))]
     };
     if !said.contains("does not open") {
         found.push(format!("change: the old passphrase was answered {}", repr(&said)));
@@ -732,18 +743,18 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     s.close()?;
     *session = None;
     let state = local_state(&c.user_data)?;
-    let mut found = if removed.contains("removed") {
+    let mut found = if py::in_of("removed", &removed)? {
         Vec::new()
     } else {
-        vec![format!("remove: the page said {}", repr(&removed))]
+        vec![format!("remove: the page said {}", py::repr(&removed))]
     };
     if key_file.exists() {
         found.push("remove: the key file is still there".into());
     }
-    if !dig(&state, "os_crypt", "encrypted_key").is_some_and(py::truthy) {
+    if !dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
         found.push("remove: Local State has no key".into());
     }
-    if !is_false(locked_flag(&state)) {
+    if !is_false(locked_flag(&state)?) {
         found.push("remove: the copy is still marked as locked".into());
     }
     let mut proc = c.start()?;
@@ -759,7 +770,7 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
         s.close()?;
         *session = None;
     }
-    c.report("remove", found, &removed);
+    c.report("remove", found, &py::str(&removed));
 
     // missing
     *session = Some(Session::new(c.start()?, &c.user_data)?);
@@ -772,7 +783,7 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     let boxed = c.win.wait_dialog(proc.pid(), IDNO, 60.0)?;
     c.win.press(boxed, IDNO);
     proc.wait_timeout(60.0)?;
-    let still = is_true(locked_flag(&local_state(&c.user_data)?));
+    let still = is_true(locked_flag(&local_state(&c.user_data)?)?);
     let proc = c.start()?;
     let boxed = c.win.wait_dialog(proc.pid(), IDYES, 60.0)?;
     c.win.press(boxed, IDYES);
@@ -784,7 +795,7 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     } else {
         vec!["missing: No did not keep the copy marked as locked".to_string()]
     };
-    if !is_false(locked_flag(&local_state(&c.user_data)?)) {
+    if !is_false(locked_flag(&local_state(&c.user_data)?)?) {
         found.push("missing: Yes left the copy marked as locked".into());
     }
     c.report("missing", found, "No quit, Yes started without");

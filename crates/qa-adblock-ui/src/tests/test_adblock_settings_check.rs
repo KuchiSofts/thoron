@@ -52,7 +52,7 @@ fn test_the_page_asks_every_probe_host() {
 fn test_blocked_reads_the_pages_results() {
     let results = json!({"easy-host.test": "blocked", "list-host.test": "loaded"});
     assert_eq!(
-        sc::blocked(&results),
+        sc::blocked(&results).unwrap(),
         json!({"easy": true, "list": false, "mine": null})
     );
 }
@@ -64,7 +64,10 @@ fn test_a_step_that_matches_has_no_problems() {
                      "cookie": ""});
     let want = json!({"blocked": {"easy": true, "list": false, "mine": true}, "message": "saved", "bad": false,
                       "rows": 8});
-    assert_eq!(sc::step_problems("my filters", &want, &got), Vec::<String>::new());
+    assert_eq!(
+        sc::step_problems("my filters", &want, &got).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -75,7 +78,7 @@ fn test_each_difference_is_named() {
     let want = json!({"blocked": {"easy": true, "list": false, "mine": true}, "message": "saved", "bad": false,
                       "rows": 8, "custom": 0, "no_cookie": "thoron_trusted", "checked": {"easylist": false},
                       "not_applied": true});
-    let problems = sc::step_problems("s", &want, &got);
+    let problems = sc::step_problems("s", &want, &got).unwrap();
     let text = problems.join("\n");
     for word in [
         "easy",
@@ -112,7 +115,9 @@ fn test_each_difference_is_named() {
 fn test_an_undecided_probe_is_a_problem_not_a_pass() {
     let got = json!({"blocked": {"easy": null}, "message": "", "bad": false, "rows": 8});
     assert_eq!(
-        sc::step_problems("s", &json!({"blocked": {"easy": false}}), &got).len(),
+        sc::step_problems("s", &json!({"blocked": {"easy": false}}), &got)
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -120,7 +125,7 @@ fn test_an_undecided_probe_is_a_problem_not_a_pass() {
 #[test]
 fn test_an_interrupted_state_names_the_settings_as_being_read() {
     let state = json!({"version": "1", "engine": true, "settings": "abc123", "result": "x", "lists": {}});
-    let faked = sc::interrupted(&state);
+    let faked = sc::interrupted(&state).unwrap();
     assert_eq!(faked["building"], json!("abc123"));
     assert_ne!(faked["settings"], json!("abc123"));
     assert_eq!(state["settings"], json!("abc123")); // the original is left alone
@@ -130,7 +135,7 @@ fn test_an_interrupted_state_names_the_settings_as_being_read() {
 #[test]
 fn test_a_state_of_another_version_keeps_everything_but_its_version() {
     let state = json!({"version": "158.0.1.2", "engine": true, "settings": "abc", "lists": {"easylist": {}}});
-    let other = sc::other_version(&state);
+    let other = sc::other_version(&state).unwrap();
     assert_ne!(other["version"], state["version"]);
     let without = |v: &Value| -> Map {
         v.as_object()
@@ -176,4 +181,45 @@ fn the_browser_is_started_as_the_python_check_starts_it() {
     );
     assert!(args.contains(&"--thoron-adblock-lists-url-for-testing=http://127.0.0.1:8123/lists/".to_string()));
     assert_eq!(args.last().unwrap(), "about:blank");
+}
+
+/// What a page never shows, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_page_of_another_shape_ends_as_python_ended() {
+    let line = |want: Value, got: Value| sc::step_problems("s", &want, &got).map_err(|e| e.line());
+    let not_iterable = || Err("TypeError: argument of type 'int' is not iterable".to_string());
+    assert_eq!(line(json!({"message": "saved"}), json!({"message": 5})), not_iterable());
+    assert_eq!(line(json!({"title": "T"}), json!({"titles": 5})), not_iterable());
+    assert_eq!(
+        line(json!({"checked": {"easylist": true}}), json!({"checked": [1]})),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    // `in` on a text is Python's substring test
+    assert_eq!(line(json!({"title": "T"}), json!({"titles": "xTx"})), Ok(vec![]));
+}
+
+/// A state file or page answer of another shape ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_state_or_answer_of_another_shape_ends_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Value>| r.map_err(|e| e.line());
+    let no = |t: &str| Err(format!("AttributeError: '{t}' object has no attribute 'get'"));
+    assert_eq!(line(sc::interrupted(&json!([]))), no("list"));
+    assert_eq!(line(sc::interrupted(&json!(5))), no("int"));
+    assert_eq!(
+        line(sc::other_version(&json!([]))),
+        Err("TypeError: list indices must be integers or slices, not str".into())
+    );
+    assert_eq!(
+        line(sc::other_version(&json!("x"))),
+        Err("TypeError: 'str' object does not support item assignment".into())
+    );
+    assert_eq!(line(sc::blocked(&json!([1]))), no("list"));
+    assert_eq!(
+        line(sc::blocked(&json!({"easy-host.test": ["blocked"]}))),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(
+        line(sc::blocked(&json!({"easy-host.test": 5}))),
+        Ok(json!({"easy": null, "list": null, "mine": null}))
+    );
 }

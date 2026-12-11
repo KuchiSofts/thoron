@@ -98,23 +98,25 @@ impl Site {
 }
 
 /// What is wrong after one step: `seen` is what the page saw, `sent` the Cookie header the site got.
-pub fn kept_problems(step: &str, seen: &Value, sent: &str, session_wanted: bool) -> Vec<String> {
+pub fn kept_problems(step: &str, seen: &Value, sent: &str, session_wanted: bool) -> Result<Vec<String>> {
     let repr = thoron_common::python::repr;
     let mut out = Vec::new();
-    let cookie = seen
-        .get("cookie")
-        .filter(|c| py::truthy(c))
-        .map_or(String::new(), py::str);
-    if !sent.contains(LASTING) || !cookie.contains(LASTING) {
+    // `LASTING not in sent or LASTING not in (seen.get("cookie") or "")`
+    let gone = !sent.contains(LASTING) || {
+        let cookie = py::or_else(py::get_of(seen, "cookie")?.cloned().unwrap_or(Value::Null), json!(""));
+        !py::in_of(LASTING, &cookie)?
+    };
+    if gone {
         out.push(format!(
             "{step}: the lasting cookie is gone (sent {}): a sign-in would be lost",
             repr(sent)
         ));
     }
-    if !py::eq_of(seen.get("stored"), &json!(STORED.1)) {
+    let stored = py::get_of(seen, "stored")?;
+    if !py::eq_of(stored, &json!(STORED.1)) {
         out.push(format!(
             "{step}: the site's storage holds {}, not {}",
-            py::repr_of(seen.get("stored")),
+            py::repr_of(stored),
             repr(STORED.1)
         ));
     }
@@ -124,7 +126,7 @@ pub fn kept_problems(step: &str, seen: &Value, sent: &str, session_wanted: bool)
     if session_wanted && !sent.contains(SESSION) {
         out.push(format!("{step}: the session cookie is missing while the session lasts"));
     }
-    out
+    Ok(out)
 }
 
 /// One start of `browser` on the profile: the site at `path` (with `store`: the storage written too); what the
@@ -173,8 +175,9 @@ fn visit(browser: &Path, profile: &Path, path: &str, store: bool, site: &Site) -
                 py::sleep(2.0);
             }
             let reply = util::evaluate(&mut ws, READ)?;
-            let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-            util::loads_or(result.get("value").unwrap_or(&Value::Null), "{}")
+            // `json.loads(reply["result"].get("value") or "{}")`
+            let result = py::subscript(&reply, &json!("result"))?;
+            util::loads_or(py::get_of(&result, "value")?.unwrap_or(&Value::Null), "{}")
         })();
         ws.close();
         let seen = seen?;
@@ -191,28 +194,33 @@ fn visit(browser: &Path, profile: &Path, path: &str, store: bool, site: &Site) -
 pub fn run(older: &Path, newer: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
     let profile = files::mkdtemp("cookies-", work)?;
     let mut problems = Vec::new();
-    let mut step = |name: &str, found: Vec<String>, seen: &Value| {
-        let cookie = seen.get("cookie").filter(|c| py::truthy(c));
-        let count = cookie.map_or(0, |c| py::str(c).split(';').count());
+    // `f"... storage {seen.get('stored')!r}, {len((seen.get('cookie') or '').split(';')) if seen.get('cookie') else 0}
+    // cookie(s) visible"`: the `.get`s run first, then the split on what the cookie is
+    let mut step = |name: &str, found: Vec<String>, seen: &Value| -> Result<()> {
+        let stored = py::repr_of(py::get_of(seen, "stored")?);
+        let count = match py::get_of(seen, "cookie")?.filter(|c| py::truthy(c)) {
+            Some(cookie) => py::text_for(cookie, "split")?.split(';').count(),
+            None => 0,
+        };
         let _ = writeln!(
             out,
-            "{}  {name}: storage {}, {count} cookie(s) visible",
-            if found.is_empty() { "PASS" } else { "FAIL" },
-            py::repr_of(seen.get("stored"))
+            "{}  {name}: storage {stored}, {count} cookie(s) visible",
+            if found.is_empty() { "PASS" } else { "FAIL" }
         );
         problems.extend(found);
+        Ok(())
     };
     let ran = (|| -> Result<()> {
         let mut site = Site::new()?;
         let steps = (|| -> Result<()> {
             let (seen, sent) = visit(older, &profile, "/set", true, &site)?;
-            step("set", kept_problems("set", &seen, &sent, true), &seen);
+            step("set", kept_problems("set", &seen, &sent, true)?, &seen)?;
             let (seen, sent) = visit(older, &profile, "/read", false, &site)?;
-            step("restart", kept_problems("restart", &seen, &sent, false), &seen);
+            step("restart", kept_problems("restart", &seen, &sent, false)?, &seen)?;
             let (seen, sent) = visit(newer, &profile, "/read", false, &site)?;
-            step("update", kept_problems("update", &seen, &sent, false), &seen);
+            step("update", kept_problems("update", &seen, &sent, false)?, &seen)?;
             let (seen, sent) = visit(newer, &profile, "/read", false, &site)?;
-            step("again", kept_problems("again", &seen, &sent, false), &seen);
+            step("again", kept_problems("again", &seen, &sent, false)?, &seen)?;
             Ok(())
         })();
         site.server.shutdown();

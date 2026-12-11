@@ -414,10 +414,7 @@ mod imp {
         )?;
         py::sleep(4.0);
         let socket = |target: &Value| -> Result<String> {
-            target
-                .get("webSocketDebuggerUrl")
-                .map(py::str)
-                .ok_or_else(|| Error::key("webSocketDebuggerUrl"))
+            thoron_qa::cdp::address(&py::subscript(target, &json!("webSocketDebuggerUrl"))?)
         };
         let mut ws = WebSocket::new(&socket(&page)?)?;
         let expression = format!(
@@ -436,7 +433,7 @@ mod imp {
         guide.set("seed", seeded.clone());
         guide.note(json!(["seed", seeded]));
         ws.close();
-        let version = version.ok_or_else(|| Error::Value("'NoneType' object is not subscriptable".into()))?;
+        let version = version.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
         let mut browser = WebSocket::new(&socket(&version)?)?;
         let _ = browser.call("Browser.close", json!({}));
         chrome.wait_timeout(60.0)?;

@@ -93,79 +93,129 @@ pub fn code(shown: &str) -> String {
     first.split('-').next().unwrap_or("").to_lowercase()
 }
 
-fn path_of(url: &str) -> &str {
-    url.split('?').next().unwrap_or("")
+/// `code(value)` of a cell as Python ran it: what is not a text has no `strip` (AttributeError).
+fn code_of(value: &Value) -> Result<String> {
+    Ok(code(&py::text_for(value, "strip")?))
 }
 
-pub fn row_for<'a>(rows: &'a [Row], path: &str) -> Option<&'a Row> {
-    rows.iter().rev().find(|r| path_of(&r.url).ends_with(path))
+/// `r.get("url", "").split("?")[0]`.
+fn path_of(row: &Value) -> Result<String> {
+    let empty = Value::Str("".into());
+    let url = py::text_for(py::get_of(row, "url")?.unwrap_or(&empty), "split")?;
+    Ok(url.split('?').next().unwrap_or("").to_string())
 }
 
-pub fn plain_problems(rows: &[Row]) -> Vec<String> {
+/// `row_for(rows, path)`: the last row whose address ends with `path`.
+pub fn row_for(rows: &Value, path: &str) -> Result<Option<Value>> {
+    let mut found = None;
+    for r in py::iter_of(rows)? {
+        if path_of(&r)?.ends_with(path) {
+            found = Some(r);
+        }
+    }
+    Ok(found)
+}
+
+pub fn plain_problems(rows: &Value) -> Result<Vec<String>> {
     let repr = thoron_common::python::repr;
     let mut out = Vec::new();
     for (path, (declared, _, language)) in PAGES {
         if !declared.is_empty() {
             continue;
         }
-        match row_for(rows, path) {
+        match row_for(rows, path)? {
             None => out.push(format!("plain: no detection was listed for {path}")),
-            Some(row) if code(&row.detected) != language || code(&row.adopted) != language => out.push(format!(
-                "plain: {path} is in {}; detected {}, adopted {}",
-                repr(language),
-                repr(&row.detected),
-                repr(&row.adopted)
-            )),
-            Some(_) => {}
+            Some(row) => {
+                let detected = py::index_of(&row, "detected")?;
+                let wrong = code_of(detected)? != language || code_of(py::index_of(&row, "adopted")?)? != language;
+                if wrong {
+                    out.push(format!(
+                        "plain: {path} is in {}; detected {}, adopted {}",
+                        repr(language),
+                        py::repr(detected),
+                        py::repr(py::index_of(&row, "adopted")?)
+                    ));
+                }
+            }
         }
     }
-    out
+    Ok(out)
 }
 
-pub fn declared_problems(rows: &[Row]) -> Vec<String> {
+pub fn declared_problems(rows: &Value) -> Result<Vec<String>> {
     let repr = thoron_common::python::repr;
     let mut out = Vec::new();
     for (path, (declared, _, language)) in PAGES {
         if declared.is_empty() {
             continue;
         }
-        match row_for(rows, path) {
+        match row_for(rows, path)? {
             None => out.push(format!("declared: no detection was listed for {path}")),
-            Some(row) if code(&row.adopted) != language => out.push(format!(
-                "declared: {path} says {} and is in {}; adopted {}",
-                repr(declared),
-                repr(language),
-                repr(&row.adopted)
-            )),
-            Some(_) => {}
+            Some(row) => {
+                let adopted = py::index_of(&row, "adopted")?;
+                if code_of(adopted)? != language {
+                    out.push(format!(
+                        "declared: {path} says {} and is in {}; adopted {}",
+                        repr(declared),
+                        repr(language),
+                        py::repr(adopted)
+                    ));
+                }
+            }
         }
     }
-    out
+    Ok(out)
 }
 
-pub fn built_in_problems(rows: &[Row]) -> Vec<String> {
-    let seen: Vec<&Row> = rows
-        .iter()
-        .filter(|r| PAGES.iter().any(|(p, _)| path_of(&r.url).ends_with(p)))
-        .collect();
-    if seen.is_empty() {
-        return vec!["built-in: no detection was listed".into()];
+pub fn built_in_problems(rows: &Value) -> Result<Vec<String>> {
+    let mut seen = Vec::new();
+    for r in py::iter_of(rows)? {
+        // `any(r.get("url", "").split("?")[0].endswith(p) for p in PAGES)`
+        let path = path_of(&r)?;
+        if PAGES.iter().any(|(p, _)| path.ends_with(p)) {
+            seen.push(r);
+        }
     }
-    let mut other: Vec<String> = seen
-        .iter()
-        .map(|r| py::strip(&r.by).to_string())
-        .filter(|by| by != BUILT_IN)
-        .collect();
-    other.sort();
+    if seen.is_empty() {
+        return Ok(vec!["built-in: no detection was listed".into()]);
+    }
+    let mut other = Vec::new();
+    for r in &seen {
+        let by = py::strip(&py::text_for(py::index_of(r, "by")?, "strip")?).to_string();
+        if by != BUILT_IN {
+            other.push(by);
+        }
+    }
+    other.sort_by(|a, b| a.chars().map(u32::from).cmp(b.chars().map(u32::from)));
     other.dedup();
     if other.is_empty() {
-        Vec::new()
+        Ok(Vec::new())
     } else {
-        vec![format!(
+        Ok(vec![format!(
             "built-in: detections were made by {}, not only by {BUILT_IN}",
             thoron_common::python::list(&other)
-        )]
+        )])
     }
+}
+
+/// `[(r["url"].rsplit("/", 1)[-1], r["detected"], r["adopted"], r["by"]) for r in rows]`, as printed.
+pub fn shown(rows: &Value) -> Result<String> {
+    let mut parts = Vec::new();
+    for r in py::iter_of(rows)? {
+        let url = py::text_for(py::index_of(&r, "url")?, "rsplit")?;
+        let last = Value::Str(url.rsplit('/').next().unwrap_or("").into());
+        let items = [
+            last,
+            py::index_of(&r, "detected")?.clone(),
+            py::index_of(&r, "adopted")?.clone(),
+            py::index_of(&r, "by")?.clone(),
+        ];
+        parts.push(format!(
+            "({})",
+            items.iter().map(py::repr).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Ok(format!("[{}]", parts.join(", ")))
 }
 
 /// The local pages, served from when this is made until it is dropped.
@@ -175,7 +225,7 @@ pub fn pages() -> Result<Server> {
             let _ = reply.send_error(501, Some(&format!("Unsupported method ('{}')", request.method)));
             return;
         }
-        let path = path_of(&request.path);
+        let path = request.path.split('?').next().unwrap_or("");
         let found = PAGES.iter().find(|(p, _)| *p == path);
         let body = found.map_or_else(|| b"none".to_vec(), |(_, (declared, text, _))| page(declared, text));
         reply.send_response(if found.is_some() { 200 } else { 404 });
@@ -187,24 +237,12 @@ pub fn pages() -> Result<Server> {
     })?)
 }
 
-fn rows_of(value: &Value) -> Result<Vec<Row>> {
-    let items = value
-        .as_array()
-        .ok_or_else(|| Error::Value(format!("not a list: {}", py::repr(value))))?;
-    items
-        .iter()
-        .map(|r| {
-            let field = |key: &str| r.get(key).map(py::str).ok_or_else(|| Error::key(key));
-            let (url, detected, adopted, by) = (field("url")?, field("detected")?, field("adopted")?, field("by")?);
-            Ok(Row {
-                url,
-                declared: r.get("declared").map(py::str).unwrap_or_default(),
-                detected,
-                by,
-                adopted,
-            })
-        })
-        .collect()
+impl Row {
+    /// The row as the internals page's script gives it.
+    pub fn value(&self) -> Value {
+        thoron_common::pyjson::json!({"url": self.url, "declared": self.declared, "detected": self.detected,
+                                       "by": self.by, "adopted": self.adopted})
+    }
 }
 
 /// The check; its problems.
@@ -244,25 +282,19 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
             py::sleep(WAIT_S);
         }
         let reply = util::evaluate(internals, READ_LOG)?;
-        let rows = rows_of(&util::loads_or(&util::result_value(&reply), "[]")?)?;
+        let rows = util::loads_or(&util::result_value(&reply)?, "[]")?;
+        // the three steps are all worked out before anything is printed, as Python's tuple of them was
         let steps = [
-            ("plain", plain_problems(&rows)),
-            ("declared", declared_problems(&rows)),
-            ("built-in", built_in_problems(&rows)),
+            ("plain", plain_problems(&rows)?),
+            ("declared", declared_problems(&rows)?),
+            ("built-in", built_in_problems(&rows)?),
         ];
         for (name, found) in steps {
-            let shown: Vec<String> = rows
-                .iter()
-                .map(|r| {
-                    let last = r.url.rsplit('/').next().unwrap_or("");
-                    util::tuple_repr(&[last, &r.detected, &r.adopted, &r.by])
-                })
-                .collect();
+            let shown = shown(&rows)?;
             let _ = writeln!(
                 out,
-                "{}  {name}: [{}]",
-                if found.is_empty() { "PASS" } else { "FAIL" },
-                shown.join(", ")
+                "{}  {name}: {shown}",
+                if found.is_empty() { "PASS" } else { "FAIL" }
             );
             problems.extend(found);
         }

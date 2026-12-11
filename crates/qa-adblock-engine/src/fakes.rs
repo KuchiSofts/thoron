@@ -17,7 +17,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::py;
 
-use crate::common::{self, eval_value, get, open_tab};
+use crate::common::{self, eval_value, open_tab};
 use crate::Options;
 
 pub const PAGE_HOST: &str = "fakes-check.test";
@@ -54,12 +54,12 @@ pub const WANT: [(&str, i64, &str); 3] = [
 ];
 
 /// `step_problems()`: `seen` is what each call got; `asked` the addresses the server was asked for.
-pub fn step_problems(seen: &Value, asked: &[String]) -> Vec<String> {
+pub fn step_problems(seen: &Value, asked: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for (step, status, path) in WANT {
-        let got = common::get_object(seen, step);
-        let wrong_status = !py::eq_of(get(&got, "status"), &json!(status));
-        if wrong_status || (status == 200 && !py::eq_of(get(&got, "text"), &json!(""))) {
+        let got = common::pget_object(seen, step)?;
+        let wrong_status = !py::eq_of(common::pget(&got, "status")?, &json!(status));
+        if wrong_status || (status == 200 && !py::eq_of(common::pget(&got, "text")?, &json!(""))) {
             let empty = if status != 0 { " with an empty answer" } else { "" };
             out.push(format!("{step}: got {}, not status {status}{empty}", py::repr(&got)));
         }
@@ -67,7 +67,7 @@ pub fn step_problems(seen: &Value, asked: &[String]) -> Vec<String> {
             out.push(format!("{step}: the request for {path} reached the server"));
         }
     }
-    out
+    Ok(out)
 }
 
 fn answer(reply: &mut Responder, body: &str, kind: &str) {
@@ -126,11 +126,11 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         tabs.push(open_tab(devtools, &format!("http://{PAGE_HOST}/page.html"))?);
         py::sleep(SETTLE_S);
         let seen = common::loads_or(&eval_value(&mut tabs[1], CALLS)?, "{}")?;
-        let found = step_problems(&seen, &asked.lock().unwrap_or_else(|e| e.into_inner()));
+        let found = step_problems(&seen, &asked.lock().unwrap_or_else(|e| e.into_inner()))?;
         for (step, _, _) in WANT {
             let mine: Vec<&String> = found.iter().filter(|f| f.starts_with(&format!("{step}:"))).collect();
             let verdict = if mine.is_empty() { "PASS" } else { "FAIL" };
-            let _ = writeln!(out, "{verdict}  {step}: {}", py::str_of(get(&seen, step)));
+            let _ = writeln!(out, "{verdict}  {step}: {}", py::str_of(common::pget(&seen, step)?));
         }
         problems.extend(found);
         Ok(())

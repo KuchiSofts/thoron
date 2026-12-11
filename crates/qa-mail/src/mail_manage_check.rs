@@ -17,8 +17,8 @@ use thoron_qa::mail_manage_check::{mailbox_edit, Page, A, B, PASSWORD_A, PASSWOR
 use thoron_qa::{files, py};
 
 use crate::common::{
-    attr_get, caught, close_finally, ended, get, get_none, get_or, items, json_text, list, loads, sorted, tuple,
-    verdict, Steps, EMPTY, NO_ITEMS,
+    account_of, accounts_of, attr_get, caught, close_finally, ended, get, get_none, get_or, json_text, list, loads,
+    pget, sorted, tuple, verdict, Steps, EMPTY, NO_ITEMS,
 };
 
 pub const NEW_PASSWORD: &str = "made-up-pass-a3";
@@ -48,11 +48,8 @@ pub fn fay() -> String {
 }
 
 /// `emails(state)`: the accounts' addresses, in the list's order.
-pub fn emails(state: &Value) -> Vec<Value> {
-    items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .map(|a| get_none(a, "email").clone())
-        .collect()
+pub fn emails(state: &Value) -> Result<Vec<Value>> {
+    accounts_of(state)?.iter().map(|a| pget(a, "email")).collect()
 }
 
 fn reprs(values: &[Value]) -> String {
@@ -64,11 +61,8 @@ fn are(values: &[Value], want: &[&str]) -> bool {
 }
 
 /// `account(state, email)`: the account of that address ({} when there is none).
-pub fn account<'a>(state: &'a Value, email: &str) -> &'a Value {
-    items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .find(|a| py::eq(get_none(a, "email"), &json!(email)))
-        .unwrap_or(&EMPTY)
+pub fn account(state: &Value, email: &str) -> Result<Value> {
+    account_of(state, email)
 }
 
 fn unread_and_problem(found: &Value) -> String {
@@ -104,7 +98,7 @@ pub fn order_problems(
 }
 
 /// `refused_problems(answer, state)`: an edit with a wrong password is refused and changes nothing.
-pub fn refused_problems(answer: &Value, state: &Value) -> Vec<String> {
+pub fn refused_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if !py::eq(answer, &json!("sign-in")) {
         out.push(format!(
@@ -112,26 +106,27 @@ pub fn refused_problems(answer: &Value, state: &Value) -> Vec<String> {
             py::repr(answer)
         ));
     }
-    let found = account(state, A);
+    let found = &account(state, A)?;
     if !py::eq(get_none(found, "unread"), &json!(3)) || py::truthy(get_none(found, "problem")) {
         out.push(format!(
             "refused: afterwards the mailbox is {}, not (3, '')",
             unread_and_problem(found)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// `password_problems(before, answer, after, files)`: the new password is signed in to and kept, and is nowhere
 /// as it is.
-pub fn password_problems(before: &Value, answer: &Value, after: &Value, files: &str) -> Vec<String> {
+pub fn password_problems(before: &Value, answer: &Value, after: &Value, files: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !py::eq(get_none(account(before, A), "problem"), &json!("sign-in")) {
+    if !py::eq(get_none(&account(before, A)?, "problem"), &json!("sign-in")) {
         out.push(
             "password: with its password changed at the server, the mailbox did not say the sign-in failed".into(),
         );
     }
-    let now = account(after, A);
+    // read in the condition, or else in the message: either way Python reads it here
+    let now = &account(after, A)?;
     if py::truthy(answer) || py::truthy(get_none(now, "problem")) || !py::eq(get_none(now, "unread"), &json!(3)) {
         out.push(format!(
             "password: the edit was answered {} and the mailbox is {}",
@@ -145,17 +140,17 @@ pub fn password_problems(before: &Value, answer: &Value, after: &Value, files: &
     if py::dumps(after).contains(NEW_PASSWORD) {
         out.push("password: the page was given the password".into());
     }
-    out
+    Ok(out)
 }
 
 /// `renamed_problems(answer, state)`: a new address takes its password, place and watching along.
-pub fn renamed_problems(answer: &Value, state: &Value) -> Vec<String> {
+pub fn renamed_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if py::truthy(answer) {
         out.push(format!("renamed: the edit was answered {}", py::repr(answer)));
     }
-    let found = account(state, RENAMED);
-    let listed = emails(state);
+    let found = &account(state, RENAMED)?;
+    let listed = emails(state)?;
     if py::contains(&listed, &json!(A)) || !py::truthy(found) {
         out.push(format!("renamed: the list is {}", reprs(&listed)));
     } else if py::truthy(get_none(found, "problem")) || !py::eq(get_none(found, "unread"), &json!(3)) {
@@ -169,7 +164,7 @@ pub fn renamed_problems(answer: &Value, state: &Value) -> Vec<String> {
     if !are(&listed, &[B, RENAMED]) {
         out.push(format!("renamed: its place in the order was lost: {}", reprs(&listed)));
     }
-    out
+    Ok(out)
 }
 
 /// `webmail_problems(answer, state)`: only the mail page changed, without signing in again.
@@ -181,7 +176,7 @@ pub fn webmail_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
             py::repr(answer)
         ));
     }
-    let found = account(state, RENAMED);
+    let found = &account(state, RENAMED)?;
     let server = get_or(found, "server", &EMPTY);
     if !py::eq(attr_get(server, "webmail")?.unwrap_or(&Value::Null), &json!(WEBMAIL)) {
         out.push(format!(
@@ -193,16 +188,17 @@ pub fn webmail_problems(answer: &Value, state: &Value) -> Result<Vec<String>> {
 }
 
 /// `{a.get("email"): a for a in accounts}`: each address once, at its first place, with its last account.
-fn by_email(accounts: &[Value]) -> Vec<(Value, Value)> {
+fn by_email(accounts: &Value) -> Result<Vec<(Value, Value)>> {
     let mut out: Vec<(Value, Value)> = Vec::new();
-    for a in accounts {
-        let key = get_none(a, "email").clone();
+    for a in py::iter_of(accounts)? {
+        let key = pget(&a, "email")?;
+        py::hashable(&key)?;
         match out.iter_mut().find(|(k, _)| py::eq(k, &key)) {
-            Some(slot) => slot.1 = a.clone(),
-            None => out.push((key, a.clone())),
+            Some(slot) => slot.1 = a,
+            None => out.push((key, a)),
         }
     }
-    out
+    Ok(out)
 }
 
 /// `list_problems(answers, state, backup)`: an account of the list edited, another's address refused, an app
@@ -216,7 +212,7 @@ pub fn list_problems(answers: &Map, state: &Value, backup: &str) -> Result<Vec<S
             out.push(format!("list: {name} is {}, not {}", py::repr(given), py::repr(value)));
         }
     }
-    let listed = by_email(items(get_or(state, "wanted", &NO_ITEMS)));
+    let listed = by_email(attr_get(state, "wanted")?.unwrap_or(&NO_ITEMS))?;
     let find = |email: &str| listed.iter().find(|(k, _)| py::eq(k, &json!(email))).map(|(_, a)| a);
     let wanted = find(&erin_w()).cloned().unwrap_or_else(|| EMPTY.clone());
     if find(&erin()).is_some()
@@ -240,9 +236,14 @@ pub fn list_problems(answers: &Map, state: &Value, backup: &str) -> Result<Vec<S
         Ok(data) => attr_get(&data, "accounts")?.cloned().unwrap_or(Value::List(Vec::new())),
         Err(_) => Value::List(Vec::new()),
     };
-    let made = items(&boxes).iter().any(|b| {
-        py::eq(get_none(b, "email"), &json!(erin_w())) && py::eq(get_none(b, "host"), &json!("imap.gmail.com"))
-    });
+    // `any(b.get("email") == ERIN_W and b.get("host") == "imap.gmail.com" for b in boxes)`
+    let mut made = false;
+    for b in py::iter_of(&boxes)? {
+        if py::eq(&pget(&b, "email")?, &json!(erin_w())) && py::eq(&pget(&b, "host")?, &json!("imap.gmail.com")) {
+            made = true;
+            break;
+        }
+    }
     if !made {
         out.push("list: a new app password did not make the account a mailbox".into());
     }
@@ -265,28 +266,20 @@ pub fn saved_problems(answer: &Value, text: &str, page_answer: &str, sealed: &st
         ));
         return Ok(out);
     };
-    let boxes = sorted(
-        items(attr_get(&backup, "accounts")?.unwrap_or(&NO_ITEMS))
-            .iter()
-            .map(|b| get_none(b, "email").clone())
-            .collect(),
-    )?;
+    // `sorted(b.get("email") for b in backup.get("accounts", []))`
+    let mut boxes = Vec::new();
+    for b in py::iter_of(attr_get(&backup, "accounts")?.unwrap_or(&NO_ITEMS))? {
+        boxes.push(pget(&b, "email")?);
+    }
+    let boxes = sorted(boxes)?;
     let holds_both = [B, RENAMED].iter().all(|e| py::contains(&boxes, &json!(e)));
     if !py::eq(get_none(&backup, "format"), &json!("thoron-m-notifier-backup")) || !holds_both {
         out.push(format!("saved: the file holds the mailboxes {}", reprs(&boxes)));
     }
     let settings = attr_get(&backup, "settings")?.unwrap_or(&EMPTY);
     let order = attr_get(settings, "accountOrder")?.unwrap_or(&NO_ITEMS);
-    let first_two: Vec<Value> = match order {
-        Value::List(order) => order.iter().take(2).cloned().collect(),
-        other => {
-            return Err(crate::common::type_error(format!(
-                "'{}' object is not subscriptable",
-                crate::common::type_name(other)
-            )))
-        }
-    };
-    if !are(&first_two, &[B, RENAMED]) {
+    // `[:2]`: a text slices as well, and is no list
+    if !py::eq(&py::slice_to(order, 2)?, &json!([B, RENAMED])) {
         out.push(format!(
             "saved: the file's order is {}",
             py::str(get_none(settings, "accountOrder"))
@@ -367,17 +360,17 @@ fn steps(
     add_both(p)?;
     p.look()?;
     p.send("setOrder", &[json!([B, A])])?;
-    let after_set = emails(&p.state()?);
+    let after_set = emails(&p.state()?)?;
     p.arrow(A, -1)?;
-    let after_arrow = emails(&p.state()?);
+    let after_arrow = emails(&p.state()?)?;
     p.drag(B, A)?;
-    let after_drag = emails(&p.state()?);
+    let after_drag = emails(&p.state()?)?;
 
     let answer = p.ask("editImapAccount", &[mailbox_edit(A, A, "not-the-password", "")])?;
     let state = p.look()?;
     report.report(
         "refused",
-        refused_problems(&answer, &state),
+        refused_problems(&answer, &state)?,
         &format!("answer {}", py::repr(&answer)),
     );
 
@@ -388,11 +381,11 @@ fn steps(
     py::sleep(1.5); // the profile writes its settings a moment later
     report.report(
         "password",
-        password_problems(&before, &answer, &after, &profile_text(profile)),
+        password_problems(&before, &answer, &after, &profile_text(profile))?,
         &format!(
             "answer {}, problem before {}",
             py::repr(&answer),
-            py::repr(get_none(account(&before, A), "problem"))
+            py::repr(get_none(&account(&before, A)?, "problem"))
         ),
     );
 
@@ -402,8 +395,8 @@ fn steps(
     let state = p.look()?;
     report.report(
         "renamed",
-        renamed_problems(&answer, &state),
-        &format!("answer {}, list {}", py::repr(&answer), reprs(&emails(&state))),
+        renamed_problems(&answer, &state)?,
+        &format!("answer {}, list {}", py::repr(&answer), reprs(&emails(&state)?)),
     );
 
     // the server would refuse a sign-in now: only the mail page changes, so none is made
@@ -470,7 +463,7 @@ fn steps(
     let Some(p) = page.as_mut() else { return Ok(()) };
     p.wait_for_passwords()?;
     // the two mailboxes first; the account of the list that became a mailbox comes after them
-    let after_restart: Vec<Value> = emails(&p.look()?).into_iter().take(2).collect();
+    let after_restart: Vec<Value> = emails(&p.look()?)?.into_iter().take(2).collect();
     report.report(
         "order",
         order_problems(&after_set, &after_arrow, &after_drag, &after_restart),
@@ -517,7 +510,19 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     );
     let failed = match result {
         Ok(()) => None,
-        Err(e) if caught(&e, false) => {
+        Err(e)
+            if caught(
+                &e,
+                &[
+                    "OSError",
+                    "RuntimeError",
+                    "ValueError",
+                    "KeyError",
+                    "TypeError",
+                    "AttributeError",
+                ],
+            ) =>
+        {
             report.problems.push(format!("the run failed: {e}"));
             None
         }

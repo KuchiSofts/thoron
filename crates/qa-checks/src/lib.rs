@@ -61,6 +61,8 @@ pub fn crashed(crash: py::Crash, err: &mut dyn Write) -> u8 {
 /// A program's `main`: its arguments to `cli`, its output to stdout and stderr (lines ended with LF on every
 /// system).
 pub fn main_with(cli: fn(&[String], &mut dyn Write, &mut dyn Write) -> u8) -> std::process::ExitCode {
+    // children get only the standard handles named for them, as from Python's subprocess
+    thoron_common::python::keep_std_handles_from_children();
     let argv: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())

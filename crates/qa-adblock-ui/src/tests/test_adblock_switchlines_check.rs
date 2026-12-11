@@ -30,16 +30,18 @@ fn test_sites() {
         .collect();
     let settings = json!({"block-csp-reports": true, "default-cosmetic": true});
     let sites = json!({"switches": switches.clone(), "javascript": [sc::JS_HOST]});
-    assert_eq!(sc::sites_problems(&sites, &settings), Vec::<String>::new());
+    assert_eq!(sc::sites_problems(&sites, &settings).unwrap(), Vec::<String>::new());
     assert_eq!(
-        sc::sites_problems(&json!({"switches": [], "javascript": []}), &json!({})).len(),
+        sc::sites_problems(&json!({"switches": [], "javascript": []}), &json!({}))
+            .unwrap()
+            .len(),
         8
     );
     switches.push(json!({"host": "behind-the-scene", "names": ["-media"]}));
     let sites = json!({"switches": switches, "javascript": [sc::JS_HOST]});
-    assert_eq!(sc::sites_problems(&sites, &settings).len(), 1);
+    assert_eq!(sc::sites_problems(&sites, &settings).unwrap().len(), 1);
     assert_eq!(
-        sc::sites_problems(&json!({"switches": [], "javascript": []}), &json!({}))[0],
+        sc::sites_problems(&json!({"switches": [], "javascript": []}), &json!({})).unwrap()[0],
         "sites: popup-site.test has None, not ['popups']"
     );
 }
@@ -103,4 +105,33 @@ fn the_scripts_are_the_python_checks() {
          document.getElementById('message').textContent = ''; document.getElementById('save-rules').click(); \
          return 1; })()"
     );
+}
+
+/// Answers a page never gives, judged as Python 3.12 judged them (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |sites: Value, settings: Value| sc::sites_problems(&sites, &settings).map_err(|e| e.line());
+    let no_get = || Err("AttributeError: 'list' object has no attribute 'get'".to_string());
+    assert_eq!(line(json!([]), json!({})), no_get());
+    assert_eq!(
+        line(json!({"switches": [{"host": [1], "names": []}]}), json!({})),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(
+        line(json!({"switches": [{"host": "h", "names": 5}]}), json!({})),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(json!({"switches": [], "javascript": 5}), json!({})),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(line(json!({"switches": [], "javascript": []}), json!([])), no_get());
+    // `is not True`: 1 is not True
+    let found = line(
+        json!({"switches": [], "javascript": [sc::JS_HOST]}),
+        json!({"block-csp-reports": 1, "default-cosmetic": true}),
+    )
+    .unwrap();
+    assert_eq!(found.last().unwrap(), "sites: the setting block-csp-reports is not on");
+    assert_eq!(found[0], "sites: popup-site.test has None, not ['popups']");
 }

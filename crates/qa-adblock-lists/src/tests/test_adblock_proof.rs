@@ -168,12 +168,21 @@ fn test_a_real_ad_script_marks_itself() {
 #[test]
 fn test_stand_ins_are_scripts_that_loaded_without_reaching_the_server() {
     let result = json!({"ok": ["jquery", "chartbeat", "gpt"], "er": ["taboola"], "real": ["jquery"]});
-    assert_eq!(ap::stand_ins(&result, &set(&["jquery"])), vec!["chartbeat", "gpt"]);
-    assert!(ap::stand_ins(&json!({}), &set(&[])).is_empty());
+    assert_eq!(
+        ap::stand_ins(&result, &set(&["jquery"])).unwrap(),
+        vec!["chartbeat", "gpt"]
+    );
+    assert!(ap::stand_ins(&json!({}), &set(&[])).unwrap().is_empty());
     // a script the server answered is never a stand-in, even when its marker is missing
-    assert!(ap::stand_ins(&json!({"ok": ["gpt"], "real": []}), &set(&["gpt"])).is_empty());
+    assert!(ap::stand_ins(&json!({"ok": ["gpt"], "real": []}), &set(&["gpt"]))
+        .unwrap()
+        .is_empty());
     // only scripts are judged this way
-    assert!(ap::stand_ins(&json!({"ok": ["ytimg", "nonsense"], "real": []}), &set(&[])).is_empty());
+    assert!(
+        ap::stand_ins(&json!({"ok": ["ytimg", "nonsense"], "real": []}), &set(&[]))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 // CountTests
@@ -435,4 +444,28 @@ fn test_a_configurations_result_is_the_python_checks() {
     assert_eq!(py::dumps_indent(&control, 2), golden::PROOF_RESULT_CONTROL);
     let native = ap::result(&s, "native+ubo", 3, &loads, 1.0, &memory).unwrap();
     assert_eq!(py::dumps(&native), golden::PROOF_RESULT_NATIVE);
+}
+
+/// What a page never posts, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_result_of_another_shape_ends_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    let none = set(&[]);
+    assert_eq!(
+        line(ap::stand_ins(&json!({"ok": 5}), &none)),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(ap::stand_ins(&json!({"ok": [[1]]}), &none)),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert!(ap::stand_ins(&json!({"ok": "gpt"}), &none).unwrap().is_empty());
+    assert_eq!(
+        ap::stand_ins(&json!({"ok": ["gpt", 5, "gpt"], "real": {"x": 1}}), &none).unwrap(),
+        ["gpt"]
+    );
+    assert_eq!(
+        line(ap::stand_ins(&json!([]), &none)),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
 }

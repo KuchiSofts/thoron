@@ -19,7 +19,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Responder, Server};
 use thoron_qa::{http, py};
 
-use crate::common::{self, full, get, get_text};
+use crate::common::{self, full, get_text};
 use crate::Options;
 
 pub const MODES: [&str; 3] = ["control", "native", "site-off"];
@@ -99,8 +99,8 @@ pub fn problems(
     case: &Value,
     native: bool,
     seen: &[(String, String)],
-    outcome: Option<&str>,
-) -> Vec<String> {
+    outcome: Option<&Value>,
+) -> Result<Vec<String>> {
     let (want, other) = if native { ("to", "from") } else { ("from", "to") };
     let (want_text, other_text) = (get_text(case, want), get_text(case, other));
     let host = get_text(case, "host");
@@ -123,17 +123,22 @@ pub fn problems(
             common::repr(&want_text)
         ));
     }
-    if kind == "page" && outcome.is_none_or(|o| !o.contains(&want_text)) {
-        let shown = outcome.map(common::repr).unwrap_or_else(|| "None".into());
+    // `outcome is None or case[want] not in outcome`: Python's `in` on what the tab's address is
+    let missing = match outcome {
+        None => true,
+        Some(o) => !py::in_of(&want_text, o)?,
+    };
+    if kind == "page" && missing {
+        let shown = outcome.map(py::repr).unwrap_or_else(|| "None".into());
         out.push(format!(
             "the page shows {shown}, not the address with {}",
             common::repr(&want_text)
         ));
     }
-    if kind == "script" && outcome != Some("loaded") {
+    if kind == "script" && !outcome.is_some_and(|o| py::eq(o, &json!("loaded"))) {
         out.push("the script did not run".into());
     }
-    out
+    Ok(out)
 }
 
 #[derive(Default)]
@@ -158,7 +163,11 @@ fn uri_server(found: &Map) -> Result<(Server, Arc<Mutex<State>>)> {
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         if request.method == "POST" {
-            let length = common::content_length(request).max(0) as usize;
+            let Some(length) = common::content_length(request) else {
+                reply.abort();
+                return;
+            };
+            let length = length.max(0) as usize;
             let body = &request.body[..length.min(64).min(request.body.len())];
             if request.path == "/result" {
                 lock().outcome = Some(String::from_utf8_lossy(body).into_owned());
@@ -189,11 +198,12 @@ fn uri_server(found: &Map) -> Result<(Server, Arc<Mutex<State>>)> {
 }
 
 /// `_location()`: the address of the tab that was opened last.
-fn location(port: u16) -> Result<Option<String>> {
+fn location(port: u16) -> Result<Option<Value>> {
     let targets = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 20.0)?;
-    for target in common::items(&targets) {
-        if py::eq_of(get(&target, "type"), &json!("page")) {
-            return Ok(get(&target, "url").filter(|u| !u.is_null()).map(py::str));
+    // `for target in ...: if target.get("type") == "page": return target.get("url")`, as Python reads them
+    for target in py::iter_of(&targets)? {
+        if py::eq_of(py::get_of(&target, "type")?, &json!("page")) {
+            return Ok(py::get_of(&target, "url")?.filter(|u| !u.is_null()).cloned());
         }
     }
     Ok(None)
@@ -236,10 +246,15 @@ pub fn run_mode(browser: &Path, work: &Path, found: &Map, mode: &str, out: &mut 
                 while state.lock().unwrap_or_else(|e| e.into_inner()).outcome.is_none() && py::monotonic() < deadline {
                     py::sleep(0.2);
                 }
-                state.lock().unwrap_or_else(|e| e.into_inner()).outcome.clone()
+                state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .outcome
+                    .clone()
+                    .map(|o| json!(o))
             };
             let seen = state.lock().unwrap_or_else(|e| e.into_inner()).seen.clone();
-            let found_here = problems(kind, case, native, &seen, outcome.as_deref());
+            let found_here = problems(kind, case, native, &seen, outcome.as_ref())?;
             let detail = if found_here.is_empty() {
                 format!("the address {}", if native { "changed" } else { "as it was" })
             } else {

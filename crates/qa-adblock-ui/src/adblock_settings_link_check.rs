@@ -53,10 +53,12 @@ pub const FIND: &str = r#"(() => {
                          x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2)});
 })()"#;
 
-pub fn shown_problems(found: &Value) -> Vec<String> {
+pub fn shown_problems(found: &Value) -> Result<Vec<String>> {
     if !py::truthy(found) {
-        return vec!["shown: the side menu has no Thoron adblock entry".into()];
+        return Ok(vec!["shown: the side menu has no Thoron adblock entry".into()]);
     }
+    // `found.get(...)`: AttributeError for what is not a dict
+    py::get_of(found, "shown")?;
     let get = |key: &str| shared::get(found, key);
     let mut out = Vec::new();
     if !py::truthy_of(get("shown")) {
@@ -79,24 +81,27 @@ pub fn shown_problems(found: &Value) -> Vec<String> {
             py::repr_of(get("target"))
         ));
     }
-    out
+    Ok(out)
 }
 
-pub fn opens_problems(urls: &[String]) -> Vec<String> {
-    if !urls.iter().any(|u| u.starts_with("chrome://adblock")) {
-        return vec![format!(
-            "opens: no chrome://adblock tab after the click ({})",
-            shared::str_list(urls)
-        )];
+pub fn opens_problems(urls: &[Value]) -> Result<Vec<String>> {
+    // `any(u.startswith("chrome://adblock") for u in urls)`: stops at the first that does
+    for u in urls {
+        if py::text_for(u, "startswith")?.starts_with("chrome://adblock") {
+            return Ok(Vec::new());
+        }
     }
-    Vec::new()
+    Ok(vec![format!(
+        "opens: no chrome://adblock tab after the click ({})",
+        py::repr(&Value::List(urls.to_vec()))
+    )])
 }
 
-pub fn hidden_problems(found: &Value) -> Vec<String> {
-    if py::truthy(found) && py::truthy_of(shared::get(found, "shown")) {
-        return vec!["hidden: the entry is shown while the blocker is off".into()];
+pub fn hidden_problems(found: &Value) -> Result<Vec<String>> {
+    if py::truthy(found) && py::truthy_of(py::get_of(found, "shown")?) {
+        return Ok(vec!["hidden: the entry is shown while the blocker is off".into()]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 /// The command line [`launch`] starts.
@@ -132,16 +137,19 @@ pub fn launch(browser: &Path, profile: &Path, native: bool) -> Result<Process> {
 /// `_eval()`: the page's JSON answer read (null when it gave nothing).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     let reply = shared::evaluate(ws, expression, false)?;
-    shared::loads_or(&shared::value_of(&reply), "null")
+    shared::loads_or(&shared::value_of(&reply)?, "null")
 }
 
 /// `_tabs()`: the addresses of the pages the browser has open.
-fn tabs(port: u16) -> Result<Vec<String>> {
-    Ok(shared::targets(port)?
-        .iter()
-        .filter(|t| py::eq_of(shared::get(t, "type"), &json!("page")))
-        .map(|t| shared::text_of(t, "url"))
-        .collect())
+fn tabs(port: u16) -> Result<Vec<Value>> {
+    // `[t.get("url", "") for t in ... if t.get("type") == "page"]`
+    let mut out = Vec::new();
+    for t in shared::targets(port)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            out.push(py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!("")));
+        }
+    }
+    Ok(out)
 }
 
 type StepsFn<'a> = dyn FnMut(&mut WebSocket, u16) -> Result<Vec<String>> + 'a;
@@ -181,8 +189,8 @@ fn session(browser: &Path, work: &Path, native: bool, steps: &mut StepsFn) -> Re
 pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
     let mut on = |ws: &mut WebSocket, port: u16| -> Result<Vec<String>> {
         let found = eval(ws, FIND)?;
-        let problems = shown_problems(&found);
-        let _ = writeln!(out, "{}  shown: {}", verdict(&problems), py::repr(&found));
+        let problems = shown_problems(&found)?;
+        let _ = writeln!(out, "{}  shown: {}", verdict(&problems), py::str(&found));
         if py::truthy(&found) {
             // a click of the mouse: a page's own click() opens no tab (no user gesture)
             let x = shared::item(&found, "x")?.clone();
@@ -196,15 +204,15 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         }
         py::sleep(2.0);
         let urls = tabs(port)?;
-        let more = opens_problems(&urls);
-        let _ = writeln!(out, "{}  opens: {}", verdict(&more), shared::str_list(&urls));
+        let more = opens_problems(&urls)?;
+        let _ = writeln!(out, "{}  opens: {}", verdict(&more), py::repr(&Value::List(urls)));
         Ok(problems.into_iter().chain(more).collect())
     };
     let mut problems = session(browser, work, true, &mut on)?;
     let mut off = |ws: &mut WebSocket, _port: u16| -> Result<Vec<String>> {
         let found = eval(ws, FIND)?;
-        let problems = hidden_problems(&found);
-        let _ = writeln!(out, "{}  hidden: {}", verdict(&problems), py::repr(&found));
+        let problems = hidden_problems(&found)?;
+        let _ = writeln!(out, "{}  hidden: {}", verdict(&problems), py::str(&found));
         Ok(problems)
     };
     problems.extend(session(browser, work, false, &mut off)?);

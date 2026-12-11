@@ -585,25 +585,28 @@ fn test_an_exception_keeps_its_feature_and_only_that() {
 fn test_what_the_run_with_blocking_off_cannot_show_is_not_judged() {
     let c = found();
     let kept = &c["permissions-kept"];
-    assert!(!judgeable("remove", &c["remove"], None));
-    assert!(judgeable("remove", &c["remove"], Some(&json!({"present": true}))));
+    assert!(!judgeable("remove", &c["remove"], None).unwrap());
+    assert!(judgeable("remove", &c["remove"], Some(&json!({"present": true}))).unwrap());
     assert!(judgeable(
         "permissions-kept",
         kept,
         Some(&json!({"known": features(), "allowed": features()}))
-    ));
+    )
+    .unwrap());
     // the browser does not have the feature the exception is about
     assert!(!judgeable(
         "permissions-kept",
         kept,
         Some(&json!({"known": ["idle-detection"], "allowed": []}))
-    ));
+    )
+    .unwrap());
     // the plain permissions case stays in: a browser without any of the features fails it
     assert!(judgeable(
         "permissions",
         &c["permissions"],
         Some(&json!({"known": [], "allowed": []}))
-    ));
+    )
+    .unwrap());
 }
 
 #[test]
@@ -674,9 +677,80 @@ fn test_every_filter_of_the_battery_has_its_own_mark_and_an_expectation() {
 #[test]
 fn test_marks_are_compared_as_sets() {
     let expect = json!({"m1": ["a", "b"], "m2": []});
-    assert!(runner_problems(&expect, &json!({"m1": ["b", "a"], "m2": []})).is_empty());
-    let found = runner_problems(&expect, &json!({"m1": ["a"], "m2": ["x"]}));
+    assert!(runner_problems(&expect, &json!({"m1": ["b", "a"], "m2": []}))
+        .unwrap()
+        .is_empty());
+    let found = runner_problems(&expect, &json!({"m1": ["a"], "m2": ["x"]})).unwrap();
     assert_eq!(found.len(), 2);
     assert!(found[0].contains("m1"));
-    assert_eq!(runner_problems(&expect, &json!({})).len(), 1); // m1 missing; m2 expects nothing
+    assert_eq!(runner_problems(&expect, &json!({})).unwrap().len(), 1); // m1 missing; m2 expects nothing
+}
+
+/// Marks and results a page never gives, judged as Python 3.12 judged them (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let expect = json!({"a": ["x"]});
+    let marks = |got: Value| runner_problems(&expect, &got).map_err(|e| e.line());
+    assert_eq!(
+        marks(json!([])),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        marks(json!({"a": 5})),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        marks(json!({"a": [[1]]})),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(marks(json!({"a": "x"})), Ok(vec![]));
+    assert_eq!(
+        marks(json!({"a": [1, "b"]})),
+        Err("TypeError: '<' not supported between instances of 'str' and 'int'".into())
+    );
+    let csp = json!({"policy": "worker-src none"});
+    let judged =
+        |kind: &str, case: &Value, result: Value| problems("native", kind, case, Some(&result)).map_err(|e| e.line());
+    assert_eq!(
+        judged("csp", &csp, json!({"violations": 5})),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        judged("csp", &csp, json!({"violations": [{"directive": "img"}, "x"]})),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        judged("csp", &csp, json!({"violations": [{"directive": "worker-src"}]})),
+        Ok(vec![
+            "nothing was refused under the rule's policy 'worker-src none': {'violations': [{'directive': 'worker-src'}]}"
+                .to_string()
+        ])
+    );
+    let perm = json!({"features": ["camera", "geolocation"], "kept": "camera"});
+    let not_iterable = || Err("TypeError: argument of type 'int' is not iterable".to_string());
+    assert_eq!(judged("permissions", &perm, json!({"known": 5})), not_iterable());
+    assert_eq!(
+        judged(
+            "permissions",
+            &perm,
+            json!({"known": ["camera", "geolocation"], "allowed": 5})
+        ),
+        not_iterable()
+    );
+    // `in` on a text is Python's substring test
+    assert_eq!(
+        judged(
+            "permissions",
+            &perm,
+            json!({"known": "camera geolocation", "allowed": "geolocation"})
+        ),
+        Ok(vec![
+            "camera is switched off though the exception keeps it".to_string(),
+            "geolocation is still allowed".to_string()
+        ])
+    );
+    assert_eq!(
+        judgeable("permissions-kept", &perm, Some(&json!({"known": 5}))).map_err(|e| e.line()),
+        Err("TypeError: argument of type 'int' is not iterable".to_string())
+    );
 }

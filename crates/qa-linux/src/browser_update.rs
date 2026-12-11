@@ -142,7 +142,7 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
 }
 
 /// What the results say is wrong.
-pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, scheduled: bool) -> Vec<String> {
+pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, scheduled: bool) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if per_user && read("per-user_exit") != "0" {
         out.push(format!(
@@ -175,12 +175,9 @@ pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, schedule
         ));
     }
     let drive = drive_results(&read("drive-update.json"));
-    let texts: Vec<String> = drive
-        .get("texts")
-        .and_then(Value::as_array)
-        .map(|t| t.iter().map(py::str).collect())
-        .unwrap_or_default();
-    let shown = py::repr(&json!(texts));
+    // `texts = drive.get("texts", [])`, read below as Python reads it (`{texts}` is its str())
+    let texts = py::get_of(&drive, "texts")?.cloned().unwrap_or_else(|| json!([]));
+    let shown = py::str(&texts);
     if scheduled {
         if !read("scheduled-command.txt").contains("--thoron-scheduled-update") {
             out.push(format!(
@@ -192,18 +189,35 @@ pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, schedule
             out.push("update: the scheduled run did not end by itself".into());
         }
     } else {
-        if !texts.iter().any(|t| updating().is_match(t)) {
+        // `any(st.UPDATING.search(t) for t in texts)`: it stops at the first that matches
+        let mut showed = false;
+        for t in py::iter_of(&texts)? {
+            if updating().is_match(&py::text_for_re(&t)?) {
+                showed = true;
+                break;
+            }
+        }
+        if !showed {
             out.push(format!(
                 "update: the line never showed the download's percentage ({shown})"
             ));
         }
-        if texts.last().is_none_or(|t| !relaunch().is_match(t)) {
+        // `not texts or not st.RELAUNCH.search(texts[-1])`
+        if !py::truthy(&texts) || !relaunch().is_match(&py::text_for_re(&py::subscript(&texts, &json!(-1))?)?) {
             out.push(format!(
                 "update: the line never asked for a relaunch ({shown}; {})",
-                py::str_of(drive.get("errors"))
+                py::str_of(py::get_of(&drive, "errors")?)
             ));
         }
-        if texts.iter().any(|t| t.contains("Chromium")) {
+        // `any("Chromium" in t for t in texts)`
+        let mut named = false;
+        for t in py::iter_of(&texts)? {
+            if py::in_of("Chromium", &t)? {
+                named = true;
+                break;
+            }
+        }
+        if named {
             out.push("update: a line names Chromium".into());
         }
     }
@@ -242,7 +256,7 @@ pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, schedule
             head(&read("root-asked.txt"), 200)
         ));
     }
-    out
+    Ok(out)
 }
 
 /// `json.loads(text or "{}")`, {} when it is not JSON.
@@ -282,13 +296,23 @@ pub fn run_machine(
     let done = machine::as_root(name, &args, 3600.0)?;
     machine::keep(&folder.join("run-output.txt"), &done)?;
     let out = folder.join("out");
-    let found = problems(&|n| read(&out, n), &older, &newer, per_user, scheduled);
-    let texts: Vec<String> = drive_results(&read(&out, "drive-update.json"))
-        .get("texts")
-        .and_then(Value::as_array)
-        .map(|t| t.iter().map(py::str).collect())
-        .unwrap_or_default();
-    Ok((found, older, newer, texts.join(" | ")))
+    let found = problems(&|n| read(&out, n), &older, &newer, per_user, scheduled)?;
+    // `" | ".join(json.loads(...).get("texts", []))`: texts only, as Python's join takes them
+    let drive = drive_results(&read(&out, "drive-update.json"));
+    let texts = py::get_of(&drive, "texts")?.cloned().unwrap_or_else(|| json!([]));
+    let mut joined = Vec::new();
+    for (i, t) in py::iter_of(&texts)?.iter().enumerate() {
+        match t {
+            Value::Str(text) => joined.push(text.to_string_lossy()),
+            other => {
+                return Err(Error::Type(format!(
+                    "sequence item {i}: expected str instance, {} found",
+                    other.type_name()
+                )))
+            }
+        }
+    }
+    Ok((found, older, newer, joined.join(" | ")))
 }
 
 // ----- inside the test machine ------------------------------------------------------------------------------------
@@ -418,48 +442,50 @@ pub fn serve(_www: &Path, _tls_dir: &Path, _port: u16, _log: &Path) -> Result<()
 
 fn pages(port: u16) -> Result<Vec<Value>> {
     let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    Ok(listed
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|t| t.get("type").is_some_and(|k| k == "page"))
-        .collect())
+    // `[t for t in json.load(r) if t.get("type") == "page"]`, as Python reads each
+    let mut out = Vec::new();
+    for t in py::iter_of(&listed)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            out.push(t);
+        }
+    }
+    Ok(out)
 }
 
 fn socket(target: &Value) -> Result<WebSocket> {
-    let url = target
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::with_timeout(&url, 20.0)
+    WebSocket::of_target(target, 20.0)
 }
 
-fn line(port: u16, read: &str) -> Result<String> {
-    let Some(tab) = pages(port)?.into_iter().find(|t| {
-        t.get("url")
-            .map(py::str)
-            .unwrap_or_default()
-            .starts_with("chrome://settings")
-    }) else {
-        return Ok(String::new());
+/// What the About page's line says: `status.get("text", "")`, as the page gave it ("" when it shows none).
+fn line(port: u16, read: &str) -> Result<Value> {
+    // `next((t for t in pages() if t.get("url", "").startswith("chrome://settings")), None)`
+    let mut found = None;
+    for t in pages(port)? {
+        let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+        if py::text_for(&url, "startswith")?.starts_with("chrome://settings") {
+            found = Some(t);
+            break;
+        }
+    }
+    let Some(tab) = found else {
+        return Ok(json!(""));
     };
     let mut ws = socket(&tab)?;
     let reply = ws.call("Runtime.evaluate", json!({"expression": read, "returnByValue": true}));
     ws.close();
     let reply = reply?;
-    let value = reply
-        .get("result")
-        .ok_or_else(|| Error::key("result"))?
-        .get("value")
-        .filter(|v| py::truthy(v))
-        .map(py::str)
-        .unwrap_or_else(|| "{}".into());
-    let status = py::loads(&value)?;
-    Ok(if py::truthy_of(status.get("shown")) {
-        status.get("text").map(py::str).unwrap_or_default()
+    // `value = ...["result"].get("value") or "{}"`, `status = json.loads(value)`, then
+    // `status.get("text", "") if status.get("shown") else ""`
+    let result = py::index_of(&reply, "result")?;
+    let value = py::or_else(
+        py::get_of(result, "value")?.cloned().unwrap_or(Value::Null),
+        json!("{}"),
+    );
+    let status = py::loads_of(&value)?;
+    Ok(if py::truthy_of(py::get_of(&status, "shown")?) {
+        py::get_of(&status, "text")?.cloned().unwrap_or_else(|| json!(""))
     } else {
-        String::new()
+        json!("")
     })
 }
 
@@ -506,21 +532,29 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
                         if errors(&found) < 10 {
                             push(&mut found, "errors", json!(named(&e)));
                         }
-                        String::new()
+                        json!("")
                     }
                 };
-                let last = found["texts"].as_array().and_then(|t| t.last()).map(py::str);
-                if !text.is_empty() && last.as_deref() != Some(text.as_str()) {
-                    push(&mut found, "texts", json!(text));
+                // `if text and (not found["texts"] or found["texts"][-1] != text)`
+                let last = found["texts"].as_array().and_then(|t| t.last()).cloned();
+                if py::truthy(&text) && last.is_none_or(|l| !py::eq(&l, &text)) {
+                    push(&mut found, "texts", text.clone());
                     save(&found)?;
                 }
                 if py::time() >= beat {
                     let folders = app_folders(app)?;
-                    push(&mut found, "beats", json!({"line": text, "folders": folders}));
+                    push(&mut found, "beats", json!({"line": text.clone(), "folders": folders}));
                     save(&found)?;
                     beat = py::time() + 30.0;
                 }
-                if text.to_lowercase().contains("relaunch") {
+                // `"relaunch" in text.lower()`: a line that is no text has no lower()
+                let Value::Str(said) = &text else {
+                    return Err(Error::Attribute(format!(
+                        "'{}' object has no attribute 'lower'",
+                        text.type_name()
+                    )));
+                };
+                if said.to_string_lossy().to_lowercase().contains("relaunch") {
                     break;
                 }
                 py::sleep(0.7);

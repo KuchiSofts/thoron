@@ -201,7 +201,11 @@ fn page_server(c: &Value) -> Result<(Server, Posted)> {
     let (c, result) = (c.clone(), posted.clone());
     let server = Server::start_methods(Protocol::Http10, &["GET", "POST"], move |request, reply| {
         if request.method == "POST" {
-            if request.path != "/result" || common::content_length(request) > 65536 {
+            let Some(length) = common::content_length(request) else {
+                reply.abort();
+                return;
+            };
+            if request.path != "/result" || length > 65536 {
                 send(reply, 404, "text/plain", b"refused");
                 return;
             }

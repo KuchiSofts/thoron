@@ -205,8 +205,8 @@ pub fn type_name(value: &Value) -> &'static str {
     value.type_name()
 }
 
-/// `json.loads(value or default)`: the page's JSON text read, `default` when it gave nothing (a TypeError, as
-/// [`Error::Value`], when it gave something that is not text).
+/// `json.loads(value or default)`: the page's JSON text read, `default` when it gave nothing (a TypeError when it gave something that is not
+/// text).
 pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     if !py::truthy(value) {
         return py::loads(default);
@@ -220,7 +220,7 @@ pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
     }
 }
 
-/// `json.loads(value)`: the page's JSON text read (a TypeError, as [`Error::Value`], when it gave no text).
+/// `json.loads(value)`: the page's JSON text read (a TypeError when it gave no text).
 pub fn loads(value: &Value) -> Result<Value> {
     match value {
         Value::Str(text) => py::loads_text(text),
@@ -231,27 +231,22 @@ pub fn loads(value: &Value) -> Result<Value> {
     }
 }
 
-/// What the page gave as a dict the check adds to (`seen["font"] = ...`): a TypeError (as [`Error::Value`])
-/// when it is something else.
+/// What the page gave as a dict the check adds to (`seen["font"] = ...`): Python's TypeError when it is
+/// something else (a list's own words for a list).
 pub fn dict(value: Value) -> Result<Map> {
-    value.try_object().map_err(|other| {
-        Error::Type(format!(
+    value.try_object().map_err(|other| match other {
+        Value::List(_) => Error::Type("list indices must be integers or slices, not str".into()),
+        other => Error::Type(format!(
             "'{}' object does not support item assignment",
             type_name(&other)
-        ))
+        )),
     })
 }
 
-/// `value[key]` of what `json.loads` gave: [`Error::Key`] when it is missing, a TypeError (as [`Error::Value`])
-/// when the value is no dict.
+/// `value[key]` of what `json.loads` gave: [`Error::Key`] when it is missing, Python's TypeError when the value is
+/// no dict ([`py::index_of`]).
 pub fn item<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
-    match value {
-        Value::Map(map) => map.get(key).ok_or_else(|| Error::key(key)),
-        other => Err(Error::Value(format!(
-            "{} indices must be integers or slices, not str",
-            type_name(other)
-        ))),
-    }
+    py::index_of(value, key)
 }
 
 /// `d.get(key)` of a value that may be no dict (None then).
@@ -269,13 +264,20 @@ pub fn text_of(value: &Value, key: &str) -> String {
 }
 
 /// `needle in haystack` for what the page gave: a list's item, a text's part, a dict's key.
-pub fn is_in(needle: &str, haystack: &Value) -> bool {
-    match haystack {
-        Value::List(items) => items.iter().any(|item| item.as_str() == Some(needle)),
-        Value::Str(text) => text.contains(needle),
-        Value::Map(map) => map.contains_key(needle),
-        _ => false,
-    }
+pub fn is_in(needle: &str, haystack: &Value) -> Result<bool> {
+    // Python's TypeError for what `in` cannot look into
+    py::in_of(needle, haystack)
+}
+
+/// `d.get(key)` as Python runs it on what a page gave: None for a missing key, AttributeError for a value that
+/// is not a dict.
+pub fn pget<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
+    py::get_of(value, key)
+}
+
+/// `needle in haystack` as Python runs it on what a page gave, with its TypeError.
+pub fn pin(needle: &str, haystack: &Value) -> Result<bool> {
+    py::in_of(needle, haystack)
 }
 
 /// `repr()` of a tuple of values.
@@ -342,35 +344,32 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str, await_promise: bool) -> Re
 }
 
 /// `reply.get("result", {}).get("value")`.
-pub fn value_of(reply: &Value) -> Value {
-    reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null)
+pub fn value_of(reply: &Value) -> Result<Value> {
+    py::result_value(reply)
 }
 
 /// The checks' `_eval`: `expression` evaluated in the page (promises awaited), its value; what the page threw
 /// is not looked at.
 pub fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
-    Ok(value_of(&evaluate(ws, expression, true)?))
+    value_of(&evaluate(ws, expression, true)?)
 }
 
 /// The checks' `_eval` that raises: a RuntimeError with the page's own text when it threw.
 pub fn eval_checked(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     let reply = evaluate(ws, expression, true)?;
+    // `reply["exceptionDetails"].get("text", "the page threw")`: Python's get on what the page gave
     if let Some(details) = reply.get("exceptionDetails") {
-        let text = get(details, "text")
+        let text = py::get_of(details, "text")?
             .map(py::str)
             .unwrap_or_else(|| "the page threw".to_string());
         return Err(Error::Runtime(text));
     }
-    Ok(value_of(&reply))
+    value_of(&reply)
 }
 
 /// `target["webSocketDebuggerUrl"]`.
 pub fn ws_url(target: &Value) -> Result<String> {
-    item(target, "webSocketDebuggerUrl").map(py::str)
+    thoron_qa::cdp::address(&py::subscript(target, &json!("webSocketDebuggerUrl"))?)
 }
 
 /// `WebSocket(target["webSocketDebuggerUrl"])`.
@@ -391,10 +390,8 @@ pub fn activate(port: u16, target: &Value) -> Result<()> {
 
 /// `json.loads(urlopen(f"http://127.0.0.1:{port}/json/list").read())`: the browser's targets.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
-    let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    listing
-        .try_list()
-        .map_err(|other| Error::Type(format!("'{}' object is not iterable", type_name(&other))))
+    // `for t in json.loads(...)`: a dict gives its keys, as in Python
+    py::iter_of(&http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?)
 }
 
 /// The middle of an element's box as the checks read it (`box["x"] + box["width"] / 2`, and so on).

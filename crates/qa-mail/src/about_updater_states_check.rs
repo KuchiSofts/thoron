@@ -33,7 +33,7 @@ use thoron_qa::{bench, files, http, process, py, win32_process};
 use thoron_release::zip;
 use thoron_update_manifest as mf;
 
-use crate::common::{at, ended, get, get_none, list, texts, tuple};
+use crate::common::{at, ended, list, texts, tuple};
 
 /// The other published test key: a manifest signed with it cannot be verified.
 pub fn other_key() -> [u8; 32] {
@@ -408,7 +408,7 @@ pub fn close_copy(devtools: Option<u16>, folder: &Path) -> Result<()> {
     if let Some(port) = devtools {
         let tried = (|| -> Result<()> {
             let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-            let mut ws = WebSocket::new(&py::str(at(&version, "webSocketDebuggerUrl")?))?;
+            let mut ws = WebSocket::of_target(&version, 30.0)?;
             let called = ws.call("Browser.close", Value::Null);
             ws.close();
             match called {
@@ -486,7 +486,7 @@ pub fn watch(
         let devtools_port = devtools_port(&copy.join("User Data"))?;
         devtools = Some(devtools_port);
         let target = open(devtools_port, "about:blank")?;
-        let mut ws = WebSocket::new(&py::str(at(&target, "webSocketDebuggerUrl")?))?;
+        let mut ws = WebSocket::of_target(&target, 30.0)?;
         let read = (|| -> Result<()> {
             let started = py::monotonic();
             ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
@@ -495,9 +495,19 @@ pub fn watch(
                     "Runtime.evaluate",
                     json!({"expression": READ_STATUS, "returnByValue": true}),
                 )?;
-                let status = loads_or(get_none(at(&reply, "result")?, "value"), "{}")?;
-                let text = if py::truthy(get_none(&status, "shown")) {
-                    py::str(get(&status, "text").unwrap_or(&json!("")))
+                let status = loads_or(
+                    py::get_of(at(&reply, "result")?, "value")?.unwrap_or(&thoron_common::pyjson::NULL),
+                    "{}",
+                )?;
+                // `status.get("text", "") if status.get("shown") else ""`; a text that is something else and true
+                // reaches `pattern.search(text)`, Python's TypeError (a false one is no text)
+                let text = if py::truthy_of(py::get_of(&status, "shown")?) {
+                    py::get_of(&status, "text")?.cloned().unwrap_or_else(|| json!(""))
+                } else {
+                    json!("")
+                };
+                let text = if py::truthy(&text) {
+                    py::text_for_re(&text)?
                 } else {
                     String::new()
                 };

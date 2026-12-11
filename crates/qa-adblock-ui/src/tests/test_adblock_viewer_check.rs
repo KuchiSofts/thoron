@@ -37,18 +37,30 @@ fn test_builtin() {
 #[test]
 fn test_find() {
     let seen = json!({"count": "120 of 61,234 lines", "every": true});
-    assert_eq!(vc::find_problems(&seen, "61,234 lines"), Vec::<String>::new());
     assert_eq!(
-        vc::find_problems(&with(&seen, json!({"every": false})), "61,234 lines").len(),
+        vc::find_problems(&seen, &json!("61,234 lines")).unwrap(),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        vc::find_problems(&with(&seen, json!({"every": false})), &json!("61,234 lines"))
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        vc::find_problems(&with(&seen, json!({"count": "0 of 61,234 lines"})), "61,234 lines").len(),
+        vc::find_problems(
+            &with(&seen, json!({"count": "0 of 61,234 lines"})),
+            &json!("61,234 lines")
+        )
+        .unwrap()
+        .len(),
         1
     );
-    assert_eq!(vc::find_problems(&seen, "5 lines").len(), 1);
+    assert_eq!(vc::find_problems(&seen, &json!("5 lines")).unwrap().len(), 1);
     assert_eq!(
-        vc::find_problems(&json!({"count": "61,234 lines"}), "61,234 lines").len(),
+        vc::find_problems(&json!({"count": "61,234 lines"}), &json!("61,234 lines"))
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -57,9 +69,11 @@ fn test_find() {
 fn test_added() {
     let seen = json!({"open": true, "title": "Viewer check", "text": vc::LIST_TEXT.trim_end_matches('\n'),
                       "about": "Expires: 2 days  |  Homepage: https://lists.example/"});
-    assert_eq!(vc::added_problems(&seen), Vec::<String>::new());
+    assert_eq!(vc::added_problems(&seen).unwrap(), Vec::<String>::new());
     assert_eq!(
-        vc::added_problems(&with(&seen, json!({"text": "", "about": ""}))).len(),
+        vc::added_problems(&with(&seen, json!({"text": "", "about": ""})))
+            .unwrap()
+            .len(),
         2
     );
 }
@@ -71,16 +85,19 @@ fn test_next() {
         vc::next_problems(
             &json!({"next": now + 2.0 * 86400.0 + 30.0, "shown": "Next check: Nov 16, 07:10"}),
             now
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
-        vc::next_problems(&json!({"next": now + 4.0 * 86400.0, "shown": ""}), now).len(),
+        vc::next_problems(&json!({"next": now + 4.0 * 86400.0, "shown": ""}), now)
+            .unwrap()
+            .len(),
         2
     );
-    assert_eq!(vc::next_problems(&json!({}), now).len(), 2);
+    assert_eq!(vc::next_problems(&json!({}), now).unwrap().len(), 2);
     assert_eq!(
-        vc::next_problems(&json!({}), now)[0],
+        vc::next_problems(&json!({}), now).unwrap()[0],
         "next: the list is looked for again at None, not 2 days on (1172800.0)"
     );
 }
@@ -106,5 +123,38 @@ fn test_scripts() {
     assert_eq!(
         vc::ask("x"),
         "(async () => { const {sendWithPromise} = await import('chrome://resources/js/cr.js');\n  return x; })()"
+    );
+}
+
+/// What the viewer never gives, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_answers_of_another_shape_end_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    assert_eq!(
+        line(vc::find_problems(&json!([1]), &json!(""))),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(vc::find_problems(&json!({"count": 5}), &json!(""))),
+        Err("TypeError: expected string or bytes-like object, got 'int'".into())
+    );
+    // a total that is not a text is never the count's (Python's ==)
+    assert_eq!(
+        vc::find_problems(&json!({"count": "1 of 5 lines", "every": true}), &json!(5))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        line(vc::added_problems(&json!("x"))),
+        Err("AttributeError: 'str' object has no attribute 'get'".into())
+    );
+    assert_eq!(
+        line(vc::added_problems(&json!({"open": true, "about": 5}))),
+        Err("TypeError: argument of type 'int' is not iterable".into())
+    );
+    assert_eq!(
+        line(vc::next_problems(&json!([1]), 0.0)),
+        Err("AttributeError: 'list' object has no attribute 'get'".into())
     );
 }

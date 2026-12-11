@@ -61,33 +61,65 @@ fn test_an_order_that_did_not_change() {
 
 #[test]
 fn test_a_wrong_password_is_refused_and_changes_nothing() {
-    assert!(refused_problems(&json!("sign-in"), &state(&[plain(A)], &[])).is_empty());
-    assert!(!refused_problems(&json!(""), &state(&[plain(A)], &[])).is_empty());
-    assert!(!refused_problems(&json!("sign-in"), &state(&[mailbox(A, 3, "sign-in", true, &[])], &[])).is_empty());
+    assert!(refused_problems(&json!("sign-in"), &state(&[plain(A)], &[]))
+        .unwrap()
+        .is_empty());
+    assert!(!refused_problems(&json!(""), &state(&[plain(A)], &[]))
+        .unwrap()
+        .is_empty());
+    assert!(
+        !refused_problems(&json!("sign-in"), &state(&[mailbox(A, 3, "sign-in", true, &[])], &[]))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
 fn test_a_new_password() {
     let before = state(&[mailbox(A, 3, "sign-in", true, &[])], &[]);
     let after = state(&[plain(A)], &[]);
-    assert!(password_problems(&before, &json!(""), &after, "no secret here").is_empty());
-    assert!(!password_problems(&state(&[plain(A)], &[]), &json!(""), &after, "").is_empty());
-    assert!(!password_problems(&before, &json!(""), &after, &format!("... {NEW_PASSWORD} ...")).is_empty());
+    assert!(password_problems(&before, &json!(""), &after, "no secret here")
+        .unwrap()
+        .is_empty());
+    assert!(!password_problems(&state(&[plain(A)], &[]), &json!(""), &after, "")
+        .unwrap()
+        .is_empty());
+    assert!(
+        !password_problems(&before, &json!(""), &after, &format!("... {NEW_PASSWORD} ..."))
+            .unwrap()
+            .is_empty()
+    );
     let told = state(&[mailbox(A, 3, "", true, &[("note", json!(NEW_PASSWORD))])], &[]);
-    assert!(!password_problems(&before, &json!(""), &told, "").is_empty());
+    assert!(!password_problems(&before, &json!(""), &told, "").unwrap().is_empty());
 }
 
 #[test]
 fn test_a_new_address_takes_the_rest_along() {
     let renamed = |watched: bool, problem: &str| mailbox(RENAMED, 3, problem, watched, &[]);
     let good = state(&[plain(B), renamed(false, "")], &[]);
-    assert!(renamed_problems(&json!(""), &good).is_empty());
+    assert!(renamed_problems(&json!(""), &good).unwrap().is_empty());
     // watched again
-    assert!(!renamed_problems(&json!(""), &state(&[plain(B), renamed(true, "")], &[])).is_empty());
+    assert!(
+        !renamed_problems(&json!(""), &state(&[plain(B), renamed(true, "")], &[]))
+            .unwrap()
+            .is_empty()
+    );
     // place lost
-    assert!(!renamed_problems(&json!(""), &state(&[renamed(false, ""), plain(B)], &[])).is_empty());
-    assert!(!renamed_problems(&json!(""), &state(&[plain(B), renamed(false, "sign-in")], &[])).is_empty());
-    assert!(!renamed_problems(&json!(""), &state(&[plain(B), plain(A), renamed(false, "")], &[])).is_empty());
+    assert!(
+        !renamed_problems(&json!(""), &state(&[renamed(false, ""), plain(B)], &[]))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !renamed_problems(&json!(""), &state(&[plain(B), renamed(false, "sign-in")], &[]))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !renamed_problems(&json!(""), &state(&[plain(B), plain(A), renamed(false, "")], &[]))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -246,5 +278,47 @@ fn test_a_file_that_cannot_be_written() {
         !unwritable_problems(&json!({"error": "write", "name": "saved.json"}), &target)
             .unwrap()
             .is_empty()
+    );
+}
+
+/// A state or backup of another shape, judged as Python 3.12 judged it (its words recorded).
+#[test]
+fn test_a_state_or_backup_of_another_shape_ends_as_python_ended() {
+    let line = |r: thoron_qa::error::Result<Vec<String>>| r.map_err(|e| e.line());
+    fn no_get<T>(t: &str) -> Result<T, String> {
+        Err(format!("AttributeError: '{t}' object has no attribute 'get'"))
+    }
+    assert_eq!(
+        crate::mail_manage_check::emails(&json!({"accounts": [5]})).map_err(|e| e.line()),
+        no_get("int")
+    );
+    assert_eq!(
+        line(renamed_problems(&json!(""), &json!({"accounts": {"a": 1}}))),
+        no_get("str")
+    );
+    let answers = thoron_common::pyjson::Map::new();
+    assert_eq!(
+        line(list_problems(&answers, &json!({"wanted": 5}), "")),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(
+        line(list_problems(&answers, &json!({"wanted": [{"email": [1]}]}), "")),
+        Err("TypeError: unhashable type: 'list'".into())
+    );
+    assert_eq!(line(list_problems(&answers, &json!({}), "[]")), no_get("list"));
+    // a text's [:2] is no list: the order is told, and nothing breaks
+    let text =
+        r#"{"format": "thoron-m-notifier-backup", "accounts": [{"email": "b"}], "settings": {"accountOrder": "xy"}}"#;
+    assert_eq!(
+        line(saved_problems(
+            &json!({"error": "", "name": "saved.json"}),
+            text,
+            "saved.json",
+            r#"{"sealed": true}"#
+        )),
+        Ok(vec![
+            "saved: the file holds the mailboxes ['b']".to_string(),
+            "saved: the file's order is xy".to_string()
+        ])
     );
 }

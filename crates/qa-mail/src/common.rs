@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use thoron_common::pyjson::{Map, Value};
+use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::close_browser;
 use thoron_qa::bench;
 use thoron_qa::cdp::WebSocket;
@@ -38,15 +38,35 @@ pub fn get_or<'a>(value: &'a Value, key: &str, default: &'a Value) -> &'a Value 
     get(value, key).unwrap_or(default)
 }
 
-/// `d.get(key)` of what must be an object: Python's AttributeError (a TypeError here) for anything else.
+/// `d.get(key)` of what must be an object: Python's AttributeError for anything else.
 pub fn attr_get<'a>(value: &'a Value, key: &str) -> Result<Option<&'a Value>> {
-    match value {
-        Value::Map(map) => Ok(map.get(key)),
-        other => Err(type_error(format!(
-            "'{}' object has no attribute 'get'",
-            type_name(other)
-        ))),
+    py::get_of(value, key)
+}
+
+/// `d.get(key)` of what the page gave, None when it is missing; Python's AttributeError for what is no object.
+pub fn pget(value: &Value, key: &str) -> Result<Value> {
+    Ok(attr_get(value, key)?.cloned().unwrap_or(Value::Null))
+}
+
+/// `state.get("accounts", [])`, iterated as Python iterates it.
+pub fn accounts_of(state: &Value) -> Result<Vec<Value>> {
+    py::iter_of(attr_get(state, "accounts")?.unwrap_or(&NO_ITEMS))
+}
+
+/// `next((a for a in state.get("accounts", []) if pick(a)), None)`: the accounts read up to the first one picked.
+pub fn first_account(state: &Value, pick: impl Fn(&Value) -> Result<bool>) -> Result<Option<Value>> {
+    for a in accounts_of(state)? {
+        if pick(&a)? {
+            return Ok(Some(a));
+        }
     }
+    Ok(None)
+}
+
+/// `next((a for a in state.get("accounts", []) if a.get("email") == email), {})`.
+pub fn account_of(state: &Value, email: &str) -> Result<Value> {
+    let text = Value::from(email);
+    Ok(first_account(state, |a| Ok(py::eq(&pget(a, "email")?, &text)))?.unwrap_or_else(|| EMPTY.clone()))
 }
 
 /// `d.get(key)` where a missing key is None.
@@ -69,7 +89,7 @@ pub fn type_name(value: &Value) -> &'static str {
 
 /// Python's TypeError with its text.
 pub fn type_error(text: impl Into<String>) -> Error {
-    Error::Value(text.into())
+    Error::Type(text.into())
 }
 
 /// `value[key]`: a KeyError for a missing key, a TypeError for anything that is not an object.
@@ -85,14 +105,21 @@ pub fn at<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
     }
 }
 
-/// `value[index]` of a list: an IndexError past its end.
-pub fn nth(value: &Value, index: usize) -> Result<&Value> {
+/// `value[0]` as Python indexes what a page or a file gave: a list's first item, a text's first character; KeyError
+/// for a dict, IndexError when empty, TypeError for anything else.
+pub fn first_of(value: &Value) -> Result<Value> {
     match value {
         Value::List(items) => items
-            .get(index)
+            .first()
+            .cloned()
             .ok_or_else(|| Error::Index("list index out of range".into())),
-        Value::Map(_) => Err(Error::Key(index.to_string())),
-        Value::Str(_) => Err(type_error("string index is not a list's here")),
+        Value::Str(text) => text
+            .to_string_lossy()
+            .chars()
+            .next()
+            .map(|c| json!(c.to_string()))
+            .ok_or_else(|| Error::Index("string index out of range".into())),
+        Value::Map(_) => Err(Error::Key("0".into())),
         other => Err(type_error(format!(
             "'{}' object is not subscriptable",
             type_name(other)
@@ -147,17 +174,9 @@ pub fn get_is(value: &Value, key: &str, text: &str) -> bool {
     get(value, key).is_some_and(|v| is_text(v, text))
 }
 
-/// `d.get(key, 0)` as a number, for differences of counts (`after.get("sounds", 0) - before.get("sounds", 0)`).
-pub fn count(value: &Value, key: &str) -> Result<i64> {
-    match get(value, key) {
-        None => Ok(0),
-        Some(Value::Bool(b)) => Ok(*b as i64),
-        Some(n @ Value::Int(_)) if n.as_i64().is_some() => Ok(n.as_i64().unwrap_or(0)),
-        Some(other) => Err(type_error(format!(
-            "unsupported operand type(s) for -: '{}' and 'int'",
-            type_name(other)
-        ))),
-    }
+/// `d.get(key, 0)` of what a page gave, for Python's `-` ([`py::sub`]): AttributeError for what is not a dict.
+pub fn get0(value: &Value, key: &str) -> Result<Value> {
+    Ok(attr_get(value, key)?.cloned().unwrap_or_else(|| json!(0)))
 }
 
 fn number(value: &Value) -> Option<f64> {
@@ -269,13 +288,19 @@ pub fn ended(err: &mut dyn Write, e: &Error) -> u8 {
     1
 }
 
-/// Whether a check's `except (OSError, RuntimeError, ValueError, KeyError, TypeError[, IndexError])` catches it;
-/// `index`: IndexError is among them.
-pub fn caught(e: &Error, index: bool) -> bool {
-    e.is_os()
-        || e.is_runtime()
-        || matches!(e, Error::Value(_) | Error::Key(_))
-        || (index && matches!(e, Error::Index(_)))
+/// Whether a check's `except (...)` catches it: `classes` are the names in that tuple, as the Python check wrote
+/// them (a subclass is caught with its class: ConnectionError with OSError, JSONDecodeError with ValueError).
+pub fn caught(e: &Error, classes: &[&str]) -> bool {
+    classes.iter().any(|class| match *class {
+        "OSError" => e.is_os(),
+        "RuntimeError" => e.is_runtime(),
+        "ValueError" => matches!(e, Error::Value(_)),
+        "KeyError" => matches!(e, Error::Key(_)),
+        "TypeError" => matches!(e, Error::Type(_)),
+        "AttributeError" => matches!(e, Error::Attribute(_)),
+        "IndexError" => matches!(e, Error::Index(_)),
+        _ => false,
+    })
 }
 
 /// `json.loads(text)` of a text that may not be JSON (a ValueError then).

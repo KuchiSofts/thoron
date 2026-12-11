@@ -24,31 +24,31 @@ fn with(changes: Value) -> Value {
 
 #[test]
 fn test_shown() {
-    assert_eq!(sl::shown_problems(&good()), Vec::<String>::new());
-    assert!(!sl::shown_problems(&Value::Null).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"shown": false}))).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"text": "Ads"}))).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"target": null}))).is_empty());
-    assert!(!sl::shown_problems(&with(json!({"icon": false}))).is_empty());
+    assert_eq!(sl::shown_problems(&good()).unwrap(), Vec::<String>::new());
+    assert!(!sl::shown_problems(&Value::Null).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"shown": false}))).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"text": "Ads"}))).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"target": null}))).unwrap().is_empty());
+    assert!(!sl::shown_problems(&with(json!({"icon": false}))).unwrap().is_empty());
 }
 
 #[test]
 fn test_opens() {
     assert_eq!(
-        sl::opens_problems(&["chrome://settings/".into(), "chrome://adblock/".into()]),
+        sl::opens_problems(&[json!("chrome://settings/"), json!("chrome://adblock/")]).unwrap(),
         Vec::<String>::new()
     );
-    assert!(!sl::opens_problems(&["chrome://settings/".into()]).is_empty());
+    assert!(!sl::opens_problems(&[json!("chrome://settings/")]).unwrap().is_empty());
 }
 
 #[test]
 fn test_hidden() {
-    assert_eq!(sl::hidden_problems(&Value::Null), Vec::<String>::new());
+    assert_eq!(sl::hidden_problems(&Value::Null).unwrap(), Vec::<String>::new());
     assert_eq!(
-        sl::hidden_problems(&with(json!({"shown": false}))),
+        sl::hidden_problems(&with(json!({"shown": false}))).unwrap(),
         Vec::<String>::new()
     );
-    assert!(!sl::hidden_problems(&good()).is_empty());
+    assert!(!sl::hidden_problems(&good()).unwrap().is_empty());
 }
 
 #[test]
@@ -60,17 +60,33 @@ fn test_the_entry_s_middle_is_found_for_the_click() {
 #[test]
 fn the_texts_are_pythons() {
     assert_eq!(
-        sl::shown_problems(&with(json!({"text": "Ads", "target": null}))),
+        sl::shown_problems(&with(json!({"text": "Ads", "target": null}))).unwrap(),
         [
             "shown: the entry reads 'Ads', not 'Thoron adblock'",
             "shown: the entry leads to 'chrome://adblock' (None), not chrome://adblock in a new tab"
         ]
     );
     assert_eq!(
-        sl::opens_problems(&["chrome://settings/".into()]),
+        sl::opens_problems(&[json!("chrome://settings/")]).unwrap(),
         ["opens: no chrome://adblock tab after the click (['chrome://settings/'])"]
     );
     let args = sl::launch_command(Path::new("b"), Path::new("p"), false);
     assert!(args.contains(&"--disable-features=ThoronNativeAdblock".to_string()));
     assert!(args.contains(&"--window-size=1400,900".to_string()));
+}
+
+/// A tab's address that is no text ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_an_address_of_another_type_ends_as_python_ended() {
+    let line = |urls: &[Value]| sl::opens_problems(urls).map_err(|e| e.line());
+    assert_eq!(
+        line(&[json!(5)]),
+        Err("AttributeError: 'int' object has no attribute 'startswith'".into())
+    );
+    // `any` stops at the first that does
+    assert_eq!(line(&[json!("chrome://adblock/"), json!(5)]), Ok(vec![]));
+    assert_eq!(
+        line(&[json!(null), json!("chrome://adblock/")]),
+        Err("AttributeError: 'NoneType' object has no attribute 'startswith'".into())
+    );
 }

@@ -420,37 +420,35 @@ pub fn server(folder: &Path) -> Result<Server> {
 }
 
 /// What fails: a clip that did not play to its end, or dropped too many frames.
-pub fn problems(results: &Map) -> Vec<String> {
+pub fn problems(results: &Map) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for (name, r) in results {
-        let how = r.get("how");
+        let how = py::get_of(r, "how")?;
         if !py::eq_of(how, &json!("ended")) {
-            let error = r
-                .get("error")
-                .filter(|e| py::truthy(e))
-                .map_or_else(|| "no error".to_string(), py::str);
+            let error = py::or_else(
+                py::get_of(r, "error")?.cloned().unwrap_or(Value::Null),
+                json!("no error"),
+            );
             out.push(format!(
-                "{name}: did not play to the end ({}; {error})",
-                py::str_of(how)
+                "{name}: did not play to the end ({}; {})",
+                py::str_of(how),
+                py::str(&error)
             ));
-        } else if py::truthy_of(r.get("frames")) {
-            let frames = r.get("frames").and_then(Value::as_f64).unwrap_or(0.0);
-            let dropped = r
-                .get("dropped")
-                .filter(|d| py::truthy(d))
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0);
-            let share = 100.0 * dropped / frames;
+        } else if py::truthy_of(py::get_of(r, "frames")?) {
+            // `100 * (r.get("dropped") or 0) / r["frames"]`
+            let dropped = py::or_else(py::get_of(r, "dropped")?.cloned().unwrap_or(Value::Null), json!(0));
+            let frames = py::index_of(r, "frames")?;
+            let share = py::share(&dropped, frames)?;
             if share >= DROPPED_LIMIT {
                 out.push(format!(
                     "{name}: dropped {} of {} frames ({share:.1} %)",
-                    py::str_of(r.get("dropped")),
-                    py::str_of(r.get("frames"))
+                    py::str(py::index_of(r, "dropped")?),
+                    py::str(frames)
                 ));
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// The DevTools port the browser wrote, tried 120 times half a second apart (None when it never came).
@@ -507,22 +505,22 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
             };
             let targets = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
             let prefix = format!("http://127.0.0.1:{}", server.port());
-            page = targets
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|t| t.get("url").map_or(String::new(), py::str).starts_with(&prefix))
-                .cloned();
+            // `next((t for t in targets if t.get("url", "").startswith(...)), None)`, as Python reads each
+            page = None;
+            for t in py::iter_of(&targets)? {
+                let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+                if py::text_for(&url, "startswith")?.starts_with(&prefix) {
+                    page = Some(t);
+                    break;
+                }
+            }
             if page.is_some() {
                 break;
             }
             py::sleep(0.5);
         }
-        let page = page.ok_or_else(|| Error::Value("'NoneType' object is not subscriptable".into()))?;
-        let url = page
-            .get("webSocketDebuggerUrl")
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&py::str(url))?;
+        let page = page.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
+        let mut ws = WebSocket::of_target(&page, 30.0)?;
         py::sleep(2.0);
         let mut call = |expression: String| -> Result<Value> {
             // ws.call("Runtime.evaluate", expression=..., awaitPromise=True, returnByValue=True): in that order
@@ -530,7 +528,7 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
                 "Runtime.evaluate",
                 json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
             )?;
-            let value = util::result_value(&reply);
+            let value = util::result_value(&reply)?;
             Ok(if py::truthy(&value) {
                 value
             } else {
@@ -555,13 +553,15 @@ pub fn run(browser: &Path, work: &Path) -> Result<Map> {
             results.insert(name.into(), got);
         }
         let four_k = py::loads(&files::read_text(&clips.join("four-k.json"))?)?;
-        for name in four_k.as_array().into_iter().flatten() {
-            let name = py::str(name);
+        // `for name in json.loads(...)`: `FOUR_K[name][1]`, Python's KeyError for a name it does not hold
+        for name in py::iter_of(&four_k)? {
+            py::hashable(&name)?;
             let kind = FOUR_K
                 .iter()
-                .find(|(n, _, _)| *n == name)
+                .find(|(n, _, _)| matches!(&name, Value::Str(s) if s.to_string_lossy() == *n))
                 .map(|(_, _, kind)| *kind)
-                .ok_or_else(|| Error::key(&name))?;
+                .ok_or_else(|| Error::Key(py::repr(&name)))?;
+            let name = py::str(&name);
             let got = call(format!(
                 "playFile({}, {}, true)",
                 quoted(&format!("/{name}")),
@@ -602,6 +602,52 @@ pub struct Options {
     pub out: Option<PathBuf>,
 }
 
+/// One clip's line, as Python printed it: `f"{name:22} {r.get('how', ''):9} {frames:16} {gpu:4} {r.get('error') or ''}"`,
+/// with its errors for what a real page never gives (a result that is not a dict, a `how` that is not a text, a
+/// `powerEfficient` that is not true, false or null).
+pub fn line(name: &str, r: &Value) -> Result<String> {
+    let frames = match py::get_of(r, "frames")? {
+        Some(f) if !f.is_null() => format!("{}/{} dropped", py::str_of(py::get_of(r, "dropped")?), py::str(f)),
+        _ => String::new(),
+    };
+    let gpu = match py::get_of(r, "powerEfficient")? {
+        None | Some(Value::Null) => "",
+        Some(v @ (Value::List(_) | Value::Map(_))) => {
+            return Err(Error::Type(format!("unhashable type: '{}'", v.type_name())))
+        }
+        Some(v) if py::eq(v, &json!(true)) => "GPU",
+        Some(v) if py::eq(v, &json!(false)) => "CPU",
+        Some(v) => return Err(Error::Key(py::repr(v))),
+    };
+    // `{r.get('how', ''):9}`: a width is a text's format; None, a list or a dict refuse it
+    let how = match py::get_of(r, "how")? {
+        None => String::new(),
+        Some(Value::Str(t)) => t.to_string_lossy(),
+        Some(v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
+            // a number is right-aligned in its width; True and False format as 1 and 0
+            let shown = match v {
+                Value::Bool(b) => u8::from(*b).to_string(),
+                other => py::str(other),
+            };
+            return Ok(format!(
+                "{name:22} {shown:>9} {frames:16} {gpu:4} {}",
+                py::str(&py::or_else(
+                    py::get_of(r, "error")?.cloned().unwrap_or(Value::Null),
+                    json!("")
+                ))
+            ));
+        }
+        Some(v) => {
+            return Err(Error::Type(format!(
+                "unsupported format string passed to {}.__format__",
+                v.type_name()
+            )))
+        }
+    };
+    let error = py::or_else(py::get_of(r, "error")?.cloned().unwrap_or(Value::Null), json!(""));
+    Ok(format!("{name:22} {how:9} {frames:16} {gpu:4} {}", py::str(&error)))
+}
+
 /// `main()` once the command line is read: the clips made and played, a line each; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     if util::which("ffmpeg").is_none() {
@@ -616,28 +662,22 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(e) => return util::complain(err, &e),
     };
     for (name, r) in &results {
-        let frames = match r.get("frames") {
-            Some(f) if !f.is_null() => {
-                format!("{}/{} dropped", py::str_of(r.get("dropped")), py::str(f))
+        match line(&name.to_string_lossy(), r) {
+            Ok(text) => {
+                let _ = writeln!(out, "{text}");
             }
-            _ => String::new(),
-        };
-        let gpu = match r.get("powerEfficient") {
-            None | Some(Value::Null) => "",
-            Some(v) if py::eq(v, &json!(true)) => "GPU",
-            Some(v) if py::eq(v, &json!(false)) => "CPU",
-            Some(v) => return util::complain(err, &Error::Key(py::repr(v))),
-        };
-        let how = r.get("how").map_or(String::new(), py::str);
-        let error = r.get("error").filter(|e| py::truthy(e)).map_or(String::new(), py::str);
-        let _ = writeln!(out, "{name:22} {how:9} {frames:16} {gpu:4} {error}");
+            Err(e) => return util::complain(err, &e),
+        }
     }
     if let Some(path) = &a.out {
         if let Err(e) = files::write_text(path, &py::dumps_indent(&Value::Map(results.clone()), 1)) {
             return util::complain(err, &e.into());
         }
     }
-    let found = problems(&results);
+    let found = match problems(&results) {
+        Ok(found) => found,
+        Err(e) => return util::complain(err, &e),
+    };
     for problem in &found {
         let _ = writeln!(out, "FAIL  {problem}");
     }

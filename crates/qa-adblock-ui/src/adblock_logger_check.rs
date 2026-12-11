@@ -19,7 +19,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{self, Protocol};
 use thoron_qa::{bench, files, py};
 
-use crate::shared::{self, caught, text_of, Options, Steps};
+use crate::shared::{self, caught, Options, Steps};
 pub use thoron_qa::adblock_earlyhints_check::ad_host;
 
 pub const DOC: &str = r#"Native ad blocking, the logger on chrome://adblock, checked end to end and offline (ROADMAP P5.42).
@@ -74,59 +74,144 @@ pub fn show(select: &str, value: &str) -> String {
     )
 }
 
-fn field(row: &Value, key: &str) -> Value {
-    shared::get(row, key).cloned().unwrap_or(Value::Null)
+/// `r[key]` of a row the logger gave: KeyError when it is missing, TypeError for a row that is not a dict.
+fn field(row: &Value, key: &str) -> Result<Value> {
+    Ok(py::index_of(row, key)?.clone())
+}
+
+/// `r[key]` that a text method or `in` then runs on: what is not a text has no `method` (AttributeError).
+fn text_field(row: &Value, key: &str, method: &str) -> Result<String> {
+    py::text_for(py::index_of(row, key)?, method)
 }
 
 /// `[(r['url'], r['party']) for r in rows]`.
-fn url_party(rows: &[Value]) -> String {
-    let pairs: Vec<String> = rows
-        .iter()
-        .map(|r| shared::tuple(&[&field(r, "url"), &field(r, "party")]))
-        .collect();
-    shared::list(&pairs)
+fn url_party(rows: &[Value]) -> Result<String> {
+    let mut pairs = Vec::new();
+    for r in rows {
+        pairs.push(shared::tuple(&[&field(r, "url")?, &field(r, "party")?]));
+    }
+    Ok(shared::list(&pairs))
 }
 
 /// `[r[key] for r in rows]`.
-fn column(rows: &[Value], key: &str) -> String {
-    py::repr(&Value::List(rows.iter().map(|r| field(r, key)).collect()))
+fn column(rows: &[Value], key: &str) -> Result<String> {
+    let mut values = Vec::new();
+    for r in rows {
+        values.push(field(r, key)?);
+    }
+    Ok(py::repr(&Value::List(values)))
 }
 
-pub fn party_problems(third: &[Value], first: &[Value], host: &str) -> Vec<String> {
+/// `part in r[key]` of a row: Python's `in` on what the logger gave.
+fn has(row: &Value, key: &str, part: &str) -> Result<bool> {
+    py::in_of(part, py::index_of(row, key)?)
+}
+
+pub fn party_problems(third: &Value, first: &Value, host: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if third.is_empty() || third.iter().any(|r| !py::eq(&field(r, "party"), &json!("3p"))) {
-        out.push(format!("party: 'Third party' shows {}", url_party(third)));
+    // `not third`, then `for r in third`; `first` is iterated only where Python reaches it
+    let empty = !py::truthy(third);
+    let third = &py::iter_of(third)?;
+    // `not third or any(r["party"] != "3p" for r in third)`
+    let mut wrong = empty;
+    for r in third {
+        if wrong {
+            break;
+        }
+        wrong = !py::eq(&field(r, "party")?, &json!("3p"));
+    }
+    if wrong {
+        out.push(format!("party: 'Third party' shows {}", url_party(third)?));
     }
     for part in [format!("//{host}/ad.png"), format!("//{PLAIN_HOST}/pic.png")] {
-        if !third.iter().any(|r| text_of(r, "url").contains(&part)) {
+        let mut shown = false;
+        for r in third {
+            if has(r, "url", &part)? {
+                shown = true;
+                break;
+            }
+        }
+        if !shown {
             out.push(format!("party: 'Third party' does not show {part}"));
         }
     }
-    if !first.iter().any(|r| text_of(r, "url").starts_with(FIRST))
-        || first.iter().any(|r| py::truthy(&field(r, "party")))
-    {
-        out.push(format!("party: 'First party' shows {}", url_party(first)));
+    // `not any(r["url"].startswith(FIRST) for r in first) or any(r["party"] for r in first)`
+    let first = &py::iter_of(first)?;
+    let mut own = false;
+    for r in first {
+        if text_field(r, "url", "startswith")?.starts_with(FIRST) {
+            own = true;
+            break;
+        }
     }
-    out
+    let mut marked = false;
+    if own {
+        for r in first {
+            if py::truthy(&field(r, "party")?) {
+                marked = true;
+                break;
+            }
+        }
+    }
+    if !own || marked {
+        out.push(format!("party: 'First party' shows {}", url_party(first)?));
+    }
+    Ok(out)
 }
 
-pub fn words_problems(words: &[Value], regex: &[Value], host: &str) -> Vec<String> {
+pub fn words_problems(words: &Value, regex: &Value, host: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let urls: Vec<String> = words.iter().map(|r| text_of(r, "url")).collect();
+    // `urls = [r["url"] for r in words]`
+    let mut urls = Vec::new();
+    for r in &py::iter_of(words)? {
+        urls.push(field(r, "url")?);
+    }
     let ad = format!("//{host}/ad.png");
-    if !urls.iter().any(|u| u.contains(&ad)) || !urls.iter().any(|u| u.starts_with(FIRST)) {
+    let mut with_ad = false;
+    for u in &urls {
+        if py::in_of(&ad, u)? {
+            with_ad = true;
+            break;
+        }
+    }
+    let mut own = false;
+    if with_ad {
+        for u in &urls {
+            if py::text_for(u, "startswith")?.starts_with(FIRST) {
+                own = true;
+                break;
+            }
+        }
+    }
+    if !with_ad || !own {
         out.push(format!(
             "words: 'png -plain' does not show the ad image and the page's own: {}",
-            column(words, "url")
+            py::str(&Value::List(urls.clone()))
         ));
     }
-    if urls.iter().any(|u| u.contains(PLAIN_HOST)) {
+    let mut plain = false;
+    for u in &urls {
+        if py::in_of(PLAIN_HOST, u)? {
+            plain = true;
+            break;
+        }
+    }
+    if plain {
         out.push("words: 'png -plain' shows the plain image".into());
     }
-    if regex.is_empty() || regex.iter().any(|r| !text_of(r, "url").starts_with(FIRST)) {
-        out.push(format!("words: the regular expression shows {}", column(regex, "url")));
+    // `not regex or any(not r["url"].startswith(FIRST) for r in regex)`
+    let mut wrong = !py::truthy(regex);
+    let regex = &py::iter_of(regex)?;
+    for r in regex {
+        if wrong {
+            break;
+        }
+        wrong = !text_field(r, "url", "startswith")?.starts_with(FIRST);
     }
-    out
+    if wrong {
+        out.push(format!("words: the regular expression shows {}", column(regex, "url")?));
+    }
+    Ok(out)
 }
 
 /// CHOOSE_TAB: the logger shows the test page's tab.
@@ -140,24 +225,24 @@ pub fn choose_tab() -> String {
     )
 }
 
-pub fn rows_problems(rows: &[Value], host: &str) -> Vec<String> {
+pub fn rows_problems(rows: &[Value], host: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let ad = format!("//{host}/ad.png");
-    let plain = format!("//{PLAIN_HOST}/pic.png");
-    let kind = |r: &Value, k: &str| py::eq(&field(r, "kind"), &json!(k));
-    if !rows
-        .iter()
-        .any(|r| kind(r, "blocked") && text_of(r, "url").contains(&ad))
-    {
+    // `any(r["kind"] == kind and part in r["url"] for r in rows)`: the `in` runs only where the kind matches
+    let listed = |kind: &str, part: &str| -> Result<bool> {
+        for r in rows {
+            if py::eq(&field(r, "kind")?, &json!(kind)) && has(r, "url", part)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    if !listed("blocked", &format!("//{host}/ad.png"))? {
         out.push("rows: the ad image is not listed as blocked".into());
     }
-    if !rows
-        .iter()
-        .any(|r| kind(r, "allowed") && text_of(r, "url").contains(&plain))
-    {
+    if !listed("allowed", &format!("//{PLAIN_HOST}/pic.png"))? {
         out.push("rows: the plain image is not listed as let through".into());
     }
-    out
+    Ok(out)
 }
 
 /// What "Why?" said: for the blocked ad image a rule of a list; for it let through, the exception the
@@ -190,11 +275,19 @@ pub fn why_row(kind: &str, part: &str, action: &str) -> String {
     )
 }
 
-pub fn filter_problems(rows: &[Value]) -> Vec<String> {
-    if !rows.is_empty() && rows.iter().all(|r| py::eq(&field(r, "kind"), &json!("allowed"))) {
-        return Vec::new();
+pub fn filter_problems(rows: &[Value]) -> Result<Vec<String>> {
+    // `rows and all(r["kind"] == "allowed" for r in rows)`
+    let mut all = !rows.is_empty();
+    for r in rows {
+        if !all {
+            break;
+        }
+        all = py::eq(&field(r, "kind")?, &json!("allowed"));
     }
-    vec![format!("filter: 'Let through' shows {}", column(rows, "kind"))]
+    if all {
+        return Ok(Vec::new());
+    }
+    Ok(vec![format!("filter: 'Let through' shows {}", column(rows, "kind")?)])
 }
 
 /// The warm-up page, the test page and the images; the names the images were asked from.
@@ -242,23 +335,13 @@ impl Server {
 
 /// `_eval()`: the value the page gives (promises not awaited).
 fn eval(ws: &mut WebSocket, expression: &str) -> Result<Value> {
-    Ok(shared::value_of(&shared::evaluate(ws, expression, false)?))
+    shared::value_of(&shared::evaluate(ws, expression, false)?)
 }
 
-fn read_rows(logger: &mut WebSocket) -> Result<Vec<Value>> {
-    match shared::loads_or(&eval(logger, READ_ROWS)?, "[]")?.try_list() {
-        Ok(rows) => Ok(rows),
-        Err(other) => Ok(vec![other]),
-    }
-}
-
-/// `_eval(...) or ""` as text.
-fn text_or_empty(value: Value) -> String {
-    if py::truthy(&value) {
-        py::str(&value)
-    } else {
-        String::new()
-    }
+/// `json.loads(_eval(logger, READ_ROWS) or "[]")`, as the page gave it (shown as it is; `for r in rows` iterates
+/// it with [`py::iter_of`]).
+fn read_rows(logger: &mut WebSocket) -> Result<Value> {
+    shared::loads_or(&eval(logger, READ_ROWS)?, "[]")
 }
 
 fn steps_on(
@@ -281,20 +364,18 @@ fn steps_on(
     page.call("Page.navigate", json!({"url": format!("http://{PAGE_HOST}/page.html")}))?;
     py::sleep(SETTLE_S + 2.0); // the logger asks every two seconds
     eval(logger, &choose_tab())?;
-    let rows = read_rows(logger)?;
-    steps.report(
-        "rows",
-        rows_problems(&rows, host),
-        &py::repr(&Value::List(rows.clone())),
-    );
+    let shown = read_rows(logger)?;
+    let found = rows_problems(&py::iter_of(&shown)?, host)?;
+    steps.report("rows", found, &py::str(&shown));
 
     eval(
         logger,
         "document.getElementById('log-kind').value = 'allowed';\
          document.getElementById('log-kind').dispatchEvent(new Event('change')); 1",
     )?;
-    let rows = read_rows(logger)?;
-    steps.report("filter", filter_problems(&rows), &column(&rows, "kind"));
+    let rows = py::iter_of(&read_rows(logger)?)?;
+    let found = filter_problems(&rows)?;
+    steps.report("filter", found, &column(&rows, "kind")?);
     eval(
         logger,
         "document.getElementById('log-kind').value = '';\
@@ -306,16 +387,21 @@ fn steps_on(
     eval(logger, &show("log-party", "first"))?;
     let first = read_rows(logger)?;
     eval(logger, &show("log-party", ""))?;
-    let both: Vec<Value> = third.iter().chain(&first).cloned().collect();
-    steps.report("party", party_problems(&third, &first, host), &url_party(&both));
+    let found = party_problems(&third, &first, host)?;
+    // `[(r["url"], r["party"]) for r in third + first]`: Python's + of the two answers
+    steps.report("party", found, &url_party(&py::iter_of(&py::plus(&third, &first)?)?)?);
 
     eval(logger, &show("log-filter", "png -plain"))?;
     let words = read_rows(logger)?;
     eval(logger, &show("log-filter", "/first\\.png$/"))?;
     let regex = read_rows(logger)?;
     eval(logger, &show("log-filter", ""))?;
-    let both: Vec<Value> = words.iter().chain(&regex).cloned().collect();
-    steps.report("words", words_problems(&words, &regex, host), &column(&both, "url"));
+    let found = words_problems(&words, &regex, host)?;
+    steps.report(
+        "words",
+        found,
+        &column(&py::iter_of(&py::plus(&words, &regex)?)?, "url")?,
+    );
 
     let press = |logger: &mut WebSocket, kind: &str, url_part: &str| -> Result<()> {
         eval(
@@ -344,14 +430,23 @@ fn steps_on(
         let mut text = String::new();
         for _ in 0..60 {
             py::sleep(0.5);
-            text = text_or_empty(eval(
-                logger,
-                &why_row(
-                    kind,
-                    url_part,
-                    "const w = tr.querySelector('.why'); return w ? w.textContent : '';",
-                ),
-            )?);
+            let value = py::or_else(
+                eval(
+                    logger,
+                    &why_row(
+                        kind,
+                        url_part,
+                        "const w = tr.querySelector('.why'); return w ? w.textContent : '';",
+                    ),
+                )?,
+                json!(""),
+            );
+            // `if text and not text.startswith("Looking")`: an empty answer is "", what is no text has no startswith
+            text = if py::truthy(&value) {
+                py::text_for(&value, "startswith")?
+            } else {
+                String::new()
+            };
             if !text.is_empty() && !text.starts_with("Looking") {
                 break;
             }

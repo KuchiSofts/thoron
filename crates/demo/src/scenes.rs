@@ -71,7 +71,7 @@ fn urlopen_error(error: Error) -> Error {
 
 pub fn close(port: u16) -> Result<()> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0).map_err(urlopen_error)?;
-    let mut ws = WebSocket::new(&py::str_of(version.get("webSocketDebuggerUrl")))?;
+    let mut ws = WebSocket::of_target(&version, 30.0)?;
     let result = match ws.call("Browser.close", json!({})) {
         Err(e) if !e.is_os() => Err(e),
         _ => Ok(()),
@@ -117,16 +117,18 @@ pub fn devtools_port(profile: &Path, timeout: f64) -> Result<u16> {
     Err(Error::Runtime("the browser did not open DevTools".into()))
 }
 
-/// `targets(port)`: what DevTools lists.
+/// `targets(port)`: what DevTools lists, iterated as Python's `for t in targets(port)` iterates it.
 pub fn targets(port: u16) -> Result<Vec<Value>> {
     let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0).map_err(urlopen_error)?;
-    Ok(listed.into_list().unwrap_or_default())
+    py::iter_of(&listed)
 }
 
-fn ws_url(target: &Value, prefix: &str) -> Option<String> {
-    let url = target.get("url").and_then(Value::as_str).unwrap_or("");
-    let ws = target.get("webSocketDebuggerUrl").map(py::str).unwrap_or_default();
-    (url.starts_with(prefix) && py::truthy_of(target.get("webSocketDebuggerUrl"))).then_some(ws)
+/// `t.get("url", "").startswith(prefix) and t.get("webSocketDebuggerUrl")`, with Python's errors for a target
+/// of another shape.
+pub(crate) fn shows(target: &Value, prefix: &str) -> Result<bool> {
+    let url = py::get_of(target, "url")?.cloned().unwrap_or_else(|| json!(""));
+    Ok(py::text_for(&url, "startswith")?.starts_with(prefix)
+        && py::truthy_of(py::get_of(target, "webSocketDebuggerUrl")?))
 }
 
 /// `page(port, prefix, timeout)`: DevTools of the first target whose address starts with `prefix`.
@@ -134,8 +136,8 @@ pub fn page(port: u16, prefix: &str, timeout: f64) -> Result<WebSocket> {
     let deadline = py::monotonic() + timeout;
     while py::monotonic() < deadline {
         for t in targets(port)? {
-            if let Some(url) = ws_url(&t, prefix) {
-                return WebSocket::new(&url);
+            if shows(&t, prefix)? {
+                return WebSocket::of_target(&t, 30.0);
             }
         }
         py::sleep(0.25);
@@ -149,11 +151,9 @@ pub fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<Value> {
         "Runtime.evaluate",
         json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
     )?;
-    Ok(reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null))
+    // `reply.get("result", {}).get("value")`
+    let result = py::get_of(&reply, "result")?.cloned().unwrap_or_else(|| json!({}));
+    Ok(py::get_of(&result, "value")?.cloned().unwrap_or(Value::Null))
 }
 
 // ---------------------------------------------------------------- windows and UI Automation
@@ -363,8 +363,8 @@ impl Scene {
         let deadline = py::monotonic() + timeout;
         while py::monotonic() < deadline {
             for t in targets(self.port)? {
-                if let Some(url) = ws_url(&t, prefix) {
-                    let mut ws = WebSocket::new(&url)?;
+                if shows(&t, prefix)? {
+                    let mut ws = WebSocket::of_target(&t, 30.0)?;
                     if evaluate(&mut ws, "document.visibilityState")? == json!("visible") {
                         return Ok(ws);
                     }
@@ -585,20 +585,16 @@ pub fn mail(browser: &Path, work: &Path, target: &Path, keep: bool, out: &mut dy
         10.0,
     )
     .map_err(urlopen_error)?;
-    let mut settings = WebSocket::new(&py::str_of(created.get("webSocketDebuggerUrl")))?;
+    let mut settings = WebSocket::of_target(&created, 30.0)?;
     py::sleep(2.0);
     let ask = |what: &str| {
         format!("import('chrome://resources/js/cr.js').then((cr) => cr.sendWithPromise({what})).then(JSON.stringify)")
     };
     for _ in 0..40 {
+        // `json.loads(evaluate(...) or "{}")`, then `state.get("canAddMailbox")`
         let answer = evaluate(&mut settings, &ask("\"getMailState\""))?;
-        let text = match &answer {
-            Value::Null => "{}".to_string(),
-            Value::Str(text) if text.is_empty() => "{}".to_string(),
-            other => py::str(other),
-        };
-        let state = py::loads(&text)?;
-        if py::truthy_of(state.get("canAddMailbox")) {
+        let state = py::loads_of(&py::or_else(answer, json!("{}")))?;
+        if py::truthy_of(py::get_of(&state, "canAddMailbox")?) {
             break;
         }
         py::sleep(0.25);
@@ -628,7 +624,7 @@ pub fn mail(browser: &Path, work: &Path, target: &Path, keep: bool, out: &mut dy
         &format!(
             "http://127.0.0.1:{}/json/close/{}",
             s.port,
-            py::str_of(created.get("id"))
+            py::str(&py::subscript(&created, &json!("id"))?)
         ),
         10.0,
     )
@@ -644,11 +640,15 @@ pub fn mail(browser: &Path, work: &Path, target: &Path, keep: bool, out: &mut dy
     py::sleep(1.5);
     s.close_menu(s.menu(15.0, "chrome://mail-notifier")?)?;
     py::sleep(1.5);
-    let warm_url = targets(s.port)?
-        .iter()
-        .find_map(|t| ws_url(t, "chrome://mail-notifier"))
-        .ok_or_else(|| Error::Runtime("StopIteration".into()))?;
-    let mut warm = WebSocket::new(&warm_url)?;
+    // `next(WebSocket(x[...]) for x in targets(...) if ...)`: StopIteration when no target shows the page
+    let mut warm = None;
+    for x in targets(s.port)? {
+        if shows(&x, "chrome://mail-notifier")? {
+            warm = Some(WebSocket::of_target(&x, 30.0)?);
+            break;
+        }
+    }
+    let mut warm = warm.ok_or(Error::Iteration)?;
     let mut rec = recording(s.proc.pid());
     let steps = (|| -> Result<()> {
         py::sleep(0.8);

@@ -123,8 +123,8 @@ pub fn reopened_normal(before: &str, after: &str) -> bool {
 /// A normal window that Windows shows normal while Thoron's own file has its show state as "default" (not saved
 /// yet; "default" opens a normal window): seen with Vivaldi's and Opera's sessions, whose windows Thoron restores
 /// without a change of place or size that would make it save one.
-pub fn saved_as_default(before: &str, after: &str, live: Option<&str>) -> bool {
-    before == "normal" && after == "default" && live == Some("normal")
+pub fn saved_as_default(before: &str, after: &str, live: Option<&Value>) -> bool {
+    before == "normal" && after == "default" && live.is_some_and(|l| py::eq(l, &json!("normal")))
 }
 
 fn text(v: &Value) -> String {
@@ -140,7 +140,7 @@ pub fn compare(
     page_title: &dyn Fn(&str) -> Option<String>,
     source_closed: Option<&Value>,
     result_closed: Option<&Value>,
-    live: Option<&[Option<String>]>,
+    live: Option<&[Value]>,
 ) -> Vec<String> {
     let mut problems = Vec::new();
     let (want, got) = (plain(source), plain(result));
@@ -157,10 +157,7 @@ pub fn compare(
                 ));
             }
         }
-        let live_state = live
-            .filter(|l| !l.is_empty())
-            .and_then(|l| l.get(i))
-            .and_then(|s| s.as_deref());
+        let live_state = live.filter(|l| !l.is_empty()).and_then(|l| l.get(i));
         let (ws, gs) = (text(&w["show_state"]), text(&g["show_state"]));
         if !py::eq(&w["show_state"], &g["show_state"])
             && !reopened_normal(&ws, &gs)
@@ -278,26 +275,34 @@ pub fn port_of(reading: &Value) -> Result<Option<u16>> {
 }
 
 /// For each page Thoron shows, the state of its window as Windows has it now (normal, minimized, ...).
-pub fn window_states(port: u16) -> Result<BTreeMap<String, String>> {
-    let mut states = BTreeMap::new();
+/// The pairs of a dict keyed by each page's address as DevTools gave it (a later one replaces an equal key).
+pub type States = Vec<(Value, Value)>;
+
+pub fn window_states(port: u16) -> Result<States> {
+    let mut states: States = Vec::new();
     let mut ws = golden::browser_socket(port)?;
     let walked = (|| -> Result<()> {
         for target in golden::targets(port)? {
-            if target.get("type").map(py::str).as_deref() != Some("page") {
+            // `target.get("type") == "page"`, `target["id"]`
+            if !py::eq_of(py::get_of(&target, "type")?, &json!("page")) {
                 continue;
             }
-            let id = target.get("id").cloned().ok_or_else(|| Error::key("id"))?;
+            let id = py::index_of(&target, "id")?.clone();
             let found = match ws.call("Browser.getWindowForTarget", json!({"targetId": id})) {
                 Ok(found) => found,
                 Err(e) if e.is_runtime() => continue,
                 Err(e) => return Err(e),
             };
-            let state = found
-                .get("bounds")
-                .and_then(|b| b.get("windowState"))
-                .map(py::str)
-                .unwrap_or_default();
-            states.insert(target.get("url").map(py::str).unwrap_or_default(), state);
+            // `states[target.get("url", "")] = found.get("bounds", {}).get("windowState", "")`
+            let bounds = py::get_of(&found, "bounds")?.cloned().unwrap_or_else(|| json!({}));
+            let state = py::get_of(&bounds, "windowState")?
+                .cloned()
+                .unwrap_or_else(|| json!(""));
+            let url = py::hashable(py::get_of(&target, "url")?.unwrap_or(&json!("")))?.clone();
+            match states.iter_mut().find(|(k, _)| py::eq(k, &url)) {
+                Some(pair) => pair.1 = state,
+                None => states.push((url, state)),
+            }
         }
         Ok(())
     })();
@@ -314,7 +319,7 @@ fn at(items: &[Value], index: &Value) -> Option<Value> {
 }
 
 /// The state of Thoron's window for each window of the source, found by the page of its chosen tab.
-pub fn live_show_states(source: &Value, states: &BTreeMap<String, String>) -> Vec<Option<String>> {
+pub fn live_show_states(source: &Value, states: &[(Value, Value)]) -> Vec<Value> {
     list(&source["windows"])
         .iter()
         .map(|w| {
@@ -332,18 +337,21 @@ pub fn live_show_states(source: &Value, states: &BTreeMap<String, String>) -> Ve
                     at(&navigations, &t["current"]).map(|n| text(&n["url"]))
                 }
             });
-            url.and_then(|u| states.get(&u).cloned())
+            // `states.get(url)`: None when no page showed it
+            url.and_then(|u| {
+                states
+                    .iter()
+                    .find(|(k, _)| py::eq(k, &json!(u)))
+                    .map(|(_, v)| v.clone())
+            })
+            .unwrap_or(Value::Null)
         })
         .collect()
 }
 
 /// `repr()` of a list of window states: `['normal', None]`.
-pub fn states_repr(states: &[Option<String>]) -> String {
-    let items: Vec<Value> = states
-        .iter()
-        .map(|s| s.as_ref().map_or(Value::Null, |s| json!(s)))
-        .collect();
-    py::repr(&Value::List(items))
+pub fn states_repr(states: &[Value]) -> String {
+    py::repr(&Value::List(states.to_vec()))
 }
 
 /// A Firefox session file with its windows moved off the screen and none maximized (so none shows).
@@ -351,10 +359,18 @@ pub fn offscreen_firefox(data: &[u8]) -> Result<Vec<u8>> {
     let decoded = thoron_firefox_sessions::decode_mozlz4(data).map_err(|e| Error::Value(e.0))?;
     let text = String::from_utf8(decoded).map_err(|e| Error::Value(e.to_string()))?;
     let mut state = spyjson::loads(&text).map_err(|e| Error::Value(e.to_string()))?;
-    let Some(windows) = state.get_mut("windows") else {
-        return Err(Error::key("windows"));
+    // `for w in state["windows"]: w.update(...)`: Python's errors for a file of another shape
+    let first = match py::index_of(&state, "windows")? {
+        spyjson::Value::List(items) => items.iter().find(|w| !w.is_object()).cloned(),
+        other => py::iter_of(other)?.into_iter().next(),
     };
-    if let spyjson::Value::List(windows) = windows {
+    if let Some(w) = first {
+        return Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'update'",
+            w.type_name()
+        )));
+    }
+    if let Some(spyjson::Value::List(windows)) = state.get_mut("windows") {
         for w in windows {
             let b = golden::BOUNDS;
             w.set("screenX", spyjson::Value::int(i64::from(b[0])));
@@ -496,7 +512,7 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
     };
     // 3. Thoron starts on it and restores the windows (the port file of the first start would mislead the wait)
     let _ = fs::remove_file(user_data.join("DevToolsActivePort"));
-    let mut live: Vec<Option<String>> = Vec::new();
+    let mut live: Vec<Value> = Vec::new();
     let server = golden::PageServer::start(port)?;
     let mut proc = match golden::launch(&golden::browser_args(browser, &user_data, None, &[])) {
         Ok(proc) => proc,
@@ -515,16 +531,16 @@ pub fn check_source(browser: &Path, work: &Path, source: &Path, out: &mut dyn Wr
             .sum();
         let end = py::monotonic() + RESTORE_WAIT_S;
         while py::monotonic() < end {
-            let pages = golden::targets(port)?
-                .into_iter()
-                .filter(|t| {
-                    t.get("type").map(py::str).as_deref() == Some("page")
-                        && t.get("url")
-                            .map(py::str)
-                            .unwrap_or_default()
-                            .starts_with("http://127.0.0.1:")
-                })
-                .count();
+            // `t.get("type") == "page" and t.get("url", "").startswith("http://127.0.0.1:")`
+            let mut pages = 0;
+            for t in golden::targets(port)? {
+                if py::eq_of(py::get_of(&t, "type")?, &json!("page"))
+                    && py::text_for(py::get_of(&t, "url")?.unwrap_or(&json!("")), "startswith")?
+                        .starts_with("http://127.0.0.1:")
+                {
+                    pages += 1;
+                }
+            }
             if pages >= want {
                 break;
             }

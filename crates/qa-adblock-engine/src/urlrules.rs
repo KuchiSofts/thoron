@@ -18,7 +18,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
-use crate::common::{self, eval_checked, get, open_tab};
+use crate::common::{self, eval_checked, open_tab};
 use crate::Options;
 
 pub const PAGE_HOST: &str = "page-host.test";
@@ -66,28 +66,30 @@ pub fn step_problems(step: &str, asked: &BTreeSet<String>, want: &BTreeSet<Strin
 }
 
 /// `why_problems()`: the logger's "Why?" must name the address rule.
-pub fn why_problems(answer: &Value) -> Vec<String> {
+pub fn why_problems(answer: &Value) -> Result<Vec<String>> {
     let want = "* http://lib-host.test/extra/ * block";
-    if py::eq_of(get(answer, "myRule"), &json!(want)) {
+    let rule = common::pget(answer, "myRule")?;
+    Ok(if py::eq_of(rule, &json!(want)) {
         Vec::new()
     } else {
         vec![format!(
             "why: the rule named is {}, not {}",
-            py::repr_of(get(answer, "myRule")),
+            py::repr_of(rule),
             common::repr(want)
         )]
-    }
+    })
 }
 
 /// `bad_problems()`: every line that is not a rule must be named.
-pub fn bad_problems(problems: &Value) -> Vec<String> {
-    let named = common::sorted(&common::items(problems));
+pub fn bad_problems(problems: &Value) -> Result<Vec<String>> {
+    // `sorted(problems) == sorted(BAD.splitlines())`: Python's sort, with its errors
+    let named = Value::List(py::sorted(problems)?);
     let want: Vec<Value> = py::splitlines(BAD).into_iter().map(|l| json!(l)).collect();
-    if py::eq(&named, &common::sorted(&want)) {
+    Ok(if py::eq(&named, &Value::List(py::sorted(&Value::List(want))?)) {
         Vec::new()
     } else {
         vec![format!("problems: named {}", py::str(problems))]
-    }
+    })
 }
 
 fn rules_server() -> Result<(Server, Arc<Mutex<BTreeSet<String>>>)> {
@@ -165,13 +167,14 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                             json!(format!("http://{PAGE_HOST}/page.html")),
                         ],
                     )?;
-                    let answer = if py::truthy(&answer) { answer } else { json!({}) };
-                    report("why", why_problems(&answer), py::str_of(get(&answer, "myRule")));
+                    let answer = py::or_else(answer, json!({}));
+                    let found = why_problems(&answer)?;
+                    report("why", found, py::str_of(common::pget(&answer, "myRule")?));
                 }
             }
             let found = ask(&mut settings, &[json!("setMyRules"), json!(BAD)])?;
-            let found = if py::truthy(&found) { found } else { json!([]) };
-            report("problems", bad_problems(&found), py::str(&found));
+            let found = py::or_else(found, json!([]));
+            report("problems", bad_problems(&found)?, py::str(&found));
             Ok(())
         })();
         settings.close();

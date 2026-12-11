@@ -6,6 +6,7 @@
 
 use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::mail_manage_check::{A, B, PASSWORD_A};
+use thoron_qa::py;
 
 use super::Temp;
 use crate::mail_auto_backup_check::*;
@@ -255,4 +256,25 @@ fn test_the_scripts_are_the_python_check_s() {
             )
         ]
     );
+}
+
+/// A backup or a page state of another shape ends the check as Python 3.12 ended it (its words recorded).
+#[test]
+fn test_a_backup_or_state_of_another_shape_ends_as_python_ended() {
+    let plain = |accounts: Value, state: Value| {
+        let text = py::dumps(&json!({"format": "thoron-m-notifier-backup", "accounts": accounts}));
+        plain_problems(FIRST, &text, &state).map_err(|e| e.line())
+    };
+    let no_get = |t: &str| Err(format!("AttributeError: '{t}' object has no attribute 'get'"));
+    assert_eq!(plain(json!(["x"]), json!({})), no_get("str"));
+    assert_eq!(plain(json!("ab"), json!({})), no_get("str"));
+    assert_eq!(
+        plain(json!(5), json!({})),
+        Err("TypeError: 'int' object is not iterable".into())
+    );
+    assert_eq!(plain(json!([{"email": "a"}]), json!([1])), no_get("list"));
+    assert_eq!(plain(json!([{"email": "a"}]), json!({"autoBackup": 3})), no_get("int"));
+    let gone = |state: Value| gone_problems(&state, "s", &json!("folder")).map_err(|e| e.line());
+    assert_eq!(gone(json!([1])), no_get("list"));
+    assert_eq!(gone(json!({"autoBackup": "x"})), no_get("str"));
 }

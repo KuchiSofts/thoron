@@ -362,19 +362,37 @@ fn object(value: Option<&Value>) -> Map {
     }
 }
 
-/// `{v: k for k, v in table.items()}` of a table of the log's constants.
-fn names_of(table: &Map) -> HashMap<Key, String> {
-    table
-        .iter()
-        .filter_map(|(k, v)| key(v).map(|v| (v, k.to_string_lossy())))
-        .collect()
+/// A value used as a dict's key: Python's TypeError for one that does not hash.
+fn key_of(value: &Value) -> Result<Key> {
+    key(value).ok_or_else(|| Error::Type(format!("unhashable type: '{}'", value.type_name())))
+}
+
+/// `constants.get(name, {})`, with Python's get on the log's constants.
+fn constant(constants: &Value, name: &str) -> Result<Value> {
+    Ok(py::get_of(constants, name)?.cloned().unwrap_or_else(|| json!({})))
+}
+
+/// `{v: k for k, v in constants.get(name, {}).items()}` of a table of the log's constants.
+fn names_of(constants: &Value, name: &str) -> Result<HashMap<Key, String>> {
+    let table = constant(constants, name)?;
+    let Value::Map(pairs) = &table else {
+        return Err(Error::Attribute(format!(
+            "'{}' object has no attribute 'items'",
+            table.type_name()
+        )));
+    };
+    let mut out = HashMap::new();
+    for (k, v) in pairs.iter() {
+        out.insert(key_of(v)?, k.to_string_lossy());
+    }
+    Ok(out)
 }
 
 /// `events()`: the log's constants, then its events one by one. Events that are neither a request's, a name
 /// look-up nor the start of a connection are skipped unparsed (most of a log is QUIC packets); a line cut off
 /// mid-way is skipped.
 pub struct Events<'a> {
-    pub constants: Map,
+    pub constants: Value,
     lines: std::vec::IntoIter<&'a str>,
     wanted_source: Option<Value>,
     wanted_types: Vec<Value>,
@@ -388,26 +406,37 @@ pub fn events(log_text: &str) -> Events<'_> {
         "{}}}",
         log_text[..start].trim_end_matches(py::is_space).trim_end_matches(',')
     );
+    // `json.loads(...).get("constants", {})`: what the log holds there, of any type
     let constants = match py::loads(&head) {
-        Ok(top) => object(top.get("constants")),
-        _ => Map::new(),
+        Ok(top) => top.get("constants").cloned().unwrap_or_else(|| json!({})),
+        _ => json!({}),
     };
-    // None (missing, or null) leaves every line to be parsed
-    let wanted_source = object(constants.get("logSourceType"))
-        .get("URL_REQUEST")
-        .filter(|v| !v.is_null())
-        .cloned();
-    let types = object(constants.get("logEventTypes"));
-    let wanted_types = OTHER_EVENTS
-        .iter()
-        .map(|name| types.get(*name).cloned().unwrap_or(Value::Null))
-        .collect();
     Events {
         constants,
         lines: py::splitlines(&log_text[start..]).into_iter(),
-        wanted_source,
-        wanted_types,
+        wanted_source: None,
+        wanted_types: Vec::new(),
         first: true,
+    }
+}
+
+impl Events<'_> {
+    /// What the generator does once it is resumed after its constants: the request source and the other event
+    /// types it parses, read with Python's get (the types must hash: they make a set).
+    pub fn begin(&mut self) -> Result<()> {
+        // None (missing, or null) leaves every line to be parsed
+        self.wanted_source = py::get_of(&constant(&self.constants, "logSourceType")?, "URL_REQUEST")?
+            .filter(|v| !v.is_null())
+            .cloned();
+        let types = constant(&self.constants, "logEventTypes")?;
+        let mut wanted = Vec::new();
+        for name in OTHER_EVENTS {
+            let t = py::get_of(&types, name)?.cloned().unwrap_or(Value::Null);
+            key_of(&t)?;
+            wanted.push(t);
+        }
+        self.wanted_types = wanted;
+        Ok(())
     }
 }
 
@@ -448,16 +477,21 @@ impl Iterator for Events<'_> {
     }
 }
 
-/// `int(x)` of a log's value: a text as Python reads it, a number cut to its whole part; None where Python raises.
-fn int_of(value: &Value) -> Option<i64> {
-    match value {
+/// `int(x)` of a log's value: a text as Python reads it, a number cut to its whole part; None where Python raises
+/// the TypeError or ValueError the parser skips an event for, and Python's OverflowError (not caught there) for an
+/// infinite float.
+fn int_of(value: &Value) -> Result<Option<i64>> {
+    Ok(match value {
         Value::Str(s) => s.as_str().and_then(py::int),
         Value::Bool(b) => Some(i64::from(*b)),
         // an int past 64 bits is held to the range of i64
         Value::Int(_) => value.int_value(),
+        Value::Float(x) if x.is_infinite() => {
+            return Err(Error::Overflow("cannot convert float infinity to integer".into()))
+        }
         Value::Float(x) => x.is_finite().then(|| x.trunc() as i64),
         _ => None,
-    }
+    })
 }
 
 /// `float(x)` of a log's value; None where Python raises.
@@ -497,7 +531,7 @@ struct Source {
 /// opened ahead of a request, as {"requests": [...], "lookups": {...}, "preconnects": [...]}. `names` adds
 /// annotation names to [`annotations`]; `launched` is when the browser was started (seconds since 1970): without
 /// it, times count from the log's first event.
-pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Option<f64>) -> Value {
+pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Option<f64>) -> Result<Value> {
     let mut known: HashMap<Key, String> = annotations()
         .iter()
         .map(|(n, name)| (Key::Int(i128::from(*n)), name.clone()))
@@ -507,13 +541,14 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
     }
     let mut stream = events(log_text);
     let constants = stream.constants.clone();
-    let type_name = names_of(&object(constants.get("logEventTypes")));
-    let source_name = names_of(&object(constants.get("logSourceType")));
-    let error_name = names_of(&object(constants.get("netError")));
-    let begin = object(constants.get("logEventPhase"))
-        .get("PHASE_BEGIN")
+    // the tables, in Python's order, each with Python's errors for a log of another shape
+    let type_name = names_of(&constants, "logEventTypes")?;
+    let source_name = names_of(&constants, "logSourceType")?;
+    let error_name = names_of(&constants, "netError")?;
+    let begin = py::get_of(&constant(&constants, "logEventPhase")?, "PHASE_BEGIN")?
         .cloned()
         .unwrap_or(json!(1));
+    stream.begin()?;
     let mut zero: Option<Zero> = None;
     let mut state: HashMap<Option<Key>, Source> = HashMap::new();
     let mut requests: Vec<Map> = Vec::new();
@@ -521,7 +556,7 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
     let mut ahead: Vec<Value> = Vec::new();
     let empty = String::new();
     for event in stream.by_ref() {
-        let Some(ticks) = int_of(event.get("time").unwrap_or(&json!(0))) else {
+        let Some(ticks) = int_of(event.get("time").unwrap_or(&json!(0)))? else {
             continue;
         };
         let zero = *zero.get_or_insert_with(
@@ -530,11 +565,11 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
                 _ => Zero::Ticks(ticks),
             },
         );
-        let kind = event
-            .get("type")
-            .and_then(key)
-            .and_then(|k| type_name.get(&k))
-            .unwrap_or(&empty);
+        // `type_name.get(event["type"], "")`
+        let kind = match event.get("type") {
+            Some(t) => type_name.get(&key_of(t)?).unwrap_or(&empty),
+            None => &empty,
+        };
         let params = object(event.get("params"));
         let is_begin = py::eq_of(event.get("phase"), &begin);
         if kind == "HOST_RESOLVER_MANAGER_REQUEST" {
@@ -561,11 +596,12 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
             continue;
         }
         let source = object(event.get("source"));
-        let source_type = source.get("type").and_then(key).and_then(|k| source_name.get(&k));
+        // `source_name.get(event["source"].get("type"))`
+        let source_type = source_name.get(&key_of(source.get("type").unwrap_or(&Value::Null))?);
         if source_type.map(String::as_str) != Some("URL_REQUEST") {
             continue;
         }
-        let id = source.get("id").map(key).unwrap_or(Some(Key::Null));
+        let id = Some(key_of(source.get("id").unwrap_or(&Value::Null))?);
         let mine = state.entry(id).or_insert(Source {
             annotation: Value::Null,
             request: None,
@@ -578,8 +614,10 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
             let (host, path) = url_parts(params.get("url"));
             if !host.is_empty() {
                 let number = &mine.annotation;
-                let asked_by = key(number)
-                    .and_then(|k| known.get(&k).cloned())
+                // `names.get(number, f"annotation {number}")`
+                let asked_by = known
+                    .get(&key_of(number)?)
+                    .cloned()
                     .unwrap_or_else(|| format!("annotation {}", py::str(number)));
                 let method = params.get("method").map(py::str).unwrap_or_default();
                 let initiator = sub_ids(&params.get("initiator").map(py::str).unwrap_or_default(), "<id>");
@@ -596,20 +634,19 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
             if kind.ends_with("SEND_REQUEST_HEADERS") {
                 request.insert("sent".into(), Value::Bool(true));
             } else if kind == "HTTP_TRANSACTION_READ_RESPONSE_HEADERS" && py::truthy_of(params.get("headers")) {
-                let first = match params.get("headers") {
-                    Some(Value::List(items)) => items.first().map(py::str),
-                    Some(Value::Str(text)) => text.to_string_lossy().chars().next().map(String::from),
-                    _ => None,
-                };
-                if let Some(first) = first {
-                    let status: Vec<&str> = first.split(' ').collect();
-                    let answer = if status.len() > 1 { status[1] } else { status[0] };
-                    request.insert("answer".into(), json!(answer));
-                }
+                // `str(params["headers"][0]).split(" ")`
+                let first = py::str(&py::subscript(
+                    params.get("headers").unwrap_or(&Value::Null),
+                    &json!(0),
+                )?);
+                let status: Vec<&str> = first.split(' ').collect();
+                let answer = if status.len() > 1 { status[1] } else { status[0] };
+                request.insert("answer".into(), json!(answer));
             } else if py::truthy_of(params.get("net_error")) && !py::truthy_of(request.get("answer")) {
                 let error = params.get("net_error").cloned().unwrap_or(Value::Null);
-                let name = key(&error)
-                    .and_then(|k| error_name.get(&k).cloned())
+                let name = error_name
+                    .get(&key_of(&error)?)
+                    .cloned()
                     .unwrap_or_else(|| py::str(&error));
                 request.insert("answer".into(), json!(name));
             }
@@ -624,7 +661,7 @@ pub fn digest(log_text: &str, names: Option<&HashMap<i64, String>>, launched: Op
         .filter(|(host, _)| !asked.contains(host))
         .map(|(host, n)| (host, json!(n)))
         .collect();
-    json!({"requests": requests, "lookups": lookups, "preconnects": ahead})
+    Ok(json!({"requests": requests, "lookups": lookups, "preconnects": ahead}))
 }
 
 /// `seed_prefs(profile, prefs)`: preferences a profile starts with ("a.b.c" names a value inside dictionaries), as

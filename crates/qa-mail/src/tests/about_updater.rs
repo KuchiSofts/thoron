@@ -30,36 +30,52 @@ fn test_github_names_are_found_once_and_others_are_not() {
 
 #[test]
 fn test_without_a_key_nothing_is_shown_or_asked() {
-    assert!(judge(&json!({"found": true, "shown": false}), &[], false).is_empty());
+    assert!(judge(&json!({"found": true, "shown": false}), &[], false)
+        .unwrap()
+        .is_empty());
     assert_eq!(
-        judge(&json!({"found": true, "shown": true, "text": "x"}), &[], false).len(),
+        judge(&json!({"found": true, "shown": true, "text": "x"}), &[], false)
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        judge(&json!({"found": true, "shown": false}), &asked(&["github.com"]), false).len(),
+        judge(&json!({"found": true, "shown": false}), &asked(&["github.com"]), false)
+            .unwrap()
+            .len(),
         1
     );
-    assert_eq!(judge(&json!({"found": false}), &[], false).len(), 1);
+    assert_eq!(judge(&json!({"found": false}), &[], false).unwrap().len(), 1);
 }
 
 #[test]
 fn test_with_a_key_a_line_is_shown_and_github_is_asked() {
-    assert!(judge(&json!({"found": true, "shown": true}), &asked(&["github.com"]), true).is_empty());
-    assert_eq!(judge(&json!({"found": true, "shown": false}), &[], true).len(), 2);
+    assert!(
+        judge(&json!({"found": true, "shown": true}), &asked(&["github.com"]), true)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        judge(&json!({"found": true, "shown": false}), &[], true).unwrap().len(),
+        2
+    );
 }
 
 #[test]
 fn test_the_line_under_the_version_names_chromium() {
     let ok = json!({"found": true, "shown": true, "based": "Based on Chromium 159.0.8154.34"});
     let github = asked(&["github.com"]);
-    assert!(judge(&ok, &github, true).is_empty());
+    assert!(judge(&ok, &github, true).unwrap().is_empty());
     // a build without the line
-    assert!(judge(&with(&ok, &[("based", json!(""))]), &github, true).is_empty());
+    assert!(judge(&with(&ok, &[("based", json!(""))]), &github, true)
+        .unwrap()
+        .is_empty());
     let found = judge(
         &with(&ok, &[("based", json!("Based on Thoron 159.0.8154.34"))]),
         &github,
         true,
-    );
+    )
+    .unwrap();
     assert!(found.iter().any(|p| p.contains("not 'Based on Chromium'")), "{found:?}");
 }
 
@@ -69,7 +85,8 @@ fn test_the_messages_are_python_s() {
         &json!({"found": true, "shown": true, "text": "Thoron is up to date", "based": "Based on Thoron 1"}),
         &asked(&["github.com", "objects.githubusercontent.com"]),
         false,
-    );
+    )
+    .unwrap();
     assert_eq!(
         found,
         [
@@ -97,12 +114,12 @@ mod from_qa_linux {
     #[test]
     fn test_without_a_key_nothing_is_shown_or_asked() {
         let quiet = json!({"found": true, "shown": false, "text": "", "based": "Based on Chromium 159"});
-        assert_eq!(judge(&quiet, &[], false), Vec::<String>::new());
-        let asked = judge(&quiet, &["github.com".into()], false);
+        assert_eq!(judge(&quiet, &[], false).unwrap(), Vec::<String>::new());
+        let asked = judge(&quiet, &["github.com".into()], false).unwrap();
         assert_eq!(asked, ["network: without a key, the updater asked github.com"]);
         let thoron = json!({"found": true, "shown": false, "based": "Based on Thoron"});
         assert_eq!(
-            judge(&thoron, &[], false),
+            judge(&thoron, &[], false).unwrap(),
             ["page: the line under the version says 'Based on Thoron', not 'Based on Chromium'"]
         );
     }
@@ -110,9 +127,12 @@ mod from_qa_linux {
     #[test]
     fn test_with_a_key_the_line_shows_and_github_is_asked() {
         let shown = json!({"found": true, "shown": true, "text": "x"});
-        assert_eq!(judge(&shown, &["github.com".into()], true), Vec::<String>::new());
         assert_eq!(
-            judge(&json!({"found": false}), &[], true),
+            judge(&shown, &["github.com".into()], true).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            judge(&json!({"found": false}), &[], true).unwrap(),
             ["page: the About page's update line was not found"]
         );
     }

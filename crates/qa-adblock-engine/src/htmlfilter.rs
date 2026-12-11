@@ -16,7 +16,7 @@ use thoron_qa::error::Result;
 use thoron_qa::http::{Protocol, Server};
 use thoron_qa::py;
 
-use crate::common::{self, eval_checked, get, open_tab};
+use crate::common::{self, eval_checked, open_tab};
 use crate::Options;
 
 pub const SITE: &str = "filter-site.test";
@@ -62,19 +62,19 @@ pub const READ: &str = concat!(
 );
 
 /// `html_problems()`: the script the rule names must not run nor be in the page; the other one must run.
-pub fn html_problems(seen: &Value) -> Vec<String> {
+pub fn html_problems(seen: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let present = |key: &str| get(seen, key).is_some_and(|v| !v.is_null());
-    if present("detector") || py::truthy_of(get(seen, "inPage")) {
+    let present = |key: &str| -> Result<bool> { Ok(common::pget(seen, key)?.is_some_and(|v| !v.is_null())) };
+    if present("detector")? || py::truthy_of(common::pget(seen, "inPage")?) {
         out.push(format!(
             "html: the script the rule names ran or is in the page ({})",
-            py::repr(seen)
+            py::str(seen)
         ));
     }
-    if !present("kept") {
-        out.push(format!("html: the other script did not run ({})", py::repr(seen)));
+    if !present("kept")? {
+        out.push(format!("html: the other script did not run ({})", py::str(seen)));
     }
-    out
+    Ok(out)
 }
 
 /// `stay_problems()`: the page must stay where it was.
@@ -87,62 +87,67 @@ pub fn stay_problems(step: &str, path: &str, want: &str) -> Vec<String> {
 }
 
 /// `replace_problems()`: the text in the page and in its script must be replaced.
-pub fn replace_problems(seen: &Value) -> Vec<String> {
+pub fn replace_problems(seen: &Value) -> Result<Vec<String>> {
     let want = "thoronNewWord";
-    ["kept", "word", "lib"]
-        .into_iter()
-        .filter(|key| !py::eq_of(get(seen, key), &json!(want)))
-        .map(|key| {
-            format!(
+    let mut out = Vec::new();
+    for key in ["kept", "word", "lib"] {
+        if !py::eq_of(common::pget(seen, key)?, &json!(want)) {
+            out.push(format!(
                 "replace: {key} is {}, not {}",
-                py::repr_of(get(seen, key)),
+                py::repr_of(common::pget(seen, key)?),
                 common::repr(want)
-            )
-        })
-        .collect()
+            ));
+        }
+    }
+    Ok(out)
 }
 
-/// `logger_problems()`: the logger must list the HTML filter and the replacement that acted.
-pub fn logger_problems(rows: &Value) -> Vec<String> {
-    let rows_list = common::items(rows);
+/// `logger_problems()`: the logger must list the HTML filter and the replacement that acted (`x in rows` and
+/// `r.startswith(...)` as Python ran them on what the logger page gave).
+pub fn logger_problems(rows: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !common::contains_value(rows, &json!("##^script:has-text(thoron-detector)")) {
-        out.push(format!("logger: the HTML filter is not listed ({})", py::repr(rows)));
+    if !common::pcontains(rows, &json!("##^script:has-text(thoron-detector)"))? {
+        out.push(format!("logger: the HTML filter is not listed ({})", py::str(rows)));
     }
-    if !rows_list
-        .iter()
-        .any(|r| py::str(r).starts_with("$replace=/thoronOldWord/"))
-    {
-        out.push(format!("logger: the replacement is not listed ({})", py::repr(rows)));
+    let mut listed = false;
+    for r in common::pitems(rows)? {
+        if py::text_for(&r, "startswith")?.starts_with("$replace=/thoronOldWord/") {
+            listed = true;
+            break;
+        }
     }
-    out
+    if !listed {
+        out.push(format!("logger: the replacement is not listed ({})", py::str(rows)));
+    }
+    Ok(out)
 }
 
 /// `structure_problems()`: `here` is the page the rules' conditions hold on; `there` the one they do not.
-pub fn structure_problems(here: &Value, there: &Value) -> Vec<String> {
-    let present = |seen: &Value, key: &str| get(seen, key).is_some_and(|v| !v.is_null());
+pub fn structure_problems(here: &Value, there: &Value) -> Result<Vec<String>> {
+    let present =
+        |seen: &Value, key: &str| -> Result<bool> { Ok(common::pget(seen, key)?.is_some_and(|v| !v.is_null())) };
     let mut out = Vec::new();
     for key in ["structured", "gtm"] {
-        if present(here, key) {
+        if present(here, key)? {
             out.push(format!("structure: on the page the rules are for, {key} ran"));
         }
-        if !present(there, key) {
+        if !present(there, key)? {
             out.push(format!(
                 "structure: on the page whose structure is not theirs, {key} did not run"
             ));
         }
     }
-    out
+    Ok(out)
 }
 
 /// `other_problems()`: a page the rules leave alone keeps all of it.
-pub fn other_problems(step: &str, seen: &Value) -> Vec<String> {
-    if !py::eq_of(get(seen, "detector"), &json!("thoron-detector"))
-        || !py::eq_of(get(seen, "kept"), &json!("thoronOldWord"))
+pub fn other_problems(step: &str, seen: &Value) -> Result<Vec<String>> {
+    if !py::eq_of(common::pget(seen, "detector")?, &json!("thoron-detector"))
+        || !py::eq_of(common::pget(seen, "kept")?, &json!("thoronOldWord"))
     {
-        return vec![format!("{step}: the page was changed ({})", py::repr(seen))];
+        return Ok(vec![format!("{step}: the page was changed ({})", py::str(seen))]);
     }
-    Vec::new()
+    Ok(Vec::new())
 }
 
 fn html_server() -> Result<Server> {
@@ -193,12 +198,13 @@ pub fn log_rows() -> String {
     )
 }
 
-fn pick(seen: &Value, keys: &[&str]) -> Value {
-    Value::Map(
-        keys.iter()
-            .map(|k| (k.to_string(), get(seen, k).cloned().unwrap_or(Value::Null)))
-            .collect(),
-    )
+/// `{k: seen.get(k) for k in keys}`.
+fn pick(seen: &Value, keys: &[&str]) -> Result<Value> {
+    let mut pairs = Vec::new();
+    for k in keys {
+        pairs.push((k.to_string(), common::pget(seen, k)?.cloned().unwrap_or(Value::Null)));
+    }
+    Ok(Value::Map(pairs.into_iter().collect()))
 }
 
 /// `run()`: every step on one profile; the problems.
@@ -233,35 +239,38 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
                 read
             };
             let seen = visit(SITE, "/page.html", SETTLE_S)?;
-            report("html", html_problems(&seen), py::repr(&seen), &mut problems);
+            report("html", html_problems(&seen)?, py::str(&seen), &mut problems);
             let there = visit(SITE, "/recipes.html", SETTLE_S)?;
             let keys = ["structured", "gtm"];
-            let shown = json!([pick(&seen, &keys), pick(&there, &keys)]);
-            report(
-                "structure",
-                structure_problems(&seen, &there),
-                py::repr(&shown),
-                &mut problems,
-            );
-            let shown = pick(&seen, &["kept", "word", "lib"]);
-            report("replace", replace_problems(&seen), py::repr(&shown), &mut problems);
+            // the problems first, then the shown value, as Python's report(...) arguments run
+            let found = structure_problems(&seen, &there)?;
+            let shown = json!([pick(&seen, &keys)?, pick(&there, &keys)?]);
+            report("structure", found, py::str(&shown), &mut problems);
+            let found = replace_problems(&seen)?;
+            let shown = pick(&seen, &["kept", "word", "lib"])?;
+            report("replace", found, py::str(&shown), &mut problems);
             for (step, path) in [("meta", "/meta.html"), ("header", "/header.html")] {
                 let after = visit(SITE, path, SETTLE_S + 1.0)?;
-                let at = get(&after, "at").map(py::str).unwrap_or_default();
-                report(
-                    step,
-                    stay_problems(step, &at, path),
-                    py::str_of(get(&after, "at")),
-                    &mut problems,
-                );
+                // `stay_problems(step, after.get("at", ""), path)`: `path == want` of what the page gave
+                let at = common::pget(&after, "at")?.cloned().unwrap_or_else(|| json!(""));
+                let found = if py::eq(&at, &json!(path)) {
+                    Vec::new()
+                } else {
+                    vec![format!(
+                        "{step}: the page went to {}, not stayed at {path}",
+                        py::str(&at)
+                    )]
+                };
+                report(step, found, py::str_of(common::pget(&after, "at")?), &mut problems);
             }
             py::sleep(2.0); // the logger asks every two seconds
             let rows = common::loads_or(&eval_checked(&mut settings, &log_rows())?, "[]")?;
-            report("logger", logger_problems(&rows), py::repr(&rows), &mut problems);
+            report("logger", logger_problems(&rows)?, py::str(&rows), &mut problems);
             for (step, host) in [("other", OTHER), ("except", SPARED)] {
                 let seen = visit(host, "/page.html", SETTLE_S)?;
-                let shown = pick(&seen, &["detector", "kept"]);
-                report(step, other_problems(step, &seen), py::repr(&shown), &mut problems);
+                let found = other_problems(step, &seen)?;
+                let shown = pick(&seen, &["detector", "kept"])?;
+                report(step, found, py::str(&shown), &mut problems);
             }
             Ok(())
         })();

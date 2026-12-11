@@ -65,7 +65,7 @@ mod imp {
     use thoron_qa::{bench, files, py};
 
     use super::{LOOK_S, NAME, PLACES, POSITIONS, SETTLE_S, SHIELD};
-    use crate::common::{at, caught, get_none, get_or, texts, EMPTY};
+    use crate::common::{attr_get, caught, texts};
 
     /// A button as Python prints the dict UI Automation gave.
     pub fn button_repr(b: &Button) -> String {
@@ -399,7 +399,7 @@ mod imp {
                 "Runtime.evaluate",
                 json!({"expression": GET_STATE, "awaitPromise": true, "returnByValue": true}),
             )?;
-            loads_or(&reply_value(&reply), "{}")
+            loads_or(&reply_value(&reply)?, "{}")
         }
 
         fn report(&mut self, name: &str, found: Vec<String>, detail: &str) {
@@ -416,8 +416,10 @@ mod imp {
         }
 
         fn choice(&mut self, key: &str) -> Result<Value> {
+            // `state().get("choices", {}).get(key)`: Python's get, with its AttributeError
             let state = self.state()?;
-            Ok(get_none(get_or(&state, "choices", &EMPTY), key).clone())
+            let choices = attr_get(&state, "choices")?.cloned().unwrap_or_else(|| json!({}));
+            Ok(attr_get(&choices, key)?.cloned().unwrap_or(Value::Null))
         }
     }
 
@@ -573,7 +575,7 @@ mod imp {
             let devtools = devtools_port(&profile)?;
             port = Some(devtools);
             let target = open(devtools, MENU_URL)?;
-            let ws = WebSocket::new(&py::str(at(&target, "webSocketDebuggerUrl")?))?;
+            let ws = WebSocket::of_target(&target, 30.0)?;
             py::sleep(3.0);
             let mut menu = Menu {
                 ws,
@@ -588,7 +590,19 @@ mod imp {
         })();
         let failed = match result {
             Ok(()) => None,
-            Err(e) if caught(&e, true) => {
+            Err(e)
+                if caught(
+                    &e,
+                    &[
+                        "OSError",
+                        "RuntimeError",
+                        "ValueError",
+                        "KeyError",
+                        "TypeError",
+                        "IndexError",
+                    ],
+                ) =>
+            {
                 problems.push(format!("the run failed: {e}"));
                 None
             }

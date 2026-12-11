@@ -214,11 +214,18 @@ pub fn times_problems(state: Option<&Value>, served: &Lists) -> Result<Vec<Strin
     for (id, record) in lists.as_map().unwrap_or_default() {
         let id = id.to_string_lossy();
         let Some(text) = list(served, &id) else { continue };
+        // `checked + update_hours(...) * 3600`: a text or a list names what it joins with, as Python's + does
         let checked = checked.and_then(num).ok_or_else(|| {
-            Crash(format!(
-                "TypeError: unsupported operand type(s) for +: '{}' and 'int'",
-                checked.map_or("NoneType", Value::type_name)
-            ))
+            Crash(match checked {
+                Some(joined @ (Value::Str(_) | Value::List(_))) => format!(
+                    "TypeError: can only concatenate {0} (not \"int\") to {0}",
+                    joined.type_name()
+                ),
+                other => format!(
+                    "TypeError: unsupported operand type(s) for +: '{}' and 'int'",
+                    other.map_or("NoneType", Value::type_name)
+                ),
+            })
         })?;
         let want = checked.plus(Num::Int(i128::from(update_hours(text) * 3600)));
         let got = or_empty(Some(record))?.and_then(|r| r.get("next"));
@@ -274,7 +281,6 @@ pub fn problems(
     let easylist = or_empty(state.get("lists"))?.and_then(|lists| lists.get("easylist"));
     let empty = Value::str("");
     let note = or_empty(easylist)?.and_then(|e| e.get("note")).unwrap_or(&empty);
-    let note_text = note.as_str().unwrap_or("");
     let mut out = Vec::new();
     let refused = REFUSED.iter().find(|(s, _)| *s == scenario).map(|(_, reason)| *reason);
     match scenario {
@@ -291,6 +297,10 @@ pub fn problems(
         }
         _ if refused.is_some() => {
             let reason = refused.unwrap_or_default();
+            // `note.startswith("kept: ") and REFUSED[scenario] in note`: a note that is not a text is Python's error
+            let Some(note_text) = note.as_str() else {
+                return Err(no_attribute(note, "startswith"));
+            };
             if !(note_text.starts_with("kept: ") && note_text.contains(reason)) {
                 out.push(format!(
                     "easylist was not refused for the expected reason: {}",

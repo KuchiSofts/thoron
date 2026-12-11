@@ -579,11 +579,7 @@ pub fn run_startup_with(env: &Env, browser: &Path, work: &Path, runs: i64, timeo
 /// Closes the browser through DevTools, as a person closes it.
 pub fn close_by_devtools(port: u16) -> Result<()> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
-    let url = version
-        .get("webSocketDebuggerUrl")
-        .map(py::str)
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    let mut ws = WebSocket::new(&url)?;
+    let mut ws = WebSocket::of_target(&version, 30.0)?;
     let result = match ws.call("Browser.close", Value::Null) {
         Err(e) if e.is_os() => Ok(()),
         other => other.map(|_| ()),
@@ -649,15 +645,15 @@ pub fn profiles_template_with(env: &Env, browser: &Path, work: &Path) -> Result<
 }
 
 /// Whether the targets DevTools lists hold the loaded profile picker.
-pub fn picker_ready(listing: &Value) -> bool {
-    listing.as_array().is_some_and(|targets| {
-        targets.iter().any(|t| {
-            t.get("url")
-                .map(py::str)
-                .unwrap_or_default()
-                .starts_with("chrome://profile-picker")
-        })
-    })
+pub fn picker_ready(listing: &Value) -> Result<bool> {
+    // `any(str(t.get("url", "")).startswith(...) for t in listing)`: Python's iteration and get, up to the first
+    for t in py::iter_of(listing)? {
+        let url = py::get_of(&t, "url")?.map(py::str).unwrap_or_default();
+        if url.starts_with("chrome://profile-picker") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn picker_command(browser: &Path, profile: &Path) -> Vec<String> {
@@ -674,12 +670,19 @@ fn picker_command(browser: &Path, profile: &Path) -> Vec<String> {
 }
 
 /// Polls the browser's target list until `ready` says yes: the time since `start` in ms.
-fn time_until(env: &Env, port: u16, start: f64, timeout: f64, ready: fn(&Value) -> bool, late: &str) -> Result<f64> {
+fn time_until(
+    env: &Env,
+    port: u16,
+    start: f64,
+    timeout: f64,
+    ready: fn(&Value) -> Result<bool>,
+    late: &str,
+) -> Result<f64> {
     let end = start + timeout;
     loop {
         match http::get(&format!("http://127.0.0.1:{port}/json/list"), 2.0) {
             Ok(body) => {
-                if ready(&py::loads_bytes(&body)?) {
+                if ready(&py::loads_bytes(&body)?)? {
                     return Ok((py::perf_counter() - start) * 1000.0);
                 }
             }
@@ -752,11 +755,7 @@ pub fn open_page_at_start_with(env: &Env, browser: &Path, template: &Path) -> Re
             (env.sleep)(2.0);
             let page = http::put_json(&format!("http://127.0.0.1:{port}/json/new?chrome://settings/"), 10.0)?;
             (env.sleep)(3.0);
-            let url = page
-                .get("webSocketDebuggerUrl")
-                .map(py::str)
-                .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-            let mut ws = WebSocket::new(&url)?;
+            let mut ws = WebSocket::of_target(&page, 30.0)?;
             let called = (|| -> Result<()> {
                 for (pref, value) in [
                     ("session.restore_on_startup", json!(4)),
@@ -801,13 +800,20 @@ pub fn open_page_at_start_with(env: &Env, browser: &Path, template: &Path) -> Re
 pub fn windows_template(template: &Path) -> Result<()> {
     let path = template.join("Local State");
     let mut state = py::loads(&files::read_text(&path)?)?;
+    // `profile = state.setdefault("profile", {})`, then `profile[...] = ...`: Python's errors for another shape
+    let kind = state.type_name();
     let root = state
         .as_object_mut()
-        .ok_or_else(|| Error::Value("Local State is not an object".into()))?;
+        .ok_or_else(|| Error::Attribute(format!("'{kind}' object has no attribute 'setdefault'")))?;
     let profile = root.entry("profile").or_insert_with(|| Value::Map(Map::new()));
-    let profile = profile
-        .as_object_mut()
-        .ok_or_else(|| Error::Value("its profile is not an object".into()))?;
+    let kind = profile.type_name();
+    let profile = profile.as_object_mut().ok_or_else(|| {
+        Error::Type(if kind == "list" {
+            "list indices must be integers or slices, not str".to_string()
+        } else {
+            format!("'{kind}' object does not support item assignment")
+        })
+    })?;
     profile.insert("show_picker_on_startup".into(), json!(false));
     profile.insert("last_active_profiles".into(), json!(PROFILES));
     files::write_text(&path, &py::dumps(&state))?;
@@ -816,17 +822,15 @@ pub fn windows_template(template: &Path) -> Result<()> {
 
 /// Whether the targets DevTools lists hold a page of each of the four profiles' windows (the browser has one
 /// DevTools endpoint for all its profiles).
-pub fn profile_windows_ready(listing: &Value) -> bool {
-    let pages = listing
-        .as_array()
-        .map(|targets| {
-            targets
-                .iter()
-                .filter(|t| t.get("type").is_some_and(|k| k == "page"))
-                .count()
-        })
-        .unwrap_or(0);
-    pages >= PROFILES.len()
+pub fn profile_windows_ready(listing: &Value) -> Result<bool> {
+    // `sum(1 for t in listing if t.get("type") == "page")`: every target read with Python's get
+    let mut pages = 0;
+    for t in py::iter_of(listing)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            pages += 1;
+        }
+    }
+    Ok(pages >= PROFILES.len())
 }
 
 fn windows_command(browser: &Path, profile: &Path) -> Vec<String> {

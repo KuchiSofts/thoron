@@ -226,35 +226,48 @@ pub fn page_html(port: u16) -> String {
 }
 
 /// Per probe host: True blocked, False loaded, None when the page has no answer for it.
-pub fn blocked(results: &Value) -> Value {
+pub fn blocked(results: &Value) -> Result<Value> {
     let mut out = Map::new();
+    // `{"blocked": True, "loaded": False}.get(results.get(host))`: the page's answer must hash
     for (key, host) in HOSTS {
-        let answer = match shared::get(results, host).and_then(Value::as_str) {
-            Some("blocked") => json!(true),
-            Some("loaded") => json!(false),
-            _ => Value::Null,
+        let answer = match shared::pget(results, host)? {
+            Some(given) => match py::hashable(given)? {
+                given if py::eq(given, &json!("blocked")) => json!(true),
+                given if py::eq(given, &json!("loaded")) => json!(false),
+                _ => Value::Null,
+            },
+            None => Value::Null,
         };
         out.insert(key.into(), answer);
     }
-    Value::Map(out)
+    Ok(Value::Map(out))
 }
 
 /// The state file as it is while the lists for the present settings are being read.
-pub fn interrupted(state: &Value) -> Value {
+pub fn interrupted(state: &Value) -> Result<Value> {
+    // `state.get("settings", "")` first: what is no dict has no get
+    let building = shared::pget(state, "settings")?.cloned().unwrap_or(json!(""));
     let mut faked = state.as_object().cloned().unwrap_or_default();
-    faked.insert(
-        "building".into(),
-        shared::get(state, "settings").cloned().unwrap_or(json!("")),
-    );
+    faked.insert("building".into(), building);
     faked.insert("settings".into(), json!("the settings before"));
-    Value::Map(faked)
+    Ok(Value::Map(faked))
 }
 
 /// The state file as another version of the browser would have left it.
-pub fn other_version(state: &Value) -> Value {
-    let mut changed = state.as_object().cloned().unwrap_or_default();
+pub fn other_version(state: &Value) -> Result<Value> {
+    // `changed["version"] = ...`: Python's TypeError for what takes no key
+    let mut changed = match state {
+        Value::Map(map) => map.clone(),
+        Value::List(_) => return Err(Error::Type("list indices must be integers or slices, not str".into())),
+        other => {
+            return Err(Error::Type(format!(
+                "'{}' object does not support item assignment",
+                other.type_name()
+            )))
+        }
+    };
     changed.insert("version".into(), json!("0.0.0.1"));
-    Value::Map(changed)
+    Ok(Value::Map(changed))
 }
 
 fn blocked_text(value: bool) -> &'static str {
@@ -265,7 +278,7 @@ fn blocked_text(value: bool) -> &'static str {
     }
 }
 
-pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
+pub fn step_problems(name: &str, want: &Value, got: &Value) -> Result<Vec<String>> {
     let mut found = Vec::new();
     let empty = json!({});
     let want_get = |key: &str| shared::get(want, key);
@@ -294,7 +307,8 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     }
     if let Some(message) = want_get("message") {
         let got_message = got_get("message").cloned().unwrap_or(json!(""));
-        if !shared::is_in(&py::str(message), &got_message) {
+        // Python's `in` on the message the page gave
+        if !py::in_of(&py::str(message), &got_message)? {
             found.push(format!(
                 "message is {}, expected one with {}",
                 py::repr(&got_message),
@@ -334,13 +348,13 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     }
     if let Some(title) = want_get("title") {
         let titles = got_get("titles").cloned().unwrap_or(json!([]));
-        if !shared::is_in(&py::str(title), &titles) {
+        if !py::in_of(&py::str(title), &titles)? {
             found.push(format!("no list is shown as {}", py::repr(title)));
         }
     }
     if let Some(no_cookie) = want_get("no_cookie") {
         let cookie = got_get("cookie").cloned().unwrap_or(json!(""));
-        if shared::is_in(&py::str(no_cookie), &cookie) {
+        if shared::is_in(&py::str(no_cookie), &cookie)? {
             found.push(format!(
                 "a cookie was set by a rule that needs trust: {}",
                 py::repr_of(got_get("cookie"))
@@ -349,7 +363,8 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
     }
     for (list_id, expected) in items(want_get("checked")) {
         let list_id = list_id.to_string_lossy();
-        let actual = shared::get(got_get("checked").unwrap_or(&empty), &list_id);
+        // `got.get("checked", {}).get(list_id)`: Python's get on what the page gave
+        let actual = shared::pget(got_get("checked").unwrap_or(&empty), &list_id)?;
         if !py::eq_of(actual, &expected) {
             let shown = match actual {
                 None | Some(Value::Null) => "not shown",
@@ -391,7 +406,7 @@ pub fn step_problems(name: &str, want: &Value, got: &Value) -> Vec<String> {
             ));
         }
     }
-    found.into_iter().map(|p| format!("{name}: {p}")).collect()
+    Ok(found.into_iter().map(|p| format!("{name}: {p}")).collect())
 }
 
 /// The test page, the probe script, the built-in lists and the lists a person could add.
@@ -547,7 +562,7 @@ impl Browser {
     /// `_eval()`: `tab.call("Runtime.evaluate", ...)["result"].get("value")`.
     pub fn eval(tab: &mut WebSocket, expression: &str) -> Result<Value> {
         let reply = shared::evaluate(tab, expression, false)?;
-        Ok(shared::get(shared::item(&reply, "result")?, "value")
+        Ok(shared::pget(shared::item(&reply, "result")?, "value")?
             .cloned()
             .unwrap_or(Value::Null))
     }
@@ -625,7 +640,7 @@ impl Browser {
                     Value::List(items) => items.len(),
                     Value::Str(text) => text.len(),
                     other => {
-                        return Err(Error::Value(format!(
+                        return Err(Error::Type(format!(
                             "object of type '{}' has no len()",
                             shared::type_name(other)
                         )))
@@ -674,8 +689,12 @@ impl Browser {
 }
 
 /// `"easylist: updated" in b.state().get("result", "")`.
-fn updated(b: &Browser) -> bool {
-    shared::get(&b.state(), "result").is_some_and(|result| shared::is_in("easylist: updated", result))
+fn updated(b: &Browser) -> Result<bool> {
+    let state = b.state();
+    shared::is_in(
+        "easylist: updated",
+        shared::pget(&state, "result")?.unwrap_or(&json!("")),
+    )
 }
 
 /// The steps; the problems found.
@@ -694,7 +713,7 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
             match &step.act {
                 // the first update, a second after the engine started
                 Act::None => {
-                    wait(|| Ok(updated(&b)), 120.0)?;
+                    wait(|| updated(&b), 120.0)?;
                 }
                 Act::Filters(text) => b.set_filters(text)?,
                 Act::Add(path) => b.add(&format!("http://127.0.0.1:{}{path}", server.port))?,
@@ -710,27 +729,27 @@ pub fn run(browser: &Path, work: &Path, lists_file: &Path, out: &mut dyn Write) 
                     let path = profile.join(STORE_DIR).join("state.json");
                     let state = py::loads(&shared::read_text(&path)?)?;
                     let changed = if step.act == Act::Interrupt {
-                        interrupted(&state)
+                        interrupted(&state)?
                     } else {
-                        other_version(&state)
+                        other_version(&state)?
                     };
                     files::write_text(&path, &py::dumps(&changed)).map_err(|e| files::open_error(&e, &path))?;
                 }
                 b = Browser::new(browser, &profile, server.port)?;
                 if step.act == Act::Version {
                     // what holds before the lists are fetched again, then what holds after
-                    first = blocked(&b.probe()?.0);
-                    wait(|| Ok(updated(&b)), 120.0)?;
+                    first = blocked(&b.probe()?.0)?;
+                    wait(|| updated(&b), 120.0)?;
                 }
             }
             let mut got = shared::dict(b.read()?)?;
             let (results, cookie) = b.probe()?;
-            got.insert("blocked".into(), blocked(&results));
+            got.insert("blocked".into(), blocked(&results)?);
             got.insert("cookie".into(), cookie);
-            got.insert("still_marked".into(), json!(shared::is_in("building", &b.state())));
+            got.insert("still_marked".into(), json!(shared::is_in("building", &b.state())?));
             got.insert("first".into(), first);
             let got = Value::Map(got);
-            let found = step_problems(step.name, &step.want, &got);
+            let found = step_problems(step.name, &step.want, &got)?;
             let mut pairs: Vec<(&Text, &Value)> = results
                 .as_object()
                 .map(|m| m.iter().map(|(k, v)| (k, v)).collect())

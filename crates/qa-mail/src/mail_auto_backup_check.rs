@@ -17,7 +17,7 @@ use thoron_qa::mail_manage_check::{Page, A, B, PASSWORD_A, PASSWORD_B};
 use thoron_qa::{files, py};
 
 use crate::common::{
-    attr_get, caught, close_finally, ended, get_none, get_or, items, loads, nth, sorted, texts, verdict, Steps, EMPTY,
+    attr_get, caught, close_finally, ended, first_of, get_none, items, loads, sorted, texts, verdict, Steps, EMPTY,
     NO_ITEMS,
 };
 use crate::mail_manage_check::add_both;
@@ -72,7 +72,12 @@ pub fn plain_problems(name: &str, text: &str, state: &Value) -> Result<Vec<Strin
     };
     let mut out = Vec::new();
     let accounts = attr_get(&backup, "accounts")?.unwrap_or(&NO_ITEMS).clone();
-    let boxes = sorted(items(&accounts).iter().map(|b| get_none(b, "email").clone()).collect())?;
+    // `sorted(b.get("email") for b in backup.get("accounts", []))`: Python's iteration and get
+    let mut boxes = Vec::new();
+    for b in py::iter_of(&accounts)? {
+        boxes.push(attr_get(&b, "email")?.cloned().unwrap_or(Value::Null));
+    }
+    let boxes = sorted(boxes)?;
     let want = [json!(A), json!(B)];
     let want = sorted(want.to_vec())?;
     if !py::eq(get_none(&backup, "format"), &json!("thoron-m-notifier-backup"))
@@ -91,10 +96,11 @@ pub fn plain_problems(name: &str, text: &str, state: &Value) -> Result<Vec<Strin
         out.push(format!("plain: {name} holds a password, without a passphrase"));
     }
     let auto = attr_get(state, "autoBackup")?.unwrap_or(&EMPTY);
-    if !py::truthy(get_none(auto, "on"))
-        || !py::eq(get_none(auto, "name"), &json!(name))
-        || py::truthy(get_none(auto, "error"))
-        || !py::truthy(get_none(auto, "last"))
+    // `auto.get(...)` with Python's or: the first get raises AttributeError for what is not a dict
+    if !py::truthy_of(attr_get(auto, "on")?)
+        || !py::eq_of(attr_get(auto, "name")?, &json!(name))
+        || py::truthy_of(attr_get(auto, "error")?)
+        || !py::truthy_of(attr_get(auto, "last")?)
     {
         out.push(format!("plain: the page is told {}", py::str(auto)));
     }
@@ -205,7 +211,7 @@ pub fn restart_problems(before: &[String], after_restart: &[String], after_delet
 /// `gone_problems(state, said, answer)`: the folder taken away is told, and "Save one now" answers "folder".
 pub fn gone_problems(state: &Value, said: &str, answer: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let auto = get_or(state, "autoBackup", &EMPTY);
+    let auto = attr_get(state, "autoBackup")?.unwrap_or(&EMPTY);
     if !py::eq(attr_get(auto, "error")?.unwrap_or(&Value::Null), &json!("folder")) {
         out.push(format!(
             "gone: the page is told {}",
@@ -232,7 +238,7 @@ pub fn now_problems(answer: &str, before: &[String], after: &[String], said: &st
     }
     if after.len() != before.len() + 1 {
         let replaced = after.len() == before.len() && {
-            let first = nth(&json!(after), 0)?.clone();
+            let first = first_of(&json!(after))?;
             !before.iter().any(|b| py::eq(&json!(b), &first))
         };
         if !replaced {
@@ -438,7 +444,7 @@ fn steps(page: &mut Option<AutoPage>, r: &Run, gmail: &Gmail, imap: &ImapServer,
     // kept: the page says so and is told it is kept (the words are in the browser's language)
     let kept = !said.is_empty() && {
         let state = p.0.state()?;
-        py::truthy(attr_get(get_or(&state, "autoBackup", &EMPTY), "sealed")?.unwrap_or(&Value::Null))
+        py::truthy(attr_get(attr_get(&state, "autoBackup")?.unwrap_or(&EMPTY), "sealed")?.unwrap_or(&Value::Null))
     };
     answers.insert("kept".into(), json!(if kept { String::new() } else { said }));
     let after = wait_for_new(folder, &before, WAIT_S);
@@ -520,7 +526,7 @@ fn steps(page: &mut Option<AutoPage>, r: &Run, gmail: &Gmail, imap: &ImapServer,
     let said = p.text("auto-state")?;
     let answer = p.0.ask("saveAutoBackupNow", &[])?;
     let found = gone_problems(&state, &said, &answer)?;
-    let error = attr_get(get_or(&state, "autoBackup", &EMPTY), "error")?
+    let error = attr_get(attr_get(&state, "autoBackup")?.unwrap_or(&EMPTY), "error")?
         .cloned()
         .unwrap_or(Value::Null);
     report.report(
@@ -579,7 +585,20 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     let result = steps(&mut page, &r, &gmail, &imap, &mut report);
     let failed = match result {
         Ok(()) => None,
-        Err(e) if caught(&e, true) => {
+        Err(e)
+            if caught(
+                &e,
+                &[
+                    "OSError",
+                    "RuntimeError",
+                    "ValueError",
+                    "KeyError",
+                    "TypeError",
+                    "AttributeError",
+                    "IndexError",
+                ],
+            ) =>
+        {
             report.problems.push(format!("the run failed: {e}"));
             None
         }

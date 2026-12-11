@@ -300,7 +300,7 @@ fn test_nothing_of_the_log_that_names_the_pc_is_in_the_report() {
     let text = log(&requests(), false);
     let mut run = Map::new();
     run.insert("hosts".into(), Value::Map(hosts(&text)));
-    if let Some(parts) = digest(&text, None, None).into_object() {
+    if let Some(parts) = digest(&text, None, None).unwrap().into_object() {
         run.extend(parts);
     }
     run.insert("arrived".into(), json!({}));

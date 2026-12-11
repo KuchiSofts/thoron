@@ -142,34 +142,39 @@ fn base64_of(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-fn object(value: Option<&Value>) -> Option<&Map> {
-    value.filter(|v| py::truthy(v)).and_then(Value::as_object)
+/// `(d.get(key) or {})` of what the page sent back: Python's AttributeError when `d` is not a dict.
+fn object_at(d: &Value, key: &str) -> Result<Value> {
+    Ok(py::or_else(
+        py::get_of(d, key)?.cloned().unwrap_or(Value::Null),
+        json!({}),
+    ))
 }
 
-/// What each step found wrong, by step, in order.
-pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
-    let answers = object(found.get("answers"));
-    let answer = |name: &str| answers.and_then(|a| a.get(name));
-    let answered = |name: &str| -> Option<Value> {
-        let reply = object(answer(name)).and_then(|a| a.get("reply"));
-        let reply = object(reply);
-        let echo = reply.and_then(|r| r.get("echo"));
-        if echo.is_some_and(|e| py::eq(e, &json!({"ping": name}))) {
-            reply.and_then(|r| r.get("host")).cloned()
-        } else {
-            None
+/// What each step found wrong, by step, in order. Err is the line of the error Python raised on an answer of
+/// another shape (a `.get` or `.lower()` of what is not a dict or a text).
+pub fn problems(found: &Results) -> Result<Vec<(String, Vec<String>)>> {
+    let answers = py::or_else(found.get("answers").cloned().unwrap_or(Value::Null), json!({}));
+    let answer = |name: &str| -> Result<Value> { Ok(py::get_of(&answers, name)?.cloned().unwrap_or(Value::Null)) };
+    // `reply.get("host") if reply.get("echo") == {"ping": name} else None`
+    let answered = |name: &str| -> Result<Option<Value>> {
+        let reply = object_at(&py::or_else(answer(name)?, json!({})), "reply")?;
+        if !py::eq_of(py::get_of(&reply, "echo")?, &json!({"ping": name})) {
+            return Ok(None);
         }
+        Ok(py::get_of(&reply, "host")?
+            .filter(|h| !matches!(h, Value::Null))
+            .cloned())
     };
     let shown = |got: &Option<Value>| got.as_ref().map(py::repr).unwrap_or_else(|| "None".into());
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     for (name, key, step) in HOSTS {
-        let got = answered(name);
+        let got = answered(name)?;
         let issues = if step == "edge" {
-            let error = object(answer(name))
-                .and_then(|a| a.get("error"))
+            let error = py::get_of(&py::or_else(answer(name)?, json!({})), "error")?
                 .cloned()
                 .unwrap_or_else(|| json!(""));
-            if got.is_none() && py::str(&error).to_lowercase().contains("not found") {
+            // `got is None and "not found" in error.lower()`: lower() only when got is None
+            if got.is_none() && py::text_for(&error, "lower")?.to_lowercase().contains("not found") {
                 Vec::new()
             } else {
                 vec![format!(
@@ -183,12 +188,12 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
         } else {
             vec![format!(
                 "the host under {key} did not answer: {}",
-                py::repr_of(answer(name))
+                py::repr(&answer(name)?)
             )]
         };
         out.push((step.to_string(), issues));
     }
-    let got = answered(BOTH);
+    let got = answered(BOTH)?;
     let order = if got.as_ref().is_some_and(|g| g == "thoron") {
         Vec::new()
     } else {
@@ -205,7 +210,7 @@ pub fn problems(found: &Results) -> Vec<(String, Vec<String>)> {
             None => out.push(("thoron".into(), vec![stopped])),
         }
     }
-    out
+    Ok(out)
 }
 
 /// The Sandbox's input in `work`: the program inside (from `tools`), the test extension, what it is to register,
@@ -347,13 +352,21 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         );
         return 1;
     }
-    report(&found, out)
+    report(&found, out, err)
 }
 
-/// Each step's verdict and problems, then the total; the exit status.
-pub fn report(found: &Results, out: &mut dyn Write) -> u8 {
+/// Each step's verdict and problems, then the total; the exit status. An error Python raised while judging is its
+/// last line on `err`, exit 1, before any step is written, as Python judged every step first.
+pub fn report(found: &Results, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let steps = match problems(found) {
+        Ok(steps) => steps,
+        Err(e) => {
+            let _ = writeln!(err, "{}", e.line());
+            return 1;
+        }
+    };
     let mut count = 0;
-    for (step, issues) in problems(found) {
+    for (step, issues) in steps {
         let _ = writeln!(out, "{}  {step}", if issues.is_empty() { "PASS" } else { "FAIL" });
         for issue in &issues {
             let _ = writeln!(out, "      {issue}");
@@ -544,24 +557,23 @@ impl Run {
         let mut page = None;
         for _ in 0..120 {
             let targets = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-            page = targets.as_array().and_then(|targets| {
-                targets
-                    .iter()
-                    .find(|t| t.get("url").map(py::str).unwrap_or_default().starts_with(&self.origin))
-                    .cloned()
-            });
+            // `next((t for t in targets if t.get("url", "").startswith(origin)), None)`, as Python reads each
+            page = None;
+            for t in py::iter_of(&targets)? {
+                let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+                if py::text_for(&url, "startswith")?.starts_with(&self.origin) {
+                    page = Some(t);
+                    break;
+                }
+            }
             if page.is_some() {
                 break;
             }
             py::sleep(0.5);
         }
         self.results.insert("extension_page".into(), json!(page.is_some()));
-        let page = page.ok_or_else(|| Error::Value("'NoneType' object is not subscriptable".into()))?;
-        let url = page
-            .get("webSocketDebuggerUrl")
-            .map(py::str)
-            .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-        let mut ws = WebSocket::new(&url)?;
+        let page = page.ok_or_else(|| Error::Type("'NoneType' object is not subscriptable".into()))?;
+        let mut ws = WebSocket::of_target(&page, 30.0)?;
         // Unlike the Python browser script: the page is listed before its scripts can use chrome.runtime (measured in
         // the Sandbox: a question 100 ms after it was listed threw, and that script read that as no answers), so the
         // page is asked first whether it can send a native message, for up to READY_SECONDS.
@@ -633,7 +645,14 @@ pub fn answers(reply: &Value) -> Result<Map> {
     for item in items {
         let (n, r, e) = match item.as_array().map(Vec::as_slice) {
             Some([n, r, e]) => (n.clone(), r.clone(), e.clone()),
-            _ => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
+            Some(more) if more.len() > 3 => return Err(Error::Value("too many values to unpack (expected 3)".into())),
+            Some(fewer) => {
+                return Err(Error::Value(format!(
+                    "not enough values to unpack (expected 3, got {})",
+                    fewer.len()
+                )))
+            }
+            None => return Err(Error::Value("not enough values to unpack (expected 3)".into())),
         };
         answers.insert(py::str(&n).into(), json!({"reply": r, "error": e}));
     }

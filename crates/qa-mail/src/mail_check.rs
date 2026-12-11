@@ -18,10 +18,7 @@ use thoron_qa::mail_check::{entry, feed, now_utc, Gmail, GET_STATE, MENU_URL, PR
 use thoron_qa::mail_imap_check::{loads_or, reply_value, send_expression};
 use thoron_qa::{bench, files, py};
 
-use crate::common::{
-    at, caught, count, get, get_none, get_or, items, len, list, nth, tuple, type_error, type_name, verdict, EMPTY,
-    NO_ITEMS,
-};
+use crate::common::{at, attr_get, caught, first_of, len, list, tuple, verdict, NONE};
 
 /// How long a look at the feeds is given (s).
 pub const LOOK_S: f64 = 4.0;
@@ -45,18 +42,27 @@ fn eq(a: &Value, b: &Value) -> bool {
     py::eq(a, b)
 }
 
-/// `(a["email"], a["unread"], len(a["latest"]))` of every account.
-fn found_accounts(state: &Value) -> Result<Vec<(Value, Value, usize)>> {
-    items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .map(|a| {
-            Ok((
-                at(a, "email")?.clone(),
-                at(a, "unread")?.clone(),
-                len(at(a, "latest")?)?,
-            ))
-        })
-        .collect()
+/// `d.get(key)` of what the page gave: AttributeError for what is not a dict.
+fn pget<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
+    Ok(attr_get(value, key)?.unwrap_or(&NONE))
+}
+
+/// `d.get(key, default)` of what the page gave.
+fn pget_or(value: &Value, key: &str, default: Value) -> Result<Value> {
+    Ok(attr_get(value, key)?.cloned().unwrap_or(default))
+}
+
+/// `[(a["email"], a["unread"], len(a["latest"])) for a in accounts]`.
+fn found_accounts(accounts: &Value) -> Result<Vec<(Value, Value, usize)>> {
+    let mut out = Vec::new();
+    for a in py::iter_of(accounts)? {
+        out.push((
+            at(&a, "email")?.clone(),
+            at(&a, "unread")?.clone(),
+            len(at(&a, "latest")?)?,
+        ));
+    }
+    Ok(out)
 }
 
 fn repr_found(found: &[(Value, Value, usize)]) -> String {
@@ -68,10 +74,20 @@ fn repr_found(found: &[(Value, Value, usize)]) -> String {
     )
 }
 
+/// `any(a.get(key) for a in accounts)`: up to the first that answers.
+fn any_get(accounts: &Value, key: &str) -> Result<bool> {
+    for a in py::iter_of(accounts)? {
+        if py::truthy(pget(&a, key)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// `accounts_problems(state)`: the two accounts with their counts, nothing new at the first look, the settings
 /// as they come, no notices.
 pub fn accounts_problems(state: &Value) -> Result<Vec<String>> {
-    let got = found_accounts(state)?;
+    let got = found_accounts(&pget_or(state, "accounts", json!([]))?)?;
     let want = "[('alice@example.com', 3, 2), ('bob@example.com', 0, 0)]";
     let same = got.len() == 2
         && eq(&got[0].0, &json!("alice@example.com"))
@@ -84,56 +100,46 @@ pub fn accounts_problems(state: &Value) -> Result<Vec<String>> {
     if !same {
         out.push(format!("accounts: found {}, not {want}", repr_found(&got)));
     }
-    if !eq(get_none(state, "total"), &json!(3)) {
+    if !eq(pget(state, "total")?, &json!(3)) {
         out.push(format!(
             "accounts: the total is {}, not 3",
-            py::str(get_none(state, "total"))
+            py::str(pget(state, "total")?)
         ));
     }
-    let accounts = get(state, "accounts");
-    let latest = if accounts.is_some_and(py::truthy) {
-        let first = nth(accounts.unwrap_or(&NO_ITEMS), 0)?;
-        get_or(first, "latest", &NO_ITEMS).clone()
+    // `state.get("accounts", [{}])[0].get("latest", []) if state.get("accounts") else []`
+    let latest = if py::truthy(pget(state, "accounts")?) {
+        let first = first_of(&pget_or(state, "accounts", json!([{}]))?)?;
+        pget_or(&first, "latest", json!([]))?
     } else {
-        Value::List(Vec::new())
+        json!([])
     };
     if py::truthy(&latest) {
-        let first = nth(&latest, 0)?;
-        let wrong = !eq(get_none(first, "from"), &json!("Sender 1")) || {
-            match get(first, "link").unwrap_or(&json!("")) {
-                Value::Str(link) => !link.starts_with("https://"),
-                other => {
-                    return Err(type_error(format!(
-                        "'{}' object has no attribute 'startswith'",
-                        type_name(other)
-                    )))
-                }
-            }
-        };
+        let first = first_of(&latest)?;
+        // `latest[0].get("from") != "Sender 1" or not latest[0].get("link", "").startswith("https://")`
+        let wrong = !eq(pget(&first, "from")?, &json!("Sender 1"))
+            || !py::text_for(&pget_or(&first, "link", json!(""))?, "startswith")?.starts_with("https://");
         if wrong {
-            out.push(format!("accounts: the first message reads {}", py::repr(first)));
+            out.push(format!("accounts: the first message reads {}", py::str(&first)));
         }
     }
-    let any_new = items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .any(|a| py::truthy(get_none(a, "new")));
-    if !eq(get_none(state, "totalNew"), &json!(0)) || any_new {
+    // `state.get("totalNew") != 0 or any(a.get("new") for a in state.get("accounts", []))`
+    if !eq(pget(state, "totalNew")?, &json!(0)) || any_get(&pget_or(state, "accounts", json!([]))?, "new")? {
         out.push(format!(
             "accounts: mail there at the first look counts as new ({})",
-            py::str(get_none(state, "totalNew"))
+            py::str(pget(state, "totalNew")?)
         ));
     }
-    if !eq(get_none(state, "choices"), &DEFAULT_CHOICES) {
+    if !eq(pget(state, "choices")?, &DEFAULT_CHOICES) {
         out.push(format!(
             "accounts: the settings are {}, not {}",
-            py::str(get_none(state, "choices")),
+            py::str(pget(state, "choices")?),
             py::str(&DEFAULT_CHOICES)
         ));
     }
-    if !matches!(get(state, "notify"), Some(Value::Bool(false))) {
+    if !matches!(pget(state, "notify")?, Value::Bool(false)) {
         out.push(format!(
             "accounts: notices are {} before anyone asked for them",
-            py::str(get_none(state, "notify"))
+            py::str(pget(state, "notify")?)
         ));
     }
     Ok(out)
@@ -143,22 +149,26 @@ pub fn accounts_problems(state: &Value) -> Result<Vec<String>> {
 /// before, `loud` after new mail with the notice on and the sound off.
 pub fn alerts_problems(first: &Value, quiet: &Value, loud: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !eq(get_none(first, "sounds"), &json!(1)) || !eq(get_none(first, "notices"), &json!(0)) {
+    if !eq(pget(first, "sounds")?, &json!(1)) || !eq(pget(first, "notices")?, &json!(0)) {
         out.push(format!(
             "alerts: as it comes, new mail made {} sound(s) and {} notice(s), not 1 and 0",
-            py::str(get_none(first, "sounds")),
-            py::str(get_none(first, "notices"))
+            py::str(pget(first, "sounds")?),
+            py::str(pget(first, "notices")?)
         ));
     }
-    if !eq(get_none(loud, "sounds"), get_none(quiet, "sounds"))
-        || count(loud, "notices")? - count(quiet, "notices")? != 1
+    // `loud.get("sounds") != quiet.get("sounds") or loud.get("notices", 0) - quiet.get("notices", 0) != 1`
+    if !eq(pget(loud, "sounds")?, pget(quiet, "sounds")?)
+        || py::minus(
+            &pget_or(loud, "notices", json!(0))?,
+            &pget_or(quiet, "notices", json!(0))?,
+        )? != 1.0
     {
         out.push(format!(
             "alerts: with the notice on and the sound off, sounds went from {} to {} and notices from {} to {}",
-            py::str(get_none(quiet, "sounds")),
-            py::str(get_none(loud, "sounds")),
-            py::str(get_none(quiet, "notices")),
-            py::str(get_none(loud, "notices"))
+            py::str(pget(quiet, "sounds")?),
+            py::str(pget(loud, "sounds")?),
+            py::str(pget(quiet, "notices")?),
+            py::str(pget(loud, "notices")?)
         ));
     }
     Ok(out)
@@ -166,31 +176,29 @@ pub fn alerts_problems(first: &Value, quiet: &Value, loud: &Value) -> Result<Vec
 
 /// `new_problems(state)`: a message the server added is found and is new.
 pub fn new_problems(state: &Value) -> Result<Vec<String>> {
-    let accounts = items(get_or(state, "accounts", &NO_ITEMS));
-    let first_ok = match accounts.first() {
-        None => false,
-        Some(a) => eq(at(a, "unread")?, &json!(4)) && len(at(a, "latest")?)? == 3,
-    };
-    if !first_ok {
+    let accounts = pget_or(state, "accounts", json!([]))?;
+    // `not accounts or accounts[0]["unread"] != 4 or len(accounts[0]["latest"]) != 3`
+    let wrong = !py::truthy(&accounts)
+        || !eq(at(&first_of(&accounts)?, "unread")?, &json!(4))
+        || len(at(&first_of(&accounts)?, "latest")?)? != 3;
+    if wrong {
         return Ok(vec![format!(
             "new: after a new message, {}",
-            repr_found(&found_accounts(state)?)
+            repr_found(&found_accounts(&accounts)?)
         )]);
     }
-    let first = &accounts[0];
-    let marks: Vec<bool> = items(at(first, "latest")?)
-        .iter()
-        .map(|m| py::truthy(get_none(m, "isNew")))
-        .collect();
-    if !eq(get_none(first, "new"), &json!(1))
-        || !eq(get_none(state, "totalNew"), &json!(1))
-        || marks != [true, false, false]
+    let first = first_of(&accounts)?;
+    let mut marks = Vec::new();
+    for m in py::iter_of(at(&first, "latest")?)? {
+        marks.push(py::truthy(pget(&m, "isNew")?));
+    }
+    if !eq(pget(&first, "new")?, &json!(1)) || !eq(pget(state, "totalNew")?, &json!(1)) || marks != [true, false, false]
     {
         let marks: Vec<String> = marks.iter().map(|m| if *m { "True" } else { "False" }.into()).collect();
         return Ok(vec![format!(
             "new: {} new ({} in all), marked {}, not 1 and [True, False, False]",
-            py::str(get_none(first, "new")),
-            py::str(get_none(state, "totalNew")),
+            py::str(pget(&first, "new")?),
+            py::str(pget(state, "totalNew")?),
             list(&marks)
         )]);
     }
@@ -199,28 +207,21 @@ pub fn new_problems(state: &Value) -> Result<Vec<String>> {
 
 /// `seen_problems(state)`: the inbox opened, its new mail is counted from then.
 pub fn seen_problems(state: &Value) -> Result<Vec<String>> {
-    let accounts = items(get_or(state, "accounts", &NO_ITEMS));
-    let ok = match accounts.first() {
-        None => false,
-        Some(a) => {
-            eq(get_none(a, "new"), &json!(0))
-                && eq(get_none(state, "totalNew"), &json!(0))
-                && eq(at(a, "unread")?, &json!(4))
-        }
-    };
-    if ok {
+    let accounts = pget_or(state, "accounts", json!([]))?;
+    // `not accounts or accounts[0].get("new") != 0 or state.get("totalNew") != 0 or accounts[0]["unread"] != 4`
+    let wrong = !py::truthy(&accounts)
+        || !eq(pget(&first_of(&accounts)?, "new")?, &json!(0))
+        || !eq(pget(state, "totalNew")?, &json!(0))
+        || !eq(at(&first_of(&accounts)?, "unread")?, &json!(4));
+    if !wrong {
         return Ok(Vec::new());
     }
-    let found: Vec<String> = accounts
-        .iter()
-        .map(|a| {
-            Ok(tuple(&[
-                py::repr(at(a, "email")?),
-                py::repr(get_none(a, "new")),
-                py::repr(at(a, "unread")?),
-            ]))
-        })
-        .collect::<Result<_>>()?;
+    let mut found = Vec::new();
+    for a in py::iter_of(&accounts)? {
+        let email = py::repr(at(&a, "email")?);
+        let new = py::repr(pget(&a, "new")?);
+        found.push(tuple(&[email, new, py::repr(at(&a, "unread")?)]));
+    }
     Ok(vec![format!(
         "seen: after the inbox was opened, (address, new, unread) {}, not 0 new and 4 unread",
         list(&found)
@@ -228,113 +229,97 @@ pub fn seen_problems(state: &Value) -> Result<Vec<String>> {
 }
 
 /// `settings_problems(changed, refused, unwatched, back)`.
-pub fn settings_problems(changed: &Value, refused: &Value, unwatched: &Value, back: &Value) -> Vec<String> {
+pub fn settings_problems(changed: &Value, refused: &Value, unwatched: &Value, back: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let want = choices_with(&[("place", "address"), ("count", "unread")]);
-    if !eq(get_none(changed, "choices"), &want) {
+    if !eq(pget(changed, "choices")?, &want) {
         out.push(format!(
             "settings: after a change they are {}, not {}",
-            py::str(get_none(changed, "choices")),
+            py::str(pget(changed, "choices")?),
             py::str(&want)
         ));
     }
-    if !eq(get_none(refused, "choices"), &want) {
+    if !eq(pget(refused, "choices")?, &want) {
         out.push(format!(
             "settings: a value not known changed them to {}",
-            py::str(get_none(refused, "choices"))
+            py::str(pget(refused, "choices")?)
         ));
     }
-    let accounts = get(unwatched, "accounts").filter(|a| py::truthy(a));
-    let first = accounts
-        .and_then(|a| a.as_array())
-        .and_then(|a| a.first())
-        .unwrap_or(&EMPTY);
-    if !matches!(get(first, "watched"), Some(Value::Bool(false)))
-        || !eq(get_none(unwatched, "total"), &json!(0))
-        || !eq(get_none(unwatched, "totalNew"), &json!(0))
+    // `(unwatched.get("accounts") or [{}])[0]`
+    let first = first_of(&py::or_else(pget(unwatched, "accounts")?.clone(), json!([{}])))?;
+    if !matches!(pget(&first, "watched")?, Value::Bool(false))
+        || !eq(pget(unwatched, "total")?, &json!(0))
+        || !eq(pget(unwatched, "totalNew")?, &json!(0))
     {
         out.push(format!(
             "settings: an account not watched: watched {}, total {}, not False and 0",
-            py::str(get_none(first, "watched")),
-            py::str(get_none(unwatched, "total"))
+            py::str(pget(&first, "watched")?),
+            py::str(pget(unwatched, "total")?)
         ));
     }
-    if !eq(get_none(back, "choices"), &DEFAULT_CHOICES) || !eq(get_none(back, "total"), &json!(4)) {
+    if !eq(pget(back, "choices")?, &DEFAULT_CHOICES) || !eq(pget(back, "total")?, &json!(4)) {
         out.push(format!(
             "settings: put back, they are {} with {} unread",
-            py::str(get_none(back, "choices")),
-            py::str(get_none(back, "total"))
+            py::str(pget(back, "choices")?),
+            py::str(pget(back, "total")?)
         ));
     }
-    out
+    Ok(out)
 }
 
-/// Alice's account of a state ({} when it is not there).
-fn alice(state: &Value) -> Result<&Value> {
-    for a in items(get_or(state, "accounts", &NO_ITEMS)) {
-        if eq(at(a, "email")?, &json!("alice@example.com")) {
+/// Alice's account of a state ({} when it is not there):
+/// `next((a for a in state.get("accounts", []) if a["email"] == "alice@example.com"), {})`.
+fn alice(state: &Value) -> Result<Value> {
+    for a in py::iter_of(&pget_or(state, "accounts", json!([]))?)? {
+        if eq(at(&a, "email")?, &json!("alice@example.com")) {
             return Ok(a);
         }
     }
-    Ok(&EMPTY)
+    Ok(json!({}))
 }
 
-/// `sorted(spam) == ["Prize", "Winner"]`: a TypeError when what is sorted is not all texts.
-fn spam_is_prize_and_winner(spam: &[Value]) -> Result<bool> {
-    let mut sorted: Vec<String> = Vec::new();
-    for s in spam {
-        match s {
-            Value::Str(text) => sorted.push(text.to_string_lossy()),
-            other if spam.len() > 1 => {
-                return Err(type_error(format!(
-                    "'<' not supported between instances of '{}' and 'str'",
-                    type_name(other)
-                )))
-            }
-            _ => return Ok(false),
-        }
-    }
-    sorted.sort();
-    Ok(sorted == ["Prize", "Winner"])
+/// `any(m.get("spam") for m in messages)`.
+fn any_spam(messages: &Value) -> Result<bool> {
+    any_get(messages, "spam")
 }
 
 /// `which_problems(primary, everything, unknown, inbox)`: Alice's inbox has 5 unread, its Primary tab 1, her spam
 /// 2.
 pub fn which_problems(primary: &Value, everything: &Value, unknown: &Value, inbox: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if !eq(get_none(alice(primary)?, "unread"), &json!(1)) {
+    if !eq(pget(&alice(primary)?, "unread")?, &json!(1)) {
         out.push(format!(
             "which: only the Primary tab: {} unread, not 1",
-            py::str(get_none(alice(primary)?, "unread"))
+            py::str(pget(&alice(primary)?, "unread")?)
         ));
     }
-    let all = alice(everything)?;
-    let spam: Vec<Value> = items(get_or(all, "latest", &NO_ITEMS))
-        .iter()
-        .filter(|m| py::truthy(get_none(m, "spam")))
-        .map(|m| get_none(m, "subject").clone())
-        .collect();
-    if !eq(get_none(all, "unread"), &json!(7)) || !spam_is_prize_and_winner(&spam)? {
+    // `[m.get("subject") for m in alice(everything).get("latest", []) if m.get("spam")]`
+    let mut spam = Vec::new();
+    for m in py::iter_of(&pget_or(&alice(everything)?, "latest", json!([]))?)? {
+        if py::truthy(pget(&m, "spam")?) {
+            spam.push(pget(&m, "subject")?.clone());
+        }
+    }
+    let spam = Value::List(spam);
+    if !eq(pget(&alice(everything)?, "unread")?, &json!(7))
+        || !eq(&Value::List(py::sorted(&spam)?), &json!(["Prize", "Winner"]))
+    {
         out.push(format!(
             "which: the inbox and spam: {} unread with spam {}, not 7 with ['Prize', 'Winner']",
-            py::str(get_none(all, "unread")),
-            list(&spam.iter().map(py::repr).collect::<Vec<_>>())
+            py::str(pget(&alice(everything)?, "unread")?),
+            py::str(&spam)
         ));
     }
-    if !eq(get_none(alice(unknown)?, "unread"), &json!(5)) {
+    if !eq(pget(&alice(unknown)?, "unread")?, &json!(5)) {
         out.push(format!(
             "which: the Primary tab's feed not known: {} unread, not the inbox's 5",
-            py::str(get_none(alice(unknown)?, "unread"))
+            py::str(pget(&alice(unknown)?, "unread")?)
         ));
     }
-    let whole = alice(inbox)?;
-    let any_spam = items(get_or(whole, "latest", &NO_ITEMS))
-        .iter()
-        .any(|m| py::truthy(get_none(m, "spam")));
-    if !eq(get_none(whole, "unread"), &json!(5)) || any_spam {
+    if !eq(pget(&alice(inbox)?, "unread")?, &json!(5)) || any_spam(&pget_or(&alice(inbox)?, "latest", json!([]))?)? {
         out.push(format!(
             "which: the whole inbox again: {} unread, not 5 without spam",
-            py::str(get_none(whole, "unread"))
+            py::str(pget(&alice(inbox)?, "unread")?)
         ));
     }
     Ok(out)
@@ -342,47 +327,48 @@ pub fn which_problems(primary: &Value, everything: &Value, unknown: &Value, inbo
 
 /// `links_problems(state)`: a message whose link leads off Gmail is shown without the link.
 pub fn links_problems(state: &Value) -> Result<Vec<String>> {
-    let accounts = items(get_or(state, "accounts", &NO_ITEMS));
-    let latest = match accounts.first() {
-        Some(a) => items(at(a, "latest")?).to_vec(),
-        None => Vec::new(),
+    let accounts = pget_or(state, "accounts", json!([]))?;
+    // `[m.get("link") for m in (accounts[0]["latest"] if accounts else []) if m.get("subject") == "Elsewhere"]`
+    let latest = if py::truthy(&accounts) {
+        at(&first_of(&accounts)?, "latest")?.clone()
+    } else {
+        json!([])
     };
-    let links: Vec<Value> = latest
-        .iter()
-        .filter(|m| eq(get_none(m, "subject"), &json!("Elsewhere")))
-        .map(|m| get_none(m, "link").clone())
-        .collect();
-    if links.len() != 1 || !eq(&links[0], &json!("")) {
-        return Ok(vec![format!(
-            "links: a link off Gmail is shown as {}",
-            list(&links.iter().map(py::repr).collect::<Vec<_>>())
-        )]);
+    let mut links = Vec::new();
+    for m in py::iter_of(&latest)? {
+        if eq(pget(&m, "subject")?, &json!("Elsewhere")) {
+            links.push(pget(&m, "link")?.clone());
+        }
+    }
+    let links = Value::List(links);
+    if !eq(&links, &json!([""])) {
+        return Ok(vec![format!("links: a link off Gmail is shown as {}", py::str(&links))]);
     }
     Ok(Vec::new())
 }
 
 /// `out_problems(state)`: an answer of 401 is told as "signed-out", with no account.
 pub fn out_problems(state: &Value) -> Result<Vec<String>> {
-    if py::truthy(get_none(state, "accounts")) || !eq(get_none(state, "problem"), &json!("signed-out")) {
+    if py::truthy(pget(state, "accounts")?) || !eq(pget(state, "problem")?, &json!("signed-out")) {
         return Ok(vec![format!(
             "out: without a sign-in: {} account(s), problem {}",
-            len(get_or(state, "accounts", &NO_ITEMS))?,
-            py::repr(get_none(state, "problem"))
+            len(&pget_or(state, "accounts", json!([]))?)?,
+            py::repr(pget(state, "problem")?)
         )]);
     }
     Ok(Vec::new())
 }
 
 /// `broken_problems(broken, after)`: a feed that is not XML leaves the notifier working.
-pub fn broken_problems(broken: &Value, after: &Value) -> Vec<String> {
+pub fn broken_problems(broken: &Value, after: &Value) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    if py::truthy(get_none(broken, "accounts")) {
+    if py::truthy(pget(broken, "accounts")?) {
         out.push("broken: a feed that is not XML gave an account".to_string());
     }
-    if !py::truthy(get_none(after, "accounts")) {
+    if !py::truthy(pget(after, "accounts")?) {
         out.push("broken: the notifier did not read a good feed after a broken one".to_string());
     }
-    out
+    Ok(out)
 }
 
 /// The command line the check starts the browser with.
@@ -415,7 +401,7 @@ impl Menu {
             "Runtime.evaluate",
             json!({"expression": GET_STATE, "awaitPromise": true, "returnByValue": true}),
         )?;
-        loads_or(&reply_value(&reply), "{}")
+        loads_or(&reply_value(&reply)?, "{}")
     }
 
     fn look(&mut self) -> Result<Value> {
@@ -440,16 +426,17 @@ impl Menu {
 
 /// `step(name, found, state)`: the step's line, with the accounts and the problem the menu shows.
 fn step(out: &mut dyn Write, problems: &mut Vec<String>, name: &str, found: Vec<String>, state: &Value) -> Result<()> {
-    let accounts: Vec<String> = items(get_or(state, "accounts", &NO_ITEMS))
-        .iter()
-        .map(|a| Ok(tuple(&[py::repr(at(a, "email")?), py::repr(at(a, "unread")?)])))
-        .collect::<Result<_>>()?;
+    // `[(a['email'], a['unread']) for a in state.get('accounts', [])]`, then `state.get('problem')!r`
+    let mut accounts = Vec::new();
+    for a in py::iter_of(&pget_or(state, "accounts", json!([]))?)? {
+        accounts.push(tuple(&[py::repr(at(&a, "email")?), py::repr(at(&a, "unread")?)]));
+    }
     let verdict = if found.is_empty() { "PASS" } else { "FAIL" };
     let _ = writeln!(
         out,
         "{verdict}  {name}: {} problem {}",
         list(&accounts),
-        py::repr(get_none(state, "problem"))
+        py::repr(pget(state, "problem")?)
     );
     problems.extend(found);
     Ok(())
@@ -497,7 +484,7 @@ fn steps(menu: &mut Menu, gmail: &Gmail, out: &mut dyn Write, problems: &mut Vec
         out,
         problems,
         "settings",
-        settings_problems(&changed, &refused, &unwatched, &back),
+        settings_problems(&changed, &refused, &unwatched, &back)?,
         &back,
     )?;
 
@@ -583,7 +570,7 @@ fn steps(menu: &mut Menu, gmail: &Gmail, out: &mut dyn Write, problems: &mut Vec
         .answers
         .insert(0, (200, feed("alice@example.com", 1, &[entry(5, "Back", "", "")])));
     let after = menu.look()?;
-    step(out, problems, "broken", broken_problems(&broken, &after), &after)?;
+    step(out, problems, "broken", broken_problems(&broken, &after)?, &after)?;
     Ok(())
 }
 
@@ -599,9 +586,8 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         let devtools = devtools_port(&profile)?;
         port = Some(devtools);
         let target = open(devtools, MENU_URL)?;
-        let url = py::str(at(&target, "webSocketDebuggerUrl")?);
         menu = Some(Menu {
-            ws: WebSocket::new(&url)?,
+            ws: WebSocket::of_target(&target, 30.0)?,
         });
         py::sleep(3.0);
         let Some(m) = menu.as_mut() else { return Ok(()) };
@@ -609,7 +595,19 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
     })();
     let failed = match result {
         Ok(()) => None,
-        Err(e) if caught(&e, true) => {
+        Err(e)
+            if caught(
+                &e,
+                &[
+                    "OSError",
+                    "RuntimeError",
+                    "ValueError",
+                    "KeyError",
+                    "TypeError",
+                    "IndexError",
+                ],
+            ) =>
+        {
             problems.push(format!("the run failed: {e}"));
             None
         }

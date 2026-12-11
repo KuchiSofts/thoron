@@ -38,24 +38,20 @@ pub fn close_or_stop(port: Option<u16>, proc: &mut Process, profile: &Path) -> R
     }
 }
 
-/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it (a TypeError is a
-/// [`Error::Value`] here).
+/// Whether `except (OSError, RuntimeError, ValueError, KeyError, TypeError)` catches it.
 pub fn caught(e: &Error) -> bool {
-    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_))
+    e.is_os() || e.is_runtime() || matches!(e, Error::Value(_) | Error::Key(_) | Error::Type(_))
 }
 
 /// `StopIteration` of `next()` on an empty generator: its text is empty.
 pub fn stop_iteration() -> Error {
-    Error::Index(String::new())
+    Error::Iteration
 }
 
-/// `reply.get("result", {}).get("value")`: Null when there is none.
-pub fn result_value(reply: &Value) -> Value {
-    reply
-        .get("result")
-        .and_then(|r| r.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null)
+/// `reply.get("result", {}).get("value")`: Null when there is none, Python's AttributeError where a part is not a
+/// dict ([`py::result_value`]).
+pub fn result_value(reply: &Value) -> Result<Value> {
+    py::result_value(reply)
 }
 
 /// `ws.call("Runtime.evaluate", expression=expression, returnByValue=True)`.
@@ -74,22 +70,16 @@ pub fn evaluate_awaited(ws: &mut WebSocket, expression: &str) -> Result<Value> {
     )
 }
 
-/// `ws.call(...)["result"].get("value", "")`: a KeyError when the reply has no result.
+/// `ws.call(...)["result"].get("value", "")`: a KeyError when the reply has no result, Python's errors for a part
+/// that is not a dict.
 pub fn value_or_empty(reply: &Value) -> Result<Value> {
-    let result = reply.get("result").ok_or_else(|| Error::key("result"))?;
-    Ok(result.get("value").cloned().unwrap_or_else(|| json!("")))
+    let result = py::index_of(reply, "result")?;
+    Ok(py::get_of(result, "value")?.cloned().unwrap_or_else(|| json!("")))
 }
 
-/// `json.loads(text or default)`: a text that is empty (or no text: None) reads as `default`.
+/// `json.loads(value or default)`: what is not truthy reads as `default`; what is not a text is Python's TypeError.
 pub fn loads_or(value: &Value, default: &str) -> Result<Value> {
-    match value {
-        Value::Str(s) if !s.is_empty() => py::loads_text(s),
-        other if py::truthy(other) => Err(Error::Value(format!(
-            "the JSON object must be str, bytes or bytearray, not {}",
-            type_name(other)
-        ))),
-        _ => py::loads(default),
-    }
+    py::loads_of(&py::or_else(value.clone(), Value::Str(default.into())))
 }
 
 /// Python's name of the type of what `json.loads` gives.
@@ -100,24 +90,18 @@ pub fn type_name(value: &Value) -> &'static str {
 /// The first page of the browser's targets, connected (`next(t for t in listing if t.get("type") == "page")`).
 pub fn first_page(port: u16) -> Result<WebSocket> {
     let listing = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-    let items = listing.as_array().cloned().unwrap_or_default();
-    let page = items
-        .iter()
-        .find(|t| py::eq_of(t.get("type"), &json!("page")))
-        .ok_or_else(stop_iteration)?;
-    let url = page
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(url))
+    for t in py::iter_of(&listing)? {
+        if py::eq_of(py::get_of(&t, "type")?, &json!("page")) {
+            return WebSocket::of_target(&t, 30.0);
+        }
+    }
+    Err(stop_iteration())
 }
 
 /// `_open(port, url)["webSocketDebuggerUrl"]`, connected.
 pub fn open_tab(port: u16, url: &str) -> Result<WebSocket> {
     let target = thoron_qa::adblock_site_switch_check::open(port, url)?;
-    let address = target
-        .get("webSocketDebuggerUrl")
-        .ok_or_else(|| Error::key("webSocketDebuggerUrl"))?;
-    WebSocket::new(&py::str(address))
+    WebSocket::of_target(&target, 30.0)
 }
 
 /// `repr()` of a tuple of texts: ('a', 'b').

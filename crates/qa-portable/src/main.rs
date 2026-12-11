@@ -8,6 +8,8 @@ use std::io;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // children get only the standard handles named for them, as from Python's subprocess
+    thoron_common::python::keep_std_handles_from_children();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     ExitCode::from(thoron_qa_portable::main(&argv, &mut io::stdout(), &mut io::stderr()))
 }

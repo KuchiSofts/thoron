@@ -11,12 +11,12 @@ use crate::adblock_shortcuts_check as sc;
 #[test]
 fn test_the_boxes() {
     assert_eq!(
-        sc::set_problems(&json!({"zapper": "Ctrl+Alt+Z", "javascript": "Ctrl+Alt+J", "picker": ""})),
+        sc::set_problems(&json!({"zapper": "Ctrl+Alt+Z", "javascript": "Ctrl+Alt+J", "picker": ""})).unwrap(),
         Vec::<String>::new()
     );
-    assert_eq!(sc::set_problems(&json!({"zapper": "Ctrl+Z"})).len(), 2);
+    assert_eq!(sc::set_problems(&json!({"zapper": "Ctrl+Z"})).unwrap().len(), 2);
     assert_eq!(
-        sc::set_problems(&json!({"zapper": "Ctrl+Z"})),
+        sc::set_problems(&json!({"zapper": "Ctrl+Z"})).unwrap(),
         [
             "set: the box for zapper shows 'Ctrl+Z', not 'Ctrl+Alt+Z'",
             "set: the box for javascript shows None, not 'Ctrl+Alt+J'"
@@ -33,11 +33,12 @@ fn test_the_page() {
             true,
             Some(true),
             None
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
-        sc::page_problems("off", &json!({"title": "no script"}), false, None, None),
+        sc::page_problems("off", &json!({"title": "no script"}), false, None, None).unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
@@ -47,7 +48,8 @@ fn test_the_page() {
             true,
             None,
             Some(&["KeyQ", "KeyZ"])
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     let found = sc::page_problems(
@@ -56,7 +58,8 @@ fn test_the_page() {
         true,
         Some(true),
         Some(&["KeyQ"]),
-    );
+    )
+    .unwrap();
     assert_eq!(found.len(), 3);
     assert_eq!(
         found,

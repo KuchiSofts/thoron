@@ -71,7 +71,7 @@ How to read the tables:
 | U1 | A forged or altered update manifest (N1, N2) | Detached Ed25519 signature, checked with the compiled-in public key before a byte of the manifest is parsed; anything unsigned is refused, by the updater and by `ThoronSetup.exe` | design 7.2 | P3.2: flipping any byte fails verification. P3.3: unit tests reject bad signatures. P3.19: refuses a manifest that does not verify |
 | U2 | A forged, altered, truncated or oversized package (N1, N2) | Size and SHA-256 come from the signed manifest; a file that does not match is never installed. A delta names the old and the new SHA-256 of every file and falls back to the full package on any mismatch | design 7.2, 7.3 | P3.4: corrupted and truncated downloads rejected. P4.1, P4.2: byte-identical result; a mismatch falls back. Stopping a download at the signed size: tested (AFarLongerDownloadIsCutOffAtTheSignedSize) |
 | U3 | Downgrade: an old, validly signed manifest is replayed to install a vulnerable version (N1, N2) | Only a higher build version installs; an older manifest is rejected. The only way back is the local rollback command (U11) | design 7.2 | P3.3: unit tests reject older manifests |
-| U4 | Freeze: the current manifest is served for ever, or new ones are blocked, so the browser never learns of a fix (N1, N2) | The manifest carries `expires`. When the only manifest it can get has expired, the updater says "cannot verify updates", never "up to date" | design 7.2 | P3.3: "cannot verify" on an expired manifest. P4.5: a replayed old manifest triggers that state |
+| U4 | Freeze: the current manifest is served for ever, or new ones are blocked, so the browser never learns of a fix (N1, N2) | The manifest carries `expires`. When the only manifest it can get has expired, the updater says it "couldn't verify the update information", never "up to date". A 404 for the manifest reads "up to date" only on a copy that has never accepted a manifest (no release published yet); once one was accepted, a missing manifest is an error | design 7.2 | P3.3: "cannot verify" on an expired manifest. P4.5: a replayed old manifest triggers that state |
 | U5 | The PC's clock is wrong or set back, so an expired manifest looks valid | Clock-skew tolerance. Proposed: the updater remembers the newest release date it has verified and refuses a manifest older than that | design 7.2, proposed | P4.5 for the tolerance. The remembered date, kept as the serial of the newest accepted manifest: RejectsOlderManifests, AManifestOlderThanOneAcceptedIsAReplay |
 | U6 | The signing key is stolen (N3) | The key is offline, with encrypted backups whose restore is tested; a rotation counts only when the old key signed it; a second offline key can replace a lost or stolen one | design 7.2, release program 9 | P2.11: backup restore tested by sign and verify (done 2026-11-22, `docs/release/KEYS.md`). P4.7: a rotation drill passes end to end. Residual 1, question 1 |
 | U7 | The GitHub account or a release is taken over (N2) | It can publish files but not sign them. A release is a draft until the owner publishes it; `main` is protected | design 8, release program 9 | P2.12: publishing needs the owner and refuses an unsigned release. P2.26. Residual 2 |
@@ -97,7 +97,12 @@ Residual risks, stated plainly:
    by the same account. Until binaries are code-signed (**S.8**), a taken-over account could replace
    them for new users. Installed copies are not affected (U1, U2).
 3. The freeze window. Until `expires` passes, a blocked copy believes it is current. How long that
-   is has not been decided (question 3).
+   is has not been decided (question 3). A copy that has never accepted a manifest takes a 404 for it as
+   "no release yet" and says it is up to date. A 404 comes only from GitHub over HTTPS (a network
+   attacker can block the answer, which shows as an error, but cannot forge one), so only someone who
+   controls the release account could use it, by deleting `update.json`, and only against copies that
+   have never updated. Such a person could not sign a manifest either, so this adds no way to install
+   anything.
 4. Same-user malware (L1) can replace Thoron's files, its scheduled task and its profile. The
    updater does not defend against it, and adds nothing to it: the daily task of a per-user install
    (P3.10) runs with the user's own rights (an interactive token, no stored password, the least

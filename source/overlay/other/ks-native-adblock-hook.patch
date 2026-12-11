@@ -38944,10 +38944,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab91e5630d3
+index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f0cca680d
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,738 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39044,6 +39044,32 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +  return plain ? name : (delta ? "package.delta" : "package");
 +}
 +
++// Plain words for why a manifest was not trusted (manifest.h, CannotVerify).
++std::string WhyNotVerified(const std::string& outcome) {
++  if (outcome == "bad_signature") {
++    return "its signature doesn't match";
++  }
++  if (outcome == "malformed") {
++    return "it is damaged or incomplete";
++  }
++  if (outcome == "wrong_channel") {
++    return "it belongs to another release channel";
++  }
++  if (outcome == "replayed") {
++    return "it is older than update information this copy already received";
++  }
++  if (outcome == "not_yet_valid") {
++    return "it is dated in the future, so check this computer's date and time";
++  }
++  if (outcome == "expired") {
++    return "it is out of date, so check this computer's date and time";
++  }
++  if (outcome == "downgrade") {
++    return "it names a version older than this one";
++  }
++  return "it could not be checked";
++}
++
 +}  // namespace
 +
 +UpdateClient::Config::Config() = default;
@@ -39129,32 +39155,35 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +      // copy's own words.
 +      page.message = "Thoron " + newest +
 +                     (status.detail.empty()
-+                          ? " is out. This copy updates by hand: close Thoron and replace everything "
-+                            "in its folder except User Data with the new package."
-+                          : " is out: " + status.detail + ".");
++                          ? " is available. This copy is updated by hand: close Thoron, then "
++                            "replace everything in its folder except User Data with the new package."
++                          : " is available: " + status.detail + ".");
 +      break;
 +    case State::kNoPackage:
 +      page.kind = PageKind::kFailed;
-+      page.message = "Thoron " + newest + " is out, but not yet for this kind of computer.";
++      page.message = "Thoron " + newest + " is available, but not yet for this type of computer.";
 +      break;
 +    case State::kNeedsInstaller:
 +      page.kind = PageKind::kFailed;
 +      page.message = "Thoron " + newest +
-+                     " needs its own installer: download it from Thoron's releases page on GitHub.";
++                     " is available and needs its own installer. Download it from Thoron's "
++                     "releases page on GitHub.";
 +      break;
 +    case State::kCannotVerify:
 +      page.kind = PageKind::kFailed;
-+      page.message = "Thoron cannot verify updates (" + status.detail +
-+                     "), so it installs nothing. If this computer's date and time are wrong, set "
-+                     "them and try again.";
++      page.message = "Thoron couldn't verify the update information, so nothing was installed: " +
++                     WhyNotVerified(status.detail) + " (" + status.detail + ").";
 +      break;
 +    case State::kError:
 +      page.kind = PageKind::kFailedDownload;
-+      page.message = "Thoron could not update: " + status.detail + ".";
++      // The steps give whole sentences; an outcome name is shown as a code.
++      page.message = base::EndsWith(status.detail, ".")
++                         ? status.detail
++                         : "Thoron couldn't update (" + status.detail + ").";
 +      break;
 +    case State::kDisabled:
 +      page.kind = PageKind::kDisabled;
-+      page.message = "This build of Thoron does not update itself.";
++      page.message = "This build of Thoron doesn't update itself.";
 +      break;
 +  }
 +  return page;
@@ -39251,7 +39280,9 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +        if (self && !info.new_url.SchemeIs(url::kHttpsScheme)) {
 +          // Deleting the loader stops it; nothing after this is read.
 +          self->loader_.reset();
-+          self->Fail(State::kError, "an update address led away from https");
++          self->Fail(State::kError,
++                     "Thoron stopped checking for updates because the update server sent it "
++                     "to an address that isn't secure.");
 +        }
 +      },
 +      weak_factory_.GetWeakPtr()));
@@ -39279,19 +39310,27 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +
 +void UpdateClient::OnManifest(std::optional<std::string> body) {
 +  if (!body) {
-+    // Still an error, never "up to date": a missing manifest may also be one
-+    // that is kept from this copy. The words say what the server answered.
 +    if (last_response_code_ == 404) {
-+      Fail(State::kError,
-+           "no release has been published at the update address yet "
-+           "(the server answered 404)");
++      // The update address answered over https that it has no manifest: no
++      // release has been published for updating yet, so there is nothing
++      // newer. A copy that has already accepted a manifest knows that one
++      // was there, and a missing one may then be kept from it (THREAT_MODEL,
++      // the freeze window): that stays an error.
++      if (local_state_->GetInt64(kLastSerialPref) == 0) {
++        Fail(State::kUpToDate, "no release published for updating yet (404)");
++      } else {
++        Fail(State::kError,
++             "The update information is missing from the update server (HTTP 404). Try again "
++             "later.");
++      }
 +    } else if (last_response_code_ > 0) {
-+      Fail(State::kError, "the update server answered " +
-+                              base::NumberToString(last_response_code_));
++      Fail(State::kError, "The update server isn't available right now (HTTP " +
++                              base::NumberToString(last_response_code_) + "). Try again later.");
 +    } else {
 +      const int error = loader_ ? loader_->NetError() : net::ERR_FAILED;
-+      Fail(State::kError, "the update manifest could not be fetched (" +
-+                              net::ErrorToShortString(error) + ")");
++      Fail(State::kError,
++           "Thoron couldn't check for updates. Check your internet connection, then try again (" +
++               net::ErrorToShortString(error) + ").");
 +    }
 +    return;
 +  }
@@ -39370,7 +39409,7 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +  if (!install_wanted_ || wait_for_connection) {
 +    Status available;
 +    if (wait_for_connection) {
-+      available.detail = "waits for a connection that is not metered";
++      available.detail = "it downloads once this computer is on a network that isn't metered";
 +    } else if (config_.install.is_null()) {
 +      available.detail = config_.by_hand;
 +    }
@@ -39411,7 +39450,9 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +
 +void UpdateClient::OnDownloadDirReady(bool made) {
 +  if (!made || config_.download_dir.empty()) {
-+    Fail(State::kError, "the download folder could not be made");
++    Fail(State::kError,
++         "Thoron couldn't download the update because it couldn't make its download folder. "
++         "Check that the disk has free space.");
 +    return;
 +  }
 +  DownloadNext();
@@ -39425,7 +39466,9 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +
 +void UpdateClient::DownloadNext() {
 +  if (next_step_ >= plan_.size()) {
-+    Fail(State::kError, "no download of the release verified");
++    Fail(State::kError,
++         "The downloaded update didn't pass Thoron's security check, so it wasn't installed. "
++         "Try again later.");
 +    return;
 +  }
 +  const DownloadStep& step = plan_[next_step_];
@@ -39478,7 +39521,9 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +         const network::mojom::URLResponseHead&, std::vector<std::string>*) {
 +        if (self && !info.new_url.SchemeIs(url::kHttpsScheme)) {
 +          self->loader_.reset();
-+          self->Fail(State::kError, "a download led away from https");
++          self->Fail(State::kError,
++                     "Thoron stopped the download because it was sent to an address that isn't "
++                     "secure.");
 +        }
 +      },
 +      weak_factory_.GetWeakPtr()));
@@ -39622,7 +39667,9 @@ index 0000000000000000000000000000000000000000..ed655239db7e62fa7b5dca932268dab9
 +      DownloadNext();
 +      return;
 +    }
-+    Fail(State::kError, "the installer of the release failed");
++    Fail(State::kError,
++         "The update couldn't be installed. Try again, or download the installer from "
++         "Thoron's releases page on GitHub.");
 +    return;
 +  }
 +  Status ready;
@@ -40184,10 +40231,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9441770cf
+index 0000000000000000000000000000000000000000..53ac7c92c1a2b4597ba6bdf7e54d7f21e3a9b13a
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,634 @@
+@@ -0,0 +1,677 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -40358,7 +40405,7 @@ index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9
 +  EXPECT_TRUE(installed_.empty());
 +  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
 +            "Thoron 0.1.2 (" + std::string(data::kNewest) +
-+                ") is out: this copy is installed for every user of this computer.");
++                ") is available: this copy is installed for every user of this computer.");
 +}
 +
 +TEST_F(ThoronUpdateClientTest, ALookWithoutInstallingSaysWhatIsThere) {
@@ -40659,25 +40706,38 @@ index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9
 +                       network::URLLoaderCompletionStatus(net::ERR_NAME_NOT_RESOLVED));
 +  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
 +  EXPECT_EQ(status.state, State::kError);
-+  EXPECT_NE(status.detail.find("could not be fetched"), std::string::npos);
-+  network_.ClearResponses();
-+  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
-+  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kError);
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++            "Thoron couldn't check for updates. Check your internet connection, then try again "
++            "(ERR_NAME_NOT_RESOLVED).");
 +}
 +
-+TEST_F(ThoronUpdateClientTest, NoPublishedReleaseIsSaidPlainlyAndIsStillAnError) {
-+  // GitHub answers 404 for releases/latest/download/update.json until a release
-+  // is published: an error (never "up to date"), in words a person can act on.
++TEST_F(ThoronUpdateClientTest, NoReleasePublishedForUpdatingYetIsUpToDate) {
++  // GitHub answers 404 for releases/latest/download/update.json, over https,
++  // while no release with a manifest has been published: nothing is newer.
++  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
++  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  EXPECT_EQ(status.state, State::kUpToDate);
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).kind, UpdateClient::PageKind::kUpToDate);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_EQ(prefs_.GetInt64("thoron_update.last_serial"), 0);
++}
++
++TEST_F(ThoronUpdateClientTest, AMissingManifestAfterOneWasAcceptedIsAnError) {
++  // Once a manifest was accepted, one that is gone may be kept from this copy
++  // (THREAT_MODEL, the freeze window): never shown as up to date.
++  prefs_.SetInt64("thoron_update.last_serial", data::kSerial);
 +  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
 +  UpdateClient::Status status = Look(*Client(), /*install=*/true);
 +  EXPECT_EQ(status.state, State::kError);
-+  EXPECT_NE(status.detail.find("no release has been published"), std::string::npos);
-+  EXPECT_NE(status.detail.find("404"), std::string::npos);
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++            "The update information is missing from the update server (HTTP 404). Try again "
++            "later.");
 +  network_.ClearResponses();
 +  network_.AddResponse(data::kManifestUrl, "", net::HTTP_SERVICE_UNAVAILABLE);
 +  status = Look(*Client(), /*install=*/true);
 +  EXPECT_EQ(status.state, State::kError);
-+  EXPECT_NE(status.detail.find("answered 503"), std::string::npos);
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++            "The update server isn't available right now (HTTP 503). Try again later.");
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AFailingInstallerIsAnError) {
@@ -40687,6 +40747,9 @@ index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9
 +  EXPECT_EQ(status.state, State::kError);
 +  EXPECT_EQ(installed_.size(), 2u);  // the delta, then the full package
 +  EXPECT_TRUE(DownloadFolderIsEmpty());
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++            "The update couldn't be installed. Try again, or download the installer from "
++            "Thoron's releases page on GitHub.");
 +}
 +
 +TEST_F(ThoronUpdateClientTest, ANewKeyIsTrustedThroughItsStatementAndKept) {
@@ -40736,7 +40799,7 @@ index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9
 +                       network::URLLoaderCompletionStatus(net::OK), std::move(redirects));
 +  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
 +  EXPECT_EQ(status.state, State::kError);
-+  EXPECT_NE(status.detail.find("https"), std::string::npos);
++  EXPECT_NE(status.detail.find("isn't secure"), std::string::npos);
 +}
 +
 +TEST(ThoronUpdateClientStateTest, EachOutcomeHasItsState) {
@@ -40781,12 +40844,15 @@ index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9
 +      {State::kReadyToRelaunch, Kind::kRelaunch, ""},
 +      {State::kUpToDate, Kind::kUpToDate, ""},
 +      // with a reason (here the shared detail) the reason; without, a portable copy's words (below)
-+      {State::kAvailable, Kind::kFailed, "Thoron 0.1.2 (158.0.8127.4500) is out: bad_signature."},
-+      {State::kNoPackage, Kind::kFailed, "not yet for this kind of computer"},
-+      {State::kNeedsInstaller, Kind::kFailed, "needs its own installer"},
-+      {State::kCannotVerify, Kind::kFailed, "cannot verify updates (bad_signature), so it installs nothing"},
-+      {State::kError, Kind::kFailedDownload, "could not update: bad_signature."},
-+      {State::kDisabled, Kind::kDisabled, "does not update itself"},
++      {State::kAvailable, Kind::kFailed, "Thoron 0.1.2 (158.0.8127.4500) is available: bad_signature."},
++      {State::kNoPackage, Kind::kFailed, "is available, but not yet for this type of computer"},
++      {State::kNeedsInstaller, Kind::kFailed, "is available and needs its own installer"},
++      {State::kCannotVerify, Kind::kFailed,
++       "Thoron couldn't verify the update information, so nothing was installed: its signature "
++       "doesn't match (bad_signature)."},
++      // an outcome name rather than a sentence is shown as a code
++      {State::kError, Kind::kFailedDownload, "Thoron couldn't update (bad_signature)."},
++      {State::kDisabled, Kind::kDisabled, "This build of Thoron doesn't update itself."},
 +  };
 +  for (const auto& c : cases) {
 +    SCOPED_TRACE(static_cast<int>(c.state));
@@ -40808,8 +40874,32 @@ index 0000000000000000000000000000000000000000..a61036acadd00ff36c7855d845b067a9
 +  status.state = State::kAvailable;
 +  status.detail.clear();
 +  EXPECT_NE(UpdateClient::ForAboutPage(status).message.find(
-+                "Thoron 0.1.2 (158.0.8127.4500) is out. This copy updates by hand"),
++                "Thoron 0.1.2 (158.0.8127.4500) is available. This copy is updated by hand"),
 +            std::string::npos);
++}
++
++// Every reason a manifest is not trusted has its own words on the About page.
++TEST(ThoronUpdateClientStateTest, EveryReasonNotToTrustAManifestIsSaidPlainly) {
++  UpdateClient::Status status;
++  status.state = State::kCannotVerify;
++  const struct {
++    const char* outcome;
++    const char* words;
++  } cases[] = {
++      {"bad_signature", "its signature doesn't match"},
++      {"malformed", "it is damaged or incomplete"},
++      {"wrong_channel", "it belongs to another release channel"},
++      {"replayed", "it is older than update information this copy already received"},
++      {"not_yet_valid", "it is dated in the future, so check this computer's date and time"},
++      {"expired", "it is out of date, so check this computer's date and time"},
++      {"downgrade", "it names a version older than this one"},
++  };
++  for (const auto& c : cases) {
++    status.detail = c.outcome;
++    EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++              "Thoron couldn't verify the update information, so nothing was installed: " +
++                  std::string(c.words) + " (" + c.outcome + ").");
++  }
 +}
 +
 +TEST(ThoronUpdateClientStateTest, TheFilesBesideTheManifest) {

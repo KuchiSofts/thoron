@@ -312,6 +312,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **About page (Thoron 0.1.2, build 159.0.8154.3402):** while no release with update information is published, the page says Thoron is up to date instead of "could not update ... (the server answered 404)". A copy that has received update information before still reports a missing one as an error. Every update line is rewritten in plain words with what to do next (check the connection, try again later, check the date and time), a failed look shows a **Check again** button, and its "Learn more" link opens Thoron's own help on the wiki instead of Google's.
 - **QA tools:** they read and write JSON as the Python checks did (whole numbers of any length, lone surrogates, NaN and Infinity, nesting as deep as Python reads) and no longer use serde_json; inside Windows Sandbox they read what the scripts gave ConvertFrom-Json as Windows PowerShell 5.1 read it. The test servers open their sockets as Python's servers did, and the Linux update check's stand-in for github.com runs on the shared test server.
 - **QA tools:** each Windows Sandbox check writes its Sandbox configuration with its own command for the program inside; no tool writes PowerShell command text any more. Every configuration is the same as before, byte for byte (all 19 pinned by a test).
 - **Tools:** the help texts, headers and comments of the Rust tools, and the threat model and the build and portable notes, name the Rust programs (`thoron-qa bench`, `thoron-release release prepare`) where they named the Python files they came from. Every command's own help prints as before, and the old script name still works as a command. Upstream's and Chromium's Python, test data and dated notes keep their names.
@@ -369,6 +370,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **About page (Thoron 0.1.2):** the disclaimer read "based on Thorium by Alex313031 and Thorium by The Thorium Authors": the renaming of the string files had changed its "Chromium". The identity step now puts the text back, as it does for "Based on Chromium".
 - **QA tools:** the Linux apt repository and portable lock checks report a broken probe result as their Python versions did: a result of the wrong shape ends the check with Python's error and exit 1, where the Rust checks could report PASSED.
 - **QA tools:** the site crash check no longer reports a page as fine when the page gives back an answer of an unexpected type; it ends as the Python check did.
 - **QA tools:** on Windows a browser or other program that a Rust check leaves running no longer keeps the check's output open. A program the check starts gets only the standard handles named for it, as with Python's `subprocess`. Before, a script that read a check's output waited until that browser ended (5 minutes in the side-by-side runs, for ever with a real Thoron).

@@ -707,6 +707,33 @@ pub fn edit_based_on(text: &str) -> Result<String, IdentityError> {
     Ok(new)
 }
 
+/// The About page's disclaimer (ks-about-page.patch), word for word. The renaming turns its "Chromium by The
+/// Chromium Authors" into "Thorium by The Thorium Authors", so the text is put back here, anchored.
+pub const DISCLAIMER: &str = "Thoron is an independent browser by KuchiSofts, based on Thorium by Alex313031 and \
+                              Chromium by The Chromium Authors. It is not affiliated with or endorsed by the \
+                              Thorium project or Google.";
+static DISCLAIMER_MESSAGE: LazyLock<Regex> = LazyLock::new(|| {
+    pytext::py_re(
+        r#"(<message name="IDS_SETTINGS_ABOUT_THORON_DISCLAIMER"[^>]*>\s*)Thoron is an independent browser[^<]*?(\s*</message>)"#,
+    )
+});
+
+/// The About page's disclaimer, whatever the renaming made of it.
+pub fn edit_disclaimer(text: &str) -> Result<String, IdentityError> {
+    if !text.contains("IDS_SETTINGS_ABOUT_THORON_DISCLAIMER") {
+        return Ok(text.to_string());
+    }
+    let (new, n) = subn(&DISCLAIMER_MESSAGE, text, None, &|m| {
+        format!("{}{DISCLAIMER}{}", &m[1], &m[2])
+    });
+    if n != 1 {
+        return Err(IdentityError(format!(
+            "{BASED_ON_PATH}: the About page's disclaimer is not where it was expected"
+        )));
+    }
+    Ok(new)
+}
+
 /// `git -C <src> grep <args>`: its exit code and its output as Python's text mode reads it.
 fn git_grep(src: &Path, args: &[&str]) -> Result<(Option<i32>, String, String), Failure> {
     let output = Command::new("git")
@@ -903,7 +930,7 @@ pub fn apply(src: &Path, repo: &Path, opts: &Options) -> Result<Summary, Failure
         let text = read_utf8(&path)?;
         let (mut new, n) = rename_product(&text, rel.ends_with(".xtb"));
         if rel == BASED_ON_PATH {
-            match edit_based_on(&new) {
+            match edit_based_on(&new).and_then(|edited| edit_disclaimer(&edited)) {
                 Ok(edited) => new = edited,
                 Err(e) => problems.push(e.0),
             }

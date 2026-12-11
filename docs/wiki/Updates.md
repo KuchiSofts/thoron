@@ -6,8 +6,7 @@ deletes, moves or changes your bookmarks, passwords, history, tabs or extensions
 Status: the updater is in the browser and covered by its unit tests. With builds signed by Thoron's real
 release key, an installed Thoron and a portable copy have each updated themselves from the About page to the
 next build, with one relaunch and the profile kept. It starts working with the first published release.
-Until then the About page says that no release has been published at the update address yet, and you update
-by hand ([below](#before-the-first-release)).
+Until then the About page says Thoron is up to date, and you update by hand ([below](#before-the-first-release)).
 
 ## How it works
 
@@ -75,12 +74,12 @@ Open it with `chrome://settings/help`. Opening it counts as asking for an update
 | Checking | It is fetching and checking the release's files |
 | Updating, with a percentage | It is downloading. At 100 % the installer puts the new version in place |
 | An offer to relaunch | The new version is installed. Relaunch to start it |
-| Up to date | The signed manifest names the version you have. Only this answer means up to date |
-| "Thoron `<version>` is out. This copy updates by hand: close Thoron and replace everything in its folder except User Data with the new package." | A portable copy found a newer release ([update it by hand](#a-portable-copy)) |
-| "Thoron `<version>` is out, but not yet for this kind of computer." | The newer release has no package for your processor variant yet |
-| "Thoron `<version>` needs its own installer: download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
-| "Thoron cannot verify updates (`<reason>`), so it installs nothing. If this computer's date and time are wrong, set them and try again." | Something about the release files did not check out. Nothing was installed |
-| "Thoron could not update: `<what went wrong>`." | The look or the download failed. Nothing was installed |
+| Up to date | The signed manifest names the version you have. Also shown while no release with update information is published yet (the update address answers 404 and this copy has never received update information) |
+| "Thoron `<version>` is available. This copy is updated by hand: close Thoron, then replace everything in its folder except User Data with the new package." | A portable copy found a newer release ([update it by hand](#a-portable-copy)) |
+| "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
+| "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
+| "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
+| A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
 
 `<version>` is the Thoron version followed by the build version in brackets ([Versions](Versions)). The
 reasons and the failures in the last two lines are listed on

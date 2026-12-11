@@ -479,3 +479,61 @@ fn a_distance_before_the_start_is_refused_by_testzip_as_zlib_refuses_it() {
         "{outcome}"
     );
 }
+
+/// What zlib-rs (the zip reader's fast check) reads from a whole raw stream: Some(data) only when it reaches the
+/// end of the stream.
+fn fast_inflate(stream: &[u8]) -> Option<Vec<u8>> {
+    let mut inflater = flate2::Decompress::new(false);
+    let mut out = Vec::with_capacity(1 << 16);
+    loop {
+        let at = inflater.total_in() as usize;
+        let before = inflater.total_out();
+        out.reserve(1 << 16);
+        let status = inflater
+            .decompress_vec(&stream[at..], &mut out, flate2::FlushDecompress::Finish)
+            .ok()?;
+        if status == flate2::Status::StreamEnd {
+            return Some(out);
+        }
+        if inflater.total_out() == before && inflater.total_in() as usize == at {
+            return None;
+        }
+    }
+}
+
+#[test]
+fn what_the_fast_check_reads_whole_the_exact_reader_reads_the_same() {
+    // a stored, a fixed-Huffman and a dynamic-Huffman stream (levels 0, 1 and 9), every bit of each flipped in
+    // turn: whenever zlib-rs reads one to its end, the zlib-compatible reader must read the same bytes, so the
+    // fast check never accepts an entry that Python's zipfile refuses
+    let text: Vec<u8> = (0..3000u32)
+        .map(|i| b"thoron reads what zlib reads "[(i % 29) as usize] ^ ((i / 97) as u8 & 3))
+        .collect();
+    let (mut compared, mut cases) = (0, 0);
+    for (data, level) in [
+        (&text[..200], 0),
+        (&b"abcabcabd"[..], 1),
+        (&text[..], 1),
+        (&text[..], 9),
+    ] {
+        let stream = crate::deflate::compress(data, level);
+        assert_eq!(fast_inflate(&stream).as_deref(), Some(data));
+        for bit in 0..stream.len() * 8 {
+            let mut damaged = stream.clone();
+            damaged[bit / 8] ^= 1 << (bit % 8);
+            cases += 1;
+            if let Some(fast) = fast_inflate(&damaged) {
+                compared += 1;
+                assert_eq!(
+                    crate::inflate::decompress(&damaged).ok(),
+                    Some(fast),
+                    "level {level}, bit {bit}"
+                );
+            }
+        }
+    }
+    assert!(
+        cases > 3_000 && compared > 1_000,
+        "{cases} cases, {compared} read whole"
+    );
+}

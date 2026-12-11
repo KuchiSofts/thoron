@@ -12,5 +12,5 @@ rust-version.workspace = true
 crc32fast = "1.5"
 # zip entries checked fast (testzip); the exact zlib-compatible reader (inflate.rs) is kept for damaged data.
 # zlib-rs, a port of zlib, refuses what zlib refuses (miniz_oxide reads a distance before the start as zeros)
-flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 regex = "1"

@@ -21,6 +21,20 @@ that study (it was shown as "Vortex Mono"); all three are in [`concepts/2026-11-
 | `social/thoron-social-preview.png` (1280 x 640), `social/thoron-release-banner.png` (1280 x 320), each with its `.svg` | The repository's social preview (GitHub, Settings, Social preview) and the banner at the top of every release's notes: regenerate, never edit by hand |
 | `png/thoron_wordmark.png`, `png/thoron_wordmark_white.png` | The mark plus the name "thoron" (342 x 64), dark and white text, where Chromium shows a product wordmark: regenerate, never edit by hand |
 
+### Concepts for a new icon in indigo (ROADMAP B.6, 2026-12-11)
+
+Three concepts in a deeper indigo, each using the whole of its square, in
+[`concepts/2026-12-11/`](concepts/2026-12-11/) with a sheet of every size on light and dark
+([`preview.png`](concepts/2026-12-11/preview.png)); the owner chooses one, then the pipeline below makes every
+asset from it:
+
+- **A, Indigo Vortex**: the Vortex as it is, in indigo `#A5B4FC` to `#1E1B4B`, grown to the edge of its square.
+- **B, Indigo Tile**: the blades in white and pale indigo on a rounded indigo tile that fills the square, the
+  core white inside an indigo ring; a tile reads the same on any background.
+- **C, Indigo Orbit**: the blades to the edge around a deep indigo band and a glowing core, no white.
+
+Until one is chosen the Vortex below stays the logo.
+
 Colours: light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, deep violet `#5E34A0` to
 `#461B89` (each blade a soft gradient), core `#6D28D9`, band `#FFFFFF`.
 

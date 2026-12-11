@@ -71,5 +71,7 @@ the headers of real ones: the names, the README, each refusal of the gate, the a
 (zip and tar.xz, the Linux one without the two Windows programs), signed copies and a program left unsigned,
 `SHA256SUMS`, the notes, the draft command, the ARM64 archive, a combined release that takes the archive once,
 and a signed release of two variants: refused while each carries ThoronSetup.exe and the tools, whole once one
-variant carries them. A real program's `--help` is run once. Not yet: a dry run of a whole release with the
-real programs.
+variant carries them. A real program's `--help` is run once. On 2026-12-11 a dry run of `prepare --tools` ran with
+all seven release-built Windows x64 programs (`test_real_release_tools_dry_run` with `THORON_REAL_TOOLS_DIR` set to
+`target\release`): real PE check (`thoron-release pe-check`, 7 programs OK), real `--help` (exit 0 for each),
+`SHA256SUMS`, `NOTES.md`, `publish` verification, and byte-for-byte identical `.zip` archives across two runs.

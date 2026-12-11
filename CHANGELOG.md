@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Release:** `thoron-release`'s tools suite includes an opt-in real-binaries dry run (`THORON_REAL_TOOLS_DIR`) verifying all seven release-profile Windows user tools end to end (PE check, `--help`, reproducible `.zip`, `SHA256SUMS`, `NOTES.md`, and `publish` checks; ROADMAP R.2).
 - **Docs:** `thoron-docs check` verifies that `ROADMAP.md`'s Phase summary and Upstream issue map tables match their tasks' current status, and both tables are brought up to date (ROADMAP D.1).
 - **QA tools:** `thoron-qa-browser update-perf` measures a new release against the one before it on the same PC with the Q.1 suite, writes a `docs/perf/` report with SVG charts and Q.3 gate checks, and `thoron-release release prepare --perf-report` links it from the release notes (ROADMAP Q.9).
 - **Branding:** three concepts for a new Thoron icon in a deeper indigo that uses its whole square (`branding/thoron/concepts/2026-12-11/`, with every size on light and dark); the Vortex stays the logo until one is chosen.

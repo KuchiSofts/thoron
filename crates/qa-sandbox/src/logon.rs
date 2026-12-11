@@ -152,6 +152,9 @@ pub trait System {
     fn process_names(&self) -> Vec<(u32, String)>;
     /// `[System.Net.Dns]::GetHostAddresses(<host>)` gave addresses (it threw when there were none).
     fn resolves(&self, host: &str) -> bool;
+    /// Whether Windows' display language reads right to left (its locale's LOCALE_IREADINGLAYOUT is 1): Windows
+    /// then mirrors dialogs, and a dialog's first button is on the right.
+    fn right_to_left(&self) -> bool;
     /// The first visible dialog (window class #32770) of one of these processes that has a control with this ID
     /// (GetDlgItem), in Windows' order of top-level windows.
     fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize>;
@@ -478,6 +481,10 @@ impl System for Real {
         (host, 0)
             .to_socket_addrs()
             .is_ok_and(|mut found| found.next().is_some())
+    }
+
+    fn right_to_left(&self) -> bool {
+        native::right_to_left()
     }
 
     fn find_dialog_with(&self, pids: &[u32], item: i32) -> Option<isize> {
@@ -1132,6 +1139,27 @@ pub fn not_run(program: &str, error: &io::Error) -> String {
         };
         format!("Program '{file}' failed to run: {}", system_message(error))
     }
+}
+
+/// A dialog's first button, where Windows places its OK (Run anyway on SmartScreen's open warning, Uninstall on
+/// Thoron's question): the leftmost of the buttons that have a size, the rightmost when the display language reads
+/// right to left (Windows mirrors dialogs then); found by rectangles, never by words.
+pub fn leading_button<E: thoron_qa::uia::Element>(buttons: Vec<E>, right_to_left: bool) -> Option<E> {
+    let mut best: Option<(f64, E)> = None;
+    for button in buttons {
+        let Ok(rect) = button.bounding_rectangle() else {
+            continue;
+        };
+        if rect.width <= 0.0 || rect.height <= 0.0 {
+            continue;
+        }
+        // the distance from the side a dialog's first button is on
+        let from_start = if right_to_left { -(rect.x + rect.width) } else { rect.x };
+        if best.as_ref().is_none_or(|(start, _)| from_start < *start) {
+            best = Some((from_start, button));
+        }
+    }
+    best.map(|(_, button)| button)
 }
 
 /// `(Get-ChildItem <folder> -Filter '*<ending>' | Select-Object -First 1)`: the full name of the first item
@@ -1901,6 +1929,28 @@ mod native {
         }
     }
 
+    /// Whether the display language of this account reads right to left (LOCALE_IREADINGLAYOUT 1).
+    pub fn right_to_left() -> bool {
+        use windows::Win32::Globalization::{
+            GetLocaleInfoEx, GetUserDefaultUILanguage, LCIDToLocaleName, LOCALE_IREADINGLAYOUT, LOCALE_RETURN_NUMBER,
+        };
+        let mut name = [0u16; 85];
+        // SAFETY: plain calls with buffers of the sizes passed; the name is terminated by Windows (its length
+        // includes the terminator) and read only when Windows wrote it.
+        unsafe {
+            if LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), Some(&mut name), 0) == 0 {
+                return false;
+            }
+            let mut layout = [0u16; 2];
+            let read = GetLocaleInfoEx(
+                PCWSTR(name.as_ptr()),
+                LOCALE_IREADINGLAYOUT | LOCALE_RETURN_NUMBER,
+                Some(&mut layout),
+            );
+            read == 2 && layout[0] == 1
+        }
+    }
+
     /// The script's `[Win]::Unlock`: the first top-level window, in Windows' order, of one of the processes that
     /// is visible, of class #32770, and has a control with this ID.
     pub fn find_dialog_with(pids: &[u32], item: i32) -> Option<isize> {
@@ -2419,6 +2469,10 @@ mod native {
 
     pub fn find_dialog_with(_pids: &[u32], _item: i32) -> Option<isize> {
         None
+    }
+
+    pub fn right_to_left() -> bool {
+        false
     }
 
     pub fn set_item_text(_dialog: isize, _item: i32, _text: &str) {}

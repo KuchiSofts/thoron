@@ -60,6 +60,8 @@ pub struct FakeSystem {
     pub names: Vec<(u32, &'static str)>,
     /// How many times a name is looked up before it resolves.
     pub unresolved: Cell<usize>,
+    /// Windows' display language reads right to left.
+    pub right_to_left: bool,
     /// Registry values as PowerShell writes them in a text: key, name and text.
     pub texts: RefCell<Vec<(String, String, String)>>,
     /// What `Invoke-RestMethod` gets from an address (None: it throws that it could not connect).
@@ -164,6 +166,7 @@ impl FakeSystem {
             listening: RefCell::new(Vec::new()),
             names: Vec::new(),
             unresolved: Cell::new(0),
+            right_to_left: false,
             texts: RefCell::new(Vec::new()),
             rest: None,
             devtools: None,
@@ -578,6 +581,10 @@ impl System for FakeSystem {
 
     fn process_names(&self) -> Vec<(u32, String)> {
         self.names.iter().map(|(pid, name)| (*pid, name.to_string())).collect()
+    }
+
+    fn right_to_left(&self) -> bool {
+        self.right_to_left
     }
 
     fn resolves(&self, host: &str) -> bool {

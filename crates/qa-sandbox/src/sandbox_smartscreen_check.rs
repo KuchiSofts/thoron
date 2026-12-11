@@ -39,7 +39,9 @@ the PC's language:
     warning      SmartScreen's window comes up for the installer (or Windows lets it start without one: then
                  the step is not needed on this Windows, which is reported as such)
     run anyway   its link (More info) shows a second button; pressing it starts Thoron's installer, which
-                 shows its own question
+                 shows its own question (a warning that comes already open has no link and both buttons:
+                 Run anyway is the first, the left one, or the right one on a Windows in a right-to-left
+                 language)
 
     thoron-qa-sandbox sandbox-smartscreen-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <target>\release]
@@ -292,22 +294,31 @@ fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> std::resul
         }
         r.set("buttons_before", Ps::Int(before.len() as i64));
         let link = of_type(warning, HYPERLINK)?.into_iter().next();
-        r.set("more_info", Ps::Bool(link.is_some_and(|link| link.invoke().is_ok())));
-        desktop.sleep(2.0);
-        let after = of_type(warning, uia::BUTTON)?;
-        r.set("buttons_after", Ps::Int(after.len() as i64));
-        // the button More info added: Run anyway (-notcontains: case ignored)
-        let mut added = None;
-        for button in after {
-            let key = button_key(&button)?.to_lowercase();
-            if !before.iter().any(|known| known.to_lowercase() == key) {
-                added = Some(button);
-                break;
+        let run_anyway = if link.is_none() && before.len() >= 2 {
+            // the warning came already open (App and Publisher listed, no More info): Run anyway is the first
+            // of its two buttons, Don't run the second
+            r.set("expanded", Ps::Bool(true));
+            r.set("buttons_after", Ps::Int(before.len() as i64));
+            logon::leading_button(of_type(warning, uia::BUTTON)?, system.right_to_left())
+        } else {
+            r.set("more_info", Ps::Bool(link.is_some_and(|link| link.invoke().is_ok())));
+            desktop.sleep(2.0);
+            let after = of_type(warning, uia::BUTTON)?;
+            r.set("buttons_after", Ps::Int(after.len() as i64));
+            // the button More info added: Run anyway (-notcontains: case ignored)
+            let mut added = None;
+            for button in after {
+                let key = button_key(&button)?.to_lowercase();
+                if !before.iter().any(|known| known.to_lowercase() == key) {
+                    added = Some(button);
+                    break;
+                }
             }
-        }
+            added
+        };
         r.set(
             "run_anyway",
-            Ps::Bool(added.is_some_and(|button| button.invoke().is_ok())),
+            Ps::Bool(run_anyway.is_some_and(|button| button.invoke().is_ok())),
         );
         let end = desktop.now() + 60.0;
         loop {
@@ -350,7 +361,7 @@ pub fn problems(found: &Results) -> Vec<String> {
         out.push("the installer could not be marked as a download from the web".into());
     }
     if py::truthy_of(found.get("warning")) {
-        if !py::truthy_of(found.get("more_info")) {
+        if !py::truthy_of(found.get("expanded")) && !py::truthy_of(found.get("more_info")) {
             out.push("More info could not be pressed".into());
         }
         if !py::truthy_of(found.get("run_anyway")) {

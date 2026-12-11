@@ -372,6 +372,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** every push runs the tests and linters and verifies the browser source against upstream.
 
 ### Fixed
+- **QA tools:** the SmartScreen Windows Sandbox check also presses Run anyway when Windows shows its warning already open (no More info link; Run anyway is the first of its two buttons: the left one, or the right one on a Windows in a right-to-left language), and the user guides check no longer waits 300 s for an uninstall that never started: Enter is pressed again while Thoron's uninstall question stays open, then its Uninstall button; the results say which one closed it, and a question that stays open is reported at once (ROADMAP P5.85, P5.86).
 - **About page (Thoron 0.1.2):** the disclaimer read "based on Thorium by Alex313031 and Thorium by The Thorium Authors": the renaming of the string files had changed its "Chromium". The identity step now puts the text back, as it does for "Based on Chromium".
 - **QA tools:** the Linux apt repository and portable lock checks report a broken probe result as their Python versions did: a result of the wrong shape ends the check with Python's error and exit 1, where the Rust checks could report PASSED.
 - **QA tools:** the site crash check no longer reports a page as fine when the page gives back an answer of an unexpected type; it ends as the Python check did.

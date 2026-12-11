@@ -29,6 +29,9 @@ pub struct Node {
     pub focusable: bool,
     /// The time it shows up at.
     pub from: f64,
+    /// It is gone once Enter was pressed or an element invoked this many times, counted over the whole desktop
+    /// (any Enter and any invoke count: a dialog that closes).
+    pub gone_after_presses: Option<usize>,
     /// Its searches fail.
     pub broken: bool,
     /// It is gone once found: reading its name, its control type or its rectangle fails.
@@ -109,6 +112,11 @@ impl Node {
         self
     }
 
+    pub fn gone_after_presses(mut self, presses: usize) -> Node {
+        self.gone_after_presses = Some(presses);
+        self
+    }
+
     pub fn broken(mut self) -> Node {
         self.broken = true;
         self
@@ -145,6 +153,8 @@ pub struct State {
     pub log: RefCell<Vec<String>>,
     /// How many searches were made.
     pub searches: Cell<usize>,
+    /// How many times Enter was pressed or an element invoked.
+    pub presses: Cell<usize>,
 }
 
 /// The made-up desktop: its windows are the root's children.
@@ -200,6 +210,9 @@ pub struct Fake {
 impl Fake {
     fn shown(&self, node: &Node) -> bool {
         self.state.clock.get() >= node.from
+            && node
+                .gone_after_presses
+                .is_none_or(|presses| self.state.presses.get() < presses)
     }
 
     fn matches(node: &Node, condition: Condition) -> bool {
@@ -302,6 +315,7 @@ impl Element for Fake {
         if self.node.invoke_fails {
             return Err(Failure::new("Invoke", 0, "Operation is not valid."));
         }
+        self.state.presses.set(self.state.presses.get() + 1);
         Ok(())
     }
 
@@ -370,6 +384,7 @@ impl Desktop for World {
     }
 
     fn enter(&self) -> Result<(), Failure> {
+        self.state.presses.set(self.state.presses.get() + 1);
         self.state.log.borrow_mut().push("enter".into());
         Ok(())
     }

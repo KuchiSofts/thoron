@@ -367,3 +367,124 @@ fn test_the_sandbox_starts_the_steps_at_logon_with_the_program_from_tools() {
         .contains("has no thoron-qa-sandbox-inside.exe"));
     assert!(!work.exists());
 }
+
+/// SmartScreen's warning as it sometimes comes: already open, no More info link, Don't run on the right and Run
+/// anyway on the left (listed first or second in the tree).
+fn expanded_warning(run_anyway_first: bool) -> Node {
+    let run = Node::new("RunAnywayButton")
+        .named("Run anyway")
+        .pid(300)
+        .at(500.0, 600.0, 120.0, 32.0)
+        .invokable();
+    let cancel = Node::new("CancelButton")
+        .named("Don't run")
+        .pid(300)
+        .at(640.0, 600.0, 120.0, 32.0)
+        .invokable();
+    let buttons = if run_anyway_first {
+        vec![run, cancel]
+    } else {
+        vec![cancel, run]
+    };
+    Node::new("")
+        .pid(300)
+        .class("Windows.UI.Core.CoreWindow")
+        .kind(WINDOW)
+        .with(buttons)
+}
+
+#[test]
+fn test_a_warning_that_came_open_gets_run_anyway_pressed_in_either_tree_order() {
+    for first in [true, false] {
+        let system = sandbox(|_| {});
+        let installer = Node::new("").pid(400).class("#32770").kind(WINDOW);
+        let world = World::new(vec![expanded_warning(first), installer])
+            .process("smartscreen", &[300])
+            .process("thoron_AVX2_mini_installer", &[400]);
+        logon(&system, &world, &mut Vec::new());
+        let found = results(&system);
+        assert_eq!(found.get("expanded"), Some(&Ps::Bool(true)), "first={first}");
+        assert_eq!(found.get("more_info"), None);
+        assert_eq!(found.get("buttons_before"), Some(&Ps::Int(2)));
+        assert_eq!(found.get("run_anyway"), Some(&Ps::Bool(true)));
+        assert_eq!(found.get("installer_started"), Some(&Ps::Bool(true)));
+        assert_eq!(world.log(), ["invoke Run anyway"], "first={first}");
+    }
+}
+
+#[test]
+fn test_a_warning_that_came_open_and_run_anyway_passes() {
+    let found = object(
+        json!({"marked": "ZoneId=3", "warning": true, "expanded": true, "run_anyway": true,
+        "installer_started": true}),
+    );
+    assert_eq!(problems(&found), Vec::<String>::new());
+    let found = object(
+        json!({"marked": "ZoneId=3", "warning": true, "expanded": true, "run_anyway": false,
+        "installer_started": false, "buttons_before": 2, "buttons_after": 2}),
+    );
+    assert_eq!(
+        problems(&found),
+        [
+            "no Run anyway button came (2 buttons, then 2)",
+            "Run anyway did not start the installer"
+        ]
+    );
+}
+
+#[test]
+fn test_a_mirrored_warning_gets_its_right_button_pressed_in_a_right_to_left_language() {
+    let system = sandbox(|s| s.right_to_left = true);
+    let warning = Node::new("")
+        .pid(300)
+        .class("Windows.UI.Core.CoreWindow")
+        .kind(WINDOW)
+        .with(vec![
+            Node::new("CancelButton")
+                .named("Don't run")
+                .pid(300)
+                .at(500.0, 600.0, 120.0, 32.0)
+                .invokable(),
+            Node::new("RunAnywayButton")
+                .named("Run anyway")
+                .pid(300)
+                .at(640.0, 600.0, 120.0, 32.0)
+                .invokable(),
+        ]);
+    let world = World::new(vec![warning])
+        .process("smartscreen", &[300])
+        .process("thoron_AVX2_mini_installer", &[400]);
+    logon(&system, &world, &mut Vec::new());
+    assert_eq!(world.log(), ["invoke Run anyway"]);
+}
+
+#[test]
+fn test_a_button_without_a_size_is_never_the_one_pressed() {
+    let system = sandbox(|_| {});
+    let warning = Node::new("")
+        .pid(300)
+        .class("Windows.UI.Core.CoreWindow")
+        .kind(WINDOW)
+        .with(vec![
+            Node::new("Hidden")
+                .named("hidden")
+                .pid(300)
+                .at(0.0, 0.0, 0.0, 0.0)
+                .invokable(),
+            Node::new("RunAnywayButton")
+                .named("Run anyway")
+                .pid(300)
+                .at(500.0, 600.0, 120.0, 32.0)
+                .invokable(),
+            Node::new("CancelButton")
+                .named("Don't run")
+                .pid(300)
+                .at(640.0, 600.0, 120.0, 32.0)
+                .invokable(),
+        ]);
+    let world = World::new(vec![warning])
+        .process("smartscreen", &[300])
+        .process("thoron_AVX2_mini_installer", &[400]);
+    logon(&system, &world, &mut Vec::new());
+    assert_eq!(world.log(), ["invoke Run anyway"]);
+}

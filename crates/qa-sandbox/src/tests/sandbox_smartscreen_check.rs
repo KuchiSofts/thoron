@@ -431,3 +431,60 @@ fn test_a_warning_that_came_open_and_run_anyway_passes() {
         ]
     );
 }
+
+#[test]
+fn test_a_mirrored_warning_gets_its_right_button_pressed_in_a_right_to_left_language() {
+    let system = sandbox(|s| s.right_to_left = true);
+    let warning = Node::new("")
+        .pid(300)
+        .class("Windows.UI.Core.CoreWindow")
+        .kind(WINDOW)
+        .with(vec![
+            Node::new("CancelButton")
+                .named("Don't run")
+                .pid(300)
+                .at(500.0, 600.0, 120.0, 32.0)
+                .invokable(),
+            Node::new("RunAnywayButton")
+                .named("Run anyway")
+                .pid(300)
+                .at(640.0, 600.0, 120.0, 32.0)
+                .invokable(),
+        ]);
+    let world = World::new(vec![warning])
+        .process("smartscreen", &[300])
+        .process("thoron_AVX2_mini_installer", &[400]);
+    logon(&system, &world, &mut Vec::new());
+    assert_eq!(world.log(), ["invoke Run anyway"]);
+}
+
+#[test]
+fn test_a_button_without_a_size_is_never_the_one_pressed() {
+    let system = sandbox(|_| {});
+    let warning = Node::new("")
+        .pid(300)
+        .class("Windows.UI.Core.CoreWindow")
+        .kind(WINDOW)
+        .with(vec![
+            Node::new("Hidden")
+                .named("hidden")
+                .pid(300)
+                .at(0.0, 0.0, 0.0, 0.0)
+                .invokable(),
+            Node::new("RunAnywayButton")
+                .named("Run anyway")
+                .pid(300)
+                .at(500.0, 600.0, 120.0, 32.0)
+                .invokable(),
+            Node::new("CancelButton")
+                .named("Don't run")
+                .pid(300)
+                .at(640.0, 600.0, 120.0, 32.0)
+                .invokable(),
+        ]);
+    let world = World::new(vec![warning])
+        .process("smartscreen", &[300])
+        .process("thoron_AVX2_mini_installer", &[400]);
+    logon(&system, &world, &mut Vec::new());
+    assert_eq!(world.log(), ["invoke Run anyway"]);
+}

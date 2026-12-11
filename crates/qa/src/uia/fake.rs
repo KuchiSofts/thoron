@@ -29,7 +29,8 @@ pub struct Node {
     pub focusable: bool,
     /// The time it shows up at.
     pub from: f64,
-    /// It is gone once Enter was pressed or an element invoked this many times (a dialog that closes).
+    /// It is gone once Enter was pressed or an element invoked this many times, counted over the whole desktop
+    /// (any Enter and any invoke count: a dialog that closes).
     pub gone_after_presses: Option<usize>,
     /// Its searches fail.
     pub broken: bool,

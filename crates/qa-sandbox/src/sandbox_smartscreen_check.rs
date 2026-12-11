@@ -40,7 +40,8 @@ the PC's language:
                  the step is not needed on this Windows, which is reported as such)
     run anyway   its link (More info) shows a second button; pressing it starts Thoron's installer, which
                  shows its own question (a warning that comes already open has no link and both buttons:
-                 Run anyway is the left one)
+                 Run anyway is the first, the left one, or the right one on a Windows in a right-to-left
+                 language)
 
     thoron-qa-sandbox sandbox-smartscreen-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <target>\release]
@@ -223,18 +224,6 @@ fn of_type<E: Element>(root: &E, kind: i32) -> std::result::Result<Vec<E>, Strin
         .map_err(failed)
 }
 
-/// The button furthest left of the warning's buttons (by their rectangles; the first one on a tie).
-fn leftmost<E: Element>(buttons: Vec<E>) -> std::result::Result<Option<E>, String> {
-    let mut best: Option<(f64, E)> = None;
-    for button in buttons {
-        let x = button.bounding_rectangle().map_err(failed)?.x;
-        if best.as_ref().is_none_or(|(left, _)| x < *left) {
-            best = Some((x, button));
-        }
-    }
-    Ok(best.map(|(_, button)| button))
-}
-
 /// The script's steps, in its order. Err: what threw.
 fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> std::result::Result<(), String> {
     mark(system, r, "network");
@@ -306,11 +295,11 @@ fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> std::resul
         r.set("buttons_before", Ps::Int(before.len() as i64));
         let link = of_type(warning, HYPERLINK)?.into_iter().next();
         let run_anyway = if link.is_none() && before.len() >= 2 {
-            // the warning came already open (App and Publisher listed, no More info): Run anyway is the left
-            // one of its two buttons, Don't run the right one
+            // the warning came already open (App and Publisher listed, no More info): Run anyway is the first
+            // of its two buttons, Don't run the second
             r.set("expanded", Ps::Bool(true));
             r.set("buttons_after", Ps::Int(before.len() as i64));
-            leftmost(of_type(warning, uia::BUTTON)?)?
+            logon::leading_button(of_type(warning, uia::BUTTON)?, system.right_to_left())
         } else {
             r.set("more_info", Ps::Bool(link.is_some_and(|link| link.invoke().is_ok())));
             desktop.sleep(2.0);

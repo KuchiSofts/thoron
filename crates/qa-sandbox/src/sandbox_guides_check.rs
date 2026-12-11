@@ -36,8 +36,8 @@ Windows Sandbox (a clean Windows, gone when it closes; networking off) gets the 
 package and a SHA256SUMS for both. A program in it does what docs/user/INSTALL.md and UPDATES.md tell a
 person to do, the clicks included, and writes down what each step showed. Windows names a dialog's buttons
 in its own language, so they are pressed by their IDs (the installer's task dialogs) or with Enter (the
-default button of the uninstall question; pressed again while the question stays open, then its left button
-by UI Automation), never by their words; UI Automation reads what the dialogs say.
+default button of the uninstall question; pressed again while the question stays open, then its first button
+by UI Automation, the left one or the right one in a right-to-left language), never by their words; UI Automation reads what the dialogs say.
 
     install, step 3   the installer started from a folder it may not write to stops with a message that
                       names the code 109
@@ -441,12 +441,19 @@ fn uninstall_question<D: Desktop>(desktop: &D) -> Step<Option<D::Element>> {
     Ok(question)
 }
 
-/// Whether the uninstall question closed within `seconds`, looked at once a second.
+/// Whether the uninstall question closed within `seconds`, looked at once a second: gone at two looks in a row
+/// (a look that fails to read a window that is busy does not count as closed).
 fn question_closed<D: Desktop>(desktop: &D, seconds: f64) -> Step<bool> {
     let until = desktop.now() + seconds;
+    let mut gone = 0;
     loop {
         if uninstall_question(desktop)?.is_none() {
-            return Ok(true);
+            gone += 1;
+            if gone == 2 {
+                return Ok(true);
+            }
+        } else {
+            gone = 0;
         }
         if desktop.now() >= until {
             return Ok(false);
@@ -517,7 +524,7 @@ fn remove_installed<D: Desktop>(
         r.set("remove_buttons", Ps::Int(buttons.len() as i64));
         // Uninstall is the question's default button: Enter presses it once the question has the focus. An Enter
         // that came before the focus is lost (seen once), so Enter is pressed again while the question stays
-        // open, and at last its Uninstall button (the left one, as Windows places a dialog's OK) by UI Automation
+        // open, and at last its Uninstall button (the first, where Windows places a dialog's OK) by UI Automation
         let mut pressed = String::from("nothing: the question stayed open");
         for attempt in 1..=3 {
             let _ = question.set_focus();
@@ -533,18 +540,22 @@ fn remove_installed<D: Desktop>(
             }
         }
         if pressed.starts_with("nothing") {
-            let left = buttons
-                .iter()
-                .filter_map(|b| b.bounding_rectangle().ok().map(|r| (r.x, b)))
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, b)| b);
-            if left.is_some_and(|b| b.invoke().is_ok()) && question_closed(desktop, 10.0)? {
+            let first = logon::leading_button(buttons, system.right_to_left());
+            if first.is_some_and(|b| b.invoke().is_ok()) && question_closed(desktop, 10.0)? {
                 pressed = "the Uninstall button".into();
             }
         }
+        let open = pressed.starts_with("nothing");
         r.set("remove_pressed", Ps::Str(pressed));
+        if open {
+            // nothing will uninstall: no 300 s wait for it
+            system.kill(p);
+            r.set("remove_exit", Ps::from("question left open"));
+        }
     }
-    r.set("remove_exit", waited(system, p, 300));
+    if r.get("remove_exit").is_none() {
+        r.set("remove_exit", waited(system, p, 300));
+    }
     let exe = logon::join(app, "thoron.exe");
     let end = system.now_ms() + 60_000;
     while system.exists(&exe) && system.now_ms() < end {

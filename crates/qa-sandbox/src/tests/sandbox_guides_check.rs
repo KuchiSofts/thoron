@@ -561,7 +561,35 @@ fn test_a_question_that_stays_open_is_said_plainly() {
     logon(&s, &world, &mut Vec::new());
     let found = results(&s);
     assert_eq!(found["remove_pressed"], json!("nothing: the question stayed open"));
+    // nothing will uninstall: no 300 s wait for it
+    assert_eq!(found["remove_exit"], json!("question left open"));
     assert!(step(&problems(&found), "remove, installed, step 4").contains(
         &"Uninstall could not be pressed: Enter (3 tries) and its Uninstall button left the question open".to_string()
     ));
+}
+
+#[test]
+fn test_a_mirrored_question_gets_its_right_button_pressed_in_a_right_to_left_language() {
+    let mut s = guided();
+    s.right_to_left = true;
+    let mirrored = Node::new("question")
+        .pid(4100)
+        .handle(QUESTION)
+        .focusable()
+        .gone_after_presses(4)
+        .with(vec![
+            Node::new("box").kind(uia::CHECK_BOX).toggled(0),
+            Node::new("cancel")
+                .named("Cancel")
+                .at(300.0, 400.0, 90.0, 30.0)
+                .invokable(),
+            Node::new("uninstall")
+                .named("Uninstall")
+                .at(400.0, 400.0, 90.0, 30.0)
+                .invokable(),
+        ]);
+    let world = desktop(mirrored);
+    logon(&s, &world, &mut Vec::new());
+    assert_eq!(results(&s)["remove_pressed"], json!("the Uninstall button"));
+    assert_eq!(world.log().last().unwrap(), "invoke Uninstall");
 }

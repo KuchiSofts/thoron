@@ -45,6 +45,22 @@ fn test_each_missed_step_is_named() {
 }
 
 #[test]
+fn test_the_guides_window_shows_its_page_once_uncovered() {
+    let mut run = passed();
+    run["new_window_page"] = json!(15);
+    assert_eq!(problems(&object(run.clone())), Vec::<String>::new());
+    for (page, shown) in [(json!(0), "0"), (json!(-1), "-1"), (json!(null), "None")] {
+        run["new_window_page"] = page;
+        assert_eq!(
+            problems(&object(run.clone())),
+            vec![format!(
+                "page: Thoron's window the guide opened showed no page to UI Automation in front ({shown})"
+            )]
+        );
+    }
+}
+
+#[test]
 fn test_a_run_that_stopped_says_why() {
     let found = problems(&object(json!({"error": "OSError: x"})));
     assert_eq!(found[0], "the script stopped: OSError: x");

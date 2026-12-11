@@ -314,6 +314,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **QA:** the Chrome passwords Sandbox check records what UI Automation sees of each Thoron window's page, while the window the guide opened is covered by Chrome's and once it is uncovered, and fails when that window shows no page in front. A window that opens covered shows its page only once uncovered, as in Chrome (P5.84).
 - **Release tools:** the portable package audit is about three times as fast (0.1.1's `.zip`: 2.5 times as fast as the Python tool, where it was 2 times slower): each file of a `.zip` is checked with zlib-rs first, and only a file that fails is read again the exact way, so damaged packages are still reported in Python's words.
 - **Tools:** `thoron-docs check` also fails when ROADMAP.md's "Last updated" date is older than its newest dated task note, so the README's "roadmap updated" date cannot fall behind.
 - **Tools:** `thoron-docs check` works out a file's shown path only when the file has a problem to show, so checking every document takes 181 ms instead of 298 ms; the output is the same.

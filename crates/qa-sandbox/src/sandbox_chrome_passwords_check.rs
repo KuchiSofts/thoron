@@ -198,6 +198,15 @@ pub fn problems(r: &Results) -> Vec<String> {
             .filter(|(_, ok, _)| !ok)
             .map(|(name, _, words)| format!("{name}: {words}")),
     );
+    // P5.84: the window the guide's start of Thoron opened shows its page to UI Automation once it is uncovered
+    if let Some(page) = r.get("new_window_page") {
+        if page.as_i64().is_none_or(|elements| elements <= 0) {
+            out.push(format!(
+                "page: Thoron's window the guide opened showed no page to UI Automation in front ({})",
+                py::repr_of(Some(page))
+            ));
+        }
+    }
     let said = r.get("tool_said").map(py::str).unwrap_or_default();
     if !said.contains("The file holds 1 saved password(s)") {
         out.push("tool: it did not count the 1 password".into());

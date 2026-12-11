@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Docs:** a report of Thoron's tools before and after the port to Rust, measured on nine everyday tasks with the same outputs: 1.2 to 16 times faster and 1.3 to 24 times less memory, with charts and side-by-side replays (`docs/perf/2026-12-11-python-and-rust.md`).
 - **Release:** a release carries the tools a person runs beside Thoron next to the installer, in `thoron-<version>-win-x64-tools.zip` (`.tar.xz` for Linux, an archive of its own for ARM64): the import guide's five programs, and on Windows the portable takeover and the program rename; listed in `SHA256SUMS`, signed with Authenticode when the release is, and refused when a program is missing, built for another processor or fails `--help` (`docs/release/TOOLS.md`).
 - **Release:** a release of several variants can be combined when it is signed: ThoronSetup.exe, which each build makes on its own, and the tools come from one variant (`prepare --without-setup` for the others), and `combine` says so when they differ.
 - **Native messaging:** Thoron finds the helpers programs register for it, for Thorium and for Chromium, as well as Chrome's, so a password manager or a download manager reaches it; its own key comes first.
@@ -312,6 +313,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs tools:** `thoron-docs check` works out a file's shown path only when the file has a problem to show, so checking every document takes 181 ms instead of 298 ms; the output is the same.
 - **About page (Thoron 0.1.2, build 159.0.8154.3402):** while no release with update information is published, the page says Thoron is up to date instead of "could not update ... (the server answered 404)". A copy that has received update information before still reports a missing one as an error. Every update line is rewritten in plain words with what to do next (check the connection, try again later, check the date and time), a failed look shows a **Check again** button, and its "Learn more" link opens Thoron's own help on the wiki instead of Google's.
 - **QA tools:** they read and write JSON as the Python checks did (whole numbers of any length, lone surrogates, NaN and Infinity, nesting as deep as Python reads) and no longer use serde_json; inside Windows Sandbox they read what the scripts gave ConvertFrom-Json as Windows PowerShell 5.1 read it. The test servers open their sockets as Python's servers did, and the Linux update check's stand-in for github.com runs on the shared test server.
 - **QA tools:** each Windows Sandbox check writes its Sandbox configuration with its own command for the program inside; no tool writes PowerShell command text any more. Every configuration is the same as before, byte for byte (all 19 pinned by a test).

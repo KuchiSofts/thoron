@@ -2,7 +2,7 @@
 
 ROADMAP **Q.10**. The programs around the browser (checks, release and update tools, session readers, the
 renaming of the Chromium tree) were Python until December 2026 and are Rust now. The browser itself is
-Chromium's C++ and was not part of the port. This report measures nine everyday tasks, each run by the last
+Chromium's C++ and was not part of the port. This report measures twelve everyday tasks, each run by the last
 Python version of its tool and by its Rust program, on the same inputs, on the same PC, in the same hour.
 
 ![Time to finish](2026-12-11-python-and-rust/python-rust-time.png)
@@ -20,6 +20,9 @@ Python version of its tool and by its Rust program, on the same inputs, on the s
 | Read a Chrome session, 500 tabs | 167 ms | 19 ms | 9.0x | 79.0 MB | 6.0 MB |
 | Read a Firefox session, 500 tabs | 144 ms | 33 ms | 4.4x | 75.9 MB | 17.9 MB |
 | Renaming of the Chromium tree, dry run | 7,482 ms | 5,400 ms | 1.4x | 67.8 MB | 13.3 MB |
+| Audit a package's files (0.1.1's installer, 476 MB) | 63 ms | 13 ms | 5.0x | 9.5 MB | 1.5 MB |
+| PE check of every `.exe` and `.dll` of 0.1.1 | 169 ms | 119 ms | 1.4x | 324 MB | 313 MB |
+| Audit the 0.1.1 portable `.zip` (200 MB) | 1,709 ms | 1,153 ms | 1.5x | 17.0 MB | 3.6 MB |
 
 Times are medians of the wall time from start to exit. Memory is the peak private memory of the process.
 Every task gave the same output in both languages: the same exit code, the same text on stdout and stderr, and
@@ -46,6 +49,15 @@ time of each process, are in [2026-12-11-python-and-rust.json](2026-12-11-python
   (298 ms against 231 ms) when it was first measured. The Rust check worked out each file's shown path, which
   costs two lookups of real paths in Windows, for every file it scanned, even one with no problem to show. It
   now does that only for a file that has a problem, with the same output, and is faster than Python.
+- Auditing the portable `.zip` was slower in Rust too (3,173 ms against 1,649 ms) when first measured. The audit
+  unpacks every file of the package to check its CRC-32, and the Rust zip reader unpacked with an inflater of
+  its own that copies zlib's checks one step at a time, so that damaged data fails where and as Python's zlib
+  fails. Python's zlib is optimised C. Now each file is first unpacked with a fast inflater (flate2) and is
+  accepted when it ends exactly at its size with its CRC-32; only a file that does not is read again the exact
+  way, so damaged packages still get Python's words. The audit now takes 1,153 ms and is faster than Python.
+- The PE check takes as much memory in both languages: both read each program file whole, and the largest,
+  `chrome.dll`, sets the peak. Its import tables can sit anywhere in the file, so reading only parts of it
+  would save memory but not time; the check runs once per release.
 
 ## How it was measured
 
@@ -54,8 +66,8 @@ time of each process, are in [2026-12-11-python-and-rust.json](2026-12-11-python
 - Rust: the workspace built with its release profile (thin LTO, one code generation unit), as releases ship it.
 - Inputs: this repository's documents, roadmap and patch series. A Firefox session of 500 made-up tabs, and
   the Chrome session Thoron's import writes from it into a test profile. An update manifest made by the tool's
-  own `example` command, signed with a key made for the test. The Chromium 159 tree of the current build. No
-  real profile was read.
+  own `example` command, signed with a key made for the test. The Chromium 159 tree of the current build. The
+  files of the 0.1.1 release (its installer's files and its portable `.zip`). No real profile was read.
 - Runs: two warm-up runs of each side, then 20 runs (the short tasks), 10 (the others) or 5 (the tree),
   Python and Rust taking turns, starting side alternating, so a busy moment of the PC falls on both.
 - Measures: Windows' own counters of each process: wall time with the high-resolution clock, CPU time
@@ -77,6 +89,11 @@ seen at all.
 ![The renaming of the Chromium tree, real time](2026-12-11-python-and-rust/replay-identity.gif)
 
 ## What this does not measure
+
+The QA checks. Each one starts the browser, a Windows Sandbox or a Linux test machine and waits for it: a run
+takes from half a minute to many minutes, of which the check's own code is a few milliseconds. Python against
+Rust there measures the browser and the test machine, not the port. The release script's steps are the tools
+measured above, run one after another.
 
 The browser. Thoron's speed in use (start-up, pages, memory of tabs) is Chromium's C++ and its build settings,
 measured by the Q.1 suite ([2026-11-20](2026-11-20-thoron-and-chrome-158.md),

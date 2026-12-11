@@ -10,4 +10,6 @@ rust-version.workspace = true
 
 [dependencies]
 crc32fast = "1.5"
+# zip entries checked fast (testzip); the exact zlib-compatible reader (inflate.rs) is kept for damaged data
+flate2 = "1"
 regex = "1"

@@ -19,6 +19,7 @@ mod test_safe_browsing_check;
 mod test_sandbox_check;
 mod test_site_crash_check;
 mod test_soak;
+mod test_update_perf;
 mod test_video_check;
 
 /// A folder for one test, removed afterwards.

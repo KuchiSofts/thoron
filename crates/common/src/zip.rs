@@ -709,7 +709,7 @@ impl<R: Read + Seek> Reader<R> {
     /// Python reads it, so the outcome and its words are Python's.
     fn testread(&mut self, info: &ZipInfo) -> Result<(), ZipError> {
         let mut member = self.open(info)?;
-        if member.whole_fast()? {
+        if member.whole_fast() {
             return Ok(());
         }
         let mut member = self.open(info)?;
@@ -753,8 +753,9 @@ struct ExtFile<'a> {
 
 impl ExtFile<'_> {
     /// Whether the entry's data is whole: all of its compressed bytes read, inflated to the end of the stream
-    /// (flate2), exactly its size and its CRC-32. False is no verdict: the caller reads it again the exact way.
-    fn whole_fast(&mut self) -> Result<bool, ZipError> {
+    /// (flate2 on zlib-rs), exactly its size and its CRC-32. False is no verdict: the caller reads it again the
+    /// exact way, which also meets any read error where Python's reading meets it.
+    fn whole_fast(&mut self) -> bool {
         let mut input = vec![0u8; 1 << 20];
         let mut output = vec![0u8; 1 << 20];
         let mut inflater = self.inflate.is_some().then(|| flate2::Decompress::new(false));
@@ -762,14 +763,19 @@ impl ExtFile<'_> {
         let (mut size, mut ended) = (0u64, false);
         while self.compress_left > 0 {
             let want = (input.len() as u64).min(self.compress_left) as usize;
-            let got = read_full(self.file, &mut input[..want]).map_err(os)?;
+            let Ok(got) = read_full(self.file, &mut input[..want]) else {
+                return false;
+            };
             if got == 0 {
-                return Ok(false);
+                return false;
             }
             self.compress_left -= got as u64;
             let Some(inflater) = inflater.as_mut() else {
                 hasher.update(&input[..got]);
                 size += got as u64;
+                if size > self.left {
+                    return false;
+                }
                 continue;
             };
             let mut at = 0;
@@ -777,39 +783,45 @@ impl ExtFile<'_> {
                 let (before_in, before_out) = (inflater.total_in(), inflater.total_out());
                 let Ok(status) = inflater.decompress(&input[at..got], &mut output, flate2::FlushDecompress::None)
                 else {
-                    return Ok(false);
+                    return false;
                 };
                 let used = (inflater.total_in() - before_in) as usize;
                 let made = (inflater.total_out() - before_out) as usize;
                 hasher.update(&output[..made]);
                 size += made as u64;
+                if size > self.left {
+                    return false;
+                }
                 at += used;
                 ended = status == flate2::Status::StreamEnd;
                 if used == 0 && made == 0 && !ended {
-                    return Ok(false);
+                    return false;
                 }
             }
             if ended && (at < got || self.compress_left > 0) {
                 // bytes after the end of the stream: left to the exact reader
-                return Ok(false);
+                return false;
             }
         }
         if let Some(inflater) = inflater.as_mut() {
             while !ended {
                 let before_out = inflater.total_out();
                 let Ok(status) = inflater.decompress(&[], &mut output, flate2::FlushDecompress::Finish) else {
-                    return Ok(false);
+                    return false;
                 };
                 let made = (inflater.total_out() - before_out) as usize;
                 hasher.update(&output[..made]);
                 size += made as u64;
+                if size > self.left {
+                    return false;
+                }
                 ended = status == flate2::Status::StreamEnd;
                 if made == 0 && !ended {
-                    return Ok(false);
+                    return false;
                 }
             }
         }
-        Ok(size == self.left && hasher.finalize() == self.expected_crc)
+        size == self.left && hasher.finalize() == self.expected_crc
     }
 
     /// `_read2(n)`: at least MIN_READ_SIZE bytes of the compressed data, EOFError when the file ends first.

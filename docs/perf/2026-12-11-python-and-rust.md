@@ -22,7 +22,7 @@ Python version of its tool and by its Rust program, on the same inputs, on the s
 | Renaming of the Chromium tree, dry run | 7,482 ms | 5,400 ms | 1.4x | 67.8 MB | 13.3 MB |
 | Audit a package's files (0.1.1's installer, 476 MB) | 63 ms | 13 ms | 5.0x | 9.5 MB | 1.5 MB |
 | PE check of every `.exe` and `.dll` of 0.1.1 | 169 ms | 119 ms | 1.4x | 324 MB | 313 MB |
-| Audit the 0.1.1 portable `.zip` (200 MB) | 1,709 ms | 1,153 ms | 1.5x | 17.0 MB | 3.6 MB |
+| Audit the 0.1.1 portable `.zip` (200 MB) | 1,708 ms | 828 ms | 2.1x | 16.9 MB | 3.6 MB |
 
 Times are medians of the wall time from start to exit. Memory is the peak private memory of the process.
 Every task gave the same output in both languages: the same exit code, the same text on stdout and stderr, and
@@ -52,9 +52,11 @@ time of each process, are in [2026-12-11-python-and-rust.json](2026-12-11-python
 - Auditing the portable `.zip` was slower in Rust too (3,173 ms against 1,649 ms) when first measured. The audit
   unpacks every file of the package to check its CRC-32, and the Rust zip reader unpacked with an inflater of
   its own that copies zlib's checks one step at a time, so that damaged data fails where and as Python's zlib
-  fails. Python's zlib is optimised C. Now each file is first unpacked with a fast inflater (flate2) and is
-  accepted when it ends exactly at its size with its CRC-32; only a file that does not is read again the exact
-  way, so damaged packages still get Python's words. The audit now takes 1,153 ms and is faster than Python.
+  fails. Python's zlib is optimised C. Now each file is first unpacked with zlib-rs (a Rust port of zlib,
+  through flate2) and is accepted when it ends exactly at its size with its CRC-32; only a file that does not is
+  read again the exact way, so damaged packages still get Python's words. The audit now takes 828 ms, twice as
+  fast as Python. zlib-rs and not miniz_oxide: miniz_oxide reads a distance that points before the start of the
+  data as zeros, where zlib refuses it ("invalid distance too far back"); a test keeps that case.
 - The PE check takes as much memory in both languages: both read each program file whole, and the largest,
   `chrome.dll`, sets the peak. Its import tables can sit anywhere in the file, so reading only parts of it
   would save memory but not time; the check runs once per release.

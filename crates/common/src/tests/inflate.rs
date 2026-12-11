@@ -443,3 +443,39 @@ fn damaged_zip_entries_stop_where_zipfile_stops() {
         assert_eq!(zip_outcome(&damaged), want, "{damage:?}");
     }
 }
+
+#[test]
+fn a_distance_before_the_start_is_refused_by_testzip_as_zlib_refuses_it() {
+    // one fixed-Huffman block: a match of 258 at distance 1 with nothing before it, then the end; its CRC-32 and
+    // size are those of 258 zero bytes, which an inflater that reads before the start as zeros would make.
+    // Python: zlib.error "invalid distance too far back"
+    let (name, data, crc, size) = (b"z.bin", [0x1b, 0x05, 0x00], 0xae69_bf9a_u32, 258u32);
+    let mut zip = Vec::new();
+    let fields = |zip: &mut Vec<u8>| {
+        zip.extend([8, 0, 0, 0, 0x21, 0]); // deflated, 1980-01-01 00:00
+        zip.extend(crc.to_le_bytes());
+        zip.extend((data.len() as u32).to_le_bytes());
+        zip.extend(size.to_le_bytes());
+        zip.extend((name.len() as u16).to_le_bytes());
+        zip.extend([0, 0]);
+    };
+    zip.extend(b"PK\x03\x04\x14\x00\x00\x00");
+    fields(&mut zip);
+    zip.extend(name);
+    zip.extend(data);
+    let directory = zip.len() as u32;
+    zip.extend(b"PK\x01\x02\x14\x00\x14\x00\x00\x00");
+    fields(&mut zip);
+    zip.extend([0; 14]); // comment, disk, attributes, header offset 0
+    zip.extend(name);
+    let length = zip.len() as u32 - directory;
+    zip.extend(b"PK\x05\x06\x00\x00\x00\x00\x01\x00\x01\x00");
+    zip.extend(length.to_le_bytes());
+    zip.extend(directory.to_le_bytes());
+    zip.extend([0, 0]);
+    let outcome = zip_outcome(&zip);
+    assert!(
+        outcome.ends_with("testzip error: Error -3 while decompressing data: invalid distance too far back"),
+        "{outcome}"
+    );
+}

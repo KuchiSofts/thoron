@@ -7,7 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
-- **Branding:** three concepts for a new Thoron icon in a deeper indigo that uses its whole square (`branding/thoron/concepts/2026-12-11/`, with every size on light and dark); the Vortex stays the logo until one is chosen.
+- **Branding:** three concepts for a new Thoron icon in a deeper indigo that uses its whole square (`branding/thoron/concepts/2026-12-11/`, with every size on light and dark).
 - **Docs:** a report of Thoron's tools before and after the port to Rust, measured on twelve everyday tasks with the same outputs (among them the release audits of 0.1.1's installer files, programs and portable `.zip`): 1.2 to 16 times faster and up to 24 times less memory, with charts and side-by-side replays (`docs/perf/2026-12-11-python-and-rust.md`).
 - **Release:** a release carries the tools a person runs beside Thoron next to the installer, in `thoron-<version>-win-x64-tools.zip` (`.tar.xz` for Linux, an archive of its own for ARM64): the import guide's five programs, and on Windows the portable takeover and the program rename; listed in `SHA256SUMS`, signed with Authenticode when the release is, and refused when a program is missing, built for another processor or fails `--help` (`docs/release/TOOLS.md`).
 - **Release:** a release of several variants can be combined when it is signed: ThoronSetup.exe, which each build makes on its own, and the tools come from one variant (`prepare --without-setup` for the others), and `combine` says so when they differ.
@@ -314,6 +314,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **New icon (Thoron 0.1.3):** in build 159.0.8154.3403 Thoron's icon is the "Indigo Vortex": the same three turning blades and core in a deeper indigo, grown to the edge of the icon's square, so it is larger and clearer on the taskbar, the Start menu, the desktop and in tabs. Every place that showed the violet logo shows it: the program, installer and document icons, the Windows tiles, the Linux icons, the About and new tab pages, the page headers, and the social preview and release banner, now in indigo too.
 - **QA:** the Chrome passwords Sandbox check records what UI Automation sees of each Thoron window's page, while the window the guide opened is covered by Chrome's and once it is uncovered, and fails when that window, uncovered and brought to the front, shows no page, or when it opens none. A window that opens covered shows its page only once uncovered, as in Chrome (P5.84).
 - **Release tools:** the portable package audit is about three times as fast (0.1.1's `.zip`: 2.5 times as fast as the Python tool, where it was 2 times slower): each file of a `.zip` is checked with zlib-rs first, and only a file that fails is read again the exact way, so damaged packages are still reported in Python's words.
 - **Tools:** `thoron-docs check` also fails when ROADMAP.md's "Last updated" date is older than its newest dated task note, so the README's "roadmap updated" date cannot fall behind.

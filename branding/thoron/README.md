@@ -1,8 +1,12 @@
 # Thoron brand assets
 
-## The logo: "Vortex"
+## The logo: "Indigo Vortex"
 
-A ring of three turning blades in one hue, violet in three depths, around a violet core, with a white
+Since 2026-12-11 (Thoron 0.1.3) the logo is the Vortex below in a deeper indigo, grown to the edge of its square
+so it uses all the space an icon has (ROADMAP B.6): the owner chose it from three concepts, concept A in
+[`concepts/2026-12-11/`](concepts/2026-12-11/). The shapes, the band and the design rules are the Vortex's.
+
+The Vortex: a ring of three turning blades in one hue, in three depths, around a core, with a white
 band between them. It sits in the family of the round emblems of Chromium-based browsers, a coloured ring
 around a core, and is drawn its own way: the blades have curved edges, so the ring seems to turn, and
 the colour is Thoron's violet. It replaces "Radiant Core" (2026-11-07), whose idea it keeps: a core with
@@ -33,10 +37,13 @@ asset from it:
   core white inside an indigo ring; a tile reads the same on any background.
 - **C, Indigo Orbit**: the blades to the edge around a deep indigo band and a glowing core, no white.
 
-Until one is chosen the Vortex below stays the logo.
+The owner chose A on 2026-12-11.
 
-Colours: light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, deep violet `#5E34A0` to
-`#461B89` (each blade a soft gradient), core `#6D28D9`, band `#FFFFFF`.
+Colours: light indigo `#A5B4FC` to `#818CF8`, indigo `#5B5BEA` to `#4338CA`, deep indigo `#312E81` to
+`#1E1B4B` (each blade a soft gradient), core a soft radial `#6366F1` to `#3730A3`, band `#FFFFFF`. Every drawing
+is scaled by 1.085 around its centre, so the blades reach the edge of the 512 square. The violet Vortex
+(2026-11-11 to 2026-12-10) used light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, deep violet
+`#5E34A0` to `#461B89` and a `#6D28D9` core.
 
 **Design rules:**
 - The mark has no text (the wordmark adds the name next to it).

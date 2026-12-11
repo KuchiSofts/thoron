@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Branding:** three concepts for a new Thoron icon in a deeper indigo that uses its whole square (`branding/thoron/concepts/2026-12-11/`, with every size on light and dark); the Vortex stays the logo until one is chosen.
 - **Docs:** a report of Thoron's tools before and after the port to Rust, measured on twelve everyday tasks with the same outputs (among them the release audits of 0.1.1's installer files, programs and portable `.zip`): 1.2 to 16 times faster and up to 24 times less memory, with charts and side-by-side replays (`docs/perf/2026-12-11-python-and-rust.md`).
 - **Release:** a release carries the tools a person runs beside Thoron next to the installer, in `thoron-<version>-win-x64-tools.zip` (`.tar.xz` for Linux, an archive of its own for ARM64): the import guide's five programs, and on Windows the portable takeover and the program rename; listed in `SHA256SUMS`, signed with Authenticode when the release is, and refused when a program is missing, built for another processor or fails `--help` (`docs/release/TOOLS.md`).
 - **Release:** a release of several variants can be combined when it is signed: ThoronSetup.exe, which each build makes on its own, and the tools come from one variant (`prepare --without-setup` for the others), and `combine` says so when they differ.

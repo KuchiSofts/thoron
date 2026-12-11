@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use thoron_branding::browser::{find_browser, mkdir_parents};
-use thoron_branding::{icons, social, wordmark};
+use thoron_branding::{file_icons, icons, social, wordmark};
 use thoron_common::paths::{as_posix, display};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::python::{int64, is_decode_error, open_error, read_text, write_text_newline};
 
 const USAGE: &str = "\
-usage: thoron-branding [-h] {export-icons,wordmark,social} ...
+usage: thoron-branding [-h] {export-icons,wordmark,social,file-icons} ...
 
 Thoron's branding images, rendered from the logo SVG with a headless Chromium-family browser.
 
@@ -24,6 +24,7 @@ Commands:
     thoron-branding export-icons --svg <logo.svg> --out <folder> [--browser B] [--small-svg S] [--sizes N ...]
     thoron-branding wordmark --svg <logo.svg> --out <folder>
     thoron-branding social --svg <logo.svg> --out <folder> [--browser B]
+    thoron-branding file-icons --svg <logo.svg> --small-svg <small.svg> --out <folder> [--browser B]
 
 thoron-branding <command> --help tells more about each.";
 
@@ -44,6 +45,16 @@ from it, and rendered with the same headless browser as export-icons and wordmar
 writes thoron-social-preview.png (1280 x 640, what GitHub shows when the repository is linked; its own text
 keeps 80 px from every edge, as GitHub asks) and thoron-release-banner.png (1280 x 320, the top of the release
 notes), each with the SVG it was made from.";
+
+/// The help of `thoron-branding file-icons`.
+const FILE_ICONS: &str = "\
+Thoron's icons for the files it opens (ROADMAP B.5): a page with the logo and a band in the type's own colour
+with its name (HTML, SHTML, XHTML, MHTML, SVG, WEBP, PDF), so a type is told apart by its colour at 16 px and
+by its name from 48 px; up to 32 px the drawing comes from the small logo and has no name. Built from the logo
+SVGs and rendered with the same headless browser as export-icons.
+    thoron-branding file-icons --svg branding/thoron/thoron-logo.svg
+        --small-svg branding/thoron/thoron-logo-small.svg --out branding/thoron/file-icons
+writes <type>.svg and <type>-small.svg, png/<type>_<size>.png (16 to 256) and <type>.ico for each type.";
 
 fn refuse(text: &str) -> ExitCode {
     eprintln!("thoron-branding: {text}\n\n{USAGE}");
@@ -114,6 +125,16 @@ fn make_social(svg: &Path, out: &Path, browser: Option<&str>) -> Result<(), Stri
     Ok(())
 }
 
+fn make_file_icons(svg: &Path, small: &Path, out: &Path, browser: Option<&str>) -> Result<(), String> {
+    let browser = browser_or_found(browser)?;
+    let (logo, small) = (read_logo(svg)?, read_logo(small)?);
+    let mut render = icons::render_svg;
+    for path in file_icons::export_with(&logo, &small, out, &browser, &mut render)? {
+        println!("wrote {}", as_posix(&path.to_string_lossy()));
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = args.split_first() else {
@@ -132,6 +153,16 @@ fn main() -> ExitCode {
             SOCIAL,
             vec![
                 Opt::value("--svg").required(),
+                Opt::value("--out").required(),
+                Opt::value("--browser").help("a headless-capable Chromium-family browser"),
+            ],
+        ),
+        "file-icons" => Parser::new(
+            prog,
+            FILE_ICONS,
+            vec![
+                Opt::value("--svg").required(),
+                Opt::value("--small-svg").required(),
                 Opt::value("--out").required(),
                 Opt::value("--browser").help("a headless-capable Chromium-family browser"),
             ],
@@ -155,6 +186,12 @@ fn main() -> ExitCode {
     let done = match command.as_str() {
         "export-icons" => export_icons(&svg, &out, a.get("--browser"), a.get("--small-svg"), sizes.as_deref()),
         "wordmark" => make_wordmark(&svg, &out),
+        "file-icons" => make_file_icons(
+            &svg,
+            Path::new(a.get("--small-svg").unwrap_or_default()),
+            &out,
+            a.get("--browser"),
+        ),
         _ => make_social(&svg, &out, a.get("--browser")),
     };
     match done {

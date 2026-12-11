@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use thoron_common::python::TempDir;
 
 use crate::icons::{export_all_with, Hooks, PNG_SIZES, SMALL_SIZES};
-use crate::{ico, social, wordmark};
+use crate::{file_icons, ico, social, wordmark};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
@@ -438,4 +438,72 @@ fn icons_messages_name_sizes_as_python_prints_them() {
     );
     let err = ico::pack_ico(&BTreeMap::from([(32, make_png(16, 16))])).unwrap_err();
     assert_eq!(err, "ValueError: PNG for size 32 is (16, 16)");
+}
+
+// --- file-icons (ROADMAP B.5) --------------------------------------------------------------------------------------
+
+#[test]
+fn every_type_the_windows_installer_registers_has_an_icon_of_its_own_colour() {
+    // ShellUtil::kPotentialFileAssociations, and .pdf
+    let registered = [
+        ".htm", ".html", ".mhtml", ".shtml", ".svg", ".xht", ".xhtml", ".webp", ".pdf",
+    ];
+    let mut covered: Vec<&str> = file_icons::TYPES.iter().flat_map(|t| t.3.iter().copied()).collect();
+    covered.sort_unstable();
+    let mut wanted = registered.to_vec();
+    wanted.sort_unstable();
+    assert_eq!(covered, wanted);
+    let colours: BTreeSet<&str> = file_icons::TYPES.iter().map(|t| t.2).collect();
+    assert_eq!(colours.len(), file_icons::TYPES.len());
+}
+
+#[test]
+fn a_file_icon_carries_its_name_only_in_the_large_drawing() {
+    let large = file_icons::file_icon_svg(LOGO, Some("PDF"), "#DC2626").unwrap();
+    let small = file_icons::file_icon_svg(LOGO, None, "#DC2626").unwrap();
+    assert!(large.contains(">PDF</text>") && large.contains("fill=\"#DC2626\""));
+    assert!(!small.contains("<text") && small.contains("fill=\"#DC2626\""));
+    assert!(file_icons::file_icon_svg(LOGO, Some("<b>"), "#DC2626").is_err());
+    assert!(file_icons::file_icon_svg(LOGO, Some("PDF"), "red;x").is_err());
+    assert!(file_icons::file_icon_svg(&LOGO.replace("0 0 512 512", "0 0 9 9"), None, "#DC2626").is_err());
+}
+
+#[test]
+fn file_icons_writes_each_type_s_drawings_sizes_and_ico() {
+    let tmp = TempDir::new("thoron-test-").unwrap();
+    let mut drawn: Vec<(String, i64)> = Vec::new();
+    let mut render = |svg: &Path, size: i64, out: &Path, _: &Path| {
+        drawn.push((svg.file_name().unwrap().to_string_lossy().into_owned(), size));
+        fs::write(out, make_png(size as u32, size as u32)).unwrap();
+        Ok(())
+    };
+    let written = file_icons::export_with(LOGO, LOGO, tmp.path(), Path::new("b"), &mut render).unwrap();
+    assert_eq!(written.len(), 7 * (2 + ico::ICO_SIZES.len() + 1));
+    assert!(drawn.contains(&("pdf-small.svg".to_string(), 32)));
+    assert!(drawn.contains(&("pdf.svg".to_string(), 48)));
+    let sizes = ico::read_ico_sizes(&fs::read(tmp.path().join("webp.ico")).unwrap()).unwrap();
+    assert_eq!(sizes, ico::ICO_SIZES.to_vec());
+}
+
+#[test]
+fn the_committed_file_icons_are_the_ones_made_from_the_logo() {
+    let logo = repo_text("branding/thoron/thoron-logo.svg");
+    let small = repo_text("branding/thoron/thoron-logo-small.svg");
+    for (name, label, colour, _) in file_icons::TYPES {
+        let folder = "branding/thoron/file-icons";
+        assert_eq!(
+            file_icons::file_icon_svg(&logo, Some(label), colour).unwrap(),
+            repo_text(&format!("{folder}/{name}.svg"))
+        );
+        assert_eq!(
+            file_icons::file_icon_svg(&small, None, colour).unwrap(),
+            repo_text(&format!("{folder}/{name}-small.svg"))
+        );
+        let png = |size: u32| fs::read(repo().join(format!("{folder}/png/{name}_{size}.png"))).unwrap();
+        let pngs: BTreeMap<u32, Vec<u8>> = ico::ICO_SIZES.iter().map(|&s| (s, png(s))).collect();
+        assert_eq!(
+            ico::pack_ico(&pngs).unwrap(),
+            fs::read(repo().join(format!("{folder}/{name}.ico"))).unwrap()
+        );
+    }
 }

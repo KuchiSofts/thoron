@@ -2,11 +2,12 @@
 // LICENSE file.
 
 //! Thoron's branding images, made as tools/branding made them: the logo as PNG sizes and a Windows .ico, the
-//! wordmark, and the social preview and release banner. The drawings are SVG; a headless Chromium-family browser
+//! wordmark, the social preview and release banner, and the icons of the files Thoron opens. The drawings are SVG; a headless Chromium-family browser
 //! with a throwaway profile turns them into PNG, so the PNG bytes are the browser's, and the .ico packs them as
 //! they are.
 
 pub mod browser;
+pub mod file_icons;
 pub mod ico;
 pub mod icons;
 pub mod social;

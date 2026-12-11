@@ -184,3 +184,5 @@ other/ks-native-adblock-hook.patch
 [raspi] other/linux-widevine-cdm-locations.patch
 [raspi] other/raspi-netflix-chromeos-ua.patch
 other/ks-thoron-version.patch
+other/ks-file-type-icons.patch
+other/ks-tab-loading-icon.patch

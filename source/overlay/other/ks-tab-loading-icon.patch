@@ -1,0 +1,174 @@
+Thoron: a loading tab shows Thoron's mark turning instead of Chromium's spinner.
+
+While a page loads, its tab draws the three blades of Thoron's logo turning once in 1.4 s, with the logo's
+core in the middle, or the page's own icon there once it has one (the blades are then cut back to a ring
+around it, where Chromium's spinner ran). The blades are the logo's SVG paths drawn with Skia, so the mark
+is sharp at every scale; its indigo is lighter on a dark tab. With the system's reduced motion setting the
+mark stands still and fades in and out once in 2 s.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clausediff --git a/chrome/browser/ui/views/tabs/tab/tab_icon.cc b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280b1868e00 100644
+--- a/chrome/browser/ui/views/tabs/tab/tab_icon.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+@@ -4,7 +4,13 @@
+ 
+ #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
+ 
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <numbers>
++
+ #include "base/check.h"
++#include "base/no_destructor.h"
+ #include "base/i18n/rtl.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/metrics/histogram_functions.h"
+@@ -31,10 +37,14 @@
+ #include "ui/base/theme_provider.h"
+ #include "ui/color/color_provider.h"
+ #include "ui/compositor/layer.h"
++#include "third_party/skia/include/core/SkClipOp.h"
++#include "third_party/skia/include/core/SkPathBuilder.h"
++#include "ui/gfx/animation/animation.h"
+ #include "ui/gfx/animation/animation_delegate.h"
+ #include "ui/gfx/animation/linear_animation.h"
+ #include "ui/gfx/animation/tween.h"
+ #include "ui/gfx/canvas.h"
++#include "ui/gfx/color_utils.h"
+ #include "ui/gfx/favicon_size.h"
+ #include "ui/gfx/image/image_skia_operations.h"
+ #include "ui/gfx/paint_throbber.h"
+@@ -52,6 +62,52 @@ namespace {
+ constexpr int kAttentionIndicatorRadius = 3;
+ constexpr int kLoadingAnimationStrokeWidthDp = 2;
+ 
++// Thoron (ks-tab-loading-icon.patch): while a page loads, its tab shows
++// Thoron's mark turning, in place of Chromium's spinner. The mark is the
++// logo's drawing (branding/thoron/thoron-logo.svg, a 512 square whose blades
++// reach radius 236): three blades around a core, drawn as paths, so it is sharp
++// at every scale.
++constexpr float kThoronLogoCenter = 256.0f;
++constexpr float kThoronLogoOuterRadius = 236.0f;
++constexpr float kThoronLogoCoreRadius = 98.0f;
++// One turn in 1.4 s; with reduced motion, the still mark fades in and out once
++// in 2 s instead.
++constexpr base::TimeDelta kThoronTurn = base::Milliseconds(1400);
++constexpr base::TimeDelta kThoronFade = base::Milliseconds(2000);
++
++// The three blades, as the logo's SVG paths draw them: each from its inner
++// edge along a radius-200 arc to the rim, along the rim (radius 236), back
++// along a radius-200 arc and along the core's band (radius 126).
++const std::array<SkPath, 3>& ThoronBlades() {
++  static const base::NoDestructor<std::array<SkPath, 3>> blades([] {
++    struct Blade {
++      SkPoint start, rim_start, rim_end, inner_start;
++    };
++    constexpr std::array<Blade, 3> kBlades = {{
++        {{193.0f, 146.9f}, {366.8f, 47.6f}, {381.1f, 456.1f}, {382.0f, 256.0f}},
++        {{382.0f, 256.0f}, {381.1f, 456.1f}, {20.1f, 264.2f}, {193.0f, 365.1f}},
++        {{193.0f, 365.1f}, {20.1f, 264.2f}, {366.8f, 47.6f}, {193.0f, 146.9f}},
++    }};
++    std::array<SkPath, 3> paths;
++    std::ranges::transform(kBlades, paths.begin(), [](const Blade& b) {
++      return SkPathBuilder()
++          .moveTo(b.start)
++          .arcTo({200, 200}, 0, SkPathBuilder::kSmall_ArcSize,
++                 SkPathDirection::kCW, b.rim_start)
++          .arcTo({236, 236}, 0, SkPathBuilder::kSmall_ArcSize,
++                 SkPathDirection::kCW, b.rim_end)
++          .arcTo({200, 200}, 0, SkPathBuilder::kSmall_ArcSize,
++                 SkPathDirection::kCCW, b.inner_start)
++          .arcTo({126, 126}, 0, SkPathBuilder::kSmall_ArcSize,
++                 SkPathDirection::kCCW, b.start)
++          .close()
++          .detach();
++    });
++    return paths;
++  }());
++  return *blades;
++}
++
+ bool NetworkStateIsAnimated(tabs::TabNetworkState network_state) {
+   return network_state != tabs::TabNetworkState::kNone &&
+          network_state != tabs::TabNetworkState::kError;
+@@ -340,16 +396,72 @@ void TabIcon::PaintDiscardRingAndIcon(gfx::Canvas* canvas,
+ void TabIcon::PaintLoadingAnimation(gfx::Canvas* canvas, gfx::Rect bounds) {
+   TRACE_EVENT0("views", "TabIcon::PaintLoadingAnimation");
+ 
+-  const SkColor spinning_color = views::GetCascadingAccentColor(this);
+   const base::TimeTicks current_time = clock_->NowTicks();
+   if (loading_animation_start_time_.is_null()) {
+     loading_animation_start_time_ = current_time;
+   }
++  const base::TimeDelta elapsed = current_time - loading_animation_start_time_;
++
++  // The logo's indigo, lighter on a dark tab so the deepest blade still shows:
++  // light blade, middle blade, deep blade, core.
++  const bool dark =
++      color_utils::IsDark(views::GetCascadingBackgroundColor(this));
++  const std::array<SkColor, 4> colors =
++      dark ? std::array<SkColor, 4>{SkColorSetRGB(0xC7, 0xD2, 0xFE),
++                                    SkColorSetRGB(0x81, 0x8C, 0xF8),
++                                    SkColorSetRGB(0x63, 0x66, 0xF1),
++                                    SkColorSetRGB(0xA5, 0xB4, 0xFC)}
++           : std::array<SkColor, 4>{SkColorSetRGB(0x93, 0xA0, 0xFA),
++                                    SkColorSetRGB(0x50, 0x48, 0xDA),
++                                    SkColorSetRGB(0x29, 0x26, 0x67),
++                                    SkColorSetRGB(0x4F, 0x46, 0xE5)};
++
++  float degrees = 0;
++  uint8_t alpha = SK_AlphaOPAQUE;
++  if (gfx::Animation::PrefersReducedMotion()) {
++    const double phase = (elapsed % kThoronFade) / kThoronFade;
++    // From 1 down to 0.45 and back, without a jump.
++    alpha = static_cast<uint8_t>(
++        SK_AlphaOPAQUE *
++        (0.725 + 0.275 * std::cos(phase * 2 * std::numbers::pi)));
++  } else {
++    degrees = 360.0f * ((elapsed % kThoronTurn) / kThoronTurn);
++  }
+ 
+-  gfx::PaintThrobberSpinningWithSweepEasedIn(
+-      canvas, bounds, spinning_color,
+-      current_time - loading_animation_start_time_,
+-      kLoadingAnimationStrokeWidthDp);
++  gfx::ScopedCanvas scoped_canvas(canvas);
++  const gfx::PointF center = gfx::RectF(bounds).CenterPoint();
++  const float scale = (std::min(bounds.width(), bounds.height()) / 2.0f) /
++                      kThoronLogoOuterRadius;
++  // A page that shows its own icon keeps it in the middle, as with Chromium's
++  // spinner; the blades are cut back to a ring around it.
++  const bool favicon_inside =
++      network_state_ != tabs::TabNetworkState::kWaiting &&
++      GetNonDefaultFavicon();
++  if (favicon_inside) {
++    const float hole =
++        gfx::kFaviconSize / 2.0f - kLoadingAnimationStrokeWidthDp;
++    canvas->sk_canvas()->clipPath(SkPath::Circle(center.x(), center.y(), hole),
++                                  SkClipOp::kDifference, true);
++  }
++  cc::PaintCanvas* sk = canvas->sk_canvas();
++  sk->translate(center.x(), center.y());
++  sk->rotate(degrees);
++  sk->scale(scale, scale);
++  sk->translate(-kThoronLogoCenter, -kThoronLogoCenter);
++
++  cc::PaintFlags flags;
++  flags.setAntiAlias(true);
++  flags.setStyle(cc::PaintFlags::kFill_Style);
++  const std::array<SkPath, 3>& blades = ThoronBlades();
++  for (size_t i = 0; i < blades.size(); ++i) {
++    flags.setColor(SkColorSetA(colors[i], alpha));
++    canvas->DrawPath(blades[i], flags);
++  }
++  if (!favicon_inside) {
++    flags.setColor(SkColorSetA(colors[3], alpha));
++    canvas->DrawCircle(gfx::PointF(kThoronLogoCenter, kThoronLogoCenter),
++                       kThoronLogoCoreRadius, flags);
++  }
+ }
+ 
+ gfx::ImageSkia TabIcon::GetIconToPaint() {

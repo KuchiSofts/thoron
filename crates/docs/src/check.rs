@@ -118,8 +118,9 @@ pattern!(release_heading_re, || r"^## \[[^\]]+\]".to_string());
 pattern!(valid_release_re, || format!(
     r"^## \[\d+(?:\.\d+)+[^\]]*\] - \d{{4}}-\d{{2}}-\d{{2}}[{SPACE}]*$"
 ));
+pattern!(iso_date_re, || r"\b\d{4}-\d{2}-\d{2}\b".to_string());
 pattern!(last_updated_re, || format!(
-    r"Last updated:?\**[{SPACE}]*\d{{4}}-\d{{2}}-\d{{2}}"
+    r"Last updated:?\**[{SPACE}]*(\d{{4}}-\d{{2}}-\d{{2}})"
 ));
 pattern!(task_line_re, || format!(r"^[{SPACE}]*- \[[ xX]\]"));
 pattern!(task_id_re, || format!(
@@ -470,8 +471,24 @@ pub fn check_roadmap(path: &Path) -> io::Result<Vec<String>> {
     let lines = splitlines(&text);
     let name = file_name(path);
     let mut problems = Vec::new();
-    if !lines.iter().any(|line| last_updated_re().is_match(line)) {
-        problems.push(format!("{name}: missing 'Last updated: YYYY-MM-DD'"));
+    let updated = lines
+        .iter()
+        .find_map(|line| last_updated_re().captures(line).map(|c| c[1].to_string()));
+    match &updated {
+        None => problems.push(format!("{name}: missing 'Last updated: YYYY-MM-DD'")),
+        // a task's newest dated note is the roadmap's last change: its date must not be older
+        Some(updated) => {
+            let newest = lines
+                .iter()
+                .filter(|line| task_line_re().is_match(line))
+                .flat_map(|line| iso_date_re().find_iter(line).map(|m| m.as_str()))
+                .max();
+            if let Some(newest) = newest.filter(|newest| *newest > updated.as_str()) {
+                problems.push(format!(
+                    "{name}: 'Last updated: {updated}' is older than its newest task note ({newest})"
+                ));
+            }
+        }
     }
     if !lines.iter().any(|line| LEGEND_SYMBOLS.iter().all(|s| line.contains(s))) {
         problems.push(format!(

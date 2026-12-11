@@ -313,6 +313,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Tools:** `thoron-docs check` also fails when ROADMAP.md's "Last updated" date is older than its newest dated task note, so the README's "roadmap updated" date cannot fall behind.
 - **Tools:** `thoron-docs check` works out a file's shown path only when the file has a problem to show, so checking every document takes 181 ms instead of 298 ms; the output is the same.
 - **About page (Thoron 0.1.2):** in build 159.0.8154.3402, while no release with update information is published, the page says Thoron is up to date instead of "could not update ... (the server answered 404)". A copy that has received update information before still reports a missing one as an error. Every update line is rewritten in plain words with what to do next (check the connection, try again later, check the date and time), a failed look shows a **Check again** button, and its "Learn more" link opens Thoron's own help on the wiki instead of Google's.
 - **QA tools:** they read and write JSON as the Python checks did (whole numbers of any length, lone surrogates, NaN and Infinity, nesting as deep as Python reads) and no longer use serde_json; inside Windows Sandbox they read what the scripts gave ConvertFrom-Json as Windows PowerShell 5.1 read it. The test servers open their sockets as Python's servers did, and the Linux update check's stand-in for github.com runs on the shared test server.

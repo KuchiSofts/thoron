@@ -1,0 +1,453 @@
+{
+ "units": {
+  "wall": "s",
+  "cpu": "s",
+  "peak_ws": "bytes",
+  "peak_private": "bytes"
+ },
+ "python": "3.12.8",
+ "rust_profile": "release (thin LTO, one codegen unit)",
+ "tasks": {
+  "version-check": {
+   "what": "compare two build numbers (start-up of the program, little work)",
+   "runs": 20,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.05698,
+     "min": 0.052613,
+     "max": 0.059432
+    },
+    "cpu": {
+     "median": 0.046875,
+     "min": 0.015625,
+     "max": 0.078125
+    },
+    "peak_ws": {
+     "median": 16187392,
+     "min": 15933440,
+     "max": 16302080
+    },
+    "peak_private": {
+     "median": 10434560,
+     "min": 10162176,
+     "max": 10559488
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.007434,
+     "min": 0.006608,
+     "max": 0.007907
+    },
+    "cpu": {
+     "median": 0.0,
+     "min": 0.0,
+     "max": 0.046875
+    },
+    "peak_ws": {
+     "median": 6987776,
+     "min": 6979584,
+     "max": 7000064
+    },
+    "peak_private": {
+     "median": 1081344,
+     "min": 1064960,
+     "max": 1097728
+    }
+   }
+  },
+  "roadmap-check": {
+   "what": "is the README's roadmap section current (ROADMAP.md, 370 lines)",
+   "runs": 20,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.057945,
+     "min": 0.055516,
+     "max": 0.062076
+    },
+    "cpu": {
+     "median": 0.046875,
+     "min": 0.015625,
+     "max": 0.078125
+    },
+    "peak_ws": {
+     "median": 18391040,
+     "min": 18235392,
+     "max": 18624512
+    },
+    "peak_private": {
+     "median": 13053952,
+     "min": 12644352,
+     "max": 13418496
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.013111,
+     "min": 0.012136,
+     "max": 0.015803
+    },
+    "cpu": {
+     "median": 0.015625,
+     "min": 0.0,
+     "max": 0.015625
+    },
+    "peak_ws": {
+     "median": 7888896,
+     "min": 7675904,
+     "max": 8200192
+    },
+    "peak_private": {
+     "median": 3274752,
+     "min": 2953216,
+     "max": 3489792
+    }
+   }
+  },
+  "docs-check": {
+   "what": "check every document of the repository: links, anchors, dashes, names",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.221846,
+     "min": 0.211008,
+     "max": 0.232391
+    },
+    "cpu": {
+     "median": 0.179688,
+     "min": 0.140625,
+     "max": 0.21875
+    },
+    "peak_ws": {
+     "median": 21610496,
+     "min": 21327872,
+     "max": 21897216
+    },
+    "peak_private": {
+     "median": 15300608,
+     "min": 14979072,
+     "max": 15482880
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.181275,
+     "min": 0.173666,
+     "max": 0.195392
+    },
+    "cpu": {
+     "median": 0.15625,
+     "min": 0.140625,
+     "max": 0.1875
+    },
+    "peak_ws": {
+     "median": 10598400,
+     "min": 10170368,
+     "max": 10940416
+    },
+    "peak_private": {
+     "median": 5601280,
+     "min": 5287936,
+     "max": 5881856
+    }
+   }
+  },
+  "patch-licences": {
+   "what": "every patch of the series has a known licence (186 patches, 15 MB)",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.069268,
+     "min": 0.065501,
+     "max": 0.077316
+    },
+    "cpu": {
+     "median": 0.046875,
+     "min": 0.03125,
+     "max": 0.0625
+    },
+    "peak_ws": {
+     "median": 15884288,
+     "min": 15794176,
+     "max": 16015360
+    },
+    "peak_private": {
+     "median": 10160128,
+     "min": 10014720,
+     "max": 10313728
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.011314,
+     "min": 0.010248,
+     "max": 0.013197
+    },
+    "cpu": {
+     "median": 0.015625,
+     "min": 0.0,
+     "max": 0.015625
+    },
+    "peak_ws": {
+     "median": 5873664,
+     "min": 5844992,
+     "max": 5890048
+    },
+    "peak_private": {
+     "median": 948224,
+     "min": 925696,
+     "max": 966656
+    }
+   }
+  },
+  "patch-delta": {
+   "what": "what changed in the patch series between two commits (git and diffs)",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.44236,
+     "min": 0.263926,
+     "max": 0.475789
+    },
+    "cpu": {
+     "median": 0.234375,
+     "min": 0.078125,
+     "max": 0.3125
+    },
+    "peak_ws": {
+     "median": 42221568,
+     "min": 42000384,
+     "max": 42442752
+    },
+    "peak_private": {
+     "median": 36792320,
+     "min": 36298752,
+     "max": 37425152
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.320716,
+     "min": 0.183299,
+     "max": 0.36104
+    },
+    "cpu": {
+     "median": 0.1875,
+     "min": 0.078125,
+     "max": 0.203125
+    },
+    "peak_ws": {
+     "median": 33630208,
+     "min": 33599488,
+     "max": 33656832
+    },
+    "peak_private": {
+     "median": 29134848,
+     "min": 29102080,
+     "max": 29163520
+    }
+   }
+  },
+  "manifest-sign": {
+   "what": "sign an update manifest with Ed25519 (a test key) and check it",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.158062,
+     "min": 0.135138,
+     "max": 0.235343
+    },
+    "cpu": {
+     "median": 0.132812,
+     "min": 0.078125,
+     "max": 0.203125
+    },
+    "peak_ws": {
+     "median": 28084224,
+     "min": 28000256,
+     "max": 28143616
+    },
+    "peak_private": {
+     "median": 18202624,
+     "min": 18071552,
+     "max": 18329600
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.009698,
+     "min": 0.00753,
+     "max": 0.014818
+    },
+    "cpu": {
+     "median": 0.0,
+     "min": 0.0,
+     "max": 0.03125
+    },
+    "peak_ws": {
+     "median": 5722112,
+     "min": 5713920,
+     "max": 5726208
+    },
+    "peak_private": {
+     "median": 751616,
+     "min": 741376,
+     "max": 757760
+    }
+   }
+  },
+  "chrome-session": {
+   "what": "read a Chrome session of 500 tabs (87 KB, Chrome's own file format)",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.167044,
+     "min": 0.159676,
+     "max": 0.178398
+    },
+    "cpu": {
+     "median": 0.132812,
+     "min": 0.09375,
+     "max": 0.171875
+    },
+    "peak_ws": {
+     "median": 90560512,
+     "min": 90435584,
+     "max": 90767360
+    },
+    "peak_private": {
+     "median": 82837504,
+     "min": 82677760,
+     "max": 83021824
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.018646,
+     "min": 0.017923,
+     "max": 0.021203
+    },
+    "cpu": {
+     "median": 0.015625,
+     "min": 0.0,
+     "max": 0.03125
+    },
+    "peak_ws": {
+     "median": 10321920,
+     "min": 10309632,
+     "max": 10350592
+    },
+    "peak_private": {
+     "median": 6342656,
+     "min": 6311936,
+     "max": 6365184
+    }
+   }
+  },
+  "firefox-session": {
+   "what": "read a Firefox session of 500 tabs (LZ4, 2.4 MB of JSON)",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.1442,
+     "min": 0.131481,
+     "max": 0.148072
+    },
+    "cpu": {
+     "median": 0.117188,
+     "min": 0.09375,
+     "max": 0.140625
+    },
+    "peak_ws": {
+     "median": 88158208,
+     "min": 88051712,
+     "max": 88236032
+    },
+    "peak_private": {
+     "median": 79558656,
+     "min": 79458304,
+     "max": 79605760
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.033136,
+     "min": 0.032049,
+     "max": 0.0362
+    },
+    "cpu": {
+     "median": 0.03125,
+     "min": 0.03125,
+     "max": 0.046875
+    },
+    "peak_ws": {
+     "median": 22921216,
+     "min": 22917120,
+     "max": 22921216
+    },
+    "peak_private": {
+     "median": 18751488,
+     "min": 18747392,
+     "max": 18759680
+    }
+   }
+  },
+  "identity-dry-run": {
+   "what": "the Thoron renaming of the whole Chromium tree, dry run (reads thousands of files)",
+   "runs": 5,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 7.481844,
+     "min": 7.251649,
+     "max": 7.655706
+    },
+    "cpu": {
+     "median": 7.171875,
+     "min": 6.890625,
+     "max": 7.3125
+    },
+    "peak_ws": {
+     "median": 77287424,
+     "min": 77168640,
+     "max": 78032896
+    },
+    "peak_private": {
+     "median": 71139328,
+     "min": 71098368,
+     "max": 73007104
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 5.400466,
+     "min": 4.862287,
+     "max": 6.029891
+    },
+    "cpu": {
+     "median": 3.09375,
+     "min": 2.875,
+     "max": 3.265625
+    },
+    "peak_ws": {
+     "median": 17981440,
+     "min": 17952768,
+     "max": 18014208
+    },
+    "peak_private": {
+     "median": 13910016,
+     "min": 13897728,
+     "max": 13910016
+    }
+   }
+  }
+ }
+}

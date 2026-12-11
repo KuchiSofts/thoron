@@ -64,49 +64,55 @@ The About page (`chrome://settings/help`) says what the updater did. The full li
 This build has no release key: a build older than 159.0.8154.1300, or one made for tests. It does not look for
 updates. Install a release build.
 
-### "Thoron cannot verify updates"
+### "Thoron is up to date"
 
-The full line is "Thoron cannot verify updates (`<reason>`), so it installs nothing. If this computer's date
-and time are wrong, set them and try again." Nothing was installed.
+No newer release is out. This is also what the page says while no release with update information has been
+published yet: the update address then answers 404, and a copy that has never received update information
+has nothing newer to find. Once a copy has received update information, a missing one is no longer taken as
+"up to date" (see "The update information is missing" below).
 
-| Reason | Meaning |
+### "Thoron couldn't verify the update information"
+
+The full line is "Thoron couldn't verify the update information, so nothing was installed: `<why>`
+(`<code>`)." Nothing was installed.
+
+| Code | Why |
 |---|---|
-| `bad_signature` | The signature does not match the manifest |
-| `malformed` | The manifest is empty, too long, or not in the form Thoron reads |
-| `wrong_channel` | The manifest belongs to another channel |
-| `replayed` | The manifest is older than one this copy already accepted |
-| `not_yet_valid` | The manifest is dated after this computer's clock: check the date and time |
-| `expired` | The manifest is too old to tell what the newest release is |
-| `downgrade` | The manifest names a version older than yours |
+| `bad_signature` | its signature doesn't match |
+| `malformed` | it is damaged or incomplete |
+| `wrong_channel` | it belongs to another release channel |
+| `replayed` | it is older than update information this copy already received |
+| `not_yet_valid` | it is dated in the future, so check this computer's date and time |
+| `expired` | it is out of date, so check this computer's date and time |
+| `downgrade` | it names a version older than this one |
 
 Your clock may be off by up to 24 hours before a date check fails. If a message stays, report it in the
 [issues](https://github.com/KuchiSofts/thoron/issues).
 
-### "Thoron could not update"
+### A look or a download that failed
 
-The full line is "Thoron could not update: `<what went wrong>`." The look or the download failed, and nothing
-was installed. What went wrong is one of:
+The line has a red mark and a **Check again** button, which looks once more. Nothing was installed.
 
-| What went wrong | Meaning |
+| Line | Meaning |
 |---|---|
-| "no release has been published at the update address yet (the server answered 404)" | It reads so until Thoron's first release is out |
-| "the update server answered `<code>`" | GitHub answered with that HTTP status |
-| "the update manifest could not be fetched" | No answer came. The line names the network error |
-| "an update address led away from https" | A redirect to plain HTTP was refused |
-| "a download led away from https" | The same, for the package |
-| "the download folder could not be made" | Thoron could not write its download folder |
-| "no download of the release verified" | No download matched the signed size and SHA-256, so none was used |
-| "the installer of the release failed" | The new version's installer did not finish |
+| "Thoron couldn't check for updates. Check your internet connection, then try again (`<error>`)." | No answer came. The line names the network error |
+| "The update server isn't available right now (HTTP `<code>`). Try again later." | GitHub answered with that HTTP status |
+| "The update information is missing from the update server (HTTP 404). Try again later." | This copy received update information before, and now none is there |
+| "Thoron stopped checking for updates because the update server sent it to an address that isn't secure." | A redirect to plain HTTP was refused |
+| "Thoron stopped the download because it was sent to an address that isn't secure." | The same, for the package |
+| "Thoron couldn't download the update because it couldn't make its download folder. Check that the disk has free space." | Thoron could not write its download folder |
+| "The downloaded update didn't pass Thoron's security check, so it wasn't installed. Try again later." | No download matched the signed size and SHA-256, so none was used |
+| "The update couldn't be installed. Try again, or download the installer from Thoron's releases page on GitHub." | The new version's installer did not finish |
 
 ### Other lines
 
-- "Thoron `<version>` is out. This copy updates by hand: close Thoron and replace everything in its folder
-  except User Data with the new package." A portable copy found a newer release. See
+- "Thoron `<version>` is available. This copy is updated by hand: close Thoron, then replace everything in
+  its folder except User Data with the new package." A portable copy found a newer release. See
   [Updates](Updates#a-portable-copy).
-- "Thoron `<version>` is out, but not yet for this kind of computer." The newer release has no package for
-  your processor variant yet. Wait for it.
-- "Thoron `<version>` needs its own installer: download it from Thoron's releases page on GitHub." Your
-  updater is too old to apply that release. Install it with the release's installer.
+- "Thoron `<version>` is available, but not yet for this type of computer." The newer release has no package
+  for your processor variant yet. Wait for it.
+- "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on
+  GitHub." Your updater is too old to apply that release. Install it with the release's installer.
 
 ### A Thoron installed for every user does not update
 

@@ -13,7 +13,7 @@ diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
 index 3bea0f2645b82643fc99d116b815cc197eb452d6..1348d0bff5d4fb78c6818c702fbc67614fd79553 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -59,6 +59,15 @@
+@@ -59,6 +59,18 @@
      <message name="IDS_SETTINGS_ABOUT_PAGE_LEARN_MORE_SYSTEM_REQUIREMENTS" desc="The accessibility label for a 'Learn more' link next to an error message about how the user's operating system is not supported.">
        Learn more about system requirements
      </message>
@@ -26,13 +26,25 @@ index 3bea0f2645b82643fc99d116b815cc197eb452d6..1348d0bff5d4fb78c6818c702fbc6761
 +    <message name="IDS_SETTINGS_ABOUT_THORON_RELEASE_NOTES" desc="About page: link to the release notes.">
 +      Release notes
 +    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_CHECK_AGAIN" desc="About page: the button that looks for updates once more after a look failed.">
++      Check again
++    </message>
      <if expr="not is_chromeos">
        <message name="IDS_SETTINGS_ABOUT_PAGE_RELAUNCH" desc="The label for the relaunch button that relaunches the browser once update is complete">
          Relaunch
 diff --git a/chrome/browser/resources/settings/about_page/about_page.html.ts b/chrome/browser/resources/settings/about_page/about_page.html.ts
-index f736b23b363305cd8abb9c0edb49abed540661e4..f64c7b6f923d240d505a4abae7e7875ee6f64996 100644
+index f736b23b363305cd8abb9c0edb49abed540661e4..fae4427b39c427236096293e2224d2005f562368 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.html.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
+@@ -37,7 +37,7 @@ export function getHtml(this: SettingsAboutPageElement) {
+             .innerHTML="${this.getUpdateStatusMessage_()}">
+         </div>
+         <a ?hidden="${!this.shouldShowLearnMoreLink_()}" target="_blank"
+-            href="https://support.google.com/chrome?p=update_error"
++            href="$i18n{aboutThoronUpdateHelpUrl}"
+             aria-label="$i18nPolymer{aboutLearnMoreUpdatingErrors}">
+           $i18n{learnMore}
+         </a>
 @@ -52,6 +52,7 @@ export function getHtml(this: SettingsAboutPageElement) {
        </span>
  </if>
@@ -41,7 +53,18 @@ index f736b23b363305cd8abb9c0edb49abed540661e4..f64c7b6f923d240d505a4abae7e7875e
      </div>
  <if expr="not is_chromeos">
      <div class="separator" ?hidden="${!this.showButtonContainer_}"></div>
-@@ -109,6 +110,10 @@ export function getHtml(this: SettingsAboutPageElement) {
+@@ -60,6 +61,10 @@ export function getHtml(this: SettingsAboutPageElement) {
+           @click="${this.onRelaunchClick_}">
+         $i18n{aboutRelaunch}
+       </cr-button>
++      <cr-button id="checkAgain" ?hidden="${!this.showCheckAgain_}"
++          @click="${this.onCheckAgainClick_}">
++        $i18n{aboutThoronCheckAgain}
++      </cr-button>
+     </span>
+ </if>
+   </div>
+@@ -109,6 +114,10 @@ export function getHtml(this: SettingsAboutPageElement) {
      <div class="info-section">
        <div class="secondary">$i18n{aboutProductTitle}</div>
        <div class="secondary">$i18n{aboutProductCopyright}</div>
@@ -52,6 +75,84 @@ index f736b23b363305cd8abb9c0edb49abed540661e4..f64c7b6f923d240d505a4abae7e7875e
      </div>
  
      <div class="info-section">
+diff --git a/chrome/browser/resources/settings/about_page/about_page.ts b/chrome/browser/resources/settings/about_page/about_page.ts
+index 0390827104e8db8f2cb9591900bc7fe507f4080f..afa1eb5a9acd81d2550f09e74f9093aba4f0d21b 100644
+--- a/chrome/browser/resources/settings/about_page/about_page.ts
++++ b/chrome/browser/resources/settings/about_page/about_page.ts
+@@ -90,6 +90,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+       showUpdateStatus_: {type: Boolean},
+       showButtonContainer_: {type: Boolean},
+       showRelaunch_: {type: Boolean},
++      showCheckAgain_: {type: Boolean},
+       // </if>
+ 
+       // <if expr="_google_chrome">
+@@ -125,6 +126,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+   protected accessor showUpdateStatus_: boolean = false;
+   protected accessor showButtonContainer_: boolean = false;
+   protected accessor showRelaunch_: boolean = false;
++  // Thoron: after a look for updates failed, a button looks once more.
++  protected accessor showCheckAgain_: boolean = false;
+   // </if>
+ 
+   // <if expr="_google_chrome">
+@@ -163,12 +166,14 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+ 
+     if (changedPrivateProperties.has('currentUpdateStatusEvent_')) {
+       this.showRelaunch_ = this.checkStatus_(UpdateStatus.NEARLY_UPDATED);
++      this.showCheckAgain_ = this.isFailed_();
+     }
+ 
+-    if (changedPrivateProperties.has('showRelaunch_')) {
++    if (changedPrivateProperties.has('showRelaunch_') ||
++        changedPrivateProperties.has('showCheckAgain_')) {
+       // Hide the button container if all buttons are hidden, otherwise the
+       // container displays an unwanted border (see separator class).
+-      this.showButtonContainer_ = this.showRelaunch_;
++      this.showButtonContainer_ = this.showRelaunch_ || this.showCheckAgain_;
+     }
+   }
+   // </if>
+@@ -232,6 +237,12 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+     this.performRestart(RestartType.RELAUNCH);
+   }
+ 
++  // <if expr="not is_chromeos">
++  protected onCheckAgainClick_() {
++    this.aboutBrowserProxy_.refreshUpdateStatus();
++  }
++  // </if>
++
+   // <if expr="not is_chromeos">
+   private updateShowUpdateStatus_() {
+     if (this.obsoleteSystemInfo_.endOfLine) {
+@@ -242,8 +253,16 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+         this.currentUpdateStatusEvent_!.status !== UpdateStatus.DISABLED;
+   }
+ 
++  // Thoron: a look that failed, for any reason (its updater sends network and
++  // download problems as FAILED_DOWNLOAD).
++  private isFailed_(): boolean {
++    return this.checkStatus_(UpdateStatus.FAILED) ||
++        this.checkStatus_(UpdateStatus.FAILED_HTTP) ||
++        this.checkStatus_(UpdateStatus.FAILED_DOWNLOAD);
++  }
++
+   protected shouldShowLearnMoreLink_(): boolean {
+-    return this.currentUpdateStatusEvent_!.status === UpdateStatus.FAILED;
++    return this.isFailed_();
+   }
+ 
+   protected getUpdateStatusMessage_(): TrustedHTML {
+@@ -296,6 +315,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+       case UpdateStatus.DISABLED_BY_ADMIN:
+         return 'cr20:domain';
+       case UpdateStatus.FAILED:
++      case UpdateStatus.FAILED_HTTP:
++      case UpdateStatus.FAILED_DOWNLOAD:
+         return 'cr:error-filled';
+       case UpdateStatus.UPDATED:
+       case UpdateStatus.NEARLY_UPDATED:
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 index f7eca2dda778bce99d6fabb9ed09efebd3432910..3d612ce536c658a58774134380e8cb160fabefb7 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
@@ -94,7 +195,7 @@ index f7eca2dda778bce99d6fabb9ed09efebd3432910..3d612ce536c658a58774134380e8cb16
  void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
    // Top level About Page strings.
    static constexpr webui::LocalizedString kLocalizedStrings[] = {
-@@ -366,6 +382,16 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+@@ -366,6 +382,23 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
    std::u16string browser_version = VersionUI::GetAnnotatedVersionStringForUi();
  
    html_source->AddString("aboutBrowserVersion", browser_version);
@@ -108,6 +209,13 @@ index f7eca2dda778bce99d6fabb9ed09efebd3432910..3d612ce536c658a58774134380e8cb16
 +                                  IDS_SETTINGS_ABOUT_THORON_RELEASE_NOTES);
 +  html_source->AddString("aboutThoronReleaseNotesUrl",
 +                         "https://github.com/KuchiSofts/thoron/releases");
++  html_source->AddLocalizedString("aboutThoronCheckAgain",
++                                  IDS_SETTINGS_ABOUT_THORON_CHECK_AGAIN);
++  // What each update message means and what to do: Thoron's own help, not
++  // Google's.
++  html_source->AddString(
++      "aboutThoronUpdateHelpUrl",
++      "https://github.com/KuchiSofts/thoron/wiki/Troubleshooting#update-messages");
    html_source->AddString(
        "aboutProductCopyright",
        base::i18n::MessageFormatter::FormatWithNumberedArgs(

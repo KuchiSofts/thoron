@@ -46,12 +46,13 @@ pub fn manifest_path() -> String {
 }
 
 /// The words of each case's line (any case; Python's re.I also takes the two Turkish i's for "i").
-pub const CASES: [(&str, &str); 5] = [
+pub const CASES: [(&str, &str); 6] = [
     ("up to date", "up to date"),
-    ("error", "could not update: the update manifest could not be fetched"),
-    ("cannot verify", "cannot verify updates"),
-    ("no package", "is out, but not yet for this kind of computer"),
-    ("needs installer", "needs its own installer"),
+    ("no release", "up to date"),
+    ("error", "update server isn't available right now (HTTP 503)"),
+    ("cannot verify", "couldn't verify the update information"),
+    ("no package", "is available, but not yet for this type of computer"),
+    ("needs installer", "is available and needs its own installer"),
 ];
 
 /// A case's pattern, compiled as Python's `re.compile(words, re.I)`.
@@ -88,6 +89,8 @@ pub struct Served {
     pub manifest_delay: f64,
     /// Bytes a second a package is sent at; 0 is as fast as it goes.
     pub package_rate: u64,
+    /// The status the manifest is answered with in place of the file (a server error); 0: none.
+    pub manifest_status: u16,
 }
 
 /// github.com on 127.0.0.1, over HTTPS: the manifest and its signature of the case, and the packages by name;
@@ -98,11 +101,26 @@ pub struct Server {
     served: Arc<Mutex<Served>>,
 }
 
-/// `do_GET()`: 404 for what is not a release's file; the manifest after its delay; a package at its rate. The
-/// handler's other errors end the connection without an answer (the server's handle_error is silent).
+/// `do_GET()`: 404 for what is not a release's file; the manifest after its delay, or the case's server error
+/// in its place; a package at its rate. The handler's other errors end the connection without an answer (the
+/// server's handle_error is silent).
 fn answer(request: &http::Request, reply: &mut http::Responder, served: &Mutex<Served>) {
     let path = &request.path;
     let name = path.rsplit('/').next().unwrap_or("").to_string();
+    let failing = {
+        let s = served.lock().unwrap_or_else(|e| e.into_inner());
+        if name == "update.json" {
+            s.manifest_status
+        } else {
+            0
+        }
+    };
+    if failing != 0 {
+        reply.send_response(failing);
+        reply.send_header("Content-Length", "0");
+        let _ = reply.end_headers();
+        return;
+    }
     let (body, delay, rate) = {
         let s = served.lock().unwrap_or_else(|e| e.into_inner());
         let body = if path.starts_with(&format!("/{GH_REPO}/releases/")) {
@@ -643,55 +661,62 @@ pub fn run(
             .unwrap_or_default()
     };
 
-    let mut case_run = |name: &str, manifest: Option<(Vec<u8>, Vec<u8>)>, words: &str, seconds: f64| -> Result<()> {
-        {
-            let mut served = server.served();
-            served.files = HashMap::new();
-            if let Some((raw, sig)) = manifest {
-                served.files.insert("update.json".into(), Body::Bytes(raw));
-                served.files.insert("update.json.sig".into(), Body::Bytes(sig));
+    // `status`: the manifest's server error in place of the file (0: none).
+    let mut case_run =
+        |name: &str, manifest: Option<(Vec<u8>, Vec<u8>)>, status: u16, words: &str, seconds: f64| -> Result<()> {
+            {
+                let mut served = server.served();
+                served.files = HashMap::new();
+                served.manifest_status = status;
+                if let Some((raw, sig)) = manifest {
+                    served.files.insert("update.json".into(), Body::Bytes(raw));
+                    served.files.insert("update.json.sig".into(), Body::Bytes(sig));
+                }
             }
-        }
-        let copy = copy_portable(&base, &root.join(name.replace(' ', "-")))?;
-        let found = pattern(words);
-        let seen = watch(
-            &copy,
-            server.port,
-            &spki,
-            seconds,
-            &|text| found.is_match(text),
-            proxy_port,
-        )?;
-        let _ = writeln!(out, "{name}: {}", seen_repr(&seen));
-        if seen.last().is_none_or(|(_, text)| !found.is_match(text)) {
-            problems.push(format!(
-                "{name}: the line never said {} (it said {})",
-                thoron_common::python::repr(words),
-                seen_repr(&seen)
-            ));
-        }
-        for (_, text) in &seen {
-            if text.contains("Chromium") {
+            let copy = copy_portable(&base, &root.join(name.replace(' ', "-")))?;
+            let found = pattern(words);
+            let seen = watch(
+                &copy,
+                server.port,
+                &spki,
+                seconds,
+                &|text| found.is_match(text),
+                proxy_port,
+            )?;
+            let _ = writeln!(out, "{name}: {}", seen_repr(&seen));
+            if seen.last().is_none_or(|(_, text)| !found.is_match(text)) {
                 problems.push(format!(
-                    "{name}: the line names Chromium: {}",
-                    thoron_common::python::repr(text)
+                    "{name}: the line never said {} (it said {})",
+                    thoron_common::python::repr(words),
+                    seen_repr(&seen)
                 ));
             }
-        }
-        Ok(())
-    };
+            for (_, text) in &seen {
+                if text.contains("Chromium") {
+                    problems.push(format!(
+                        "{name}: the line names Chromium: {}",
+                        thoron_common::python::repr(text)
+                    ));
+                }
+            }
+            Ok(())
+        };
 
     let avx2 = packages(VARIANT, "portable", entry(&package, &format!("v{THORON_VERSION}"))?);
     case_run(
         "up to date",
         Some(signed(&version, &avx2, None, key, THORON_VERSION)?),
+        0,
         case("up to date"),
         40.0,
     )?;
-    case_run("error", None, case("error"), 40.0)?;
+    // no manifest yet (404) on a copy that never accepted one: nothing is newer
+    case_run("no release", None, 0, case("no release"), 40.0)?;
+    case_run("error", None, 503, case("error"), 40.0)?;
     case_run(
         "cannot verify",
         Some(signed(&version, &avx2, None, &other, THORON_VERSION)?),
+        0,
         case("cannot verify"),
         40.0,
     )?;
@@ -699,6 +724,7 @@ pub fn run(
     case_run(
         "no package",
         Some(signed(&newer, &sse4, Some(&version), key, "0.1.2")?),
+        0,
         case("no package"),
         40.0,
     )?;
@@ -706,6 +732,7 @@ pub fn run(
     case_run(
         "needs installer",
         Some(signed(&newest, &installer_only, Some(&newer), key, "0.1.3")?),
+        0,
         case("needs installer"),
         40.0,
     )?;

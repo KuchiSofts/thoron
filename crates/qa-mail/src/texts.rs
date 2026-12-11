@@ -232,7 +232,7 @@ The About page (chrome://settings/help) is opened, as a person opening it asks f
     updater asks no host at all, neither on its own nor when the page opens (no name that belongs to
     GitHub in the network log)
     with --expect-key: the page shows a line, and the updater asked github.com (offline here, so the
-    line is the error that the manifest could not be fetched)
+    line says Thoron couldn't check for updates)
 
     based on   when the page shows the line under the version ("Based on Chromium <version>", in builds with a
                Thoron rebuild number), it names Chromium: on 2026-11-25 every 159 build read "Based on Thoron"
@@ -258,9 +258,10 @@ Chromium instead of Thoron is a problem too (the first run found "Chromium is up
 upstream's string step had not run):
 
     up to date        the manifest names this build's version                     "... is up to date"
-    error             there is no manifest (404)                                   "could not update: ..."
-    cannot verify     the manifest is signed with another key                      "cannot verify updates"
-    no package        a newer version, only for SSE4 computers                     "... not yet for this kind"
+    no release        there is no manifest (404), and the copy never accepted one  "... is up to date"
+    error             the server answers the manifest with 503                     "... isn't available right now"
+    cannot verify     the manifest is signed with another key                      "couldn't verify the update ..."
+    no package        a newer version, only for SSE4 computers                     "... not yet for this type"
     needs installer   a newer version whose updater must be newer than this one,
                       with an installer only (no portable package)                 "... needs its own installer"
     update            a newer version (this build under the newer version's folder name); the manifest

@@ -4,7 +4,7 @@
 
 - Thoron updates itself once releases are published. Every build since 159.0.8154.1300 holds Thoron's
   release key (made on 2026-11-22) and checks every update against it. No release is published yet, so
-  for now the About page says that no release has been published at the update address yet.
+  for now the About page says Thoron is up to date.
 - Until then, update by hand: a portable copy as in [section 5](#5-update-a-portable-copy-by-hand); an
   installed Thoron by closing it, copying `%LOCALAPPDATA%\Thoron\User Data` somewhere as a backup, and
   running the newer release's installer, which replaces the program and keeps your profile.
@@ -73,32 +73,34 @@ covered by a unit test, and each was also seen in a running browser with a build
 | Checking | It is fetching and checking the release's files |
 | Updating, with a percentage | It is downloading; at 100 % the installer puts the new version in place |
 | An offer to relaunch | The new version is installed. Relaunch to start it |
-| Up to date | The signed manifest names the version you have. Only this answer means up to date |
-| "Thoron `<version>` is out. This copy updates by hand: close Thoron and replace everything in its folder except User Data with the new package." | A portable copy found a newer release. See [section 5](#5-update-a-portable-copy-by-hand) |
-| "Thoron `<version>` is out, but not yet for this kind of computer." | The newer release has no package for your processor variant yet |
-| "Thoron `<version>` needs its own installer: download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release by itself. Install it with the release's installer |
-| "Thoron cannot verify updates (`<reason>`), so it installs nothing. If this computer's date and time are wrong, set them and try again." | Something about the release files did not check out. Nothing was installed |
-| "Thoron could not update: `<what went wrong>`." | The look or the download failed. Nothing was installed |
+| Up to date | The signed manifest names the version you have. Also shown while no release with update information is published yet (the update address answers 404 and this copy has never received update information) |
+| "Thoron `<version>` is available. This copy is updated by hand: close Thoron, then replace everything in its folder except User Data with the new package." | A portable copy found a newer release. See [section 5](#5-update-a-portable-copy-by-hand) |
+| "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
+| "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
+| "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
+| A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
 
 `<version>` is the Thoron version followed by the build version in brackets.
 
-The `<reason>` in "cannot verify" is one of:
+The `<code>` in "couldn't verify" is one of:
 
-| Reason | Meaning |
+| Code | Why |
 |---|---|
-| `bad_signature` | The signature does not match the manifest |
-| `malformed` | The manifest is empty, too long, or not in the form Thoron reads |
-| `wrong_channel` | The manifest belongs to another channel |
-| `replayed` | The manifest is older than one this copy already accepted |
-| `not_yet_valid` | The manifest is dated after this computer's clock: check the date and time |
-| `expired` | The manifest is too old to tell what the newest release is |
-| `downgrade` | The manifest names a version older than yours |
+| `bad_signature` | its signature doesn't match |
+| `malformed` | it is damaged or incomplete |
+| `wrong_channel` | it belongs to another release channel |
+| `replayed` | it is older than update information this copy already received |
+| `not_yet_valid` | it is dated in the future, so check this computer's date and time |
+| `expired` | it is out of date, so check this computer's date and time |
+| `downgrade` | it names a version older than this one |
 
-What went wrong, in "could not update", is one of: "no release has been published at the update address yet
-(the server answered 404)" (so it reads until Thoron's first release is out), "the update server answered
-`<code>`", "the update manifest could not be fetched" (with the network error, when no answer came), "an
-update address led away from https", "a download led away from https", "the download
-folder could not be made", "no download of the release verified", "the installer of the release failed".
+A failed look or download says what went wrong in plain words: no internet connection (with the network
+error), the update server not available (with its HTTP status), update information that went missing after
+this copy had received some (HTTP 404), a redirect to an address that isn't secure, a download folder that
+could not be made, a download that didn't pass the security check, or an installer that didn't finish. Each
+line and what to do is on the wiki's
+[Troubleshooting](https://github.com/KuchiSofts/thoron/wiki/Troubleshooting#update-messages) page, which the
+line's "Learn more" link opens.
 
 ## 4. The update modes
 

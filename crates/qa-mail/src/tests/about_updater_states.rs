@@ -329,14 +329,24 @@ fn test_every_case_has_a_line_to_look_for() {
     names.sort();
     assert_eq!(
         names,
-        ["cannot verify", "error", "needs installer", "no package", "up to date"]
+        [
+            "cannot verify",
+            "error",
+            "needs installer",
+            "no package",
+            "no release",
+            "up to date"
+        ]
     );
     assert!(thoron_qa::about_updater_states_check::updating().is_match("Updating Thoron (42%)"));
     assert!(thoron_qa::about_updater_states_check::relaunch()
         .is_match("Nearly up to date! Relaunch Thoron to finish updating."));
     // each case's words, in any case
     assert!(pattern(case("up to date")).is_match("Thoron is UP TO DATE"));
-    assert!(pattern(case("cannot verify")).is_match("Thoron cannot ver\u{130}fy updates"));
+    assert!(pattern(case("no release")).is_match("Thoron is up to date"));
+    assert!(pattern(case("cannot verify"))
+        .is_match("Thoron couldn't ver\u{130}fy the update information, so nothing was installed"));
+    assert!(pattern(case("error")).is_match("The update server isn't available right now (HTTP 503). Try again later."));
     assert!(!pattern(case("error")).is_match("Thoron is up to date"));
 }
 

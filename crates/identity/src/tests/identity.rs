@@ -43,6 +43,35 @@ mod based_on_tests {
     }
 }
 
+mod disclaimer_tests {
+    use super::*;
+
+    fn message(body: &str) -> String {
+        format!(
+            "    <message name=\"IDS_SETTINGS_ABOUT_THORON_DISCLAIMER\" desc=\"About page: the product disclaimer, shown verbatim.\" translateable=\"false\">\n      {body}\n    </message>\n"
+        )
+    }
+
+    #[test]
+    fn test_the_renamed_disclaimer_names_chromium_again() {
+        // upstream's string step renames every "Chromium", then this step renames
+        let renamed = renamed(&message(&DISCLAIMER.replace("Chromium", "Thorium")));
+        assert!(!renamed.contains("The Chromium Authors"), "{renamed}");
+        let fixed = edit_disclaimer(&renamed).unwrap();
+        assert_eq!(fixed, message(DISCLAIMER));
+        assert!(fixed.contains("Chromium by The Chromium Authors"));
+    }
+
+    #[test]
+    fn test_a_file_without_it_is_left_alone_and_a_moved_one_stops() {
+        assert_eq!(
+            edit_disclaimer("<message>About Thoron</message>").unwrap(),
+            "<message>About Thoron</message>"
+        );
+        assert!(edit_disclaimer(&message("Some other text.")).is_err());
+    }
+}
+
 mod rename_product_tests {
     use super::*;
 

@@ -600,9 +600,11 @@ pub fn check_dashes(root: &Path, files: &[PathBuf]) -> io::Result<Vec<String>> {
     let mut problems = Vec::new();
     for path in files {
         let text = read_text_lossy(path)?;
-        let shown = rel(root, path);
+        // the shown path costs two real-path lookups: made only for a file that has a problem
+        let mut shown: Option<String> = None;
         for (index, line) in splitlines(&text).into_iter().enumerate() {
             if line.contains(['\u{2013}', '\u{2014}']) {
+                let shown = shown.get_or_insert_with(|| rel(root, path));
                 problems.push(format!("{shown}:{}: long dash, use '-' (house style)", index + 1));
             }
         }
@@ -626,7 +628,7 @@ pub fn check_control_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Str
     let mut problems = Vec::new();
     for path in files {
         let data = fs::read(path)?;
-        let shown = rel(root, path);
+        let mut shown: Option<String> = None;
         let mut line = 1;
         for (i, &byte) in data.iter().enumerate() {
             let damaged = match byte {
@@ -635,6 +637,7 @@ pub fn check_control_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Str
                 _ => false,
             };
             if damaged {
+                let shown = shown.get_or_insert_with(|| rel(root, path));
                 problems.push(format!(
                     "{shown}:{line}: control character {} (a damaged backslash in a path?)",
                     bytes_repr(byte)

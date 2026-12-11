@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 191 of 234 tasks done (82%) · roadmap updated 2026-12-11
+**Overall:** `████████████████░░░░` 192 of 234 tasks done (82%) · roadmap updated 2026-12-11
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -211,7 +211,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 76/86 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/17 | In progress |
-| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` | 6/10 | In progress |
+| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 7/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `█████████░░░░░░░░░░░` | 3/7 | In progress |
@@ -456,7 +456,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] Q.7: Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `thoron-profile-check` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
 - [x] Q.8: Video and audio played for real, not only asked about: `thoron-qa-browser video-check` makes test clips with ffmpeg (H.264, H.265 8 and 10 bit, AV1, VP9 8 and 10 bit, VP8; AAC, Opus, Vorbis, MP3, FLAC, WAV; MP4, WebM, Ogg; 1080p and 4K at 60 frames a second; H.264 and AV1 also as streams through Media Source Extensions), plays each to its end in a test browser with its GPU, and counts the frames dropped
 - [ ] Q.9: A speed test of every update: each new release measured against the one before it with the Q.1 suite (Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU) on the same PC, and a short report of what got faster or slower and why, with charts
-- [ ] Q.10: Python against Rust, before and after the port (the browser itself stays Chromium's C++; the port is the programs around it): every Rust program measured against its Python tool restored from git history, on the same inputs and the same PC (run time, start-up, memory, CPU, files written), and for each one what is faster or slower and why (no interpreter to start, compiled code, work in parallel, and so on); a professional report with clear charts and high-quality animated GIFs that show the same task run side by side, Python and Rust; every GIF looked at by eye before it is pushed (no personal paths or names on screen)
+- [x] Q.10: Python against Rust, before and after the port (the browser itself stays Chromium's C++; the port is the programs around it): every Rust program measured against its Python tool restored from git history, on the same inputs and the same PC (run time, start-up, memory, CPU, files written), and for each one what is faster or slower and why (no interpreter to start, compiled code, work in parallel, and so on); a professional report with clear charts and high-quality animated GIFs that show the same task run side by side, Python and Rust; every GIF looked at by eye before it is pushed (no personal paths or names on screen)
 
 **Docs (D)**
 
@@ -516,7 +516,7 @@ patches and files on a pinned upstream commit.
 The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
 [`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python; Chromium's own build still
 does (gn, grit and its scripts), as the build guides say. Measured against their last Python versions on the same
-tasks, they finish 1.2 to 16 times sooner with 1.3 to 24 times less memory
+tasks, they finish 1.2 to 16 times sooner and most use 1.3 to 24 times less memory
 ([report](docs/perf/2026-12-11-python-and-rust.md)).
 
 ```shell

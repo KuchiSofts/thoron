@@ -448,6 +448,153 @@
      "max": 13910016
     }
    }
+  },
+  "package-audit": {
+   "what": "what the 0.1.1 installer's files hold (Chrome-bin, 476 MB, 300 files)",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.063443,
+     "min": 0.061065,
+     "max": 0.064156
+    },
+    "cpu": {
+     "median": 0.046875,
+     "min": 0.03125,
+     "max": 0.0625
+    },
+    "peak_ws": {
+     "median": 15876096.0,
+     "min": 15732736,
+     "max": 15941632
+    },
+    "peak_private": {
+     "median": 9920512.0,
+     "min": 9785344,
+     "max": 10002432
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.012775,
+     "min": 0.012262,
+     "max": 0.0135
+    },
+    "cpu": {
+     "median": 0.015625,
+     "min": 0.0,
+     "max": 0.015625
+    },
+    "peak_ws": {
+     "median": 7753728.0,
+     "min": 7712768,
+     "max": 7806976
+    },
+    "peak_private": {
+     "median": 1527808.0,
+     "min": 1515520,
+     "max": 1638400
+    }
+   }
+  },
+  "pe-check": {
+   "what": "every .exe and .dll of 0.1.1 read as a PE file: processor and imports",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 0.168646,
+     "min": 0.161365,
+     "max": 0.181129
+    },
+    "cpu": {
+     "median": 0.164062,
+     "min": 0.109375,
+     "max": 0.1875
+    },
+    "peak_ws": {
+     "median": 344774656.0,
+     "min": 344494080,
+     "max": 344846336
+    },
+    "peak_private": {
+     "median": 339308544.0,
+     "min": 338993152,
+     "max": 339386368
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 0.118872,
+     "min": 0.11716,
+     "max": 0.123803
+    },
+    "cpu": {
+     "median": 0.117188,
+     "min": 0.109375,
+     "max": 0.125
+    },
+    "peak_ws": {
+     "median": 333086720.0,
+     "min": 333082624,
+     "max": 333148160
+    },
+    "peak_private": {
+     "median": 327878656.0,
+     "min": 327868416,
+     "max": 327897088
+    }
+   }
+  },
+  "portable-audit": {
+   "what": "the 0.1.1 portable .zip opened and checked (zip of 200 MB)",
+   "runs": 10,
+   "same_output": true,
+   "python": {
+    "wall": {
+     "median": 2.552461,
+     "min": 2.526813,
+     "max": 2.671776
+    },
+    "cpu": {
+     "median": 2.476562,
+     "min": 2.453125,
+     "max": 2.515625
+    },
+    "peak_ws": {
+     "median": 25006080.0,
+     "min": 24862720,
+     "max": 25530368
+    },
+    "peak_private": {
+     "median": 17426432.0,
+     "min": 17362944,
+     "max": 18444288
+    }
+   },
+   "rust": {
+    "wall": {
+     "median": 1.035311,
+     "min": 1.01965,
+     "max": 1.245171
+    },
+    "cpu": {
+     "median": 1.015625,
+     "min": 0.96875,
+     "max": 1.09375
+    },
+    "peak_ws": {
+     "median": 9539584.0,
+     "min": 9519104,
+     "max": 9576448
+    },
+    "peak_private": {
+     "median": 3786752.0,
+     "min": 3764224,
+     "max": 3846144
+    }
+   }
   }
  }
 }

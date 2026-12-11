@@ -455,7 +455,8 @@ fn question_closed<D: Desktop>(desktop: &D, seconds: f64) -> Step<bool> {
         } else {
             gone = 0;
         }
-        if desktop.now() >= until {
+        // one more look when it was just seen gone
+        if desktop.now() >= until && gone == 0 {
             return Ok(false);
         }
         desktop.sleep(1.0);
@@ -550,6 +551,7 @@ fn remove_installed<D: Desktop>(
         if open {
             // nothing will uninstall: no 300 s wait for it
             system.kill(p);
+            system.kill_named("thoron");
             r.set("remove_exit", Ps::from("question left open"));
         }
     }

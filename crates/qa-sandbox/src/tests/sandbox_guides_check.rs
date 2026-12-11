@@ -563,6 +563,7 @@ fn test_a_question_that_stays_open_is_said_plainly() {
     assert_eq!(found["remove_pressed"], json!("nothing: the question stayed open"));
     // nothing will uninstall: no 300 s wait for it
     assert_eq!(found["remove_exit"], json!("question left open"));
+    assert!(s.done.borrow().iter().any(|line| line == "kill thoron"));
     assert!(step(&problems(&found), "remove, installed, step 4").contains(
         &"Uninstall could not be pressed: Enter (3 tries) and its Uninstall button left the question open".to_string()
     ));

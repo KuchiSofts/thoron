@@ -558,12 +558,23 @@ mod imp {
         guide.note(json!("chrome and thoron open"));
         // Thoron's window as this program opened it: the one whose page UI Automation reads (a window the browser
         // opens later when the guide starts Thoron again showed its page but not to UI Automation, 2026-12-02)
-        let thoron_pids = pids_of("thoron.exe")?;
-        let first_thoron: HashSet<Hwnd> = windows()
-            .into_iter()
-            .filter(|(c, _, pid)| c == "Chrome_WidgetWin_1" && thoron_pids.contains(pid))
-            .map(|(_, h, _)| h)
-            .collect();
+        // (looked for up to 30 s more: with none, the guide's window would be taken for it, P5.84)
+        let mut first_thoron: HashSet<Hwnd> = HashSet::new();
+        for _ in 0..31 {
+            let thoron_pids = pids_of("thoron.exe")?;
+            first_thoron = windows()
+                .into_iter()
+                .filter(|(c, _, pid)| c == "Chrome_WidgetWin_1" && thoron_pids.contains(pid))
+                .map(|(_, h, _)| h)
+                .collect();
+            if !first_thoron.is_empty() {
+                break;
+            }
+            py::sleep(1.0);
+        }
+        if first_thoron.is_empty() {
+            return Err(Error::Os("Thoron's first window did not open".into()));
+        }
         let log = fs::File::create(Path::new(OUT).join("tool.txt"))?;
         // the guide's step 1: its program, as the guide runs it
         let tool_args: Vec<String> = vec![
@@ -653,7 +664,8 @@ mod imp {
         py::sleep(8.0);
         // P5.84: the window the guide's start of Thoron opened (its step 3) opens behind Chrome's, as Windows lets
         // only the program in front bring a window forward; Chromium treats a covered window as hidden and shows its
-        // page, and the page's window UI Automation reads, only once it is uncovered
+        // page, and the page's window UI Automation reads, only once it is uncovered: Chrome's windows minimized
+        // and the guide's window brought to the front
         let pages = |when: &str, guide: &mut Guide| -> Result<Vec<(bool, Value)>> {
             let found = thoron_pages(&first_thoron)?;
             guide.note(json!([
@@ -671,11 +683,27 @@ mod imp {
                 unsafe { ShowWindow(h, 6) };
             }
         }
-        py::sleep(5.0);
-        let uncovered = pages("uncovered", guide)?;
-        if let Some((_, window)) = uncovered.iter().find(|(new, _)| *new) {
-            guide.set("new_window_page", window[1].clone());
+        py::sleep(2.0);
+        // and in front, as a person who clicks it or a screen reader's focus brings it
+        let thoron_now = pids_of("thoron.exe")?;
+        for (c, h, pid) in windows() {
+            if c == "Chrome_WidgetWin_1"
+                && thoron_now.contains(&pid)
+                && text_length(h) > 0
+                && !first_thoron.contains(&h)
+            {
+                to_front(h);
+            }
         }
+        py::sleep(3.0);
+        let uncovered = pages("uncovered", guide)?;
+        // the page of the guide's window in front; null when it opened no window, which is a problem as well
+        let new_window = uncovered.iter().find(|(new, window)| *new && window[3] == json!(true));
+        let new_window = new_window.or_else(|| uncovered.iter().find(|(new, _)| *new));
+        guide.set(
+            "new_window_page",
+            new_window.map_or(Value::Null, |(_, window)| window[1].clone()),
+        );
 
         // step 5: the address typed into Thoron, Import passwords and the same file
         let typed = address_bar("thoron.exe", "chrome://password-manager/settings", Some(&first_thoron))?;

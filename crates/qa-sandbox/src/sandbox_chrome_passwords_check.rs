@@ -198,11 +198,12 @@ pub fn problems(r: &Results) -> Vec<String> {
             .filter(|(_, ok, _)| !ok)
             .map(|(name, _, words)| format!("{name}: {words}")),
     );
-    // P5.84: the window the guide's start of Thoron opened shows its page to UI Automation once it is uncovered
+    // P5.84: the window the guide's start of Thoron opened shows its page to UI Automation once it is uncovered and
+    // in front; null when it opened no window. A run without the key is from before the measure, and passes it.
     if let Some(page) = r.get("new_window_page") {
         if page.as_i64().is_none_or(|elements| elements <= 0) {
             out.push(format!(
-                "page: Thoron's window the guide opened showed no page to UI Automation in front ({})",
+                "page: Thoron's window the guide opened showed no page to UI Automation, uncovered and in front ({})",
                 py::repr_of(Some(page))
             ));
         }

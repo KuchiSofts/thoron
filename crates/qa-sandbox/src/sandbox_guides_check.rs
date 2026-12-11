@@ -36,7 +36,8 @@ Windows Sandbox (a clean Windows, gone when it closes; networking off) gets the 
 package and a SHA256SUMS for both. A program in it does what docs/user/INSTALL.md and UPDATES.md tell a
 person to do, the clicks included, and writes down what each step showed. Windows names a dialog's buttons
 in its own language, so they are pressed by their IDs (the installer's task dialogs) or with Enter (the
-default button of the uninstall question), never by their words; UI Automation reads what the dialogs say.
+default button of the uninstall question; pressed again while the question stays open, then its left button
+by UI Automation), never by their words; UI Automation reads what the dialogs say.
 
     install, step 3   the installer started from a folder it may not write to stops with a message that
                       names the code 109
@@ -417,6 +418,43 @@ fn update_mode(system: &dyn System, r: &mut Ps, local: &str, app: &str) -> Step<
     Ok(())
 }
 
+/// Thoron's own uninstall question (its browser shows it): the window of a thoron process with a check box.
+fn uninstall_question<D: Desktop>(desktop: &D) -> Step<Option<D::Element>> {
+    let windows = desktop
+        .root()
+        .and_then(|root| root.find_all(Scope::Children, Condition::True))
+        .map_err(|f| f.to_string())?;
+    let mut question = None;
+    for window in windows {
+        let asks = (|| -> std::result::Result<bool, Failure> {
+            if !desktop.pids("thoron").contains(&window.process_id()?) {
+                return Ok(false);
+            }
+            Ok(window
+                .find_first(Scope::Descendants, Condition::ControlType(uia::CHECK_BOX))?
+                .is_some())
+        })();
+        if asks == Ok(true) {
+            question = Some(window);
+        }
+    }
+    Ok(question)
+}
+
+/// Whether the uninstall question closed within `seconds`, looked at once a second.
+fn question_closed<D: Desktop>(desktop: &D, seconds: f64) -> Step<bool> {
+    let until = desktop.now() + seconds;
+    loop {
+        if uninstall_question(desktop)?.is_none() {
+            return Ok(true);
+        }
+        if desktop.now() >= until {
+            return Ok(false);
+        }
+        desktop.sleep(1.0);
+    }
+}
+
 /// Remove, installed: the profile copied first (step 2); what Settings runs for Uninstall (step 3); Thoron's own
 /// question found, its boxes read and left as they are (step 4), Uninstall pressed with Enter; then what is gone
 /// and what is kept.
@@ -453,27 +491,10 @@ fn remove_installed<D: Desktop>(
     let p = system
         .start(&exe, &[rest], &Start::default())
         .map_err(|e| logon::start_failed(&e))?;
-    // Thoron's own question (its browser shows it): the window of a thoron process with a check box
     let mut question = None;
     let until = desktop.now() + 120.0;
     while desktop.now() < until && question.is_none() {
-        let windows = desktop
-            .root()
-            .and_then(|root| root.find_all(Scope::Children, Condition::True))
-            .map_err(|f| f.to_string())?;
-        for window in windows {
-            let asks = (|| -> std::result::Result<bool, Failure> {
-                if !desktop.pids("thoron").contains(&window.process_id()?) {
-                    return Ok(false);
-                }
-                Ok(window
-                    .find_first(Scope::Descendants, Condition::ControlType(uia::CHECK_BOX))?
-                    .is_some())
-            })();
-            if asks == Ok(true) {
-                question = Some(window);
-            }
-        }
+        question = uninstall_question(desktop)?;
         if question.is_none() {
             desktop.sleep(1.0);
         }
@@ -494,10 +515,34 @@ fn remove_installed<D: Desktop>(
             .find_all(Scope::Descendants, Condition::ControlType(uia::BUTTON))
             .map_err(|f| f.to_string())?;
         r.set("remove_buttons", Ps::Int(buttons.len() as i64));
-        // Uninstall is the question's default button: Enter presses it
-        let _ = question.set_focus();
-        desktop.sleep(0.5);
-        desktop.enter().map_err(|f| f.to_string())?;
+        // Uninstall is the question's default button: Enter presses it once the question has the focus. An Enter
+        // that came before the focus is lost (seen once), so Enter is pressed again while the question stays
+        // open, and at last its Uninstall button (the left one, as Windows places a dialog's OK) by UI Automation
+        let mut pressed = String::from("nothing: the question stayed open");
+        for attempt in 1..=3 {
+            let _ = question.set_focus();
+            desktop.sleep(0.5);
+            desktop.enter().map_err(|f| f.to_string())?;
+            if question_closed(desktop, 10.0)? {
+                pressed = if attempt == 1 {
+                    "enter".into()
+                } else {
+                    format!("enter, {attempt} tries")
+                };
+                break;
+            }
+        }
+        if pressed.starts_with("nothing") {
+            let left = buttons
+                .iter()
+                .filter_map(|b| b.bounding_rectangle().ok().map(|r| (r.x, b)))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, b)| b);
+            if left.is_some_and(|b| b.invoke().is_ok()) && question_closed(desktop, 10.0)? {
+                pressed = "the Uninstall button".into();
+            }
+        }
+        r.set("remove_pressed", Ps::Str(pressed));
     }
     r.set("remove_exit", waited(system, p, 300));
     let exe = logon::join(app, "thoron.exe");
@@ -665,6 +710,11 @@ pub fn problems(r: &Results) -> Problems {
         "remove, installed, step 3",
         py::truthy_of(r.get("remove_question")),
         "no Uninstall question".into(),
+    );
+    check(
+        "remove, installed, step 4",
+        !py::str_of(r.get("remove_pressed")).starts_with("nothing"),
+        "Uninstall could not be pressed: Enter (3 tries) and its Uninstall button left the question open".into(),
     );
     // `boxes = r.get("remove_boxes") or []`, a text made a list; a dict is gone through by its keys and printed
     // as it is

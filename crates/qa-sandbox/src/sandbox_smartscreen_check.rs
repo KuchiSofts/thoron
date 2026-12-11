@@ -39,7 +39,8 @@ the PC's language:
     warning      SmartScreen's window comes up for the installer (or Windows lets it start without one: then
                  the step is not needed on this Windows, which is reported as such)
     run anyway   its link (More info) shows a second button; pressing it starts Thoron's installer, which
-                 shows its own question
+                 shows its own question (a warning that comes already open has no link and both buttons:
+                 Run anyway is the left one)
 
     thoron-qa-sandbox sandbox-smartscreen-check --installer <thoron_AVX2_mini_installer.exe> --work <scratch>
         [--tools <target>\release]
@@ -222,6 +223,18 @@ fn of_type<E: Element>(root: &E, kind: i32) -> std::result::Result<Vec<E>, Strin
         .map_err(failed)
 }
 
+/// The button furthest left of the warning's buttons (by their rectangles; the first one on a tie).
+fn leftmost<E: Element>(buttons: Vec<E>) -> std::result::Result<Option<E>, String> {
+    let mut best: Option<(f64, E)> = None;
+    for button in buttons {
+        let x = button.bounding_rectangle().map_err(failed)?.x;
+        if best.as_ref().is_none_or(|(left, _)| x < *left) {
+            best = Some((x, button));
+        }
+    }
+    Ok(best.map(|(_, button)| button))
+}
+
 /// The script's steps, in its order. Err: what threw.
 fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> std::result::Result<(), String> {
     mark(system, r, "network");
@@ -292,22 +305,31 @@ fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> std::resul
         }
         r.set("buttons_before", Ps::Int(before.len() as i64));
         let link = of_type(warning, HYPERLINK)?.into_iter().next();
-        r.set("more_info", Ps::Bool(link.is_some_and(|link| link.invoke().is_ok())));
-        desktop.sleep(2.0);
-        let after = of_type(warning, uia::BUTTON)?;
-        r.set("buttons_after", Ps::Int(after.len() as i64));
-        // the button More info added: Run anyway (-notcontains: case ignored)
-        let mut added = None;
-        for button in after {
-            let key = button_key(&button)?.to_lowercase();
-            if !before.iter().any(|known| known.to_lowercase() == key) {
-                added = Some(button);
-                break;
+        let run_anyway = if link.is_none() && before.len() >= 2 {
+            // the warning came already open (App and Publisher listed, no More info): Run anyway is the left
+            // one of its two buttons, Don't run the right one
+            r.set("expanded", Ps::Bool(true));
+            r.set("buttons_after", Ps::Int(before.len() as i64));
+            leftmost(of_type(warning, uia::BUTTON)?)?
+        } else {
+            r.set("more_info", Ps::Bool(link.is_some_and(|link| link.invoke().is_ok())));
+            desktop.sleep(2.0);
+            let after = of_type(warning, uia::BUTTON)?;
+            r.set("buttons_after", Ps::Int(after.len() as i64));
+            // the button More info added: Run anyway (-notcontains: case ignored)
+            let mut added = None;
+            for button in after {
+                let key = button_key(&button)?.to_lowercase();
+                if !before.iter().any(|known| known.to_lowercase() == key) {
+                    added = Some(button);
+                    break;
+                }
             }
-        }
+            added
+        };
         r.set(
             "run_anyway",
-            Ps::Bool(added.is_some_and(|button| button.invoke().is_ok())),
+            Ps::Bool(run_anyway.is_some_and(|button| button.invoke().is_ok())),
         );
         let end = desktop.now() + 60.0;
         loop {
@@ -350,7 +372,7 @@ pub fn problems(found: &Results) -> Vec<String> {
         out.push("the installer could not be marked as a download from the web".into());
     }
     if py::truthy_of(found.get("warning")) {
-        if !py::truthy_of(found.get("more_info")) {
+        if !py::truthy_of(found.get("expanded")) && !py::truthy_of(found.get("more_info")) {
             out.push("More info could not be pressed".into());
         }
         if !py::truthy_of(found.get("run_anyway")) {

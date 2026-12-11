@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-80%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-81%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 188 of 234 tasks done (80%) · roadmap updated 2026-12-11
+**Overall:** `████████████████░░░░` 190 of 234 tasks done (81%) · roadmap updated 2026-12-11
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -209,7 +209,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
-| [P5 - Quality](ROADMAP.md#p5---quality) | `█████████████████░░░` | 74/86 | In progress |
+| [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 76/86 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/17 | In progress |
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` | 6/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `███████████████░░░░░` | 8/11 | In progress |
@@ -419,8 +419,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [ ] P5.81: Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
 - [ ] P5.82: Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
 - [x] P5.83: Native messaging: programs that talk to their browser extensions (password managers, download managers) register their host under the registry key of each browser they know by name; Thoron finds hosts registered for it, for Thorium and for Chromium, and Chrome's as before
-- [ ] P5.85: The SmartScreen Sandbox check fails when Windows shows its warning already expanded (App and Publisher listed, Run anyway and Don't run, no More info link): it looks for the button that More info adds. Seen once in 2026-12-07's rerun; the next run showed the usual page
-- [ ] P5.86: The user guides Sandbox check can press Enter before Thoron's uninstall question has the focus, and then waits its 300 s for an uninstall that never started (seen once on 2026-12-07; the rerun passed)
+- [x] P5.85: The SmartScreen Sandbox check fails when Windows shows its warning already expanded (App and Publisher listed, Run anyway and Don't run, no More info link): it looks for the button that More info adds. Seen once in 2026-12-07's rerun; the next run showed the usual page
+- [x] P5.86: The user guides Sandbox check can press Enter before Thoron's uninstall question has the focus, and then waits its 300 s for an uninstall that never started (seen once on 2026-12-07; the rerun passed)
 - [ ] P5.84: A window Thoron opens when it is started again while it runs did not show its page to UI Automation in Windows Sandbox (the page loaded; the first window's did), when the Chrome passwords guide was the Rust program; with the Python one it did. Screen readers rely on the same tree
 - [ ] P5.77: Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - [x] P5.30: Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off

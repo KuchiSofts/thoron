@@ -227,14 +227,30 @@ fn desktop(question: Node) -> World {
 }
 
 fn question() -> Node {
-    Node::new("question").pid(4100).handle(QUESTION).focusable().with(vec![
-        Node::new("box")
-            .named("Also delete your browsing data")
-            .kind(uia::CHECK_BOX)
-            .toggled(0),
-        Node::new("uninstall").named("Uninstall"),
-        Node::new("cancel").named("Cancel"),
-    ])
+    question_closing_after(1)
+}
+
+/// The question, closed by the `presses`-th Enter or Invoke.
+fn question_closing_after(presses: usize) -> Node {
+    Node::new("question")
+        .pid(4100)
+        .handle(QUESTION)
+        .focusable()
+        .gone_after_presses(presses)
+        .with(vec![
+            Node::new("box")
+                .named("Also delete your browsing data")
+                .kind(uia::CHECK_BOX)
+                .toggled(0),
+            Node::new("uninstall")
+                .named("Uninstall")
+                .at(300.0, 400.0, 90.0, 30.0)
+                .invokable(),
+            Node::new("cancel")
+                .named("Cancel")
+                .at(400.0, 400.0, 90.0, 30.0)
+                .invokable(),
+        ])
 }
 
 fn results_text(s: &FakeSystem) -> String {
@@ -280,6 +296,7 @@ fn test_the_guides_followed_in_the_sandbox_pass_the_check() {
         "remove_question",
         "remove_boxes",
         "remove_buttons",
+        "remove_pressed",
         "remove_exit",
         "remove_program_gone",
         "remove_entry_gone",
@@ -314,6 +331,7 @@ fn test_the_guides_followed_in_the_sandbox_pass_the_check() {
     assert_eq!(found["remove_boxes"], json!(["box = Off"]));
     assert_eq!(found["remove_buttons"], json!(2));
     assert_eq!(found["remove_exit"], json!(0));
+    assert_eq!(found["remove_pressed"], json!("enter"));
     // the buttons are pressed by their IDs, the question's default button with Enter: never by their words
     let done = s.done.borrow();
     let clicks: Vec<&String> = done.iter().filter(|line| line.starts_with("click ")).collect();
@@ -510,4 +528,40 @@ fn test_the_boxes_are_printed_as_python_printed_them() {
         step(&problems(&r), "remove, installed, step 4"),
         &vec!["the box that deletes browsing data is not unticked: ['box = On']".to_string()]
     );
+}
+
+#[test]
+fn test_an_enter_that_came_before_the_focus_is_pressed_again() {
+    let s = guided();
+    let world = desktop(question_closing_after(2));
+    assert_eq!(logon(&s, &world, &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["remove_pressed"], json!("enter, 2 tries"));
+    assert_eq!(count(&problems(&found)), 0, "{found:?}");
+    assert_eq!(world.log(), ["focus question", "enter", "focus question", "enter"]);
+}
+
+#[test]
+fn test_a_question_that_enter_never_closes_gets_its_uninstall_button_pressed() {
+    let s = guided();
+    let world = desktop(question_closing_after(4));
+    assert_eq!(logon(&s, &world, &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["remove_pressed"], json!("the Uninstall button"));
+    assert_eq!(count(&problems(&found)), 0, "{found:?}");
+    let log = world.log();
+    assert_eq!(log.iter().filter(|l| *l == "enter").count(), 3);
+    assert_eq!(log.last().unwrap(), "invoke Uninstall");
+}
+
+#[test]
+fn test_a_question_that_stays_open_is_said_plainly() {
+    let s = guided();
+    let world = desktop(question_closing_after(99));
+    logon(&s, &world, &mut Vec::new());
+    let found = results(&s);
+    assert_eq!(found["remove_pressed"], json!("nothing: the question stayed open"));
+    assert!(step(&problems(&found), "remove, installed, step 4").contains(
+        &"Uninstall could not be pressed: Enter (3 tries) and its Uninstall button left the question open".to_string()
+    ));
 }

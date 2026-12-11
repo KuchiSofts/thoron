@@ -161,6 +161,10 @@ mod imp {
         fn SetForegroundWindow(hwnd: Hwnd) -> i32;
         fn GetWindowTextLengthW(hwnd: Hwnd) -> i32;
         fn IsWindowVisible(hwnd: Hwnd) -> i32;
+        fn GetForegroundWindow() -> Hwnd;
+        fn ShowWindow(hwnd: Hwnd, command: i32) -> i32;
+        fn EnumChildWindows(parent: Hwnd, each: extern "system" fn(Hwnd, isize) -> i32, found: isize) -> i32;
+        fn GetClassNameW(hwnd: Hwnd, name: *mut u16, size: i32) -> i32;
         fn SendMessageW(hwnd: Hwnd, message: u32, w: usize, l: isize) -> isize;
         fn PostMessageW(hwnd: Hwnd, message: u32, w: usize, l: isize) -> i32;
     }
@@ -267,6 +271,65 @@ mod imp {
         py::sleep(0.5);
         key(VK_RETURN, false);
         key(VK_RETURN, true);
+    }
+
+    /// The elements UI Automation sees inside the page documents of a window: 0 when it shows its page to none,
+    /// -1 when the window could not be read (ROADMAP P5.84).
+    fn page_elements(window: Hwnd) -> i64 {
+        use thoron_qa::uia::{Condition, Desktop, Element, Scope};
+        const DOCUMENT: i32 = 50030;
+        let Ok(desktop) = thoron_qa::uia::com::ComDesktop::new() else {
+            return -1;
+        };
+        let Ok(element) = desktop.window_element(window) else {
+            return -1;
+        };
+        let Ok(documents) = element.find_all(Scope::Descendants, Condition::ControlType(DOCUMENT)) else {
+            return -1;
+        };
+        documents
+            .iter()
+            .map(|d| {
+                d.find_all(Scope::Descendants, Condition::True)
+                    .map_or(0, |e| e.len() as i64)
+            })
+            .sum()
+    }
+
+    /// The child windows of `parent` that Chromium gives a shown page, through which UI Automation and screen
+    /// readers reach it.
+    fn page_windows(parent: Hwnd) -> usize {
+        extern "system" fn each(child: Hwnd, found: isize) -> i32 {
+            let mut name = [0u16; 64];
+            // SAFETY: a buffer of the length given.
+            let n = unsafe { GetClassNameW(child, name.as_mut_ptr(), name.len() as i32) };
+            if String::from_utf16_lossy(&name[..n.max(0) as usize]) == "Chrome_RenderWidgetHostHWND" {
+                // SAFETY: `found` is the address of the count below, alive for the whole EnumChildWindows call.
+                unsafe { *(found as *mut usize) += 1 };
+            }
+            1
+        }
+        let mut found = 0usize;
+        // SAFETY: the callback only adds to `found`, which outlives the call.
+        unsafe { EnumChildWindows(parent, each, &mut found as *mut usize as isize) };
+        found
+    }
+
+    /// Each Thoron window: `first` (the one this program opened) or `new` (one the guide's own start of Thoron
+    /// opened), the elements of its page UI Automation sees, its page windows, and whether it is in front.
+    fn thoron_pages(first: &HashSet<Hwnd>) -> Result<Vec<(bool, Value)>> {
+        let pids = pids_of("thoron.exe")?;
+        // SAFETY: a plain query.
+        let front = unsafe { GetForegroundWindow() };
+        Ok(windows()
+            .into_iter()
+            .filter(|(c, h, pid)| c == "Chrome_WidgetWin_1" && pids.contains(pid) && text_length(*h) > 0)
+            .map(|(_, h, _)| {
+                let new = !first.contains(&h);
+                let label = if new { "new" } else { "first" };
+                (new, json!([label, page_elements(h), page_windows(h), h == front]))
+            })
+            .collect())
     }
 
     /// In the browser window the tool brought up (the topmost of `name`), or in one of `only`: Ctrl+L, the
@@ -486,17 +549,32 @@ mod imp {
             "--no-default-browser-check",
         ];
         Command::new(CHROME).args(flags).arg("about:blank").spawn()?;
-        Command::new(&thoron).args(flags).arg("about:blank").spawn()?;
+        // a page with words in it, so that what UI Automation sees of it can be counted (P5.84)
+        Command::new(&thoron)
+            .args(flags)
+            .arg("data:text/html,<title>first</title><h1>Thoron</h1><p>first window</p>")
+            .spawn()?;
         py::sleep(15.0);
         guide.note(json!("chrome and thoron open"));
         // Thoron's window as this program opened it: the one whose page UI Automation reads (a window the browser
         // opens later when the guide starts Thoron again showed its page but not to UI Automation, 2026-12-02)
-        let thoron_pids = pids_of("thoron.exe")?;
-        let first_thoron: HashSet<Hwnd> = windows()
-            .into_iter()
-            .filter(|(c, _, pid)| c == "Chrome_WidgetWin_1" && thoron_pids.contains(pid))
-            .map(|(_, h, _)| h)
-            .collect();
+        // (looked for up to 30 s more: with none, the guide's window would be taken for it, P5.84)
+        let mut first_thoron: HashSet<Hwnd> = HashSet::new();
+        for _ in 0..31 {
+            let thoron_pids = pids_of("thoron.exe")?;
+            first_thoron = windows()
+                .into_iter()
+                .filter(|(c, _, pid)| c == "Chrome_WidgetWin_1" && thoron_pids.contains(pid))
+                .map(|(_, h, _)| h)
+                .collect();
+            if !first_thoron.is_empty() {
+                break;
+            }
+            py::sleep(1.0);
+        }
+        if first_thoron.is_empty() {
+            return Err(Error::Os("Thoron's first window did not open".into()));
+        }
         let log = fs::File::create(Path::new(OUT).join("tool.txt"))?;
         // the guide's step 1: its program, as the guide runs it
         let tool_args: Vec<String> = vec![
@@ -584,6 +662,49 @@ mod imp {
             stdin.flush()?;
         }
         py::sleep(8.0);
+        // P5.84: the window the guide's start of Thoron opened (its step 3) opens behind Chrome's, as Windows lets
+        // only the program in front bring a window forward; Chromium treats a covered window as hidden and shows its
+        // page, and the page's window UI Automation reads, only once it is uncovered: Chrome's windows minimized
+        // and the guide's window brought to the front
+        let pages = |when: &str, guide: &mut Guide| -> Result<Vec<(bool, Value)>> {
+            let found = thoron_pages(&first_thoron)?;
+            guide.note(json!([
+                "thoron pages",
+                when,
+                found.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>()
+            ]));
+            Ok(found)
+        };
+        pages("covered", guide)?;
+        let chrome_pids = pids_of("chrome.exe")?;
+        for (_, h, pid) in windows() {
+            if chrome_pids.contains(&pid) && text_length(h) > 0 {
+                // SAFETY: a plain call on a window handle; SW_MINIMIZE
+                unsafe { ShowWindow(h, 6) };
+            }
+        }
+        py::sleep(2.0);
+        // and in front, as a person who clicks it or a screen reader's focus brings it
+        let thoron_now = pids_of("thoron.exe")?;
+        for (c, h, pid) in windows() {
+            if c == "Chrome_WidgetWin_1"
+                && thoron_now.contains(&pid)
+                && text_length(h) > 0
+                && !first_thoron.contains(&h)
+            {
+                to_front(h);
+            }
+        }
+        py::sleep(3.0);
+        let uncovered = pages("uncovered", guide)?;
+        // the page of the guide's window in front; null when it opened no window, which is a problem as well
+        let new_window = uncovered.iter().find(|(new, window)| *new && window[3] == json!(true));
+        let new_window = new_window.or_else(|| uncovered.iter().find(|(new, _)| *new));
+        guide.set(
+            "new_window_page",
+            new_window.map_or(Value::Null, |(_, window)| window[1].clone()),
+        );
+
         // step 5: the address typed into Thoron, Import passwords and the same file
         let typed = address_bar("thoron.exe", "chrome://password-manager/settings", Some(&first_thoron))?;
         guide.note(json!(["thoron address typed", typed]));

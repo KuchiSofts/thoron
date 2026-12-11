@@ -495,3 +495,21 @@ fn hardware_and_paths_need_a_word_boundary() {
     let doc = t.write("README.md", "ryzen 5, ok\n(/home/bob/x)\n"); // privacy-check: allow
     assert_eq!(private(t.root(), &[doc], None).len(), 2);
 }
+
+#[test]
+fn test_a_roadmap_dated_before_its_newest_task_note_is_a_problem() {
+    let t = Temp::new();
+    let stale = t.write(
+        "stale/ROADMAP.md",
+        &format!("Last updated: 2026-12-07\n{LEGEND}- [ ] **Q.10** a report · 2026-12-11: first part\n"),
+    );
+    assert_eq!(
+        check_roadmap(&stale).unwrap(),
+        ["ROADMAP.md: 'Last updated: 2026-12-07' is older than its newest task note (2026-12-11)"]
+    );
+    let current = t.write(
+        "current/ROADMAP.md",
+        &format!("**Last updated:** 2026-12-11\n{LEGEND}- [ ] **Q.10** a report · 2026-12-11: first part\n"),
+    );
+    assert_eq!(check_roadmap(&current).unwrap(), Vec::<String>::new());
+}

@@ -48,7 +48,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.
              --security and --highlights put the security fixes (security.json, as thoron-release
-             changelog reads it) and a hand-written opening into the notes.
+             changelog reads it) and a hand-written opening into the notes; --perf-report links a
+             before-and-after speed report from docs/perf/ (ROADMAP Q.9).
              --manifest-key makes the update manifest (docs/update/MANIFEST.md): update.json names the
              packages just written, with their sizes and SHA-256, at the addresses the draft will give
              them, and update.json.sig is its Ed25519 signature. Without the key no manifest is made,
@@ -87,6 +88,7 @@ signature, and a manifest is signed again, with new dates, while its release is 
         [--tools <the folder of the tools' programs>] [--without-setup]
         [--contributors <saved list>]
         [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
+        [--perf-report docs/perf/<report>.md]
         [--manifest-key <key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron
          (--previous-manifest <last update.json> | --first-manifest --min-updater-version <build version>)
          [--critical] [--channel stable] [--manifest-days 30]]

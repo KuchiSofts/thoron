@@ -626,6 +626,85 @@ pub fn behind_the_scenes(line: &str) -> bool {
     })
 }
 
+/// The before-and-after speed report of a release (ROADMAP Q.9).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PerfReport {
+    /// Repository-relative POSIX path inside `docs/perf/` (for example `docs/perf/2026-12-11-0.1.1-to-0.1.2.md`).
+    pub path: String,
+    /// Optional full URL (for example on GitHub at the release's tag); falls back to `path` when None.
+    pub url: Option<String>,
+    /// Bullet lines from the report's `## Summary` section, if any.
+    pub summary: Vec<String>,
+}
+
+/// Reads and validates a Q.9 before-and-after performance report inside `<repo>/docs/perf/`.
+pub fn read_perf_report(repo: &Path, report_path: &Path, url: Option<String>) -> Result<PerfReport, NotesError> {
+    let perf_dir = repo.join("docs").join("perf");
+    let perf_canon = fs::canonicalize(&perf_dir)
+        .map_err(|_| NotesError(format!("docs/perf does not exist in {}", py::path_str(repo))))?;
+    let candidate = if report_path.is_absolute() || report_path.is_file() {
+        report_path.to_path_buf()
+    } else {
+        repo.join(report_path)
+    };
+    let canon = fs::canonicalize(&candidate)
+        .map_err(|_| NotesError(format!("performance report not found: {}", py::path_str(report_path))))?;
+    if !canon.is_file() {
+        return Err(NotesError(format!(
+            "performance report is not a file: {}",
+            py::path_str(report_path)
+        )));
+    }
+    let rel_in_perf = canon.strip_prefix(&perf_canon).map_err(|_| {
+        NotesError(format!(
+            "performance report must live inside docs/perf/: {}",
+            py::path_str(report_path)
+        ))
+    })?;
+    let is_md = canon
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"));
+    if !is_md {
+        return Err(NotesError(format!(
+            "performance report must be a .md file: {}",
+            py::path_str(report_path)
+        )));
+    }
+    let data = fs::read(&canon).map_err(|e| NotesError(py::open_error(&e, &canon)))?;
+    let text = py::decode(&data).map_err(NotesError)?.replace("\r\n", "\n");
+    let trimmed = py::strip(text.strip_prefix('\u{feff}').unwrap_or(&text));
+    if trimmed.is_empty() {
+        return Err(NotesError(format!(
+            "{} is empty: leave --perf-report out when there is no report",
+            py::path_str(report_path)
+        )));
+    }
+    static SUMMARY_SECTION: OnceLock<Regex> = OnceLock::new();
+    let summary_re = re(&SUMMARY_SECTION, r"(?ms)^## Summary\n(.*?)(?:^## |\z)");
+    let mut summary = Vec::new();
+    if let Some(cap) = summary_re.captures(trimmed) {
+        for line in py::splitlines(&cap[1]) {
+            if let Some(rest) = line.strip_prefix("- ") {
+                let item = clean(py::strip(rest));
+                if !item.is_empty() {
+                    summary.push(item);
+                }
+            }
+        }
+    }
+    let rel_posix = rel_in_perf
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/");
+    Ok(PerfReport {
+        path: format!("docs/perf/{rel_posix}"),
+        url,
+        summary,
+    })
+}
+
 /// The tag, the commit, the Chromium tag, the licence bundle and the banner of a release (L.2, B.4).
 #[derive(Clone, Debug, Default)]
 pub struct Source {
@@ -656,6 +735,7 @@ pub struct Release {
     pub thoron_version: Option<String>,
     pub source: Option<Source>,
     pub audit: Option<(String, Vec<String>)>,
+    pub perf_report: Option<PerfReport>,
 }
 
 /// Why notes could not be made: a refusal, or an error of git, a file or a value (Python's other errors).
@@ -863,6 +943,22 @@ pub fn render_with(r: &Release, log: Log) -> Result<String, RenderError> {
     } else {
         fixed.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", ")
     });
+    if let Some(perf) = &r.perf_report {
+        let target = perf.url.as_deref().filter(|u| !u.is_empty()).unwrap_or(&perf.path);
+        out.extend([
+            String::new(),
+            "## Performance".into(),
+            String::new(),
+            format!(
+                "Before-and-after speed test (ROADMAP Q.9): [`{}`]({target}).",
+                perf.path
+            ),
+        ]);
+        if !perf.summary.is_empty() {
+            out.push(String::new());
+            out.extend(perf.summary.iter().map(|s| format!("- {}", clean(s))));
+        }
+    }
     out.extend([String::new(), "## Downloads".into(), String::new()]);
     let mut rows = Vec::new();
     for l in r.artifacts.iter().flatten() {
@@ -936,6 +1032,8 @@ fn opts() -> Vec<Opt> {
         Opt::value("--security"),
         Opt::value("--sha256sums"),
         Opt::value("--highlights"),
+        Opt::value("--perf-report")
+            .help("before-and-after speed report in docs/perf/ linked from the notes (ROADMAP Q.9)"),
         Opt::value("--changelog").help("CHANGELOG.md in its short form: Thoron's changes come from it"),
         Opt::value("--thoron-version").help(
             "Thoron's own version, such as 0.1.2: the notes' title, and the changelog section taken when there is one",
@@ -985,11 +1083,16 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Some(file) => Some(text_of(&file, false)?),
             None => None,
         };
+        let repo = path("--repo").unwrap_or_default();
+        let perf_report = match path("--perf-report") {
+            Some(file) => Some(read_perf_report(&repo, &file, None).map_err(|e| e.0)?),
+            None => None,
+        };
         let release = Release {
             version: a.get("--version").unwrap_or_default().into(),
             chromium_old: a.get("--chromium-old").unwrap_or_default().into(),
             chromium_new: a.get("--chromium-new").unwrap_or_default().into(),
-            repo: path("--repo").unwrap_or_default(),
+            repo,
             since: a.get("--since").unwrap_or_default().into(),
             upstream: path("--upstream"),
             upstream_since: a.get("--upstream-since").map(String::from),
@@ -1001,6 +1104,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             thoron_version: a.get("--thoron-version").map(String::from),
             source: None,
             audit: None,
+            perf_report,
         };
         render(&release).map_err(|e| e.to_string())
     })();

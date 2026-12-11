@@ -1063,6 +1063,11 @@ pub fn read_highlights(path: &Path) -> Result<String, Error> {
     Ok(text.to_string())
 }
 
+/// The before-and-after speed report in `docs/perf/` (ROADMAP Q.9), validated before packaging.
+pub fn read_perf_report(repo: &Path, path: &Path) -> Result<changelog::PerfReport, Error> {
+    changelog::read_perf_report(repo, path, None).map_err(|e| Error::Release(e.0))
+}
+
 fn inside(path: &Path, folder: &Path) -> bool {
     let (path, folder) = (path_key(path), path_key(folder));
     path.starts_with(&folder)

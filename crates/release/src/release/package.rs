@@ -132,6 +132,11 @@ pub fn release_banner_url(gh_repo: &str, tag: &str) -> String {
     format!("https://raw.githubusercontent.com/{gh_repo}/{tag}/{RELEASE_BANNER}")
 }
 
+/// The Q.9 before-and-after performance report as the release's own tag holds it on GitHub.
+pub fn perf_report_url(gh_repo: &str, tag: &str, rel_path: &str) -> String {
+    format!("https://github.com/{gh_repo}/blob/{tag}/{rel_path}")
+}
+
 pub fn installer_name(version: &str, variant: &str) -> String {
     if variant.starts_with("linux-") {
         format!("thoron-{version}-{variant}.deb")

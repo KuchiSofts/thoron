@@ -709,6 +709,8 @@ fn prepare_parser() -> Parser {
             ),
             Opt::value("--security").help("security.json: the fixes the notes name"),
             Opt::value("--highlights").help("a hand-written opening of the notes"),
+            Opt::value("--perf-report")
+                .help("before-and-after speed report in docs/perf/ linked from the release notes (ROADMAP Q.9)"),
             Opt::value("--network-report").help(
                 "thoron-qa-linux netlog-hosts's --json of this build (ROADMAP S.10): every host it contacted must be \
                  in docs/security/NETWORK.md",
@@ -827,6 +829,7 @@ pub struct PrepareArgs {
     pub authenticode_command: Option<PathBuf>,
     pub security: Option<PathBuf>,
     pub highlights: Option<PathBuf>,
+    pub perf_report: Option<PathBuf>,
     pub network_report: Option<PathBuf>,
     pub sandbox_evidence: Option<PathBuf>,
     pub soak: Option<PathBuf>,
@@ -878,6 +881,7 @@ impl PrepareArgs {
             authenticode_command: path("--authenticode-command"),
             security: path("--security"),
             highlights: path("--highlights"),
+            perf_report: path("--perf-report"),
             network_report: path("--network-report"),
             sandbox_evidence: path("--sandbox-evidence"),
             soak: path("--soak"),
@@ -1073,6 +1077,10 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     };
     let highlights = match &a.highlights {
         Some(path) => Some(read_highlights(path)?),
+        None => None,
+    };
+    let perf_report = match &a.perf_report {
+        Some(path) => Some(read_perf_report(&a.repo, path)?),
         None => None,
     };
     let info = read_buildinfo(&a.buildinfo)?;
@@ -1381,6 +1389,14 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         };
         let sums = read_text(&a.dist.join("SHA256SUMS"), false)?;
         let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
+        let perf_report = perf_report.clone().map(|mut report| {
+            report.url = a
+                .gh_repo
+                .as_deref()
+                .filter(|r| !r.is_empty())
+                .map(|r| perf_report_url(r, &text_of("source_tag"), &report.path));
+            report
+        });
         let release = changelog::Release {
             version: version.clone(),
             chromium_old: a.chromium_old.clone(),
@@ -1394,6 +1410,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             thoron_version: thoron.clone(),
             source: Some(source),
             audit: Some((audit_doc.unwrap_or_default(), audit_lines)),
+            perf_report,
             ..changelog::Release::default()
         };
         let mut notes = changelog::render_with(&release, &*hooks.log).map_err(|e| Error::Release(e.to_string()))?;

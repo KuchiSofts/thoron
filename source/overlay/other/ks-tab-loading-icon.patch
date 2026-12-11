@@ -8,11 +8,13 @@ mark stands still and fades in and out once in 2 s.
 
 Origin: Thoron
 Author: KuchiSofts
-License: BSD-3-Clausediff --git a/chrome/browser/ui/views/tabs/tab/tab_icon.cc b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
-index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280b1868e00 100644
+License: BSD-3-Clause
+
+diff --git a/chrome/browser/ui/views/tabs/tab/tab_icon.cc b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+index 63c5e6a47e9387bb878d959e985d4d8931bede3d..a67c61563d11f5f33179362669076c41f0e1c931 100644
 --- a/chrome/browser/ui/views/tabs/tab/tab_icon.cc
 +++ b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
-@@ -4,7 +4,13 @@
+@@ -4,7 +4,14 @@
  
  #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
  
@@ -20,13 +22,14 @@ index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280
 +#include <array>
 +#include <cmath>
 +#include <numbers>
++#include <optional>
 +
  #include "base/check.h"
 +#include "base/no_destructor.h"
  #include "base/i18n/rtl.h"
  #include "base/memory/raw_ptr.h"
  #include "base/metrics/histogram_functions.h"
-@@ -31,10 +37,14 @@
+@@ -31,10 +38,14 @@
  #include "ui/base/theme_provider.h"
  #include "ui/color/color_provider.h"
  #include "ui/compositor/layer.h"
@@ -41,7 +44,7 @@ index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280
  #include "ui/gfx/favicon_size.h"
  #include "ui/gfx/image/image_skia_operations.h"
  #include "ui/gfx/paint_throbber.h"
-@@ -52,6 +62,52 @@ namespace {
+@@ -52,6 +63,52 @@ namespace {
  constexpr int kAttentionIndicatorRadius = 3;
  constexpr int kLoadingAnimationStrokeWidthDp = 2;
  
@@ -94,7 +97,7 @@ index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280
  bool NetworkStateIsAnimated(tabs::TabNetworkState network_state) {
    return network_state != tabs::TabNetworkState::kNone &&
           network_state != tabs::TabNetworkState::kError;
-@@ -340,16 +396,72 @@ void TabIcon::PaintDiscardRingAndIcon(gfx::Canvas* canvas,
+@@ -340,16 +397,79 @@ void TabIcon::PaintDiscardRingAndIcon(gfx::Canvas* canvas,
  void TabIcon::PaintLoadingAnimation(gfx::Canvas* canvas, gfx::Rect bounds) {
    TRACE_EVENT0("views", "TabIcon::PaintLoadingAnimation");
  
@@ -106,10 +109,11 @@ index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280
 +  const base::TimeDelta elapsed = current_time - loading_animation_start_time_;
 +
 +  // The logo's indigo, lighter on a dark tab so the deepest blade still shows:
-+  // light blade, middle blade, deep blade, core.
-+  const bool dark =
-+      color_utils::IsDark(views::GetCascadingBackgroundColor(this));
-+  const std::array<SkColor, 4> colors =
++  // light blade, middle blade, deep blade, core. Each colour is then moved
++  // just enough to stand out from the background, as Chromium's spinner did.
++  const SkColor background = views::GetCascadingBackgroundColor(this);
++  const bool dark = color_utils::IsDark(background);
++  std::array<SkColor, 4> colors =
 +      dark ? std::array<SkColor, 4>{SkColorSetRGB(0xC7, 0xD2, 0xFE),
 +                                    SkColorSetRGB(0x81, 0x8C, 0xF8),
 +                                    SkColorSetRGB(0x63, 0x66, 0xF1),
@@ -118,6 +122,11 @@ index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280
 +                                    SkColorSetRGB(0x50, 0x48, 0xDA),
 +                                    SkColorSetRGB(0x29, 0x26, 0x67),
 +                                    SkColorSetRGB(0x4F, 0x46, 0xE5)};
++  for (SkColor& color : colors) {
++    color = color_utils::BlendForMinContrast(color, background, std::nullopt,
++                                             /*contrast_ratio=*/2.0f)
++                .color;
++  }
 +
 +  float degrees = 0;
 +  uint8_t alpha = SK_AlphaOPAQUE;
@@ -140,10 +149,11 @@ index 63c5e6a47e9387bb878d959e985d4d8931bede3d..0ea5d16a9d0ac33781db77b988cc8280
 +  const float scale = (std::min(bounds.width(), bounds.height()) / 2.0f) /
 +                      kThoronLogoOuterRadius;
 +  // A page that shows its own icon keeps it in the middle, as with Chromium's
-+  // spinner; the blades are cut back to a ring around it.
++  // spinner (see MaybePaintFavicon); the blades are cut back to a ring
++  // around it.
 +  const bool favicon_inside =
 +      network_state_ != tabs::TabNetworkState::kWaiting &&
-+      GetNonDefaultFavicon();
++      !was_discard_indicator_shown_ && GetNonDefaultFavicon();
 +  if (favicon_inside) {
 +    const float hole =
 +        gfx::kFaviconSize / 2.0f - kLoadingAnimationStrokeWidthDp;

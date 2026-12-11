@@ -5,12 +5,15 @@ XHTML (.xht and .xhtml), MHTML, SVG and WebP files with a ProgID of their own ea
 type, such as ThoronSVG), whose icon is the type's own: a page with Thoron's mark and a band in the type's
 colour with its name. The icons are in the browser's program after Chromium's (indices 7 to 11; the files
 come from branding/thoron/file-icons/ through the identity step). A type that was set to open with Thoron's
-HTML ProgID before still counts as Thoron's, and uninstalling removes the new ProgIDs and their values.
+HTML ProgID before still counts as Thoron's and keeps that ProgID listed (it shows the HTML icon until
+the user picks Thoron for it again), and uninstalling removes the new ProgIDs and their values.
 Chromium branding only: Google Chrome's icon list is left as it is.
 
 Origin: Thoron
 Author: KuchiSofts
-License: BSD-3-Clausediff --git a/chrome/app/chrome_dll_resource.h b/chrome/app/chrome_dll_resource.h
+License: BSD-3-Clause
+
+diff --git a/chrome/app/chrome_dll_resource.h b/chrome/app/chrome_dll_resource.h
 index 28e38d971347aaeb17d254cf5cae98e90cb43096..721c579e166ff3f06cb73f7ab47c225dea1db228 100644
 --- a/chrome/app/chrome_dll_resource.h
 +++ b/chrome/app/chrome_dll_resource.h
@@ -113,7 +116,7 @@ index a514afcedd1d6aff57e2a635c27db6797d12df38..07cbe091b0ed420234f700f6ad2ee5df
    DeleteRegistryValue(
        root,
 diff --git a/chrome/installer/util/shell_util.cc b/chrome/installer/util/shell_util.cc
-index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..51be41b6aeae5fb8de45920d093e19007cb162b0 100644
+index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..6d6ba79c766dd09f2bea7f2693018333d5c59079 100644
 --- a/chrome/installer/util/shell_util.cc
 +++ b/chrome/installer/util/shell_util.cc
 @@ -50,6 +50,7 @@
@@ -180,23 +183,21 @@ index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..51be41b6aeae5fb8de45920d093e1900
    }
    // Associate .pdf files with the PDF Prog ID (e.g., "ChromePDF").
    entries->push_back(std::make_unique<RegistryEntry>(
-@@ -455,7 +484,14 @@ void GetChromeAppRegistrationEntries(
+@@ -455,7 +484,12 @@ void GetChromeAppRegistrationEntries(
  
    const std::wstring html_prog_id(GetBrowserProgId(suffix));
    for (auto association : ShellUtil::kPotentialFileAssociations) {
 -    GetAppExtRegistrationEntries(html_prog_id, association, entries);
 +    const std::wstring prog_id = GetFileTypeProgId(association, suffix);
++    // Thoron: a type with a ProgID of its own is offered with that one. The
++    // browser's ProgID an earlier version listed for it is left in place, so
++    // a choice the user made with it keeps a listed handler; uninstall
++    // removes both.
 +    GetAppExtRegistrationEntries(prog_id, association, entries);
-+    // Thoron: a type with a ProgID of its own is no longer offered with the
-+    // browser's, so "Open with" names Thoron once.
-+    if (prog_id != html_prog_id) {
-+      GetAppExtRegistrationEntries(html_prog_id, association, entries);
-+      entries->back()->set_removal_flag(RegistryEntry::RemovalFlag::VALUE);
-+    }
    }
    GetAppExtRegistrationEntries(GetPDFProgId(suffix), L".pdf", entries);
  
-@@ -536,10 +572,9 @@ void GetXPStyleDefaultBrowserUserEntries(
+@@ -536,10 +570,9 @@ void GetXPStyleDefaultBrowserUserEntries(
      const std::wstring& suffix,
      std::vector<std::unique_ptr<RegistryEntry>>* entries) {
    // File extension associations.
@@ -209,7 +210,7 @@ index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..51be41b6aeae5fb8de45920d093e1900
    }
  
    // Protocols associations.
-@@ -971,8 +1006,16 @@ ShellUtil::DefaultState ProbeCurrentDefaultHandlers(
+@@ -971,8 +1004,16 @@ ShellUtil::DefaultState ProbeCurrentDefaultHandlers(
      if (FAILED(hr))
        return ShellUtil::NOT_DEFAULT;
      const bool is_pdf = type == AT_FILEEXTENSION && identifier == L".pdf";
@@ -227,7 +228,7 @@ index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..51be41b6aeae5fb8de45920d093e1900
        continue;
      }
  
-@@ -1515,6 +1558,27 @@ const wchar_t* ShellUtil::kRegApplicationIcon = L"ApplicationIcon";
+@@ -1515,6 +1556,27 @@ const wchar_t* ShellUtil::kRegApplicationIcon = L"ApplicationIcon";
  const wchar_t* ShellUtil::kRegApplicationCompany = L"ApplicationCompany";
  const wchar_t* ShellUtil::kRegOpenWithProgids = L"OpenWithProgids";
  

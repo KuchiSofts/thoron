@@ -8,7 +8,7 @@ Thoron is:
 - never touching user data;
 - with full credit to everyone it builds on.
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-11
 **Status legend:** ⬜ todo · 🔄 in progress · ✅ done · ⛔ blocked
 
 Design (the "why" behind every item): [`docs/design/2026-11-07-thoron-design.md`](docs/design/2026-11-07-thoron-design.md) ·

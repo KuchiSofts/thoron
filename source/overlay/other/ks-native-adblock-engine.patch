@@ -3663,10 +3663,10 @@ index 0000000000000000000000000000000000000000..5aeba22af3be4716ff8b31316d08da4a
 +}
 diff --git a/components/thoron_adblock/engine.rs b/components/thoron_adblock/engine.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ffd7fc609c9dabd9add78c0bf509bf2d6cc4ba82
+index 0000000000000000000000000000000000000000..50ba2aa905ca748a0ff56a7886ed75d2bffd2767
 --- /dev/null
 +++ b/components/thoron_adblock/engine.rs
-@@ -0,0 +1,1474 @@
+@@ -0,0 +1,1492 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4745,6 +4745,24 @@ index 0000000000000000000000000000000000000000..ffd7fc609c9dabd9add78c0bf509bf2d
 +        let restored = engine_from_serialized(&e.serialize());
 +        assert!(restored.blocks_page("https://ads.example/x"));
 +        assert!(!restored.blocks_page("https://fine.ads.example/"));
++    }
++
++    #[test]
++    fn thorons_rules_block_googles_test_pages_and_nothing_else_of_the_site() {
++        // the rules list_store.cc adds to every engine (S.18)
++        let e = engine_from_rules(
++            "! thoron-list: thoron\n||testsafebrowsing.appspot.com/s/phishing.html$doc\n\
++             ||testsafebrowsing.appspot.com/s/malware.html$doc\n",
++        );
++        for blocked in ["https://testsafebrowsing.appspot.com/s/phishing.html",
++                        "https://testsafebrowsing.appspot.com/s/malware.html"] {
++            assert!(e.blocks_page(blocked), "{blocked}");
++        }
++        for open in ["https://testsafebrowsing.appspot.com/", "https://testsafebrowsing.appspot.com/s/unwanted.html",
++                     "https://appspot.com/s/phishing.html"] {
++            assert!(!e.blocks_page(open), "{open}");
++        }
++        assert!(!crate::engine_core::is_trusted("thoron"));
 +    }
 +
 +    #[test]
@@ -12041,10 +12059,10 @@ index 0000000000000000000000000000000000000000..eed875cd4da34b0f151586a64b5700ff
 +#endif  // COMPONENTS_THORON_ADBLOCK_LIST_FETCH_H_
 diff --git a/components/thoron_adblock/list_store.cc b/components/thoron_adblock/list_store.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..12070189d38ba42c0b44c5f0301e4a5731fb0404
+index 0000000000000000000000000000000000000000..4b1b79c433527769ae25361e82e1138cc3ad9b0b
 --- /dev/null
 +++ b/components/thoron_adblock/list_store.cc
-@@ -0,0 +1,1206 @@
+@@ -0,0 +1,1221 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -12147,6 +12165,19 @@ index 0000000000000000000000000000000000000000..12070189d38ba42c0b44c5f0301e4a57
 +     "https://malware-filter.gitlab.io/phishing-filter/phishing-filter-ag.txt",
 +     "https://curbengh.github.io/malware-filter/phishing-filter-ag.txt"},
 +});
++
++// S.18: Thoron's own rules, in every engine whatever lists are switched on.
++// Google's Safe Browsing test pages, so that any build, with Google's keys or
++// without, can be shown to stop a harmful page: they prove the mechanism, as
++// Google's own test entries do.
++constexpr std::string_view kThoronRulesId = "thoron";
++constexpr std::string_view kThoronRules =
++    "||testsafebrowsing.appspot.com/s/phishing.html$doc\n"
++    "||testsafebrowsing.appspot.com/s/malware.html$doc\n";
++
++void AppendThoronRules(std::string& combined) {
++  base::StrAppend(&combined, {kMarker, kThoronRulesId, "\n", kThoronRules});
++}
 +
 +constexpr auto kProbes = std::to_array<Probe>({
 +    {"https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
@@ -12682,6 +12713,7 @@ index 0000000000000000000000000000000000000000..12070189d38ba42c0b44c5f0301e4a57
 +      }
 +    }
 +  }
++  AppendThoronRules(combined);
 +  if (!my_filters.empty()) {
 +    // The person's own rules, last, under an id that gives no trust.
 +    base::StrAppend(&combined,
@@ -12896,6 +12928,7 @@ index 0000000000000000000000000000000000000000..12070189d38ba42c0b44c5f0301e4a57
 +      base::StrAppend(&combined, {kMarker, source.id, "\n", *text, "\n"});
 +    }
 +  }
++  AppendThoronRules(combined);
 +  const std::string my_filters = ReadMyFilters(paths);
 +  if (!my_filters.empty()) {
 +    base::StrAppend(&combined,

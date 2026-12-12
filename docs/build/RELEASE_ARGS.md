@@ -37,13 +37,16 @@ args, using the values GN resolves for the release output folder (`gn args <out>
 | `google_api_key`, `google_default_client_id`, `google_default_client_secret` | not set | `check` refuses any non-empty value. |
 | `symbol_level`, `v8_symbol_level`, `blink_symbol_level` | `0` | The Windows build still writes a `.pdb` per program with function names (no source lines), which `thoron-release release prepare` keeps beside the release folder for crash triage (`docs/qa/CRASH_TRIAGE.md`, section 7). |
 
-## Google API keys compiled in by a patch
+## No Google API keys
 
-`args.gn` sets no Google API keys, but upstream's `thorium-default-api-keys.patch` compiles Google API
-keys and OAuth sign-in credentials into the browser (found on 2026-11-09 by watching a fresh profile's
-traffic, `docs/security/NETWORK.md`). They belong to Google and other projects. They make Google sync,
-sign-in, translation, Safe Browsing and the optimization guide work. The owner decided to keep the patch
-for now; it blocks the first release until it is decided for good (ROADMAP **L.8**).
+`args.gn` sets no Google API keys, and since Thoron 0.1.4 no patch compiles any in. Upstream's
+`thorium-default-api-keys.patch` compiled Google API keys and OAuth sign-in credentials into the browser
+(found on 2026-11-09 by watching a fresh profile's traffic, `docs/security/NETWORK.md`); they belong to Google
+and other projects. The owner decided on 2026-12-12 that Thoron ships without them (ROADMAP **L.8**), so the
+patch is left out of the series. Without keys, Google sign-in and sync, Google's translation and Google's Safe
+Browsing do not work; Safe Browsing then counts as off and Thoron adblock's phishing list protects instead
+(`docs/security/SAFE_BROWSING.md`), and the warning bar about missing keys is not shown
+(`disable-startup-warning-infobars.patch`).
 
 ## Chromium defaults reviewed and kept
 

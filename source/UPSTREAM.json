@@ -2,12 +2,9 @@
   "repository": "https://github.com/gz83/thorium",
   "commit": "efc0fffc256e7402ad4c3dc38ae1e5754221c03d",
   "chromium": "159.0.8154.34",
-  "tree": "b25e94880aa1787d0436249758a3d154d33e272e",
+  "tree": "24287eb96adf1250b6e88da8c5e1a8ee19627b20",
   "executable": [],
-  "withheld": {
-    "other/thorium-build-config-and-simd.patch": "b8f3f19f0b4ebc638531d263f676bf8f27e6e9d5",
-    "other/thorium-default-api-keys.patch": "2bd71f444e72568758920206982bf237c83a3294"
-  },
-  "changed": 162,
-  "removed": 13
+  "withheld": {},
+  "changed": 161,
+  "removed": 14
 }

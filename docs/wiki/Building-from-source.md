@@ -33,14 +33,10 @@ cargo run -q --release -p thoron-build -- source-tree materialize --upstream ups
 changed, missing or extra file is noticed. `materialize` writes the build tree that the build guides then
 apply to Chromium.
 
-Two files of the series are recorded by their hash only and are not published yet. The tree hash still
-verifies, and `materialize` says which content is missing:
-
-- `other/thorium-default-api-keys.patch` carries Google API credentials that are not Thoron's. Whether a
-  release ships without them is still open.
-- `other/thorium-build-config-and-simd.patch` has 36 lines from an author who publishes no licence. It waits
-  for the author's permission, or the lines come out. The patch without those lines is published in
-  `source/alternatives/`.
+Nothing of the series is withheld: every file a release is built from is in `source/`. Since Thoron 0.1.4
+the series has no Google API keys (upstream's `thorium-default-api-keys.patch` is not used), and
+`other/thorium-build-config-and-simd.patch` is the version without the 36 lines from an author who
+publishes no licence.
 
 Every patch names its origin, author and licence in its header. The inventory is in
 [PATCH_LICENSES.md](https://github.com/KuchiSofts/thoron/blob/main/docs/legal/PATCH_LICENSES.md).

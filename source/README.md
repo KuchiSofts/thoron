@@ -23,20 +23,17 @@ cargo run -q --release -p thoron-build -- source-tree materialize --upstream ups
 changed, missing or extra file is noticed. `materialize` writes the build tree that
 [`docs/build/WINDOWS.md`](../docs/build/WINDOWS.md) then applies to Chromium.
 
-## Files that are withheld
+## Nothing is withheld
 
-Two files of the series are recorded in `UPSTREAM.json` by their hash only and are not published here
-yet. The tree hash still verifies; `materialize` says which content is missing.
+Every file of the series is published here, so `materialize` writes the whole build tree from this folder and
+the pinned commit (ROADMAP **P2.25**). Until 2026-12-12 two files were recorded by their hash only; the owner
+decided both that day:
 
-- `other/thorium-default-api-keys.patch`: it carries Google API credentials that are not Thoron's. Whether
-  a release ships without them is ROADMAP **L.8**.
-- `other/thorium-build-config-and-simd.patch`: 36 of its lines come from an author who publishes no licence
-  (listed as NOT STATED in [`docs/legal/PATCH_LICENSES.md`](../docs/legal/PATCH_LICENSES.md)). It waits for
-  the author's permission, or the lines come out, ROADMAP **L.1**
-  ([`docs/legal/UNLICENSED_PATCHES.md`](../docs/legal/UNLICENSED_PATCHES.md)). The patch without those
-  lines, Thorium's and Chromium's text only, is published in
-  [`alternatives/`](alternatives/thorium-build-config-and-simd.without-36-lines.patch); it is not in the
-  series until the release build is made without an answer.
+- `other/thorium-default-api-keys.patch` is left out of the series and listed in `REMOVED.txt`: it carried
+  Google API credentials that are not Thoron's, and Thoron ships without them (ROADMAP **L.8**).
+- `other/thorium-build-config-and-simd.patch` is the version without the 36 lines from an author who
+  publishes no licence, Thorium's and Chromium's text only (BSD-3-Clause; ROADMAP **L.1**,
+  [`docs/legal/UNLICENSED_PATCHES.md`](../docs/legal/UNLICENSED_PATCHES.md), section 6).
 
 ## Licences and credit
 

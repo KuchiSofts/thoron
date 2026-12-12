@@ -1,5 +1,4 @@
-Origin: Thorium; the 36 lines that came only from Chromium_Clang (RobRich999), whose author publishes no
-licence, are taken out (docs/legal/UNLICENSED_PATCHES.md, section 6)
+Origin: Thorium, without the 36 lines that came only from Chromium_Clang (RobRich999) (docs/legal/UNLICENSED_PATCHES.md, section 6)
 Author: Thorium
 License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md

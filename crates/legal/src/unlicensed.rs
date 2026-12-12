@@ -8,7 +8,7 @@
 //!     docs/legal/PATCH_LICENSES.md       the inventory: its rows marked NOT STATED are the patches without a licence
 //!     tools/legal/patch_origins.tsv      the research: NOT STATED there and in the inventory for the same patches
 //!     source/UPSTREAM.json, overlay/     each of them is withheld (recorded by hash only) and not in the overlay;
-//!                                        nothing else is withheld except the files in OTHER_WITHHELD
+//!                                        nothing else is withheld
 //!     docs/legal/UNLICENSED_PATCHES.md   each of them has a section with the decision
 //! A row marked UNKNOWN is a problem too. With `--tree` the patch series is read as well: every patch has a row in
 //! the inventory, and a patch header says NOT STATED for exactly these patches. With `--release` a patch that still
@@ -37,8 +37,6 @@ pub const RESEARCH: &str = "tools/legal/patch_origins.tsv";
 pub const UPSTREAM: &str = "source/UPSTREAM.json";
 pub const OVERLAY: &str = "source/overlay";
 pub const DECISIONS: &str = "docs/legal/UNLICENSED_PATCHES.md";
-/// Withheld for another reason: it carries credentials that are not Thoron's (ROADMAP L.8).
-pub const OTHER_WITHHELD: [&str; 1] = ["other/thorium-default-api-keys.patch"];
 
 /// The patches the inventory marks NOT STATED, by name.
 pub fn without_licence(inventory_md: &str) -> Vec<String> {
@@ -150,13 +148,13 @@ pub fn problems(
     out.extend(
         withheld
             .iter()
-            .filter(|path| !OTHER_WITHHELD.contains(&path.as_str()) && !bare.contains(&posix_name(path)))
-            .map(|path| format!("{path}: withheld in {UPSTREAM}, but it has a licence and is no known exception")),
+            .filter(|path| !bare.contains(&posix_name(path)))
+            .map(|path| format!("{path}: withheld in {UPSTREAM}, but it has a licence")),
     );
     out.extend(
         overlay
             .iter()
-            .filter(|path| bare.contains(&posix_name(path)) || OTHER_WITHHELD.contains(&path.as_str()))
+            .filter(|path| bare.contains(&posix_name(path)))
             .map(|path| format!("{path}: in {OVERLAY}, so it is published; it must only be recorded by hash")),
     );
     let headings: Vec<&str> = splitlines(decisions_md)

@@ -1,9 +1,10 @@
 # Patches without a licence: what each one does and the way out
 
-Six patches of the series use code from authors who publish no licence. Without a licence the author
-keeps all rights, so Thoron does not publish these patches (they are withheld from
+Six patches of the series used code from authors who publish no licence. Without a licence the author
+keeps all rights, so Thoron did not publish these patches (they were withheld from
 [`source/`](../../source/README.md)) and may not release with them (ROADMAP **L.1**, **P2.15**,
-**P2.25**). This page decides each one. The changes themselves are a work order at the end; nothing in
+**P2.25**). This page decides each one. Since 2026-12-12 all six are resolved and nothing is withheld
+(see "Done on 2026-12-12" below). The changes themselves are a work order at the end; nothing in
 the series was changed for this page.
 
 Checked on 2026-11-16 against the series for Chromium 158.0.8127.30 on upstream commit `efc0fffc`.
@@ -397,7 +398,7 @@ The reply's link goes into [`PATCH_ORIGINS.md`](PATCH_ORIGINS.md) and the patch'
 Thorium's and Chromium's text only (BSD-3-Clause) and can be published.
 
 **Ready since 2026-11-22:** that patch, made by taking out exactly the 36 lines and nothing else of his, is
-[`source/alternatives/thorium-build-config-and-simd.without-36-lines.patch`](../../source/alternatives/thorium-build-config-and-simd.without-36-lines.patch),
+now [`source/overlay/other/thorium-build-config-and-simd.patch`](../../source/overlay/other/thorium-build-config-and-simd.patch) (the owner decided on 2026-12-12 to use it rather than ask for permission; Thoron 0.1.4 is built with it),
 published, with its header saying Thorium and BSD-3-Clause. What went: the four lines of hunk 3 (back to
 Chromium's own), and in `thinlto_optimize_default` (hunk 6) and `thinlto_optimize_max` (hunk 7) the link
 step's code generation level and the eleven options, with the blocks that held only them, the Windows variable
@@ -506,6 +507,16 @@ licence is itself a problem; this is the form for the release script.
 - The inventory was made again (154 patches, 0 UNKNOWN, 1 NOT STATED); `patch_licenses.py` reads a header up to the first file of a patch (finding 2); the release script runs `unlicensed_patches.py check` with `--release` (finding 1).
 - `source/` is exported with two withheld files: the credentials (L.8) and patch 6.
 - Left: patch 6 (section 6): the owner's question, or the 36 lines come out before the first release; findings 4 to 7 in `PATCH_ORIGINS.md` and `CREDITS.md`.
+
+## Done on 2026-12-12
+
+- Patch 6: the owner decided to use the patch without the 36 lines and not to ask for permission. It is
+  [`source/overlay/other/thorium-build-config-and-simd.patch`](../../source/overlay/other/thorium-build-config-and-simd.patch)
+  (Thorium, BSD-3-Clause); its research row is removed, because its header now states the licence.
+- The credentials patch left the series too (ROADMAP **L.8**), so `source/` withholds nothing and the
+  check has no withheld file left to compare.
+- The inventory was made again: 158 patches, 0 UNKNOWN, 0 NOT STATED. `unlicensed-patches check --release`
+  finds 0 patches without a licence. Thoron 0.1.4 (build 159.0.8154.3404) is built from this series.
 
 ## Work order
 

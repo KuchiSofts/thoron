@@ -366,6 +366,54 @@ mod archive_tests {
     }
 
     #[test]
+    fn test_real_release_tools_dry_run() {
+        // Set THORON_REAL_TOOLS_DIR=target/release after `cargo build --release --locked` of the seven
+        // user tools (ROADMAP R.2) to run a real release dry run with real PE checks, real --help runs,
+        // byte-for-byte archive reproducibility, SHA256SUMS, NOTES.md and publish verification.
+        let Ok(raw_dir) = std::env::var("THORON_REAL_TOOLS_DIR") else {
+            return;
+        };
+        if !cfg!(all(windows, target_arch = "x86_64")) {
+            return;
+        }
+        let tools_dir = PathBuf::from(raw_dir);
+        let f = ReleaseFixture::new();
+        let mut args = f.with_manifest(&[]);
+        args.extend(argv!["--tools", &tools_dir]);
+        let (code, out, err) = f.prepare_with(&args, Prep::default(), |h| {
+            h.tool_help = Box::new(rel::real_tool_help);
+        });
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.contains(&format!(
+                "release: {} holds the tools, each of which answered --help\n",
+                tools_zip()
+            )),
+            "{out}"
+        );
+        let archive = f.dist.join(tools_zip());
+        assert_eq!(zip_names(&archive), expected_names(VARIANT));
+        let first_bytes = fs::read(&archive).unwrap();
+        let digest = sha(&first_bytes);
+        assert!(read(&f.dist.join("SHA256SUMS")).contains(&format!("{digest}  {}\n", tools_zip())));
+        assert!(read(&f.dist.join("NOTES.md")).contains(&format!("| `{}` | `{digest}` |", tools_zip())));
+        f.minisign_stand_in(None);
+        assert_eq!(
+            rel::publish_problems(&f.dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+        // Second run into a fresh dist folder must produce byte-for-byte identical archive bytes.
+        let f2 = ReleaseFixture::new();
+        let mut args2 = f2.with_manifest(&[]);
+        args2.extend(argv!["--tools", &tools_dir]);
+        let (code2, out2, err2) = f2.prepare_with(&args2, Prep::default(), |h| {
+            h.tool_help = Box::new(rel::real_tool_help);
+        });
+        assert_eq!(code2, 0, "{out2}{err2}");
+        assert_eq!(fs::read(f2.dist.join(tools_zip())).unwrap(), first_bytes);
+    }
+
+    #[test]
     fn test_without_the_folder_there_is_no_archive_and_prepare_says_so() {
         let f = ReleaseFixture::new();
         let (code, out, err) = f.prepare(&[]);

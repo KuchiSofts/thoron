@@ -2913,4 +2913,44 @@ mod parity_tests {
         let (code, out, err) = f.publish(&calls);
         assert_eq!(code, 0, "{out}{err}");
     }
+
+    #[test]
+    fn test_perf_report_gate_and_notes_link() {
+        let f = ReleaseFixture::new();
+        let outside = f.root().join("outside.md");
+        fs::write(&outside, "# Outside\n").unwrap();
+        let mut bad_args = f.with_manifest(&[]);
+        bad_args.extend(argv!["--perf-report", outside]);
+        let (code, _, err) = f.prepare(&bad_args);
+        assert_eq!(code, 2);
+        assert!(err.contains("must live inside docs/perf/"), "{err}");
+        f.assert_nothing_packaged(None);
+
+        let report = f.repo.join("docs").join("perf").join("2026-12-11-0.1.1-to-0.1.2.md");
+        fs::create_dir_all(report.parent().unwrap()).unwrap();
+        fs::write(
+            &report,
+            "# Thoron 0.1.2 against Thoron 0.1.1 (ROADMAP Q.9), 2026-12-11\n\n\
+             ## Summary\n\n\
+             - Faster or lower: Start-up (1 profile) (-8.2%, -25.0 ms).\n\
+             - Release performance gate (Q.3): no regression.\n",
+        )
+        .unwrap();
+        let mut ok_args = f.with_manifest(&[]);
+        ok_args.extend(argv!["--perf-report", "docs/perf/2026-12-11-0.1.1-to-0.1.2.md"]);
+        let (code, out, err) = f.prepare(&ok_args);
+        assert_eq!(code, 0, "{out}{err}");
+        let notes = fs::read_to_string(f.dist.join("NOTES.md")).unwrap();
+        assert!(notes.contains("## Performance\n"), "{notes}");
+        assert!(
+            notes.contains(&format!(
+                "https://github.com/{GH_REPO}/blob/v{THORON}/docs/perf/2026-12-11-0.1.1-to-0.1.2.md"
+            )),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("- Faster or lower: Start-up (1 profile) (-8.2%, -25.0 ms)."),
+            "{notes}"
+        );
+    }
 }

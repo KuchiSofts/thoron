@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
     codec_check, cookie_persistence_check, credits_check, glic_check, language_detect_check, online_bench,
-    password_check, safe_browsing_check, sandbox_check, site_crash_check, soak, video_check,
+    password_check, safe_browsing_check, sandbox_check, site_crash_check, soak, update_perf, video_check,
 };
 
 const PROGRAM: &str = "thoron-qa-browser";
@@ -21,6 +21,7 @@ usage: thoron-qa-browser <command> [arguments]
 
 Thoron's checks of browser features and performance (tools/qa), 1:1 with the Python ones:
     online-bench              Speedometer, JetStream and MotionMark online
+    update-perf               before-and-after release speed test, charts and report (Q.9)
     soak                      hours of tabs opened and closed, and a limit on memory growth
     sandbox-check             the sandbox of the running browser and its negative control
     codec-check               video plays with a picture and without dropped frames
@@ -377,6 +378,115 @@ fn password_check_main(argv: &[String]) -> ExitCode {
     finish(password_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
+fn update_perf_main(argv: &[String]) -> ExitCode {
+    let Some(sub) = argv.first() else {
+        eprintln!(
+            "usage: {PROGRAM} update-perf {{report,run}} [arguments]\n\n{}",
+            update_perf::DOC
+        );
+        return ExitCode::from(2);
+    };
+    let rest = &argv[1..];
+    match sub.as_str() {
+        "-h" | "--help" => {
+            println!(
+                "usage: {PROGRAM} update-perf {{report,run}} [arguments]\n\n{}",
+                update_perf::DOC
+            );
+            ExitCode::SUCCESS
+        }
+        "report" => {
+            let opts = [
+                Opt::new("--before-offline", Kind::Text).help("Q.1 offline JSON from thoron-qa bench (before)"),
+                Opt::new("--after-offline", Kind::Text).help("Q.1 offline JSON from thoron-qa bench (after)"),
+                Opt::new("--before-online", Kind::Text).help("Q.1 online JSON from online-bench (before)"),
+                Opt::new("--after-online", Kind::Text).help("Q.1 online JSON from online-bench (after)"),
+                Opt::new("--before-label", Kind::Text).help("label for the previous release"),
+                Opt::new("--after-label", Kind::Text).help("label for the new release"),
+                Opt::new("--date", Kind::Text).help("report date YYYY-MM-DD (default: UTC today)"),
+                Opt::new("--notes", Kind::Text).help("Markdown file explaining why measures changed"),
+                Opt::new("--out", Kind::Text)
+                    .required()
+                    .help("output Markdown report path (e.g. docs/perf/2026-12-11-0.1.1-to-0.1.2.md)"),
+            ];
+            let a = parse!("update-perf report", update_perf::REPORT_DOC, opts, rest);
+            let options = update_perf::ReportOptions {
+                before_offline: a.get("--before-offline").map(PathBuf::from),
+                after_offline: a.get("--after-offline").map(PathBuf::from),
+                before_online: a.get("--before-online").map(PathBuf::from),
+                after_online: a.get("--after-online").map(PathBuf::from),
+                before_label: a.get("--before-label").map(String::from),
+                after_label: a.get("--after-label").map(String::from),
+                date: a.get("--date").map(String::from),
+                notes: a.get("--notes").map(PathBuf::from),
+                out: path(&a, "--out"),
+            };
+            finish(update_perf::report_main(&options, &mut io::stdout(), &mut io::stderr()))
+        }
+        "run" => {
+            let opts = [
+                Opt::new("--before", Kind::Text)
+                    .required()
+                    .help("previous release browser executable"),
+                Opt::new("--after", Kind::Text)
+                    .required()
+                    .help("new release browser executable"),
+                Opt::new("--before-label", Kind::Text)
+                    .required()
+                    .help("label for the previous release (e.g. Thoron 0.1.1)"),
+                Opt::new("--after-label", Kind::Text)
+                    .required()
+                    .help("label for the new release (e.g. Thoron 0.1.2)"),
+                Opt::new("--work", Kind::Text)
+                    .required()
+                    .help("scratch folder for throwaway profiles and raw JSON"),
+                Opt::new("--out", Kind::Text)
+                    .required()
+                    .help("output Markdown report path"),
+                Opt::new("--offline-only", Kind::Flag).help("skip online browserbench.org suites"),
+                Opt::new("--runs", Kind::Int).help("offline memory/idle/4-profile runs per series (default 5)"),
+                Opt::new("--startup-runs", Kind::Int).help("offline 1-profile start-up runs per series (default 30)"),
+                Opt::new("--online-runs", Kind::Int).help("interleaved rounds per online suite (default 4)"),
+                Opt::new("--series", Kind::Int).help("offline series count (default 3)"),
+                Opt::new("--warmup", Kind::Int).help("offline warm-up runs dropped (default 1)"),
+                Opt::new("--date", Kind::Text).help("report date YYYY-MM-DD (default: UTC today)"),
+                Opt::new("--notes", Kind::Text).help("Markdown file explaining why measures changed"),
+                Opt::new("--switch", Kind::List).help("extra switch passed to online suites; may be repeated"),
+            ];
+            let a = parse!("update-perf run", update_perf::RUN_DOC, opts, rest);
+            let options = update_perf::RunOptions {
+                before: path(&a, "--before"),
+                after: path(&a, "--after"),
+                before_label: text(&a, "--before-label", "Before"),
+                after_label: text(&a, "--after-label", "After"),
+                work: path(&a, "--work"),
+                out: path(&a, "--out"),
+                offline_only: a.flag("--offline-only"),
+                runs: a.int("--runs").unwrap_or(5),
+                startup_runs: a.int("--startup-runs").unwrap_or(30),
+                online_runs: a.int("--online-runs").unwrap_or(4),
+                series: a.int("--series").unwrap_or(3),
+                warmup: a.int("--warmup").unwrap_or(1),
+                date: a.get("--date").map(String::from),
+                notes: a.get("--notes").map(PathBuf::from),
+                switches: a.list("--switch"),
+            };
+            finish(update_perf::run_main(
+                &update_perf::Runner::default(),
+                &options,
+                &mut io::stdout(),
+                &mut io::stderr(),
+            ))
+        }
+        other => {
+            eprintln!(
+                "usage: {PROGRAM} update-perf {{report,run}} [arguments]\n{PROGRAM} update-perf: error: unknown subcommand {other}"
+            );
+            ExitCode::from(2)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     // children get only the standard handles named for them, as from Python's subprocess
     thoron_common::python::keep_std_handles_from_children();
@@ -391,6 +501,7 @@ fn main() -> ExitCode {
     let rest = &argv[1..];
     match command.replace('_', "-").as_str() {
         "online-bench" => online_bench_main(rest),
+        "update-perf" => update_perf_main(rest),
         "soak" => soak_main(rest),
         "sandbox-check" => sandbox_check_main(rest),
         "codec-check" => codec_check_main(rest),

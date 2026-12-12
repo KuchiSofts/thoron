@@ -818,3 +818,74 @@ fn test_notes_that_cannot_be_written_end_as_python_did() {
         format!("FileNotFoundError: [Errno 2] No such file or directory: {shown}\n")
     );
 }
+
+#[test]
+fn test_perf_report_is_linked_and_summarised_in_notes() {
+    let r = Repos::new();
+    let perf_dir = r.repo.join("docs").join("perf");
+    fs::create_dir_all(&perf_dir).unwrap();
+    let report = perf_dir.join("2026-12-11-0.1.1-to-0.1.2.md");
+    fs::write(
+        &report,
+        "# Thoron 0.1.2 against Thoron 0.1.1 (ROADMAP Q.9), 2026-12-11\n\n\
+         ## Summary\n\n\
+         - Faster or lower: Start-up (1 profile) (-10.9%, -35.0 ms).\n\
+         - Release performance gate (Q.3): no regression.\n\n\
+         ## Offline measures\n",
+    )
+    .unwrap();
+
+    let parsed = cl::read_perf_report(
+        &r.repo,
+        &report,
+        Some(crate::release::perf_report_url(
+            "KuchiSofts/thoron",
+            "v0.1.2",
+            "docs/perf/2026-12-11-0.1.1-to-0.1.2.md",
+        )),
+    )
+    .unwrap();
+    assert_eq!(parsed.path, "docs/perf/2026-12-11-0.1.1-to-0.1.2.md");
+    assert_eq!(parsed.summary.len(), 2);
+
+    let mut release = r.release();
+    release.perf_report = Some(parsed);
+    let notes = cl::render(&release).unwrap();
+    assert!(notes.contains("## Performance\n"));
+    assert!(notes.contains(
+        "[`docs/perf/2026-12-11-0.1.1-to-0.1.2.md`](https://github.com/KuchiSofts/thoron/blob/v0.1.2/docs/perf/2026-12-11-0.1.1-to-0.1.2.md)"
+    ));
+    assert!(notes.contains("- Faster or lower: Start-up (1 profile) (-10.9%, -35.0 ms)."));
+    assert!(notes.find("## Performance").unwrap() < notes.find("## Downloads").unwrap());
+
+    // CLI wiring with --perf-report relative to --repo
+    let out = r.tmp.join("NOTES.md");
+    let mut args = cli_args(&r, &out);
+    args.extend(strings(&["--perf-report", "docs/perf/2026-12-11-0.1.1-to-0.1.2.md"]));
+    let (code, _, err) = main_of(&args);
+    assert_eq!(code, 0, "stderr: {err}");
+    let cli_notes = fs::read_to_string(&out).unwrap();
+    assert!(cli_notes.contains("[`docs/perf/2026-12-11-0.1.1-to-0.1.2.md`](docs/perf/2026-12-11-0.1.1-to-0.1.2.md)"));
+}
+
+#[test]
+fn test_perf_report_refuses_outside_docs_perf_empty_and_non_markdown() {
+    let r = Repos::new();
+    let perf_dir = r.repo.join("docs").join("perf");
+    fs::create_dir_all(&perf_dir).unwrap();
+
+    let outside = r.tmp.join("outside.md");
+    fs::write(&outside, "# Outside\n").unwrap();
+    let err = cl::read_perf_report(&r.repo, &outside, None).unwrap_err();
+    assert!(err.0.contains("must live inside docs/perf/"));
+
+    let empty = perf_dir.join("empty.md");
+    fs::write(&empty, "  \n").unwrap();
+    let err = cl::read_perf_report(&r.repo, &empty, None).unwrap_err();
+    assert!(err.0.contains("is empty"));
+
+    let json = perf_dir.join("raw.json");
+    fs::write(&json, "{}\n").unwrap();
+    let err = cl::read_perf_report(&r.repo, &json, None).unwrap_err();
+    assert!(err.0.contains("must be a .md file"));
+}

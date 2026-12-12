@@ -5,6 +5,7 @@
 //! checks they replace: the same arguments, output, files and exit codes.
 //!
 //! - [`online_bench`]: Speedometer, JetStream and MotionMark from browserbench.org (ROADMAP Q.1);
+//! - [`update_perf`]: before-and-after release speed comparison, SVG charts and report (ROADMAP Q.9);
 //! - [`soak`]: hours of opening and closing tabs, and a limit on memory growth (Q.4);
 //! - [`sandbox_check`]: the sandbox of the running browser, three witnesses and a negative control (S.5);
 //! - [`codec_check`] and [`video_check`]: video plays, with a picture and smoothly (P5.7, Q.8);
@@ -29,6 +30,7 @@ pub mod sandbox_check;
 pub mod site_crash_check;
 pub mod soak;
 pub use thoron_qa::static_files;
+pub mod update_perf;
 pub mod util;
 pub mod video_check;
 

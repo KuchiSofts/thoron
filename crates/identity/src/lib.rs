@@ -104,6 +104,21 @@ pub const BRANDING_VALUES: [(&str, &str); 8] = [
     ("MAC_BUNDLE_ID", "org.kuchisofts.Thoron"),
 ];
 
+/// A file icon of `branding/thoron/file-icons/` (ROADMAP B.5).
+fn file_icon(name: &str) -> String {
+    format!("branding/thoron/file-icons/{name}.ico")
+}
+
+/// (the icon in this repository, the file of the tree it makes): the file icons of the types Chromium shows with
+/// its HTML icon, which ks-file-type-icons.patch gives icons of their own. The folder must be there; the file is
+/// made when it is not.
+pub static NEW_ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+    ["shtml", "xhtml", "mhtml", "svg", "webp"]
+        .iter()
+        .map(|t| (file_icon(t), format!("chrome/app/theme/chromium/win/chromium_{t}.ico")))
+        .collect()
+});
+
 /// (the icon in this repository, the file of the tree it replaces)
 pub static ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
     const THEME: &str = "chrome/app/theme";
@@ -112,8 +127,9 @@ pub static ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
     let svg = "branding/thoron/thoron-logo.svg".to_string();
     let mut map = vec![
         (ico.clone(), format!("{THEME}/chromium/win/chromium.ico")),
-        (ico.clone(), format!("{THEME}/chromium/win/chromium_doc.ico")),
-        (ico.clone(), format!("{THEME}/chromium/win/chromium_pdf.ico")),
+        // the icons of the files Thoron opens (B.5): HTML and PDF where Chromium has them
+        (file_icon("html"), format!("{THEME}/chromium/win/chromium_doc.ico")),
+        (file_icon("pdf"), format!("{THEME}/chromium/win/chromium_pdf.ico")),
         (png(150), format!("{THEME}/chromium/win/tiles/Logo.png")),
         (png(70), format!("{THEME}/chromium/win/tiles/SmallLogo.png")),
         (svg.clone(), format!("{THEME}/chromium/product_logo.svg")),
@@ -1027,6 +1043,20 @@ pub fn apply(src: &Path, repo: &Path, opts: &Options) -> Result<Summary, Failure
             let old = read_bytes(&d)?;
             let new = read_bytes(&s)?;
             if old != new {
+                planned.set(d, new);
+                icons += 1;
+            }
+        }
+    }
+    for (source, dest) in NEW_ICON_MAP.iter() {
+        let (s, d) = (py_join(repo, source), py_join(src, dest));
+        if !s.is_file() {
+            problems.push(format!("missing icon source {source}"));
+        } else if !d.parent().is_some_and(Path::is_dir) {
+            problems.push(format!("missing icon folder of {dest} (unexpected tree)"));
+        } else {
+            let new = read_bytes(&s)?;
+            if !d.is_file() || read_bytes(&d)? != new {
                 planned.set(d, new);
                 icons += 1;
             }

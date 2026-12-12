@@ -69,6 +69,50 @@ fn test_a_clean_run_has_no_problems() {
     assert_eq!(count(&found), 0);
 }
 
+/// The file types as a good install registers them (`listed`) and as uninstall leaves them (nothing).
+fn file_types(installed: bool) -> Value {
+    let mut types = Map::new();
+    for (extension, _, index) in FILE_TYPES {
+        let icon = if installed {
+            format!(r"C:\Program Files\Thoron\Application\thoron.exe,{index}")
+        } else {
+            String::new()
+        };
+        types.insert(extension.into(), json!({"icon": icon, "listed": installed}));
+    }
+    Value::Map(types)
+}
+
+#[test]
+fn test_each_file_type_shows_its_own_icon_and_is_gone_after_uninstall() {
+    let mut r = good();
+    r.insert("file_types".into(), file_types(true));
+    r.insert("file_types_after".into(), file_types(false));
+    assert_eq!(file_type_problems(&r), Vec::<String>::new());
+    let steps: Vec<String> = problems(&r).into_iter().map(|(step, _)| step).collect();
+    assert_eq!(steps[..2], ["install".to_string(), "file types".to_string()]);
+
+    let mut wrong = file_types(true).into_object().unwrap();
+    wrong.insert(".svg".into(), json!({"icon": r"C:\x\thoron.exe,3", "listed": true}));
+    wrong.insert(".webp".into(), json!({"icon": r"C:\x\thoron.exe,11", "listed": false}));
+    let mut left = file_types(false).into_object().unwrap();
+    left.insert(".mhtml".into(), json!({"icon": r"C:\x\thoron.exe,9", "listed": true}));
+    r.insert("file_types".into(), Value::Map(wrong));
+    r.insert("file_types_after".into(), Value::Map(left));
+    assert_eq!(
+        file_type_problems(&r),
+        [
+            "ThoronMHT is still there after uninstall",
+            ".mhtml still offers ThoronMHT after uninstall",
+            r#"ThoronSVG's icon is "C:\\x\\thoron.exe,3", not thoron.exe's icon 10"#,
+            ".webp does not offer ThoronWEBP",
+        ]
+    );
+
+    // results from before B.5 have no file types: no step for them
+    assert!(!problems(&good()).iter().any(|(step, _)| step == "file types"));
+}
+
 #[test]
 fn test_each_failure_lands_in_its_step() {
     let cases = [

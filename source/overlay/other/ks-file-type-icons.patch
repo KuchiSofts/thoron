@@ -1,0 +1,321 @@
+Thoron: the files Thoron opens get icons of their own on Windows.
+
+Chromium gives every web file it registers one HTML icon and PDF files a PDF icon. Thoron registers SHTML,
+XHTML (.xht and .xhtml), MHTML, SVG and WebP files with a ProgID of their own each (the base app id and the
+type, such as ThoronSVG), whose icon is the type's own: a page with Thoron's mark and a band in the type's
+colour with its name. The icons are in the browser's program after Chromium's (indices 7 to 11; the files
+come from branding/thoron/file-icons/ through the identity step). A type that was set to open with Thoron's
+HTML ProgID before still counts as Thoron's and keeps that ProgID listed (it shows the HTML icon until
+the user picks Thoron for it again), and uninstalling removes the new ProgIDs and their values.
+Chromium branding only: Google Chrome's icon list is left as it is.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/chrome/app/chrome_dll_resource.h b/chrome/app/chrome_dll_resource.h
+index 28e38d971347aaeb17d254cf5cae98e90cb43096..721c579e166ff3f06cb73f7ab47c225dea1db228 100644
+--- a/chrome/app/chrome_dll_resource.h
++++ b/chrome/app/chrome_dll_resource.h
+@@ -40,6 +40,12 @@
+ #define IDR_X007_PDF_DOC                130
+ #define IDR_X008_ISOLATED               131
+ #define IDR_X009_OMNIBOX_EVERYWHERE     132
++// Thoron: the icons of the file types with an icon of their own (ks-file-type-icons.patch).
++#define IDR_X010_SHTML_DOC              133
++#define IDR_X011_XHTML_DOC              134
++#define IDR_X012_MHTML_DOC              135
++#define IDR_X013_SVG_DOC                136
++#define IDR_X014_WEBP_DOC               137
+ 
+ // clang-format on
+ 
+diff --git a/chrome/app/chrome_exe.rc b/chrome/app/chrome_exe.rc
+index 40e0c2736eddf077248c863052ba2b1f4941713c..e9c4a01fd8a0ab66306345b5bed5e07d21db8697 100644
+--- a/chrome/app/chrome_exe.rc
++++ b/chrome/app/chrome_exe.rc
+@@ -81,6 +81,12 @@ IDR_X006_HTML_DOC       ICON       "theme\\chromium\\win\\chromium_doc.ico"
+ IDR_X007_PDF_DOC        ICON       "theme\\chromium\\win\\chromium_pdf.ico"
+ IDR_X008_ISOLATED       ICON       "theme\\chromium\\win\\isolated.ico"
+ IDR_X009_OMNIBOX_EVERYWHERE ICON   "theme\\chromium\\win\\omnibox_everywhere.ico"
++// Thoron: the file types with an icon of their own (ks-file-type-icons.patch).
++IDR_X010_SHTML_DOC      ICON       "theme\\chromium\\win\\chromium_shtml.ico"
++IDR_X011_XHTML_DOC      ICON       "theme\\chromium\\win\\chromium_xhtml.ico"
++IDR_X012_MHTML_DOC      ICON       "theme\\chromium\\win\\chromium_mhtml.ico"
++IDR_X013_SVG_DOC        ICON       "theme\\chromium\\win\\chromium_svg.ico"
++IDR_X014_WEBP_DOC       ICON       "theme\\chromium\\win\\chromium_webp.ico"
+ #endif
+ 
+ 
+diff --git a/chrome/common/chrome_icon_resources_win.h b/chrome/common/chrome_icon_resources_win.h
+index 62c87c86a201aa1f086f3c17742fde1b6d755b5e..979d94a622e9de5ce27ef61738f38af4c0bb10c0 100644
+--- a/chrome/common/chrome_icon_resources_win.h
++++ b/chrome/common/chrome_icon_resources_win.h
+@@ -69,6 +69,12 @@ enum {
+ 
+   // The Chromium Omnibox Everywhere icon.
+   kOmniboxEverywhereIndex = 6,
++  // Thoron: the file types with an icon of their own (ks-file-type-icons.patch).
++  kShtmlDocIndex = 7,
++  kXhtmlDocIndex = 8,
++  kMhtmlDocIndex = 9,
++  kSvgDocIndex = 10,
++  kWebpDocIndex = 11,
+ #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
+ };
+ 
+diff --git a/chrome/installer/setup/uninstall.cc b/chrome/installer/setup/uninstall.cc
+index a514afcedd1d6aff57e2a635c27db6797d12df38..07cbe091b0ed420234f700f6ad2ee5dfa08af48b 100644
+--- a/chrome/installer/setup/uninstall.cc
++++ b/chrome/installer/setup/uninstall.cc
+@@ -428,6 +428,17 @@ void RemoveFiletypeRegistration(const InstallerState& installer_state,
+               prog_id_pred) == ConditionalDeleteResult::DELETED) {
+         cleared_assocs.push_back(association);
+       }
++      // Thoron: a type with a ProgID of its own (ks-file-type-icons.patch).
++      const std::wstring type_prefix =
++          ShellUtil::GetFileTypeProgIdPrefix(association);
++      if (!type_prefix.empty() &&
++          DeleteRegistryValueIf(
++              root, base::StrCat({classes_path, association}).c_str(),
++              WorkItem::kWow64Default, nullptr,
++              ValueEquals(type_prefix + browser_entry_suffix)) ==
++              ConditionalDeleteResult::DELETED) {
++        cleared_assocs.push_back(association);
++      }
+     }
+     if (DeleteRegistryValueIf(root,
+                               base::StrCat({classes_path, L".pdf"}).c_str(),
+@@ -628,6 +639,14 @@ bool DeleteChromeRegistrationKeys(const InstallerState& installer_state,
+                                     browser_entry_suffix);
+   DeleteSoftwareClassesSubkey(root, chrome_prog_id);
+ 
++  // Thoron: delete {root}\Software\Classes\ThoronSVG and the other ProgIDs of
++  // the file types with an icon of their own (ks-file-type-icons.patch).
++  for (const auto& type : ShellUtil::kFileTypeIcons) {
++    DeleteSoftwareClassesSubkey(
++        root, ShellUtil::GetFileTypeProgIdPrefix(type.extension) +
++                  browser_entry_suffix);
++  }
++
+   // TODO(crbug.com/40384442): Delete ChromePDF ProgId once support for
+   // PDF docs has landed.
+ 
+@@ -754,6 +773,13 @@ bool DeleteChromeRegistrationKeys(const InstallerState& installer_state,
+                     {file_assoc_key, ShellUtil::kRegOpenWithProgids});
+     DeleteRegistryValue(root, open_with_progids_key, WorkItem::kWow64Default,
+                         html_prog_id);
++    // Thoron: the ProgID of a type with an icon of its own.
++    const std::wstring type_prefix =
++        ShellUtil::GetFileTypeProgIdPrefix(association);
++    if (!type_prefix.empty()) {
++      DeleteRegistryValue(root, open_with_progids_key, WorkItem::kWow64Default,
++                          type_prefix + browser_entry_suffix);
++    }
+   }
+   DeleteRegistryValue(
+       root,
+diff --git a/chrome/installer/util/shell_util.cc b/chrome/installer/util/shell_util.cc
+index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..6d6ba79c766dd09f2bea7f2693018333d5c59079 100644
+--- a/chrome/installer/util/shell_util.cc
++++ b/chrome/installer/util/shell_util.cc
+@@ -50,6 +50,7 @@
+ #include "base/win/windows_version.h"
+ #include "chrome/common/chrome_constants.h"
+ #include "chrome/common/chrome_switches.h"
++#include "chrome/common/chrome_icon_resources_win.h"
+ #include "chrome/install_static/install_constants.h"
+ #include "chrome/install_static/install_details.h"
+ #include "chrome/install_static/install_modes.h"
+@@ -139,6 +140,17 @@ std::wstring GetPDFProgId(const std::wstring& suffix) {
+       base::StrCat({install_static::GetPDFProgIdPrefix(), suffix}), suffix);
+ }
+ 
++// Thoron: the ProgID of `extension`: its own for a type with an icon of its
++// own (ShellUtil::kFileTypeIcons), the browser's for every other.
++std::wstring GetFileTypeProgId(std::wstring_view extension,
++                               const std::wstring& suffix) {
++  const std::wstring prefix = ShellUtil::GetFileTypeProgIdPrefix(extension);
++  if (prefix.empty()) {
++    return GetBrowserProgId(suffix);
++  }
++  return LegalizeNewProgId(base::StrCat({prefix, suffix}), suffix);
++}
++
+ // Returns the browser's application name. This application name will be
+ // suffixed as is appropriate for the current install. This is the name that is
+ // registered with Default Programs on Windows and that should thus be used to
+@@ -309,6 +321,22 @@ void GetChromeProgIdEntries(
+   app_info.file_type_icon_index = install_static ::GetPDFIconResourceIndex();
+   app_info.application_icon_index = chrome_icon_index;
+   GetProgIdEntries(app_info, entries);
++
++  // Thoron: a ProgID for each file type with an icon of its own, written once
++  // for the extensions that share one (.xht and .xhtml).
++  std::vector<std::wstring> written;
++  for (const auto& type : ShellUtil::kFileTypeIcons) {
++    app_info.prog_id = GetFileTypeProgId(type.extension, suffix);
++    if (std::ranges::find(written, app_info.prog_id) != written.end()) {
++      continue;
++    }
++    written.push_back(app_info.prog_id);
++    app_info.file_type_name = base::StrCat(
++        {install_static::GetBaseAppName(), L" ", type.description});
++    app_info.file_type_icon_index = type.icon_index;
++    app_info.application_icon_index = chrome_icon_index;
++    GetProgIdEntries(app_info, entries);
++  }
+ }
+ 
+ // This method returns a list of the registry entries needed to declare a
+@@ -390,11 +418,12 @@ void GetShellIntegrationEntries(
+       capabilities + L"\\Startmenu", L"StartMenuInternet", reg_app_name));
+ 
+   const std::wstring html_prog_id(GetBrowserProgId(suffix));
+-  // Associate ordinary files with the HTML Prog ID (e.g., "ChromeHTML").
++  // Associate ordinary files with the HTML Prog ID (e.g., "ChromeHTML"), and
++  // Thoron's file types with an icon of their own with their own ProgID.
+   for (auto association : ShellUtil::kPotentialFileAssociations) {
+     entries->push_back(std::make_unique<RegistryEntry>(
+         capabilities + L"\\FileAssociations", std::wstring(association),
+-        html_prog_id));
++        GetFileTypeProgId(association, suffix)));
+   }
+   // Associate .pdf files with the PDF Prog ID (e.g., "ChromePDF").
+   entries->push_back(std::make_unique<RegistryEntry>(
+@@ -455,7 +484,12 @@ void GetChromeAppRegistrationEntries(
+ 
+   const std::wstring html_prog_id(GetBrowserProgId(suffix));
+   for (auto association : ShellUtil::kPotentialFileAssociations) {
+-    GetAppExtRegistrationEntries(html_prog_id, association, entries);
++    const std::wstring prog_id = GetFileTypeProgId(association, suffix);
++    // Thoron: a type with a ProgID of its own is offered with that one. The
++    // browser's ProgID an earlier version listed for it is left in place, so
++    // a choice the user made with it keeps a listed handler; uninstall
++    // removes both.
++    GetAppExtRegistrationEntries(prog_id, association, entries);
+   }
+   GetAppExtRegistrationEntries(GetPDFProgId(suffix), L".pdf", entries);
+ 
+@@ -536,10 +570,9 @@ void GetXPStyleDefaultBrowserUserEntries(
+     const std::wstring& suffix,
+     std::vector<std::unique_ptr<RegistryEntry>>* entries) {
+   // File extension associations.
+-  std::wstring html_prog_id(GetBrowserProgId(suffix));
+   for (std::wstring_view ext : ShellUtil::kDefaultFileAssociations) {
+-    GetAppDefaultRegistrationEntries(html_prog_id, std::wstring(ext), true,
+-                                     entries);
++    GetAppDefaultRegistrationEntries(GetFileTypeProgId(ext, suffix),
++                                     std::wstring(ext), true, entries);
+   }
+ 
+   // Protocols associations.
+@@ -971,8 +1004,16 @@ ShellUtil::DefaultState ProbeCurrentDefaultHandlers(
+     if (FAILED(hr))
+       return ShellUtil::NOT_DEFAULT;
+     const bool is_pdf = type == AT_FILEEXTENSION && identifier == L".pdf";
++    // Thoron: a type with a ProgID of its own is Thoron's with that ProgID, or
++    // with the browser's one a choice made before it had its own.
++    const std::wstring type_prefix =
++        type == AT_FILEEXTENSION
++            ? ShellUtil::GetFileTypeProgIdPrefix(identifier)
++            : std::wstring();
+     if (browser_prog_id.compare(current_app) == 0 ||
+-        (is_pdf && pdf_prog_id.compare(current_app) == 0)) {
++        (is_pdf && pdf_prog_id.compare(current_app) == 0) ||
++        (!type_prefix.empty() &&
++         base::StrCat({type_prefix, suffix}).compare(current_app) == 0)) {
+       continue;
+     }
+ 
+@@ -1515,6 +1556,27 @@ const wchar_t* ShellUtil::kRegApplicationIcon = L"ApplicationIcon";
+ const wchar_t* ShellUtil::kRegApplicationCompany = L"ApplicationCompany";
+ const wchar_t* ShellUtil::kRegOpenWithProgids = L"OpenWithProgids";
+ 
++// Thoron: the file types with an icon of their own (see shell_util.h).
++// static
++const std::array<ShellUtil::FileTypeIcon, 6> ShellUtil::kFileTypeIcons = {{
++    {L".shtml", L"SHT", icon_resources::kShtmlDocIndex, L"SHTML Document"},
++    {L".xht", L"XHT", icon_resources::kXhtmlDocIndex, L"XHTML Document"},
++    {L".xhtml", L"XHT", icon_resources::kXhtmlDocIndex, L"XHTML Document"},
++    {L".mhtml", L"MHT", icon_resources::kMhtmlDocIndex, L"MHTML Document"},
++    {L".svg", L"SVG", icon_resources::kSvgDocIndex, L"SVG Image"},
++    {L".webp", L"WEBP", icon_resources::kWebpDocIndex, L"WebP Image"},
++}};
++
++// static
++std::wstring ShellUtil::GetFileTypeProgIdPrefix(std::wstring_view extension) {
++  for (const auto& type : kFileTypeIcons) {
++    if (base::FilePath::CompareEqualIgnoreCase(extension, type.extension)) {
++      return base::StrCat({install_static::GetBaseAppId(), type.tag});
++    }
++  }
++  return std::wstring();
++}
++
+ ShellUtil::ShortcutProperties::ShortcutProperties(ShellChange level_in)
+     : level(level_in), icon_index(0), pin_to_taskbar(false), options(0U) {}
+ 
+diff --git a/chrome/installer/util/shell_util.h b/chrome/installer/util/shell_util.h
+index b77c7a2cb9ad9893fa6057919de4cc60cc500929..24b6c6cbe8ca6d3e0a6d89d6fac0b45d7e14d975 100644
+--- a/chrome/installer/util/shell_util.h
++++ b/chrome/installer/util/shell_util.h
+@@ -447,6 +447,23 @@ class ShellUtil {
+                                      ShortcutOperation operation,
+                                      bool* pinned = nullptr);
+ 
++  // Thoron (ks-file-type-icons.patch): the file types shown with an icon of
++  // their own, each with a ProgID of its own: the base app id followed by
++  // `tag` (e.g. "ThoronSVG"), the icon at `icon_index` of the browser's
++  // program and `description` after the app's name. Every other type of
++  // kPotentialFileAssociations keeps the browser ProgID and its HTML icon.
++  struct FileTypeIcon {
++    std::wstring_view extension;
++    const wchar_t* tag;
++    int icon_index;
++    const wchar_t* description;
++  };
++  static const std::array<FileTypeIcon, 6> kFileTypeIcons;
++
++  // The ProgID prefix of `extension` (e.g. "ThoronSVG" for ".svg"), or the
++  // empty string for a type without an icon of its own.
++  static std::wstring GetFileTypeProgIdPrefix(std::wstring_view extension);
++
+   // Returns the string "|icon_path|,|icon_index|" (see, for example,
+   // http://msdn.microsoft.com/library/windows/desktop/dd391573.aspx).
+   static std::wstring FormatIconLocation(const base::FilePath& icon_path,
+diff --git a/chrome/installer/util/shell_util_unittest.cc b/chrome/installer/util/shell_util_unittest.cc
+index c58ef2a0c44c60bfd2091c4cbabd6768ef4273b4..c8f1314e1a196a224c78a4bb74703b5d556502d1 100644
+--- a/chrome/installer/util/shell_util_unittest.cc
++++ b/chrome/installer/util/shell_util_unittest.cc
+@@ -1397,6 +1397,30 @@ TEST_F(ShellUtilRegistryTest, GetApplicationForProgId) {
+   EXPECT_EQ(exe_path, base::FilePath(kTestOpenCommand));
+ }
+ 
++// Thoron (ks-file-type-icons.patch): each file type with an icon of its own
++// is one Thoron registers, and its ProgID is the base app id and its tag, short
++// enough for a per-user suffix.
++TEST(ShellUtilTest, FileTypeIconsHaveProgIdsOfTheirOwn) {
++  for (const auto& type : ShellUtil::kFileTypeIcons) {
++    EXPECT_TRUE(std::ranges::find(ShellUtil::kPotentialFileAssociations,
++                                  type.extension) !=
++                ShellUtil::kPotentialFileAssociations.end())
++        << std::wstring(type.extension);
++    const std::wstring prefix =
++        ShellUtil::GetFileTypeProgIdPrefix(type.extension);
++    EXPECT_EQ(prefix,
++              base::StrCat({install_static::GetBaseAppId(), type.tag}));
++    // A per-user suffix is 27 characters; a ProgID is at most 39.
++    EXPECT_LE(prefix.length() + 27, 39u) << prefix;
++  }
++  EXPECT_EQ(ShellUtil::GetFileTypeProgIdPrefix(L".SVG"),
++            ShellUtil::GetFileTypeProgIdPrefix(L".svg"));
++  EXPECT_EQ(ShellUtil::GetFileTypeProgIdPrefix(L".xht"),
++            ShellUtil::GetFileTypeProgIdPrefix(L".xhtml"));
++  EXPECT_TRUE(ShellUtil::GetFileTypeProgIdPrefix(L".html").empty());
++  EXPECT_TRUE(ShellUtil::GetFileTypeProgIdPrefix(L".pdf").empty());
++}
++
+ TEST(ShellUtilTest, BuildAppModelIdBasic) {
+   std::vector<std::wstring> components;
+   const std::wstring base_app_id(install_static::GetBaseAppId());

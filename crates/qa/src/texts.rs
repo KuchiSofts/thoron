@@ -55,6 +55,9 @@ program inside it (thoron-qa-sandbox-inside, which the check copies in from --to
 
     install    runs the installer for the user (`--silent --do-not-launch-chrome`, from the Sandbox's own disk):
                Thoron's program, its version folder and its entry among the installed programs are there
+    file types SHTML, XHTML (.xht, .xhtml), MHTML, SVG and WebP files have a ProgID of their own (ThoronSHT,
+               ThoronXHT, ThoronMHT, ThoronSVG, ThoronWEBP; B.5) whose icon is the type's own in thoron.exe
+               (7 to 11), and each type offers it ("Open with"); after the uninstall none of it is left
     task       the daily update task (P3.10): a per-user install registers it in Task Scheduler for the user
                (the installed version's ThoronSetup.exe --scheduled, with the user's own rights); started, its
                run waits in the queue for a network (the Sandbox has none), and ThoronSetup --scheduled run
@@ -71,8 +74,8 @@ program inside it (thoron-qa-sandbox-inside, which the check copies in from --to
                is closed and Thoron started again it runs from the newer version folder, new_thoron.exe is
                gone and the profile is kept. For every user of the PC the installer ends the running browser
                and updates in place instead (status 2; Thorium's installer patch)
-    uninstall  runs Thoron's own uninstaller (`--uninstall --force-uninstall`, no question asked): the program
-               and its entry are gone, and the profile, with a file put into it, is kept, as it is by default
+    uninstall  runs Thoron's own uninstaller (`--uninstall --force-uninstall`, no question asked): the program,
+               its entry and the file types' ProgIDs are gone, and the profile, with a file put into it, is kept, as it is by default
 
 With --system-level every step is the one for all users of the PC: the installer and uninstaller get
 `--system-level`, the program goes to Program Files and its entry to the PC's list; the profile stays the

@@ -464,9 +464,23 @@ mod apply_tests {
 
     #[test]
     fn test_icon_sources_exist_in_the_repo() {
-        for (source, _) in ICON_MAP.iter() {
+        for (source, _) in ICON_MAP.iter().chain(NEW_ICON_MAP.iter()) {
             assert!(repo().join(source).is_file(), "{source}");
         }
+    }
+
+    #[test]
+    fn test_the_new_file_icons_are_made_and_then_left_alone() {
+        let tree = set_up("new-icons");
+        let (source, dest) = &NEW_ICON_MAP[0];
+        assert!(!tree.src.join(dest).exists());
+        apply(&tree.src, &repo(), &strings_only()).unwrap();
+        assert_eq!(
+            fs::read(tree.src.join(dest)).unwrap(),
+            fs::read(repo().join(source)).unwrap()
+        );
+        let again = apply(&tree.src, &repo(), &strings_only()).unwrap();
+        assert_eq!(again.icons, 0);
     }
 
     #[test]

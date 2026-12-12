@@ -20,13 +20,13 @@ pub const TAGLINE: [&str; 2] = [
 ];
 pub const FONT: &str = "Segoe UI, Roboto, Arial, sans-serif";
 
-/// Deep violet, from the logo's darkest blade to near black, with the logo's light violet as a soft glow.
+/// Deep indigo, from the logo's darkest blade to near black, with the logo's indigo as a soft glow.
 fn background(width: i64, height: i64) -> String {
     format!(
         "  <defs>\n    <linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" \
-         stop-color=\"#2B1258\"/>\n      <stop offset=\"1\" stop-color=\"#120726\"/>\n    </linearGradient>\n    \
+         stop-color=\"#1E1B4B\"/>\n      <stop offset=\"1\" stop-color=\"#0B0A24\"/>\n    </linearGradient>\n    \
          <radialGradient id=\"glow\" cx=\"0.26\" cy=\"0.5\" r=\"0.45\">\n      <stop offset=\"0\" \
-         stop-color=\"#894EEF\" stop-opacity=\"0.35\"/>\n      <stop offset=\"1\" stop-color=\"#894EEF\" \
+         stop-color=\"#4F46E5\" stop-opacity=\"0.35\"/>\n      <stop offset=\"1\" stop-color=\"#4F46E5\" \
          stop-opacity=\"0\"/>\n    </radialGradient>\n  </defs>\n  <rect width=\"{width}\" height=\"{height}\" \
          fill=\"url(#bg)\"/>\n  <rect width=\"{width}\" height=\"{height}\" fill=\"url(#glow)\"/>\n"
     )
@@ -48,8 +48,8 @@ fn layout(
          {height}\">\n{}  <svg x=\"{MARGIN}\" y=\"{}\" width=\"{logo}\" height=\"{logo}\" viewBox=\"0 0 512 \
          512\">{inner}</svg>\n  <text x=\"{x0}\" y=\"{name_y}\" font-family=\"{FONT}\" font-size=\"{name_size}\" \
          font-weight=\"600\" fill=\"#FFFFFF\">{NAME}</text>\n  <text x=\"{}\" y=\"{line_y}\" font-family=\"{FONT}\" \
-         font-size=\"{line_size}\" fill=\"#D9CCFF\">{}</text>\n  <text x=\"{}\" y=\"{second_y}\" \
-         font-family=\"{FONT}\" font-size=\"{line_size}\" fill=\"#D9CCFF\">{}</text>\n</svg>\n",
+         font-size=\"{line_size}\" fill=\"#C7D2FE\">{}</text>\n  <text x=\"{}\" y=\"{second_y}\" \
+         font-family=\"{FONT}\" font-size=\"{line_size}\" fill=\"#C7D2FE\">{}</text>\n</svg>\n",
         background(width, height),
         (height - logo).div_euclid(2),
         x0 + indent,

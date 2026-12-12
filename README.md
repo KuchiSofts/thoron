@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-82%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `████████████████░░░░` 193 of 234 tasks done (82%) · roadmap updated 2026-12-11
+**Overall:** `█████████████████░░░` 196 of 234 tasks done (84%) · roadmap updated 2026-12-12
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -214,7 +214,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 7/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████░░░░░░░░░░░░` | 3/8 | In progress |
-| [Branding (B)](ROADMAP.md#branding-b) | `█████████░░░░░░░░░░░` | 3/7 | In progress |
+| [Branding (B)](ROADMAP.md#branding-b) | `█████████████████░░░` | 6/7 | In progress |
 | [Rust tools (R)](ROADMAP.md#rust-tools-r) | `█████████████░░░░░░░` | 4/6 | In progress |
 
 **What's next**
@@ -489,9 +489,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] B.2: Final asset set: colour and mono SVG, PNG 16-512, multi-size `.ico`
 - [x] B.3: Chromium resource integration: product logos, `.ico`, installer images, Linux icons, About page and new-tab logo
 - [ ] B.4: Release-page and social preview visuals
-- [ ] B.5: File type icons: Thoron's own icons for the files it opens (PDF, HTML and HTM, XHTML, SHTML, SVG, WEBP, MHTML and the other types it registers), one professional set drawn with the Thoron icon, each type recognisable at a glance and sharp at every size Windows and Linux show (16 to 256 px, high-DPI screens, light and dark)
-- [ ] B.6: A new Thoron icon: a deeper indigo, a look of its own, top quality, clear on every device, resolution and screen (16 to 1024 px, 100 to 400 % scaling, light and dark backgrounds, taskbar, Start menu, desktop, tabs); it uses the whole of its square where the system allows it (on the desktop it fills all the space it can, with no wasted margin)
-- [ ] B.7: The Thoron icon as the loading animation: while a page loads, its tab shows the Thoron icon turning, smooth and sharp at every scale, instead of Chromium's spinner; the system's reduce-motion setting is followed
+- [x] B.5: File type icons: Thoron's own icons for the files it opens (PDF, HTML and HTM, XHTML, SHTML, SVG, WEBP, MHTML and the other types it registers), one professional set drawn with the Thoron icon, each type recognisable at a glance and sharp at every size Windows and Linux show (16 to 256 px, high-DPI screens, light and dark)
+- [x] B.6: A new Thoron icon: a deeper indigo, a look of its own, top quality, clear on every device, resolution and screen (16 to 1024 px, 100 to 400 % scaling, light and dark backgrounds, taskbar, Start menu, desktop, tabs); it uses the whole of its square where the system allows it (on the desktop it fills all the space it can, with no wasted margin)
+- [x] B.7: The Thoron icon as the loading animation: while a page loads, its tab shows the Thoron icon turning, smooth and sharp at every scale, instead of Chromium's spinner; the system's reduce-motion setting is followed
 
 **Rust tools (R)**
 

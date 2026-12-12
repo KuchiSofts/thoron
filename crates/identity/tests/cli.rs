@@ -227,7 +227,7 @@ fn a_tree_is_renamed_with_its_translations_then_left_alone() {
         out,
         format!(
             "fake GRIT read chromium_strings.grd\n{}",
-            summary(2, 4, 1, 35, 102, true)
+            summary(2, 4, 1, 40, 107, true)
         )
     );
     assert_eq!(files(&src), before);
@@ -239,7 +239,7 @@ fn a_tree_is_renamed_with_its_translations_then_left_alone() {
         out,
         format!(
             "fake GRIT read chromium_strings.grd\n{}",
-            summary(2, 4, 1, 35, 102, false)
+            summary(2, 4, 1, 40, 107, false)
         )
     );
     let xtb = fs::read_to_string(src.join(XTB)).unwrap();

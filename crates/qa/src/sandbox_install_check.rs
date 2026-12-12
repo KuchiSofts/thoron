@@ -51,6 +51,17 @@ pub const NEW_VERSION_UPDATED: i64 = 2;
 /// the user's update setting as automatic and the copy as a per-user one, and went for the manifest.
 pub const SCHEDULED_NO_NETWORK: &str = "4";
 
+/// The file types the installer gives a ProgID and an icon of their own (ROADMAP B.5, ks-file-type-icons.patch):
+/// extension, ProgID, and the index of the type's icon in thoron.exe.
+pub const FILE_TYPES: [(&str, &str, i64); 6] = [
+    (".shtml", "ThoronSHT", 7),
+    (".xht", "ThoronXHT", 8),
+    (".xhtml", "ThoronXHT", 8),
+    (".mhtml", "ThoronMHT", 9),
+    (".svg", "ThoronSVG", 10),
+    (".webp", "ThoronWEBP", 11),
+];
+
 /// The findings of a run, as the script saved them.
 pub type Results = Map;
 /// What each step found wrong, by step, in the order the steps run.
@@ -145,6 +156,9 @@ pub fn problems(r: &Results) -> Problems {
     }
     // in the order the steps run; the task step runs between install and start (P3.10)
     let mut out: Problems = vec![("install".into(), install)];
+    if r.contains_key("file_types") {
+        out.push(("file types".into(), file_type_problems(r)));
+    }
     if let Some(task) = task {
         out.push(("task".into(), task));
     }
@@ -174,6 +188,32 @@ pub fn problems(r: &Results) -> Problems {
         uninstall.push("the profile was not kept".into());
     }
     out.push(("uninstall".into(), uninstall));
+    out
+}
+
+/// What the file types' registration showed wrong (B.5): after install, each type's ProgID shows the type's icon
+/// of thoron.exe and is offered for the type; after uninstall, neither is left.
+pub fn file_type_problems(r: &Results) -> Vec<String> {
+    let mut out = Vec::new();
+    for (extension, prog_id, index) in FILE_TYPES {
+        let installed = field(get(r, "file_types"), extension);
+        let icon = field_text(installed, "icon", "");
+        if !icon.to_lowercase().ends_with(&format!("\\thoron.exe,{index}")) {
+            out.push(format!("{prog_id}'s icon is {icon:?}, not thoron.exe's icon {index}"));
+        }
+        if !py::truthy_of(field(installed, "listed")) {
+            out.push(format!("{extension} does not offer {prog_id}"));
+        }
+        if r.contains_key("file_types_after") {
+            let after = field(get(r, "file_types_after"), extension);
+            if !field_text(after, "icon", "").is_empty() {
+                out.push(format!("{prog_id} is still there after uninstall"));
+            }
+            if py::truthy_of(field(after, "listed")) {
+                out.push(format!("{extension} still offers {prog_id} after uninstall"));
+            }
+        }
+    }
     out
 }
 

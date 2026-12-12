@@ -27,6 +27,18 @@ pub const UNINSTALL_ARGS: [&str; 3] = ["--uninstall", "--force-uninstall", "--ve
 /// The task's program run directly, as Task Scheduler runs it each day.
 pub const SCHEDULED_ARGS: [&str; 2] = ["--scheduled", "--variant=win-x64-avx2"];
 /// The program the task is changed to when a person switches it off.
+/// Whether a registry name is this ProgID, alone or with a per-user suffix (`ThoronSVG` or `ThoronSVG.<suffix>`),
+/// case ignored.
+pub fn is_prog_id(name: &str, prog_id: &str) -> bool {
+    match name.get(..prog_id.len()) {
+        Some(head) if head.eq_ignore_ascii_case(prog_id) => {
+            let rest = &name[prog_id.len()..];
+            rest.is_empty() || (rest.len() > 1 && rest.starts_with('.'))
+        }
+        _ => false,
+    }
+}
+
 pub const OTHER_PROGRAM: &str = r"C:\Windows\System32\where.exe";
 /// The task's fields read from its XML.
 pub const TASK_FIELDS: [&str; 6] = [
@@ -537,6 +549,35 @@ impl<'a> Script<'a> {
         Ps::Int(self.system.pids("thoron").len() as i64)
     }
 
+    /// Each file type's registration (B.5): its ProgID's icon ("" when the ProgID is not there) and whether the
+    /// type offers the ProgID (a value of that name in its OpenWithProgids). A per-user install names its ProgIDs
+    /// with the user's suffix (ThoronSVG.<suffix>), so a name counts with or without one.
+    fn file_types(&self) -> Ps {
+        let classes = format!(r"{}\Software\Classes", self.uninstall_key);
+        let keys = self.system.subkeys(&classes).unwrap_or_default();
+        Ps::ordered(
+            thoron_qa::sandbox_install_check::FILE_TYPES
+                .iter()
+                .map(|(extension, prog_id, _)| {
+                    let icon = keys
+                        .iter()
+                        .find(|name| is_prog_id(name, prog_id))
+                        .map(|name| self.system.registry_text(&format!(r"{classes}\{name}\DefaultIcon"), ""))
+                        .unwrap_or_default();
+                    let listed = self
+                        .system
+                        .value_names(&format!(r"{classes}\{extension}\OpenWithProgids"))
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|name| is_prog_id(name, prog_id));
+                    (
+                        *extension,
+                        Ps::ordered([("icon", Ps::Str(icon)), ("listed", Ps::Bool(listed))]),
+                    )
+                }),
+        )
+    }
+
     fn list_of(names: Vec<String>) -> Ps {
         Ps::List(names.into_iter().map(Ps::Str).collect())
     }
@@ -554,6 +595,7 @@ impl<'a> Script<'a> {
             r.set("entry_name", Ps::Str(name));
             r.set("entry_version", Ps::Str(version));
         }
+        r.set("file_types", self.file_types());
 
         self.mark(r, "task");
         let task = self.task("install")?;
@@ -616,6 +658,7 @@ impl<'a> Script<'a> {
         system.sleep(5000);
         r.set("program_after", Ps::Bool(system.exists(&self.exe)));
         r.set("entry_after", Ps::Bool(self.entry().is_some()));
+        r.set("file_types_after", self.file_types());
         r.set("profile_after", Ps::Bool(system.exists(&self.marker)));
         r.set(
             "local_state_after",

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Thoron logo "Vortex", single-colour mark for monochrome/symbolic use. (c) 2026 KuchiSofts, CC BY 4.0 -->
-  <g fill="#000000">
+  <!-- Thoron logo "Indigo Vortex", single-colour mark for monochrome/symbolic use, to the edge of its square. (c) 2026 KuchiSofts, CC BY 4.0 -->
+  <g fill="#000000" transform="translate(256 256) scale(1.085) translate(-256 -256)">
     <path d="M200.2 136.4 A200 200 0 0 1 384.5 58.1 A236 236 0 0 1 398.0 444.5 A200 200 0 0 0 387.5 244.5 A132 132 0 0 0 200.2 136.4 Z"/>
     <path d="M387.5 267.5 A200 200 0 0 1 363.1 466.3 A236 236 0 0 1 21.8 284.8 A200 200 0 0 0 200.2 375.6 A132 132 0 0 0 387.5 267.5 Z"/>
     <path d="M180.3 364.1 A200 200 0 0 1 20.3 243.6 A236 236 0 0 1 348.2 38.8 A200 200 0 0 0 180.3 147.9 A132 132 0 0 0 180.3 364.1 Z"/>

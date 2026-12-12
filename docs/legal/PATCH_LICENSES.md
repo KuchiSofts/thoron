@@ -84,12 +84,14 @@ Summary: BSD-3-Clause: 149, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `ks-authors-page-default-csp.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-ffmpeg-158-hevc-x86-pred.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-ffmpeg-158-no-duplicate-bswapdsp.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-file-type-icons.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-crates.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-engine.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-hook.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-gpc.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-remove-easter-egg-pages.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-security-flag-warnings.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-tab-loading-icon.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-thoron-version.patch` | Thoron | BSD-3-Clause | patch header |
 | `linux-disable-custom-titlebar-default.patch` | chromium-ubuntu-build (saiarcot895), Thorium | BSD-3-Clause | research: credited in upstream docs/PATCHES.md (title-bar-default-system patch); its debian/copyright licenses debian/patches as the patched sources (Chromium, BSD-3-Clause) |
 | `linux-memory-details-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |

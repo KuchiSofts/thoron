@@ -1,8 +1,12 @@
 # Thoron brand assets
 
-## The logo: "Vortex"
+## The logo: "Indigo Vortex"
 
-A ring of three turning blades in one hue, violet in three depths, around a violet core, with a white
+Since 2026-12-11 (Thoron 0.1.3) the logo is the Vortex below in a deeper indigo, grown to the edge of its square
+so it uses all the space an icon has (ROADMAP B.6): the owner chose it from three concepts, concept A in
+[`concepts/2026-12-11/`](concepts/2026-12-11/). The shapes, the band and the design rules are the Vortex's.
+
+The Vortex: a ring of three turning blades in one hue, in three depths, around a core, with a white
 band between them. It sits in the family of the round emblems of Chromium-based browsers, a coloured ring
 around a core, and is drawn its own way: the blades have curved edges, so the ring seems to turn, and
 the colour is Thoron's violet. It replaces "Radiant Core" (2026-11-07), whose idea it keeps: a core with
@@ -19,6 +23,7 @@ that study (it was shown as "Vortex Mono"); all three are in [`concepts/2026-11-
 | `thoron-logo-mono-white.svg` | The same mark in white, 24 px: the small mark next to the title of the settings, history, downloads and extensions pages in dark mode (the identity step puts it in place of Chromium's) |
 | `png/thoron_<size>.png`, `thoron.ico` | Generated raster sizes (16-512 px) and the Windows multi-size icon: regenerate, never edit by hand |
 | `social/thoron-social-preview.png` (1280 x 640), `social/thoron-release-banner.png` (1280 x 320), each with its `.svg` | The repository's social preview (GitHub, Settings, Social preview) and the banner at the top of every release's notes: regenerate, never edit by hand |
+| `file-icons/<type>.svg`, `<type>-small.svg`, `png/<type>_<size>.png`, `<type>.ico` | The icons of the files Thoron opens (HTML, SHTML, XHTML, MHTML, SVG, WEBP, PDF): a page with the mark and a band in the type's colour with its name, without the name up to 32 px. The identity step puts the `.ico` files in the browser's program, and the Windows installer gives each type its own (ROADMAP B.5): regenerate, never edit by hand |
 | `png/thoron_wordmark.png`, `png/thoron_wordmark_white.png` | The mark plus the name "thoron" (342 x 64), dark and white text, where Chromium shows a product wordmark: regenerate, never edit by hand |
 
 ### Concepts for a new icon in indigo (ROADMAP B.6, 2026-12-11)
@@ -33,10 +38,13 @@ asset from it:
   core white inside an indigo ring; a tile reads the same on any background.
 - **C, Indigo Orbit**: the blades to the edge around a deep indigo band and a glowing core, no white.
 
-Until one is chosen the Vortex below stays the logo.
+The owner chose A on 2026-12-11.
 
-Colours: light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, deep violet `#5E34A0` to
-`#461B89` (each blade a soft gradient), core `#6D28D9`, band `#FFFFFF`.
+Colours: light indigo `#A5B4FC` to `#818CF8`, indigo `#5B5BEA` to `#4338CA`, deep indigo `#312E81` to
+`#1E1B4B` (each blade a soft gradient), core a soft radial `#6366F1` to `#3730A3`, band `#FFFFFF`. Every drawing
+is scaled by 1.085 around its centre, so the blades reach the edge of the 512 square. The violet Vortex
+(2026-11-11 to 2026-12-10) used light violet `#B097FA` to `#9A80E6`, violet `#894EEF` to `#7235DA`, deep violet
+`#5E34A0` to `#461B89` and a `#6D28D9` core.
 
 **Design rules:**
 - The mark has no text (the wordmark adds the name next to it).
@@ -54,7 +62,11 @@ cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-log
 cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron --sizes 252 504 70 150
 cargo run -q -p thoron-branding -- wordmark --svg branding/thoron/thoron-logo.svg --out branding/thoron/png
 cargo run -q -p thoron-branding -- social --svg branding/thoron/thoron-logo.svg --out branding/thoron/social
+cargo run -q -p thoron-branding -- file-icons --svg branding/thoron/thoron-logo.svg --small-svg branding/thoron/thoron-logo-small.svg --out branding/thoron/file-icons
 ```
+
+Each file type has its own colour, so it is told apart at 16 px, where its name cannot be read: HTML `#E8590C`,
+SHTML `#A16207`, XHTML `#7E22CE`, MHTML `#0E7490`, SVG `#15803D`, WEBP `#BE185D`, PDF `#DC2626`.
 
 ## Licence
 

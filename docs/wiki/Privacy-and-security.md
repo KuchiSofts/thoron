@@ -50,7 +50,6 @@ build for 240 seconds and refuse the release when it contacts a host the page do
 | `update.googleapis.com`, `edgedl.me.gvt1.com` | Chromium's component updater: certificate revocations, the certificate transparency log list, file type rules for downloads and other components |
 | `clients2.google.com`, `clients2.googleusercontent.com`, `chromewebstore.googleapis.com` | Only where other programs registered extensions for Google Chrome in the Windows registry: their update check, download and Web Store details. Those extensions stay disabled until you approve them |
 | `ublockorigin.github.io`, `malware-filter.gitlab.io` | Thoron adblock's filter lists |
-| `safebrowsing.googleapis.com` | Safe Browsing's lists of dangerous sites |
 
 A release build also contacts:
 
@@ -76,8 +75,9 @@ automatically (its default). No request is sent.
 - Without a Google API key, a build counts Safe Browsing as off, instead of a switch that protects nothing,
   and the browser asks again before a program is saved.
 
-Whether the first release carries Google API keys of Thoron's own is still open (roadmap item L.8). The
-measurements and the choice are in
+Thoron ships without Google API keys since 0.1.4 (roadmap item L.8), so Google's Safe Browsing is off and
+a fresh profile no longer asks `safebrowsing.googleapis.com` for its lists (measured on 0.1.4). Thoron
+adblock's phishing list stops listed hosts without contacting them. The measurements and the choice are in
 [SAFE_BROWSING.md](https://github.com/KuchiSofts/thoron/blob/main/docs/security/SAFE_BROWSING.md).
 
 ## The sandbox

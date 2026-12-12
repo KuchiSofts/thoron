@@ -48,10 +48,10 @@ Component: Patches originating from ungoogled-chromium and ungoogled-chromium-wi
 Component: Patches using code from Chromium_Clang (RobRich999), Supermium (win32ss) and
            electron-chromium-codecs (Muril-o)
   Copyright: their respective authors
-  Licence:   NOT STATED: these authors publish no licence. The 6 affected patches of the
-             Chromium 158 series are listed in docs/legal/PATCH_ORIGINS.md; each needs the author's
-             permission, or a rewrite, before the first Thoron release (ROADMAP L.1). The code from
-             chromium-win64 (Hibbiki) and chromium-patches (qcasey) is no longer used.
+  Licence:   NOT STATED: these authors publish no licence. Since Thoron 0.1.4 no patch of the
+             series uses their code: the 6 affected patches were dropped or rewritten (ROADMAP L.1,
+             docs/legal/UNLICENSED_PATCHES.md). The code from chromium-win64 (Hibbiki) and
+             chromium-patches (qcasey) is no longer used either.
 
 The origin and licence of every patch is listed in docs/legal/PATCH_LICENSES.md.
 

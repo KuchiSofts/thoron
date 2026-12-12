@@ -35,7 +35,8 @@ How to read it:
 - Recommended: both, and never a dead switch. Thoron adblock gets a phishing list by default and is
   the protection every build has. Google's Safe Browsing stays as the second layer, standard protection
   only, in a build that has a key Thoron owns. A build without such a key starts with Safe Browsing off
-  instead of on and broken. Only the key itself needs the owner (section 7).
+  instead of on and broken. Only the key itself needed the owner; on 2026-12-12 the owner decided
+  against one (section 7.2).
 
 ## 2. What was measured, and how
 
@@ -377,7 +378,9 @@ files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patc
 - Later, if wanted: let the security lists be looked for more often than they ask (the badware list
   asks for 5 days).
 
-**7.2 The key** (the owner, ROADMAP L.8)
+**7.2 The key** (the owner, ROADMAP L.8): not taken. On 2026-12-12 the owner decided that Thoron ships
+without Google's keys and without a key of its own; Thoron 0.1.4 is the first such build. The plan as it
+was written:
 
 - The owner creates a Google Cloud project, switches on the Safe Browsing API only, makes one API key
   restricted to that API, and asks for the quota a release needs. No OAuth client: sign-in and sync are
@@ -420,12 +423,15 @@ when the
 phishing and the malware page are both blocked, by Safe Browsing or by Thoron adblock, and says which.
 Its unit tests (`crates/qa-browser/src/tests/test_safe_browsing_check.rs`) cover the decisions, not the run.
 
-With today's build it passes because of upstream's keys. It is the test of ROADMAP S.14 once 7.1 is
-built (it then passes with Safe Browsing off too) and of 7.2 once there is a key.
+Run on Thoron 0.1.4 (159.0.8154.3404, no keys) on 2026-12-12: Google's four test pages open, because
+Safe Browsing is off and the two rules of 7.1 for those addresses are not built yet (ROADMAP **S.18**), so
+the check fails. A host taken from the phishing list, opened with no name resolvable except the list's own
+hosts and the test site, was reported as `adblock` ("Thoron blocked this page") without being contacted.
+Once S.18 is built the check passes with Safe Browsing off.
 
 ## 9. Open points
 
-- The key and its quota (7.2): the owner.
+- The two rules for Google's test addresses (7.1, ROADMAP **S.18**).
 - Whether a key of Thoron's own is taken by the download check, and how often the list update repeats:
   measure with the first build that has one.
 - The Settings page without a key, a visible window, a signed-in profile and Linux were not measured.

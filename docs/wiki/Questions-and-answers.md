@@ -72,9 +72,9 @@ identifier. Every host a fresh profile contacts by itself is listed, with the re
 
 ### Can I sign in to Google and use sync?
 
-Signing in to Google in the browser, Chrome sync, translation and Google's Safe Browsing need Google API keys.
-Whether the first release ships with keys of Thoron's own or without any is still open (roadmap item L.8).
-Without keys, those features are off.
+No. Signing in to Google in the browser, Chrome sync, translation and Google's Safe Browsing need Google API
+keys, and Thoron ships without them since 0.1.4 (roadmap item L.8). Signing in to Google sites in a tab works
+as in any browser. Harmful pages are stopped by Thoron adblock's phishing and malware lists instead.
 
 ## Features
 

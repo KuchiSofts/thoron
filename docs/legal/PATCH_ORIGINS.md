@@ -58,8 +58,9 @@ commits that Thorium's docs name.
 - No GPL-2.0-only code. Vanadium is GPL-2.0-only, which cannot be combined with GPL-3.0. No current
   patch uses its code.
 - 8 patches use code from authors who publish no licence ("not stated"). Without a licence the
-  author keeps all rights, so these are release blockers until the author gives permission or the
-  change is rewritten from scratch:
+  author keeps all rights, so these were release blockers until the author gave permission or the
+  change was rewritten from scratch. All 8 are resolved since 2026-12-12 (the table is as found; what
+  was done is in [UNLICENSED_PATCHES.md](UNLICENSED_PATCHES.md)):
 
 | Patch | Author | What is needed |
 |---|---|---|
@@ -94,7 +95,7 @@ Re-run on 2026-11-08 for the series rebased to Chromium 158.0.8127.30 (ROADMAP *
 - The ten new Thoron patches carry `Origin:` and `License:` headers (BSD-3-Clause).
 
 Done on 2026-11-16 (docs/legal/UNLICENSED_PATCHES.md): three dropped, one written again, one trimmed;
-only `thorium-build-config-and-simd.patch` waited for its author; on 2026-12-12 its 36 lines from him were taken out instead (the owner's decision), so no patch is without a licence. Before that, the six patches that
+only `thorium-build-config-and-simd.patch` waited for its author; on 2026-12-12 its 36 lines from that author were taken out instead (the owner's decision), so no patch is without a licence. Before that, the six patches that
 needed permission or a rewrite were the five RobRich999 ones (one also
 Muril-o) and the profile reversion part of `disable-encryption.patch` (win32ss) in the table above.
 What each one does, what Thoron would lose without it and the way out are in

@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 199 of 234 tasks done (85%) · roadmap updated 2026-12-12
+**Overall:** `█████████████████░░░` 199 of 235 tasks done (85%) · roadmap updated 2026-12-12
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -210,7 +210,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 77/86 | In progress |
-| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/17 | In progress |
+| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/18 | In progress |
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 7/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` | 5/8 | In progress |
@@ -444,6 +444,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] S.15: Turn off the Google contacts a fresh profile makes without need: optimization guide models (`optimizationguide-pa.googleapis.com`), Google sign-in checks (`accounts.google.com`), the `www.google.com` requests and connections, Google's time service, and the manifest of Google's on-device AI models, measured in `docs/security/NETWORK.md`
 - [x] S.16: Chromium's Gemini plumbing ("Glic") in a browser that cannot use it: Chromium 158 registers its internal "Gemini in Chrome" component extension in every profile it opens and shows "AI innovations" in Settings, a feature Thoron does not want: Gemini works for a Google account signed in to the browser, which the Google credentials inherited from upstream still allow (L.8); turn the feature and its component off by default, so that nothing of it is loaded or shown
 - [x] S.17: Memory safety: which of Thoron's own code reads data from the internet, and in which language
+- [ ] S.18: Two rules of Thoron adblock's own for Google's test addresses (`testsafebrowsing.appspot.com/s/phishing.html` and `.../s/malware.html`, as page rules), so that a build without Google's keys can be shown to stop a harmful page (`docs/security/SAFE_BROWSING.md`, 7.1)
 
 **Quality & performance (Q)**
 
@@ -481,7 +482,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [ ] L.5: Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
 - [x] L.6: No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `thoron-audit binary-policy` enforces it
 - [ ] L.7: Remove those binaries from the repository's git history as well, and include them in the GitHub Support cache request (D.6)
-- [x] L.8: Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own; kept for now by the owner's decision (2026-11-09); the patch that carries them is withheld from `source/` (P2.25), so the repository does not publish them
+- [x] L.8: Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own
 
 **Branding (B)**
 

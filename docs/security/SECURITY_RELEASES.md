@@ -188,8 +188,9 @@ Commands are run from the repository root in the build window of
     name its source (step 11) or the build tree has no whole text of the GPL, when the build's browser
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
-    fail the linter or do not name the version. `--security` and
-    `--highlights` put the fixes and the hand-written opening into `NOTES.md` (section 5).
+    fail the linter or do not name the version. `--security` and `--highlights` put the fixes and the
+    hand-written opening into `NOTES.md` (section 5), and `--perf-report` links the before-and-after
+    speed report from `docs/perf/` (ROADMAP Q.9).
     `--manifest-key` makes the signed update manifest ([`MANIFEST.md`](../update/MANIFEST.md), section
     10); `--critical` goes with class A and E.
 
@@ -198,6 +199,7 @@ Commands are run from the repository root in the build window of
         --variant win-x64-avx2 --previous <last build version> --buildinfo <out dir>\BUILDINFO.json `
         --dist <release folder> --repo . --since <last release tag> --chromium-old <old version> `
         --security security.json --highlights highlights.md --minisign-key <key file> `
+        --perf-report docs/perf/<before-to-after>.md `
         --sandbox-evidence <thoron-qa-browser sandbox-check's evidence file> `
         --tools <the source's target\release, built with cargo build --release --locked> `
         --manifest-key <key file> --manifest-public-key <public key> --gh-repo KuchiSofts/thoron `
@@ -216,8 +218,13 @@ Commands are run from the repository root in the build window of
       beyond their files, or with a file that is not what their `SHA256SUMS` lists; it makes one
       `SHA256SUMS`, one set of notes listing every file, and one update manifest naming every variant,
       signed, and `publish` then takes that folder.
-    - Leave `--highlights` out when there is nothing to say by hand, and `--critical` out for class C
+    - Leave `--highlights` out when there is nothing to say by hand, `--perf-report` out for the very
+      first release (before a previous release exists to compare against), and `--critical` out for class C
       and D. A `security.json` that is not a list of fixes stops `prepare` before anything is packaged.
+    - For every release after the first, generate the `--perf-report` in `docs/perf/` with
+      `thoron-qa-browser update-perf run` (or `update-perf report` from saved Q.1 JSON files) and commit
+      the report and its SVG charts before running `prepare`; `prepare` refuses a file outside `docs/perf/`
+      and links the report at the release's tag in `NOTES.md` with its summary bullets (ROADMAP Q.9).
     - `--previous-manifest` is the `update.json` of the newest release. The very first manifest is made
       with `--first-manifest --min-updater-version <build version>` instead.
     - The release folder also gets the portable `.zip` (made from `<out dir>\Chrome-bin`, or the folder

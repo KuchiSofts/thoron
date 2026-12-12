@@ -5,7 +5,7 @@
 //! script's order, and findings the check on the PC passes or fails as it did the script's.
 
 use thoron_common::pyjson::{Map, Value};
-use thoron_qa::sandbox_install_check::{delta_problems, problems, update_problems, Problems};
+use thoron_qa::sandbox_install_check::{delta_problems, problems, update_problems, Problems, FILE_TYPES};
 
 use super::fake_system::{FakeSystem, SID};
 use crate::install_logon::*;
@@ -45,9 +45,33 @@ fn task_xml(app: &str, version: &str, enabled: bool) -> Vec<u8> {
     .into_bytes()
 }
 
-/// What the installer leaves: the program, a version folder with setup.exe, its entry and the task.
+/// What the installer registers for the file types with an icon of their own (B.5), under HKCU: or HKLM:. A
+/// per-user install's ProgIDs carry the user's suffix.
+fn register_file_types(s: &FakeSystem, root: &str, app: &str) {
+    let suffix = if root == "HKCU:" {
+        ".ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    } else {
+        ""
+    };
+    for (extension, prog_id, index) in FILE_TYPES {
+        let prog_id = format!("{prog_id}{suffix}");
+        s.texts.borrow_mut().push((
+            format!(r"{root}\Software\Classes\{prog_id}\DefaultIcon"),
+            String::new(),
+            format!(r"{app}\thoron.exe,{index}"),
+        ));
+        s.registry.borrow_mut().insert(
+            format!(r"{root}\Software\Classes\{extension}\OpenWithProgids"),
+            vec![(prog_id, 0)],
+        );
+    }
+}
+
+/// What the installer leaves: the program, a version folder with setup.exe, its entry, the task and the file
+/// types.
 fn install(s: &FakeSystem, version: &str) {
     let app = app(s);
+    register_file_types(s, "HKCU:", &app);
     s.put(&format!(r"{app}\thoron.exe"), b"MZ");
     s.put(&format!(r"{app}\{version}\Installer\setup.exe"), b"MZ");
     s.put(&format!(r"{app}\{version}\ThoronSetup.exe"), b"MZ");
@@ -58,11 +82,14 @@ fn install(s: &FakeSystem, version: &str) {
     s.tasks.borrow_mut().push(task_name());
 }
 
-/// What the uninstaller takes away: the program, its entry and the task (the profile stays).
+/// What the uninstaller takes away: the program, its entry, the task and the file types (the profile stays).
 fn uninstall(s: &FakeSystem) {
     let app = format!(r"{}\", app(s));
     s.files.borrow_mut().retain(|path, _| !path.starts_with(&app));
     s.texts.borrow_mut().clear();
+    s.registry
+        .borrow_mut()
+        .retain(|key, _| !key.ends_with("OpenWithProgids"));
     s.tasks.borrow_mut().clear();
 }
 
@@ -129,6 +156,16 @@ fn starts(s: &FakeSystem) -> Vec<String> {
 fn run(s: &FakeSystem) -> u8 {
     let mut out = Vec::new();
     logon(s, &mut out)
+}
+
+#[test]
+fn test_a_prog_id_counts_alone_or_with_a_user_s_suffix() {
+    assert!(is_prog_id("ThoronSVG", "ThoronSVG"));
+    assert!(is_prog_id("thoronsvg.ABC", "ThoronSVG"));
+    assert!(!is_prog_id("ThoronSVG.", "ThoronSVG"));
+    assert!(!is_prog_id("ThoronSVGX", "ThoronSVG"));
+    assert!(!is_prog_id("ThoronSV", "ThoronSVG"));
+    assert!(!is_prog_id("ThoronHTM.ABC", "ThoronSVG"));
 }
 
 #[test]
@@ -316,6 +353,7 @@ fn test_an_install_for_every_user_runs_with_system_level_and_has_no_task() {
             Box::new(move |s: &FakeSystem| {
                 s.put(&format!(r"{app}\thoron.exe"), b"MZ");
                 s.put(&format!(r"{app}\{OLD}\Installer\setup.exe"), b"MZ");
+                register_file_types(s, "HKLM:", app);
                 s.texts
                     .borrow_mut()
                     .push((key.into(), "DisplayName".into(), "Thoron".into()));
@@ -327,6 +365,9 @@ fn test_an_install_for_every_user_runs_with_system_level_and_has_no_task() {
             Box::new(move |s: &FakeSystem| {
                 s.files.borrow_mut().retain(|path, _| !path.starts_with(app));
                 s.texts.borrow_mut().clear();
+                s.registry
+                    .borrow_mut()
+                    .retain(|key, _| !key.ends_with("OpenWithProgids"));
             }),
         ),
     ];
@@ -501,8 +542,8 @@ fn test_a_task_that_cannot_be_switched_off_says_why() {
     run(&s);
     let found = results(&s);
     assert_eq!(found["task_switched_off"], "Access is denied.");
-    let task = &problems(&found)[1];
-    assert_eq!(task.0, "task");
+    let found = problems(&found);
+    let task = found.iter().find(|(step, _)| step == "task").unwrap();
     assert!(task.1[0].contains("could not switch the task off"), "{task:?}");
 }
 

@@ -5,7 +5,7 @@ Thoron's ARM64 builds are cross-compiled on an x64 machine and only run under em
 published (ROADMAP **P2b.1** to **P2b.3**), so they carry the label "beta" until reports from real
 devices are in.
 
-Status: written 2026-11-16. There is no ARM64 build to test yet; this is ready for the first one.
+Status: written 2026-11-16; updated 2026-12-12. Windows ARM64 (P2b.1) and Linux ARM64 (P2b.2) builds exist and pass emulation checks; beta downloads follow once the first Windows x64 release is out.
 
 Report with the **ARM64 beta report** form:
 https://github.com/KuchiSofts/thoron/issues/new?template=arm-beta-report.yml

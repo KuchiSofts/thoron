@@ -284,8 +284,8 @@ fn run_interleaves_online_suites_and_writes_full_report() {
             work: tmp.0.join("work"),
             out: out_md.clone(),
             offline_only: false,
-            runs: 2,
-            startup_runs: 2,
+            runs: 3,
+            startup_runs: 3,
             online_runs: 2,
             series: 1,
             warmup: 0,
@@ -319,4 +319,45 @@ fn run_interleaves_online_suites_and_writes_full_report() {
 #[test]
 fn clean_dashes_replaces_long_dashes() {
     assert_eq!(update_perf::clean_dashes("a \u{2014} b \u{2013} c"), "a - b - c");
+}
+
+#[test]
+fn run_rejects_fewer_than_three_offline_runs_before_starting_browsers() {
+    let tmp = Temp::new("update-perf-min-runs");
+    let called = Rc::new(RefCell::new(false));
+    let called_cb = Rc::clone(&called);
+    let runner = Runner {
+        run_offline: Box::new(move |_, _, _| {
+            *called_cb.borrow_mut() = true;
+            0
+        }),
+        run_online_suite: Box::new(|_, _, _, _| Ok(1.0)),
+    };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = run_main(
+        &runner,
+        &RunOptions {
+            before: PathBuf::from("old.exe"),
+            after: PathBuf::from("new.exe"),
+            before_label: "Old".into(),
+            after_label: "New".into(),
+            work: tmp.0.join("work"),
+            out: tmp.0.join("out.md"),
+            offline_only: true,
+            runs: 2,
+            startup_runs: 3,
+            online_runs: 1,
+            series: 1,
+            warmup: 0,
+            date: Some("2026-12-12".into()),
+            notes: None,
+            switches: Vec::new(),
+        },
+        &mut out,
+        &mut err,
+    );
+    assert_eq!(code, 1);
+    assert!(!*called.borrow());
+    assert!(String::from_utf8_lossy(&err).contains("at least 3"));
 }

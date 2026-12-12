@@ -980,9 +980,14 @@ pub fn run_main(runner: &Runner, a: &RunOptions, out: &mut dyn Write, err: &mut 
             }
             None => utc_today(),
         };
-        if a.runs < 1 || a.startup_runs < 1 || a.series < 1 || a.warmup < 0 || (!a.offline_only && a.online_runs < 1) {
+        if a.runs < 3 || a.startup_runs < 3 {
             return Err(Error::Bench(
-                "--runs, --startup-runs, --online-runs and --series must be positive; --warmup must be >= 0".into(),
+                "--runs and --startup-runs must be at least 3 (thoron-qa bench requires at least 3 runs)".into(),
+            ));
+        }
+        if a.series < 1 || a.warmup < 0 || (!a.offline_only && a.online_runs < 1) {
+            return Err(Error::Bench(
+                "--online-runs and --series must be positive; --warmup must be >= 0".into(),
             ));
         }
         let notes = a.notes.as_deref().map(read_notes).transpose()?;

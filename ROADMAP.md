@@ -58,8 +58,8 @@ Linux and ARM64 stay on the roadmap and continue after that.
 | Phase | Goal | Status | Exit criteria | Depends on |
 |---|---|---|---|---|
 | [P0](#p0---foundation) | Repository foundation: docs, credits, tooling, brand | ✅ | P0.1-P0.11 done; owner approved push | - |
-| [P1](#p1---build-environment) | Reproduce upstream M156 from source on Windows and Linux; measure (build work done; open: P1.9 on a clean Windows machine, L.1 permission or rewrite for 6 patches) | 🔄 | M156 builds reproduced on both OSes; MV2 verdict; licence inventory complete | P0 |
-| [P2](#p2---first-release) | First Thoron release, 0.1.1, for Windows x64 on Chromium 158 | 🔄 | Signed draft release with full changelog, published by the owner | P1 |
+| [P1](#p1---build-environment) | Reproduce upstream M156 from source on Windows and Linux; measure (build work and L.1 done; open: P1.9 on a clean Windows machine) | 🔄 | M156 builds reproduced on both OSes; MV2 verdict; licence inventory complete | P0 |
+| [P2](#p2---first-release) | First Thoron release, 0.1.1, for Windows x64 on Chromium 159 | 🔄 | Signed draft release with full changelog, published by the owner | P1 |
 | [P2b](#p2b---arm64) | ARM64 builds for Windows and Linux | 🔄 | ARM64 releases published (beta until device-tested) | P2 |
 | [P3](#p3---updater-v1--import) | Updater v1 (full packages) and import from other browsers, including tabs and tab groups | 🔄 | Safe update and rollback; import from the Chromium family | P2 |
 | [P4](#p4---updater-v2) | Delta updates, smart behaviour, Firefox import, portable passphrase encryption | 🔄 | Deltas shipped; portable encryption passes its security review | P3 |

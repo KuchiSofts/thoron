@@ -178,13 +178,7 @@ pub fn repo_files() -> Vec<(&'static str, String)> {
             "tools/legal/patch_origins.tsv",
             "patch\torigin\tlicense\tevidence\n".into(),
         ),
-        (
-            "source/UPSTREAM.json",
-            format!(
-                "{{\"withheld\": {{\"other/thorium-default-api-keys.patch\": \"{}\"}}}}",
-                "0".repeat(40)
-            ),
-        ),
+        ("source/UPSTREAM.json", "{\"withheld\": {}}".into()),
         (
             "docs/legal/UNLICENSED_PATCHES.md",
             "# Patches without a licence\n\nNone is left.\n".into(),

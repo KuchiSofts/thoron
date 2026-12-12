@@ -25,11 +25,7 @@ fn inventory() -> String {
 const RESEARCH: &str = "patch\torigin\tlicense\tevidence\nbare.patch\tSomebody\tNOT STATED\tno licence is published\n";
 
 fn upstream() -> String {
-    format!(
-        "{{\"withheld\": {{\"other/bare.patch\": \"{}\", \"other/thorium-default-api-keys.patch\": \"{}\"}}}}",
-        "0".repeat(40),
-        "1".repeat(40)
-    )
+    format!("{{\"withheld\": {{\"other/bare.patch\": \"{}\"}}}}", "0".repeat(40))
 }
 
 fn overlay() -> BTreeSet<String> {
@@ -80,11 +76,8 @@ impl Records {
     }
 }
 
-fn keys_only() -> String {
-    format!(
-        "{{\"withheld\": {{\"other/thorium-default-api-keys.patch\": \"{}\"}}}}",
-        "1".repeat(40)
-    )
+fn nothing_withheld() -> String {
+    "{\"withheld\": {}}".to_string()
 }
 
 // RecordTests
@@ -98,7 +91,7 @@ fn test_records_that_agree_have_no_problem() {
 #[test]
 fn test_a_patch_without_a_licence_must_be_withheld() {
     let records = Records {
-        upstream_json: keys_only(),
+        upstream_json: nothing_withheld(),
         ..Records::new()
     };
     assert_eq!(
@@ -108,19 +101,16 @@ fn test_a_patch_without_a_licence_must_be_withheld() {
 }
 
 #[test]
-fn test_it_must_not_be_in_the_overlay_and_neither_may_the_credentials() {
+fn test_it_must_not_be_in_the_overlay() {
     let mut more = overlay();
-    more.extend([
-        "other/bare.patch".to_string(),
-        "other/thorium-default-api-keys.patch".to_string(),
-    ]);
+    more.insert("other/bare.patch".to_string());
     let found = Records {
         overlay: more,
         ..Records::new()
     }
     .problems();
-    assert_eq!(found.len(), 2);
-    assert!(found.iter().all(|p| p.contains("it is published")));
+    assert_eq!(found.len(), 1);
+    assert!(found[0].contains("it is published"));
 }
 
 #[test]
@@ -136,7 +126,7 @@ fn test_nothing_else_is_withheld() {
             ..Records::new()
         }
         .problems(),
-        ["other/ours.patch: withheld in source/UPSTREAM.json, but it has a licence and is no known exception"]
+        ["other/ours.patch: withheld in source/UPSTREAM.json, but it has a licence"]
     );
 }
 
@@ -165,10 +155,7 @@ fn test_the_research_must_say_the_same() {
     }
     .problems();
     assert!(found.contains(&"bare.patch: NOT STATED in the research, BSD-3-Clause in the inventory".to_string()));
-    assert!(found.contains(
-        &"other/bare.patch: withheld in source/UPSTREAM.json, but it has a licence and is no known exception"
-            .to_string()
-    ));
+    assert!(found.contains(&"other/bare.patch: withheld in source/UPSTREAM.json, but it has a licence".to_string()));
 }
 
 #[test]
@@ -210,7 +197,7 @@ fn test_a_release_may_not_carry_one() {
     let resolved = Records {
         inventory_md: render_table(&rows()[..1], "the upstream patch series"),
         research_tsv: String::new(),
-        upstream_json: keys_only(),
+        upstream_json: nothing_withheld(),
         release: true,
         ..Records::new()
     };
@@ -298,8 +285,7 @@ fn test_the_repository_agrees_with_itself() {
         .iter()
         .map(|(p, _)| thoron_common::paths::name(&p.to_string_lossy()))
         .collect();
-    let mut wanted: BTreeSet<String> = bare.into_iter().collect();
-    wanted.extend(OTHER_WITHHELD.iter().map(|p| thoron_common::paths::name(p)));
+    let wanted: BTreeSet<String> = bare.into_iter().collect();
     assert_eq!(withheld, wanted);
 }
 

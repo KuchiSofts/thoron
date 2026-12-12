@@ -28,7 +28,6 @@ other/thorium-media-switches.patch
 other/widevine-cdm-prebuilt-signatures.patch
 
 # 20 - Product defaults, identity, resources, branding, and browser preferences.
-other/thorium-default-api-keys.patch
 other/disable-fetching-field-trials.patch
 other/thorium-blink-feature-defaults.patch
 other/allow-webaudio-autoplay.patch

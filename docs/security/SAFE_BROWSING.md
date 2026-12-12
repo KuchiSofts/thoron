@@ -1,8 +1,8 @@
 # Safe Browsing: what protects against phishing and malware pages (ROADMAP S.14)
 
 What stops a harmful page or download in Thoron today, what is left of it without Google's API keys,
-the options, the one that is recommended, and the work order for it. The keys themselves are ROADMAP
-**L.8** (the owner's decision); the network contacts are in [NETWORK.md](NETWORK.md) (**S.10**) and
+the options, the one that is recommended, and the work order for it. Thoron ships without the keys (ROADMAP
+**L.8**, the owner's decision of 2026-12-12, from Thoron 0.1.4 on); the network contacts are in [NETWORK.md](NETWORK.md) (**S.10**) and
 [NETWORK_REDUCTION.md](NETWORK_REDUCTION.md) (**S.15**).
 
 Status: measured 2026-11-16 on Thoron build 158.0.8127.3010 (Chromium 158.0.8127.30, Windows x64) with
@@ -10,7 +10,7 @@ Status: measured 2026-11-16 on Thoron build 158.0.8127.3010 (Chromium 158.0.8127
 [`thoron-qa-browser safe-browsing-check`](../../crates/qa-browser/src/safe_browsing_check.rs). The source
 changes of the work
 order (section 7) were made the same day (ROADMAP S.14): without an API key Safe Browsing counts as off, and
-the Phishing URL Blocklist is a default list of Thoron adblock. What is left is the key itself (L.8).
+the Phishing URL Blocklist is a default list of Thoron adblock. Since 0.1.4 Thoron has no keys (L.8), so Safe Browsing is off and the list protects.
 
 How to read it:
 

@@ -58,7 +58,7 @@ Four records must agree, and `check` names every place where they do not:
     docs/legal/PATCH_LICENSES.md       the inventory: its rows marked NOT STATED are the patches without a licence
     tools/legal/patch_origins.tsv      the research: NOT STATED there and in the inventory for the same patches
     source/UPSTREAM.json, overlay/     each of them is withheld (recorded by hash only) and not in the overlay;
-                                       nothing else is withheld except the files in OTHER_WITHHELD
+                                       nothing else is withheld
     docs/legal/UNLICENSED_PATCHES.md   each of them has a section with the decision
 A row marked UNKNOWN is a problem too. With `--tree` the patch series is read as well: every patch has a row
 in the inventory, and a patch header says NOT STATED for exactly these patches. With `--release` a patch that

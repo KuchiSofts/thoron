@@ -445,6 +445,8 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** links broken by the house style cleanup work again.
 
 ### Removed
+- **Google API keys (Thoron 0.1.4):** in build 159.0.8154.3404 Thoron no longer carries the Google API keys and sign-in credentials upstream compiled in, which belong to Google and other projects. Google sign-in and sync, Google's translation and Google's Safe Browsing are off; Thoron adblock's phishing list protects against harmful pages, and everything else works as before.
+- **Build:** in Thoron 0.1.4 the 36 build option lines from an author who publishes no licence are out of the build configuration, so every patch of the series has a licence and the whole browser source is published in `source/` (nothing is withheld).
 - **QA tools:** code nothing called after the Sandbox checks moved to Rust (the Sandbox script writer, two benchmark wrappers, a window text reader).
 
 - **Privacy:** the first start no longer opens Thorium's website.

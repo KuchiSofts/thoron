@@ -6,11 +6,10 @@ the upstream `docs/PATCHES.md`, matched against the project licences in `CREDITS
 **UNKNOWN** need research and rows marked **NOT STATED** need the author's permission (or a rewrite)
 before the first release (ROADMAP **L.1**).
 
-Summary: BSD-3-Clause: 149, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1, NOT STATED: 1 (total 157)
+Summary: BSD-3-Clause: 151, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1 (total 158)
 
 | Patch | Origin | Licence | Evidence |
 |---|---|---|---|
-| `thorium-build-config-and-simd.patch` | Thorium, Chromium_Clang (RobRich999) | **NOT STATED** | research: 30 of 210 distinctive lines identical to Chromium_Clang win64 patches, RobRich999 in the copyright line; the repository publishes no licence |
 | `add-ac3-eac3-ffmpeg-decoders.patch` | Thorium | BSD-3-Clause | Thorium-maintained AC3/EAC3 FFmpeg decoder/parser/demuxer generated config overlay; applies after the HEVC FFmpeg decoder/parser patch and is relevant to bun... |
 | `add-flag-for-close-confirmation.patch` | ungoogled-chromium | BSD-3-Clause | ungoogled-chromium close confirmation flag patch |
 | `add-flag-for-custom-ntp.patch` | ungoogled-chromium | BSD-3-Clause | ungoogled-chromium custom NTP flag patch |
@@ -126,6 +125,7 @@ Summary: BSD-3-Clause: 149, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `thorium-blink-feature-defaults.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-browser-resource-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-browser-ui-default-prefs.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
+| `thorium-build-config-and-simd.patch` | Thorium, without the 36 lines that came only from Chromium_Clang (RobRich999) (docs/legal/UNLICENSED_PATCHES.md, section 6) | BSD-3-Clause | patch header |
 | `thorium-build-platform-tools.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 and gz83 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-chrome-build-targets.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-chrome-labs-experiments.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
@@ -133,7 +133,6 @@ Summary: BSD-3-Clause: 149, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `thorium-common-branding-paths.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-content-shell-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-debug-mode.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
-| `thorium-default-api-keys.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-dino-game.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-first-run-branding.patch` | Thorium (gz83) | BSD-3-Clause | research: written in the Thorium repo (2782b07, 2026-10-27); none of its distinctive lines appear in the 13 reference projects |
 | `thorium-first-run-welcome.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |

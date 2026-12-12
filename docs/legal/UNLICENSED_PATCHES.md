@@ -397,7 +397,7 @@ The reply's link goes into [`PATCH_ORIGINS.md`](PATCH_ORIGINS.md) and the patch'
 Thorium's and Chromium's text only (BSD-3-Clause) and can be published.
 
 **Ready since 2026-11-22:** that patch, made by taking out exactly the 36 lines and nothing else of his, is
-[`source/alternatives/thorium-build-config-and-simd.without-36-lines.patch`](../../source/alternatives/thorium-build-config-and-simd.without-36-lines.patch),
+now [`source/overlay/other/thorium-build-config-and-simd.patch`](../../source/overlay/other/thorium-build-config-and-simd.patch) (the owner decided on 2026-12-12 to use it rather than ask for permission; Thoron 0.1.4 is built with it),
 published, with its header saying Thorium and BSD-3-Clause. What went: the four lines of hunk 3 (back to
 Chromium's own), and in `thinlto_optimize_default` (hunk 6) and `thinlto_optimize_max` (hunk 7) the link
 step's code generation level and the eleven options, with the blocks that held only them, the Windows variable

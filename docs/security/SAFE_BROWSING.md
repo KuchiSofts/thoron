@@ -345,7 +345,7 @@ build without a key, and every new profile's first minutes, with nothing. B is n
 
 ## 7. Work order
 
-Built on 2026-11-16: 7.3 without the wording in Settings (measured with the placeholder keys: the test downloads are kept back for their file type again, the list request is no longer made) and, of 7.1, the reading of lines that only name a host (`thoron-qa-adblock-engine adblock-hosts-check`) and the Phishing URL Blocklist as a default list, in its form of page rules, fetched and not bundled (a new profile had it two minutes after its first start; a host of the list, opened with no name resolvable, was stopped without being contacted). Not built: the two rules for Google's test addresses, the wording in Settings, the key. Files of Chromium are named from the public source at tag 158.0.8127.30,
+Built on 2026-11-16: 7.3 without the wording in Settings (measured with the placeholder keys: the test downloads are kept back for their file type again, the list request is no longer made) and, of 7.1, the reading of lines that only name a host (`thoron-qa-adblock-engine adblock-hosts-check`) and the Phishing URL Blocklist as a default list, in its form of page rules, fetched and not bundled (a new profile had it two minutes after its first start; a host of the list, opened with no name resolvable, was stopped without being contacted). Not built: the wording in Settings, the key. The two rules for Google's test addresses were built on 2026-12-13 (ROADMAP **S.18**, Thoron 0.1.5): they are in Thoron adblock's engine core (`engine_core.rs`, `THORON_RULES`), so every engine has them, the one shipped with the browser included. Files of Chromium are named from the public source at tag 158.0.8127.30,
 files of Thoron adblock from `source/overlay/other/ks-native-adblock-engine.patch`.
 
 **7.1 Thoron adblock: the phishing list by default** (needs nobody)
@@ -423,17 +423,21 @@ when the
 phishing and the malware page are both blocked, by Safe Browsing or by Thoron adblock, and says which.
 Its unit tests (`crates/qa-browser/src/tests/test_safe_browsing_check.rs`) cover the decisions, not the run.
 
-Run on Thoron 0.1.4 (159.0.8154.3404, no keys) on 2026-12-12: Google's four test pages open, because
-Safe Browsing is off and the two rules of 7.1 for those addresses are not built yet (ROADMAP **S.18**), so
-the check fails. A host taken from the phishing list, opened with no name resolvable except the list's own
-hosts and the test site, was reported as `adblock` ("Thoron blocked this page") without being contacted.
-Once S.18 is built the check passes with Safe Browsing off.
+Run on Thoron 0.1.4 (159.0.8154.3404, no keys) on 2026-12-12: Google's four test pages opened, because
+Safe Browsing is off and the two rules of 7.1 for those addresses were not built yet, so the check
+failed. A host taken from the phishing list, opened with no name resolvable except the list's own hosts
+and the test site, was reported as `adblock` ("Thoron blocked this page") without being contacted.
+
+Run on Thoron 0.1.5 (159.0.8154.3405, no keys) on 2026-12-13 with `--safe-browsing off --wait 0`: the
+phishing and the malware page are reported as `adblock` 2 seconds after the start, and the check passes
+(ROADMAP **S.18**). The unwanted-software and billing pages still open; the check does not count them.
+The two rules apply with Thoron adblock on and strict blocking not turned off for the site, as every
+rule for whole pages does.
 
 ## 9. Open points
 
-- The two rules for Google's test addresses (7.1, ROADMAP **S.18**).
 - Whether a key of Thoron's own is taken by the download check, and how often the list update repeats:
-  measure with the first build that has one.
+  measure with the first build that has one, if Thoron ever takes a key (decided against on 2026-12-12).
 - The Settings page without a key, a visible window, a signed-in profile and Linux were not measured.
 - [NETWORK.md](NETWORK.md), section 7, said Thoron adblock looks for its lists "at most every 4 days";
   each list follows its own "! Expires:" time, from 12 hours to 14 days (P5.56). Corrected there on

@@ -46,6 +46,8 @@ Network Persistent State
 *.sqlite3
 *.ldb
 *.kdbx
+*.dmp
+*.mdmp
 *.pem
 *.key
 *.pfx

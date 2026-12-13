@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::machine::Steps;
 
 mod browser_update;
+mod crash_no_upload;
 mod netlog;
 mod own;
 mod problems;

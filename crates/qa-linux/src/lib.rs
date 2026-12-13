@@ -20,8 +20,8 @@
 //! - [`per_user`]: installed for one user, with its update timer (P3.10);
 //! - [`portable`], [`portable_update`], [`portable_lock`]: the portable package (P2.9, P3.12), its update, and a
 //!   copy locked with a passphrase (P4.9);
-//! - [`netlog`], [`widevine`]: the hosts a fresh profile contacts (S.10, S.15), Widevine (P2.6), which also run on
-//!   Windows.
+//! - [`netlog`], [`widevine`], [`crash_no_upload`]: the hosts a fresh profile contacts (S.10, S.15), Widevine (P2.6),
+//!   and the crash no-upload check (Q.5), which also run on Windows.
 //!
 //! [`machine`] is what the checks share on Windows, [`cli`] their command lines, [`texts`] their texts.
 
@@ -32,6 +32,7 @@ pub mod arm64;
 pub mod browser_update;
 pub mod cert;
 pub mod cli;
+pub mod crash_no_upload;
 pub mod dark_mode;
 pub mod http_server;
 pub mod keyring;

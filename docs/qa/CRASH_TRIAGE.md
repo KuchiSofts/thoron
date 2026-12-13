@@ -13,10 +13,11 @@ Thoron has no telemetry (design, section 3). When a process crashes, Crashpad, C
 handler, writes a dump file on the PC, and that is all.
 
 Chromium uploads crash reports only in Google's own branded builds, and Thoron is not one
-(`is_chrome_branded = false`, [`RELEASE_ARGS.md`](../build/RELEASE_ARGS.md)). That is the expectation.
-Proposed check for every release build, not built yet: on a throwaway profile with Chromium's network
-log on, open `chrome://crash` (it crashes the page's process on purpose); a dump must appear in the
-folder of section 2 and the log must show no request that carries it.
+(`is_chrome_branded = false`, [`RELEASE_ARGS.md`](../build/RELEASE_ARGS.md)). `thoron-qa-linux
+crash-no-upload --browser <thoron.exe> --work <scratch folder>` verifies this automatically: on a fresh
+throwaway profile with Chromium's network log on, it opens `chrome://crash`, confirms at least one `.dmp`
+file is written under the folder of section 2, confirms the network log holds no crash-report upload URL
+and no non-loopback `POST` request, and deletes the throwaway profile and dump before exiting.
 [`NETWORK.md`](../security/NETWORK.md) lists hosts only, so it cannot show this by itself.
 
 ## 2. Where the dumps are
@@ -126,7 +127,7 @@ test (**Q.4**) feeds its dumps into the same steps.
 
 ## 5. Labels
 
-`bug` and `arm64` exist. The others are proposed and do not exist in the repository yet.
+All triage labels below are created in the repository (`bug` and `arm64` alongside them):
 
 | Label | Meaning |
 |---|---|
@@ -255,9 +256,5 @@ for, and triage works from reproduction and from module and offset.
 1. `symbol_level` of the release configuration: measure a `symbol_level = 1` build if a crash needs source lines, and enable PDB source-path remapping before the first public symbol upload.
 2. No private channel for dumps (section 6, rule 7): proposed as the rule; the owner may decide
    otherwise for security reports.
-3. The labels of section 5 need someone with rights on the repository to create them.
-4. `*.dmp` in `.gitignore`: proposed, so a dump cannot be committed by accident.
-5. The no-upload check of section 1: proposed as an addition to `thoron-qa-linux netlog-hosts` or
-   `thoron-browser-checks smoke`.
-6. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
+3. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
    and correct this page.

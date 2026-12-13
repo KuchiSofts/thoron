@@ -53,9 +53,12 @@ its own timestamp), and ThoronSetup.exe differs even unsigned, because each buil
 build compiles it with its AVX2 profile; ARM64 for another processor). So one variant carries each of them:
 
 - `--tools` goes to one variant of each processor (or, unsigned, the same folder to each of them);
-- `--without-setup` leaves ThoronSetup.exe out of the other variants' folders. Which build's ThoronSetup.exe
-  the release carries is still to be decided (ROADMAP P2.29); until then the SSE4.2 one is the one that runs
-  on every x64 processor.
+- `--without-setup` leaves `ThoronSetup.exe` out of the other x64 variant's folder. **Decision (ROADMAP
+  P2.29, 2026-12-13):** in a multi-variant Windows release, `win-x64-sse4` carries `ThoronSetup.exe` (it
+  runs on every x64 CPU and selects `win-x64-avx2` on AVX2 PCs or `win-x64-sse4` on SSE4.2-only PCs),
+  `win-x64-avx2` is prepared with `--without-setup`, and `win-arm64-armv8` carries its own native ARM64
+  setup as `ThoronSetup-arm64.exe` (checked by `pe-check` to be ARM64, signed with Authenticode, and
+  combined without colliding with x64 `ThoronSetup.exe`).
 
 `combine` names the file and says which of the two to use when it refuses.
 
@@ -70,8 +73,11 @@ programs run as well, emulated by Windows.
 the headers of real ones: the names, the README, each refusal of the gate, the archive's contents and bytes
 (zip and tar.xz, the Linux one without the two Windows programs), signed copies and a program left unsigned,
 `SHA256SUMS`, the notes, the draft command, the ARM64 archive, a combined release that takes the archive once,
-and a signed release of two variants: refused while each carries ThoronSetup.exe and the tools, whole once one
-variant carries them. A real program's `--help` is run once. On 2026-12-11 a dry run of `prepare --tools` ran with
+and a signed release of two or three Windows variants (`win-x64-avx2` with `--without-setup`,
+`win-x64-sse4` with `ThoronSetup.exe`, and `win-arm64-armv8` with native `ThoronSetup-arm64.exe`): refused
+while two x64 variants both carry `ThoronSetup.exe` or when `ThoronSetup.exe` is built for the wrong
+processor, and whole once each processor carries its own. A real program's `--help` is run once. On
+2026-12-11 a dry run of `prepare --tools` ran with
 all seven release-built Windows x64 programs (`test_real_release_tools_dry_run` with `THORON_REAL_TOOLS_DIR` set to
 `target\release`): real PE check (`thoron-release pe-check`, 7 programs OK), real `--help` (exit 0 for each),
 `SHA256SUMS`, `NOTES.md`, `publish` verification, and byte-for-byte identical `.zip` archives across two runs.

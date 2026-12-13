@@ -115,8 +115,21 @@ pub const PERF_BASELINE: &str = "docs/perf/baseline.json";
 pub const SOAK_HOURS: f64 = 8.0;
 /// ROADMAP P4.1: deltas from each of the previous 3 releases.
 pub const MOST_DELTAS: usize = 3;
-/// ROADMAP P3.19: the one installer for good, the same name in every release.
+/// ROADMAP P3.19, P2.29: the x64 online installer (from the SSE4.2 build in a multi-variant release) and the
+/// native ARM64 online installer.
 pub const SETUP: &str = "ThoronSetup.exe";
+pub const SETUP_ARM64: &str = "ThoronSetup-arm64.exe";
+
+/// The release file name of ThoronSetup for `variant`: x64 variants ship `ThoronSetup.exe` (one binary, from the
+/// SSE4.2 build so it runs on every x64 CPU and installs AVX2 or SSE4.2 as appropriate); Windows ARM64 ships its
+/// own native `ThoronSetup-arm64.exe` so `combine` carries both without conflict (ROADMAP P2.29).
+pub fn setup_file_name(variant: &str) -> &'static str {
+    if variant == "win-arm64-armv8" {
+        SETUP_ARM64
+    } else {
+        SETUP
+    }
+}
 /// The English strings of a Thoron build name Thoron where Chromium names itself (upstream's string step and
 /// Thoron's identity step have run; the drill of 2026-11-17 built a browser without the first, which called
 /// itself Chromium), and none of the About page's lines name Chromium.
@@ -1154,10 +1167,14 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             )?,
         );
         add("browser", browser_problems(chrome_bin, &version));
-        add(
-            "programs",
-            programs_problems(chrome_bin, &a.variant, &[launcher.clone(), updater.clone()])?,
-        );
+        let mut extras = vec![launcher.clone(), updater.clone()];
+        if !a.without_setup {
+            let setup = a.out.join(SETUP);
+            if setup.is_file() {
+                extras.push(setup);
+            }
+        }
+        add("programs", programs_problems(chrome_bin, &a.variant, &extras)?);
     }
     let mut signer = None;
     if let Some(command_file) = &a.authenticode_command {

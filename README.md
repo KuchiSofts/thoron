@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 199 of 235 tasks done (85%) · roadmap updated 2026-12-12
+**Overall:** `█████████████████░░░` 200 of 235 tasks done (85%) · roadmap updated 2026-12-13
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -211,7 +211,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 77/86 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 14/18 | In progress |
-| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████░░░░░░` | 7/10 | In progress |
+| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `████████████████░░░░` | 8/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` | 5/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `█████████████████░░░` | 6/7 | In progress |
@@ -452,7 +452,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] Q.2: Baselines: Thorium M156 and Chrome of the same major version
 - [x] Q.3: Regression gate in the release script (a release is blocked until any regression is explained)
 - [x] Q.4: Memory-leak soak test (8 h of tab churn; memory-growth threshold)
-- [ ] Q.5: Crash triage process (local Crashpad dumps; symbol publication decision)
+- [x] Q.5: Crash triage process (local Crashpad dumps; symbol publication decision)
 - [x] Q.6: Test VMs: Windows 11 x64, Ubuntu 24.04 and 26.04 x64, clean snapshots
 - [x] Q.7: Profile compatibility gate: a new version is first started offline on a copy of real profiles, and `thoron-profile-check` must report 1:1 (windows, tabs, pinned tabs, tab groups with names and colours, saved passwords, bookmarks, enabled extensions, cookies within normal expiry, cookie encryption unchanged, no new app-bound key); it never decrypts or prints secrets
 - [x] Q.8: Video and audio played for real, not only asked about: `thoron-qa-browser video-check` makes test clips with ffmpeg (H.264, H.265 8 and 10 bit, AV1, VP9 8 and 10 bit, VP8; AAC, Opus, Vorbis, MP3, FLAC, WAV; MP4, WebM, Ogg; 1080p and 4K at 60 frames a second; H.264 and AV1 also as streams through Media Source Extensions), plays each to its end in a test browser with its GPU, and counts the frames dropped

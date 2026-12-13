@@ -222,9 +222,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - P1.9: Thoron build docs written from scratch and followed end-to-end (in progress)
 - P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher (in progress)
 - P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues (in progress)
+- P2.15: First draft release, Thoron 0.1.5 (Windows x64; first planned as 0.1.1 on 158.x for Windows and Linux x64) (in progress)
 - P2.29: Which `ThoronSetup.exe` a release of several variants carries (in progress)
 - P2b.4: Beta programme: ARM issue template and community tester checklist (in progress)
-- P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start (in progress)
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
@@ -272,7 +272,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P2.12: Release script (`thoron-release release`): build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `thoron-release version` (P2.14)
 - [ ] P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
 - [x] P2.14: Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
-- [ ] P2.15: First draft release, Thoron 0.1.1 (Windows x64; first planned as 158.x for Windows and Linux x64)
+- [ ] P2.15: First draft release, Thoron 0.1.5 (Windows x64; first planned as 0.1.1 on 158.x for Windows and Linux x64)
 - [x] P2.16: No silent Web Store installs: Thorium's default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
 - [x] P2.17: Privacy review of the inherited build configuration, for example `enable_rlz = true` (Google's promotional RLZ library) and any other upstream GN arg that adds network contact or tracking
 - [x] P2.18: uBlock Origin runs on 158: check whether `chrome.storage.managed.get` also hangs in the release configuration and for normally installed extensions; fix it (patch or configuration); verify cosmetic filtering with a normally installed extension in a visible window

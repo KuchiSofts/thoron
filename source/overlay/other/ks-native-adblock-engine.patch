@@ -5170,10 +5170,10 @@ index 0000000000000000000000000000000000000000..25f5444eb9dad5c3b66ce50a3e6d751b
 +}
 diff --git a/components/thoron_adblock/engine_core.rs b/components/thoron_adblock/engine_core.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..38510841476b25187cc9f0c888a90b640e0fa8aa
+index 0000000000000000000000000000000000000000..8085144ef7d0e84db210a7085defaa9eb7070449
 --- /dev/null
 +++ b/components/thoron_adblock/engine_core.rs
-@@ -0,0 +1,609 @@
+@@ -0,0 +1,610 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5396,7 +5396,8 @@ index 0000000000000000000000000000000000000000..38510841476b25187cc9f0c888a90b64
 +/// S.18: Thoron's own rules, in every engine whatever lists are switched on, the one shipped with
 +/// the browser included. Google's Safe Browsing test pages, so that any build, with Google's keys or
 +/// without, can be shown to stop a harmful page: they prove the mechanism, as Google's own test
-+/// entries do. Parsed without any permission.
++/// entries do. Parsed without any permission. Network and page rules only: the other parsers in
++/// `build` (parameters, headers, popups, HTML, the trusted ones) read the lists' text, not these.
 +pub const THORON_RULES_ID: &str = "thoron";
 +pub const THORON_RULES: &str = "||testsafebrowsing.appspot.com/s/phishing.html$doc\n\
 +                                ||testsafebrowsing.appspot.com/s/malware.html$doc\n";

@@ -431,6 +431,8 @@ and the test site, was reported as `adblock` ("Thoron blocked this page") withou
 Run on Thoron 0.1.5 (159.0.8154.3405, no keys) on 2026-12-13 with `--safe-browsing off --wait 0`: the
 phishing and the malware page are reported as `adblock` 2 seconds after the start, and the check passes
 (ROADMAP **S.18**). The unwanted-software and billing pages still open; the check does not count them.
+The two rules apply with Thoron adblock on and strict blocking not turned off for the site, as every
+rule for whole pages does.
 
 ## 9. Open points
 

@@ -751,11 +751,12 @@ fn assemble_windows(
         if !found.is_empty() {
             return refuse(found.join("; "));
         }
-        copy2(&setup, &dist.join(SETUP))?;
+        let target = dist.join(setup_file_name(variant));
+        copy2(&setup, &target)?;
         if let Some(signer) = signer.as_deref_mut() {
-            signer(&[dist.join(SETUP)])?;
+            signer(std::slice::from_ref(&target))?;
         }
-        files.push(dist.join(SETUP));
+        files.push(target);
     }
     let zucchini = a.zucchini.clone().unwrap_or_else(|| out.join("zucchini.exe"));
     if !a.deltas_from.is_empty() {

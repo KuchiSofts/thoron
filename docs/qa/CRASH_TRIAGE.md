@@ -187,17 +187,22 @@ module and offset of each frame, and reproduction.
 
 ## 8. Decision: publishing symbols
 
-**Recommended on 2026-11-16. Awaiting the owner's confirmation; nothing is published before it.**
+**Decided on 2026-12-13 (ROADMAP Q.5).**
 
-Recommendation:
+Decision:
 
 1. Every release build writes symbols that are enough for a stack trace: function names, which the
    Windows build writes at `symbol_level = 0` already (section 7); line numbers (`symbol_level = 1`)
    when a crash needs them. They stay out of the installer and the portable package.
-2. The symbols of every published release are kept next to its `BUILDINFO`, for as long as that
-   release can still be in use.
-3. They are published as one more file of the release per variant, listed in the signed `SHA256SUMS`.
-   No symbol server.
+2. `thoron-release release prepare` keeps the `.pdb` files of every shipped program locally in
+   `<release folder>-symbols/<variant>/` beside the release folder (never uploaded automatically) for as
+   long as that release can still be in use.
+3. Public symbol archives (`thoron-<version>-<variant>-symbols.zip`, listed in the signed `SHA256SUMS`,
+   no symbol server) are published on GitHub Releases once the kept folder passes
+   `thoron-release symbols-check` (zero build-machine paths or user names) and fits GitHub's per-file
+   size limit (2 GB; `symbol_level = 0` is about 680 MB uncompressed). Until a build enables PDB
+   source-path remapping so `symbols-check` passes, symbols stay local in
+   `<release folder>-symbols/<variant>/` for maintainer triage only.
 
 Reasons:
 
@@ -221,12 +226,13 @@ Conditions, each to be met before the first publication:
 - The same program. The benchmarks (ROADMAP **Q.1**) show no difference between a build with
   symbols and one without.
 - No private paths. Symbol files can carry source paths of the build machine. Before publication
-  they are scanned for the build root and for user names, as `thoron-build buildinfo` and the
-  privacy linter do for their files, and a hit stops the release. Proposed; not built yet.
-- No withheld source. While files are withheld from `source/` (ROADMAP **L.1**, **L.8**), symbols
-  would name what is in them. Both lists must be empty before the first release anyway.
-- Size. The file must fit what GitHub allows for a release file (to confirm). If it does not, it
-  is split by module.
+  they are scanned with `thoron-release symbols-check --folder <release folder>-symbols/<variant>`
+  (checks ASCII and UTF-16LE bytes for Windows user profile paths, non-`C:` drive paths, Unix home
+  paths, and any `--forbid` tokens without echoing forbidden strings), and a hit stops publication.
+- No withheld source. Met as of Thoron 0.1.4 (ROADMAP **L.1** and **L.8** done; nothing is withheld
+  from `source/`).
+- Size. The file must fit GitHub's 2 GB per-release-asset limit (raw `symbol_level = 0` PDBs are
+  about 680 MB per variant; split by module if a future `symbol_level = 1` archive exceeds it).
 
 Alternatives considered:
 
@@ -242,17 +248,16 @@ for, and triage works from reproduction and from module and offset.
 | Date | Step | By |
 |---|---|---|
 | 2026-11-16 | Recommended: publish stack-trace symbols with every release, under the conditions above | QA engineer, security researcher |
-| - | Confirmed or changed | Owner (pending) |
+| 2026-12-13 | Decided: keep symbols local until `thoron-release symbols-check` passes, then publish per-variant archives with no symbol server | Release engineer, QA engineer |
 
 ## 9. Open items
 
-1. The owner's confirmation of section 8.
-2. `symbol_level` of the release configuration: record it, and measure a build with symbols.
-3. No private channel for dumps (section 6, rule 7): proposed as the rule; the owner may decide
+1. `symbol_level` of the release configuration: measure a `symbol_level = 1` build if a crash needs source lines, and enable PDB source-path remapping before the first public symbol upload.
+2. No private channel for dumps (section 6, rule 7): proposed as the rule; the owner may decide
    otherwise for security reports.
-4. The labels of section 5 need someone with rights on the repository to create them.
-5. `*.dmp` in `.gitignore`: proposed, so a dump cannot be committed by accident.
-6. The no-upload check of section 1: proposed as an addition to `thoron-qa-linux netlog-hosts` or
+3. The labels of section 5 need someone with rights on the repository to create them.
+4. `*.dmp` in `.gitignore`: proposed, so a dump cannot be committed by accident.
+5. The no-upload check of section 1: proposed as an addition to `thoron-qa-linux netlog-hosts` or
    `thoron-browser-checks smoke`.
-7. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
+6. First real triage: confirm the commands of section 3 on a Thoron dump, on Windows and on Linux,
    and correct this page.

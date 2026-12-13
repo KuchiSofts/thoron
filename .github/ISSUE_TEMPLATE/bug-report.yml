@@ -32,7 +32,7 @@ body:
     id: version
     attributes:
       label: Thoron version
-      description: From the About page (menu, Help, About Thoron), for example "Version 0.1.1 ... Based on Chromium 159.0.8154.34".
+      description: From the About page (menu, Help, About Thoron), for example "Version 0.1.5 ... Based on Chromium 159.0.8154.34".
     validations:
       required: true
   - type: dropdown

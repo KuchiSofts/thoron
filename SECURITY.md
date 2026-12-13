@@ -31,18 +31,20 @@ problems.
 
 ### What goes where
 
-| The problem is in… | Report it to |
+| The problem is in... | Report it to |
 |---|---|
 | Thoron's own code: updater, import, packaging, portable encryption, Thoron patches | Thoron (above) |
 | Chromium itself | The Chromium project at https://issues.chromium.org (security template). We will pick up the fix and credit you. |
 | Upstream Thorium patches | Thoron (above). We will coordinate with the Thorium project. Thorium's own policy is in its repository: https://github.com/Alex313031/thorium/blob/main/SECURITY.md |
-| A bundled extension (uBlock Origin) | Its authors: https://github.com/gorhill/uBlock |
+| uBlock Origin (if installed in an existing profile) | Its authors: https://github.com/gorhill/uBlock |
 
 ## How releases will be protected
 
-There is no Thoron release yet. **In place today:** the upstream audit and extension verification
-(below). **From the first release:** traceable builds and signed checksums. **From updater v1**
-(ROADMAP P3): signed updates and profile snapshots.
+There is no Thoron release yet. **In place today:** the upstream audit, binary policy, and automated Chrome
+Releases watch. **From the first release (0.1.5):** traceable builds, signed checksums, signed self-updates,
+built-in ad and phishing/malware blocking, and the portable passphrase lock (with per-update profile snapshots
+on the portable updater's command line; automatic snapshots before major browser updates come later under
+ROADMAP P3.20).
 
 - Every release is built from a tagged commit, with build details in `BUILDINFO.json`.
 - `SHA256SUMS` and the update manifest are signed (Ed25519). The updater verifies the signature before

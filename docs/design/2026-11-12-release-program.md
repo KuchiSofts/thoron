@@ -30,7 +30,7 @@ Status: decided 2026-11-12. This note records what the owner asked for and how i
 - "Every release" means every published release. Changes that are merged but not released wait under
   `[Unreleased]` in the changelog.
 - One source of truth: the release script writes both versions into the build and into the update
-  manifest, and refuses a Thoron version that is not the next one or a build version that is not higher.
+  manifest, and refuses a Thoron version that is not higher than the newest release tag (it may skip numbers, since 2026-12-13) or a build version that is not higher.
 
 ## 3. What a release holds (Windows x64)
 

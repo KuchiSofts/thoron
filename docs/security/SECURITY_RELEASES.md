@@ -128,14 +128,14 @@ Commands are run from the repository root in the build window of
    where upstream's string step has not run. A change made later in the built tree goes into its patch with
    `thoron-build patch-edit`: `snapshot` before the change, `push --patch <its series path>` after.
 8. Set the versions. A new Chromium starts at rebuild 0; a Thoron-only fix on the same Chromium is the
-   next rebuild. Thoron's own version is the next one after the newest release tag; `next` prints it
-   (fetch the tags first):
+   next rebuild. Thoron's own version is raised by every finished stage, so it is already set; it must be
+   higher than the newest release tag, and `next` prints the lowest one allowed (fetch the tags first):
 
    ```powershell
    thoron-release version next --repo .
    thoron-release version set --src <chromium src> --rebuild 0
    thoron-release version rebuild --src <chromium src> --to <n>
-   thoron-release version thoron --src <chromium src> --to <next 0.MINOR.PATCH>
+   thoron-release version thoron --src <chromium src> --to <next 0.MINOR.PATCH>   # only when not raised yet
    ```
 
 9. Put the source the release is built from into `main` (ROADMAP **P2.25**), with the `Security` line
@@ -184,7 +184,7 @@ Commands are run from the repository root in the build window of
 
 13. Package, write the notes and sign, in one command. `prepare` stops on a release configuration, a
     version or installer contents that fail, and never overwrites a release folder. It also stops when
-    Thoron's version is not the next one after the newest release tag, when the build record does not
+    Thoron's version is not higher than the newest release tag, when the build record does not
     name its source (step 11) or the build tree has no whole text of the GPL, when the build's browser
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
@@ -280,7 +280,7 @@ Commands are run from the repository root in the build window of
 | Network contacts (ROADMAP S.10) | `thoron-qa-linux netlog-hosts --seconds 240 --json <file>` on the build, given to `thoron-release release prepare --network-report` | Every host a fresh profile of this build contacts is named in `docs/security/NETWORK.md`; the report is of this build and measured as a person starts it. A new host means the page is brought up to date (what asks, why, how to switch it off) before the release |
 | Sandbox on Linux (ROADMAP S.5) | `thoron-qa-linux linux-apparmor-vm-check --evidence <file>`, given to `thoron-release release prepare --sandbox-evidence` for a Linux release | On Ubuntu's own kernel with AppArmor (its cloud image in a VM): the `.deb`'s `chrome://sandbox` reads "You are adequately sandboxed", the portable copy without a profile refuses to run without its sandbox, and with the README's profile it is sandboxed; the evidence is of this build. It stays with the build's records |
 | The product's name, no build for tests | `thoron-release release prepare` | The English strings name Thoron and none of the About page's lines name Chromium; the browser does not trust the updater's test key |
-| Thoron version | `thoron-release release prepare` (the next one: `thoron-release version next`) | The next version after the newest release tag; `0.1.1` when there is none |
+| Thoron version | `thoron-release release prepare` (the lowest allowed: `thoron-release version next`) | Higher than the newest release tag, may skip numbers; at least `0.1.1` when there is none |
 | Source and licences (ROADMAP **L.2**) | `thoron-release release prepare` and `publish` | The build record names the source tag, its commit and the Chromium tag; the licence bundle holds the GPL text |
 | Credits (ROADMAP **L.3**) | `thoron-release release prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `thoron-release release prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |

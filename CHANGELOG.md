@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to Thoron are listed here, one line per change.
-Thoron versions are `0.MINOR.PATCH`; the first release is 0.1.1. Each release names the Chromium version it is built on.
+Thoron versions are `0.MINOR.PATCH`; every finished stage raises it, so releases may skip numbers, and the first release is 0.1.5. Each release names the Chromium version it is built on.
 Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]

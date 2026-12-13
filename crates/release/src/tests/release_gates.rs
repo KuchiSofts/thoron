@@ -738,7 +738,8 @@ mod dry_run_tests {
     }
 }
 
-/// P2.24: a release gets the next Thoron version after the newest release tag, and no other.
+/// P2.24: a release is higher than the newest release tag and may skip numbers (every finished stage raises the
+/// version, the owner's rule of 2026-12-11); with no tag it is at least 0.1.1.
 mod version_gate_tests {
     use super::*;
 
@@ -752,29 +753,41 @@ mod version_gate_tests {
         f.passes(&[]);
         f.set_version(BUILD, Some("0.2.0")); // the next minor version
         f.passes(&[]);
+        for skipped in ["0.1.3", "0.1.5", "0.2.1", "1.0.0"] {
+            f.set_version(BUILD, Some(skipped)); // numbers skipped since v0.1.1
+            f.passes(&[]);
+        }
     }
 
     #[test]
-    fn test_a_version_that_is_not_the_next_one_is_refused() {
+    fn test_a_version_that_is_not_higher_than_the_last_release_is_refused() {
         let f = ReleaseFixture::new();
         for (thoron, tags, says) in [
             (
-                "0.1.3",
+                "0.1.1",
                 vec!["v0.1.1"],
-                "Thoron 0.1.3 is not the next version: after the last release 0.1.1 comes 0.1.2 or 0.2.0",
+                "Thoron 0.1.1 is not higher than the last release 0.1.1: the next is 0.1.2 or 0.2.0",
             ),
             (
                 "0.1.2",
                 vec!["v0.1.1", "v0.1.2"],
-                "Thoron 0.1.2 is not the next version: after the last release 0.1.2 comes 0.1.3 or 0.2.0",
+                "Thoron 0.1.2 is not higher than the last release 0.1.2: the next is 0.1.3 or 0.2.0",
             ),
             (
                 "0.1.2",
                 vec!["v0.1.2", "v0.1.10", "v0.1.9"],
-                "Thoron 0.1.2 is not the next version: after the last release 0.1.10 comes 0.1.11 or 0.2.0",
+                "Thoron 0.1.2 is not higher than the last release 0.1.10: the next is 0.1.11 or 0.2.0",
             ),
-            ("0.2.1", vec!["v0.1.1"], "Thoron 0.2.1 is not the next version"),
-            ("1.0.0", vec!["v0.1.1"], "Thoron 1.0.0 is not the next version"),
+            (
+                "0.1.0",
+                vec!["v0.1.1"],
+                "Thoron 0.1.0 is not higher than the last release 0.1.1",
+            ),
+            (
+                "0.1.02",
+                vec!["v0.1.1"],
+                "Thoron 0.1.02 is not written as plain numbers (0.1.2)",
+            ),
         ] {
             f.set_version(BUILD, Some(thoron));
             *f.tags.borrow_mut() = tags.iter().map(|t| t.to_string()).collect();
@@ -783,15 +796,19 @@ mod version_gate_tests {
     }
 
     #[test]
-    fn test_with_no_release_tag_the_first_version_is_0_1_1() {
+    fn test_with_no_release_tag_the_first_version_is_at_least_0_1_1() {
         let f = ReleaseFixture::new();
         f.tags.borrow_mut().clear();
+        f.passes(&[]); // 0.1.2
+        f.set_version(BUILD, Some("0.1.0"));
         f.refused(
-            "Thoron version: Thoron 0.1.2 is not the next version: no release is tagged yet, and the first is 0.1.1",
+            "Thoron version: Thoron 0.1.0 is below the first version: no release is tagged yet, and the first is 0.1.1",
             &[],
         );
-        f.set_version(BUILD, Some("0.1.1"));
-        f.passes(&[]);
+        for first in ["0.1.1", "0.1.5"] {
+            f.set_version(BUILD, Some(first));
+            f.passes(&[]);
+        }
     }
 
     #[test]

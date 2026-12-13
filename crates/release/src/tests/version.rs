@@ -224,31 +224,38 @@ fn test_the_first_release_and_what_follows_one() {
 }
 
 #[test]
-fn test_only_the_next_version_passes() {
+fn test_a_release_is_higher_than_the_last_one_and_may_skip_numbers() {
+    // every finished stage raises the version, so a release may skip the numbers between two releases
     for (new, previous) in [
         ("0.1.1", None),
+        ("0.1.5", None),
         ("0.1.2", Some("0.1.1")),
+        ("0.1.5", Some("0.1.1")),
         ("0.2.0", Some("0.1.7")),
+        ("0.2.1", Some("0.1.1")),
         ("0.1.10", Some("0.1.9")),
     ] {
         assert!(v::check_next_thoron(new, previous).is_empty(), "{new} {previous:?}");
     }
     for (new, previous, says) in [
         (
-            "0.1.2",
+            "0.1.0",
             None,
-            "Thoron 0.1.2 is not the next version: no release is tagged yet, and the first is 0.1.1",
+            "Thoron 0.1.0 is below the first version: no release is tagged yet, and the first is 0.1.1",
         ),
         (
             "0.1.1",
             Some("0.1.1"),
-            "Thoron 0.1.1 is not the next version: after the last release 0.1.1 comes 0.1.2 or 0.2.0",
+            "Thoron 0.1.1 is not higher than the last release 0.1.1: the next is 0.1.2 or 0.2.0",
         ),
-        ("0.1.3", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
-        ("0.1.0", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
-        ("0.2.1", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
-        ("1.0.0", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
-        ("0.1.02", Some("0.1.1"), "comes 0.1.2 or 0.2.0"),
+        ("0.1.0", Some("0.1.1"), "not higher than the last release 0.1.1"),
+        ("0.1.9", Some("0.1.10"), "not higher than the last release 0.1.10"),
+        (
+            "0.1.02",
+            Some("0.1.1"),
+            "Thoron 0.1.02 is not written as plain numbers (0.1.2)",
+        ),
+        ("0.1.05", None, "not written as plain numbers"),
         ("0.1", Some("0.1.1"), "not a Thoron version of three numbers"),
         ("0.1.2", Some("v0.1.1"), "not a Thoron version of three numbers"),
     ] {

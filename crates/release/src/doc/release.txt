@@ -7,8 +7,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              the release folder with Thoron names, writes SHA256SUMS and the release notes, and signs
              SHA256SUMS with minisign when a key is given.
              It also stops, with nothing packaged, when:
-               - Thoron's own version is not the next one after the newest release tag of --repo
-                 (v0.1.1; with no tag yet the first is 0.1.1; fetch the tags first) (P2.24);
+               - Thoron's own version is not higher than the newest release tag of --repo (v0.1.1;
+                 with no tag yet it is at least 0.1.1; fetch the tags first). It may skip numbers,
+                 because every finished stage raises it (P2.24);
                - BUILDINFO does not name the source tag, the commit under it, a tree with nothing
                  uncommitted and the Chromium tag, or the build tree has no whole text of the GPL (L.2);
                - the build's browser folder (--chrome-bin, default Chrome-bin in the out dir), its

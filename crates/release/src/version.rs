@@ -143,23 +143,37 @@ pub fn next_thoron(previous: Option<&str>) -> Result<Vec<String>, VersionError> 
     ])
 }
 
-/// Problems with releasing Thoron `new` after the last release `previous` (empty when it is the next).
+/// Problems with releasing Thoron `new` after the last release `previous` (empty when it may be released). Every
+/// finished stage raises the version (the owner's rule of 2026-12-11), so a release may skip numbers: it must be
+/// higher than the last release, or with none at least the first version, and written as plain numbers (its tag is
+/// `v<new>`).
 pub fn check_next_thoron(new: &str, previous: Option<&str>) -> Vec<String> {
-    let allowed = match thoron_key(new).and_then(|_| next_thoron(previous)) {
-        Ok(allowed) => allowed,
+    let key = match thoron_key(new) {
+        Ok(key) => key,
         Err(e) => return vec![e.0],
     };
-    if allowed.iter().any(|a| a == new) {
-        return Vec::new();
+    if format!("{}.{}.{}", key[0], key[1], key[2]) != new {
+        return vec![format!(
+            "Thoron {new} is not written as plain numbers ({}.{}.{})",
+            key[0], key[1], key[2]
+        )];
     }
     match previous {
-        None => vec![format!(
-            "Thoron {new} is not the next version: no release is tagged yet, and the first is {FIRST_THORON}"
-        )],
-        Some(previous) => vec![format!(
-            "Thoron {new} is not the next version: after the last release {previous} comes {}",
-            allowed.join(" or ")
-        )],
+        None => match thoron_key(FIRST_THORON) {
+            Ok(first) if key < first => vec![format!(
+                "Thoron {new} is below the first version: no release is tagged yet, and the first is {FIRST_THORON}"
+            )],
+            Ok(_) => Vec::new(),
+            Err(e) => vec![e.0],
+        },
+        Some(previous) => match thoron_key(previous) {
+            Ok(last) if key <= last => vec![format!(
+                "Thoron {new} is not higher than the last release {previous}: the next is {}",
+                next_thoron(Some(previous)).map(|n| n.join(" or ")).unwrap_or_default()
+            )],
+            Ok(_) => Vec::new(),
+            Err(e) => vec![e.0],
+        },
     }
 }
 

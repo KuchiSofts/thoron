@@ -123,8 +123,8 @@ pub fn sevenzip_for(given: Option<&str>, src: &Path) -> String {
 
 // --- Thoron's own version (ROADMAP P2.24) ------------------------------------------------------------------------
 
-/// Why the build may not be released under its Thoron version: it has none, or it is not the next one after the
-/// newest release among `tags` (the tags of the repository; with none, the first is 0.1.1).
+/// Why the build may not be released under its Thoron version: it has none, or it is not higher than the newest
+/// release among `tags` (the tags of the repository; with none, it is at least 0.1.1). It may skip numbers.
 pub fn thoron_version_problems(thoron: Option<&str>, tags: &[String]) -> Vec<String> {
     match thoron.filter(|t| !t.is_empty()) {
         None => vec!["chrome/VERSION has no THORON_VERSION: run thoron-release version thoron first".into()],

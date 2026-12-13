@@ -47,7 +47,7 @@ body:
     attributes:
       label: Thoron version
       description: "From chrome://version, with the Chromium version (step A4)."
-      placeholder: "Thoron 0.1.x, Chromium 158.0.8127.x"
+      placeholder: "Thoron 0.1.x, Chromium 159.0.8154.x"
     validations:
       required: true
   - type: dropdown

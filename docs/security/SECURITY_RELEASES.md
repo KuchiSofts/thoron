@@ -212,9 +212,10 @@ Commands are run from the repository root in the build window of
     ```
 
     - Several variants (AVX2 and SSE4, later ARM64): `prepare` each into a folder of its own, from
-      the same commit and with the same options, but ThoronSetup.exe and the tools in one variant only
-      (`--without-setup` for the others, the SSE4 one keeping it until ROADMAP P2.29 decides; `--tools`
-      for one variant of each processor), then make the release from them:
+      the same commit and with the same options, with `ThoronSetup` and `--tools` carried once per
+      processor (`win-x64-sse4` carries `ThoronSetup.exe`, `win-x64-avx2` uses `--without-setup`, and
+      `win-arm64-armv8` carries `ThoronSetup-arm64.exe`, ROADMAP P2.29; `--tools` goes to one variant
+      of each processor), then make the release from them:
       `thoron-release release combine --from <avx2 folder> --from <sse4 folder> --dist <release folder>
       --manifest-key <key file> --manifest-public-key <public key> --minisign-key <key file>
       [--repo <repository>]`. It refuses folders whose `SHA256SUMS.minisig` does not hold with

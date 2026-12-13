@@ -261,8 +261,9 @@ The logger shows the requests of your open tabs, blocked and let through.
 - "Back up to file" saves your lists, own rules, allowed sites, switches and settings in a file. "Restore
   from file" brings them back, on this or another computer.
 - "Reset to default settings" starts over. Back up first.
-- "Send to cloud storage" keeps the same backup with the browser's own sync, on your other computers too when
-  sync is on. "Restore from cloud storage" brings it back.
+- "Send to cloud storage" keeps the same backup in the browser's synced preference inside your profile, and
+  "Restore from cloud storage" brings it back. Because Thoron ships without Google API keys, browser sync is
+  off and nothing is sent to Google's servers; use "Back up to file" to move settings to another computer.
 - "Restore from file" also reads uBlock Origin's own backup file
   ([Import and default browser](Import-and-default-browser#ublock-origins-settings)).
 

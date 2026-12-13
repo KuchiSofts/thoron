@@ -41,10 +41,10 @@ Other steps, measured on the same machine:
   memory because WSL kept its file cache. What worked: a 36 GB limit, 32 GB of swap on the build
   drive, `autoMemoryReclaim=dropCache` (WSL returns its cache to Windows) and 10 jobs, all set
   only for the build and restored afterwards (`thoron-build wslconfig`).
-- The upstream build needs the network once. It downloads the bundled uBlock Origin package
+- The upstream M156 build needed the network once to download the bundled uBlock Origin package
   from GitHub (pinned by SHA-256). When GitHub answered HTTP 504, the build stopped; a copy with
-  the pinned hash, placed in the output folder, let it continue. Thoron will bundle a local,
-  verified copy instead (ROADMAP **P2.16**).
+  the pinned hash, placed in the output folder, let it continue. Current Thoron builds no longer
+  bundle uBlock Origin (Thoron adblock replaced it, ROADMAP **P5.24**).
 - The final link is short. Linking `chrome.dll` with ThinLTO took only a few minutes.
 - Development is much faster. Release builds are only needed for releases. Day-to-day work uses
   development builds without ThinLTO and PGO, which rebuild only changed files.

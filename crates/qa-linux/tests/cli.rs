@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-linux");
 
-const CHECKS: [(&str, &str); 15] = [
+const CHECKS: [(&str, &str); 16] = [
     (
         "linux-about-updater-check",
         "The About page and the updater of a Linux copy",
@@ -46,6 +46,10 @@ const CHECKS: [(&str, &str); 15] = [
     (
         "netlog-hosts",
         "Which outside hosts a fresh profile contacts on its own",
+    ),
+    (
+        "crash-no-upload",
+        "Verify that a deliberate renderer crash writes a local minidump and uploads nothing",
     ),
     (
         "widevine-check",

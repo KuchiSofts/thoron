@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **QA tools:** `thoron-qa-linux crash-no-upload` verifies that `chrome://crash` writes a local Crashpad minidump on a throwaway profile with zero crash-upload or non-loopback `POST` requests in the network log, `.gitignore` ignores `*.dmp` and `*.mdmp`, and all crash triage labels are live in the repository (`docs/qa/CRASH_TRIAGE.md`).
 - **Release:** `thoron-release symbols-check` scans kept release symbol files (ASCII and UTF-16LE) for build-machine paths, user names, and forbidden strings before publication, and the crash-symbol publication decision is recorded in `docs/qa/CRASH_TRIAGE.md` (ROADMAP Q.5).
 - **Release:** multi-variant Windows releases carry `ThoronSetup.exe` from `win-x64-sse4` (for all x64 PCs; `win-x64-avx2` uses `--without-setup`) and native `ThoronSetup-arm64.exe` from `win-arm64-armv8`, with PE architecture verification in `prepare` and signed 3-variant `combine` coverage (ROADMAP P2.29).
 - **File icons (Thoron 0.1.3):** on Windows the files Thoron opens show icons of their own: a page with Thoron's mark and a band in the type's colour with its name (HTML, SHTML, XHTML, MHTML, SVG, WEBP, PDF), told apart by colour even at 16 px. Each of these types gets its own program ID (such as ThoronSVG), and uninstalling removes them. A type set to Thoron before keeps working, with the HTML icon until Thoron is picked for it again. Linux packages do not replace the desktop theme's file icons, which every program shares.

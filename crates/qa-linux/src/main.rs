@@ -9,14 +9,14 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use thoron_qa_linux::{
-    about_updater, apparmor, apt_repo, arm64, browser_update, cli, dark_mode, http_server, keyring,
+    about_updater, apparmor, apt_repo, arm64, browser_update, cli, crash_no_upload, dark_mode, http_server, keyring,
     linux_about_updater, netlog, per_user, portable, portable_lock, portable_update, settings_import, sse4, widevine,
 };
 
 type Run = fn(&[String], &mut dyn Write, &mut dyn Write) -> u8;
 
 /// Each command: its name, what it does, and its program.
-const COMMANDS: [(&str, &str, Run); 17] = [
+const COMMANDS: [(&str, &str, Run); 18] = [
     (
         "linux-about-updater-check",
         "the About page and the updater of a Linux copy (P3.23)",
@@ -86,6 +86,11 @@ const COMMANDS: [(&str, &str, Run); 17] = [
         "netlog-hosts",
         "the outside hosts a fresh profile contacts (S.10, S.15)",
         netlog::cli,
+    ),
+    (
+        "crash-no-upload",
+        "deliberate tab crash writes a local dump and uploads nothing (Q.5)",
+        crash_no_upload::cli,
     ),
     (
         "widevine-check",

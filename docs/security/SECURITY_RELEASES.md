@@ -22,10 +22,15 @@ fix must not break is in the [threat model](THREAT_MODEL.md).
 | A catalogue of vulnerabilities known to be exploited, such as the one CISA keeps | A second signal that a CVE is exploited in the wild | During triage |
 | Advisories for what Thoron adds: the Rust crates of Thoron adblock (pinned in `Cargo.lock`, vendored by `thoron-build rust-crates`) and the pinned uBlock Origin package its scriptlets come from (https://github.com/gorhill/uBlock) | A fix Thoron has to pick up itself | Weekly |
 
-The watch is a person looking, every day. Nothing automatic exists yet. Proposed: a scheduled check
-that compares the current stable Chromium version with the one in `source/UPSTREAM.json` and opens an
-issue when they differ; it needs no secret. The feed addresses and the catalogue's address are confirmed when the
-watch is set up; this page was written without network access.
+Automated watch: `.github/workflows/chrome-watch.yml` runs daily (and on manual dispatch) with no
+secrets. It fetches Chrome's public Stable Desktop version feed
+(`https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions`) and the
+Chrome Releases Atom feed (`https://chromereleases.googleblog.com/feeds/posts/default?alt=rss`), runs
+`thoron-audit chrome-watch` against `source/UPSTREAM.json` to classify updates (Class A when an exploit
+in the wild is noted, Class B for a new major version, Class C/D for a same-major point release) and
+extract listed CVEs, and opens a single deduplicated `"Security release: Chromium <new version>"` issue
+when Chrome Stable moves ahead of the pinned version. You can also run `thoron-audit chrome-watch`
+locally offline on saved feed files.
 
 ## 2. Triage
 

@@ -89,6 +89,7 @@ fn the_checks_are_listed_and_unknown_ones_refused() {
         "crx-id",
         "binary-policy",
         "compare-release",
+        "chrome-watch",
     ] {
         assert!(out.contains(&format!("thoron-audit {check} ")), "{out}");
     }
@@ -222,7 +223,7 @@ fn every_help_starts_with_its_usage() {
     assert_eq!(code, Some(0));
     assert!(
         out.starts_with(
-            "usage: thoron-audit [-h] {audit-diff,patch-delta,crx-id,binary-policy,compare-release} ...\n\nSecurity"
+            "usage: thoron-audit [-h] {audit-diff,patch-delta,crx-id,binary-policy,compare-release,chrome-watch} ...\n\nSecurity"
         ),
         "{out}"
     );

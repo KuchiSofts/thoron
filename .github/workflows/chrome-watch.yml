@@ -1,0 +1,62 @@
+# Daily watch of Chrome Stable Desktop releases against source/UPSTREAM.json (ROADMAP S.9).
+# Actions are pinned to a full commit, no secret is used, and issues are deduplicated by Chromium version.
+name: Chrome Releases watch
+
+on:
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: chrome-watch
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: Check Chrome Stable Desktop version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch public Chrome Stable version and release notes feeds
+        shell: bash
+        run: |
+          curl -fsSL "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=10" -o /tmp/chrome-versions.json
+          curl -fsSL "https://chromereleases.googleblog.com/feeds/posts/default?alt=rss" -o /tmp/chrome-blog.xml || true
+
+      - name: Compare against source/UPSTREAM.json
+        id: watch
+        shell: bash
+        run: |
+          args=(--upstream source/UPSTREAM.json --feed-json /tmp/chrome-versions.json --json --issue-body /tmp/issue-body.md)
+          if [ -s /tmp/chrome-blog.xml ]; then
+            args+=(--blog-xml /tmp/chrome-blog.xml)
+          fi
+          cargo run --locked --quiet -p thoron-audit -- chrome-watch "${args[@]}" | tee /tmp/watch.json
+          update_available=$(jq -r .update_available /tmp/watch.json)
+          issue_title=$(jq -r '.issue_title // ""' /tmp/watch.json)
+          triage_class=$(jq -r .triage_class /tmp/watch.json)
+          echo "update_available=$update_available" >> "$GITHUB_OUTPUT"
+          echo "issue_title=$issue_title" >> "$GITHUB_OUTPUT"
+          echo "triage_class=$triage_class" >> "$GITHUB_OUTPUT"
+
+      - name: Open deduplicated triage issue when a newer Chrome Stable exists
+        if: steps.watch.outputs.update_available == 'true' && steps.watch.outputs.issue_title != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_TITLE: ${{ steps.watch.outputs.issue_title }}
+        shell: bash
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title | jq --arg t "$ISSUE_TITLE" '[.[] | select(.title == $t)] | length')
+          if [ "$existing" -gt 0 ]; then
+            echo "Triage issue already exists for: $ISSUE_TITLE"
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label updates --body-file /tmp/issue-body.md

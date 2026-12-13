@@ -6,7 +6,7 @@ Thoron for Windows comes in two forms:
 - Portable: one folder that you unpack and start. Nothing is installed, and your profile stays inside the
   folder. It has its own page, [Portable](Portable).
 
-There is no public release yet. The first one will be Thoron 0.1.1 for Windows x64. Until then these
+There is no public release yet. The first one will be Thoron 0.1.5 for Windows x64. Until then these
 packages exist only for people who build Thoron themselves. Linux has its own page,
 [Install on Linux](Install-on-Linux).
 
@@ -22,7 +22,8 @@ Every Windows package is made for one kind of processor, and its file name says 
 
 You do not have to know which one you need:
 
-- `ThoronSetup.exe` picks the fastest build your processor runs (AVX2, then SSE4).
+- `ThoronSetup.exe` picks the fastest build your x64 processor runs (AVX2, then SSE4); on Windows on ARM64,
+  use `ThoronSetup-arm64.exe` once ARM64 beta builds are published.
 - The portable launcher checks the processor before it starts anything, and says so when the package does
   not fit ([the launcher's messages](Troubleshooting#thoron-does-not-start)).
 - An installed AVX2 build does not check. On a processor without AVX2 it stops at once, without a message.
@@ -30,8 +31,9 @@ You do not have to know which one you need:
 
 ## ThoronSetup
 
-`ThoronSetup.exe` is a small program that installs the newest release. The same file serves every
-release, so one download link stays valid.
+`ThoronSetup.exe` is a small program that installs the newest release for Windows x64 (`ThoronSetup-arm64.exe`
+for Windows on ARM64 once ARM64 beta builds are published). The same file serves every release, so one
+download link stays valid.
 
 1. Download `ThoronSetup.exe` from the newest [release](https://github.com/KuchiSofts/thoron/releases).
 2. Check it ([Verifying downloads](Verifying-downloads)), then run it.

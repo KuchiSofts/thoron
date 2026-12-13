@@ -20,8 +20,8 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 </div>
 
 > [!NOTE]
-> Thoron is in pre-release. The first public release, **Thoron 0.1.1 for Windows x64**, is being prepared,
-> and the [roadmap](ROADMAP.md#now-the-road-to-thoron-011-windows-x64) lists what is left before it. Until
+> Thoron is in pre-release. The first public release, **Thoron 0.1.5 for Windows x64**, is being prepared,
+> and the [roadmap](ROADMAP.md#now-the-road-to-thoron-015-windows-x64) lists what is left before it. Until
 > then there is nothing to download.
 
 ## What Thoron is
@@ -151,7 +151,7 @@ browser. After that it updates itself; you can also look for an update on its Ab
 updates off. The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
 updating and the portable package.
 
-Thoron has its own version numbers, starting at **0.1.1**; the About page shows it with the Chromium
+Thoron has its own version numbers (the first public release is **0.1.5**); the About page shows it with the Chromium
 version it is built on. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Verifying downloads

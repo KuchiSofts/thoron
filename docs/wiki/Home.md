@@ -9,7 +9,7 @@ KuchiSofts.
 
 ## Status
 
-- There is no public release yet. The first one will be Thoron 0.1.1 for Windows x64, built on Chromium
+- There is no public release yet. The first one will be Thoron 0.1.5 for Windows x64, built on Chromium
   159.0.8154.34. What is left before it is at the top of the
   [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
 - Until then the packages exist only for people who build Thoron themselves

@@ -5,7 +5,7 @@ your profile inside the folder. Nothing is installed. This page is about Windows
 is on [Install on Linux](Install-on-Linux#the-portable-package), and its passphrase lock below
 ([On Linux](#on-linux)).
 
-There is no public release yet. The first one will be Thoron 0.1.1 for Windows x64.
+There is no public release yet. The first one will be Thoron 0.1.5 for Windows x64.
 
 ## What the folder holds
 

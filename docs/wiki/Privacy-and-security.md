@@ -77,7 +77,9 @@ automatically (its default). No request is sent.
 
 Thoron ships without Google API keys since 0.1.4 (roadmap item L.8), so Google's Safe Browsing is off and
 a fresh profile no longer asks `safebrowsing.googleapis.com` for its lists (measured on 0.1.4). Thoron
-adblock's phishing list stops listed hosts without contacting them. The measurements and the choice are in
+adblock's phishing list stops listed hosts without contacting them, and since 0.1.5 (roadmap item S.18)
+Thoron adblock's built-in rules also block Google's phishing and malware test pages without contacting
+Google. The measurements and the choice are in
 [SAFE_BROWSING.md](https://github.com/KuchiSofts/thoron/blob/main/docs/security/SAFE_BROWSING.md).
 
 ## The sandbox

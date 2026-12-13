@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Security:** `thoron-audit chrome-watch` and the daily `.github/workflows/chrome-watch.yml` workflow compare Chrome Stable Desktop releases and Chrome Releases posts against `source/UPSTREAM.json`, classify updates (Class A/B/C/D with CVE extraction), and open a deduplicated triage issue when Chrome moves ahead (`docs/security/SECURITY_RELEASES.md`, ROADMAP S.9).
 - **QA tools:** `thoron-qa-linux crash-no-upload` verifies that `chrome://crash` writes a local Crashpad minidump on a throwaway profile with zero crash-upload or non-loopback `POST` requests in the network log, `.gitignore` ignores `*.dmp` and `*.mdmp`, and all crash triage labels are live in the repository (`docs/qa/CRASH_TRIAGE.md`).
 - **Release:** `thoron-release symbols-check` scans kept release symbol files (ASCII and UTF-16LE) for build-machine paths, user names, and forbidden strings before publication, and the crash-symbol publication decision is recorded in `docs/qa/CRASH_TRIAGE.md` (ROADMAP Q.5).
 - **Release:** multi-variant Windows releases carry `ThoronSetup.exe` from `win-x64-sse4` (for all x64 PCs; `win-x64-avx2` uses `--without-setup`) and native `ThoronSetup-arm64.exe` from `win-arm64-armv8`, with PE architecture verification in `prepare` and signed 3-variant `combine` coverage (ROADMAP P2.29).

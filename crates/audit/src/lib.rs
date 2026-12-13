@@ -12,7 +12,8 @@
 //! - [`patch_delta`]: what changed inside the patch files between two revisions;
 //! - [`crx_id`]: whether a CRX3 extension package is signed by the key of its declared ID;
 //! - [`binary_policy`]: whether the repository carries only the binaries its allowlist records;
-//! - [`compare_release`]: whether an installed copy is byte-identical to the release ZIP.
+//! - [`compare_release`]: whether an installed copy is byte-identical to the release ZIP;
+//! - [`chrome_watch`]: whether Chrome's latest Stable Desktop release is ahead of `source/UPSTREAM.json` (S.9).
 //!
 //! Text is read as Python 3.12 reads it (its regular expressions, whitespace, digits, `lower()`, `urlparse`, ZIP
 //! files and their bzip2 and LZMA members, [`zip`], [`bzip2`], [`lzma`]), so a hostile change cannot look different
@@ -21,6 +22,7 @@
 pub mod audit_diff;
 pub mod binary_policy;
 pub mod bzip2;
+pub mod chrome_watch;
 pub mod compare_release;
 pub mod crx_id;
 pub mod help;

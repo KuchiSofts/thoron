@@ -6,7 +6,7 @@ Thoron for Windows x64 comes in two forms:
   stays inside the folder.
 - The installer puts Thoron into your own Windows account.
 
-**There is no public release yet.** The first one is Thoron 0.1.1 for Windows x64. Until then these
+**There is no public release yet.** The first one is Thoron 0.1.5 for Windows x64. Until then these
 packages exist only for people who build Thoron themselves ([build guide](../build/WINDOWS.md)). For Linux
 see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later (ROADMAP P2b.1).
 

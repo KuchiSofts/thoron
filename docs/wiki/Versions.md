@@ -8,7 +8,7 @@ Chromium's, which websites, extensions and Windows use.
 - It has the form `0.MINOR.PATCH`. Every finished change to the browser raises it, so a release may skip
   numbers; the first release is 0.1.5. The release tools refuse a version that is not higher than the last
   release.
-- Each release is tagged with it, as `v0.1.1`.
+- Each release is tagged with it, as `v0.1.5`.
 - The [changelog](https://github.com/KuchiSofts/thoron/blob/main/CHANGELOG.md) lists what changed in each
   Thoron version, one line per change.
 

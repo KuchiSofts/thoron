@@ -23,7 +23,7 @@ Thoron is the gas that thorium naturally turns into: a browser born from Thorium
 
 ### Is there a release I can download?
 
-Not yet. The first release will be Thoron 0.1.1 for Windows x64. What is left before it is at the top of the
+Not yet. The first release will be Thoron 0.1.5 for Windows x64. What is left before it is at the top of the
 [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md). Until then the packages exist only for
 people who build Thoron themselves.
 

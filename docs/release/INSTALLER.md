@@ -158,6 +158,19 @@ at all without a network adapter, the hosts file was not used with one, and Wind
 per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,
 with Thoron's key, comes with the first published release.
 
+**Which `ThoronSetup` a multi-variant release carries (ROADMAP P2.29, decided 2026-12-13).** Each build
+compiles `ThoronSetup.exe` with its own compiler profile (`AVX2`, `SSE4.2`, or `ARM64`), and Authenticode
+timestamps make two signatures of the same bytes differ. A release of several Windows variants therefore
+ships two online installers, one per processor family:
+
+- `ThoronSetup.exe`, taken from the `win-x64-sse4` build (`win-x64-avx2` is prepared with `--without-setup`):
+  it runs on every x64 Windows PC, detects AVX2 at runtime, and installs `win-x64-avx2` on AVX2 PCs or
+  `win-x64-sse4` on SSE4.2-only PCs.
+- `ThoronSetup-arm64.exe`, taken from the `win-arm64-armv8` build: a native ARM64 program (verified by
+  `pe-check` as `0xAA64`) that installs `win-arm64-armv8` natively on Windows-on-ARM PCs without relying on
+  x64 emulation. `thoron-release release prepare` writes it under this name for `win-arm64-armv8`, so
+  `combine` carries both signed installers cleanly ([TOOLS.md](TOOLS.md), section 2).
+
 ## 4. Open
 
 - The message for code 109 could say what to do (run it from Downloads). It is Chromium's message.

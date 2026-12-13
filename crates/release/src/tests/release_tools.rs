@@ -654,11 +654,33 @@ mod combine_tests {
     }
 
     /// The ThoronSetup.exe a build of `variant` writes: each build makes its own (the AVX2 build compiles it with
-    /// its AVX2 profile).
+    /// its AVX2 profile; ARM64 compiles it for AArch64).
     fn build_setup(f: &ReleaseFixture, variant: &str) {
+        let machine = crate::pe_check::machine_of(variant).unwrap();
         put(
             &f.out.join(rel::SETUP),
-            &[make_pe(0x8664, &[], &[]), format!("setup of {variant}").into_bytes()].concat(),
+            &[make_pe(machine, &[], &[]), format!("setup of {variant}").into_bytes()].concat(),
+        );
+    }
+
+    fn build_browser_for(f: &ReleaseFixture, variant: &str) {
+        let machine = crate::pe_check::machine_of(variant).unwrap();
+        let pe = |tag: &[u8]| [make_pe(machine, &[], &[]), tag.to_vec()].concat();
+        f.browser(
+            &[
+                ("thoron.exe", pe(b"thoron")),
+                (&format!("{BUILD}/chrome.dll"), pe(b"dll")),
+                (&format!("{BUILD}/chrome.pak"), b"pak".to_vec()),
+            ],
+            None,
+        );
+        put(
+            &f.out.join(crate::portable::BUILT_LAUNCHER),
+            &crate::tests::portable::program(2, machine, 0x20B, 0x22, b"launcher"),
+        );
+        put(
+            &f.out.join(crate::portable::UPDATER),
+            &crate::tests::portable::program(3, machine, 0x20B, 0x22, b"updater"),
         );
     }
 
@@ -786,5 +808,93 @@ mod combine_tests {
             rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn test_signed_release_with_avx2_sse4_and_arm64_carries_both_setups() {
+        // ROADMAP P2.29: in a multi-variant Windows release, win-x64-sse4 carries ThoronSetup.exe (runs on every
+        // x64 CPU and installs AVX2 or SSE4.2), win-x64-avx2 uses --without-setup, and win-arm64-armv8 carries its
+        // native ARM64 setup as ThoronSetup-arm64.exe; all three combine cleanly even when Authenticode-signed.
+        let f = ReleaseFixture::new();
+        let x64_tools = tools_folder(&f.root(), "win-x64-sse4");
+        let arm64_tools = tools_folder(&f.root(), "win-arm64-armv8");
+        let stamps = Cell::new(0);
+        let avx2 = f.root().join("dist-avx2");
+        let sse4 = f.root().join("dist-sse4");
+        let arm64 = f.root().join("dist-arm64");
+
+        build_browser_for(&f, "win-x64-avx2");
+        build_setup(&f, "win-x64-avx2");
+        prepared_signing(&f, "win-x64-avx2", &avx2, &argv!["--without-setup"], Some(&stamps));
+        assert!(!names(&avx2).iter().any(|n| n == rel::SETUP || n == rel::SETUP_ARM64));
+
+        build_browser_for(&f, "win-x64-sse4");
+        build_setup(&f, "win-x64-sse4");
+        prepared_signing(&f, "win-x64-sse4", &sse4, &argv!["--tools", x64_tools], Some(&stamps));
+        assert!(names(&sse4).contains(&rel::SETUP.to_string()));
+
+        build_browser_for(&f, "win-arm64-armv8");
+        build_setup(&f, "win-arm64-armv8");
+        prepared_signing(
+            &f,
+            "win-arm64-armv8",
+            &arm64,
+            &argv!["--tools", arm64_tools],
+            Some(&stamps),
+        );
+        assert!(names(&arm64).contains(&rel::SETUP_ARM64.to_string()));
+        assert!(!names(&arm64).contains(&rel::SETUP.to_string()));
+
+        let dist = f.root().join("dist-all-windows");
+        let (code, out, err) = combine(&f, &[&avx2, &sse4, &arm64], &dist);
+        assert_eq!(code, 0, "{out}{err}");
+
+        assert_eq!(
+            fs::read(dist.join(rel::SETUP)).unwrap(),
+            fs::read(sse4.join(rel::SETUP)).unwrap()
+        );
+        assert_eq!(
+            fs::read(dist.join(rel::SETUP_ARM64)).unwrap(),
+            fs::read(arm64.join(rel::SETUP_ARM64)).unwrap()
+        );
+        assert!(String::from_utf8_lossy(&fs::read(dist.join(rel::SETUP)).unwrap())
+            .contains("setup of win-x64-sse4+signature"));
+        assert!(String::from_utf8_lossy(&fs::read(dist.join(rel::SETUP_ARM64)).unwrap())
+            .contains("setup of win-arm64-armv8+signature"));
+
+        let notes = read(&dist.join("NOTES.md"));
+        assert!(notes.contains(&format!("`{}`", rel::SETUP)));
+        assert!(notes.contains(&format!("`{}`", rel::SETUP_ARM64)));
+        assert!(notes.contains(&format!("`thoron-{BUILD}-win-x64-tools.zip`")));
+        assert!(notes.contains(&format!("`thoron-{BUILD}-win-arm64-tools.zip`")));
+
+        f.minisign_stand_in(Some(&dist));
+        assert_eq!(
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_prepare_refuses_wrong_architecture_setup() {
+        let f = ReleaseFixture::new();
+        build_browser_for(&f, "win-arm64-armv8");
+        // Drop an x64 ThoronSetup.exe into an ARM64 build folder: PE check must refuse it before packaging.
+        build_setup(&f, "win-x64-sse4");
+        f.record(vec![("variant", str_value("win-arm64-armv8"))]);
+        let dist = f.root().join("dist-bad-setup");
+        let args = f.with_manifest(&[]);
+        let (code, _, err) = f.prepare_with(
+            &args,
+            Prep {
+                dist: Some(dist.clone()),
+                variant: Some("win-arm64-armv8".into()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 1);
+        assert!(err.contains("ThoronSetup.exe: built for x64, not arm64"), "{err}");
+        assert!(!dist.exists());
     }
 }

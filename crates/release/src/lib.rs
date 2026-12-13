@@ -9,7 +9,8 @@
 //! - `changelog`: a release's notes
 //! - `delta`: delta packages from one version's files to the next
 //! - `portable`, `portable-linux`: the portable packages, their audits and the Linux update .zip
-//! - `package-audit`, `pe-check`, `elf-check`: what a package holds, and what its programs are built for
+//! - `package-audit`, `pe-check`, `elf-check`, `symbols-check`: what a package holds, what its programs are built
+//!   for, and whether kept symbols carry build-machine paths
 //! - `authenticode`: Windows signatures (with signtool), and their check
 //! - `apt-repo`: the signed flat APT repository (with gpg)
 //! - `release`: the release itself: its checks, its folder, its signatures and its draft on GitHub
@@ -30,6 +31,7 @@ pub mod portable_linux;
 pub mod py;
 pub mod release;
 pub mod run;
+pub mod symbols_check;
 pub mod version;
 pub mod zip;
 
@@ -49,6 +51,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("package-audit", "what a package holds"),
     ("pe-check", "what a Windows package's programs are built for and load"),
     ("elf-check", "what a Linux package's programs are built for"),
+    ("symbols-check", "scan kept release symbols for private build paths"),
     ("authenticode", "Windows signatures with signtool, and their check"),
     ("apt-repo", "the signed flat APT repository, with gpg"),
     (
@@ -80,6 +83,7 @@ pub fn main(argv: &[String], out: &mut dyn std::io::Write, err: &mut dyn std::io
         "package-audit" => package_audit::main(rest, out, err),
         "pe-check" => pe_check::main(rest, out, err),
         "elf-check" => elf_check::main(rest, out, err),
+        "symbols-check" => symbols_check::main(rest, out, err),
         "authenticode" => authenticode::main(rest, out, err),
         "apt-repo" => apt_repo::main(rest, out, err),
         "release" => release::main(rest, out, err),

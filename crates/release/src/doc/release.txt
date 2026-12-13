@@ -35,8 +35,11 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              Windows programs signed with --authenticode-command (ROADMAP R.2). Without --tools no such
              archive is made. One archive serves every variant of a processor: give it to one of them, or the
              same folder to each when the release is not signed with Authenticode.
-             ThoronSetup.exe of the out dir goes into the folder too, unless --without-setup: each build
-             makes its own, so in a release of several variants only one of them carries it (ROADMAP P2.29).
+             ThoronSetup.exe of the out dir goes into the folder too, unless --without-setup (written as
+             ThoronSetup-arm64.exe for win-arm64-armv8). In a multi-variant Windows release, win-x64-sse4
+             carries ThoronSetup.exe (it runs on every x64 CPU and installs AVX2 or SSE4.2 as appropriate),
+             win-x64-avx2 is prepared with --without-setup, and win-arm64-armv8 carries ThoronSetup-arm64.exe
+             (ROADMAP P2.29).
              Linux (--platform linux, --variant linux-x64-avx2 and the like; --src and --out the Linux
              build's tree and out dir): the package is the .deb chrome/installer/linux:stable_deb wrote
              (thoron-<version>-<variant>.deb), and the portable .tar.xz is made from it with
@@ -62,8 +65,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              every variant, signed again (P2.12). Before it writes anything it reads the published minisign
              key, docs/release/keys/minisign.pub of --repo (the current folder unless given), and each
              folder's SHA256SUMS.minisig must hold with it. A file several folders hold must be the same in
-             each: ThoronSetup.exe and a tools archive come from one variant (--without-setup, and --tools
-             for one variant of each processor), and combine says so when they differ.
+             each: ThoronSetup.exe (from win-x64-sse4; win-x64-avx2 uses --without-setup; win-arm64-armv8
+             carries ThoronSetup-arm64.exe) and a tools archive (--tools for one variant of each processor)
+             come from one variant, and combine says so when they differ.
     publish  creates the GitHub release, always as a draft, and only when SHA256SUMS is signed, the folder
              holds exactly the files SHA256SUMS lists, the build record names the draft's tag as its
              source tag, the licence bundle holds the GPL text, and the update manifest verifies with the

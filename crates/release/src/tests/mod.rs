@@ -19,4 +19,5 @@ mod release;
 mod release_gates;
 mod release_tools;
 mod support;
+mod symbols_check;
 mod version;

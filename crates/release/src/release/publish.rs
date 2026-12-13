@@ -593,7 +593,7 @@ pub fn downloads(sums: &str) -> String {
 /// What to do when a file several variants carry differs between them: the ones each build makes on its own, and
 /// the ones a signature makes differ, go into one variant's folder only (ROADMAP P2.29).
 fn one_carries_it(file: &str) -> &'static str {
-    if file == SETUP {
+    if file == SETUP || file == SETUP_ARM64 {
         "; each build makes its own and a signature differs each time: prepare the other variants with \
          --without-setup"
     } else if file.ends_with("-tools.zip") || file.ends_with("-tools.tar.xz") {

@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 201 of 235 tasks done (86%) · roadmap updated 2026-12-13
+**Overall:** `█████████████████░░░` 202 of 235 tasks done (86%) · roadmap updated 2026-12-14
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -211,7 +211,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 77/86 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `█████████████████░░░` | 15/18 | In progress |
-| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `████████████████░░░░` | 8/10 | In progress |
+| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████████░░` | 9/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` | 5/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `█████████████████░░░` | 6/7 | In progress |
@@ -448,7 +448,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 **Quality & performance (Q)**
 
-- [ ] Q.1: Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
+- [x] Q.1: Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
 - [x] Q.2: Baselines: Thorium M156 and Chrome of the same major version
 - [x] Q.3: Regression gate in the release script (a release is blocked until any regression is explained)
 - [x] Q.4: Memory-leak soak test (8 h of tab churn; memory-growth threshold)

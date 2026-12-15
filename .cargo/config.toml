@@ -1,8 +1,10 @@
 # Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
 # The Windows programs carry the C runtime inside them: a clean Windows has no Visual C++ runtime, and a
 # program that needs its DLL does not start there at all.
+# They are also built with the exploit mitigations the browser has (ROADMAP S.20): Control Flow Guard, and on
+# x64 hardware shadow stacks (CET); ASLR, high-entropy ASLR and DEP are the linker's defaults.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard=checks", "-C", "link-arg=/CETCOMPAT"]
 
 [target.aarch64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard=checks"]

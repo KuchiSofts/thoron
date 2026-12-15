@@ -132,7 +132,7 @@ fn machine_problems(file: &str, data: &[u8], variant: &str) -> Vec<String> {
         Ok(want) => want,
         Err(e) => return vec![e.0],
     };
-    match pe_check::file_machine(data) {
+    let mut problems = match pe_check::file_machine(data) {
         Err(e) => vec![format!("{file}: not a PE file this check can read ({})", e.0)],
         Ok(machine) if machine != want => vec![format!(
             "{file}: built for {}, not {}",
@@ -140,7 +140,9 @@ fn machine_problems(file: &str, data: &[u8], variant: &str) -> Vec<String> {
             pe_check::machine_name(want)
         )],
         Ok(_) => Vec::new(),
-    }
+    };
+    problems.extend(pe_check::mitigation_problems(file, data));
+    problems
 }
 
 /// ROADMAP R.2: why the programs in `folder` may not go into the release's tools archive: one is missing, is built

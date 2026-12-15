@@ -69,6 +69,9 @@ ROADMAP P3.20).
   every major update (ROADMAP P3.20).
 - What the updater, the import and portable encryption defend against, and what they do not, is in
   [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
+- Every Windows program of a release is checked for ASLR, DEP, Control Flow Guard and hardware shadow stacks
+  before it can ship; what each one stops and what 0.1.5 has is in
+  [`docs/security/MITIGATIONS.md`](docs/security/MITIGATIONS.md) (ROADMAP **S.20**).
 
 ## Security history inherited from Thorium
 

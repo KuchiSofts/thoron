@@ -14,8 +14,14 @@ fn pack(out: &mut [u8], at: usize, values: &[u32]) {
     }
 }
 
-/// A minimal PE32+ file: one section holding the import and delay-import tables and the DLL names.
+/// A minimal PE32+ file: one section holding the import and delay-import tables and the DLL names, with the
+/// exploit mitigations a release needs (ASLR, high-entropy ASLR, DEP, Control Flow Guard and CET; ROADMAP S.20).
 pub fn make_pe(machine: u16, imports: &[&str], delayed: &[&str]) -> Vec<u8> {
+    make_pe_with(machine, imports, delayed, true)
+}
+
+/// [`make_pe`] with or without its exploit mitigations.
+pub fn make_pe_with(machine: u16, imports: &[&str], delayed: &[&str], mitigations: bool) -> Vec<u8> {
     let (section_rva, section_raw, section_size) = (0x1000u32, 0x200usize, 0x400usize);
     let imp_at = 0;
     let delay_at = imp_at + 20 * (imports.len() + 1);
@@ -38,6 +44,27 @@ pub fn make_pe(machine: u16, imports: &[&str], delayed: &[&str]) -> Vec<u8> {
         body[cursor + name.len()] = 0;
         cursor += name.len() + 1;
     }
+    // the load configuration (GuardFlags: CF instrumented) and a debug entry of extended characteristics (CET)
+    let (load_config_at, debug_at, cet_at) = (0x300usize, 0x3A0usize, 0x3C0usize);
+    if mitigations {
+        assert!(cursor <= load_config_at, "too many import names for this small file");
+        pack(&mut body, load_config_at, &[0x98]);
+        pack(&mut body, load_config_at + 0x90, &[0x100]);
+        pack(
+            &mut body,
+            debug_at,
+            &[
+                0,
+                0,
+                0,
+                20,
+                4,
+                section_rva + cet_at as u32,
+                (section_raw + cet_at) as u32,
+            ],
+        );
+        pack(&mut body, cet_at, &[1]);
+    }
     let mut dos = vec![0u8; 0x40];
     dos[..2].copy_from_slice(b"MZ");
     dos[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
@@ -50,6 +77,15 @@ pub fn make_pe(machine: u16, imports: &[&str], delayed: &[&str]) -> Vec<u8> {
     let mut optional = vec![0u8; 240];
     optional[0..2].copy_from_slice(&0x20Bu16.to_le_bytes());
     pack(&mut optional, 108, &[16]);
+    if mitigations {
+        optional[70..72].copy_from_slice(&(0x4000u16 | 0x100 | 0x40 | 0x20).to_le_bytes());
+        pack(&mut optional, 112 + 8 * 6, &[section_rva + debug_at as u32, 28]);
+        pack(
+            &mut optional,
+            112 + 8 * 10,
+            &[section_rva + load_config_at as u32, 0x98],
+        );
+    }
     if !imports.is_empty() {
         pack(
             &mut optional,
@@ -91,6 +127,67 @@ fn test_machine_and_both_import_tables() {
     assert_eq!(
         pe.imports().unwrap(),
         vec!["KERNEL32.dll", "chrome_elf.dll", "bthprops.cpl"]
+    );
+}
+
+#[test]
+fn test_the_exploit_mitigations_are_read_and_a_program_without_them_is_named() {
+    let good = make_pe(0x8664, &["KERNEL32.dll"], &[]);
+    assert!(pc::Pe::new(&good).unwrap().missing_mitigations("thoron.exe").is_empty());
+    assert!(pc::mitigation_problems("thoron.exe", &good).is_empty());
+    let bare = make_pe_with(0x8664, &["KERNEL32.dll"], &[], false);
+    assert_eq!(
+        pc::Pe::new(&bare).unwrap().missing_mitigations("thoron-detect.exe"),
+        vec![
+            "ASLR",
+            "high-entropy ASLR",
+            "DEP",
+            "Control Flow Guard",
+            "hardware shadow stacks (CET)"
+        ]
+    );
+    assert_eq!(
+        pc::mitigation_problems("thoron-detect.exe", &bare),
+        vec![
+            "thoron-detect.exe: built without ASLR, high-entropy ASLR, DEP, Control Flow Guard, hardware shadow \
+              stacks (CET) (ROADMAP S.20)"
+        ]
+    );
+    // the header asking for Control Flow Guard is not enough: the code must be built with its checks
+    let mut header_only = bare.clone();
+    header_only[0x40 + 24 + 70..0x40 + 24 + 72].copy_from_slice(&(0x4000u16 | 0x100 | 0x40 | 0x20).to_le_bytes());
+    assert_eq!(
+        pc::Pe::new(&header_only).unwrap().missing_mitigations("x.exe"),
+        vec!["Control Flow Guard", "hardware shadow stacks (CET)"]
+    );
+    // Chromium's helpers that it links without CET, and ARM64, which has no CET
+    let mut no_cet = good.clone();
+    let cet_at = 0x200 + 0x3C0;
+    no_cet[cet_at] = 0;
+    assert!(pc::mitigation_problems("notification_helper.exe", &no_cet).is_empty());
+    assert_eq!(
+        pc::Pe::new(&no_cet).unwrap().missing_mitigations("thoron.exe"),
+        vec!["hardware shadow stacks (CET)"]
+    );
+    let mut arm64 = make_pe(0xAA64, &[], &[]);
+    arm64[0x200 + 0x3C0] = 0;
+    assert!(pc::mitigation_problems("thoron.exe", &arm64).is_empty());
+}
+
+#[test]
+fn test_a_package_with_a_program_without_mitigations_is_refused() {
+    let t = Temp::new("pe-mitigations");
+    put(&t.path().join("thoron.exe"), &make_pe(0x8664, &["KERNEL32.dll"], &[]));
+    put(
+        &t.path().join("helper.exe"),
+        &make_pe_with(0x8664, &["KERNEL32.dll"], &[], false),
+    );
+    let (problems, count) = pc::check_folder(t.path(), "win-x64-avx2", &system(&["kernel32.dll"])).unwrap();
+    assert_eq!(count, 2);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].starts_with("helper.exe: built without ASLR,"),
+        "{problems:?}"
     );
 }
 

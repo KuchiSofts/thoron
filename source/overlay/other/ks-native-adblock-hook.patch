@@ -2520,10 +2520,10 @@ index 19ae6a092132e0b8239bc30c631c369ef69daf46..5d6547c56d67da1f4a342f14ed4344fa
       {syncable_prefs_ids::kAppLanguagePromptShown, syncer::PREFERENCES,
 diff --git a/chrome/browser/thoron_portable/BUILD.gn b/chrome/browser/thoron_portable/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..69eb00ecd843905719d1838d8ed6df9ca7b52f11
+index 0000000000000000000000000000000000000000..c48e798b46e195ba53058341a827ea2dc650a797
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/BUILD.gn
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,38 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -2545,6 +2545,7 @@ index 0000000000000000000000000000000000000000..69eb00ecd843905719d1838d8ed6df9c
 +      "//components/os_crypt/async/browser",
 +      "//components/prefs",
 +      "//components/thoron_portable_key",
++      "//sql",
 +    ]
 +  }
 +  if (is_linux) {
@@ -2900,10 +2901,10 @@ index 0000000000000000000000000000000000000000..1cea786b720e055cb3a73bdda04c5916
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_DIALOG_WIN_H_
 diff --git a/chrome/browser/thoron_portable/unlock_linux.cc b/chrome/browser/thoron_portable/unlock_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ab2ad0399d3266c9df3adc45916c3f0e068bd98
+index 0000000000000000000000000000000000000000..0dc2e4cc830998799e671ee4171189af0b9d224a
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_linux.cc
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,419 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3196,7 +3197,15 @@ index 0000000000000000000000000000000000000000..2ab2ad0399d3266c9df3adc45916c3f0
 +  static base::NoDestructor<base::FilePath> folder(user_data_dir);
 +  g_user_data_dir = folder.get();
 +  base::DeleteFile(user_data_dir.Append(kProblemFile));
-+  if (!tpk::HasKeyFile(user_data_dir)) {
++  // A key file that turns out to be only what an unfinished first setup left
++  // (cleared away by ReadKeyFile) counts as no key file: the checks below
++  // still run, so a junk "Thoron Portable Key.new" cannot skip them.
++  tpk::StoredKeyFile stored;
++  const bool has_key_file = tpk::HasKeyFile(user_data_dir);
++  if (has_key_file) {
++    stored = tpk::ReadKeyFile(user_data_dir);
++  }
++  if (!has_key_file || stored.problem == tpk::StoreProblem::kNoKeyFile) {
 +    const bool without_key =
 +        base::CommandLine::ForCurrentProcess()->HasSwitch("thoron-portable-start-without-key");
 +    bool locked = local_state && local_state->GetBoolean(kLockedPref);
@@ -3234,10 +3243,6 @@ index 0000000000000000000000000000000000000000..2ab2ad0399d3266c9df3adc45916c3f0
 +      }
 +      tpk::WipeString(former);
 +    }
-+    return UnlockResult::kNotLocked;
-+  }
-+  tpk::StoredKeyFile stored = tpk::ReadKeyFile(user_data_dir);
-+  if (stored.problem == tpk::StoreProblem::kNoKeyFile) {
 +    return UnlockResult::kNotLocked;
 +  }
 +  if (!stored.file) {
@@ -3392,10 +3397,10 @@ index 0000000000000000000000000000000000000000..2c3cfc70d223ce352e2e1e562b5f83be
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_LINUX_H_
 diff --git a/chrome/browser/thoron_portable/unlock_win.cc b/chrome/browser/thoron_portable/unlock_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55fb1c26c69
+index 0000000000000000000000000000000000000000..93746bae506231fbcd4634c73a5af674446f86c4
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.cc
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,254 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3407,7 +3412,11 @@ index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55f
 +#include <string_view>
 +#include <utility>
 +
++#include "base/files/file_enumerator.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
 +#include "base/functional/bind.h"
++#include "base/strings/cstring_view.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "chrome/browser/thoron_portable/unlock_dialog_win.h"
 +#include "components/prefs/pref_service.h"
@@ -3418,6 +3427,8 @@ index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55f
 +#include "components/thoron_portable_key/os_key_store.h"
 +#include "components/thoron_portable_key/recovery_key.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
++#include "sql/database.h"
++#include "sql/statement.h"
 +
 +namespace thoron_portable {
 +
@@ -3426,6 +3437,56 @@ index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55f
 +namespace tpk = thoron_portable_key;
 +
 +bool g_quit = false;
++
++inline constexpr sql::Database::Tag kDatabaseTag{"ThoronPortableKey"};
++
++// True when a saved password or cookie of the copy is encrypted ("v10", the
++// tag of Chromium's Windows key) while Local State keeps no key of its own:
++// the values were made under a lock's key. A copy that was never locked keeps
++// its key in Local State beside such values, and a new copy has none of
++// them. Read only.
++bool HoldsLockedValues(const base::FilePath& user_data_dir,
++                       PrefService* local_state) {
++  if (!local_state->GetString(tpk::kLocalStateKeyPref).empty()) {
++    return false;
++  }
++  struct Place {
++    const base::FilePath::CharType* file;
++    base::cstring_view query;
++  };
++  static constexpr Place kPlaces[] = {
++      {FILE_PATH_LITERAL("Login Data"),
++       "SELECT 1 FROM logins WHERE CAST(substr(password_value, 1, 3) AS TEXT)"
++       " = 'v10' LIMIT 1"},
++      {FILE_PATH_LITERAL("Network\\Cookies"),
++       "SELECT 1 FROM cookies WHERE CAST(substr(encrypted_value, 1, 3) AS TEXT)"
++       " = 'v10' LIMIT 1"},
++  };
++  base::FileEnumerator folders(user_data_dir, /*recursive=*/false,
++                               base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath folder = folders.Next(); !folder.empty();
++       folder = folders.Next()) {
++    if (!base::PathExists(folder.Append(FILE_PATH_LITERAL("Preferences")))) {
++      continue;
++    }
++    for (const Place& place : kPlaces) {
++      const base::FilePath file = folder.Append(place.file);
++      if (!base::PathExists(file)) {
++        continue;
++      }
++      sql::Database db(sql::DatabaseOptions().set_read_only(true),
++                       kDatabaseTag);
++      if (!db.Open(file)) {
++        continue;
++      }
++      sql::Statement any(db.GetUniqueStatement(place.query));
++      if (any.is_valid() && any.Step()) {
++        return true;
++      }
++    }
++  }
++  return false;
++}
 +
 +std::u16string ReadProblemText(const tpk::StoredKeyFile& stored) {
 +  if (stored.problem == tpk::StoreProblem::kUnreadable) {
@@ -3527,8 +3588,25 @@ index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55f
 +
 +UnlockResult UnlockIfLocked(const base::FilePath& user_data_dir,
 +                            PrefService* local_state) {
-+  if (!tpk::HasKeyFile(user_data_dir)) {
-+    if (local_state && local_state->GetBoolean(kLockedPref)) {
++  // A key file that turns out to be only what an unfinished first setup left
++  // (cleared away by ReadKeyFile) counts as no key file: a locked copy then
++  // still asks, so a junk "Thoron Portable Key.new" cannot skip the question.
++  tpk::StoredKeyFile stored;
++  const bool has_key_file = tpk::HasKeyFile(user_data_dir);
++  if (has_key_file) {
++    stored = tpk::ReadKeyFile(user_data_dir);
++  }
++  if (!has_key_file || stored.problem == tpk::StoreProblem::kNoKeyFile) {
++    bool locked = local_state && local_state->GetBoolean(kLockedPref);
++    if (!locked && local_state && HoldsLockedValues(user_data_dir, local_state)) {
++      // A lock's values, no key file, and Local State says unlocked: the key
++      // file was taken and Local State edited. Treated as locked (from its
++      // values, so also when this write does not reach the drive).
++      locked = true;
++      local_state->SetBoolean(kLockedPref, true);
++      local_state->CommitPendingWrite();
++    }
++    if (locked) {
 +      // The key file is gone: put back from a backup, or start without what
 +      // it kept locked (then they cannot be opened, and new ones are kept
 +      // the way an unlocked copy keeps them).
@@ -3538,11 +3616,6 @@ index 0000000000000000000000000000000000000000..fe3700a96ee2c6359a61f46f276af55f
 +      }
 +      local_state->SetBoolean(kLockedPref, false);
 +    }
-+    return UnlockResult::kNotLocked;
-+  }
-+  tpk::StoredKeyFile stored = tpk::ReadKeyFile(user_data_dir);
-+  if (stored.problem == tpk::StoreProblem::kNoKeyFile) {
-+    // only what an unfinished first setup left, now cleared away
 +    return UnlockResult::kNotLocked;
 +  }
 +  os_crypt_async::SetThoronProfileLocked();
@@ -15488,7 +15561,7 @@ index 96537a4ea5fd146c88e4fe01d6d1d1c1c83217c3..3269805de5d09180bd9e197e1eade243
      deps = [
        ":key_provider_interface",
 diff --git a/components/os_crypt/async/browser/dpapi_key_provider.cc b/components/os_crypt/async/browser/dpapi_key_provider.cc
-index f30ab94a148ccd931e4651b494d2f32c5d93f80b..ffa79affdfc65af21dea537b5239fe39326fc907 100644
+index f30ab94a148ccd931e4651b494d2f32c5d93f80b..e3ba28cb9af1b500097dae63a46b2f26839f42ee 100644
 --- a/components/os_crypt/async/browser/dpapi_key_provider.cc
 +++ b/components/os_crypt/async/browser/dpapi_key_provider.cc
 @@ -16,6 +16,7 @@
@@ -15499,7 +15572,7 @@ index f30ab94a148ccd931e4651b494d2f32c5d93f80b..ffa79affdfc65af21dea537b5239fe39
  #include "components/os_crypt/async/common/algorithm.mojom.h"
  #include "components/prefs/pref_service.h"
  
-@@ -72,6 +73,16 @@ DPAPIKeyProvider::~DPAPIKeyProvider() = default;
+@@ -72,6 +73,22 @@ DPAPIKeyProvider::~DPAPIKeyProvider() = default;
  
  base::expected<Encryptor::Key, DPAPIKeyProvider::KeyStatus>
  DPAPIKeyProvider::GetKeyInternal() {
@@ -15509,9 +15582,15 @@ index f30ab94a148ccd931e4651b494d2f32c5d93f80b..ffa79affdfc65af21dea537b5239fe39
 +  if (IsThoronProfileLocked()) {
 +    std::optional<std::vector<uint8_t>> key = GetThoronProfileKey();
 +    if (!key || key->size() != Encryptor::Key::kAES256GCMKeySize) {
++      if (key) {
++        ::SecureZeroMemory(key->data(), key->size());
++      }
 +      return base::unexpected(KeyStatus::kKeyNotFound);
 +    }
-+    return Encryptor::Key(*key, mojom::Algorithm::kAES256GCM);
++    Encryptor::Key result(*key, mojom::Algorithm::kAES256GCM);
++    // the copy GetThoronProfileKey() gave is not left in freed memory
++    ::SecureZeroMemory(key->data(), key->size());
++    return result;
 +  }
    if (!local_state_->HasPrefPath(kOsCryptEncryptedKeyPrefName)) {
      return base::unexpected(KeyStatus::kKeyNotFound);
@@ -22170,10 +22249,10 @@ index 0000000000000000000000000000000000000000..112547e7177417e43a9abda99d120ec6
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/argon2id.h b/components/thoron_portable_key/argon2id.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6876d742a9cc0673ed0a90c877bc0bb50dea31da
+index 0000000000000000000000000000000000000000..a2aae2c65224bd47a5480f875ed726fb4b76e7e9
 --- /dev/null
 +++ b/components/thoron_portable_key/argon2id.h
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,69 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -22202,14 +22281,17 @@ index 0000000000000000000000000000000000000000..6876d742a9cc0673ed0a90c877bc0bb5
 +// (64 MiB, 3 passes, 4 lanes). A key file asking for less is refused, so a
 +// changed file cannot make the passphrase cheaper to guess (threat model E1).
 +inline constexpr Argon2Params kFloor{65536, 3, 4};
-+// The most a key file may ask for, so that a crafted file cannot take all of
-+// a PC's memory or time: 1 GiB, 32 passes, 16 lanes.
-+inline constexpr Argon2Params kCeiling{1048576, 32, 16};
 +// What setup aims for on the PC that sets it up; a PC half as fast still opens
 +// the profile in a few seconds.
 +inline constexpr base::TimeDelta kCalibrationTarget = base::Milliseconds(750);
 +// The most memory setup asks for, so that a weaker PC opens the profile too.
 +inline constexpr uint32_t kMostCalibratedMemoryKib = 262144;  // 256 MiB
++// The most a key file may ask for: no more than setup ever writes (256 MiB,
++// the floor's 3 passes and 4 lanes). The cost is paid before the file's
++// authentication is checked, so a crafted file asking for more could make
++// every unlock take a lot of memory and time. A future format that needs
++// more raises this with its version.
++inline constexpr Argon2Params kCeiling{kMostCalibratedMemoryKib, 3, 4};
 +
 +// Between the floor and the ceiling, and lanes no more than memory allows.
 +bool AreAcceptable(const Argon2Params& params);
@@ -22242,10 +22324,10 @@ index 0000000000000000000000000000000000000000..6876d742a9cc0673ed0a90c877bc0bb5
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_ARGON2ID_H_
 diff --git a/components/thoron_portable_key/argon2id_unittest.cc b/components/thoron_portable_key/argon2id_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..dfa10b85ecdc7366799e5fa92f228e7e35c3a32a
+index 0000000000000000000000000000000000000000..15482d1f575b4237aaaf18c0f85bb71ece3fc7ab
 --- /dev/null
 +++ b/components/thoron_portable_key/argon2id_unittest.cc
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,99 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -22321,6 +22403,8 @@ index 0000000000000000000000000000000000000000..dfa10b85ecdc7366799e5fa92f228e7e
 +  }
 +  EXPECT_TRUE(AreAcceptable(kFloor));
 +  EXPECT_TRUE(AreAcceptable(kCeiling));
++  // no more than setup ever asks for
++  EXPECT_EQ(kCeiling, Calibrate(base::Milliseconds(1)));
 +  // RFC 9106's second recommended setting is the floor
 +  EXPECT_EQ(kFloor, (Argon2Params{65536, 3, 4}));
 +}
@@ -22345,10 +22429,10 @@ index 0000000000000000000000000000000000000000..dfa10b85ecdc7366799e5fa92f228e7e
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/key_file.cc b/components/thoron_portable_key/key_file.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fd70ca5c29fc99b01bcf15994493c907a2d6317f
+index 0000000000000000000000000000000000000000..b15dfba9b1c5873c5f939294674cc79c8c73cf77
 --- /dev/null
 +++ b/components/thoron_portable_key/key_file.cc
-@@ -0,0 +1,512 @@
+@@ -0,0 +1,528 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -22626,12 +22710,25 @@ index 0000000000000000000000000000000000000000..fd70ca5c29fc99b01bcf15994493c907
 +  return data;
 +}
 +
++// The removal proof's own key, derived from the profile key, so the profile
++// key itself is never an HMAC key beside being the data key.
++std::array<uint8_t, 32> RemovalProofKey(const SecretBytes& profile_key) {
++  static constexpr std::string_view kRemovalInfo =
++      "Thoron portable: removal proof key";
++  return crypto::kdf::Hkdf<32>(crypto::hash::kSha256, profile_key.span(), {},
++                               base::as_byte_span(kRemovalInfo));
++}
++
 +}  // namespace
 +
 +std::array<uint8_t, kMacBytes> RemovalProof(const KeyFile& file,
 +                                            const SecretBytes& profile_key) {
 +  CHECK_EQ(profile_key.size(), kProfileKeyBytes);
-+  return crypto::hmac::SignSha256(profile_key.span(), RemovalProofInput(file));
++  std::array<uint8_t, 32> key = RemovalProofKey(profile_key);
++  std::array<uint8_t, kMacBytes> proof =
++      crypto::hmac::SignSha256(key, RemovalProofInput(file));
++  Wipe(key);
++  return proof;
 +}
 +
 +bool IsRemovalProof(const KeyFile& file,
@@ -22640,8 +22737,11 @@ index 0000000000000000000000000000000000000000..fd70ca5c29fc99b01bcf15994493c907
 +  if (profile_key.size() != kProfileKeyBytes || proof.size() != kMacBytes) {
 +    return false;
 +  }
-+  return crypto::hmac::VerifySha256(profile_key.span(), RemovalProofInput(file),
-+                                    proof.first<kMacBytes>());
++  std::array<uint8_t, 32> key = RemovalProofKey(profile_key);
++  const bool holds = crypto::hmac::VerifySha256(key, RemovalProofInput(file),
++                                                proof.first<kMacBytes>());
++  Wipe(key);
++  return holds;
 +}
 +
 +std::optional<SecretBytes> PassphraseFromTyped(std::u16string& typed) {
@@ -24331,10 +24431,10 @@ index 0000000000000000000000000000000000000000..cc4b210662965521ecfbd3340124acbe
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/os_key_store.cc b/components/thoron_portable_key/os_key_store.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c5e0a9337da52e6caed400bf5dab3cf29f7cddfb
+index 0000000000000000000000000000000000000000..ee44f83a845a71f6430067d65faa71b3f0e0c743
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store.cc
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,198 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24350,6 +24450,17 @@ index 0000000000000000000000000000000000000000..c5e0a9337da52e6caed400bf5dab3cf2
 +#include <windows.h>
 +
 +#include <dpapi.h>
++
++#include <array>
++#include <string>
++
++#include "base/base_paths_win.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/path_service.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_view_util.h"
++#include "crypto/random.h"
 +#endif
 +
 +#if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
@@ -24366,10 +24477,44 @@ index 0000000000000000000000000000000000000000..c5e0a9337da52e6caed400bf5dab3cf2
 +// blob made for anything else does not open here.
 +constexpr std::string_view kEntropy = "Thoron portable key: this PC";
 +
-+DATA_BLOB EntropyBlob() {
++// A blob: kBlobTag, the id of its seal, then what DPAPI gave. The seal is 32
++// random bytes in a file named by the id under the local (never roaming)
++// application data folder, mixed into DPAPI's entropy. Without the seal the
++// blob does not open, so "Forget this PC" deletes the seal and every older
++// copy of the key file stops opening here; and the blob needs this PC's file,
++// not only the Windows account, which DPAPI may carry to other PCs.
++constexpr std::string_view kBlobTag = "TPKW1";
++constexpr size_t kSealIdSize = 16;
++constexpr size_t kSealSize = 32;
++
++std::optional<base::FilePath> SealPath(base::span<const uint8_t> id) {
++  base::FilePath local;
++  if (!base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local)) {
++    return std::nullopt;
++  }
++  return local.Append(FILE_PATH_LITERAL("Thoron"))
++      .Append(FILE_PATH_LITERAL("Portable Key Seals"))
++      .AppendASCII(base::HexEncode(id));
++}
++
++std::optional<base::span<const uint8_t>> IdOf(base::span<const uint8_t> blob) {
++  if (blob.size() <= kBlobTag.size() + kSealIdSize ||
++      base::as_string_view(blob.first(kBlobTag.size())) != kBlobTag) {
++    return std::nullopt;
++  }
++  return blob.subspan(kBlobTag.size(), kSealIdSize);
++}
++
++std::vector<uint8_t> EntropyOf(base::span<const uint8_t> seal) {
++  std::vector<uint8_t> entropy(kEntropy.begin(), kEntropy.end());
++  entropy.insert(entropy.end(), seal.begin(), seal.end());
++  return entropy;
++}
++
++DATA_BLOB BlobOf(base::span<const uint8_t> bytes) {
 +  DATA_BLOB blob;
-+  blob.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(kEntropy.data()));
-+  blob.cbData = static_cast<DWORD>(kEntropy.size());
++  blob.pbData = const_cast<BYTE*>(bytes.data());
++  blob.cbData = static_cast<DWORD>(bytes.size());
 +  return blob;
 +}
 +
@@ -24379,32 +24524,64 @@ index 0000000000000000000000000000000000000000..c5e0a9337da52e6caed400bf5dab3cf2
 +
 +  std::optional<std::vector<uint8_t>> Protect(
 +      base::span<const uint8_t> secret) override {
-+    DATA_BLOB input;
-+    input.pbData = const_cast<BYTE*>(secret.data());
-+    input.cbData = static_cast<DWORD>(secret.size());
-+    DATA_BLOB entropy = EntropyBlob();
++    std::array<uint8_t, kSealIdSize> id;
++    crypto::RandBytes(id);
++    std::array<uint8_t, kSealSize> seal;
++    crypto::RandBytes(seal);
++    const std::optional<base::FilePath> path = SealPath(id);
++    if (!path || !base::CreateDirectory(path->DirName()) ||
++        !base::WriteFile(*path, seal)) {
++      Wipe(seal);
++      return std::nullopt;
++    }
++    std::vector<uint8_t> entropy_bytes = EntropyOf(seal);
++    Wipe(seal);
++    DATA_BLOB input = BlobOf(secret);
++    DATA_BLOB entropy = BlobOf(entropy_bytes);
 +    DATA_BLOB output = {};
-+    if (!::CryptProtectData(&input, L"Thoron portable key", &entropy, nullptr,
-+                            nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)) {
++    const bool made_it =
++        ::CryptProtectData(&input, L"Thoron portable key", &entropy, nullptr,
++                           nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output);
++    Wipe(entropy_bytes);
++    if (!made_it) {
++      base::DeleteFile(*path);
 +      return std::nullopt;
 +    }
 +    // SAFETY: CryptProtectData gives cbData bytes at pbData.
 +    const base::span<const uint8_t> made =
 +        UNSAFE_BUFFERS(base::span(output.pbData, output.cbData));
-+    std::vector<uint8_t> blob(made.begin(), made.end());
++    std::vector<uint8_t> blob(kBlobTag.begin(), kBlobTag.end());
++    blob.insert(blob.end(), id.begin(), id.end());
++    blob.insert(blob.end(), made.begin(), made.end());
 +    ::LocalFree(output.pbData);
 +    return blob;
 +  }
 +
 +  std::optional<SecretBytes> Unprotect(
 +      base::span<const uint8_t> blob) override {
-+    DATA_BLOB input;
-+    input.pbData = const_cast<BYTE*>(blob.data());
-+    input.cbData = static_cast<DWORD>(blob.size());
-+    DATA_BLOB entropy = EntropyBlob();
++    const std::optional<base::span<const uint8_t>> id = IdOf(blob);
++    if (!id) {
++      return std::nullopt;
++    }
++    const std::optional<base::FilePath> path = SealPath(*id);
++    std::optional<std::vector<uint8_t>> seal =
++        path ? base::ReadFileToBytes(*path) : std::nullopt;
++    if (!seal || seal->size() != kSealSize) {
++      if (seal) {
++        Wipe(*seal);
++      }
++      return std::nullopt;
++    }
++    std::vector<uint8_t> entropy_bytes = EntropyOf(*seal);
++    Wipe(*seal);
++    DATA_BLOB input = BlobOf(blob.subspan(kBlobTag.size() + kSealIdSize));
++    DATA_BLOB entropy = BlobOf(entropy_bytes);
 +    DATA_BLOB output = {};
-+    if (!::CryptUnprotectData(&input, nullptr, &entropy, nullptr, nullptr,
-+                              CRYPTPROTECT_UI_FORBIDDEN, &output)) {
++    const bool opened =
++        ::CryptUnprotectData(&input, nullptr, &entropy, nullptr, nullptr,
++                             CRYPTPROTECT_UI_FORBIDDEN, &output);
++    Wipe(entropy_bytes);
++    if (!opened) {
 +      return std::nullopt;
 +    }
 +    // SAFETY: CryptUnprotectData gives cbData bytes at pbData.
@@ -24414,6 +24591,15 @@ index 0000000000000000000000000000000000000000..c5e0a9337da52e6caed400bf5dab3cf2
 +    Wipe(plain);
 +    ::LocalFree(output.pbData);
 +    return secret;
++  }
++
++  bool Forget(base::span<const uint8_t> blob) override {
++    const std::optional<base::span<const uint8_t>> id = IdOf(blob);
++    if (!id) {
++      return true;  // not one of this store's: nothing of it is kept here
++    }
++    const std::optional<base::FilePath> path = SealPath(*id);
++    return path && base::DeleteFile(*path);
 +  }
 +};
 +
@@ -24449,10 +24635,10 @@ index 0000000000000000000000000000000000000000..c5e0a9337da52e6caed400bf5dab3cf2
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/os_key_store.h b/components/thoron_portable_key/os_key_store.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3bf57e64e856123b2ec35cdd5956ffdda383c9b0
+index 0000000000000000000000000000000000000000..52a4b56260cf71209f3e11d571c5b39c1b7437b7
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,53 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24492,8 +24678,9 @@ index 0000000000000000000000000000000000000000..3bf57e64e856123b2ec35cdd5956ffdd
 +      base::span<const uint8_t> blob) = 0;
 +  // Whatever the system itself still keeps for `blob` (one this store's
 +  // Protect() gave) removed, for "Forget this PC": an older copy of the key
-+  // file, a backup of the drive, then no longer opens here. DPAPI keeps
-+  // nothing; the desktop's keyring keeps an item. True when nothing is left.
++  // file, a backup of the drive, then no longer opens here. On Windows the
++  // blob's seal file is deleted; the desktop's keyring keeps an item. True
++  // when nothing is left.
 +  virtual bool Forget(base::span<const uint8_t> blob) { return true; }
 +};
 +
@@ -24898,10 +25085,10 @@ index 0000000000000000000000000000000000000000..d5cba83aad2050f67bd7a104194dde02
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_OS_KEY_STORE_LINUX_H_
 diff --git a/components/thoron_portable_key/os_key_store_unittest.cc b/components/thoron_portable_key/os_key_store_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c329a392b9a2ee2a95fb94a7494b75ace3e10bd2
+index 0000000000000000000000000000000000000000..f61c1aa160b1357499f23f6d691630a0d895f304
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store_unittest.cc
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,151 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24920,6 +25107,12 @@ index 0000000000000000000000000000000000000000..c329a392b9a2ee2a95fb94a7494b75ac
 +#include "build/config/linux/dbus/buildflags.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
++#if BUILDFLAG(IS_WIN)
++#include "base/base_paths_win.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/test/scoped_path_override.h"
++#endif
++
 +#if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
 +#include <stdlib.h>
 +
@@ -24935,6 +25128,10 @@ index 0000000000000000000000000000000000000000..c329a392b9a2ee2a95fb94a7494b75ac
 +// DPAPI for this Windows account: what it protects opens again here, never in
 +// the clear in the blob, and not once changed.
 +TEST(ThoronOsKeyStoreTest, DpapiRoundTrip) {
++  base::ScopedTempDir local;
++  ASSERT_TRUE(local.CreateUniqueTempDir());
++  base::ScopedPathOverride local_app_data(base::DIR_LOCAL_APP_DATA,
++                                          local.GetPath());
 +  std::unique_ptr<OsKeyStore> store = CreateOsKeyStore();
 +  ASSERT_TRUE(store->IsAvailable());
 +  std::vector<uint8_t> secret(32);
@@ -24955,6 +25152,31 @@ index 0000000000000000000000000000000000000000..c329a392b9a2ee2a95fb94a7494b75ac
 +  changed[changed.size() - 5] ^= 0x01;
 +  EXPECT_FALSE(store->Unprotect(changed));
 +  EXPECT_FALSE(store->Unprotect(std::vector<uint8_t>{1, 2, 3}));
++}
++
++// Threat model E5: "Forget this PC" on Windows deletes the blob's seal, so the
++// same blob (an older copy of the key file) no longer opens here; another
++// blob's seal stays.
++TEST(ThoronOsKeyStoreTest, DpapiForgetRevokes) {
++  base::ScopedTempDir local;
++  ASSERT_TRUE(local.CreateUniqueTempDir());
++  base::ScopedPathOverride local_app_data(base::DIR_LOCAL_APP_DATA,
++                                          local.GetPath());
++  std::unique_ptr<OsKeyStore> store = CreateOsKeyStore();
++  const std::vector<uint8_t> secret(32, 0x5a);
++  std::optional<std::vector<uint8_t>> first = store->Protect(secret);
++  std::optional<std::vector<uint8_t>> second = store->Protect(secret);
++  ASSERT_TRUE(first);
++  ASSERT_TRUE(second);
++  EXPECT_NE(*first, *second);
++  ASSERT_TRUE(store->Unprotect(*first));
++  EXPECT_TRUE(store->Forget(*first));
++  EXPECT_FALSE(store->Unprotect(*first));
++  EXPECT_TRUE(store->Unprotect(*second));
++  // a blob without the seal's tag (the older format) never opens
++  std::vector<uint8_t> old_format = *second;
++  old_format[0] = 'X';
++  EXPECT_FALSE(store->Unprotect(old_format));
 +}
 +
 +#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)

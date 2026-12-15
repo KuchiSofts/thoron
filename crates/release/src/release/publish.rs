@@ -727,14 +727,17 @@ pub fn combine_problems(
             .iter()
             .map(|m| {
                 let mut m = m.clone();
-                m.remove("packages");
+                // each prepare signs at its own time: those fields differ, and combine keeps the newest
+                for field in ["packages", "published", "expires", "serial"] {
+                    m.remove(field);
+                }
                 pyjson::dumps(&m, style)
             })
             .collect();
         rest.sort();
         rest.dedup();
         if rest.len() > 1 {
-            out.push("the update manifests differ beyond their packages (channel, version, dates or serial)".into());
+            out.push("the update manifests differ beyond their packages and signing times (channel, version, critical or oldest updater)".into());
         }
         let channel = first.get("channel").and_then(Json::as_str).unwrap_or("").to_string();
         if let Some((_, text)) = mf::freshness(first, &channel, 0, now, mf::CLOCK_SKEW_SECONDS)? {
@@ -746,7 +749,7 @@ pub fn combine_problems(
 
 /// One release folder from several single-variant ones (combine_problems first): their files, one SHA256SUMS of
 /// all of them, the notes with all of them, and one update manifest that names every variant, signed, with
-/// everything else as each manifest had it. The SHA256SUMS signature (minisign) is made by the caller.
+/// everything else as each manifest had it and the signing time (published, expires, serial) of the newest. The SHA256SUMS signature (minisign) is made by the caller.
 pub fn combine(
     sources: &[PathBuf],
     dist: &Path,
@@ -787,7 +790,14 @@ pub fn combine(
             {
                 packages.set(variant, kinds);
             }
-            data = Some(manifest);
+            // the parts differ only in packages and signing time (combine_problems): the newest is kept
+            let published = |m: &Json| m.get("published").and_then(Json::as_str).unwrap_or("").to_string();
+            if data
+                .as_ref()
+                .is_none_or(|kept: &Json| published(&manifest) > published(kept))
+            {
+                data = Some(manifest);
+            }
         }
         let mut listed: Vec<PathBuf> = iterdir(dist)?
             .into_iter()

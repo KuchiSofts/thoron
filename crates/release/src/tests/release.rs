@@ -2171,6 +2171,36 @@ mod combine_tests {
     }
 
     #[test]
+    fn test_parts_prepared_at_different_times_combine_with_the_newest_signing_time() {
+        let f = ReleaseFixture::new();
+        let (avx2, _) = two(&f);
+        let later = f.dist.with_file_name("dist-later");
+        f.record(vec![("variant", str_value("win-x64-sse4"))]);
+        let (code, out, err) = f.prepare_with(
+            &f.with_manifest(&[]),
+            Prep {
+                dist: Some(later.clone()),
+                variant: Some("win-x64-sse4".into()),
+                clock: Some(now() + 120),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&later));
+        let field = |folder: &Path, name: &str| {
+            let (raw, sig) = f.manifest(Some(folder));
+            verify(&raw, &sig, &f.public).get(name).unwrap().clone()
+        };
+        assert_ne!(field(&avx2, "published"), field(&later, "published"));
+        let (code, out, err, dist) = combine(&f, &[&later, &avx2]);
+        assert_eq!(code, 0, "{out}{err}");
+        for name in ["published", "expires", "serial"] {
+            assert_eq!(field(&dist, name), field(&later, name), "{name}");
+        }
+    }
+
+    #[test]
     fn test_parts_whose_manifests_differ_beyond_their_packages_are_refused() {
         let f = ReleaseFixture::new();
         let (avx2, _) = two(&f);

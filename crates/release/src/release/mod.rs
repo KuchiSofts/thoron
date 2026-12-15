@@ -1393,6 +1393,10 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             }
         }
         let text_of = |key: &str| info.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+        // the commit the build was made from: a draft has no tag yet, so a link to the tag shows nothing there
+        let build_ref = Some(text_of("thoron_commit"))
+            .filter(|c| !c.is_empty())
+            .unwrap_or_else(|| text_of("source_tag"));
         let source = changelog::Source {
             tag: text_of("source_tag"),
             commit: text_of("thoron_commit"),
@@ -1402,7 +1406,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 .gh_repo
                 .as_deref()
                 .filter(|r| !r.is_empty())
-                .map(|r| release_banner_url(r, &text_of("source_tag"))),
+                .map(|r| release_banner_url(r, &build_ref)),
         };
         let sums = read_text(&a.dist.join("SHA256SUMS"), false)?;
         let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
@@ -1411,7 +1415,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 .gh_repo
                 .as_deref()
                 .filter(|r| !r.is_empty())
-                .map(|r| perf_report_url(r, &text_of("source_tag"), &report.path));
+                .map(|r| perf_report_url(r, &build_ref, &report.path));
             report
         });
         let release = changelog::Release {

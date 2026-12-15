@@ -1341,6 +1341,19 @@ mod notes_tests {
     }
 
     #[test]
+    fn test_the_banner_is_linked_at_the_built_commit_which_a_draft_already_has() {
+        let f = ReleaseFixture::new();
+        let (code, out, err) = f.prepare(&f.with_manifest(&[]));
+        assert_eq!(code, 0, "{out}{err}");
+        let first = notes(&f).lines().next().unwrap_or("").to_string();
+        assert!(
+            first.starts_with("![Thoron](https://raw.githubusercontent.com/"),
+            "{first}"
+        );
+        assert!(first.contains(&format!("/{COMMIT}/branding/")), "{first}");
+    }
+
+    #[test]
     fn test_prepare_names_the_security_fixes_and_opens_with_the_highlights() {
         let f = ReleaseFixture::new();
         let (code, _, err) = f.prepare(&argv!["--security", f.security, "--highlights", f.highlights]);

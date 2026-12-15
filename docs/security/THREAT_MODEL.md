@@ -97,7 +97,8 @@ Residual risks, stated plainly:
    by the same account. Until binaries are code-signed (**S.8**), a taken-over account could replace
    them for new users. Installed copies are not affected (U1, U2).
 3. The freeze window. Until `expires` passes, a blocked copy believes it is current. How long that
-   is has not been decided (question 3). A copy that has never accepted a manifest takes a 404 for it as
+   is 30 days, the owner's choice of 2026-12-15 (question 3): every manifest is signed again before then,
+   also when no release is due (`thoron-update-manifest renew`, `--valid-days 30` by default). A copy that has never accepted a manifest takes a 404 for it as
    "no release yet" and says it is up to date. A 404 comes only from GitHub over HTTPS (a network
    attacker can block the answer, which shows as an error, but cannot forge one), so only someone who
    controls the release account could use it, by deleting `update.json`, and only against copies that
@@ -255,6 +256,10 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
    the second helps against theft. Proposed: both public keys are compiled in from the first release;
    the first signs releases, the second is kept in another place and only ever signs a replacement of
    the first. To settle in **P2.11** and **P4.7**.
+   Answered by the owner on 2026-12-15: two keys. The first release (0.1.5) was built with the release key
+   only, so the second, offline key reaches installed copies with the next release, by a key statement
+   the release key signs (P4.7): from then on every copy that updated knows both. Until then a stolen release
+   key could not be replaced from a distance (residual 1).
 2. Where signing happens. `thoron-release release prepare` signs on the build machine
    (`--minisign-key`, `--manifest-key`, `--adblock-key`), so a key is on that machine while it signs.
    The script reads a key only from the file it is given and refuses a key file inside the repository,
@@ -265,6 +270,7 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
    (`docs/release/KEYS.md`); the owner can still choose another.
 3. How long a manifest is valid (`expires`), and who signs it again when no release is due. A short
    time narrows the freeze window (residual 3 of the updater) but needs the offline key more often.
+   Answered by the owner on 2026-12-15: 30 days, which is the default of `thoron-update-manifest renew`.
 4. Extensions in an import from another browser: installed again from their store by ID
    (proposed), or copied as files. Taken as proposed on 2026-11-20 (P3.14); the owner can still change it.
 5. Portable profiles: may "remember this PC" leave a keyring entry on a Linux host, and is one

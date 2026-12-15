@@ -24,6 +24,7 @@ pub mod credits_check;
 pub mod glic_check;
 pub mod language_detect_check;
 pub mod online_bench;
+pub mod page_load;
 pub mod password_check;
 pub mod safe_browsing_check;
 pub mod sandbox_check;

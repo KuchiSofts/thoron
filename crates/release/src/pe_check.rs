@@ -18,6 +18,10 @@ pub const DOC: &str = include_str!("doc/pe_check.txt");
 
 pub const MOST_IMPORTS: usize = 4096;
 
+/// Chromium's own helpers that Chromium links without hardware shadow stacks (CET), so a build of it has them so
+/// too; every other x64 program must have it (ROADMAP S.20, open until these get it).
+pub const WITHOUT_CET_UPSTREAM: [&str; 3] = ["chrome_proxy.exe", "chrome_pwa_launcher.exe", "notification_helper.exe"];
+
 pub fn machine_name(machine: u16) -> String {
     match machine {
         0x8664 => "x64".into(),
@@ -53,6 +57,9 @@ pub struct PeError(pub String);
 pub struct Pe<'a> {
     data: &'a [u8],
     pub machine: u16,
+    /// The optional header's DllCharacteristics: ASLR, high-entropy ASLR, DEP, Control Flow Guard.
+    pub dll_characteristics: u16,
+    pe32_plus: bool,
     directories: Vec<(u32, u32)>,
     sections: Vec<(u64, u64, u64, u64)>,
 }
@@ -99,6 +106,11 @@ impl<'a> Pe<'a> {
             0x10B => (optional + 96, optional + 92),   // PE32
             _ => return Err(PeError(format!("unknown optional header {magic:#x}"))),
         };
+        let dll_characteristics = if optional + 72 <= data.len() {
+            word(data, optional + 70)
+        } else {
+            0
+        };
         let count = dword_checked(data, count_at)?.min(16) as usize;
         let directories = (0..count)
             .filter(|i| dirs_at + 8 * i + 8 <= optional + optional_size)
@@ -120,6 +132,8 @@ impl<'a> Pe<'a> {
         Ok(Pe {
             data,
             machine,
+            dll_characteristics,
+            pe32_plus: magic == 0x20B,
             directories,
             sections: list,
         })
@@ -150,6 +164,66 @@ impl<'a> Pe<'a> {
 
     fn directory(&self, index: usize) -> (u32, u32) {
         self.directories.get(index).copied().unwrap_or((0, 0))
+    }
+
+    /// Control Flow Guard is really there: the header asks for it and the load configuration says the code was
+    /// built with its checks (GuardFlags, IMAGE_GUARD_CF_INSTRUMENTED).
+    fn guard_cf(&self) -> bool {
+        const GUARD_CF: u16 = 0x4000;
+        if self.dll_characteristics & GUARD_CF == 0 {
+            return false;
+        }
+        let (rva, _) = self.directory(10);
+        let Some(at) = self.offset(rva as u64).filter(|_| rva != 0).map(|a| a as usize) else {
+            return false;
+        };
+        let flags_at = if self.pe32_plus { 0x90 } else { 0x58 };
+        if at + flags_at + 4 > self.data.len() || (dword(self.data, at) as usize) < flags_at + 4 {
+            return false;
+        }
+        dword(self.data, at + flags_at) & 0x100 != 0
+    }
+
+    /// The program may use hardware shadow stacks: its debug directory's extended characteristics
+    /// (IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS) say IMAGE_DLLCHARACTERISTICS_EX_CET_COMPAT.
+    fn cet_compatible(&self) -> bool {
+        let (rva, size) = self.directory(6);
+        let Some(at) = self.offset(rva as u64).filter(|_| rva != 0).map(|a| a as usize) else {
+            return false;
+        };
+        (0..(size as usize / 28).min(64)).any(|i| {
+            let entry = at + 28 * i;
+            if entry + 28 > self.data.len() || dword(self.data, entry + 12) != 20 {
+                return false;
+            }
+            let (len, raw) = (
+                dword(self.data, entry + 16) as usize,
+                dword(self.data, entry + 24) as usize,
+            );
+            len >= 4 && raw + 4 <= self.data.len() && dword(self.data, raw) & 1 != 0
+        })
+    }
+
+    /// The exploit mitigations this program lacks (ROADMAP S.20); `name` is its file name.
+    pub fn missing_mitigations(&self, name: &str) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.dll_characteristics & 0x40 == 0 {
+            missing.push("ASLR");
+        }
+        if self.pe32_plus && self.dll_characteristics & 0x20 == 0 {
+            missing.push("high-entropy ASLR");
+        }
+        if self.dll_characteristics & 0x100 == 0 {
+            missing.push("DEP");
+        }
+        if !self.guard_cf() {
+            missing.push("Control Flow Guard");
+        }
+        let exempt = WITHOUT_CET_UPSTREAM.contains(&name.to_lowercase().as_str());
+        if self.machine == 0x8664 && !exempt && !self.cet_compatible() {
+            missing.push("hardware shadow stacks (CET)");
+        }
+        missing
     }
 
     /// The DLLs of the import table, then those of the delay-import table.
@@ -274,8 +348,11 @@ pub fn check_folder_full(
         let rel = relative(path, folder);
         let data =
             fs::read(path).map_err(|e| FolderError::Os(thoron_common::python::open_error(&e, &py::path_str(path))))?;
-        let read = Pe::new(&data).and_then(|pe| pe.imports().map(|imports| (pe.machine, imports)));
-        let (machine, imports) = match read {
+        let read = Pe::new(&data).and_then(|pe| {
+            let missing = pe.missing_mitigations(&name_of(path));
+            pe.imports().map(|imports| (pe.machine, imports, missing))
+        });
+        let (machine, imports, missing) = match read {
             Ok(found) => found,
             Err(e) => {
                 problems.push(format!("{rel}: not a PE file this check can read ({})", e.0));
@@ -288,6 +365,9 @@ pub fn check_folder_full(
                 machine_name(machine),
                 machine_name(want)
             ));
+        }
+        if !missing.is_empty() {
+            problems.push(mitigations_text(&rel, &missing));
         }
         for name in imports {
             let low = name.to_lowercase();
@@ -303,6 +383,27 @@ pub fn check_folder_full(
         }
     }
     Ok((problems, files.len()))
+}
+
+/// The problem line of a program without some of its exploit mitigations.
+pub fn mitigations_text(file: &str, missing: &[&str]) -> String {
+    format!("{file}: built without {} (ROADMAP S.20)", missing.join(", "))
+}
+
+/// Why a Windows program read from `data` may not ship for its exploit mitigations; nothing when it is no PE
+/// file (the machine check says that).
+pub fn mitigation_problems(file: &str, data: &[u8]) -> Vec<String> {
+    match Pe::new(data) {
+        Ok(pe) => {
+            let missing = pe.missing_mitigations(file);
+            if missing.is_empty() {
+                Vec::new()
+            } else {
+                vec![mitigations_text(file, &missing)]
+            }
+        }
+        Err(_) => Vec::new(),
+    }
 }
 
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {

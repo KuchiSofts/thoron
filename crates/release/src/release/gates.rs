@@ -407,7 +407,9 @@ pub fn programs_problems(chrome_bin: &Path, variant: &str, extras: &[PathBuf]) -
         if !path.is_file() {
             continue;
         }
-        let machine = match pe_check::file_machine(&read_bytes(path)?) {
+        let data = read_bytes(path)?;
+        found.extend(pe_check::mitigation_problems(&name_of(path), &data));
+        let machine = match pe_check::file_machine(&data) {
             Ok(machine) => machine,
             Err(e) => {
                 found.push(format!(

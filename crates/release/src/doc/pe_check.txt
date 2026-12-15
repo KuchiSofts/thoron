@@ -9,6 +9,11 @@ Every .exe and .dll in the folder is read as a PE file (its own reader, nothing 
               package (beside it, or in the package's version folder) or be part of Windows; the C and C++
               runtime of Visual Studio (msvcp*, vcruntime*, the debug ones) is no part of Windows and must not
               be imported, so a clean PC can start the program
+    mitigations
+              ASLR (with high entropy on 64-bit), DEP and Control Flow Guard (asked for in the header and built
+              into the code), and on x64 hardware shadow stacks (CET); only Chromium's chrome_proxy.exe,
+              chrome_pwa_launcher.exe and notification_helper.exe, which Chromium links without CET, are let
+              through without it (ROADMAP S.20)
 
 "Part of Windows" is an API set name (api-ms-win-*, ext-ms-*) or a DLL in the system folder of the Windows the
 check runs on (--system32), the same names on x64 and ARM64 Windows.

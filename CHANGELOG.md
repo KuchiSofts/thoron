@@ -469,6 +469,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Repository:** the unused copy of the upstream Thorium M138 tree and the Sponsor button are gone; credits stay.
 
 ### Security
+- **Release tools:** every Windows program of a release is checked for its exploit mitigations (ASLR, high-entropy ASLR, DEP, Control Flow Guard and hardware shadow stacks), and a release without them is refused. The check found that the 7 tools of 0.1.5's tools archive had neither Control Flow Guard nor CET; they are now built with both. What each protects against: `docs/security/MITIGATIONS.md`.
 - **Thoron adblock (Thoron 0.1.5):** in build 159.0.8154.3405 Thoron adblock blocks Google's Safe Browsing test pages for phishing and malware (`testsafebrowsing.appspot.com/s/phishing.html` and `/s/malware.html`) with two rules of its own, whatever lists are switched on. Thoron has no Google keys since 0.1.4, so these pages show that a build stops a harmful page without Google. The rest of that site still opens.
 - **Tools:** every Rust tool makes its temporary and private folders usable only by their owner, SYSTEM and the Administrators on Windows, as Python 3.12.4 and later do (CVE-2024-4030), and reads deflate, zip and gzip data with zlib's own checks, so damaged data is refused where zlib refuses it.
 - **Release:** combining and publishing a release verify its signed `SHA256SUMS` first, and a Linux package refuses member names that lead out of its folder.

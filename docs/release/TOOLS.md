@@ -47,7 +47,9 @@ build folder stay as they were.
 
 ## 2. Several variants
 
-`combine` takes a file that several single-variant folders share only when it is the same in each. A file
+`combine` takes a file that several single-variant folders share only when it is the same in each. Their
+update manifests must be the same apart from their packages and their signing time (`published`, `expires`,
+`serial`: each `prepare` signs at its own time); the combined manifest keeps the newest signing time. A file
 that each variant would carry differs between them when it is signed with Authenticode (a signature carries
 its own timestamp), and ThoronSetup.exe differs even unsigned, because each build makes its own (the AVX2
 build compiles it with its AVX2 profile; ARM64 for another processor). So one variant carries each of them:

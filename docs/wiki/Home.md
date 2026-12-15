@@ -9,10 +9,9 @@ KuchiSofts.
 
 ## Status
 
-- There is no public release yet. The first one will be Thoron 0.1.5 for Windows x64, built on Chromium
-  159.0.8154.34. What is left before it is at the top of the
-  [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
-- Until then the packages exist only for people who build Thoron themselves
+- Thoron 0.1.5, the first public release, is out for Windows 11 x64, built on Chromium 159.0.8154.34:
+  [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) or pick a file from the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
+- Linux and ARM64 follow; until then those packages exist only for people who build Thoron themselves
   ([Building from source](Building-from-source)).
 - Windows comes first. The Linux packages (x64 and ARM64) are built and tested on clean Ubuntu test
   machines, and follow once Windows releases run smoothly.
@@ -20,6 +19,14 @@ KuchiSofts.
   have tested them on real devices.
 - Thoron's Windows programs are not Authenticode-signed yet, so Windows warns about an unknown publisher.
   Check each download with its signed checksum list first ([Verifying downloads](Verifying-downloads)).
+
+## Speed and memory
+
+![Thoron against Thorium M156 and Chrome 158: Speedometer 3.0 28.5, 26.8 and 25.8; JetStream 2.1 347, 349 and 333; memory with 1 tab 299, 384 and 343 MB; with 20 tabs 660, 789 and 729 MB](https://github.com/KuchiSofts/thoron/raw/main/docs/media/speed-0.1.5-light.svg)
+
+On one Windows 11 PC, Thoron scored highest on Speedometer 3.0 and used the least memory of the three; on
+JetStream and MotionMark the three came out even. The runs and the method are in the
+[report](https://github.com/KuchiSofts/thoron/blob/main/docs/perf/2026-11-27-first-release.md).
 
 ## Start here
 

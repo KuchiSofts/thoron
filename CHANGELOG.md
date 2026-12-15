@@ -7,6 +7,8 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Roadmap:** new work for speed and security: page loads measured on real sites and made faster by default (Q.11, Q.12), less memory with many tabs (Q.13), video and graphics at the least processor (Q.14), less JavaScript and CSS work (Q.15), exploit mitigations checked on every release (S.20), HTTPS by default (S.21), Thoron's parsers fuzzed every week (S.22), and a Setup that tries the network again (P3.24).
+- **Release:** Thoron 0.1.5 is published on GitHub (Windows x64, AVX2 and SSE4: installers, portable packages, `ThoronSetup.exe` and the tools), signed with the release keys; its `ThoronSetup.exe` installed it on a clean Windows.
 - **Security:** the owner settled two questions of the threat model: the update key gets an offline backup key, introduced with the release after 0.1.5 by a key statement the release key signs (ROADMAP S.19), and update manifests stay valid for 30 days (`docs/security/THREAT_MODEL.md`, ROADMAP S.2).
 - **Benchmarks:** the offline suite is repeatable within 3 % for every measure, start-up included: on the shipped Thoron 0.1.5 SSE4.2 build, three series of 30 starts agree within 1.7 % (`docs/perf/2026-12-14-release-repeatability.md`, ROADMAP Q.1).
 - **Security:** `thoron-audit chrome-watch` and the daily `.github/workflows/chrome-watch.yml` workflow compare Chrome Stable Desktop releases and Chrome Releases posts against `source/UPSTREAM.json`, classify updates (Class A/B/C/D with CVE extraction), and open a deduplicated triage issue when Chrome moves ahead (`docs/security/SECURITY_RELEASES.md`, ROADMAP S.9).
@@ -325,6 +327,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the README is ready for the published release: a download button for `ThoronSetup.exe`, the release and download badges, and a chart of Thoron's speed and memory against Thorium and Chrome (light and dark), from the first release's report.
 - **Release:** `thoron-release release prepare` takes any Thoron version higher than the newest release tag (at least 0.1.1 when there is none) and refuses a lower, equal or zero-padded one. Every finished stage raises the version, so a release may skip numbers; the first release is 0.1.5.
 - **QA tools:** `thoron-qa sandbox-install-check` has a file types step: after the install each of SHTML, XHTML, MHTML, SVG and WebP must have its own ProgID with its icon in thoron.exe and be offered for its type, and after the uninstall none of it may be left. The 0.1.3 installer passes it per user and for every user.
 - **New icon (Thoron 0.1.3):** in build 159.0.8154.3403 Thoron's icon is the "Indigo Vortex": the same three turning blades and core in a deeper indigo, grown to the edge of the icon's square, so it is larger and clearer on the taskbar, the Start menu, the desktop and in tabs. Every place that showed the violet logo shows it: the program, installer and document icons, the Windows tiles, the Linux icons, the About and new tab pages, the page headers, and the social preview and release banner, now in indigo too.

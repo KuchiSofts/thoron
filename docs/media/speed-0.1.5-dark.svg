@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="344" viewBox="0 0 880 344" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-labelledby="t d">
+<!-- Copyright 2026 KuchiSofts. Data: docs/perf/2026-11-27-first-release.md -->
+<title id="t">Thoron against Thorium M156 and Chrome 158: medians on one PC, 2026-11-27</title>
+<desc id="d">Speedometer 3.0: Thoron 28.5, Thorium 26.8, Chrome 25.8. JetStream 2.1: Thoron 346.8, Thorium 349.1, Chrome 333.3. Memory with 1 tab: Thoron 299 MB, Thorium 384 MB, Chrome 343 MB. Memory with 20 tabs: Thoron 660 MB, Thorium 789 MB, Chrome 729 MB.</desc>
+<rect width="880" height="344" rx="12" fill="#0d1117"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#e6edf3">Thoron against Thorium M156 and Chrome 158</text>
+<text x="24" y="56" font-size="12.5" fill="#9198a1">Medians of repeated runs on one Windows 11 x64 PC, 2026-11-27. Each bar starts at zero.</text>
+<text x="24" y="90" font-size="14" font-weight="600" fill="#e6edf3">Speedometer 3.0<tspan font-weight="400" fill="#9198a1" font-size="12">  score, higher is better</tspan></text>
+<text x="24" y="119.5" font-size="13" font-weight="600" fill="#e6edf3">Thoron</text>
+<path d="M96,104 H342.0 a4,4 0 0 1 4,4 V122 a4,4 0 0 1 -4,4 H96 Z" fill="#A371F7"/>
+<text x="354.0" y="119.5" font-size="13" font-weight="600" fill="#e6edf3">28.5</text>
+<text x="24" y="149.5" font-size="13" font-weight="400" fill="#e6edf3">Thorium</text>
+<path d="M96,134 H327.0877192982456 a4,4 0 0 1 4,4 V152 a4,4 0 0 1 -4,4 H96 Z" fill="#768390"/>
+<text x="339.0877192982456" y="149.5" font-size="13" font-weight="400" fill="#e6edf3">26.8</text>
+<text x="24" y="179.5" font-size="13" font-weight="400" fill="#e6edf3">Chrome</text>
+<path d="M96,164 H318.3157894736842 a4,4 0 0 1 4,4 V182 a4,4 0 0 1 -4,4 H96 Z" fill="#768390"/>
+<text x="330.3157894736842" y="179.5" font-size="13" font-weight="400" fill="#e6edf3">25.8</text>
+<line x1="96" y1="100" x2="96" y2="194" stroke="#30363d" stroke-width="1"/>
+<text x="452" y="90" font-size="14" font-weight="600" fill="#e6edf3">JetStream 2.1<tspan font-weight="400" fill="#9198a1" font-size="12">  score, higher is better</tspan></text>
+<text x="452" y="119.5" font-size="13" font-weight="600" fill="#e6edf3">Thoron</text>
+<path d="M524,104 H768.3529074763678 a4,4 0 0 1 4,4 V122 a4,4 0 0 1 -4,4 H524 Z" fill="#A371F7"/>
+<text x="780.3529074763678" y="119.5" font-size="13" font-weight="600" fill="#e6edf3">347</text>
+<text x="452" y="149.5" font-size="13" font-weight="400" fill="#e6edf3">Thorium</text>
+<path d="M524,134 H770.0 a4,4 0 0 1 4,4 V152 a4,4 0 0 1 -4,4 H524 Z" fill="#768390"/>
+<text x="782.0" y="149.5" font-size="13" font-weight="400" fill="#e6edf3">349</text>
+<text x="452" y="179.5" font-size="13" font-weight="400" fill="#e6edf3">Chrome</text>
+<path d="M524,164 H758.685190489831 a4,4 0 0 1 4,4 V182 a4,4 0 0 1 -4,4 H524 Z" fill="#768390"/>
+<text x="770.685190489831" y="179.5" font-size="13" font-weight="400" fill="#e6edf3">333</text>
+<line x1="524" y1="100" x2="524" y2="194" stroke="#30363d" stroke-width="1"/>
+<text x="24" y="230" font-size="14" font-weight="600" fill="#e6edf3">Memory, 1 tab<tspan font-weight="400" fill="#9198a1" font-size="12">  MB, lower is better</tspan></text>
+<text x="24" y="259.5" font-size="13" font-weight="600" fill="#e6edf3">Thoron</text>
+<path d="M96,244 H286.41551679250193 a4,4 0 0 1 4,4 V262 a4,4 0 0 1 -4,4 H96 Z" fill="#A371F7"/>
+<text x="298.41551679250193" y="259.5" font-size="13" font-weight="600" fill="#e6edf3">299 MB</text>
+<text x="24" y="289.5" font-size="13" font-weight="400" fill="#e6edf3">Thorium</text>
+<path d="M96,274 H342.0 a4,4 0 0 1 4,4 V292 a4,4 0 0 1 -4,4 H96 Z" fill="#768390"/>
+<text x="354.0" y="289.5" font-size="13" font-weight="400" fill="#e6edf3">384 MB</text>
+<text x="24" y="319.5" font-size="13" font-weight="400" fill="#e6edf3">Chrome</text>
+<path d="M96,304 H314.98880499869824 a4,4 0 0 1 4,4 V322 a4,4 0 0 1 -4,4 H96 Z" fill="#768390"/>
+<text x="326.98880499869824" y="319.5" font-size="13" font-weight="400" fill="#e6edf3">343 MB</text>
+<line x1="96" y1="240" x2="96" y2="334" stroke="#30363d" stroke-width="1"/>
+<text x="452" y="230" font-size="14" font-weight="600" fill="#e6edf3">Memory, 20 tabs<tspan font-weight="400" fill="#9198a1" font-size="12">  MB, lower is better</tspan></text>
+<text x="452" y="259.5" font-size="13" font-weight="600" fill="#e6edf3">Thoron</text>
+<path d="M524,244 H729.0776637526923 a4,4 0 0 1 4,4 V262 a4,4 0 0 1 -4,4 H524 Z" fill="#A371F7"/>
+<text x="741.0776637526923" y="259.5" font-size="13" font-weight="600" fill="#e6edf3">660 MB</text>
+<text x="452" y="289.5" font-size="13" font-weight="400" fill="#e6edf3">Thorium</text>
+<path d="M524,274 H770.0 a4,4 0 0 1 4,4 V292 a4,4 0 0 1 -4,4 H524 Z" fill="#768390"/>
+<text x="782.0" y="289.5" font-size="13" font-weight="400" fill="#e6edf3">789 MB</text>
+<text x="452" y="319.5" font-size="13" font-weight="400" fill="#e6edf3">Chrome</text>
+<path d="M524,304 H750.7424300012669 a4,4 0 0 1 4,4 V322 a4,4 0 0 1 -4,4 H524 Z" fill="#768390"/>
+<text x="762.7424300012669" y="319.5" font-size="13" font-weight="400" fill="#e6edf3">729 MB</text>
+<line x1="524" y1="240" x2="524" y2="334" stroke="#30363d" stroke-width="1"/>
+</svg>

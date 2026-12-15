@@ -7,9 +7,9 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-86%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
-[Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
+[Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
 <br>
 
@@ -17,12 +17,19 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 
 <sub>Thoron adblock on a demo page: blocking turned off for the site, the ads come back, and it is turned on again.</sub>
 
+<br><br>
+
+<a href="https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe"><img src="https://img.shields.io/badge/Download%20for%20Windows-ThoronSetup.exe-7B2FF7?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Thoron for Windows (ThoronSetup.exe)"></a>
+<a href="https://github.com/KuchiSofts/thoron/releases/latest"><img src="https://img.shields.io/badge/All%20downloads-portable%20and%20full%20installers-24292f?style=for-the-badge" alt="All downloads: portable packages and full installers"></a>
+
+<sub>Windows 11 x64 · installs for your account, no administrator rights · picks the fastest build for your processor</sub>
+
 </div>
 
-> [!NOTE]
-> Thoron is in pre-release. The first public release, **Thoron 0.1.5 for Windows x64**, is being prepared,
-> and the [roadmap](ROADMAP.md#now-the-road-to-thoron-015-windows-x64) lists what is left before it. Until
-> then there is nothing to download.
+> [!TIP]
+> **Thoron 0.1.5 is out**, the first public release, for Windows 11 x64. `ThoronSetup.exe` installs it and
+> every release after it; an installed Thoron updates itself. What is in it:
+> [release notes](https://github.com/KuchiSofts/thoron/releases/latest).
 
 ## What Thoron is
 
@@ -116,6 +123,22 @@ Chromium or Chrome.
 </tr>
 </table>
 
+## Speed and memory
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/speed-0.1.5-dark.svg">
+  <img src="docs/media/speed-0.1.5-light.svg" alt="Thoron against Thorium M156 and Chrome 158. Speedometer 3.0: Thoron 28.5, Thorium 26.8, Chrome 25.8. JetStream 2.1: Thoron 347, Thorium 349, Chrome 333. Memory with 1 tab: Thoron 299 MB, Thorium 384 MB, Chrome 343 MB. With 20 tabs: 660, 789 and 729 MB." width="100%">
+</picture>
+
+Thoron scored highest on Speedometer 3.0, which measures how quickly web apps respond: 28.5, against
+Thorium's 26.8 and Chrome's 25.8. It also used the least memory, about 85 MB less than Thorium and 45 MB less
+than Chrome with one tab and 130 MB and 70 MB less with twenty, and no processor time at idle. On JetStream and
+MotionMark the three came out even, within the spread of their own runs.
+
+Measured on one PC, one browser after the other, with Thoron's ad blocker on. Every run, the method and what it
+does not show are in the [report](docs/perf/2026-11-27-first-release.md); each release is measured against the
+one before it ([Q.9](ROADMAP.md#quality--performance-q)).
+
 ## Screenshots
 
 <div align="center">
@@ -135,8 +158,9 @@ Chromium or Chrome.
 
 ## Download
 
-There is no public release yet. From the first one on, every
-[release](https://github.com/KuchiSofts/thoron/releases) has:
+**[Download ThoronSetup.exe](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe)**,
+or pick a file from the [latest release](https://github.com/KuchiSofts/thoron/releases/latest). Every
+release has:
 
 | File | What it is |
 |---|---|
@@ -188,7 +212,7 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 
 | Platform | When | Packages |
 |---|---|---|
-| Windows 11 x64 (AMD and Intel) | First release | `ThoronSetup.exe`, the full installer, the portable `.zip` |
+| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.5 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
 | Windows 11 ARM64 | Beta, after the first release | The installer and the portable `.zip` |
 | Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 
@@ -199,32 +223,32 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 202 of 236 tasks done (86%) · roadmap updated 2026-12-15
+**Overall:** `█████████████████░░░` 207 of 245 tasks done (84%) · roadmap updated 2026-12-15
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
 | [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | Done |
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | In progress |
-| [P2 - First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` | 25/29 | In progress |
+| [P2 - First release](ROADMAP.md#p2---first-release) | `███████████████████░` | 27/29 | In progress |
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
-| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
+| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` | 19/24 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 77/86 | In progress |
-| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 15/19 | In progress |
-| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████████░░` | 9/10 | In progress |
-| [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
+| [Security (S)](ROADMAP.md#security-s) | `██████████████░░░░░░` | 15/22 | In progress |
+| [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` | 9/15 | In progress |
+| [Docs (D)](ROADMAP.md#docs-d) | `██████████████████░░` | 10/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` | 5/8 | In progress |
 | [Branding (B)](ROADMAP.md#branding-b) | `█████████████████░░░` | 6/7 | In progress |
-| [Rust tools (R)](ROADMAP.md#rust-tools-r) | `█████████████░░░░░░░` | 4/6 | In progress |
+| [Rust tools (R)](ROADMAP.md#rust-tools-r) | `████████████████████` | 6/6 | Done |
 
 **What's next**
 
 - P1.9: Thoron build docs written from scratch and followed end-to-end (in progress)
 - P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher (in progress)
-- P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues (in progress)
-- P2.15: First draft release, Thoron 0.1.5 (Windows x64; first planned as 0.1.1 on 158.x for Windows and Linux x64) (in progress)
 - P2.29: Which `ThoronSetup.exe` a release of several variants carries (in progress)
 - P2b.4: Beta programme: ARM issue template and community tester checklist (in progress)
+- P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start (in progress)
+- P3.19: One installer for good, `ThoronSetup.exe`: a small program that never changes with a release; it reads the signed update manifest, downloads the newest full installer, checks the signature and the SHA-256, and runs it (in progress)
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
@@ -270,9 +294,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P2.10: Signed APT repository on GitHub Pages (fixes the unsigned-repo problem of upstream #1164 and #1049)
 - [x] P2.11: Key ceremony: Ed25519 release key (minisign) and APT signing key, offline root, encrypted backups
 - [x] P2.12: Release script (`thoron-release release`): build matrix → package → `SHA256SUMS` → sign → `BUILDINFO` → **draft** GitHub release; sets the version and refuses a non-increasing one with `thoron-release version` (P2.14)
-- [ ] P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
+- [x] P2.13: `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
 - [x] P2.14: Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
-- [ ] P2.15: First draft release, Thoron 0.1.5 (Windows x64; first planned as 0.1.1 on 158.x for Windows and Linux x64)
+- [x] P2.15: First draft release, Thoron 0.1.5 (Windows x64; first planned as 0.1.1 on 158.x for Windows and Linux x64)
 - [x] P2.16: No silent Web Store installs: Thorium's default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
 - [x] P2.17: Privacy review of the inherited build configuration, for example `enable_rlz = true` (Google's promotional RLZ library) and any other upstream GN arg that adds network contact or tracking
 - [x] P2.18: uBlock Origin runs on 158: check whether `chrome.storage.managed.get` also hangs in the release configuration and for normally installed extensions; fix it (patch or configuration); verify cosmetic filtering with a normally installed extension in a visible window
@@ -321,6 +345,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P3.21: First run on Windows: offers to import from the browsers it finds (P3.13, P3.14) and to make Thoron the default browser for web links and for the file types a browser opens; where Windows wants the person to confirm, it opens Windows' own page for it and takes nothing over silently
 - [x] P3.22: Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `thoron-sessions import` does, restored once at the next start), with its own checkbox
 - [ ] P3.23: Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
+- [ ] P3.24: `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
 
 **P4 - Updater v2**
 
@@ -446,6 +471,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] S.17: Memory safety: which of Thoron's own code reads data from the internet, and in which language
 - [x] S.18: Two rules of Thoron adblock's own for Google's test addresses (`testsafebrowsing.appspot.com/s/phishing.html` and `.../s/malware.html`, as page rules), so that a build without Google's keys can be shown to stop a harmful page (`docs/security/SAFE_BROWSING.md`, 7.1)
 - [ ] S.19: The offline backup key of the update key (threat model, question 1): made in a key ceremony with no network, kept in another place, and introduced with the release after 0.1.5 by a key statement the release key signs (P4.7), so a stolen release key can be replaced from a distance
+- [ ] S.20: Exploit mitigations checked on every shipped program: Control Flow Guard, hardware shadow stacks (CET), ASLR with high entropy and DEP, the V8 sandbox, and strict site isolation; `thoron-release` refuses a build in which one is missing
+- [ ] S.21: HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
+- [ ] S.22: Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
 
 **Quality & performance (Q)**
 
@@ -459,13 +487,18 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] Q.8: Video and audio played for real, not only asked about: `thoron-qa-browser video-check` makes test clips with ffmpeg (H.264, H.265 8 and 10 bit, AV1, VP9 8 and 10 bit, VP8; AAC, Opus, Vorbis, MP3, FLAC, WAV; MP4, WebM, Ogg; 1080p and 4K at 60 frames a second; H.264 and AV1 also as streams through Media Source Extensions), plays each to its end in a test browser with its GPU, and counts the frames dropped
 - [ ] Q.9: A speed test of every update: each new release measured against the one before it with the Q.1 suite (Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU) on the same PC, and a short report of what got faster or slower and why, with charts
 - [x] Q.10: Python against Rust, before and after the port (the browser itself stays Chromium's C++; the port is the programs around it): every Rust program measured against its Python tool restored from git history, on the same inputs and the same PC (run time, start-up, memory, CPU, files written), and for each one what is faster or slower and why (no interpreter to start, compiled code, work in parallel, and so on); a professional report with clear charts and high-quality animated GIFs that show the same task run side by side, Python and Rust; every GIF looked at by eye before it is pushed (no personal paths or names on screen)
+- [ ] Q.11: Page loads, measured on real sites: a fixed set of 25 popular pages recorded once and replayed from this PC (so the network never decides the result), loaded cold and warm in Thoron, Thorium and Chrome; first contentful paint, largest contentful paint and the load event, medians of 10 loads each
+- [ ] Q.12: Faster page loads by default, each change measured with Q.11 before it is kept: DNS prefetch and preconnect on, HTTP/3 (QUIC) on, the speculation rules of a page (prefetch and prerender of the next page) honoured, the back-forward cache on for more pages, and Thoron adblock's blocking of trackers counted as time saved
+- [ ] Q.13: Less memory with many tabs: Memory Saver on by default after a measured delay, tabs in the background discarded under memory pressure and restored exactly (scroll position and form input kept), and the renderer process limit tuned
+- [ ] Q.14: Video and graphics at the least processor and power: hardware decoding and zero-copy video on every graphics card that can (NVIDIA, AMD, Intel), overlays (MPO) for full-screen and windowed video, and background tabs' animations and timers throttled
+- [ ] Q.15: JavaScript and CSS work cut where the browser can: compiled code cached between visits (V8's code cache kept for scripts of sites a person returns to), style and layout of hidden content skipped (`content-visibility`) where Chromium allows it by default, and the build's PGO profile made from Thoron's own runs of Speedometer and JetStream instead of Chromium's
 
 **Docs (D)**
 
 - [x] D.1: Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
 - [x] D.2: User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
 - [x] D.3: ~~Repair broken links in upstream docs~~: the old upstream docs were removed from `main` with the rest of the unused M138 tree (D.8); the two kept copies in `docs/upstream/` link to the originals
-- [ ] D.4: Release notes for every release (generated by `thoron-release changelog`, highlights written by a person)
+- [x] D.4: Release notes for every release (generated by `thoron-release changelog`, highlights written by a person)
 - [x] D.5: Rebrand the GitHub issue and PR templates for Thoron (bug, feature, ARM beta report, security redirect)
 - [ ] D.6: Repository identity: renamed to `KuchiSofts/thoron` with Thoron description and topics; the owner asks GitHub Support to detach it from the Thorium fork network and to remove cached views and old pull-request references to purged history
 - [x] D.7: README shows the live roadmap: overall progress, per-phase bars, what's next and the full task list, generated from this file by `thoron-docs roadmap`; `check_docs` fails if it is stale, and validates every heading anchor
@@ -498,8 +531,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 **Rust tools (R)**
 
 - [x] R.1: Rust workspace: `Cargo.toml` and `crates/`, one crate per program, a few libraries pinned with their checksums in `Cargo.lock` (built offline here with Chromium's own Rust toolchain; the runners' stable Rust and crates.io in CI), the C runtime inside every Windows program; CI formats, lints with warnings as errors and tests on Windows and Linux
-- [ ] R.2: The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
-- [ ] R.3: The release and update tools in Rust (release script, manifests and their Ed25519 signing, changelog and notes, the portable packager, versions)
+- [x] R.2: The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
+- [x] R.3: The release and update tools in Rust (release script, manifests and their Ed25519 signing, changelog and notes, the portable packager, versions)
 - [x] R.4: The build tools in Rust (the patch series tools, the source export and its check)
 - [x] R.5: The docs, audit, legal, branding and credits tools in Rust
 - [x] R.6: The QA checks in Rust (`tools/qa`, the largest part: the browser driven through DevTools and UI Automation, Windows Sandbox, the benchmarks)

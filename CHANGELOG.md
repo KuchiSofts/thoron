@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Release:** Thoron 0.1.5 is published on GitHub (Windows x64, AVX2 and SSE4: installers, portable packages, `ThoronSetup.exe` and the tools), signed with the release keys; its `ThoronSetup.exe` installed it on a clean Windows.
 - **Security:** the owner settled two questions of the threat model: the update key gets an offline backup key, introduced with the release after 0.1.5 by a key statement the release key signs (ROADMAP S.19), and update manifests stay valid for 30 days (`docs/security/THREAT_MODEL.md`, ROADMAP S.2).
 - **Benchmarks:** the offline suite is repeatable within 3 % for every measure, start-up included: on the shipped Thoron 0.1.5 SSE4.2 build, three series of 30 starts agree within 1.7 % (`docs/perf/2026-12-14-release-repeatability.md`, ROADMAP Q.1).
 - **Security:** `thoron-audit chrome-watch` and the daily `.github/workflows/chrome-watch.yml` workflow compare Chrome Stable Desktop releases and Chrome Releases posts against `source/UPSTREAM.json`, classify updates (Class A/B/C/D with CVE extraction), and open a deduplicated triage issue when Chrome moves ahead (`docs/security/SECURITY_RELEASES.md`, ROADMAP S.9).

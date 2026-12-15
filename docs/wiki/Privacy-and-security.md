@@ -84,10 +84,10 @@ Google. The measurements and the choice are in
 
 ## Secure connections
 
-From 0.1.6 (roadmap item S.21) Thoron tries `https://` first for every `http://` address, and shows a
+From 0.1.7 (roadmap item S.21) Thoron tries `https://` first for every `http://` address, and shows a
 warning before it loads a page that has no secure version. **Continue to site** on the warning opens that
 one site, and Thoron remembers the choice for it. The setting is at `chrome://settings/security`, under
-**Always use secure connections** (on, balanced or off), and an update never changes a choice you made.
+**Always use secure connections** (on for public and private sites by default, on for public sites only, or off), and an update never changes a choice you made.
 Step by step:
 [Secure connections](https://github.com/KuchiSofts/thoron/blob/main/docs/user/SECURE_CONNECTIONS.md).
 

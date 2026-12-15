@@ -149,6 +149,8 @@ fn visit(browser: &Path, profile: &Path, path: &str, store: bool, site: &Site) -
             "--host-resolver-rules=MAP {HOST} 127.0.0.1:{}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             site.port
         ),
+        // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
+        "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable".into(),
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
         "about:blank".into(),

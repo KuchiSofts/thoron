@@ -223,7 +223,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 207 of 246 tasks done (84%) · roadmap updated 2026-12-15
+**Overall:** `█████████████████░░░` 207 of 246 tasks done (84%) · roadmap updated 2026-12-16
 
 | Area | Progress | Done | Status |
 |---|---|---|---|

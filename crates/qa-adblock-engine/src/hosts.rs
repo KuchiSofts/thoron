@@ -181,6 +181,8 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16) -> Vec<String> 
             "--host-resolver-rules={}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             rules.join(", ")
         ),
+        // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
+        "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable".into(),
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
         "about:blank".into(),

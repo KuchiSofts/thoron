@@ -802,7 +802,8 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16, mode: &str, ext
     ];
     // the browser reads only the last --disable-features: one switch for all; the native engine is on by
     // default (P5.24), so a configuration without it turns it off
-    let mut disable = Vec::new();
+    // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
+    let mut disable = vec!["HttpsUpgrades", "HttpsFirstBalancedModeAutoEnable"];
     if mode.contains("ubo") {
         let extension = extension
             .map(thoron_qa::files::py_path)

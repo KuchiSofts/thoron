@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Roadmap:** new work for speed and security: page loads measured on real sites and made faster by default (Q.11, Q.12), less memory with many tabs (Q.13), video and graphics at the least processor (Q.14), less JavaScript and CSS work (Q.15), exploit mitigations checked on every release (S.20), HTTPS by default (S.21), Thoron's parsers fuzzed every week (S.22), and a Setup that tries the network again (P3.24).
 - **Release:** Thoron 0.1.5 is published on GitHub (Windows x64, AVX2 and SSE4: installers, portable packages, `ThoronSetup.exe` and the tools), signed with the release keys; its `ThoronSetup.exe` installed it on a clean Windows.
 - **Security:** the owner settled two questions of the threat model: the update key gets an offline backup key, introduced with the release after 0.1.5 by a key statement the release key signs (ROADMAP S.19), and update manifests stay valid for 30 days (`docs/security/THREAT_MODEL.md`, ROADMAP S.2).
 - **Benchmarks:** the offline suite is repeatable within 3 % for every measure, start-up included: on the shipped Thoron 0.1.5 SSE4.2 build, three series of 30 starts agree within 1.7 % (`docs/perf/2026-12-14-release-repeatability.md`, ROADMAP Q.1).

@@ -33,27 +33,23 @@ The owner's direction of 2026-11-12, in the order it gets built. The tasks named
 
 Linux and ARM64 stay on the roadmap and continue after that.
 
-## What is left for 0.1.5
+## What is left after 0.1.5
 
-A short index of what is still open; the sections below stay the full record. What is open now mostly waits
-on the owner, on the first release itself, or on a real device.
+Thoron 0.1.5, the first public release, was published on 2026-12-15
+([release page](https://github.com/KuchiSofts/thoron/releases/tag/v0.1.5)). This is a short index of what is
+still open; the sections below stay the full record. Most of it waits on the owner, on the next release, or on
+a real device.
 
-**Before 0.1.5 goes out**
-
-Needed:
-- P2.13, D.4: the owner approves the opening text (`docs/release/highlights-0.1.5.md`) and the generated release notes in the GitHub draft.
-- P2.15: the owner publishes the draft.
-
-Good to do before release, not blockers:
+**Owner's items, not blockers**
 - S.8: a code-signing certificate for Windows.
 - B.4: the social preview image, uploaded in the repository settings.
 - D.6, L.7: the GitHub Support request (fork network, cached views, and the removed binaries still in old history).
 - P5.81, P5.82: the owner checks the M-Notifier account order and its settings page with their own accounts.
 - L.4, L.5: the courtesy note to the Thorium authors, and the owner's own search of the trademark registers for the name and logo.
 
-**Right after 0.1.5 is live**
+**With the next release**
 
-These need a published release to test against:
+These need a second release to test against:
 - P3.19, P3.20: ThoronSetup and in-browser updates on Windows from 0.1.5 to the next release.
 - P3.23: in-browser updates on Linux once Linux beta packages publish (after Windows updates carry one release to the next).
 - P5.23: the first signed update of the ad blocker's resources.

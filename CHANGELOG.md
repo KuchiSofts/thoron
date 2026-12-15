@@ -328,6 +328,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the roadmap's index of open work now starts from the published 0.1.5 release: "What is left after 0.1.5", with the owner's items, the work that needs the next release and the work that needs a device.
 - **Docs:** the README is ready for the published release: a download button for `ThoronSetup.exe`, the release and download badges, and a chart of Thoron's speed and memory against Thorium and Chrome (light and dark), from the first release's report.
 - **Release:** `thoron-release release prepare` takes any Thoron version higher than the newest release tag (at least 0.1.1 when there is none) and refuses a lower, equal or zero-padded one. Every finished stage raises the version, so a release may skip numbers; the first release is 0.1.5.
 - **QA tools:** `thoron-qa sandbox-install-check` has a file types step: after the install each of SHTML, XHTML, MHTML, SVG and WebP must have its own ProgID with its icon in thoron.exe and be offered for its type, and after the uninstall none of it may be left. The 0.1.3 installer passes it per user and for every user.

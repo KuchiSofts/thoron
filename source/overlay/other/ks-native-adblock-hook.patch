@@ -145,10 +145,10 @@ index 1b3a568e2b761609a566e3a32bffc88b7050a367..a349a75e1c8f0954a3d06092cd915568
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 1348d0bff5d4fb78c6818c702fbc67614fd79553..ae8e43c002e1342343830fdd8f1a4b36e0cd5ccd 100644
+index ec44df156e8787403fe02799643ac800d3d6ad4e..a08c8ba3ea4a8c487383b2daaa4e5347691b66cb 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -3739,6 +3739,22 @@
+@@ -3742,6 +3742,22 @@
        <message name="IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX" desc="Checkbox for importing form data for autofill">
          Autofill form data
        </message>
@@ -171,7 +171,7 @@ index 1348d0bff5d4fb78c6818c702fbc67614fd79553..ae8e43c002e1342343830fdd8f1a4b36
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
-@@ -3749,6 +3765,22 @@
+@@ -3752,6 +3768,22 @@
        <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
          Your bookmarks and settings are ready
        </message>
@@ -7560,7 +7560,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
      browser_profiles.Append(std::move(browser_profile));
    }
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 3d612ce536c658a58774134380e8cb160fabefb7..84869b6898e9e282883328eedf4498c2a958a0d9 100644
+index 910599a697aad88562c1edd9f39015253ac2eed0..859d6f98119c38f77b62c8ccd3dc2bf1dfae72c9 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -116,6 +116,7 @@
@@ -7571,7 +7571,7 @@ index 3d612ce536c658a58774134380e8cb160fabefb7..84869b6898e9e282883328eedf4498c2
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1306,10 +1307,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -1313,10 +1314,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -7596,7 +7596,7 @@ index 3d612ce536c658a58774134380e8cb160fabefb7..84869b6898e9e282883328eedf4498c2
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
  }
-@@ -4343,6 +4358,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+@@ -4350,6 +4365,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");
@@ -36798,10 +36798,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b5adeda0fba80dd593e0e3ed74d2a230cb80c10
+index 0000000000000000000000000000000000000000..e0039c43db3b2f877483d1480bd76d4e4c7974f3
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,525 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -36838,7 +36838,8 @@ index 0000000000000000000000000000000000000000..3b5adeda0fba80dd593e0e3ed74d2a23
 +// a folder instead of the network), --now <seconds>, --assume-cpu
 +// avx2|sse4|old, --message-file <path> (the message is written there
 +// instead of shown), --program-folder <dir> (the installed copy the daily
-+// look looks at) and --assume-metered.
++// look looks at), --assume-metered and --fail-first-looks <n> (the first n
++// looks fail, as a network that is still coming up).
 +
 +#include <windows.h>
 +
@@ -36863,6 +36864,7 @@ index 0000000000000000000000000000000000000000..3b5adeda0fba80dd593e0e3ed74d2a23
 +#include "base/process/process.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "base/threading/platform_thread.h"
 +#include "base/time/time.h"
 +#include "base/win/scoped_com_initializer.h"
 +#include "base/version_info/version_info.h"
@@ -37007,8 +37009,20 @@ index 0000000000000000000000000000000000000000..3b5adeda0fba80dd593e0e3ed74d2a23
 +  return body;
 +}
 +
-+// The release's files: from the network, or (tests) from a folder.
++// The release's files: from the network, or (tests) from a folder. The build for tests
++// can also make the first looks fail (--fail-first-looks <n>), as a network that is
++// still coming up does.
++int g_failed_looks = 0;
++
 +std::optional<std::string> ReleaseFile(const std::string& url, int64_t most, bool progress) {
++  if (ForTests() && Command().HasSwitch("fail-first-looks")) {
++    int fail = 0;
++    base::StringToInt(Command().GetSwitchValueASCII("fail-first-looks"), &fail);
++    if (g_failed_looks < fail) {
++      ++g_failed_looks;
++      return std::nullopt;
++    }
++  }
 +  if (ForTests() && Command().HasSwitch("from-folder")) {
 +    const base::FilePath file =
 +        Command().GetSwitchValuePath("from-folder").AppendASCII(GURL(url).ExtractFileName());
@@ -37132,8 +37146,19 @@ index 0000000000000000000000000000000000000000..3b5adeda0fba80dd593e0e3ed74d2a23
 +  }
 +  SetLabel(L"Looking for the newest Thoron...");
 +  const GURL manifest_url(kManifestUrl);
-+  const std::optional<std::string> manifest =
++  std::optional<std::string> manifest =
 +      ReleaseFile(kManifestUrl, thoron_update::kMaxManifestBytes + 1, false);
++  // A network that is still coming up (just after a logon, a resume or a new Wi-Fi)
++  // fails the first look: two more, 5 and then 10 seconds later (ROADMAP P3.24).
++  for (const int wait : {5, 10}) {
++    if (manifest) {
++      break;
++    }
++    SetLabel(L"Waiting for the network...");
++    base::PlatformThread::Sleep(base::Seconds(wait));
++    SetLabel(L"Looking for the newest Thoron...");
++    manifest = ReleaseFile(kManifestUrl, thoron_update::kMaxManifestBytes + 1, false);
++  }
 +  if (!manifest) {
 +    return Finish(kNetwork, "Thoron Setup could not reach Thoron's releases on GitHub. Check the "
 +                            "connection and try again.");

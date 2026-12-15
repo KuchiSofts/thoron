@@ -290,15 +290,9 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
     Ok(problems)
 }
 
-/// The marks of ThoronSetup's build for tests: its switches, and the published test key.
-pub const SETUP_TEST_MARKS: [&[u8]; 6] = [
-    b"from-folder",
-    b"assume-cpu",
-    b"message-file",
-    b"program-folder",
-    b"assume-metered",
-    b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=",
-];
+/// The marks of ThoronSetup's build for tests: its switches, and the published test key. The release's own
+/// list, so the two checks never differ.
+pub use thoron_release::release::SETUP_TEST_MARKS;
 
 /// `setup_problems(path)` of `thoron-release`: why a ThoronSetup.exe may not ship: not a program, or the
 /// build for tests (its switches or the test key in it).

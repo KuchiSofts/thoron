@@ -288,8 +288,9 @@ fn quick_step(step: &str, process: usize) -> Vec<String> {
     vec![
         format!(r"copy C:\ThoronTest\in\thoron_setup_for_tests.exe {}", setup()),
         format!(
-            r"start {} --from-folder=C:\ThoronTest\in\www\{step} --message-file=C:\ThoronTest\out\message-{step}.txt",
-            setup()
+            r"start {} --from-folder=C:\ThoronTest\in\www\{step} --message-file=C:\ThoronTest\out\message-{step}.txt{}",
+            setup(),
+            if step == "first" { " --fail-first-looks=2" } else { "" }
         ),
         format!("wait {process} 0"),
         format!("wait {process} 0"),

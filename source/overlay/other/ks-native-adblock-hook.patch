@@ -26463,10 +26463,10 @@ index 0000000000000000000000000000000000000000..dfd28c953c0c718c90b10617196d422f
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_SECRET_BYTES_H_
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..53564a8a038b525d6b3b9cf7311261d015c673fe
+index 0000000000000000000000000000000000000000..7a106b39be95d751b58ad20d2916f0766adb8b6d
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,167 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -26566,7 +26566,8 @@ index 0000000000000000000000000000000000000000..53564a8a038b525d6b3b9cf7311261d0
 +#   thoron_update_unittests
 +# Coverage-guided fuzzing (ROADMAP S.2, U9) of what a copy reads from the
 +# network or a downloaded package: the signed manifest past its signature, and
-+# a delta's file list. Built only with a fuzzing engine (use_libfuzzer).
++# a delta's file list, and the key statements beside a manifest. Built only
++# with a fuzzing engine (use_libfuzzer).
 +fuzzer_test("thoron_update_manifest_fuzzer") {
 +  sources = [ "manifest_fuzzer.cc" ]
 +  deps = [
@@ -26577,6 +26578,16 @@ index 0000000000000000000000000000000000000000..53564a8a038b525d6b3b9cf7311261d0
 +    "//url",
 +  ]
 +  dict = "manifest_fuzzer.dict"
++}
++
++fuzzer_test("thoron_update_key_statement_fuzzer") {
++  sources = [ "key_statement_fuzzer.cc" ]
++  deps = [
++    ":thoron_update",
++    "//base",
++    "//crypto",
++    "//third_party/boringssl",
++  ]
 +}
 +
 +fuzzer_test("thoron_update_delta_list_fuzzer") {
@@ -28829,6 +28840,125 @@ index 0000000000000000000000000000000000000000..8667f8436917d6b3795d0abc91e9f3b3
 +
 +}  // namespace
 +}  // namespace thoron_update
+diff --git a/components/thoron_update/key_statement_fuzzer.cc b/components/thoron_update/key_statement_fuzzer.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..78b56c0ecc4b0b84dc9fc076ebd42e1dea2f6a8d
+--- /dev/null
++++ b/components/thoron_update/key_statement_fuzzer.cc
+@@ -0,0 +1,113 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Coverage-guided fuzzing of the key statements (update.key) a copy reads
++// beside a manifest (ROADMAP S.22, P4.7). Random bytes would never carry a
++// valid signature, so most statements are signed here: the input is read in
++// pieces of 34 bytes, one per statement (at most kMostKeyStatements + 2):
++//   byte 0      which key signs it: 0 the built-in test key, n the key the
++//               n-th statement introduced (when there is one), 255 nobody
++//               (the signature is left as the input's bytes)
++//   byte 1      bit 0: one byte of the signature is flipped afterwards
++//   bytes 2-33  the seed of the key the statement introduces
++// A piece shorter than 34 bytes is taken as a raw statement, as read.
++//
++// Every chain ends in a list of trusted keys that starts with the built-in
++// key, holds no key twice and no all-zero key, and holds only keys that a
++// statement named.
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <algorithm>
++#include <array>
++#include <set>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/check.h"
++#include "base/check_op.h"
++#include "components/thoron_update/manifest.h"
++#include "crypto/hash.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
++
++namespace {
++
++using thoron_update::PublicKey;
++
++constexpr std::string_view kTestKeyPhrase =
++    "thoron-update test vectors: a key for tests only, never a release key";
++constexpr std::string_view kStatementPrefix = "thoron-update-key-v1\n";
++constexpr size_t kPiece = 34;
++
++struct Key {
++  PublicKey public_key;
++  uint8_t private_key[64];
++};
++
++Key KeyFromSeed(const uint8_t* seed) {
++  Key key;
++  ED25519_keypair_from_seed(key.public_key.data(), key.private_key, seed);
++  return key;
++}
++
++}  // namespace
++
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
++  static const Key built_in = KeyFromSeed(crypto::hash::Sha256(kTestKeyPhrase).data());
++
++  std::vector<Key> introduced;
++  std::vector<std::string> statements;
++  std::set<PublicKey> named;
++  for (size_t at = 0; at < size && statements.size() < thoron_update::kMostKeyStatements + 2;
++       at += kPiece) {
++    const size_t left = std::min(kPiece, size - at);
++    if (left < kPiece) {
++      statements.emplace_back(reinterpret_cast<const char*>(data + at), left);
++      break;
++    }
++    const uint8_t signer = data[at];
++    const bool flip = data[at + 1] & 1;
++    const Key key = KeyFromSeed(data + at + 2);
++    named.insert(key.public_key);
++
++    std::string message(kStatementPrefix);
++    message.append(reinterpret_cast<const char*>(key.public_key.data()), key.public_key.size());
++    uint8_t signature[64];
++    const Key* by = nullptr;
++    if (signer == 0) {
++      by = &built_in;
++    } else if (signer != 255 && signer <= introduced.size()) {
++      by = &introduced[signer - 1];
++    }
++    if (by) {
++      CHECK(ED25519_sign(signature, reinterpret_cast<const uint8_t*>(message.data()),
++                         message.size(), by->private_key));
++    } else {
++      std::fill(std::begin(signature), std::end(signature), data[at + 1]);
++    }
++    if (flip) {
++      signature[data[at + 2] % sizeof(signature)] ^= 0x01;
++    }
++    std::string statement(reinterpret_cast<const char*>(key.public_key.data()),
++                          key.public_key.size());
++    statement.append(reinterpret_cast<const char*>(signature), sizeof(signature));
++    CHECK_EQ(statement.size(), thoron_update::kKeyStatementBytes);
++    statements.push_back(std::move(statement));
++    introduced.push_back(key);
++  }
++
++  const std::vector<PublicKey> trusted =
++      thoron_update::TrustedKeys(built_in.public_key, statements);
++  CHECK(!trusted.empty());
++  CHECK(trusted.front() == built_in.public_key);
++  CHECK_LE(trusted.size(), 1 + std::min(statements.size(), thoron_update::kMostKeyStatements));
++  std::set<PublicKey> seen;
++  for (const PublicKey& key : trusted) {
++    CHECK(seen.insert(key).second);
++    CHECK(std::any_of(key.begin(), key.end(), [](uint8_t b) { return b != 0; }));
++    CHECK(key == built_in.public_key || named.count(key) > 0);
++  }
++  return 0;
++}
 diff --git a/components/thoron_update/launcher/BUILD.gn b/components/thoron_update/launcher/BUILD.gn
 new file mode 100644
 index 0000000000000000000000000000000000000000..3fffaffeb1eaab12dc19948108a23131366fa787
@@ -36798,10 +36928,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0039c43db3b2f877483d1480bd76d4e4c7974f3
+index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1172130cf
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,525 @@
+@@ -0,0 +1,529 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -36941,6 +37071,10 @@ index 0000000000000000000000000000000000000000..e0039c43db3b2f877483d1480bd76d4e
 +  }
 +  DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
 +  ::WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
++  // A network that is only half up (a name that resolves, a connection that never
++  // answers) would otherwise hold each look for WinHTTP's defaults, a minute or more:
++  // 10 s to resolve and to connect, 15 s to send, 30 s for each answer.
++  ::WinHttpSetTimeouts(session, 10000, 10000, 15000, 30000);
 +  std::optional<std::string> body;
 +  const std::wstring host = base::UTF8ToWide(url.host());
 +  const std::wstring path = base::UTF8ToWide(url.PathForRequest());

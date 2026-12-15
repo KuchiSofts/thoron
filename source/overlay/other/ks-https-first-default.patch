@@ -1,0 +1,29 @@
+Thoron: HTTPS-First mode is on by default.
+
+A page asked for over http is tried over https first. When a site has no https, Thoron shows a warning
+before it loads the page, and the person can go on to that one site; Thoron remembers the choice for that
+site. The setting stays in Settings > Privacy and security > Security > Always use secure connections, and
+a person who turns it off or picks the balanced mode keeps that choice. Profiles that never changed the
+setting get the new default too.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/chrome/browser/ui/browser_ui_prefs.cc b/chrome/browser/ui/browser_ui_prefs.cc
+index a29b45f05fcd35c404cc47e8cc33cb45b286c296..8e77cc2d2937d2f8b3ce2324d7ab9655430d95c6 100644
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -225,8 +225,11 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+                                 false);
+ #endif
+ 
++  // Thoron: HTTPS-First mode is on unless the person turned it off: a page asked
++  // for over http is tried over https first, and Thoron asks before it loads one
++  // that has no https (ROADMAP S.21).
+   registry->RegisterBooleanPref(
+-      prefs::kHttpsOnlyModeEnabled, false,
++      prefs::kHttpsOnlyModeEnabled, true,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+   registry->RegisterBooleanPref(
+       prefs::kHttpsFirstBalancedMode, false,

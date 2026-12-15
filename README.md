@@ -223,7 +223,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 207 of 245 tasks done (84%) · roadmap updated 2026-12-15
+**Overall:** `█████████████████░░░` 207 of 246 tasks done (84%) · roadmap updated 2026-12-15
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -231,7 +231,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | In progress |
 | [P2 - First release](ROADMAP.md#p2---first-release) | `███████████████████░` | 27/29 | In progress |
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
-| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` | 19/24 | In progress |
+| [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` | 19/25 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 77/86 | In progress |
 | [Security (S)](ROADMAP.md#security-s) | `██████████████░░░░░░` | 15/22 | In progress |
@@ -346,6 +346,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P3.22: Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `thoron-sessions import` does, restored once at the next start), with its own checkbox
 - [ ] P3.23: Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
 - [ ] P3.24: `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
+- [ ] P3.25: An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
 
 **P4 - Updater v2**
 

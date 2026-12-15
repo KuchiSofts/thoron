@@ -185,3 +185,4 @@ other/ks-native-adblock-hook.patch
 other/ks-thoron-version.patch
 other/ks-file-type-icons.patch
 other/ks-tab-loading-icon.patch
+other/ks-https-first-default.patch

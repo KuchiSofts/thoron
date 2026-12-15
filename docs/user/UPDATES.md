@@ -2,10 +2,10 @@
 
 ## 1. In short
 
-- Thoron updates itself once releases are published. Every build since 159.0.8154.1300 holds Thoron's
-  release key (made on 2026-11-22) and checks every update against it. No release is published yet, so
-  for now the About page says Thoron is up to date.
-- Until then, update by hand: a portable copy as in [section 5](#5-update-a-portable-copy-by-hand); an
+- Thoron updates itself. Every build since 159.0.8154.1300 holds Thoron's release key (made on
+  2026-11-22) and checks every update against it. Releases are published since 0.1.5 (2026-12-15), and
+  the About page finds the newest one.
+- To update by hand instead: a portable copy as in [section 5](#5-update-a-portable-copy-by-hand); an
   installed Thoron by closing it, copying `%LOCALAPPDATA%\Thoron\User Data` somewhere as a backup, and
   running the newer release's installer, which replaces the program and keeps your profile.
 - Never put an older version over a newer one. A profile that a newer Chromium version has opened cannot
@@ -15,10 +15,10 @@
 
 ## 2. How updates work
 
-This is in the browser and covered by its unit tests, and it starts working with the first published
-release. With builds signed by Thoron's real key, an installed Thoron and a portable copy have each updated
+This is in the browser and covered by its unit tests, and it works with the published releases since 0.1.5. With builds signed by Thoron's real key, an installed Thoron and a portable copy have each updated
 themselves from the About page to the next build, with one relaunch and the profile kept (a portable
-copy on 2026-11-23, an installed one in Windows Sandbox on 2026-11-24); the same with the published releases is still to come (ROADMAP P3.20).
+copy on 2026-11-23, an installed one in Windows Sandbox on 2026-11-24). On 2026-12-15 an installed Thoron
+updated itself from build 3401 to the published 0.1.5 the same way (ROADMAP P3.20).
 For an installed Thoron on Windows:
 
 1. **When it looks.** 10 minutes after Thoron starts and then every 5 hours, in the update mode `auto`

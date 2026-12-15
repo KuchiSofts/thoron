@@ -127,14 +127,15 @@ pub fn sums_of(files: &[PathBuf]) -> Result<String, Error> {
     Ok(out)
 }
 
-/// The release banner (ROADMAP B.4) as the release's own tag holds it, for the top of its notes.
-pub fn release_banner_url(gh_repo: &str, tag: &str) -> String {
-    format!("https://raw.githubusercontent.com/{gh_repo}/{tag}/{RELEASE_BANNER}")
+/// The release banner (ROADMAP B.4) at the commit the release was built from (a draft has no tag yet), for the
+/// top of its notes.
+pub fn release_banner_url(gh_repo: &str, commit: &str) -> String {
+    format!("https://raw.githubusercontent.com/{gh_repo}/{commit}/{RELEASE_BANNER}")
 }
 
-/// The Q.9 before-and-after performance report as the release's own tag holds it on GitHub.
-pub fn perf_report_url(gh_repo: &str, tag: &str, rel_path: &str) -> String {
-    format!("https://github.com/{gh_repo}/blob/{tag}/{rel_path}")
+/// The Q.9 before-and-after performance report at the commit the release was built from, on GitHub.
+pub fn perf_report_url(gh_repo: &str, commit: &str, rel_path: &str) -> String {
+    format!("https://github.com/{gh_repo}/blob/{commit}/{rel_path}")
 }
 
 pub fn installer_name(version: &str, variant: &str) -> String {

@@ -2961,7 +2961,7 @@ mod parity_tests {
         assert!(notes.contains("## Performance\n"), "{notes}");
         assert!(
             notes.contains(&format!(
-                "https://github.com/{GH_REPO}/blob/v{THORON}/docs/perf/2026-12-11-0.1.1-to-0.1.2.md"
+                "https://github.com/{GH_REPO}/blob/{COMMIT}/docs/perf/2026-12-11-0.1.1-to-0.1.2.md"
             )),
             "{notes}"
         );

@@ -7,8 +7,8 @@ Thoron for Linux x64 (Ubuntu 24.04 and newer, and other Debian-based systems) co
 - The portable package is one folder that you unpack and start. Nothing is installed, and your profile
   stays inside the folder.
 
-**There is no public release yet.** Until the first one, these packages exist only for people who build
-Thoron themselves ([build guide](../build/LINUX.md)).
+**Linux is not released yet.** The first release, 0.1.5, is for Windows; until a Linux release is out these
+packages exist only for people who build Thoron themselves ([build guide](../build/LINUX.md)).
 
 ## 1. Which package fits your processor
 
@@ -108,7 +108,7 @@ tar -xf thoron-<version>-linux-x64-avx2-portable.tar.xz
 
 **A newer version:** a Linux portable copy updates itself. Thoron looks for a release while it runs (and when
 you open **Settings > About Thoron**), downloads it beside the old version and asks you to relaunch; your
-profile stays as it is, and nothing asks for `sudo`. Until the first release is published (ROADMAP P2.12) there
+profile stays as it is, and nothing asks for `sudo`. Until the first Linux release is published there
 is nothing to find; you can also unpack a newer package and move your old folder's `User Data` into it (with
 Thoron closed).
 

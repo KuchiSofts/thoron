@@ -6,9 +6,9 @@ Thoron for Windows x64 comes in two forms:
   stays inside the folder.
 - The installer puts Thoron into your own Windows account.
 
-**There is no public release yet.** The first one is Thoron 0.1.5 for Windows x64. Until then these
-packages exist only for people who build Thoron themselves ([build guide](../build/WINDOWS.md)). For Linux
-see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later (ROADMAP P2b.1).
+**Thoron 0.1.5 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
+[latest release](https://github.com/KuchiSofts/thoron/releases/latest). For Linux see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later
+(ROADMAP P2b.1).
 
 ## 1. Which package fits your processor
 
@@ -132,12 +132,6 @@ Thoron installs next to Thorium and leaves it as it was: it has its own folder, 
 key and file associations, and either one can be removed without affecting the other. To bring your
 Thorium profile over, see [Import](IMPORT.md).
 
-**Not released yet:**
-
-| What | Stage |
-|---|---|
-| `ThoronSetup.exe`: one small installer that always installs the newest release | P3.19 |
-| The import offer in the installer and in Settings | P3.13 |
 | Updates by itself ([Updates](UPDATES.md)) | P3.20 |
 | Signed programs, so Windows does not warn | S.8 |
 

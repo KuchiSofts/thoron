@@ -3,7 +3,7 @@
 Step-by-step guides for people who use Thoron. Each guide says what works today and what comes later,
 with the stage of the [roadmap](../../ROADMAP.md) that brings it (an ID such as P3.20).
 
-**There is no public release yet.** The first one is Thoron 0.1.5 for Windows x64.
+**Thoron 0.1.5 for Windows x64 is out:** [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
 
 | Guide | What it covers |
 |---|---|

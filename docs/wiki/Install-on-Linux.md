@@ -7,9 +7,10 @@ Thoron for Linux runs on Ubuntu 24.04 and newer, and on other Debian-based syste
 - The portable package is one folder that you unpack and start. Nothing is installed, and your profile stays
   inside the folder. The same folder can also install Thoron for you alone, without `sudo`.
 
-There is no public release yet, and Linux comes after the first Windows release. The packages are built and
-their steps are followed on clean Ubuntu 24.04 and 26.04 test machines. Until a release is out they exist
-only for people who build Thoron themselves ([Building from source](Building-from-source)).
+Linux is not released yet: the first release, 0.1.5, is for Windows, and Linux follows once the Windows updater
+has carried one release to the next. The packages are built and their steps are followed on clean Ubuntu 24.04
+and 26.04 test machines. Until a Linux release is out they exist only for people who build Thoron themselves
+([Building from source](Building-from-source)).
 
 ## Which package fits your processor
 

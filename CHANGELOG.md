@@ -326,6 +326,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the README is ready for the published release: a download button for `ThoronSetup.exe`, the release and download badges, and a chart of Thoron's speed and memory against Thorium and Chrome (light and dark), from the first release's report.
 - **Release:** `thoron-release release prepare` takes any Thoron version higher than the newest release tag (at least 0.1.1 when there is none) and refuses a lower, equal or zero-padded one. Every finished stage raises the version, so a release may skip numbers; the first release is 0.1.5.
 - **QA tools:** `thoron-qa sandbox-install-check` has a file types step: after the install each of SHTML, XHTML, MHTML, SVG and WebP must have its own ProgID with its icon in thoron.exe and be offered for its type, and after the uninstall none of it may be left. The 0.1.3 installer passes it per user and for every user.
 - **New icon (Thoron 0.1.3):** in build 159.0.8154.3403 Thoron's icon is the "Indigo Vortex": the same three turning blades and core in a deeper indigo, grown to the edge of the icon's square, so it is larger and clearer on the taskbar, the Start menu, the desktop and in tabs. Every place that showed the violet logo shows it: the program, installer and document icons, the Windows tiles, the Linux icons, the About and new tab pages, the page headers, and the social preview and release banner, now in indigo too.

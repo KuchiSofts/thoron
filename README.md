@@ -7,9 +7,9 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Status](https://img.shields.io/badge/status-pre--release-F72F8E?style=flat-square)](#download) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-88%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-88%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
-[Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
+[Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
 <br>
 
@@ -17,12 +17,19 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 
 <sub>Thoron adblock on a demo page: blocking turned off for the site, the ads come back, and it is turned on again.</sub>
 
+<br><br>
+
+<a href="https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe"><img src="https://img.shields.io/badge/Download%20for%20Windows-ThoronSetup.exe-7B2FF7?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Thoron for Windows (ThoronSetup.exe)"></a>
+<a href="https://github.com/KuchiSofts/thoron/releases/latest"><img src="https://img.shields.io/badge/All%20downloads-portable%20and%20full%20installers-24292f?style=for-the-badge" alt="All downloads: portable packages and full installers"></a>
+
+<sub>Windows 11 x64 · installs for your account, no administrator rights · picks the fastest build for your processor</sub>
+
 </div>
 
-> [!NOTE]
-> Thoron is in pre-release. The first public release, **Thoron 0.1.5 for Windows x64**, is being prepared,
-> and the [roadmap](ROADMAP.md#now-the-road-to-thoron-015-windows-x64) lists what is left before it. Until
-> then there is nothing to download.
+> [!TIP]
+> **Thoron 0.1.5 is out**, the first public release, for Windows 11 x64. `ThoronSetup.exe` installs it and
+> every release after it; an installed Thoron updates itself. What is in it:
+> [release notes](https://github.com/KuchiSofts/thoron/releases/latest).
 
 ## What Thoron is
 
@@ -116,6 +123,22 @@ Chromium or Chrome.
 </tr>
 </table>
 
+## Speed and memory
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/speed-0.1.5-dark.svg">
+  <img src="docs/media/speed-0.1.5-light.svg" alt="Thoron against Thorium M156 and Chrome 158. Speedometer 3.0: Thoron 28.5, Thorium 26.8, Chrome 25.8. JetStream 2.1: Thoron 347, Thorium 349, Chrome 333. Memory with 1 tab: Thoron 299 MB, Thorium 384 MB, Chrome 343 MB. With 20 tabs: 660, 789 and 729 MB." width="100%">
+</picture>
+
+Thoron scored highest on Speedometer 3.0, which measures how quickly web apps respond: 28.5, against
+Thorium's 26.8 and Chrome's 25.8. It also used the least memory, about 85 MB less than Thorium and 45 MB less
+than Chrome with one tab and 130 MB and 70 MB less with twenty, and no processor time at idle. On JetStream and
+MotionMark the three came out even, within the spread of their own runs.
+
+Measured on one PC, one browser after the other, with Thoron's ad blocker on. Every run, the method and what it
+does not show are in the [report](docs/perf/2026-11-27-first-release.md); each release is measured against the
+one before it ([Q.9](ROADMAP.md#quality--performance-q)).
+
 ## Screenshots
 
 <div align="center">
@@ -135,8 +158,9 @@ Chromium or Chrome.
 
 ## Download
 
-There is no public release yet. From the first one on, every
-[release](https://github.com/KuchiSofts/thoron/releases) has:
+**[Download ThoronSetup.exe](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe)**,
+or pick a file from the [latest release](https://github.com/KuchiSofts/thoron/releases/latest). Every
+release has:
 
 | File | What it is |
 |---|---|
@@ -188,7 +212,7 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 
 | Platform | When | Packages |
 |---|---|---|
-| Windows 11 x64 (AMD and Intel) | First release | `ThoronSetup.exe`, the full installer, the portable `.zip` |
+| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.5 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
 | Windows 11 ARM64 | Beta, after the first release | The installer and the portable `.zip` |
 | Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 

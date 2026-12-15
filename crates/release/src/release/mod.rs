@@ -144,12 +144,13 @@ pub const MISNAMED_BASE: [&[u8]; 2] = [b"Based on Thoron", b"Based on Thorium"];
 /// The public half of the published test key of the updater: only builds for tests trust it.
 pub const TEST_UPDATE_KEY: &[u8] = b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=";
 /// What only the build of ThoronSetup for tests holds: its switches and the published test key.
-pub const SETUP_TEST_MARKS: [&[u8]; 6] = [
+pub const SETUP_TEST_MARKS: [&[u8]; 7] = [
     b"from-folder",
     b"assume-cpu",
     b"message-file",
     b"program-folder",
     b"assume-metered",
+    b"fail-first-looks",
     b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=",
 ];
 

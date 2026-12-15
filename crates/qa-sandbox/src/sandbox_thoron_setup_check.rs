@@ -35,8 +35,9 @@ its network off). The releases are made and signed here with the published test 
 tests trusts; it reads a release from a folder (`--from-folder`) and says its outcome in a file
 (`--message-file`). Then the same thoron_setup_for_tests.exe:
 
-    first     with nothing installed, release A: Setup checks A's installer against the signed manifest and runs
-              it: exit 0, and A's version folder is installed
+    first     with nothing installed, release A, its first two looks failing (--fail-first-looks=2, as a
+              network that is still coming up; ROADMAP P3.24): Setup looks again, checks A's installer against
+              the signed manifest and runs it: exit 0, and A's version folder is installed
     next      release B, a newer build (--next must be newer than --first): the same Setup installs it over A:
               exit 0, B's folder is there
     changed   a newer release whose installer differs by one byte from what its signed manifest names: the
@@ -149,10 +150,13 @@ fn run_setup(system: &dyn System, step: &str, app: &str, r: &mut Ps) -> std::res
         eprintln!("Copy-Item : {}", logon::system_message(&e));
     }
     let message = logon::join(&out, &format!("message-{step}.txt"));
-    let args = [
+    let mut args = vec![
         format!("--from-folder={}", logon::join(&input, &format!(r"www\{step}"))),
         format!("--message-file={message}"),
     ];
+    if step == "first" {
+        args.push("--fail-first-looks=2".into());
+    }
     let p = system
         .start(&copy, &args, &Start::default())
         .map_err(|e| logon::start_failed(&e))?;

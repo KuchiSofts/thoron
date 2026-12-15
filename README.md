@@ -199,7 +199,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 202 of 235 tasks done (86%) · roadmap updated 2026-12-14
+**Overall:** `█████████████████░░░` 202 of 236 tasks done (86%) · roadmap updated 2026-12-15
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -210,7 +210,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` | 19/23 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
 | [P5 - Quality](ROADMAP.md#p5---quality) | `██████████████████░░` | 77/86 | In progress |
-| [Security (S)](ROADMAP.md#security-s) | `█████████████████░░░` | 15/18 | In progress |
+| [Security (S)](ROADMAP.md#security-s) | `████████████████░░░░` | 15/19 | In progress |
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `██████████████████░░` | 9/10 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `████████████████░░░░` | 9/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` | 5/8 | In progress |
@@ -445,6 +445,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] S.16: Chromium's Gemini plumbing ("Glic") in a browser that cannot use it: Chromium 158 registers its internal "Gemini in Chrome" component extension in every profile it opens and shows "AI innovations" in Settings, a feature Thoron does not want: Gemini works for a Google account signed in to the browser, which the Google credentials inherited from upstream still allow (L.8); turn the feature and its component off by default, so that nothing of it is loaded or shown
 - [x] S.17: Memory safety: which of Thoron's own code reads data from the internet, and in which language
 - [x] S.18: Two rules of Thoron adblock's own for Google's test addresses (`testsafebrowsing.appspot.com/s/phishing.html` and `.../s/malware.html`, as page rules), so that a build without Google's keys can be shown to stop a harmful page (`docs/security/SAFE_BROWSING.md`, 7.1)
+- [ ] S.19: The offline backup key of the update key (threat model, question 1): made in a key ceremony with no network, kept in another place, and introduced with the release after 0.1.5 by a key statement the release key signs (P4.7), so a stolen release key can be replaced from a distance
 
 **Quality & performance (Q)**
 

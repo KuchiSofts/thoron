@@ -356,20 +356,43 @@ impl Pump {
                     self.closed = true;
                     return Ok(false);
                 }
-                Ok(Some(msg)) => {
-                    if py::in_of("id", &msg)? {
-                        let id = py::subscript(&msg, &json!("id"))?;
-                        py::hashable(&id)?;
-                        match self.replies.iter_mut().find(|(k, _)| py::eq(k, &id)) {
-                            Some(slot) => slot.1 = msg,
-                            None => self.replies.push((id, msg)),
-                        }
-                    } else {
-                        self.events.push(msg);
-                    }
-                }
+                Ok(Some(msg)) => self.sort(msg)?,
             }
         }
+    }
+
+    /// Waits up to `seconds` for the next message, then takes every message already there without waiting
+    /// more; false once the connection has closed. Messages are sorted as in [`Pump::pump`].
+    pub fn pump_some(&mut self, seconds: f64) -> Result<bool> {
+        if self.closed {
+            return Ok(false);
+        }
+        let mut wait = Duration::from_secs_f64(seconds.max(0.0));
+        loop {
+            match self.inbox.recv_timeout(wait) {
+                Err(RecvTimeoutError::Timeout) => return Ok(true),
+                Err(RecvTimeoutError::Disconnected) | Ok(None) => {
+                    self.closed = true;
+                    return Ok(false);
+                }
+                Ok(Some(msg)) => self.sort(msg)?,
+            }
+            wait = Duration::ZERO;
+        }
+    }
+
+    fn sort(&mut self, msg: Value) -> Result<()> {
+        if py::in_of("id", &msg)? {
+            let id = py::subscript(&msg, &json!("id"))?;
+            py::hashable(&id)?;
+            match self.replies.iter_mut().find(|(k, _)| py::eq(k, &id)) {
+                Some(slot) => slot.1 = msg,
+                None => self.replies.push((id, msg)),
+            }
+        } else {
+            self.events.push(msg);
+        }
+        Ok(())
     }
 
     /// A call that waits up to `timeout` seconds for its answer: [`Error::Runtime`] ("no answer") after them or
@@ -385,7 +408,7 @@ impl Pump {
                 let (_, msg) = self.replies.remove(at);
                 return reply_of(method, &msg);
             }
-            if py::monotonic() > end || !self.pump(0.2)? {
+            if py::monotonic() > end || !self.pump_some(0.2)? {
                 return Err(Error::Runtime(format!("{method}: no answer")));
             }
         }

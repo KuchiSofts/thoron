@@ -14,6 +14,7 @@ mod test_credits_check;
 mod test_glic_check;
 mod test_language_detect_check;
 mod test_online_bench;
+mod test_page_load;
 mod test_password_check;
 mod test_safe_browsing_check;
 mod test_sandbox_check;

@@ -1,0 +1,29 @@
+# Page loads (ROADMAP Q.11): 25 popular pages that open without signing in, for
+# `thoron-qa-browser page-load`. Home pages and one inner page each of an encyclopedia, a code host, a
+# question site, a film database, documentation and news, so both light and heavy pages are measured.
+# Fixed: change it only with a new recording, and say so in the report.
+https://en.wikipedia.org/wiki/Web_browser
+https://www.youtube.com/
+https://github.com/rust-lang/rust
+https://www.bbc.com/news
+https://www.reddit.com/r/programming/
+https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster-than-processing-an-unsorted-array
+https://www.amazon.com/
+https://www.cnn.com/
+https://www.imdb.com/title/tt0111161/
+https://www.microsoft.com/en-us/
+https://www.apple.com/
+https://developer.mozilla.org/en-US/docs/Web/JavaScript
+https://www.nasa.gov/
+https://www.theverge.com/
+https://www.espn.com/
+https://www.ebay.com/
+https://www.w3.org/
+https://docs.python.org/3/tutorial/index.html
+https://www.rust-lang.org/
+https://www.nytimes.com/
+https://www.weather.gov/
+https://www.booking.com/
+https://www.twitch.tv/
+https://www.yahoo.com/
+https://news.ycombinator.com/

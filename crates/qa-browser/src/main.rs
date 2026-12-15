@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
-    codec_check, cookie_persistence_check, credits_check, glic_check, language_detect_check, online_bench,
+    codec_check, cookie_persistence_check, credits_check, glic_check, language_detect_check, online_bench, page_load,
     password_check, safe_browsing_check, sandbox_check, site_crash_check, soak, update_perf, video_check,
 };
 
@@ -21,6 +21,7 @@ usage: thoron-qa-browser <command> [arguments]
 
 Thoron's checks of browser features and performance (tools/qa), 1:1 with the Python ones:
     online-bench              Speedometer, JetStream and MotionMark online
+    page-load                 real sites loaded from a recording: paints and load times (Q.11)
     update-perf               before-and-after release speed test, charts and report (Q.9)
     soak                      hours of tabs opened and closed, and a limit on memory growth
     sandbox-check             the sandbox of the running browser and its negative control
@@ -104,6 +105,125 @@ fn online_bench_main(argv: &[String]) -> ExitCode {
         switches: a.list("--switch"),
     };
     finish(online_bench::main(&options, &mut io::stdout(), &mut io::stderr()))
+}
+
+fn page_load_main(argv: &[String]) -> ExitCode {
+    let Some(action) = argv.first().map(String::as_str) else {
+        eprintln!("usage: {PROGRAM} page-load record|run|compare ... (-h for help)");
+        return ExitCode::from(2);
+    };
+    let rest = &argv[1..];
+    let sites = |a: &Namespace| -> Result<Vec<String>, ExitCode> {
+        let file = path(a, "--sites");
+        std::fs::read_to_string(&file)
+            .map(|t| page_load::read_sites(&t))
+            .map_err(|e| {
+                eprintln!("{}: {e}", file.display());
+                ExitCode::from(1)
+            })
+    };
+    match action {
+        "record" => {
+            let opts = [
+                Opt::new("--browser", Kind::Text).required(),
+                Opt::new("--sites", Kind::Text).required(),
+                Opt::new("--archive", Kind::Text).required(),
+                Opt::new("--work", Kind::Text).required(),
+            ];
+            let a = parse!("page-load record", page_load::DOC, opts, rest);
+            let sites = match sites(&a) {
+                Ok(sites) => sites,
+                Err(code) => return code,
+            };
+            let options = page_load::RecordOptions {
+                browser: path(&a, "--browser"),
+                sites,
+                archive: path(&a, "--archive"),
+                work: path(&a, "--work"),
+            };
+            finish(page_load::record(&options, &mut io::stdout(), &mut io::stderr()))
+        }
+        "run" => {
+            let opts = [
+                Opt::new("--browser", Kind::List)
+                    .required()
+                    .help("label=program; may be repeated"),
+                Opt::new("--sites", Kind::Text).required(),
+                Opt::new("--archive", Kind::Text),
+                Opt::new("--online", Kind::Flag).help("load the live sites instead of the archive"),
+                Opt::new("--work", Kind::Text).required(),
+                Opt::new("--runs", Kind::Int),
+                Opt::new("--json", Kind::Text),
+                Opt::new("--report", Kind::Text),
+            ];
+            let a = parse!("page-load run", page_load::DOC, opts, rest);
+            if a.flag("--online") == a.get("--archive").is_some() {
+                eprintln!("{PROGRAM} page-load run: give either --archive or --online");
+                return ExitCode::from(2);
+            }
+            let mut browsers = Vec::new();
+            for item in a.list("--browser") {
+                let Some((label, program)) = item.split_once('=') else {
+                    eprintln!("{PROGRAM} page-load run: --browser {item}: write label=program");
+                    return ExitCode::from(2);
+                };
+                browsers.push((label.to_string(), PathBuf::from(program)));
+            }
+            let sites = match sites(&a) {
+                Ok(sites) => sites,
+                Err(code) => return code,
+            };
+            let options = page_load::RunOptions {
+                browsers,
+                sites,
+                archive: a.get("--archive").map(PathBuf::from),
+                work: path(&a, "--work"),
+                runs: a.int("--runs").unwrap_or(10).max(1) as usize,
+                json: a.get("--json").map(PathBuf::from),
+                report: a.get("--report").map(PathBuf::from),
+            };
+            finish(page_load::run(&options, &mut io::stdout(), &mut io::stderr()))
+        }
+        "compare" => {
+            let opts = [
+                Opt::new("--new", Kind::Text).required(),
+                Opt::new("--previous", Kind::Text).required(),
+                Opt::new("--browser", Kind::Text).help("the label to compare (default: the first browser)"),
+                Opt::new("--limit", Kind::Float).help("percent slower allowed (default 5)"),
+            ];
+            let a = parse!("page-load compare", page_load::DOC, opts, rest);
+            let read = |name: &str| -> Result<thoron_common::pyjson::Value, String> {
+                let file = path(&a, name);
+                let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+                thoron_common::pyjson::loads(&text).map_err(|e| format!("{}: {e}", file.display()))
+            };
+            let (new, previous) = match (read("--new"), read("--previous")) {
+                (Ok(new), Ok(previous)) => (new, previous),
+                (Err(e), _) | (_, Err(e)) => {
+                    eprintln!("{e}");
+                    return ExitCode::from(1);
+                }
+            };
+            let problems = page_load::compare(&new, &previous, a.get("--browser"), a.float("--limit").unwrap_or(5.0));
+            for problem in &problems {
+                eprintln!("page-load: {problem}");
+            }
+            if problems.is_empty() {
+                println!("page-load: OK");
+                finish(0)
+            } else {
+                finish(1)
+            }
+        }
+        "-h" | "--help" => {
+            println!("{}", page_load::DOC);
+            ExitCode::SUCCESS
+        }
+        other => {
+            eprintln!("{PROGRAM} page-load: unknown step {other:?} (record, run or compare)");
+            ExitCode::from(2)
+        }
+    }
 }
 
 /// The Python soak test's `type=seconds`: a ValueError for anything that is not a length of time.
@@ -501,6 +621,7 @@ fn main() -> ExitCode {
     let rest = &argv[1..];
     match command.replace('_', "-").as_str() {
         "online-bench" => online_bench_main(rest),
+        "page-load" => page_load_main(rest),
         "update-perf" => update_perf_main(rest),
         "soak" => soak_main(rest),
         "sandbox-check" => sandbox_check_main(rest),

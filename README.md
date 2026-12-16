@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-83%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 83% complete
+### 84% complete
 
-`█████████████████░░░` **207 of 248** tasks done · 26 in progress · updated 2026-12-16
+`█████████████████░░░` **208 of 248** tasks done · 25 in progress · updated 2026-12-16
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 90% | 27 / 30 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 93% | 28 / 30 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` 76% | 19 / 25 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -255,9 +255,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
 - 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
-- 🔄 **P2.30** Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
 - 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
 - 🔄 **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
+- 🔄 **P3.19** One installer for good, `ThoronSetup.exe`
 
 #### Up next
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 27 / 30</summary>
+<summary>🔄 <b>P2 · First release</b> · 28 / 30</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -332,7 +332,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.27** Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
 - ✅ **P2.28** Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
-- 🔄 **P2.30** Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
+- ✅ **P2.30** Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
 
 </details>
 <details>

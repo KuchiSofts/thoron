@@ -129,8 +129,9 @@ an independent security review is still to come.
    Type its last group to confirm, and choose **Lock this copy**.
 
 The copy keeps working at once. Close Thoron and start it again soon: the lock gives the copy a new key,
-and that start encrypts the saved passwords, cookies and cards again with it (a checked copy of each database
-first; if anything fails, Thoron tries again at its next start). From then on, on another PC, Thoron shows its
+and that start encrypts the saved passwords, cookies, cards and Thoron Mail's passwords again with it (a
+checked copy of each database first; if anything fails, the page names the database and Thoron tries again
+at its next start). From then on, on another PC, Thoron shows its
 own small window before it opens anything:
 
 - Type the passphrase and choose **Unlock**. **Quit** closes Thoron without opening anything.
@@ -150,7 +151,7 @@ All on `chrome://thoron-portable` in the unlocked copy:
 - Remembering or forgetting this PC (**Remember this PC**, **Forget this PC**) acts on the PC and Windows
   account you are on.
 - Removing the lock (**Remove the lock**) needs the passphrase. The passwords and sign-ins then open only on
-  this PC and this Windows account again. Right after locking, start Thoron once more before you remove it.
+  this PC and this Windows account again, and every saved value opens.
 
 ### What it covers
 

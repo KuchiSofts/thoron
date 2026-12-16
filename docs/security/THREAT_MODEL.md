@@ -193,36 +193,60 @@ Residual risks:
    fixed key, which anyone can use. Thoron overwrites what it can, but a flash drive may keep old blocks of
    its own (wear levelling), and so may a file system's journal or snapshots. The guide says to lock a new
    copy before saving passwords in it, or to change them after the lock.
-9. A removed Linux lock's key stays in Local State, readable, for what is still under it, and a later
-   lock takes it again (E6): whoever copied the drive while it was unlocked can read what is saved after
-   that lock. A new key, with every store Chromium encrypts turned again, is E6's "new key" action.
-10. **Closed 2026-12-16.** A Windows lock kept the key the copy already had (the one Local State held,
-   wrapped by DPAPI) and moved it under the passphrase, so a copy of Local State from before the lock (a
-   backup of the drive, old flash blocks), together with that Windows account, still gave the key, and so
-   what was saved after the lock. Now a Windows lock gives the copy a new random key, as E11 does on Linux:
-   the key from before the lock is kept only sealed with the new key (Local State
-   `thoron_portable.pre_lock_keys`), never again in a form the Windows account opens, and the first start
-   after the lock encrypts every saved password, note, cookie, card, IBAN, stored CVC, sign-in token and
-   Autofill AI value again with the new key (tag `t10`), the same checked way as on Linux: a copy of each
+9. A removed Linux lock's key stays in Local State, readable, for what is still under it (E6). **Changed
+   2026-12-17:** it only reads now (until then it also encrypted everything saved after the removal, so
+   that was under a key Local State keeps in plain), and a later lock no longer takes it again: the lock
+   makes a new key, seals the removed lock's key with it in the pre-lock file, and the first start moves
+   that key's values too (`ReencryptProfile` with the earlier keys). What stays: what Chromium keeps
+   outside the moved stores under the removed lock's key (sync, passkey enclave; table in design 7.8.1) no
+   longer opens after the new lock (Linux has room for one key of the copy's tag), and whoever copied the
+   drive while it was unlocked can read what was under that key then. Not built or run on Linux yet: the
+   Linux build of Chromium 160 does not exist (`ALinuxRelockTurnsTheRemovedLocksValues` runs the engine
+   on Windows).
+10. **Closed 2026-12-16, changed 2026-12-17 after an independent review.** A Windows lock kept the key
+   the copy already had (the one Local State held, wrapped by DPAPI) and moved it under the passphrase,
+   so a copy of Local State from before the lock (a backup of the drive, old flash blocks), together with
+   that Windows account, still gave the key, and so what was saved after the lock. Now a Windows lock
+   gives the copy a new random key, as E11 does on Linux. The key from before the lock is kept only
+   sealed with the new key, in the pre-lock file beside the key file (`Thoron Portable Key.prelock`),
+   written whole, flushed and read back before the key file is, so a key file never exists without it
+   (a Local State write cannot promise that: its reply comes also when it failed). The first start after
+   the lock encrypts every saved password, note, cookie (also `Extension Cookies`), card, IBAN, stored
+   CVC, sign-in token, Autofill AI value, Thoron Mail password and backup passphrase and password hash
+   (Preferences) again with the new key (tag `t10`), the same checked way as on Linux: a copy of each
    database checked by SHA-256, one transaction with each value read back, the database put back from its
-   copy on any failure and tried again at the next start (until then the old key only reads, never
-   encrypts), the copies and SQLite's journal overwritten before they go; only then is the old key
-   dropped. The sealed key is on the drive before the key file is, so an end at any moment loses nothing;
-   Local State's own key is never taken to read with while the copy is locked, so an old Local State put
-   back cannot bring values in under the lock's key. A value no old key opens (AES-GCM checks each one) is
-   left exactly as it was. What stays: such
-   an old Local State, with this Windows account, still opens what the drive held before the lock in
-   its own old files or blocks (the backup holds those values anyway), and what the browser saved between
-   the lock and the next start until that start turns it; the page says to restart. A copy locked before
-   Thoron 0.1.10 keeps its key until its lock is removed and set again. Tests: `thoron_portable_key_unittests`
+   copy on any failure and tried again at the next start (the page names it), copies and SQLite's journal
+   overwritten before they go, also when an end left them beside a database that is done; Preferences is
+   written whole and read back. The pre-lock file then says so and is not looked at again. Local State's
+   copies of the key go; a key Local State holds that the lock does not know is never used, so an old
+   Local State put back cannot bring values in under the lock's key. A value no old key opens (AES-GCM
+   checks each one) is left exactly as it was. The old key itself stays, sealed, and reads `v10` (never
+   encrypts) at every start of the locked copy: Chromium keeps values under it that Thoron does not
+   rewrite (sync's keys, the passkey enclave's state; the table in design 7.8.1), which must keep opening.
+   Removing the lock puts it back as Local State's key and keeps the lock's key there only to read `t10`,
+   so nothing is lost whatever was moved; Local State is checked on the drive before the key file goes.
+   What stays: an old Local State with this Windows account still opens what the drive held before the
+   lock in its own old files or blocks (the backup holds those values anyway), what the browser saved
+   between the lock and the next start until that start turns it (the page says to restart), and the
+   values of the table's last rows until Chromium writes them again. Someone who can write to the drive
+   can put values of the old key into a database and the locked copy reads them; such a person can also
+   replace the browser on the drive, so this is no new way in. A copy locked before Thoron 0.1.10 keeps its
+   key until its lock is removed and set again. Tests: `thoron_portable_key_unittests`
    (ThoronWindowsNewKeyTest: EveryValueOfTheOldKeyIsUnderTheNewKeyAndReadsBack,
    ValuesNoOldKeyOpensAreLeftByteForByte, NothingToTurnLeavesTheDatabaseAlone, AnEarlierLocksValuesAreTurnedToo,
    AnEndHalfwayIsFinishedByTheNextStart, AFailureHalfwayPutsTheDatabaseBack,
+   ACopyAnEndLeftBesideADoneDatabaseIsWiped, ExtensionCookiesAreTurnedToo,
+   PreferencesSecretsAreTurnedAndTheRestIsKept, ThePreLockFileReadsAsWrittenAndNothingElseIsOne,
    ALocalStateFromBeforeTheLockOpensNothingAfterIt, KeysFromBeforeTheLockAreSealedWithTheLocksKey,
-   TheBrowsersEncryptorReadsBothAndWritesOnlyTheNewKey) and `thoron-qa-portable portable-passphrase-check`,
-   step `new-key` (the old Local State put back with the key file gone opens neither the cookie saved
-   before the lock nor the one saved after it; with the old cookie database back too, it opens only that
-   database's own cookie).
+   TheBrowsersEncryptorReadsBothAndWritesOnlyTheNewKey; ThoronFinishNewKeyTest:
+   TheFirstStartMovesOnceAndTheOldKeyStaysForReading, ALocalStateKeyTheLockDoesNotKnowIsNeverUsed,
+   KnownKeysLeaveLocalStateAndNoPreLockFileMovesNothing, AnotherLocksPreLockFileIsLeftAlone,
+   AFailedDatabaseKeepsTheMovePendingAndIsNamed), the fuzzer `thoron_portable_key_prelock_fuzzer`, and
+   `thoron-qa-portable portable-passphrase-check`, steps `remove` (the key from before the lock is Local
+   State's again, the lock's key reads, the pre-lock file gone, the cookie readable) and `new-key` (the
+   pre-lock file "pending" after the lock and "moved" after the start; the old Local State put back with
+   the key file gone opens neither the cookie saved before the lock nor the one saved after it; with the
+   old cookie database back too, it opens only that database's own cookie).
 
 ## 7. Out of scope here
 
@@ -272,7 +296,7 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
 | E4: unlock with the recovery key; recovery key format | **Tested** (2026-11-20) in `thoron_portable_key_unittests`: the recovery key opens the file, another one does not (RecoveryKey); 128 random bits and a 32-bit check, and every single mistyped character is caught (EveryMistypedCharacterIsCaught); setup asks for its last group before it locks |
 | E5: no plain-text fallback for a remembered PC | **Tested** (2026-11-20) in `thoron_portable_key_unittests`: with no system store, "Remember this PC" writes nothing and the file is unchanged (NoSystemStoreNoRememberedPc); a lock of another PC does not open here and the passphrase does (RememberedPcAndANewPc); "Forget this PC" removes this PC's lock only; DPAPI round trip (DpapiRoundTrip). 2026-11-21, Linux: the keyring's blob opens with its item's key only, not once changed, and a Windows blob names no item (SecretServiceBlob); without a session bus nothing is kept and nothing opens (SecretServiceWithoutABusKeepsNothing); end to end with GNOME's keyring in `linux_portable_lock_check.py` (remember) |
 | E11: the Linux values encrypted again, nothing old left | **Tested** (2026-11-21) in `thoron_portable_key_unittests`: passwords, notes and cookies encrypted again and read back, values the old keys cannot read left as they are and counted (PasswordsNotesAndCookiesAreEncryptedAgainAndReadBack); a database that cannot be read left as it was, its copy gone (ADatabaseThatCannotBeReadIsLeftAsItWas); no file of the profile holds the old value afterwards, a stale copy of an interrupted start included (NoOldValueIsLeftInAnyFile); the browser's own Encryptor with Thoron's provider opens the engine's values and writes values the engine opens (TheBrowsersEncryptorReadsAndWritesTheSameValues); the way back when the lock is removed: the copy's values under Chromium's key again, Chromium's own left as they are, no copy left (RemovingTheLockPutsEveryValueBackUnderChromiumsKey), in Chromium's format, pinned by a vector OpenSSL made (ChromiumsFormatIsOpenSslsAes128Cbc); end to end in `thoron-qa-linux linux-portable-lock-check` (unlock, remove). Missing: blocks a flash drive keeps of its own (residual 8) |
-| Residual 10: a Windows lock's new key | **Tested** (2026-12-16) in `thoron_portable_key_unittests` (the nine ThoronWindowsNewKeyTest tests named in residual 10: every value turned and read back, values no old key opens left byte for byte, an end halfway finished by the next start with nothing of the old key in any file, a failure halfway put back from the checked copy, the old Local State's key opening nothing afterwards, the sealed keys, and the browser's Encryptor reading both while writing only the new key) and end to end by `thoron-qa-portable portable-passphrase-check`, step `new-key`. Missing: blocks a flash drive keeps of its own (as residual 8) |
+| Residual 10: a Windows lock's new key | **Tested** (2026-12-16, again 2026-12-17) in `thoron_portable_key_unittests` (the 18 tests named in residual 10: every value turned and read back, also Extension Cookies and Preferences' secrets, values no old key opens left byte for byte, an end halfway finished by the next start with nothing of the old key in any file, copies an end left wiped, a failure halfway put back from the checked copy and named, the pre-lock file, the start's handling of Local State's keys, the old Local State's key opening nothing afterwards, and the browser's Encryptor reading both while writing only the new key) and end to end by `thoron-qa-portable portable-passphrase-check`, steps `remove` and `new-key`. Missing: blocks a flash drive keeps of its own (as residual 8); the values Chromium keeps outside the moved stores stay under the old key until it writes them again (design 7.8.1) |
 | E6: "new key" action | **Not built**: left for later (question 7, taken as proposed on 2026-11-20). A test that after "new key" the old locks and snapshots no longer open the profile |
 | E7: RFC 9106 test vectors; vendored source pinned and credited | **Tested** (2026-11-20): the RFC 9106 Argon2id vector (Rfc9106TestVector); the reference code of release 20190702 is vendored unmodified in `third_party/argon2` with its tarball's SHA-256 in `README.chromium`, and credited in `CREDITS.md` and `NOTICE` |
 | E8, E9: unlock prompt outside any tab; passphrase wiped | **Tested** (2026-11-25; **Partly tested** on 2026-11-20): the password given to Argon2id is wiped, also when it is refused (Rfc9106TestVector, FloorDerivationWipesAndRepeats, RefusesCostsOutsideTheLimits), and so is the typed text once it is taken (ShortestAndNormalForm); the unlock window is Thoron's own Windows dialog, shown before the browser's message loop and any profile (`thoron-qa-portable portable-passphrase-check`). 2026-11-25, the whole process searched: `tools/qa/passphrase_memory_check.py` (now `thoron-qa-portable passphrase-memory-check`) locks a test copy with a passphrase made for the run, types it into the unlock window as a keyboard does (one character a message), and once the copy is open reads every readable page of the browser process and searches it for the passphrase (UTF-16 and UTF-8), then does the same with the recovery key (as typed, as shown and without dashes); a control marker the browser holds is found by the same search (80 copies and more), so "nowhere" means the memory was read. Before the fix: the passphrase was nowhere in 23 runs, but in one run of 23 the typed recovery key was still there once, and the code found a copy that was never wiped: the recovery key was turned into UTF-8 in an ordinary string. Fixed: the recovery key is read from memory that is wiped (`unlock_win.cc`), the field's text is overwritten in place before it is emptied (and its undo emptied), and the field is kept from input methods and text services (`ImmAssociateContextEx`), which Windows already does for a password field but not for the recovery key it shows as typed. After the fix: 10 runs of 10, neither secret anywhere, and `portable_passphrase_check.py` passed (all nine steps). While the window is open the typed text is in the field, so a crash dump of that moment would hold it (residual 5) |
@@ -334,3 +358,4 @@ had an upstream name. **P3.1** and **P3.7** fix the names.
 | 2026-12-15 | A second separate read of P4.9's code by a reviewer who had not written it (issue #128); not the independent review of question 8 | 3 major and 5 minor findings. Fixed: a junk `.new` key file skipped the missing-key question on both systems; on Windows an edited Local State with the key file removed started the copy without the question (now found from the values); "Forget this PC" on Windows revoked nothing (now a local seal per remembered PC); the cost ceiling was far above what setup writes; the Windows key provider left a copy of the key; the removal proof used the profile key as its HMAC key. Open: a Windows lock keeps the copy's old key (residual 10); the key-file fuzzer does not reach the Linux blob reader. Tests: DpapiForgetRevokes, RefusesCostsOutsideTheLimits |
 | 2026-12-16 | A third read, of the fixes above | 1 major, 2 minor. Fixed: a PC remembered in 0.1.5 (DPAPI blob without a seal) stayed in the key file after "Forget this PC", so 0.1.5 could still open the copy (now recognised by its old entropy and dropped); the lock found from the values also fired for an installed Thoron, and with the wording of a real lock (now portable copies only, with a "looks locked" text). Open: "Forget this PC" deletes the seal before the key file is written, so a failed write still forgets the PC (fails closed). Test: DpapiOlderFormatIsKnown |
 | 2026-12-16 | The author (security researcher); not the review | Residual 10 closed: a Windows lock gives the copy a new random key and the next start encrypts every value of the old key again with it; the old key is kept only sealed with the new key until then, and dropped after. Tests: the nine ThoronWindowsNewKeyTest tests and the end-to-end step `new-key` |
+| 2026-12-17 | An independent review of that change, then the author (security researcher) | FIX FIRST: 3 major, 2 minor findings and nits, all fixed. Values outside the six databases were lost once the old key was dropped: Extension Cookies and Preferences' secrets are moved too, and the old key stays sealed and reads `v10` (removing the lock makes it Local State's key again). The sealed key now lives in a pre-lock file written before the key file (a failed Local State write could leave a key file without it); removal checks Local State on the drive. Linux: a removed lock's key only reads, and a later lock makes a new key and moves its values (residual 9). Copies an end left beside a done database are wiped; a failing database is named on the page and no longer blocks removal; the keys in memory are wiped with `OPENSSL_cleanse`. Tests: residual 10's 18 tests, the fuzzer, the end-to-end steps `remove` and `new-key` |

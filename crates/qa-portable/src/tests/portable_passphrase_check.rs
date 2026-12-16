@@ -162,3 +162,16 @@ fn test_the_texts_typed_into_the_page_are_the_python_check_s() {
     assert_eq!(dig(json!({})), Ok(None));
     assert_eq!(check::token_hex(12).len(), 24);
 }
+
+#[test]
+fn test_the_pre_lock_file_s_state_is_read_only_from_one() {
+    let tmp = Temp::new("pre-lock");
+    assert_eq!(check::pre_lock_state(tmp.path()), None);
+    let file = tmp.path().join(check::PRE_LOCK_FILE);
+    fs::write(&file, "Thoron pre-lock keys 1\npending\nc2VhbGVk\n").unwrap();
+    assert_eq!(check::pre_lock_state(tmp.path()).as_deref(), Some("pending"));
+    fs::write(&file, "Thoron pre-lock keys 1\nmoved\nc2VhbGVk\n").unwrap();
+    assert_eq!(check::pre_lock_state(tmp.path()).as_deref(), Some("moved"));
+    fs::write(&file, "something else\nmoved\n").unwrap();
+    assert_eq!(check::pre_lock_state(tmp.path()), None);
+}

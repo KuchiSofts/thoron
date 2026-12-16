@@ -30,10 +30,12 @@ Windows keeps for **your Windows account** (DPAPI). So:
    Type its last group to confirm, and choose **Lock this copy**.
 
 The copy keeps working at once. Close Thoron and start it again soon: the lock gives the copy a new key, and
-that start (it asks for the passphrase) encrypts the saved passwords, cookies and cards again with it. Thoron
-first makes a copy of each database and checks it, reads each value back, and removes the copies once all is
-done; if anything fails, the database is put back and Thoron tries again at its next start. After that, a
-backup of the copy's `Local State` file from before the lock no longer opens them. From now on:
+that start (it asks for the passphrase) encrypts the saved passwords, cookies, cards and Thoron Mail's
+passwords again with it. Thoron first makes a copy of each database and checks it, reads each value back, and
+removes the copies once all is done; if anything fails, the database is put back, the page names it, and Thoron
+tries again at its next start. After that, a backup of the copy's `Local State` file from before the lock no
+longer opens them. The copy's former key stays inside the copy, sealed with the new one, only to read what
+Chromium keeps elsewhere (sync's keys, for example) until Chromium saves those again. From now on:
 
 - On another PC, Thoron shows its own small window before it opens anything: type the passphrase and
   choose **Unlock**. **Quit** closes Thoron without opening anything.
@@ -52,12 +54,14 @@ All on `chrome://thoron-portable` in the unlocked copy:
 - Remembering or forgetting this PC (**Remember this PC**, **Forget this PC**) acts on the PC and Windows account
   you are on.
 - Removing the lock (**Remove the lock**) needs the passphrase. The passwords and sign-ins then open only on this PC and this
-  Windows account again, as in section 1. Right after locking, start Thoron once more before you remove the lock.
+  Windows account again, as in section 1, and every saved value opens, also one a start could not encrypt again.
 
 ## 4. What it covers, and what it does not
 
 - What Chromium encrypts is locked: saved passwords, cookies, cards and sign-in tokens (encrypted again with the
-  copy's new key at the first start after the lock, and every value saved while locked uses that key). History, bookmarks, open tabs, the cache, downloads and what
+  copy's new key at the first start after the lock, and every value saved while locked uses that key). A few
+  values Chromium keeps elsewhere (sync's keys, the passkey service's state) stay under the copy's former key
+  until Chromium saves them again; a backup of `Local State` from before the lock still opens those. History, bookmarks, open tabs, the cache, downloads and what
   sites keep in their own storage stay readable to whoever holds the folder, and some sites keep a sign-in there.
   For those, an encrypted drive is still needed.
 - A forgotten passphrase without the recovery key cannot be undone. Nobody, Thoron included, can open the
@@ -115,8 +119,8 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   password, cookie and card back under Chromium's own key for Linux, which anyone can use, as an unlocked copy
   has them, the same careful way (a checked copy first, each value read back), and only then removes the key
   file. If anything fails, the lock stays and the next start tries again. The copy keeps its former key in its
-  `Local State` file, only to read anything else still under it; if you lock the copy again later, it takes that
-  key again. Only the page can ask for the removal: a `Local State` changed by someone else does not remove the
+  `Local State` file, only to read anything else still under it (it encrypts nothing new); if you lock the copy
+  again later, the lock makes a new key and the first start encrypts what is under the former one again too. Only the page can ask for the removal: a `Local State` changed by someone else does not remove the
   lock.
 - Without its key file (lost, or taken away), a locked copy does not start as if it had never been locked,
   also when someone changed its `Local State` to say so: the `thoron` file asks whether to start without its saved

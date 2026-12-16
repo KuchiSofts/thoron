@@ -20,6 +20,8 @@ pub const PAGE_URL: &str = "chrome://thoron-portable/";
 pub const PASSPHRASE: &str = "violet harbour lantern seven";
 pub const NEW_PASSPHRASE: &str = "quiet orchard copper ninety";
 pub const KEY_FILE: &str = "Thoron Portable Key";
+/// The pre-lock file beside it: the keys from before the lock, sealed with the lock's key (threat model, residual 10).
+pub const PRE_LOCK_FILE: &str = "Thoron Portable Key.prelock";
 
 // the unlock window's controls (unlock_dialog_win.cc)
 pub const EDIT: i32 = 102;
@@ -782,6 +784,13 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     if !is_false(locked_flag(&state)?) {
         found.push("remove: the copy is still marked as locked".into());
     }
+    if c.user_data.join(PRE_LOCK_FILE).exists() {
+        found.push("remove: the pre-lock file is still there".into());
+    }
+    // the lock had a key from before it: that one is Local State's key again, the lock's own only reads
+    if !dig(&state, "thoron_portable", "former_lock_key")?.is_some_and(py::truthy) {
+        found.push("remove: Local State does not keep the lock's key for reading".into());
+    }
     let mut proc = c.start()?;
     if c.asks(&proc, 30.0)? {
         found.push("remove: the copy still asks for a passphrase".into());
@@ -869,6 +878,16 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     Ok(())
 }
 
+/// The state line of the pre-lock file ("pending" or "moved"); None when there is no such file.
+pub fn pre_lock_state(user_data: &Path) -> Option<String> {
+    let text = fs::read_to_string(user_data.join(PRE_LOCK_FILE)).ok()?;
+    let mut lines = text.lines();
+    if lines.next()? != "Thoron pre-lock keys 1" {
+        return None;
+    }
+    lines.next().map(str::to_string)
+}
+
 /// A start that must not ask for a passphrase, and which of the two cookies the page then gets; None when it asked.
 fn start_and_read(c: &mut Check, session: &mut Option<Session>) -> Result<Option<(bool, bool)>> {
     let mut proc = c.start()?;
@@ -938,8 +957,8 @@ fn new_key(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> 
     if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
         found.push("new-key: Local State still holds the key from before the lock".into());
     }
-    if !dig(&state, "thoron_portable", "pre_lock_keys")?.is_some_and(py::truthy) {
-        found.push("new-key: the key from before the lock is not kept sealed for the next start".into());
+    if pre_lock_state(&c.user_data).as_deref() != Some("pending") {
+        found.push("new-key: the key from before the lock is not kept sealed in the pre-lock file".into());
     }
 
     // the first start after the lock: every value under the new key, then a cookie saved after the lock
@@ -959,8 +978,11 @@ fn new_key(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> 
         found.push("new-key: the cookie saved after the lock was not set".into());
     }
     let state = local_state(&c.user_data)?;
-    if dig(&state, "thoron_portable", "pre_lock_keys")?.is_some_and(py::truthy) {
-        found.push("new-key: the key from before the lock is still kept after the start".into());
+    if pre_lock_state(&c.user_data).as_deref() != Some("moved") {
+        found.push("new-key: the pre-lock file does not say the values were moved".into());
+    }
+    if dig(&state, "thoron_portable", "new_key_problem")?.is_some_and(py::truthy) {
+        found.push("new-key: the start reports a database it could not do".into());
     }
     if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
         found.push("new-key: Local State holds a key again".into());

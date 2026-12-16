@@ -14,15 +14,16 @@ messages (no screen capture). Steps:
     forget     the page forgets this PC: the next start asks again
     change     the page changes the passphrase: the old one is refused, the new one opens the copy
     tampered   a changed byte in the key file: the start says so and quits; nothing else changed
-    remove     the page removes the lock: no key file, Local State holds the key again, a start asks nothing and the
-               cookie is there
+    remove     the page removes the lock: no key file and no pre-lock file, Local State holds the key from before
+               the lock again and the lock's own for reading, a start asks nothing and the cookie is there
     missing    locked again, then the key file deleted: the start warns, No quits (still marked), Yes starts without
     junk-new   locked again, the key file replaced by a junk "Thoron Portable Key.new": the start still warns
     edited     locked again, the key file deleted and Local State edited to say unlocked: the start still warns (the
                lock's values in the cookie database give it away)
-    new-key    a cookie, then Local State and the cookie database kept as an old backup would keep them; locked;
-               the next start encrypts the values again with the lock's own key (t10, nothing left of the key from
-               before the lock in Local State, no copy of a database left) and a second cookie is saved. Then the
+    new-key    a cookie, then Local State and the cookie database kept as an old backup would keep them; locked
+               (the key from before the lock only in the pre-lock file, sealed, "pending"); the next start encrypts
+               the values again with the lock's own key (t10, the pre-lock file "moved", nothing left of the key
+               from before the lock in Local State, no copy of a database left) and a second cookie is saved. Then the
                key file goes and the old Local State comes back (threat model, residual 10): neither cookie opens.
                With the old cookie database back too, its own cookie opens (the control) and the later one does not
 

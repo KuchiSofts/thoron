@@ -439,14 +439,40 @@ The installer, and later Settings, shows **"Import from…"** with:
   nothing is encrypted again, and removing the lock puts the key back into Local State.
   **Changed 2026-12-16 (threat model, residual 10; Thoron 0.1.10):** the lock gives the copy a new random
   key, as on Linux (7.8.2), because an old Local State and the Windows account still opened the moved key.
-  The key Local State held is kept only sealed with the new key (Local State `thoron_portable.pre_lock_keys`,
-  AES-256-GCM bound to its purpose, written before the key file), and the first start after the lock, before
-  os_crypt, encrypts every value it opens again with the new key under the tag `t10` with the engine of 7.8.2
-  (a checked copy of each
-  database, one transaction with each value read back, the copy put back on a failure, the next start tries
-  again); while values wait, the DPAPI key provider gives the old key for `v10` only to read, and the lock's
-  key provider (`t10`) encrypts. Once every database is done the sealed key is dropped. A removed lock's key
-  goes back into Local State and also reads `t10`; the lock cannot be removed while values still wait.
+  **Changed again 2026-12-17 (an independent review of that change):** the key Local State held is kept
+  only sealed with the new key (AES-256-GCM bound to its purpose) in the pre-lock file `Thoron Portable
+  Key.prelock` beside the key file, which the lock writes whole, flushed and read back on the key file's
+  own sequence before it writes the key file (a Local State write gives no such guarantee: its reply comes
+  also when the write failed). The first start after the lock, before os_crypt, moves every value the old
+  key opens to the new key under the tag `t10` with the engine of 7.8.2 (a checked copy of each database,
+  one transaction with each value read back, the copy put back on a failure, the next start tries again):
+  the password, cookie and Web Data databases, `Extension Cookies`, and the encrypted values of
+  Preferences (Thoron Mail's passwords and backup passphrase, Chromium's password hashes), Preferences
+  written whole as a new file renamed over it. The pre-lock file then says "moved" and is not looked at
+  again. The old key is not dropped: Chromium keeps other values under it that Thoron does not rewrite
+  (table below), so at every start of the locked copy the DPAPI key provider gives it for `v10` only to
+  read, and the lock's key provider (`t10`) encrypts; where Chromium writes such a value again it is
+  under the lock's key. Removing the lock puts the old key back into Local State as Chromium's key and
+  keeps the lock's key there (`thoron_portable.former_lock_key`, DPAPI) only to read `t10`, so every
+  value opens after a removal whatever was moved; Local State is checked on the drive before the key file
+  goes. The lock can be removed at any time; a database a start could not do is named on the page
+  (`thoron_portable.new_key_problem`). Locking again seals both keys a removed lock left.
+
+  Where Chromium (M160) keeps values with os_crypt in a portable copy, and what a lock does with them:
+
+  | Values | Where | At the first start after a lock |
+  |---|---|---|
+  | Passwords, password notes | `Login Data`, `Login Data For Account` | moved |
+  | Cookies | `Network/Cookies` (`Cookies`), `Extension Cookies` | moved |
+  | Cards, IBANs, CVCs, sign-in tokens, Autofill AI values | `Web Data`, `Account Web Data` | moved |
+  | Thoron Mail passwords, backup passphrase and mark | Preferences `thoron_mail.*` | moved |
+  | Password hashes (reuse warnings) | Preferences `profile.password_hash_data_list` | moved |
+  | Search engine URL hashes, sign-in token copies | `Web Data` `keywords`, token service | kept readable; Chromium writes them again (`should_reencrypt`) |
+  | Sync's keys (Nigori, bootstrap tokens), trusted vault, passkey enclave state | `Sync Data`, Preferences `sync.*`, `trusted_vault*.pb`, `passkey_enclave_state` | kept readable with the old key; under it until Chromium writes them again |
+  | Tracked preferences' encrypted hashes, device and enterprise tokens, GCM, and where their features are on: encrypted sessions, bookmarks, page content, the keys of encrypted databases | Preferences `protection.*`, Local State, `GCM Store`, others | kept readable with the old key; under it until Chromium writes them again |
+
+  App-Bound encryption (`v20`) never applies to a portable copy: it needs a system install and the default
+  User Data folder (`app_bound_encryption_win.cc`), and a portable copy has neither.
 - The key file (format 1, `components/thoron_portable_key/key_file.h`) holds one passphrase lock
   (Argon2id, RFC 9106, with its own cost and salt; at least 64 MiB, 3 passes, 4 lanes, at most 1 GiB, 32
   passes, 16 lanes; setup measures this PC and asks for up to 256 MiB), at most one recovery-key lock

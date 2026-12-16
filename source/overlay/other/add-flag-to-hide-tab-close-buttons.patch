@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.cc
-index 1f74e4994463f0c4aa37f4711d6bbe4ad046f262..0b3b3c9b555cd66c31d9363cfedb02d3a1058cf6 100644
+index 8c10338b917b1d64ecc4b306b200028d82dabb05..6a9a67a1bdebbb3bc1a96957d4c98ceb6bbb67d1 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.cc
 @@ -4,6 +4,7 @@
@@ -27,7 +27,7 @@ index 1f74e4994463f0c4aa37f4711d6bbe4ad046f262..0b3b3c9b555cd66c31d9363cfedb02d3
      const bool active_tab_declutter_eligible =
          declutter_eligible &&
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
-index d2b935e0c80a1a82d08b4da25496f5b0b5360773..c3acc5634bf33680a41438c494bc40dadadb9378 100644
+index c7ce1bb79b8f1eabdde3fc1691f80960a63663d2..00c83e57233924a4c1b0a5791241544b07a2c3a6 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
 @@ -4,6 +4,7 @@
@@ -38,7 +38,7 @@ index d2b935e0c80a1a82d08b4da25496f5b0b5360773..c3acc5634bf33680a41438c494bc40da
  #include "chrome/browser/glic/browser_ui/tab_underline_view.h"
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state.h"
-@@ -168,6 +169,11 @@ bool TabViewVerticalLayout::IsChildVisible(const views::View* child_view,
+@@ -181,6 +182,11 @@ bool TabViewVerticalLayout::IsChildVisible(const views::View* child_view,
    }
  
    if (child_view == TabView().close_button_) {
@@ -51,10 +51,10 @@ index d2b935e0c80a1a82d08b4da25496f5b0b5360773..c3acc5634bf33680a41438c494bc40da
        return false;
      }
 diff --git a/chrome/browser/ui/views/tabs/tab.cc b/chrome/browser/ui/views/tabs/tab.cc
-index d954eb38b447cefa50322b29faf3e8d6d70538c2..c4e580f50b6b17cc18dc117eaf55c55e49bf2ae7 100644
+index 5a1bd2553bb64b3f9d3c8d8ec0c2295741734fd0..3777215b18e116c051dfad114c89444c1899a64c 100644
 --- a/chrome/browser/ui/views/tabs/tab.cc
 +++ b/chrome/browser/ui/views/tabs/tab.cc
-@@ -1458,12 +1458,16 @@ void Tab::UpdateIconVisibility() {
+@@ -1457,12 +1457,16 @@ void Tab::UpdateIconVisibility() {
  #if BUILDFLAG(IS_CHROMEOS)
    // Hide tab close button for OnTask if locked. Only applicable for non-web
    // browser scenarios.

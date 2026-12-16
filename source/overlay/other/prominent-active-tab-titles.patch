@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/tabs/tab.cc b/chrome/browser/ui/views/tabs/tab.cc
-index 1d35c9331c6b2757fd928829bcf30c63c0e39f6d..ad9d3e333ed19d8a53054fdfe84cee374f64dfe9 100644
+index fc5b840a11935d5ad02ca9081dbbfa0675674f02..f405bb31695176de715a615b5e2c506d439e5b2a 100644
 --- a/chrome/browser/ui/views/tabs/tab.cc
 +++ b/chrome/browser/ui/views/tabs/tab.cc
 @@ -369,6 +369,7 @@ Tab::Tab(tabs::TabHandle handle, TabSlotController* controller)
@@ -15,7 +15,7 @@ index 1d35c9331c6b2757fd928829bcf30c63c0e39f6d..ad9d3e333ed19d8a53054fdfe84cee37
  
    SetEventTargeter(std::make_unique<views::ViewTargeter>(this));
  
-@@ -1089,6 +1090,7 @@ void Tab::ActiveStateChanged() {
+@@ -1088,6 +1089,7 @@ void Tab::ActiveStateChanged() {
    icon_->SetActiveState(IsActive());
    alert_indicator_button_->OnParentTabButtonColorChanged();
    alert_indicator_button_->UpdateEnabledForMuteToggle();

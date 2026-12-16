@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index f63756bb090127af9bad3ea75c8c08f9380b6483..93b123e6ab97d94f5f24661cc879e8d99c031108 100644
+index ca52815ca277e192e29cd1b90f7480ea09439ed4..26f6f7a2a26948324a77b86b6047c41d6106fa7d 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index f63756bb090127af9bad3ea75c8c08f9380b6483..93b123e6ab97d94f5f24661cc879e8d9
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -39,6 +39,7 @@
+@@ -40,6 +40,7 @@
  #include "base/threading/hang_watcher.h"
  #include "base/time/time.h"
  #include "base/timer/timer.h"
@@ -21,7 +21,7 @@ index f63756bb090127af9bad3ea75c8c08f9380b6483..93b123e6ab97d94f5f24661cc879e8d9
  #include "build/build_config.h"
  #include "chrome/common/buildflags.h"
  #include "chrome/common/channel_info.h"
-@@ -762,14 +763,13 @@ void InitLogging(const std::string& process_type) {
+@@ -770,14 +771,13 @@ void InitLogging(const std::string& process_type) {
        *base::CommandLine::ForCurrentProcess();
    logging::InitChromeLogging(command_line, file_state);
  
@@ -40,10 +40,10 @@ index f63756bb090127af9bad3ea75c8c08f9380b6483..93b123e6ab97d94f5f24661cc879e8d9
  #endif  // !BUILDFLAG(IS_ANDROID)
  
 diff --git a/chrome/common/logging_chrome.cc b/chrome/common/logging_chrome.cc
-index e7f8bf1ade7f27b7887f49aa127595eb9b4c14c8..a0e635719af2759eaf7bf45a9dbc742a112250d2 100644
+index a7bd438d0217dae956c4d59a8178b0866966a40d..8d136b8a4fab05a4e60b848730b4a95d09d6e0e3 100644
 --- a/chrome/common/logging_chrome.cc
 +++ b/chrome/common/logging_chrome.cc
-@@ -410,7 +410,7 @@ base::FilePath GetLogFileName(const base::CommandLine& command_line) {
+@@ -397,7 +397,7 @@ base::FilePath GetLogFileName(const base::CommandLine& command_line) {
  
    // If command line and environment do not provide a log file we can use,
    // fallback to the default.

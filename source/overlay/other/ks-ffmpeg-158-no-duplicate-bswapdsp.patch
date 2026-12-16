@@ -9,10 +9,10 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/ffmpeg_generated.gni b/ffmpeg_generated.gni
-index 982aa92afcbcd2e0423b25712c424774f62eb7c0..a984404db593c8f92f30ff80dbab2bcecababd21 100644
+index 1994da87b1363493e2c3b1cc1c93ba91e55ac7ec..97d3fe37efbca413e1f5b7ddd254c06dec8dbe83 100644
 --- a/ffmpeg_generated.gni
 +++ b/ffmpeg_generated.gni
-@@ -315,7 +315,6 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -314,7 +314,6 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
      (use_linux_config && ffmpeg_branding == "Chrome")) {
  
    ffmpeg_c_sources += [
@@ -20,7 +20,7 @@ index 982aa92afcbcd2e0423b25712c424774f62eb7c0..a984404db593c8f92f30ff80dbab2bce
      "libavcodec/hevc/autorename_libavcodec_hevc_parse.c",
      "libavcodec/hevc/autorename_libavcodec_hevc_parser.c",
      "libavcodec/hevc/autorename_libavcodec_hevc_cabac.c",
-@@ -381,7 +380,6 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -380,7 +379,6 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
      (use_linux_config && current_cpu == "x86" && ffmpeg_branding == "Chrome")) {
  
    ffmpeg_c_sources += [
@@ -28,7 +28,7 @@ index 982aa92afcbcd2e0423b25712c424774f62eb7c0..a984404db593c8f92f30ff80dbab2bce
      "libavcodec/x86/hevc/dsp_init.c",
      "libavcodec/x86/h26x/h2656dsp.c",
      "libavcodec/x86/ac3dsp_init.c",
-@@ -389,7 +387,6 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -388,7 +386,6 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
  
    if (!(is_android && current_cpu == "x86")) {
      ffmpeg_asm_sources += [

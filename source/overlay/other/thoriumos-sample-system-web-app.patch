@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ash/webui/sample_system_web_app_ui/BUILD.gn b/ash/webui/sample_system_web_app_ui/BUILD.gn
-index 722340269f0cdaa867fe8f87a4625297aed26711..46808e475894401f2df1a742a2c4887fc91ea35a 100644
+index 4833c9035913ac5142c958be7a49c5a84ee1f65b..c5cf2f2353b524862bad641ea7483b0edac431cc 100644
 --- a/ash/webui/sample_system_web_app_ui/BUILD.gn
 +++ b/ash/webui/sample_system_web_app_ui/BUILD.gn
 @@ -1,12 +1,10 @@
@@ -106,10 +106,10 @@ index 145ef702d8d25491b235cfbc3c8247073e47e5a5..241c3227f1ab30380762071854a9e970
  namespace content {
  class WebUI;
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 48d60b7d8fe4d95ea85eaa1320cb2d934e1df52b..decc702e4fdd61b97475db456a8228e0e97ef3cb 100644
+index 978cb7b6e1ccb7e15d54d3a885f88f546e40a7ed..14931acd89895d2cf9600033f5d6a86586608efb 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -887,12 +887,10 @@ if (is_chromeos) {
+@@ -889,12 +889,10 @@ if (is_chromeos) {
        "//content/public/browser",
      ]
  
@@ -127,10 +127,10 @@ index 48d60b7d8fe4d95ea85eaa1320cb2d934e1df52b..decc702e4fdd61b97475db456a8228e0
  
    source_set("platform_util_ash") {
 diff --git a/chrome/browser/ash/system_web_apps/apps/BUILD.gn b/chrome/browser/ash/system_web_apps/apps/BUILD.gn
-index f18a5d77fa95b83f8d466e5fd0b4d4d6d7a486d3..dfeabb1777030119bf5e3a63236362c3998c9943 100644
+index dd87cd2f34c3552a3c7f5f9daacd04c7f00727c0..d73bfd17922263bd11b528ddcba80cf0227b13df 100644
 --- a/chrome/browser/ash/system_web_apps/apps/BUILD.gn
 +++ b/chrome/browser/ash/system_web_apps/apps/BUILD.gn
-@@ -190,17 +190,15 @@ static_library("apps") {
+@@ -187,17 +187,15 @@ static_library("apps") {
      "//url",
    ]
  
@@ -195,7 +195,7 @@ index 32abbf49c2e1f3641d7b3a01d77f48665a2303ae..97b08b2d0fe95e00aeb176ea65cad31a
    SystemWebAppDelegateMap delegate_map;
    for (auto& info : info_vec) {
 diff --git a/chrome/browser/chrome_browser_interface_binders_webui_parts_chromeos.cc b/chrome/browser/chrome_browser_interface_binders_webui_parts_chromeos.cc
-index e46a49698bc2f9794d197b4d152abfc3d4427f49..db55c029be329f442b671b7c9a2a49e768a08350 100644
+index b4b9941e7077d10c2cc8a508aa7f5e20a994af5a..75f059c6c1773b4c8ef54ef94f78f2e38855684d 100644
 --- a/chrome/browser/chrome_browser_interface_binders_webui_parts_chromeos.cc
 +++ b/chrome/browser/chrome_browser_interface_binders_webui_parts_chromeos.cc
 @@ -163,10 +163,10 @@
@@ -234,10 +234,10 @@ index e46a49698bc2f9794d197b4d152abfc3d4427f49..db55c029be329f442b671b7c9a2a49e7
  
  }  // namespace chrome::internal
 diff --git a/chrome/browser/ui/webui/ash/config/BUILD.gn b/chrome/browser/ui/webui/ash/config/BUILD.gn
-index 0c5e2bd92a5e524929e7e97102f403729d266fca..dfbb14827d3aab42820785f1155a6b9a473f3d7f 100644
+index 3b6c81075d9a0b7f47c882519681fa70ac577e58..79d4ede4547553e72c80cef0d8938bb1c043dc38 100644
 --- a/chrome/browser/ui/webui/ash/config/BUILD.gn
 +++ b/chrome/browser/ui/webui/ash/config/BUILD.gn
-@@ -116,9 +116,7 @@ static_library("config") {
+@@ -117,9 +117,7 @@ static_library("config") {
      "//ui/webui",
    ]
  
@@ -249,10 +249,10 @@ index 0c5e2bd92a5e524929e7e97102f403729d266fca..dfbb14827d3aab42820785f1155a6b9a
  
  source_set("unit_tests") {
 diff --git a/chrome/browser/ui/webui/ash/config/ash_web_ui_config_manager.cc b/chrome/browser/ui/webui/ash/config/ash_web_ui_config_manager.cc
-index bee21b08f4139dfe07bd716ae166335831e75d07..163e8bad36cb2df7aeb6df5c6bf28843cc11b320 100644
+index c25540c9b0add5e1aaca044b46441c5bd0fa00e7..359cd6f25226c5fe1791369b2e2d510262443da5 100644
 --- a/chrome/browser/ui/webui/ash/config/ash_web_ui_config_manager.cc
 +++ b/chrome/browser/ui/webui/ash/config/ash_web_ui_config_manager.cc
-@@ -145,10 +145,8 @@
+@@ -144,10 +144,8 @@
  #include "url/gurl.h"
  #include "url/url_constants.h"
  
@@ -263,7 +263,7 @@ index bee21b08f4139dfe07bd716ae166335831e75d07..163e8bad36cb2df7aeb6df5c6bf28843
  
  namespace content {
  class WebUI;
-@@ -612,9 +610,9 @@ void AshWebUIConfigManager::RegisterWebUIConfigs() {
+@@ -651,9 +649,9 @@ void AshWebUIConfigManager::RegisterWebUIConfigs() {
    AddWebUIConfig(
        std::make_unique<FloatingWorkspaceUIConfig>(&local_state_.get()),
        /*is_stateful=*/true);
@@ -274,7 +274,7 @@ index bee21b08f4139dfe07bd716ae166335831e75d07..163e8bad36cb2df7aeb6df5c6bf28843
    AddWebUIConfig(std::make_unique<StatusAreaInternalsUIConfig>(),
                   /*is_stateful=*/false);
  #endif  // !defined(OFFICIAL_BUILD)
-@@ -675,11 +673,9 @@ void AshWebUIConfigManager::RegisterUntrustedWebUIConfigs() {
+@@ -718,11 +716,9 @@ void AshWebUIConfigManager::RegisterUntrustedWebUIConfigs() {
                            /*is_stateful=*/false);
    AddUntrustedWebUIConfig(std::make_unique<ScannerFeedbackUntrustedUIConfig>(),
                            /*is_stateful=*/false);
@@ -285,4 +285,4 @@ index bee21b08f4139dfe07bd716ae166335831e75d07..163e8bad36cb2df7aeb6df5c6bf28843
 -#endif  // !defined(OFFICIAL_BUILD)
  }
  
- void AshWebUIConfigManager::AddWebUIConfig(
+ void AshWebUIConfigManager::OnVariationsServiceDestroyed() {

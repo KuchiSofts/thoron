@@ -30,7 +30,7 @@ index 71ae0c1a7626d31b23bed90f8e22d4a1b6505869..e785d05249cd8c9f690df9f8929ae53f
    margin-inline-start: 12px;
    margin-inline-end: 12px;
 diff --git a/chrome/browser/resources/downloads/item.html.ts b/chrome/browser/resources/downloads/item.html.ts
-index f06e438b416dfb9f0381fdb52372a11c726605ac..f46ae88c400b0d630932e31023a950a83c61b473 100644
+index f06e438b416dfb9f0381fdb52372a11c726605ac..0df2afa26b8790637ca905fb76f2f70e4f368f25 100644
 --- a/chrome/browser/resources/downloads/item.html.ts
 +++ b/chrome/browser/resources/downloads/item.html.ts
 @@ -45,6 +45,11 @@ export function getHtml(this: DownloadsItemElement) {
@@ -39,7 +39,7 @@ index f06e438b416dfb9f0381fdb52372a11c726605ac..f46ae88c400b0d630932e31023a950a8
          </div>
 +        ${this.showFullDownloadUrls_ ? html`
 +          <a id="url" target="_blank"
-+            @click="${this.onUrlClick_}" focus-row-control
++            focus-row-control
 +            focus-type="url">${this.data?.url || ''}</a>
 +        ` : ''}
        </div>
@@ -55,31 +55,32 @@ index f06e438b416dfb9f0381fdb52372a11c726605ac..f46ae88c400b0d630932e31023a950a8
              aria-haspopup="menu" focus-row-control
              focus-type="actionMenuButton">
 diff --git a/chrome/browser/resources/downloads/item.ts b/chrome/browser/resources/downloads/item.ts
-index 3b41624ed37a0dd4a8b715454fd914ecea034430..0bd6fca4ba9ac5afd8aafe3a789a01be782fc52e 100644
+index 42e0e8f76f86d0f0e950a295aa4d48a1dc0dc765..2d9825b283221a7f04f8a3e44d3c1274d9930a6f 100644
 --- a/chrome/browser/resources/downloads/item.ts
 +++ b/chrome/browser/resources/downloads/item.ts
-@@ -79,6 +79,7 @@ export class DownloadsItemElement extends DownloadsItemElementBase {
-   static override get properties() {
-     return {
-       webuiRoundedIconsEnabled_: {type: Boolean},
-+      showFullDownloadUrls_: {type: Boolean},
-       data: {type: Object},
-       completelyOnDisk_: {type: Boolean},
-       shouldLinkFilename_: {type: Boolean},
-@@ -121,6 +122,8 @@ export class DownloadsItemElement extends DownloadsItemElementBase {
+@@ -120,6 +120,8 @@ export class DownloadsItemElement extends DownloadsItemElementBase {
    protected accessor shouldLinkFilename_: boolean = true;
-   protected accessor webuiRoundedIconsEnabled_: boolean =
+   protected readonly webuiRoundedIconsEnabled_: boolean =
        loadTimeData.getBoolean('webuiRoundedIconsEnabled');
-+  protected accessor showFullDownloadUrls_: boolean =
++  protected readonly showFullDownloadUrls_: boolean =
 +      loadTimeData.getBoolean('showFullDownloadUrls');
    override overrideCustomEquivalent: boolean = true;
  
    override willUpdate(changedProperties: PropertyValues<this>) {
+@@ -959,7 +961,7 @@ export class DownloadsItemElement extends DownloadsItemElementBase {
+     }
+   }
+ 
+-  protected computeShowActionMenu_(): boolean {
++  private computeShowActionMenu_(): boolean {
+     if (!this.data) {
+       return false;
+     }
 diff --git a/chrome/browser/ui/ui_features.cc b/chrome/browser/ui/ui_features.cc
-index bf3fdc2ec5f581e4a0c21b5991180728895b655b..093144aa040a7cf5c5c30a8615dcb7aed27897bb 100644
+index 02afcf24ad5e6a63f4023c95b61c1fea04e7dd29..b84d1c465adb0bed09a9fdfabd90878874f228f0 100644
 --- a/chrome/browser/ui/ui_features.cc
 +++ b/chrome/browser/ui/ui_features.cc
-@@ -80,6 +80,9 @@ BASE_FEATURE(kInfoBarQueuedCountPill, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -94,6 +94,9 @@ BASE_FEATURE(kInfoBarQueuedCountPill, base::FEATURE_DISABLED_BY_DEFAULT);
  // visible viewport via dedicated Find bar buttons or Alt+Enter.
  BASE_FEATURE(kFindInPageSkipViewport, base::FEATURE_DISABLED_BY_DEFAULT);
  
@@ -90,10 +91,10 @@ index bf3fdc2ec5f581e4a0c21b5991180728895b655b..093144aa040a7cf5c5c30a8615dcb7ae
  // timer also exits tab fullscreen (unless browser fullscreen is underneath)
  // when it fires while Esc is locked via the Keyboard Lock API. When disabled,
 diff --git a/chrome/browser/ui/ui_features.h b/chrome/browser/ui/ui_features.h
-index cd0146f5c2260afbe4edeeb924bf7c3460d9f449..54af8f4b95a10eb5bdc006f9fb9407f4872c4394 100644
+index b90b7c948ff96811abb262dae17d12282af2d50c..551aad4e0b9aba80ef3125d02ec7b241f3fb5c22 100644
 --- a/chrome/browser/ui/ui_features.h
 +++ b/chrome/browser/ui/ui_features.h
-@@ -55,6 +55,8 @@ BASE_DECLARE_FEATURE(kInfoBarQueuedCountPill);
+@@ -54,6 +54,8 @@ BASE_DECLARE_FEATURE(kInfoBarQueuedCountPill);
  
  BASE_DECLARE_FEATURE(kFindInPageSkipViewport);
  

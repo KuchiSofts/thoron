@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..23eb9cfae41248ec3531f836d5b0b59a53633841 100644
+index 9d29638d02116480699362140d96b3a911f6401a..b529d54d48add48433c0260ec4d24aa5ce501434 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..23eb9cfae41248ec3531f836d5b0b59a
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -207,7 +207,6 @@
+@@ -210,7 +210,6 @@
  #include "content/public/browser/web_contents.h"
  #include "content/public/common/content_switches.h"
  #include "content/public/common/url_constants.h"
@@ -21,7 +21,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..23eb9cfae41248ec3531f836d5b0b59a
  #include "extensions/buildflags/buildflags.h"
  #include "pdf/buildflags.h"
  #include "printing/buildflags/buildflags.h"
-@@ -906,11 +905,6 @@ int GetContentRestrictions(const BrowserWindowInterface* browser) {
+@@ -955,11 +954,6 @@ int GetContentRestrictions(const BrowserWindowInterface* browser) {
              CoreTabHelper::FromWebContents(current_tab)) {
        content_restrictions = core_tab_helper->content_restrictions();
      }
@@ -33,7 +33,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..23eb9cfae41248ec3531f836d5b0b59a
    }
    return content_restrictions;
  }
-@@ -2437,8 +2431,7 @@ bool CanSavePage(const BrowserWindowInterface* browser) {
+@@ -2503,8 +2497,7 @@ bool CanSavePage(const BrowserWindowInterface* browser) {
        policy::DownloadRestriction::ALL_FILES) {
      return false;
    }

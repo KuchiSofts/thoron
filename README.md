@@ -223,13 +223,13 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 207 of 246 tasks done (84%) · roadmap updated 2026-12-16
+**Overall:** `█████████████████░░░` 207 of 247 tasks done (84%) · roadmap updated 2026-12-16
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
 | [P0 - Foundation](ROADMAP.md#p0---foundation) | `████████████████████` | 11/11 | Done |
 | [P1 - Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` | 9/10 | In progress |
-| [P2 - First release](ROADMAP.md#p2---first-release) | `███████████████████░` | 27/29 | In progress |
+| [P2 - First release](ROADMAP.md#p2---first-release) | `██████████████████░░` | 27/30 | In progress |
 | [P2b - ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` | 3/5 | In progress |
 | [P3 - Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` | 19/25 | In progress |
 | [P4 - Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` | 10/11 | In progress |
@@ -246,9 +246,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - P1.9: Thoron build docs written from scratch and followed end-to-end (in progress)
 - P2.8: Windows packaging: Thoron mini_installer, portable `.zip` with launcher (in progress)
 - P2.29: Which `ThoronSetup.exe` a release of several variants carries (in progress)
+- P2.30: Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09) (in progress)
 - P2b.4: Beta programme: ARM issue template and community tester checklist (in progress)
 - P3.12: Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start (in progress)
-- P3.19: One installer for good, `ThoronSetup.exe`: a small program that never changes with a release; it reads the signed update manifest, downloads the newest full installer, checks the signature and the SHA-256, and runs it (in progress)
 
 <details>
 <summary><b>Full task list</b> (generated from <a href="ROADMAP.md">ROADMAP.md</a>)</summary>
@@ -311,6 +311,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] P2.27: Upstream's M158 work after Thoron's base: gz83 `efc0fff` to `b288286` (37 commits, 2026-11-06 to 2026-11-20) audited and its fixes and features taken into the series on Chromium 158.0.8127.65
 - [x] P2.28: Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
 - [ ] P2.29: Which `ThoronSetup.exe` a release of several variants carries
+- [ ] P2.30: Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
 
 **P2b - ARM64**
 

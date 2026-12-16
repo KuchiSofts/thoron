@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/android_webview/browser/aw_browser_context.cc b/android_webview/browser/aw_browser_context.cc
-index 3ff2cd2c3f65fca2984d15c2d46ae3922f751804..7cb2283a5310bddc9a505a612d0d0f4778e66a21 100644
+index e902030e810c2196955525de0611a56ec377096c..72684a0bda7c774b038071ba77e2532d878850ff 100644
 --- a/android_webview/browser/aw_browser_context.cc
 +++ b/android_webview/browser/aw_browser_context.cc
-@@ -637,6 +637,9 @@ void AwBrowserContext::ConfigureNetworkContextParams(
+@@ -632,6 +632,9 @@ void AwBrowserContext::ConfigureNetworkContextParams(
    // policy. (http://crbug.com/921750).
    context_params->enforce_chrome_ct_policy = false;
  
@@ -37,10 +37,10 @@ index 6fada0a2b1a1f4b5675fc657a3a7b2337e43c4a1..6b2ec4b67e015b185e3bef3cbced4aee
  			<key>CFBundleURLName</key>
  			<string>Local file URL</string>
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 49ae288c4512369fbb5d006924ca7dc326f95801..c1d4e6d6005b8e4a908ead1561920a477d855bcb 100644
+index abee8d241a993c49deb55c27054ccdf465261a44..6a9971c5d8541dbdda26cd122b40e8b897c7d609 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -14093,6 +14093,9 @@ This can include information about installed software, files, your browser, the
+@@ -14002,6 +14002,9 @@ This can include information about installed software, files, your browser, the
        <message name="IDS_DIRECTORY_LISTING_DATE_MODIFIED" desc="When viewing a local directory, this is the text for the column above the last modified dates.">
          Date Modified
        </message>
@@ -51,10 +51,10 @@ index 49ae288c4512369fbb5d006924ca7dc326f95801..c1d4e6d6005b8e4a908ead1561920a47
        <!-- Saving Page-->
        <message name="IDS_SAVE_PAGE_DESC_HTML_ONLY" desc="In the Save Page dialog, the description of saving only the HTML of a webpage.">
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index ee9b909f8b0462f78431195a55ab594b6c79980f..1836a0cb1e2eb7c835db91ae59dec7a1483a5ff1 100644
+index 60cc1562c19d067049462f1b60c1e7cc63474cb9..d10d3915a0c83272fd95cb3e471339b11d14a49c 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
-@@ -8614,6 +8614,12 @@ const FeatureEntry kFeatureEntries[] = {
+@@ -8381,6 +8381,12 @@ const FeatureEntry kFeatureEntries[] = {
       FEATURE_VALUE_TYPE(
           heavy_ad_intervention::features::kHeavyAdPrivacyMitigations)},
  
@@ -68,10 +68,10 @@ index ee9b909f8b0462f78431195a55ab594b6c79980f..1836a0cb1e2eb7c835db91ae59dec7a1
      {"crostini-container-install",
       flag_descriptions::kCrostiniContainerInstallName,
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 9c521986b17874d543559f49cd5a50f89624a457..1be6f456be972273d0cdb6162cad65d2d31f51d9 100644
+index 136e39dba64fb52fa665fd570d86f57eb1998e53..3d60910d40e1449d72045755d2b150ca40d2b7a5 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
-@@ -850,6 +850,15 @@ inline constexpr char kEnableDrDcDescription[] =
+@@ -804,6 +804,15 @@ inline constexpr char kEnableDrDcDescription[] =
      "(raster, webgl, video) "
      " continues using the gpu main thread.";
  
@@ -88,10 +88,10 @@ index 9c521986b17874d543559f49cd5a50f89624a457..1be6f456be972273d0cdb6162cad65d2
      "Enables use of the screen parameter for requestFullscreen.";
  inline constexpr char kEnableFullscreenToAnyScreenAndroidDescription[] =
 diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
-index 31b1f2b2b066498293da5e3e2d59acfa7710a580..aa4b33f80c5401a80ce680c9149bed24654fb1d7 100644
+index 99f0d3bb7eb1d0461740b7a6cd0f7c2dffba5a47..8fa451f36a813546ec96112b36ddcaeb2c8da798 100644
 --- a/chrome/browser/net/profile_network_context_service.cc
 +++ b/chrome/browser/net/profile_network_context_service.cc
-@@ -1473,6 +1473,15 @@ void ProfileNetworkContextService::ConfigureNetworkContextParamsInternal(
+@@ -1474,6 +1474,15 @@ void ProfileNetworkContextService::ConfigureNetworkContextParamsInternal(
      network_context_params->hsts_policy_bypass_list.push_back(*string_value);
    }
  
@@ -108,10 +108,10 @@ index 31b1f2b2b066498293da5e3e2d59acfa7710a580..aa4b33f80c5401a80ce680c9149bed24
  
    network_context_params->enable_certificate_reporting = true;
 diff --git a/chrome/browser/net/system_network_context_manager.cc b/chrome/browser/net/system_network_context_manager.cc
-index d914cb5a9a231d4b4cb2ddd8f4f0e7d9b6ee2c47..58d050db96654368f0011eb63bfadccd561366b9 100644
+index 53685d399bf4ceb2b6c36d1420f863e38f88710c..917112a12a6d223fc17448157b091453a429825c 100644
 --- a/chrome/browser/net/system_network_context_manager.cc
 +++ b/chrome/browser/net/system_network_context_manager.cc
-@@ -1197,6 +1197,12 @@ SystemNetworkContextManager::CreateNetworkContextParams() {
+@@ -1221,6 +1221,12 @@ SystemNetworkContextManager::CreateNetworkContextParams() {
  
    network_context_params->http_cache_enabled = false;
  
@@ -123,7 +123,7 @@ index d914cb5a9a231d4b4cb2ddd8f4f0e7d9b6ee2c47..58d050db96654368f0011eb63bfadccd
 +
    proxy_config_monitor_.AddToNetworkContextParams(network_context_params.get());
  
-   return network_context_params;
+ #if BUILDFLAG(IS_CHROMEOS)
 diff --git a/chrome/browser/profiles/profile_io_data.cc b/chrome/browser/profiles/profile_io_data.cc
 index fdce7329412de6eca2da6d3c189c173c95f0c560..4c4771a4fd7177fb363c1ea91563be2507dec62d 100644
 --- a/chrome/browser/profiles/profile_io_data.cc
@@ -151,10 +151,10 @@ index fdce7329412de6eca2da6d3c189c173c95f0c560..4c4771a4fd7177fb363c1ea91563be25
  }
  
 diff --git a/chrome/browser/ui/login/login_tab_helper.cc b/chrome/browser/ui/login/login_tab_helper.cc
-index fe68c7266d9997ebbf074813b4f71cec5e539b30..687aac646c160716a49798054794a506df53f1db 100644
+index 0965b7f6eb41b5b1cabdf499ccee59e733f04520..0e39a92b2aaa2b05249df0673ee8ffc61caf74c4 100644
 --- a/chrome/browser/ui/login/login_tab_helper.cc
 +++ b/chrome/browser/ui/login/login_tab_helper.cc
-@@ -94,13 +94,16 @@ void LoginTabHelper::DidFinishNavigation(
+@@ -103,13 +103,16 @@ void LoginTabHelper::DidFinishNavigation(
      return;
    }
  
@@ -193,7 +193,7 @@ index 61aa2c63c6bf4c2463d39b67a27e380bcf2927b7..c9ba5e815b5055752049c2c9e6ed6149
      std::string str = webui::GetI18nTemplateHtml(
          ui::ResourceBundle::GetSharedInstance().LoadDataResourceString(
 diff --git a/chrome/installer/util/shell_util.cc b/chrome/installer/util/shell_util.cc
-index cf7fd18c895d9aa0c3ea35f91a13a52edab1b3be..b3a1dce0f074bd945f4aa77b75d8de44b16e73d9 100644
+index c9a4a701a7e69861aa258c1ec3c863d4c48cc421..8ea0e25d55de523e026e38bea484417b90cfc2fa 100644
 --- a/chrome/installer/util/shell_util.cc
 +++ b/chrome/installer/util/shell_util.cc
 @@ -1,4 +1,4 @@
@@ -223,20 +223,20 @@ index 5a8541471e5e30b8c44d1f578f2c56f10b2e630b..b77c7a2cb9ad9893fa6057919de4cc60
            L"https",
            L"irc",
 diff --git a/components/safe_browsing/content/browser/safe_browsing_network_context.cc b/components/safe_browsing/content/browser/safe_browsing_network_context.cc
-index 2c71195692a745b92763fec21a78cbf6457c662c..18dc154e7e26f02e808fda50482eef6b9997d942 100644
+index ae3e12e219afda87715091265bd4f597a5e30586..4d5d013909fd15c09d7724da5bcfd4069bb3ddf4 100644
 --- a/components/safe_browsing/content/browser/safe_browsing_network_context.cc
 +++ b/components/safe_browsing/content/browser/safe_browsing_network_context.cc
-@@ -128,6 +128,10 @@ class SafeBrowsingNetworkContext::SharedURLLoaderFactory
-     network_context_params->file_paths->trigger_migration = trigger_migration_;
-     network_context_params->file_paths->cookie_database_name = base::FilePath(
-         base::FilePath::StringType(kSafeBrowsingBaseFilename) + kCookiesFile);
+@@ -111,6 +111,10 @@ class SafeBrowsingNetworkContext::SharedURLLoaderFactory
+           base::FilePath::StringType(kSafeBrowsingBaseFilename) + kCookiesFile);
+       network_context_params->enable_encrypted_cookies = false;
+     }
 +    // These are needed for PAC scripts that use FTP URLs.
 +#if !BUILDFLAG(DISABLE_FTP_SUPPORT)
 +    network_context_params->enable_ftp_url_support = true;
 +#endif  // !BUILDFLAG(DISABLE_FTP_SUPPORT)
-     network_context_params->enable_encrypted_cookies = false;
  
      return network_context_params;
+   }
 diff --git a/content/browser/browser_url_handler_impl.cc b/content/browser/browser_url_handler_impl.cc
 index d18502824afd012e4566d6b48f7f05529f041e86..7a4406fada45a7cedb52b127cdfc0d5cf78ac2a8 100644
 --- a/content/browser/browser_url_handler_impl.cc
@@ -250,10 +250,10 @@ index d18502824afd012e4566d6b48f7f05529f041e86..7a4406fada45a7cedb52b127cdfc0d5c
        url::kFileScheme,
        url::kFileSystemScheme,
 diff --git a/content/browser/security/cpsp/child_process_security_policy_impl.cc b/content/browser/security/cpsp/child_process_security_policy_impl.cc
-index 9b3cc66949b37d9344736561fc87439a50987359..3ce3a8abd2875da02d240c8abb5a4c341af4dd95 100644
+index abac6444fea518fde6572ff02a135df10d37ce1d..2e490b2d27c6917712dfb8cd5ce0b2f13b86128c 100644
 --- a/content/browser/security/cpsp/child_process_security_policy_impl.cc
 +++ b/content/browser/security/cpsp/child_process_security_policy_impl.cc
-@@ -1211,6 +1211,9 @@ void ChildProcessSecurityPolicyImpl::RegisterDefaultSchemes() {
+@@ -1227,6 +1227,9 @@ void ChildProcessSecurityPolicyImpl::RegisterDefaultSchemes() {
    RegisterWebSafeScheme(url::kWsScheme);
    RegisterWebSafeScheme(url::kWssScheme);
  #endif  // BUILDFLAG(ENABLE_WEBSOCKETS)
@@ -264,10 +264,10 @@ index 9b3cc66949b37d9344736561fc87439a50987359..3ce3a8abd2875da02d240c8abb5a4c34
  
    // TODO(nick): https://crbug.com/651534 blob: and filesystem: schemes embed
 diff --git a/content/public/common/content_switches.cc b/content/public/common/content_switches.cc
-index aeec68d9de48351df2e8236ad5c1f1f3c2ee5740..7027e54db494aa113c5259fc7af74f26dfdba6ad 100644
+index bb9949e32bbc0aae9abe0888eeae984d9f2d2568..688552c5214f7c8dcacb8ceb1b3d56ea398c35a7 100644
 --- a/content/public/common/content_switches.cc
 +++ b/content/public/common/content_switches.cc
-@@ -333,6 +333,9 @@ const char kEnableBlinkTestFeatures[] = "enable-blink-test-features";
+@@ -330,6 +330,9 @@ const char kEnableBlinkTestFeatures[] = "enable-blink-test-features";
  // Exposes the window.internals object in JavaScript for testing.
  const char kExposeInternalsForTesting[] = "expose-internals-for-testing";
  
@@ -278,10 +278,10 @@ index aeec68d9de48351df2e8236ad5c1f1f3c2ee5740..7027e54db494aa113c5259fc7af74f26
  const char kDisableOriginTrialControlledBlinkFeatures[] =
      "disable-origin-trial-controlled-blink-features";
 diff --git a/content/public/common/content_switches.h b/content/public/common/content_switches.h
-index 83d9cfb6ff52ece709f958210504d13c4e89de89..36ec13c21238d920f3aaa330e8184c66aa2440f8 100644
+index ebb5a0dd378c5c8e20720407792761f3d5e0059e..85ad3b3c05987ea78a3df9a9004528e1af40ee52 100644
 --- a/content/public/common/content_switches.h
 +++ b/content/public/common/content_switches.h
-@@ -103,6 +103,7 @@ CONTENT_EXPORT extern const char kEnableExperimentalCookieFeatures[];
+@@ -102,6 +102,7 @@ CONTENT_EXPORT extern const char kEnableExperimentalCookieFeatures[];
  CONTENT_EXPORT extern const char kEnableExperimentalWebAssemblyFeatures[];
  CONTENT_EXPORT extern const char kEnableExperimentalWebPlatformFeatures[];
  CONTENT_EXPORT extern const char kEnableBlinkTestFeatures[];
@@ -290,10 +290,10 @@ index 83d9cfb6ff52ece709f958210504d13c4e89de89..36ec13c21238d920f3aaa330e8184c66
  CONTENT_EXPORT extern const char kEnableGpuMemoryBufferVideoFrames[];
  CONTENT_EXPORT extern const char kEnableIsolatedWebAppsInRenderer[];
 diff --git a/content/public/renderer/render_frame.h b/content/public/renderer/render_frame.h
-index 4a6bef0d837850998214ea2d5aac7e7879086e8b..a52a10579d697ed1925a939d925e83108d796ae1 100644
+index bcddc243444076e6488a5b45a7625c0eb8ab1c5f..2bcd54a3b779b7d042ebdf5f9c27e081d1f4e7c3 100644
 --- a/content/public/renderer/render_frame.h
 +++ b/content/public/renderer/render_frame.h
-@@ -159,6 +159,9 @@ class CONTENT_EXPORT RenderFrame :
+@@ -126,6 +126,9 @@ class CONTENT_EXPORT RenderFrame : public base::SupportsUserData {
    virtual blink::AssociatedInterfaceProvider*
    GetRemoteAssociatedInterfaces() = 0;
  
@@ -304,10 +304,10 @@ index 4a6bef0d837850998214ea2d5aac7e7879086e8b..a52a10579d697ed1925a939d925e8310
    virtual void SetSelectedText(const std::u16string& selection_text,
                                 size_t offset,
 diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
-index ca04d96bd8681ffb68f8fb0ac1f505c6916622bb..55c21159715570d720e7f6e6988805b0ea431a70 100644
+index 05d01edc807390d33b87e47021cd5c4d4dbce364..dcc85af4f7e6c621d92be9da298516ddf77aa191 100644
 --- a/content/renderer/render_frame_impl.cc
 +++ b/content/renderer/render_frame_impl.cc
-@@ -2487,6 +2487,10 @@ RenderFrameImpl::GetRemoteAssociatedInterfaces() {
+@@ -2309,6 +2309,10 @@ RenderFrameImpl::GetRemoteAssociatedInterfaces() {
    return remote_associated_interfaces_.get();
  }
  
@@ -319,10 +319,10 @@ index ca04d96bd8681ffb68f8fb0ac1f505c6916622bb..55c21159715570d720e7f6e6988805b0
                                        size_t offset,
                                        const gfx::Range& range) {
 diff --git a/content/renderer/render_frame_impl.h b/content/renderer/render_frame_impl.h
-index e202a622114dcc4c34e1a5d25ccc347e485df5e0..a217c792ea5d6834b536d39368e481c99fff5a94 100644
+index 05a780fe65703ca5ec3108d00f5246e1a3d1a916..95f34e7e457a816c359b6a359aa5bcc7d2b4a32b 100644
 --- a/content/renderer/render_frame_impl.h
 +++ b/content/renderer/render_frame_impl.h
-@@ -361,6 +361,7 @@ class CONTENT_EXPORT RenderFrameImpl
+@@ -356,6 +356,7 @@ class CONTENT_EXPORT RenderFrameImpl
        mojo::ScopedMessagePipeHandle interface_pipe) override;
    blink::AssociatedInterfaceRegistry* GetAssociatedInterfaceRegistry() override;
    blink::AssociatedInterfaceProvider* GetRemoteAssociatedInterfaces() override;
@@ -343,7 +343,7 @@ index d4ae4f54554c0ade3f73ebe438e5eae91c84f954..c69d9d8b069b66fde5d6d07d5d37625c
  #import "net/http/http_network_session.h"
  #import "net/http/http_server_properties.h"
 diff --git a/net/BUILD.gn b/net/BUILD.gn
-index 67db0dea153d1b0344de2f2b6b1a663f207ea136..8b9597bd0d4c04980ff115795ee7b894c29021a7 100644
+index c31b73489960251272818cf1063244a05f1b902e..2148a2987bdc346a5abf1330a27d66cb2ee0028b 100644
 --- a/net/BUILD.gn
 +++ b/net/BUILD.gn
 @@ -74,6 +74,7 @@ buildflag_header("buildflags") {
@@ -354,7 +354,7 @@ index 67db0dea153d1b0344de2f2b6b1a663f207ea136..8b9597bd0d4c04980ff115795ee7b894
      "ENABLE_MDNS=$enable_mdns",
      "ENABLE_REPORTING=$enable_reporting",
      "ENABLE_WEBSOCKETS=$enable_websockets",
-@@ -1836,6 +1837,41 @@ component("net") {
+@@ -1895,6 +1896,41 @@ component("net") {
      ]
    }
  
@@ -396,7 +396,7 @@ index 67db0dea153d1b0344de2f2b6b1a663f207ea136..8b9597bd0d4c04980ff115795ee7b894
    if (enable_websockets) {
      sources += [
        "server/http_connection.cc",
-@@ -4291,6 +4327,7 @@ fuzzer_test("net_spdy_headers_to_http_response_headers_fuzzer") {
+@@ -4376,6 +4412,7 @@ fuzzer_test("net_spdy_headers_to_http_response_headers_fuzzer") {
    libfuzzer_options = [ "max_len = 512" ]
  }
  
@@ -405,7 +405,7 @@ index 67db0dea153d1b0344de2f2b6b1a663f207ea136..8b9597bd0d4c04980ff115795ee7b894
    sources = [ "base/unescape_url_component_fuzzer.cc" ]
    deps = [
 diff --git a/net/DEPS b/net/DEPS
-index 5385d554186dfec3691c152f34b1ef50d5e523e1..72a7cc54a52afe2b28940200fa9918703eccbb34 100644
+index 6bf7ba430553e35f74f8541ac40364bb7f95e718..847552660cb91df3f50db27895828f619df83b41 100644
 --- a/net/DEPS
 +++ b/net/DEPS
 @@ -33,6 +33,14 @@ specific_include_rules = {
@@ -549,10 +549,10 @@ index 51d5349547a4a41589cdab18a5496529445d3b42..2d806472b5e7cafbfb59230bf91d03b3
  // PKCS #12 import failed due to incorrect password.
  NET_ERROR(PKCS12_IMPORT_BAD_PASSWORD, -701)
 diff --git a/net/base/port_util.cc b/net/base/port_util.cc
-index 41cbfcaaccc5594aa464ab847a81719fdfccb4b4..a68729fbe42c5298f7f0cffbbb90474ab3a469a4 100644
+index ec8aad5c578be1167e857c2d6cddc8db937623ff..26bb962cf1143d5471caf9aeb4c94c753b0ab139 100644
 --- a/net/base/port_util.cc
 +++ b/net/base/port_util.cc
-@@ -186,6 +186,11 @@ bool IsPortAllowedForScheme(int port, std::string_view url_scheme) {
+@@ -208,6 +208,11 @@ bool IsPortAllowedForScheme(int port, std::string_view url_scheme) {
      return true;
    }
  
@@ -565,10 +565,10 @@ index 41cbfcaaccc5594aa464ab847a81719fdfccb4b4..a68729fbe42c5298f7f0cffbbb90474a
    // schemes.
    for (int restricted_port : kRestrictedPorts) {
 diff --git a/net/docs/proxy.md b/net/docs/proxy.md
-index 08d7b66dff74e9d672cd1685893808206a32aa14..02b37bfe7412fced22e02c1b5d64e65bbfce3314 100644
+index 5fcbe7be30b79d342e268f4baf404d7995e68228..136cd9742270f4e873484912470a4621a0c649ca 100644
 --- a/net/docs/proxy.md
 +++ b/net/docs/proxy.md
-@@ -109,6 +109,7 @@ about an HTTP proxy.
+@@ -115,6 +115,7 @@ about an HTTP proxy.
  
  When using an HTTP proxy in Chrome, name resolution is always deferred to the
  proxy. HTTP proxies can proxy `http://`, `https://`, `ws://` and `wss://` URLs.
@@ -4359,10 +4359,10 @@ index 0000000000000000000000000000000000000000..53d58d778a3a0f9ed34d93faec25b4d8
 +
 +#endif  // NET_FTP_FTP_UTIL_H_
 diff --git a/net/proxy_resolution/pac_file_fetcher_impl.cc b/net/proxy_resolution/pac_file_fetcher_impl.cc
-index 4de14b856427e95e0e5ffd95964b64bd036c9357..76d804c426dc84ea6ae2f09acc38cdab6fcf7afd 100644
+index 9476ff18c2377e4af1a3ce8f5141d46f5773b4e0..00b94de3cca895877701c05c21a0ca29fdfca175 100644
 --- a/net/proxy_resolution/pac_file_fetcher_impl.cc
 +++ b/net/proxy_resolution/pac_file_fetcher_impl.cc
-@@ -332,8 +332,8 @@ PacFileFetcherImpl::PacFileFetcherImpl(URLRequestContext* url_request_context)
+@@ -349,8 +349,8 @@ PacFileFetcherImpl::PacFileFetcherImpl(URLRequestContext* url_request_context)
  }
  
  bool PacFileFetcherImpl::IsUrlSchemeAllowed(const GURL& url) const {
@@ -4503,10 +4503,10 @@ index 0000000000000000000000000000000000000000..c3cb4d8600b9c9516d6af24ea96d143e
 +
 +#endif  // NET_URL_REQUEST_FTP_PROTOCOL_HANDLER_H_
 diff --git a/net/url_request/url_request.h b/net/url_request/url_request.h
-index 460212448b8b7dd06a4b3bd3f6fa39dd3913d78e..06397f4caf70087a4a990031ab9416fe24f740ec 100644
+index 557fa9bb3ec0126b0f595bd4dc9d7a021c769422..b717688e9b95643acd404579d81b300ca2b0edda 100644
 --- a/net/url_request/url_request.h
 +++ b/net/url_request/url_request.h
-@@ -802,7 +802,8 @@ class NET_EXPORT URLRequest : public base::SupportsUserData {
+@@ -801,7 +801,8 @@ class NET_EXPORT URLRequest : public base::SupportsUserData {
    }
  
    // The number of bytes in the raw response body (before any decompression,
@@ -4517,7 +4517,7 @@ index 460212448b8b7dd06a4b3bd3f6fa39dd3913d78e..06397f4caf70087a4a990031ab9416fe
      return received_response_content_length_;
    }
 diff --git a/net/url_request/url_request_context.h b/net/url_request/url_request_context.h
-index f1676812dabbade4be96e9d17ce74313c663e45e..1d840eba71b9fe7218212a6e1502fa47eb7fb15e 100644
+index fed62b338f27a0de43e820b9159eec175e938ba3..ba79e9dda6424bf41d3f773f85bbf2eaeae6f5ce 100644
 --- a/net/url_request/url_request_context.h
 +++ b/net/url_request/url_request_context.h
 @@ -59,6 +59,10 @@ class URLRequest;
@@ -4553,9 +4553,9 @@ index f1676812dabbade4be96e9d17ce74313c663e45e..1d840eba71b9fe7218212a6e1502fa47
 +  raw_ptr<FtpAuthCache> ftp_auth_cache_;
 +#endif  // !BUILDFLAG(DISABLE_FTP_SUPPORT)
 +
-   std::unique_ptr<std::set<raw_ptr<const URLRequest, SetExperimental>>>
-       url_requests_;
+   std::unique_ptr<std::set<raw_ptr<const URLRequest>>> url_requests_;
  
+ #if BUILDFLAG(ENABLE_DEVICE_BOUND_SESSIONS)
 diff --git a/net/url_request/url_request_context_builder.cc b/net/url_request/url_request_context_builder.cc
 index dd9f02403d1bf44dd1b5887b3fa9b15dedc17d8d..515cd065cdb43e840001e1dd968abb33339aef7e 100644
 --- a/net/url_request/url_request_context_builder.cc
@@ -5084,10 +5084,10 @@ index 091a592299eb821bc6106a43433c3ca4236bacc3..8ba690c1c5f20be193fc7d7ec5ba9277
   public:
    // URLRequest::is_for_websockets() must match `is_for_websockets`, or requests
 diff --git a/services/network/network_context.cc b/services/network/network_context.cc
-index b8e4c44459884661aed637befeaa7ce481ab94bf..0e07f67a67a89a14a6e1934fb908cc7233711fc6 100644
+index 3912eefea361c15ae401f42da1b2c3fec0930ce4..6d859b676717aa7476a3103a2e4aab6140c2430b 100644
 --- a/services/network/network_context.cc
 +++ b/services/network/network_context.cc
-@@ -213,6 +213,10 @@
+@@ -214,6 +214,10 @@
  #include "services/network/sct_auditing/sct_auditing_handler.h"
  #endif  // BUILDFLAG(IS_CT_SUPPORTED)
  
@@ -5098,7 +5098,7 @@ index b8e4c44459884661aed637befeaa7ce481ab94bf..0e07f67a67a89a14a6e1934fb908cc72
  #if BUILDFLAG(ENABLE_WEBSOCKETS)
  #include "services/network/websocket.h"
  #include "services/network/websocket_factory.h"
-@@ -3203,6 +3207,14 @@ void NetworkContext::AddAuthCacheEntry(
+@@ -3297,6 +3301,14 @@ void NetworkContext::AddAuthCacheEntry(
      const net::NetworkAnonymizationKey& network_anonymization_key,
      const net::AuthCredentials& credentials,
      AddAuthCacheEntryCallback callback) {
@@ -5113,7 +5113,7 @@ index b8e4c44459884661aed637befeaa7ce481ab94bf..0e07f67a67a89a14a6e1934fb908cc72
    net::HttpAuthCache* http_auth_cache =
        url_request_context_->http_transaction_factory()
            ->GetSession()
-@@ -3227,6 +3239,7 @@ void NetworkContext::AddAuthCacheEntry(
+@@ -3321,6 +3333,7 @@ void NetworkContext::AddAuthCacheEntry(
          network_anonymization_key, challenge.challenge, credentials,
          challenge.path);
    }
@@ -5121,7 +5121,7 @@ index b8e4c44459884661aed637befeaa7ce481ab94bf..0e07f67a67a89a14a6e1934fb908cc72
    std::move(callback).Run();
  }
  
-@@ -3614,6 +3627,12 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
+@@ -3708,6 +3721,12 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
    }
    builder.set_hsts_policy_bypass_list(params_->hsts_policy_bypass_list);
  
@@ -5135,10 +5135,10 @@ index b8e4c44459884661aed637befeaa7ce481ab94bf..0e07f67a67a89a14a6e1934fb908cc72
    bool reporting_enabled = base::FeatureList::IsEnabled(features::kReporting);
    if (reporting_enabled) {
 diff --git a/services/network/public/cpp/features.cc b/services/network/public/cpp/features.cc
-index 75b177504275f4c564a5a67b87cd884f2c31069c..fc87b3065bc329eae690525e95333703de955932 100644
+index 3bf4cfeef8b494b968a441f848f28e8fca45f59f..30535f3cc0afdc9e29b05994bf714d3e93a3775b 100644
 --- a/services/network/public/cpp/features.cc
 +++ b/services/network/public/cpp/features.cc
-@@ -169,6 +169,12 @@ BASE_FEATURE_PARAM(bool,
+@@ -159,6 +159,12 @@ BASE_FEATURE_PARAM(bool,
                     "AcceptCHOffloadForSubframe",
                     false);
  
@@ -5152,10 +5152,10 @@ index 75b177504275f4c564a5a67b87cd884f2c31069c..fc87b3065bc329eae690525e95333703
  BASE_FEATURE(kCorsNonWildcardRequestHeadersSupport,
               base::FEATURE_DISABLED_BY_DEFAULT);
 diff --git a/services/network/public/cpp/features.h b/services/network/public/cpp/features.h
-index 8d962dd1d035ee33e70608ad87f6b119ca493805..7ba7e6e61c8024ea0eb703598ec1c523cf3faba9 100644
+index 075eae797719c7915b69cab384a01802da1adc92..95bb94efd67a74971dba544ceb8341ec58af56df 100644
 --- a/services/network/public/cpp/features.h
 +++ b/services/network/public/cpp/features.h
-@@ -167,6 +167,9 @@ BASE_DECLARE_FEATURE(kFrameTopHeader);
+@@ -155,6 +155,9 @@ BASE_DECLARE_FEATURE(kFrameTopHeader);
  COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
  BASE_DECLARE_FEATURE(kFrameAncestorsHeader);
  
@@ -5166,10 +5166,10 @@ index 8d962dd1d035ee33e70608ad87f6b119ca493805..7ba7e6e61c8024ea0eb703598ec1c523
  // redirects, following 4.4. HTTP-redirect fetch:
  // https://fetch.spec.whatwg.org/#http-redirect-fetch
 diff --git a/services/network/public/cpp/simple_url_loader.cc b/services/network/public/cpp/simple_url_loader.cc
-index 9ddbee989c356a4be18457337586775c62545db0..f23ef7fef1aca34c2ca3855d63e0471432876678 100644
+index 287d5faf83a37d64790b1a6367a1a72ada49007c..aecc9c268f5f6a43415c456c5d316ed0d08b0b22 100644
 --- a/services/network/public/cpp/simple_url_loader.cc
 +++ b/services/network/public/cpp/simple_url_loader.cc
-@@ -1996,7 +1996,7 @@ void SimpleURLLoaderImpl::OnReceiveResponse(
+@@ -1880,7 +1880,7 @@ void SimpleURLLoaderImpl::OnReceiveResponse(
  
    // Assume a 200 response unless headers were received indicating otherwise.
    // No headers indicates this was not a real HTTP response (Could be a file
@@ -5210,7 +5210,7 @@ index 999ff62b99a1829a836c63d8ce56fa76c5102552..656446b0e8baa6628d7f8cb075426c82
  
  GURL SerializeResponseUrlForReporting(const GURL& url) {
 diff --git a/services/network/public/mojom/network_context.mojom b/services/network/public/mojom/network_context.mojom
-index 13555304ffcdc1decf9b5da8e86c09e75fa796e1..0eb53a8e563300a341e125e4ea25c18ba6211f82 100644
+index 625bb57ad303ee26bebbb8c50fef6ad86420fafa..1a59660e76c7241a9308c7fa9a3ede98cf3c0a43 100644
 --- a/services/network/public/mojom/network_context.mojom
 +++ b/services/network/public/mojom/network_context.mojom
 @@ -430,6 +430,10 @@ struct NetworkContextParams {
@@ -5224,7 +5224,7 @@ index 13555304ffcdc1decf9b5da8e86c09e75fa796e1..0eb53a8e563300a341e125e4ea25c18b
    // Whether or not to check the Android platform's cleartext policy for
    // requests. Under some conditions, Android may advise us to block cleartext
    // traffic.
-@@ -1873,12 +1877,14 @@ interface NetworkContext {
+@@ -1935,12 +1939,14 @@ interface NetworkContext {
    LoadHttpAuthCacheProxyEntries(mojo_base.mojom.UnguessableToken cache_key)
        => ();
  
@@ -5260,10 +5260,10 @@ index b6da61a76551f1de95b8cfb0a1167b14040f3dd1..2012846a800d7ab9b30c2e37b7da17b7
    virtual void SetCodeCacheHost(
        CrossVariantMojoRemote<mojom::CodeCacheHostInterfaceBase> code_cache_host,
 diff --git a/third_party/blink/renderer/core/loader/document_loader.cc b/third_party/blink/renderer/core/loader/document_loader.cc
-index 2f6e51b7993093902cd506e2d0540d0a1afa7802..9ffa728b209bf7c64a8a30f62008b9c62e9e6893 100644
+index 706cd17bbed2a76a39664af88c42d29d087c5a40..a3924ba98dfe6e62b0f8b96e1114fe6383fe938a 100644
 --- a/third_party/blink/renderer/core/loader/document_loader.cc
 +++ b/third_party/blink/renderer/core/loader/document_loader.cc
-@@ -173,6 +173,7 @@
+@@ -177,6 +177,7 @@
  #include "third_party/blink/renderer/platform/loader/fetch/resource_timing_utils.h"
  #include "third_party/blink/renderer/platform/loader/fetch/unique_identifier.h"
  #include "third_party/blink/renderer/platform/loader/fetch/url_loader/navigation_body_loader.h"
@@ -5271,7 +5271,7 @@ index 2f6e51b7993093902cd506e2d0540d0a1afa7802..9ffa728b209bf7c64a8a30f62008b9c6
  #include "third_party/blink/renderer/platform/loader/static_data_navigation_body_loader.h"
  #include "third_party/blink/renderer/platform/mhtml/archive_resource.h"
  #include "third_party/blink/renderer/platform/mhtml/mhtml_archive.h"
-@@ -432,6 +433,7 @@ struct SameSizeAsDocumentLoader
+@@ -455,6 +456,7 @@ struct SameSizeAsDocumentLoader
    bool text_fragment_token_had_trusted_initiator;
    String internal_scroll_to_text_fragment;
    bool was_discarded;
@@ -5279,7 +5279,7 @@ index 2f6e51b7993093902cd506e2d0540d0a1afa7802..9ffa728b209bf7c64a8a30f62008b9c6
    bool loading_main_document_from_mhtml_archive;
    bool loading_srcdoc;
    KURL fallback_base_url;
-@@ -1425,7 +1427,7 @@ void DocumentLoader::BodyDataReceivedImpl(BodyData& data) {
+@@ -1456,7 +1458,7 @@ void DocumentLoader::BodyDataReceivedImpl(BodyData& data) {
    DCHECK(!frame_->GetPage()->Paused());
    time_of_last_data_received_ = clock_->NowTicks();
  
@@ -5288,7 +5288,7 @@ index 2f6e51b7993093902cd506e2d0540d0a1afa7802..9ffa728b209bf7c64a8a30f62008b9c6
      // 1) Ftp directory listings accumulate data buffer and transform it later
      //    to the actual document content.
      // 2) Mhtml archives accumulate data buffer and parse it as mhtml later
-@@ -1548,6 +1550,12 @@ void DocumentLoader::FinishedLoading(base::TimeTicks finish_time) {
+@@ -1579,6 +1581,12 @@ void DocumentLoader::FinishedLoading(base::TimeTicks finish_time) {
           MainThreadDebugger::Instance(frame_->DomWindow()->GetIsolate())
               ->IsPaused());
  
@@ -5301,7 +5301,7 @@ index 2f6e51b7993093902cd506e2d0540d0a1afa7802..9ffa728b209bf7c64a8a30f62008b9c6
    if (loading_main_document_from_mhtml_archive_ && state_ < kCommitted) {
      // The browser process should block any navigation to an MHTML archive
      // inside iframes. See NavigationRequest::OnResponseStarted().
-@@ -1701,6 +1709,17 @@ DocumentPolicy::ParsedDocumentPolicy DocumentLoader::CreateDocumentPolicy() {
+@@ -1732,6 +1740,17 @@ DocumentPolicy::ParsedDocumentPolicy DocumentLoader::CreateDocumentPolicy() {
  void DocumentLoader::HandleResponse() {
    DCHECK(frame_);
  
@@ -5320,10 +5320,10 @@ index 2f6e51b7993093902cd506e2d0540d0a1afa7802..9ffa728b209bf7c64a8a30f62008b9c6
    // navigation to render fallback content. Static data commits (e.g.
    // javascript: URLs after document.open(), MHTML subframes, or synthetic test
 diff --git a/third_party/blink/renderer/core/loader/document_loader.h b/third_party/blink/renderer/core/loader/document_loader.h
-index de83c37e34ebf9b7daacb32c049ba5612148f66f..ec646db36c820dd46219c1162bfaf437e3ee97d0 100644
+index 181f90370d2d44f46423eb07a7cb7c01342b06d6..2359de0fd64438ded0c3671f25bdd498191308f6 100644
 --- a/third_party/blink/renderer/core/loader/document_loader.h
 +++ b/third_party/blink/renderer/core/loader/document_loader.h
-@@ -368,6 +368,8 @@ class CORE_EXPORT DocumentLoader : public GarbageCollected<DocumentLoader>,
+@@ -374,6 +374,8 @@ class CORE_EXPORT DocumentLoader : public GarbageCollected<DocumentLoader>,
      return devtools_navigation_token_;
    }
  
@@ -5332,7 +5332,7 @@ index de83c37e34ebf9b7daacb32c049ba5612148f66f..ec646db36c820dd46219c1162bfaf437
    UseCounterImpl& GetUseCounter() { return use_counter_; }
  
    PrefetchedSignedExchangeManager* GetPrefetchedSignedExchangeManager() const;
-@@ -836,6 +838,8 @@ class CORE_EXPORT DocumentLoader : public GarbageCollected<DocumentLoader>,
+@@ -831,6 +833,8 @@ class CORE_EXPORT DocumentLoader : public GarbageCollected<DocumentLoader>,
    // See WebNavigationParams for definition.
    const bool was_discarded_ = false;
  
@@ -5342,10 +5342,10 @@ index de83c37e34ebf9b7daacb32c049ba5612148f66f..ec646db36c820dd46219c1162bfaf437
    // |archive_| to be created. Nested documents will also inherit from the same
    // |archive_|, but won't have |loading_main_document_from_mhtml_archive_| set.
 diff --git a/third_party/blink/renderer/platform/loader/BUILD.gn b/third_party/blink/renderer/platform/loader/BUILD.gn
-index 0d9efc194fa77d2b82acf964afe1c4b215f292a3..159835a835fa16ae6181b1ab9cd3a0ecf8d05f78 100644
+index 595417d69c78ca1b3f1bd731b5fddb0a99c26581..ea48b913e9ab4f862331045bfc598ec4a5cbdbc8 100644
 --- a/third_party/blink/renderer/platform/loader/BUILD.gn
 +++ b/third_party/blink/renderer/platform/loader/BUILD.gn
-@@ -184,6 +184,8 @@ blink_platform_sources("loader") {
+@@ -185,6 +185,8 @@ blink_platform_sources("loader") {
      "fetch/worker_resource_timing_notifier.h",
      "integrity_report.cc",
      "integrity_report.h",

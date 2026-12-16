@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/content/gpu/BUILD.gn b/content/gpu/BUILD.gn
-index 15aed10aab990bb7a7590ef6d56d15c5439d3dfe..00c892af16b06b28bb527c71e1b8ec68b201be98 100644
+index cf5266a796cb2c6bd9ed18bc2d78ce275eadde07..feda1756991f6b35801219a4be49ab4774c0d40a 100644
 --- a/content/gpu/BUILD.gn
 +++ b/content/gpu/BUILD.gn
 @@ -1,4 +1,4 @@

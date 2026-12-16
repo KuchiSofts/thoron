@@ -35,7 +35,7 @@ index cdac1f1c7aedc5b02022f4b0b608e354360abd4f..2660dc421ef7f63c75577a02c5f2d0a3
      {true, ui::VKEY_BROWSER_FORWARD, ui::EF_CONTROL_DOWN,
       AcceleratorAction::kFocusNextPane},
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index f074c958b05748030fc9e16436e53ffa8f622cc6..b5cef3cb2411d36f91708b21a95aa931ba09a04d 100644
+index dc3c34de6e00c923c6f111917407b3c5cfe493c5..1e7bd3a70da44a911aba97cbbed01e40bb4c2fba 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -1,4 +1,4 @@
@@ -56,16 +56,16 @@ index f074c958b05748030fc9e16436e53ffa8f622cc6..b5cef3cb2411d36f91708b21a95aa931
      {ui::VKEY_W, ui::EF_PLATFORM_ACCELERATOR, IDC_CLOSE_TAB},
      {ui::VKEY_W, ui::EF_SHIFT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
       IDC_CLOSE_WINDOW},
-@@ -172,7 +175,7 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
-     {ui::VKEY_L, ui::EF_SHIFT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
-      IDC_TOGGLE_VERTICAL_TABS_COLLAPSE},
+@@ -177,7 +180,7 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
+     {ui::VKEY_M, ui::EF_SHIFT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
+      IDC_SHOW_AVATAR_MENU},
  #if BUILDFLAG(ENABLE_PRINTING)
 -    {ui::VKEY_P, ui::EF_SHIFT_DOWN | ui::EF_CONTROL_DOWN, IDC_BASIC_PRINT},
 +    {ui::VKEY_P, ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR, IDC_BASIC_PRINT},
  #endif  // BUILDFLAG(ENABLE_PRINTING)
      {ui::VKEY_A, ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN,
       IDC_FOCUS_INACTIVE_POPUP_FOR_ACCESSIBILITY},
-@@ -419,11 +422,11 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+@@ -416,11 +419,11 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
      // kUIDebugAcceleratorMap contains Ctrl+Alt keys but we don't enable those
      // for the public.
  #if DCHECK_IS_ON() && BUILDFLAG(IS_WIN)
@@ -80,7 +80,7 @@ index f074c958b05748030fc9e16436e53ffa8f622cc6..b5cef3cb2411d36f91708b21a95aa931
  
  #if !BUILDFLAG(IS_ANDROID)
 diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-index 7182077016dc6e932a039a6f0fd75f939dca50a9..1e90219be49fa108b5ced13496b75e56b26e5f35 100644
+index f097095ce62f93b929cfee909d61c99833d0c939..b199c2e120b053e17215e4bc20250427b2d1427b 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 @@ -1,4 +1,4 @@

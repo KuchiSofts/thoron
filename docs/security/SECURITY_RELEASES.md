@@ -120,7 +120,9 @@ Commands are run from the repository root in the build window of
 
    `apply` must end with `0 rejects`. It applies with Git's `core.autocrlf` off whatever the PC says
    (Git for Windows turns it on, and then `git apply` writes CRLF ends and can damage a binary file a
-   patch adds). Anything applied by hand gets `git -c core.autocrlf=false apply`. To start over, reset
+   patch adds). Anything applied by hand gets `git -c core.autocrlf=false apply`. The checkout itself must
+   have LF ends too: set `core.autocrlf false` in `src` and its nested repositories before the first sync, or
+   the patches of `third_party/ffmpeg` do not apply (as on 160, `docs/build/M160_REBASE.md`). To start over, reset
    the main checkout **and** the nested repositories the series patches (`third_party/ffmpeg`, `v8`,
    `third_party/search_engines_data/resources`, `third_party/zstd/src`); a reset of `src` alone leaves
    their half-applied state behind. When a patch no longer fits, `thoron-build rebase-merge` moves the

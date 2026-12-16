@@ -10,10 +10,10 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/ffmpeg_generated.gni b/ffmpeg_generated.gni
-index a984404db593c8f92f30ff80dbab2bcecababd21..121258b5acc9a8df35efe2e0422778866755d1d6 100644
+index 97d3fe37efbca413e1f5b7ddd254c06dec8dbe83..cb5417963652cf83672280b3474350393a9907cd 100644
 --- a/ffmpeg_generated.gni
 +++ b/ffmpeg_generated.gni
-@@ -381,6 +381,7 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -380,6 +380,7 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
  
    ffmpeg_c_sources += [
      "libavcodec/x86/hevc/dsp_init.c",
@@ -21,7 +21,7 @@ index a984404db593c8f92f30ff80dbab2bcecababd21..121258b5acc9a8df35efe2e042277886
      "libavcodec/x86/h26x/h2656dsp.c",
      "libavcodec/x86/ac3dsp_init.c",
    ]
-@@ -392,6 +393,7 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -391,6 +392,7 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
        "libavcodec/x86/hevc/dequant.asm",
        "libavcodec/x86/hevc/idct.asm",
        "libavcodec/x86/hevc/mc.asm",

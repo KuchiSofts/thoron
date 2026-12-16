@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index c1d4e6d6005b8e4a908ead1561920a477d855bcb..6c349934e404348675395293cad0281948c0a96c 100644
+index 6a9971c5d8541dbdda26cd122b40e8b897c7d609..37668e29e07cbd914b7a348db0f8e1db61fe5e39 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -14217,6 +14217,10 @@ Please help our engineers fix this problem. Tell us what happened right before y
+@@ -14126,6 +14126,10 @@ Please help our engineers fix this problem. Tell us what happened right before y
          </message>
        </if>
  
@@ -173,7 +173,7 @@ index e359e9cc62b7ed934bb44b4c7fe7aeec0b799e12..a60ef69fe87ceb51c4355db5ba9a9035
    switch (result) {
      case WarnBeforeClosingResult::kOkToClose:
 diff --git a/chrome/browser/ui/unload_controller.h b/chrome/browser/ui/unload_controller.h
-index e8dac602beb8c5b4887298eb0c6bb5590d7f753e..b661e0767b72f335f1dfb6e837163430274e7698 100644
+index 1f1824fe1bf9fc327fe7009fd8ac468e24be15a0..123b614f3f15f0afea1fce76bc563321ad5d523d 100644
 --- a/chrome/browser/ui/unload_controller.h
 +++ b/chrome/browser/ui/unload_controller.h
 @@ -16,6 +16,7 @@
@@ -194,7 +194,7 @@ index e8dac602beb8c5b4887298eb0c6bb5590d7f753e..b661e0767b72f335f1dfb6e837163430
    base::WeakPtr<UnloadController> GetWeakPtr();
  
   private:
-@@ -294,6 +298,8 @@ class UnloadController : public WebContentsCollection::Observer,
+@@ -293,6 +297,8 @@ class UnloadController : public WebContentsCollection::Observer,
    // downloads running.
    void InProgressDownloadResponse(bool cancel_downloads);
  
@@ -203,7 +203,7 @@ index e8dac602beb8c5b4887298eb0c6bb5590d7f753e..b661e0767b72f335f1dfb6e837163430
   private:
    void RenderProcessGone(content::WebContents* web_contents,
                           base::TerminationStatus status) override;
-@@ -448,6 +454,9 @@ class UnloadController : public WebContentsCollection::Observer,
+@@ -447,6 +453,9 @@ class UnloadController : public WebContentsCollection::Observer,
    CancelDownloadConfirmationState cancel_download_confirmation_state_ =
        CancelDownloadConfirmationState::kNotPrompted;
  

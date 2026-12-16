@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/third_party/blink/renderer/modules/webaudio/audio_context.cc b/third_party/blink/renderer/modules/webaudio/audio_context.cc
-index 2640cbbe2d42bf70540e790fb58f5a55fc07e532..c6e1add8d3406d90b2eb0a01fc419cb64af46552 100644
+index 946ce4bd407d2db524a37f8d1b66925e64c7b3a8..e9c442949de1ce5dc720fe4c19b91434eecf98a7 100644
 --- a/third_party/blink/renderer/modules/webaudio/audio_context.cc
 +++ b/third_party/blink/renderer/modules/webaudio/audio_context.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 2640cbbe2d42bf70540e790fb58f5a55fc07e532..c6e1add8d3406d90b2eb0a01fc419cb6
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -1555,7 +1555,13 @@ AutoplayPolicy::Type AudioContext::GetAutoplayPolicy() const {
+@@ -1575,7 +1575,13 @@ AutoplayPolicy::Type AudioContext::GetAutoplayPolicy() const {
    LocalDOMWindow* window = GetWindow();
    DCHECK(window);
  

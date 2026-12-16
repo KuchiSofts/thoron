@@ -9,7 +9,7 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/app/theme/webui_theme_resources.grd b/chrome/app/theme/webui_theme_resources.grd
-index 942eb8bd87ed7a9943ace330ceae4414ebe6ea3c..3443b94356b3ba580c3430a22357e27d8eb5d27e 100644
+index dcef1a70310300564969f15e79f26b899c21f4f9..f270a60200de24f894146ca973d3fa60d99ea37c 100644
 --- a/chrome/app/theme/webui_theme_resources.grd
 +++ b/chrome/app/theme/webui_theme_resources.grd
 @@ -31,14 +31,7 @@
@@ -25,13 +25,13 @@ index 942eb8bd87ed7a9943ace330ceae4414ebe6ea3c..3443b94356b3ba580c3430a22357e27d
 -        <structure type="chrome_scaled_image" name="IDR_PRODUCT_THORIUM_ELEMENT" file="chromium/thorium_element.png" />
 -        <structure type="chrome_scaled_image" name="IDR_PRODUCT_THORIUM_GUY" file="chromium/thorium_guy.png" />
        </if>
-       <if expr="not is_android">
-         <structure type="chrome_scaled_image" name="IDR_PROFILE_AVATAR_0" file="common/profile_avatar_generic.png" />
+       <structure type="chrome_scaled_image" name="IDR_PROFILE_AVATAR_26" file="common/profile_avatar_placeholder.png" />
+       <if expr="not is_android and not is_chromeos">
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 3b71747598eaa3956d5d7aca8e73fb3215a32e1b..af1d4d3f1a0660ff4286940c7d7dab6cb1b53669 100644
+index 2a30adac3080b63e4bd056cfdbb6dc4e3192edc5..79e7afcbbe21cc0d5a4245b83d65b99261e517d6 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-@@ -332,8 +332,6 @@ void RegisterChromeWebUIConfigs() {
+@@ -327,8 +327,6 @@ void RegisterChromeWebUIConfigs() {
    map.AddWebUIConfig(std::make_unique<SuggestInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<SyncInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<ThoriumAuthorsUIConfig>());
@@ -208,7 +208,7 @@ index 7b49e470486f440b31fcb285c9d5a5b2452ecd19..d3c2d8607f5956b617a52042a67b49d4
        kChromeUIAppServiceInternalsHost,
  #endif
 diff --git a/chrome/common/webui_url_constants.h b/chrome/common/webui_url_constants.h
-index 2167a1253fa0815a65f1a8ab3039ab93781f029c..6232ece28d4fcc034b4b7519bc07af9beecbc9d4 100644
+index abe671dac99981afd59714926bd15136adfef295..6226d118a396cb750a7b1e58c2cd3f5e39ae3ab3 100644
 --- a/chrome/common/webui_url_constants.h
 +++ b/chrome/common/webui_url_constants.h
 @@ -33,10 +33,6 @@ namespace chrome {

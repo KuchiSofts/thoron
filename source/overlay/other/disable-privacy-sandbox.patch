@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/content/common/features.cc b/content/common/features.cc
-index 1c2756664e89e6019339bab7424515195fd44581..e2028fe33c3429edfe3746e149b538f80434b76f 100644
+index 894274519e8b690ce0e9abb58c84da20b0f27fa2..73fdb5d14eef3f4ffd8718617e56889e41864fa7 100644
 --- a/content/common/features.cc
 +++ b/content/common/features.cc
-@@ -633,7 +633,7 @@ BASE_FEATURE(kPriorityOverridePendingViews, base::FEATURE_ENABLED_BY_DEFAULT);
+@@ -660,7 +660,7 @@ BASE_FEATURE(kPriorityOverridePendingViews, base::FEATURE_ENABLED_BY_DEFAULT);
  // Enables exposure of the core milestone 1 (M1) APIs in the renderer without an
  // origin trial token: Attribution Reporting, FLEDGE, Topics.
  BASE_FEATURE(kPrivacySandboxAdsAPIsM1Override,
@@ -17,10 +17,10 @@ index 1c2756664e89e6019339bab7424515195fd44581..e2028fe33c3429edfe3746e149b538f8
  #if BUILDFLAG(IS_ANDROID)
  // When disabled("legacy behavior") it resets ongoing gestures when window loses
 diff --git a/third_party/blink/common/features.cc b/third_party/blink/common/features.cc
-index 096d00576cb6188e1eb633e260b4e0c6d8d8c6b0..d8719a603c90d3e92a625550c5d99609ffe1fa30 100644
+index 5ed0931c6a77c1928214af2fd4555eb31493ff94..7f99f72036b31daa0a909c798a70a66f54e02b3a 100644
 --- a/third_party/blink/common/features.cc
 +++ b/third_party/blink/common/features.cc
-@@ -138,7 +138,7 @@ BASE_FEATURE(kAllowDatapipeDrainedAsBytesConsumerInBFCache,
+@@ -146,7 +146,7 @@ BASE_FEATURE(kAllowDatapipeDrainedAsBytesConsumerInBFCache,
  
  // Enables URN URLs like those produced by Protected Audience auctions to be
  // displayed by iframes (instead of requiring fenced frames).

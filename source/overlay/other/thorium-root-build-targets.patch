@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/BUILD.gn b/BUILD.gn
-index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd29fe81679 100644
+index 0e7883ef956b118958844aa06d2e8f02f4fa580e..37a49709d4b046e9a2c64b2817ec15a41edab39d 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd2
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -75,6 +75,106 @@ if (is_official_build) {
+@@ -78,6 +78,106 @@ if (is_official_build) {
    assert(!is_component_build)
  }
  
@@ -120,7 +120,7 @@ index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd2
  # The `gn_all` target is used to list all of the main targets in the build, so
  # that we can figure out which BUILD.gn files to process, following the process
  # described at the top of this file.
-@@ -199,7 +299,7 @@ group("gn_all") {
+@@ -202,7 +302,7 @@ group("gn_all") {
          "//components/url_formatter/tools:format_url",
          "//components/viz:viz_perftests",
          "//components/viz:viz_unittests",
@@ -129,7 +129,7 @@ index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd2
          "//content/test:content_browsertests",
          "//content/test:content_unittests",
          "//device:device_unittests",
-@@ -321,7 +421,7 @@ group("gn_all") {
+@@ -324,7 +424,7 @@ group("gn_all") {
          ":views_examples",
          "//ui/views:views_unittests",
          "//ui/views/examples:views_examples_unittests",
@@ -138,7 +138,7 @@ index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd2
        ]
      }
  
-@@ -1243,7 +1343,7 @@ if (use_blink && !is_cronet_build) {
+@@ -1252,7 +1352,7 @@ if (use_blink && !is_cronet_build) {
      data_deps = [
        ":layout_test_data_mojo_bindings",
        ":layout_test_data_mojo_bindings_lite",
@@ -147,7 +147,7 @@ index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd2
        "//content/test:mojo_bindings_web_test_mojom_js_data_deps",
        "//content/test:mojo_web_test_bindings_js_data_deps",
        "//device/bluetooth/public/mojom:fake_bluetooth_interfaces_js_data_deps",
-@@ -1540,9 +1640,9 @@ if (use_blink && !is_cronet_build) {
+@@ -1576,9 +1676,9 @@ if (use_blink && !is_cronet_build) {
  # modulemaps requires building targets on linux-x86
  if (!running_modularize) {
    # TODO(cassew): Add more OS's that don't support x86.
@@ -160,7 +160,7 @@ index cdea26b74d26ab500923e545ea8551d316aaecfc..5c9f2fa965ac33042e65f3c9dd987fd2
  
    # Note: v8_target_cpu == arm allows using the V8 arm simulator on x86 for
    # fuzzing.
-@@ -1606,7 +1706,7 @@ if (!is_ios && !is_android && !is_castos && !is_cronet_build) {
+@@ -1642,7 +1742,7 @@ if (!is_ios && !is_android && !is_castos && !is_cronet_build) {
      write_runtime_deps = "${root_out_dir}/${target_name}.runtime_deps"
  
      data_deps = [

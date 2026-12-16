@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/BUILD.gn b/components/BUILD.gn
-index 65bc2d6d0025a2a96e906d4ed80e97df52a1d5d3..5ba7068eda5293fbc5543ca320dd60ec6d8726a2 100644
+index 5bb8e756a35a9de715779443a58d30db44cd2a58..3cb57c1bae5bab19f85f70453262dac8b6e6d886 100644
 --- a/components/BUILD.gn
 +++ b/components/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 65bc2d6d0025a2a96e906d4ed80e97df52a1d5d3..5ba7068eda5293fbc5543ca320dd60ec
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -1244,8 +1244,8 @@ if (use_blink) {
+@@ -1269,8 +1269,8 @@ if (use_blink) {
      ]
  
      if (is_mac) {
@@ -25,7 +25,7 @@ index 65bc2d6d0025a2a96e906d4ed80e97df52a1d5d3..5ba7068eda5293fbc5543ca320dd60ec
  
      if (toolkit_views && !is_mac && !is_castos) {
 diff --git a/content/shell/BUILD.gn b/content/shell/BUILD.gn
-index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f2772ddeb 100644
+index 534a47c42641a47831d68e22016d54a8ef1764d1..29923f6eb9715d689f78219f6f7b85294422d201 100644
 --- a/content/shell/BUILD.gn
 +++ b/content/shell/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -45,7 +45,7 @@ index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f
    content_shell_major_version = "999"
  }
  
-@@ -616,7 +616,7 @@ repack("pak") {
+@@ -613,7 +613,7 @@ repack("pak") {
  }
  
  if (is_android) {
@@ -54,7 +54,7 @@ index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f
      testonly = true
      deps = [ "//content/shell/android:content_shell_apk" ]
    }
-@@ -631,7 +631,7 @@ if (is_android) {
+@@ -628,7 +628,7 @@ if (is_android) {
      ]
    }
  
@@ -63,7 +63,7 @@ index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f
      testonly = true
      output_name = content_shell_product_name
      sources = [ "app/shell_main_mac.cc" ]
-@@ -752,7 +752,7 @@ if (is_android) {
+@@ -749,7 +749,7 @@ if (is_android) {
      }
    }
  } else {
@@ -72,7 +72,7 @@ index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f
      testonly = true
  
      sources = [ "app/shell_main.cc" ]
-@@ -814,7 +814,7 @@ if (is_android) {
+@@ -811,7 +811,7 @@ if (is_android) {
      fuchsia_component("content_shell_component") {
        testonly = true
        manifest = "fuchsia/content_shell.cml"
@@ -81,7 +81,7 @@ index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f
        visibility = [ ":*" ]
      }
  
-@@ -1112,7 +1112,7 @@ if (is_android) {
+@@ -1106,7 +1106,7 @@ if (is_android) {
        "//content/test/data/media/",
      ]
      data_deps = [
@@ -90,7 +90,7 @@ index 1afecb8edd1dbc2ac4213eee1150a3df0cdca119..aa0d0889669a3fe9de76d5ba60e70f8f
        "//build/android:devil_chromium_py",
        "//build/android:test_runner_py",
        "//testing:test_scripts_shared",
-@@ -1124,7 +1124,7 @@ if (is_android) {
+@@ -1118,7 +1118,7 @@ if (is_android) {
  group("content_shell_crash_test") {
    testonly = true
    data_deps = [
@@ -135,7 +135,7 @@ index 534a5a5fb79cf30885e70388b75795b1963d2552..dc4c43c3625f9ced016b550da5892d67
    android_manifest_dep = ":content_shell_test_manifest"
    shared_libraries = [ ":libcontent_native_test" ]
 diff --git a/content/shell/android/shell_apk/AndroidManifest.xml.jinja2 b/content/shell/android/shell_apk/AndroidManifest.xml.jinja2
-index e70918216c8dd47c1f327527be5a936363ac13e3..7eb1f1dd3099f8158f4f06161516dd3ea36282aa 100644
+index 4671c2f27d3fe7c4e2f0a5f6dff2d54ff2225976..04b670a66848fcfbe33ef47f6a09085399784c48 100644
 --- a/content/shell/android/shell_apk/AndroidManifest.xml.jinja2
 +++ b/content/shell/android/shell_apk/AndroidManifest.xml.jinja2
 @@ -1,7 +1,7 @@
@@ -171,7 +171,7 @@ index 0837469134df680b2853e46ad8a11588985e54a2..6cf1319b88bfc5d07ba7b531270df964
  #ifdef APSTUDIO_INVOKED
  /////////////////////////////////////////////////////////////////////////////
 diff --git a/content/shell/app/shell_main_delegate.cc b/content/shell/app/shell_main_delegate.cc
-index b4c91f75d6d16bd01d8b5a9122969254d1c780bf..17592a096b617c429d8db1e9cab22fe78141f2b1 100644
+index b7c740fa457eaa06cf6838ef3ca5185b3a41d6b3..4f2a799e2bb7391e80b9cd6945e8c1d8181ef41c 100644
 --- a/content/shell/app/shell_main_delegate.cc
 +++ b/content/shell/app/shell_main_delegate.cc
 @@ -1,4 +1,4 @@
@@ -180,7 +180,7 @@ index b4c91f75d6d16bd01d8b5a9122969254d1c780bf..17592a096b617c429d8db1e9cab22fe7
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -171,7 +171,7 @@ void InitLogging(const base::CommandLine& command_line) {
+@@ -170,7 +170,7 @@ void InitLogging(const base::CommandLine& command_line) {
  #else
        base::PathService::Get(base::DIR_EXE, &log_filename);
  #endif
@@ -211,7 +211,7 @@ index 0c52b54f11aaab6cd95718185c9f75c540ecfde7..02b15082cd3913a6372a2bfc45104a23
    shell_data.window_widget->Init(std::move(params));
  #endif  // BUILDFLAG(IS_CHROMEOS)
 diff --git a/content/test/BUILD.gn b/content/test/BUILD.gn
-index 045d7fcc88b235b51493b1c82769811b3a242584..facd953fa56a537dce836525913c9ca91ff860e1 100644
+index 0f8cb79068d5eee2af9d98656114f9ee7ef95e9d..b46825a13312a5bdbd38c5848cc6538e7f8da90e 100644
 --- a/content/test/BUILD.gn
 +++ b/content/test/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -220,7 +220,7 @@ index 045d7fcc88b235b51493b1c82769811b3a242584..facd953fa56a537dce836525913c9ca9
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -2402,8 +2402,8 @@ test("content_browsertests") {
+@@ -2420,8 +2420,8 @@ test("content_browsertests") {
        "//components/remote_cocoa/app_shim",
        "//third_party/ocmock",
      ]

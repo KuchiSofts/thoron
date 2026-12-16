@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/shell_integration_linux.cc b/chrome/browser/shell_integration_linux.cc
-index 3d186e0ca24633e6da1d133163b2f32e3df1fdbf..8c20b886f4dfd7d0a8e7b092f3abd6d02a36a3ca 100644
+index d1205a641633e1f797e19fcb78339c45b0930a8e..1e487f28467404783e3a541b27d7dbf0fcb28d46 100644
 --- a/chrome/browser/shell_integration_linux.cc
 +++ b/chrome/browser/shell_integration_linux.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 3d186e0ca24633e6da1d133163b2f32e3df1fdbf..8c20b886f4dfd7d0a8e7b092f3abd6d0
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -587,7 +587,7 @@ std::string GetIconName() {
+@@ -632,7 +632,7 @@ std::string GetIconName() {
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    return "google-chrome";
  #else  // BUILDFLAG(CHROMIUM_BRANDING)

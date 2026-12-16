@@ -26,7 +26,7 @@ index 95b044a1328ff940585e1d1559d740b9a5ca4454..23675b3ca95c8c442b8fdb5f92593263
  	/>
  	<Tool
 diff --git a/chrome/app/resources/manpage.1.in b/chrome/app/resources/manpage.1.in
-index 25d3a92a98a6addb2c3352fbb004b3a52c5ab49a..fbb5bbd913886f2b6dab05d87a7f19fb4732cd29 100644
+index d015b9400f03b8e54fb597e17b593184aadf9eff..72e28fc2eb2f26b4ed39d79cce5387be1f46d9ba 100644
 --- a/chrome/app/resources/manpage.1.in
 +++ b/chrome/app/resources/manpage.1.in
 @@ -1,32 +1,32 @@
@@ -71,8 +71,8 @@ index 25d3a92a98a6addb2c3352fbb004b3a52c5ab49a..fbb5bbd913886f2b6dab05d87a7f19fb
  a given user data directory.
  
  .TP
-@@ -102,7 +102,7 @@ password store.  \fIgnome\fR selects Gnome keyring.  \fIkwallet\fR selects
- Show version information.
+@@ -106,7 +106,7 @@ Show version information.
+ Show this manual page instead of starting the browser.
  
  .PP
 -As a GTK+ app, @@MENUNAME also obeys GTK+ command-line flags, such
@@ -80,7 +80,7 @@ index 25d3a92a98a6addb2c3352fbb004b3a52c5ab49a..fbb5bbd913886f2b6dab05d87a7f19fb
  as
  .BR \-\-display .
  See the GTK documentation for more:
-@@ -112,7 +112,7 @@ See the GTK documentation for more:
+@@ -116,7 +116,7 @@ See the GTK documentation for more:
  <http://library.gnome.org/devel/gtk/stable/gtk-x11.html>
  
  .SH ENVIRONMENT
@@ -89,7 +89,7 @@ index 25d3a92a98a6addb2c3352fbb004b3a52c5ab49a..fbb5bbd913886f2b6dab05d87a7f19fb
  
  .TP
  .B all_proxy
-@@ -145,21 +145,21 @@ Comma separated list of hosts or patterns to bypass proxying.
+@@ -149,21 +149,21 @@ Comma separated list of hosts or patterns to bypass proxying.
  
  .SH FILES
  .TP

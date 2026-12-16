@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/browser_features.cc b/chrome/browser/browser_features.cc
-index 9eb92261f2189f7242c8323b41220bc3ffb4cd4e..c870282b74e671e0acbd5602a4de340a7bca76a6 100644
+index e10ec800c5cef636cd71346a23bd561382c13d72..fe3f6e68773a50ef00e40d5e75ef8846cbc1d9f3 100644
 --- a/chrome/browser/browser_features.cc
 +++ b/chrome/browser/browser_features.cc
 @@ -63,6 +63,9 @@ BASE_FEATURE(kCertVerificationNetworkTime, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -18,7 +18,7 @@ index 9eb92261f2189f7242c8323b41220bc3ffb4cd4e..c870282b74e671e0acbd5602a4de340a
  // Enables usage of os_crypt_async::SecretPortalKeyProvider.  Once
  // `kSecretPortalKeyProviderUseForEncryption` is enabled, this flag cannot be
 diff --git a/chrome/browser/browser_features.h b/chrome/browser/browser_features.h
-index 6689a6034bc84ce87fb52210ac60f81c7c1cb844..2e5b5fa27f4151d8d549dc40acdbb8f03a048d5a 100644
+index ff134107bee949971fbb1787a912e4d236071046..e52b55ea49d66a42e76e37cd108560ce21b568f7 100644
 --- a/chrome/browser/browser_features.h
 +++ b/chrome/browser/browser_features.h
 @@ -39,6 +39,7 @@ BASE_DECLARE_FEATURE(kBookmarkTriggerForPrefetch);

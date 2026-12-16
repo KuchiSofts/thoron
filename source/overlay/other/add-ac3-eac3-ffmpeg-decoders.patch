@@ -1084,10 +1084,10 @@ index 29f1f5938185eb39ecb89b8d75da5004c274f075..6fb0769ce7e63750fa1cef91c76be28c
 +    &ff_eac3_demuxer,
      NULL };
 diff --git a/ffmpeg_generated.gni b/ffmpeg_generated.gni
-index 5e85f87a7fe181e013cb33cc2aaefc6c732aea7b..515a79a7b81c526470c30495e3c8f97ab28e5abf 100644
+index 488a952faaacd6e1b1360c5e9093d6c8c1eee0ae..5c12d195cc66901994ac99fbae7414fa2a0f7232 100644
 --- a/ffmpeg_generated.gni
 +++ b/ffmpeg_generated.gni
-@@ -327,7 +327,16 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -326,7 +326,16 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
      "libavcodec/hevc/pred.c",
      "libavcodec/hevc/ps.c",
      "libavcodec/hevc/refs.c",
@@ -1105,7 +1105,7 @@ index 5e85f87a7fe181e013cb33cc2aaefc6c732aea7b..515a79a7b81c526470c30495e3c8f97a
    ]
  
    ffmpeg_c_sources += [
-@@ -374,7 +383,8 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -373,7 +382,8 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
    ffmpeg_c_sources += [
      "libavcodec/x86/bswapdsp_init.c",
      "libavcodec/x86/hevc/dsp_init.c",
@@ -1115,7 +1115,7 @@ index 5e85f87a7fe181e013cb33cc2aaefc6c732aea7b..515a79a7b81c526470c30495e3c8f97a
    ]
  
    ffmpeg_asm_sources += [
-@@ -386,7 +396,9 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -385,7 +395,9 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
      "libavcodec/x86/hevc/mc.asm",
      "libavcodec/x86/hevc/sao.asm",
      "libavcodec/x86/hevc/sao_10bit.asm",
@@ -1126,7 +1126,7 @@ index 5e85f87a7fe181e013cb33cc2aaefc6c732aea7b..515a79a7b81c526470c30495e3c8f97a
    ]
  
    ffmpeg_c_sources += [
-@@ -550,6 +562,7 @@ if ((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -549,6 +561,7 @@ if ((current_cpu == "arm64" || current_cpu == "arm64e") &&
      "libavcodec/aarch64/h264qpel_init_aarch64.c",
      "libavcodec/aarch64/sbrdsp_init_aarch64.c",
      "libavcodec/aarch64/videodsp_init.c",
@@ -1134,7 +1134,7 @@ index 5e85f87a7fe181e013cb33cc2aaefc6c732aea7b..515a79a7b81c526470c30495e3c8f97a
    ]
    ffmpeg_gas_sources += [
      "libavcodec/aarch64/autorename_libavcodec_aarch64_aacpsdsp_neon.S",
-@@ -561,6 +574,7 @@ if ((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -560,6 +573,7 @@ if ((current_cpu == "arm64" || current_cpu == "arm64e") &&
      "libavcodec/aarch64/autorename_libavcodec_aarch64_hpeldsp_neon.S",
      "libavcodec/aarch64/autorename_libavcodec_aarch64_sbrdsp_neon.S",
      "libavcodec/aarch64/videodsp.S",

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 668ab11f76ac1fad82aa882cb840cdbc0f40b7bb..0517f8b0ca8fca5753d2cd5f11835163d92e1982 100644
+index b2a20a729e8ccc1cb85e9fa0391d15e8dc605d47..04c468cfb02a98b87acb4f17467051a153c3be63 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 668ab11f76ac1fad82aa882cb840cdbc0f40b7bb..0517f8b0ca8fca5753d2cd5f11835163
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -1030,6 +1030,8 @@ source_set("core") {
+@@ -1032,6 +1032,8 @@ source_set("core") {
      "resources_util.cc",
      "shell_integration.cc",
      "startup_data.cc",
@@ -23,7 +23,7 @@ index 668ab11f76ac1fad82aa882cb840cdbc0f40b7bb..0517f8b0ca8fca5753d2cd5f11835163
      "unexpire_flags.h",
      "universal_web_contents_observers.cc",
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index ac9ff09a7955900ab038479eae3d43d75c1f30f3..ee9b909f8b0462f78431195a55ab594b6c79980f 100644
+index d5a0ff724447591ad18c5975be63d46253580a80..60cc1562c19d067049462f1b60c1e7cc63474cb9 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
 @@ -1,4 +1,4 @@
@@ -32,7 +32,7 @@ index ac9ff09a7955900ab038479eae3d43d75c1f30f3..ee9b909f8b0462f78431195a55ab594b
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -154,6 +154,7 @@
+@@ -150,6 +150,7 @@
  #include "components/paint_preview/buildflags/buildflags.h"
  #include "components/paint_preview/features/features.h"
  #include "components/password_manager/core/browser/features/password_features.h"
@@ -40,7 +40,7 @@ index ac9ff09a7955900ab038479eae3d43d75c1f30f3..ee9b909f8b0462f78431195a55ab594b
  #include "components/password_manager/core/common/password_manager_features.h"
  #include "components/payments/core/features.h"
  #include "components/performance_manager/public/features.h"
-@@ -5326,11 +5327,16 @@ constexpr char kEnterpriseIsolatedModeInternalName[] =
+@@ -5116,11 +5117,16 @@ constexpr char kEnterpriseIsolatedModeInternalName[] =
      "force-enterprise-isolated-mode";
  
  // When adding a new choice, add it to the end of the list.

@@ -1291,3 +1291,21 @@ fn test_a_manifest_path_with_a_drive_in_it_is_refused_on_windows() {
         result.unwrap();
     }
 }
+
+#[test]
+fn test_moved_string_files_are_written_where_a_path_starts() {
+    let moves = setup::MOVED_STRING_FILES[0].2;
+    let list = "\"chromeos/chromeos_strings.grd\",\"True\"\n\
+                x\tchromium-upstream:chromeos/strings/chromeos_strings_af.xtb:ID\tchromeos/strings/chromeos_strings_af.xtb\n\
+                \"ash/chromeos/chromeos_strings.grd\"\n\
+                \"ui/chromeos/ui_chromeos_strings.grd\"\n";
+    assert_eq!(
+        setup::move_paths(list, moves),
+        "\"chromeos/resources/chromeos_strings.grd\",\"True\"\n\
+         x\tchromium-upstream:chromeos/resources/chromeos_strings_af.xtb:ID\tchromeos/resources/chromeos_strings_af.xtb\n\
+         \"ash/chromeos/chromeos_strings.grd\"\n\
+         \"ui/chromeos/ui_chromeos_strings.grd\"\n"
+    );
+    // nothing to move: the text as it was
+    assert_eq!(setup::move_paths("a,b\n", moves), "a,b\n");
+}

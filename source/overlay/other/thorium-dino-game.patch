@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/neterror/resources/dino_game/offline.ts b/components/neterror/resources/dino_game/offline.ts
-index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab4e89b40a 100644
+index d56a2326cad8915fb156e8b8a87460bdd1093f63..fd806d1b6b7d73b9778aebcb8665a91f1f3a9cf0 100644
 --- a/components/neterror/resources/dino_game/offline.ts
 +++ b/components/neterror/resources/dino_game/offline.ts
 @@ -1,4 +1,4 @@
@@ -45,7 +45,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
    private generatedSoundFx: GeneratedSoundFx|null = null;
  
    // Gamepad state.
-@@ -509,8 +517,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -514,8 +522,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      iconElement.style.visibility = 'hidden';
  
      if (this.isArcadeMode()) {
@@ -56,7 +56,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
      }
  
      this.adjustDimensions();
-@@ -600,6 +608,20 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -605,6 +613,20 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      });
    }
  
@@ -77,7 +77,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
    /**
     * Create the touch controller. A div that covers whole screen.
     */
-@@ -729,6 +751,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -739,6 +761,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
        this.containerEl.setAttribute('title', getA11yString(A11yStrings.JUMP));
      }
  
@@ -86,7 +86,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
      // Handle tabbing off the page. Pause the current game.
      document.addEventListener(
          RunnerEvents.VISIBILITY, this.onVisibilityChange.bind(this));
-@@ -1359,6 +1383,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1369,6 +1393,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      assert(this.tRex);
      assert(this.containerEl);
      this.playSound(this.soundFx.HIT);
@@ -94,7 +94,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
      vibrate(200);
  
      this.stop();
-@@ -1428,6 +1453,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1438,6 +1463,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      if (this.hasAudioCuesInternal) {
        this.getGeneratedSoundFx().stopAll();
      }
@@ -102,7 +102,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
    }
  
    private play() {
-@@ -1441,6 +1467,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1451,6 +1477,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
        if (this.hasAudioCuesInternal) {
          this.getGeneratedSoundFx().background();
        }
@@ -110,7 +110,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
      }
    }
  
-@@ -1472,6 +1499,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1482,6 +1509,7 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
        if (this.hasAudioCuesInternal) {
          this.getGeneratedSoundFx().background();
        }
@@ -118,7 +118,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
        this.containerEl.setAttribute('title', getA11yString(A11yStrings.JUMP));
        this.announcePhrase(getA11yString(A11yStrings.STARTED));
      }
-@@ -1490,7 +1518,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1500,7 +1528,8 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
    private isArcadeMode(): boolean {
      // In RTL languages the title is wrapped with the left to right mark
      // control characters &#x202A; and &#x202C but are invisible.
@@ -128,7 +128,7 @@ index 1f04baa9eddcf64bc278c20215b64732da494821..923bcc9b750077be55d2e3fed140c0ab
    }
  
    /**
-@@ -1552,6 +1581,35 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
+@@ -1562,6 +1591,35 @@ export class Runner implements ImageSpriteProvider, GameStateProvider,
      }
    }
  

@@ -112,7 +112,7 @@ pub fn run(root: &Path, at_most: Option<usize>, list: bool, out: &mut impl Write
             *per.entry(top).or_default() += 1;
         }
         let mut per: Vec<_> = per.into_iter().collect();
-        per.sort_by(|a, b| b.1.cmp(&a.1));
+        per.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
         for (top, n) in per.iter().take(15) {
             writeln!(out, "{n:6}  {top}")?;
         }

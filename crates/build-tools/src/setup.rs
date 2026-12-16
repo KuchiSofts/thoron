@@ -58,7 +58,10 @@ const GRD_SYNC_CONFIG_OPTIONS: [(&str, &str); 3] = [
 /// Thoron: string files a newer Chromium moved: the file that shows the move (where it was, where it is now) and
 /// the paths to write again in upstream's string lists. Upstream's lists keep the old paths, so the setup hands its
 /// scripts copies with the new ones and upstream's files stay as they are.
-pub const MOVED_STRING_FILES: [(&str, &str, &[(&str, &str)]); 1] = [(
+/// A string file Chromium moved: its old path, its new path, and the path parts to change in the lists.
+pub type MovedStringFile = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+
+pub const MOVED_STRING_FILES: [MovedStringFile; 1] = [(
     "chromeos/chromeos_strings.grd",
     "chromeos/resources/chromeos_strings.grd",
     &[

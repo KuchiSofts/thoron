@@ -458,6 +458,19 @@ The installer, and later Settings, shows **"Import from…"** with:
   goes. The lock can be removed at any time; a database a start could not do is named on the page
   (`thoron_portable.new_key_problem`). Locking again seals both keys a removed lock left.
 
+  **Second review, 2026-12-17:** a lock removed before its first start moved the values keeps the pre-lock
+  file (Local State gets only the first key back, and the values may be under any of them); the next start
+  of the unlocked copy moves what each sealed key opens to the removed lock's key, which reads `t10`, and
+  removes the file. A lock set again before that start seals the kept file's keys as well. The state line
+  ("pending", "moved") is bound to the seal as associated data; a "moved" line over a "pending" seal is
+  pending. A locked copy without a pre-lock file its key opens (missing, another lock's, damaged) whose
+  databases hold a value the key does not open (the first value of each column under `v10` or `t10`) asks
+  before anything else: quit, or start with those databases set aside, never deleted (Linux: the launcher's
+  message, and `--thoron-portable-start-without-key`). Carrying on would lose them: Chromium 160 deletes the
+  whole site group of a cookie it cannot decrypt from the database. Only one key per tag fits the Encryptor,
+  so after a later lock's first start a removed lock's key no longer reads what Chromium keeps outside the
+  moved stores.
+
   Where Chromium (M160) keeps values with os_crypt in a portable copy, and what a lock does with them:
 
   | Values | Where | At the first start after a lock |

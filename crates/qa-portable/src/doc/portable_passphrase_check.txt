@@ -16,6 +16,9 @@ messages (no screen capture). Steps:
     tampered   a changed byte in the key file: the start says so and quits; nothing else changed
     remove     the page removes the lock: no key file and no pre-lock file, Local State holds the key from before
                the lock again and the lock's own for reading, a start asks nothing and the cookie is there
+    relock-remove  locked again and removed with no start between: the pre-lock file stays "pending", the next
+               start moves the first lock's values to the removed lock's key and removes the file; the cookie opens
+               at that start and the one after it
     missing    locked again, then the key file deleted: the start warns, No quits (still marked), Yes starts without
     junk-new   locked again, the key file replaced by a junk "Thoron Portable Key.new": the start still warns
     edited     locked again, the key file deleted and Local State edited to say unlocked: the start still warns (the

@@ -502,9 +502,14 @@ pub fn change_script() -> String {
 }
 
 pub fn remove_script() -> String {
+    remove_script_with(NEW_PASSPHRASE)
+}
+
+/// The page's removal of the lock with `passphrase`.
+pub fn remove_script_with(passphrase: &str) -> String {
     lines(
         &[
-            format!("document.getElementById('check-pass').value = {};", js(NEW_PASSPHRASE)),
+            format!("document.getElementById('check-pass').value = {};", js(passphrase)),
             "document.getElementById('remove').click();".into(),
         ],
         25,
@@ -806,6 +811,16 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     }
     c.report("remove", found, &py::str(&removed));
 
+    // relock-remove: locked again (its pre-lock file seals the first lock's key, which the cookie is under) and
+    // removed with no start between; the pre-lock file stays "pending", and the next start moves what its keys open
+    // to the removed lock's key: the cookie opens and nothing is under a key the copy no longer has
+    let found = relock_remove(c, session)?;
+    c.report(
+        "relock-remove",
+        found,
+        "a lock removed before its first start lost no value",
+    );
+
     // missing
     *session = Some(Session::new(c.start()?, &c.user_data)?);
     let s = session.as_mut().expect("just made");
@@ -876,6 +891,55 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
         "a Local State from before the lock opens nothing saved after it, nor what was turned",
     );
     Ok(())
+}
+
+/// The owner's case: lock, start, remove (the steps before), lock again, remove with no start between, start.
+fn relock_remove(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    if !cookie_encrypted_as(&c.user_data, "thoronportable", &c.cookies.value, b"t10")? {
+        found.push("relock-remove: the cookie is not under the first lock's key before the step".into());
+    }
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    lock_on_page(s)?;
+    s.go(PAGE_URL, 3.0)?;
+    s.page(&remove_script_with(PASSPHRASE))?;
+    let removed = s.wait_text("message", "removed", 90.0)?;
+    s.close()?;
+    *session = None;
+    if !py::in_of("removed", &removed)? {
+        found.push(format!("relock-remove: the page said {}", py::repr(&removed)));
+    }
+    if c.user_data.join(KEY_FILE).exists() {
+        found.push("relock-remove: the key file is still there".into());
+    }
+    if pre_lock_state(&c.user_data).as_deref() != Some("pending") {
+        found.push("relock-remove: the pre-lock file of a lock removed before its first start is not kept".into());
+    }
+    match start_and_read(c, session)? {
+        None => found.push("relock-remove: the start asked for a passphrase".into()),
+        Some((before, _)) => {
+            if !before {
+                found.push("relock-remove: the cookie of the first lock is lost".into());
+            }
+        }
+    }
+    if c.user_data.join(PRE_LOCK_FILE).exists() {
+        found.push("relock-remove: the start left the pre-lock file".into());
+    }
+    if dig(&local_state(&c.user_data)?, "thoron_portable", "new_key_problem")?.is_some_and(py::truthy) {
+        found.push("relock-remove: the start reports a database it could not do".into());
+    }
+    // a second start: everything still opens
+    match start_and_read(c, session)? {
+        None => found.push("relock-remove: the second start asked for a passphrase".into()),
+        Some((before, _)) => {
+            if !before {
+                found.push("relock-remove: the cookie is lost at the second start".into());
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// The state line of the pre-lock file ("pending" or "moved"); None when there is no such file.

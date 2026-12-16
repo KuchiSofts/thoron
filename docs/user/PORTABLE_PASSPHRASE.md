@@ -55,6 +55,13 @@ All on `chrome://thoron-portable` in the unlocked copy:
   you are on.
 - Removing the lock (**Remove the lock**) needs the passphrase. The passwords and sign-ins then open only on this PC and this
   Windows account again, as in section 1, and every saved value opens, also one a start could not encrypt again.
+  Removed before the copy was started again after its lock, the lock leaves its file
+  `Thoron Portable Key.prelock` behind; the next start uses it to move the values still under the keys it
+  keeps, then removes it.
+- The file `Thoron Portable Key.prelock` beside the key file belongs to the lock: keep it with the key file in
+  every backup. If it is missing or damaged while some saved values still need it, the start says so: **No**
+  quits, so you can put it back from a backup; **Yes** starts with those databases set aside beside
+  themselves (`.thoron-without-key`), never deleted.
 
 ## 4. What it covers, and what it does not
 

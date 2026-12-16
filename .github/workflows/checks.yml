@@ -53,6 +53,9 @@ jobs:
       - name: Docs and privacy linter
         if: runner.os == 'Windows'
         run: cargo run --locked -q -p thoron-docs -- check --private
+      - name: Thoron is the name (the count of places that still say Thorium only goes down)
+        if: runner.os == 'Windows'
+        run: cargo run --locked -q -p thoron-docs -- names --at-most 4023
       - name: No prebuilt or proprietary binaries
         if: runner.os == 'Windows'
         run: cargo run --quiet --locked -p thoron-audit -- binary-policy

@@ -9,16 +9,17 @@ use std::process::ExitCode;
 
 use thoron_common::paths::repository;
 use thoron_common::pyargs::{Opt, Parser};
-use thoron_docs::{check, roadmap, wiki};
+use thoron_docs::{check, names, roadmap, wiki};
 
 const USAGE: &str = "\
-usage: thoron-docs [-h] {check,roadmap,publish-wiki} ...
+usage: thoron-docs [-h] {check,roadmap,names,publish-wiki} ...
 
 Thoron's docs tools.
 
 Commands:
     thoron-docs check [--root REPO] [--private]
     thoron-docs roadmap [--root REPO] [--check]
+    thoron-docs names [--root REPO] [--at-most N] [--list]
     thoron-docs publish-wiki --repo <owner>/<name> [--source docs/wiki] [--dry-run]
 
 The repository is the one that holds the current folder unless --root names it.
@@ -45,6 +46,15 @@ Generate the README's roadmap and progress section from ROADMAP.md, the single s
 Rewrites only the text between <!-- roadmap:start --> and <!-- roadmap:end --> in README.md.
 `thoron-docs check` fails when that section is out of date, so every change keeps it current.
     thoron-docs roadmap [--root REPO] [--check]";
+
+const NAMES: &str = "\
+Count the places of the repository that still say Thorium (ROADMAP B.8): Thoron is the name everywhere.
+
+Kept, because the law or a fact needs them: CREDITS.md, NOTICE, LICENSE, docs/legal and tools/legal,
+copyright lines, the Origin and Author headers of inherited patches, links to the upstream repositories,
+and the released entries of CHANGELOG.md. Tracked file names that say Thorium count too.
+    thoron-docs names [--root REPO] [--at-most N] [--list]
+Exit status: 0, or 1 when more than N places say Thorium.";
 
 const PUBLISH_WIKI: &str = "\
 Publish the project wiki from `docs/wiki/` (ROADMAP D.9).
@@ -88,6 +98,15 @@ fn parser(command: &str) -> Option<Parser> {
             vec![
                 Opt::value("--root"),
                 Opt::flag("--check").help("exit 1 if README.md is out of date; write nothing"),
+            ],
+        ),
+        "names" => Parser::new(
+            prog,
+            NAMES,
+            vec![
+                Opt::value("--root"),
+                Opt::value("--at-most").help("exit 1 when more places than this still say Thorium"),
+                Opt::flag("--list").help("print every place, not the count per folder"),
             ],
         ),
         "publish-wiki" => Parser::new(
@@ -142,6 +161,20 @@ fn main() -> ExitCode {
             }
             Err(e) => fail(e),
         },
+        "names" => {
+            let at_most = match options.get("--at-most").map(str::parse::<usize>) {
+                None => None,
+                Some(Ok(n)) => Some(n),
+                Some(Err(_)) => return refuse("--at-most takes a number"),
+            };
+            let mut out = BufWriter::new(io::stdout().lock());
+            let done = names::run(&root, at_most, options.flag("--list"), &mut out);
+            let _ = out.flush();
+            match done {
+                Ok(code) => ExitCode::from(code),
+                Err(e) => fail(e),
+            }
+        }
         _ => {
             // required: the parser has refused a command line without it
             let repo = options.get("--repo").unwrap_or_default();

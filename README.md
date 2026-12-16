@@ -223,7 +223,7 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-**Overall:** `█████████████████░░░` 207 of 248 tasks done (83%) · roadmap updated 2026-12-16
+**Overall:** `█████████████████░░░` 207 of 249 tasks done (83%) · roadmap updated 2026-12-16
 
 | Area | Progress | Done | Status |
 |---|---|---|---|
@@ -238,7 +238,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | [Quality & performance (Q)](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` | 9/15 | In progress |
 | [Docs (D)](ROADMAP.md#docs-d) | `██████████████████░░` | 10/11 | In progress |
 | [Legal & licensing (L)](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` | 5/8 | In progress |
-| [Branding (B)](ROADMAP.md#branding-b) | `█████████████████░░░` | 6/7 | In progress |
+| [Branding (B)](ROADMAP.md#branding-b) | `███████████████░░░░░` | 6/8 | In progress |
 | [Rust tools (R)](ROADMAP.md#rust-tools-r) | `████████████████████` | 6/6 | Done |
 
 **What's next**
@@ -530,6 +530,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - [x] B.5: File type icons: Thoron's own icons for the files it opens (PDF, HTML and HTM, XHTML, SHTML, SVG, WEBP, MHTML and the other types it registers), one professional set drawn with the Thoron icon, each type recognisable at a glance and sharp at every size Windows and Linux show (16 to 256 px, high-DPI screens, light and dark)
 - [x] B.6: A new Thoron icon: a deeper indigo, a look of its own, top quality, clear on every device, resolution and screen (16 to 1024 px, 100 to 400 % scaling, light and dark backgrounds, taskbar, Start menu, desktop, tabs); it uses the whole of its square where the system allows it (on the desktop it fills all the space it can, with no wasted margin)
 - [x] B.7: The Thoron icon as the loading animation: while a page loads, its tab shows the Thoron icon turning, smooth and sharp at every scale, instead of Chromium's spinner; the system's reduce-motion setting is followed
+- [ ] B.8: 100% Thoron: no "Thorium" left in the product, the code or the docs; the name stays only where the law or a fact needs it (CREDITS.md, NOTICE, LICENSE, the legal folders, copyright lines, the Origin and Author headers of inherited patches, links to upstream, released changelog entries)
 
 **Rust tools (R)**
 

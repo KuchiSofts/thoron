@@ -692,9 +692,37 @@ fn hours_text() -> String {
     text.strip_suffix(".0").map(String::from).unwrap_or(text)
 }
 
-/// Why the release's sandbox evidence forbids it (ROADMAP S.5): there is none, it is of another build, or the check
-/// did not pass. Windows: thoron-qa-browser sandbox-check (what Windows says about each process, what
-/// chrome://sandbox and chrome://gpu say, and the negative control with --no-sandbox). Linux: thoron-qa-linux
+/// What the Windows sandbox evidence must also show (ROADMAP S.20): the running browser's full site isolation and
+/// its V8 sandbox, each a line of sandbox-check's evidence. Evidence of a sandbox-check older than S.20 has neither
+/// line and is refused.
+fn runtime_state_problems(text: &str) -> Vec<String> {
+    static RESULT: OnceLock<Regex> = OnceLock::new();
+    let result = RESULT
+        .get_or_init(|| Regex::new(r"(?m)^(SITE ISOLATION|V8 SANDBOX): (PASSED|FAILED)\r?$").expect("a valid pattern"));
+    let mut out = Vec::new();
+    for (line, name) in [("SITE ISOLATION", "site isolation"), ("V8 SANDBOX", "the V8 sandbox")] {
+        let said: Vec<String> = result
+            .captures_iter(text)
+            .filter(|c| &c[1] == line)
+            .map(|c| c[2].to_string())
+            .collect();
+        if said.is_empty() {
+            out.push(format!(
+                "the sandbox evidence does not show {name} checked: it comes from a sandbox-check older than ROADMAP \
+                 S.20, run it again on this build"
+            ));
+        } else if said.iter().any(|s| s != "PASSED") {
+            out.push(format!("the sandbox evidence shows {name} failing"));
+        }
+    }
+    out
+}
+
+/// Why the release's sandbox evidence forbids it (ROADMAP S.5, S.20): there is none, it is of another build, the
+/// check did not pass, or (Windows) it does not show full site isolation and the V8 sandbox passing. Windows:
+/// thoron-qa-browser sandbox-check (what Windows says about each process, what chrome://sandbox and chrome://gpu
+/// say, and the negative control with --no-sandbox; site isolation with its negative control with
+/// --disable-site-isolation-trials; the V8 sandbox's reservation in every renderer). Linux: thoron-qa-linux
 /// linux-apparmor-vm-check (on Ubuntu's own kernel with AppArmor: the .deb's chrome://sandbox, the portable copy
 /// refused without a profile and sandboxed with the README's). The evidence stays with the build's records; it is
 /// not published (it holds the process numbers and how the browser was started there).
@@ -740,6 +768,9 @@ pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platfor
     };
     if !passed {
         out.push("the sandbox check did not pass".into());
+    }
+    if !linux {
+        out.extend(runtime_state_problems(&text));
     }
     Ok(out)
 }

@@ -17,6 +17,10 @@ Explanations live in the design docs under `docs/design/`.
 - **QA:** the Sandbox check of an installed copy's update names the variant of the installer it is given in its test manifest; an SSE4 copy rightly found no update for its kind of computer in a manifest that named only AVX2.
 - **QA:** the portable launcher and update checks accept a scratch folder written with forward slashes; they compared it with the backslashes the browser shows and failed a good update.
 
+### Security
+
+- **Release tools:** the sandbox check of a running Thoron also proves full site isolation and the V8 sandbox, and a Windows release whose evidence does not show both passing is refused (older evidence too). Site isolation: a test page and its frame of another site must use two different processes, as Windows' memory counts show, and `chrome://process-internals` must say "Site Per Process"; a browser started with `--disable-site-isolation-trials` must be caught. The V8 sandbox: every renderer must hold V8's 1376 GiB address space reservation. Thoron 0.1.9's build passes. What each protects against: `docs/security/MITIGATIONS.md` (ROADMAP S.20).
+
 ## [0.1.9] - 2026-12-16
 
 ### Added

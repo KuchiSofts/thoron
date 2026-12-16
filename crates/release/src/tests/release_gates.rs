@@ -2388,10 +2388,43 @@ mod sandbox_gate_tests {
             [format!("the sandbox evidence is of build 158.0.8127.2000, not {BUILD}")]
         );
         assert_eq!(
-            problems(&SANDBOX_EVIDENCE.replace("PASSED", "FAILED (2 problem(s))")),
+            problems(&SANDBOX_EVIDENCE.replace("SANDBOX CHECK: PASSED", "SANDBOX CHECK: FAILED (2 problem(s))")),
             ["the sandbox check did not pass"]
         );
-        assert_eq!(problems("Started with --no-sandbox (Chrome/1.2.3.4)").len(), 2);
+        assert_eq!(problems("Started with --no-sandbox (Chrome/1.2.3.4)").len(), 4);
+    }
+
+    /// ROADMAP S.20: the evidence must show the running browser's full site isolation and V8 sandbox.
+    #[test]
+    fn test_site_isolation_and_the_v8_sandbox_are_required() {
+        let older = |what: &str| {
+            format!(
+                "the sandbox evidence does not show {what} checked: it comes from a sandbox-check older than ROADMAP \
+                 S.20, run it again on this build"
+            )
+        };
+        // evidence of a sandbox-check from before S.20: it passed, but says nothing of either
+        let old = SANDBOX_EVIDENCE.replace("SITE ISOLATION: PASSED\nV8 SANDBOX: PASSED\n\n", "");
+        assert!(old.contains("SANDBOX CHECK: PASSED") && !old.contains("SITE ISOLATION"));
+        assert_eq!(problems(&old), [older("site isolation"), older("the V8 sandbox")]);
+        assert_eq!(
+            problems(&SANDBOX_EVIDENCE.replace("V8 SANDBOX: PASSED\n", "")),
+            [older("the V8 sandbox")]
+        );
+        assert_eq!(
+            problems(&SANDBOX_EVIDENCE.replace("SITE ISOLATION: PASSED", "SITE ISOLATION: FAILED")),
+            ["the sandbox evidence shows site isolation failing"]
+        );
+        assert_eq!(
+            problems(&SANDBOX_EVIDENCE.replace("V8 SANDBOX: PASSED", "V8 SANDBOX: FAILED")),
+            ["the sandbox evidence shows the V8 sandbox failing"]
+        );
+        // a line within another line is not the verdict; Windows line ends are
+        assert_eq!(
+            problems(&SANDBOX_EVIDENCE.replace("SITE ISOLATION: PASSED", "  not SITE ISOLATION: PASSED")),
+            [older("site isolation")]
+        );
+        assert_eq!(problems(&SANDBOX_EVIDENCE.replace('\n', "\r\n")), Vec::<String>::new());
     }
 
     #[test]
@@ -2412,7 +2445,7 @@ mod sandbox_gate_tests {
             rel::sandbox_evidence_problems(Some(&evidence), BUILD, "win")
                 .unwrap()
                 .len(),
-            2
+            4
         );
         fs::write(&evidence, SANDBOX_EVIDENCE).unwrap();
         assert_eq!(

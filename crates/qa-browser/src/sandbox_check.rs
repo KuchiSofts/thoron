@@ -1,9 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! `thoron-qa-browser sandbox-check`: sandbox verification for a release (ROADMAP S.5), is the sandbox of the running
-//! browser really on? Three witnesses (the command lines, Windows itself, the browser's own pages) and a negative
-//! control with --no-sandbox; see [`DOC`].
+//! `thoron-qa-browser sandbox-check`: sandbox verification for a release (ROADMAP S.5, S.20), is the sandbox of the
+//! running browser really on, with full site isolation and the V8 sandbox? Three witnesses (the command lines,
+//! Windows itself, the browser's own pages) and a negative control with --no-sandbox, the same three for site
+//! isolation with a control of their own, and Windows' map of the address space for the V8 sandbox; see [`DOC`].
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -42,12 +43,35 @@ Negative control: the same browser is then started with --no-sandbox, and each o
 report it: the system for every renderer, the pages for at least one. A witness that stays silent there could
 not have caught a real failure, so the check fails.
 
-The evidence file holds what chrome://sandbox showed and what Windows reported, for the release checklist.
+Site isolation (ROADMAP S.20) is heard from the same three witnesses, on a local test page at 127.0.0.1 that
+holds a frame of another site (isolated.test, mapped to 127.0.0.1):
+
+    switch   no process carries --disable-site-isolation-trials, --disable-site-isolation-for-policy or
+             --single-process
+    system   Windows' count of each renderer's private memory: the page fills 256 MiB and its cross-site frame
+             512 MiB, and the two amounts must grow in two different renderer processes (with the frame in the
+             page's own process, one renderer grows by both)
+    pages    chrome://process-internals says the site isolation mode is "Site Per Process" (full site isolation)
+             and counts at least one out-of-process frame
+
+Its negative control is a browser started with --disable-site-isolation-trials, the switch that turns site
+isolation off on the desktop: the switch witness must name it, the system must see the page and its frame grow
+one renderer, and the pages must say the mode is not Site Per Process.
+
+The V8 sandbox is heard from Windows: every renderer must hold one unbroken reservation of private address space
+of at least 1376 GiB (V8's sandbox of 1 TiB with its 64 GiB guard region before it and 288 GiB after it, read
+with VirtualQueryEx), and the GPU process, which runs no JavaScript, must not (else the witness could not tell
+the sandbox from other memory). Without the reservation V8 falls back to a sandbox that is only partly reserved
+(8 GiB) and does not protect. No switch turns the V8 sandbox off in a release build (it is chosen when the build
+is made), so this witness has no negative control; the GPU process is its comparison instead.
+
+The evidence file holds what chrome://sandbox showed and what Windows reported, for the release checklist, and
+the lines "SITE ISOLATION: PASSED" and "V8 SANDBOX: PASSED" that thoron-release release prepare asks for.
 
     thoron-qa-browser sandbox-check --browser <out>\thoron.exe --work <scratch dir> [--evidence <file>]
         [--switch=--disable-gpu-sandbox]
-Exit status 0 only when the sandbox is on and the negative control is caught; 2 on a system that is not
-checked yet. --switch starts the checked browser with one more switch, to watch the check fail on a browser
+Exit status 0 only when the sandbox, site isolation and the V8 sandbox are on and both negative controls are
+caught; 2 on a system that is not checked yet. --switch starts the checked browser with one more switch, to watch the check fail on a browser
 weakened in one place.
 
 Linux is not checked yet (there is no Linux package to check). Its half is a second entry in SYSTEMS, in this
@@ -60,6 +84,32 @@ the status list of chrome://sandbox on Linux, which differs from the table read 
 "#;
 
 pub const NOT_SANDBOXED: &str = "Not Sandboxed";
+/// Switches that put sites together in one process (`--single-process` puts everything there).
+pub const SITE_ISOLATION_OFF: [&str; 3] = [
+    "--disable-site-isolation-trials",
+    "--disable-site-isolation-for-policy",
+    "--single-process",
+];
+/// The switch that turns site isolation off on the desktop: the site isolation's negative control.
+pub const ISOLATION_CONTROL: &str = "--disable-site-isolation-trials";
+/// chrome://process-internals' name of full site isolation (`UseDedicatedProcessesForAllSites`).
+pub const FULL_ISOLATION: &str = "Site Per Process";
+/// The other site of the test page, mapped to 127.0.0.1.
+pub const ISOLATED_HOST: &str = "isolated.test";
+pub const MIB: u64 = 1 << 20;
+pub const GIB: u64 = 1 << 30;
+/// What the test page fills in its own process, and what its cross-site frame fills.
+pub const PAGE_BYTES: u64 = 256 * MIB;
+pub const FRAME_BYTES: u64 = 512 * MIB;
+/// V8's sandbox on 64-bit Windows as it reserves it (v8-internal.h): kSandboxSize (1 TiB), the guard region before
+/// it (kSandboxGuardRegionSize, 64 GiB) and the guard regions after it (288 GiB in all).
+pub const V8_SANDBOX_BYTES: u64 = (64 + 1024 + 288) * GIB;
+/// chrome://process-internals: the site isolation mode and the count of out-of-process frames, as a JSON list.
+pub const ISOLATION_JS: &str = "JSON.stringify(['isolation-mode', 'oopif-count'].map((id) => \
+                                (document.getElementById(id) || {textContent: ''}).textContent.trim()))";
+/// The verdict lines of the evidence that the release gate reads (ROADMAP S.20).
+pub const ISOLATION_VERDICT: &str = "SITE ISOLATION";
+pub const V8_VERDICT: &str = "V8 SANDBOX";
 /// GetProcessMitigationPolicy: policy number -> (bit, what it means when set).
 pub const MITIGATIONS: [(u32, &[(u32, &str)]); 8] = [
     (2, &[(0, "no dynamic code")]),
@@ -91,6 +141,8 @@ pub struct Facts {
     pub privileges: u32,
     pub in_job: bool,
     pub mitigations: Vec<String>,
+    /// The longest unbroken run of reserved private address space, in bytes (where V8's sandbox lives).
+    pub reserved: u64,
 }
 
 /// One process of the browser's tree: its number, its type, its command line, and the facts (None when its
@@ -124,6 +176,18 @@ pub struct Seen {
     pub gpu: Option<bool>,
     /// `version.get("Browser", "")` as the browser gave it.
     pub browser: Value,
+    pub isolation: Isolation,
+}
+
+/// What the site isolation witnesses saw of one browser.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Isolation {
+    /// chrome://process-internals' site isolation mode (None: not read).
+    pub mode: Option<String>,
+    /// chrome://process-internals' count of out-of-process frames (None: not read).
+    pub oopifs: Option<u64>,
+    /// How much each renderer's private memory grew while the test page and its frame filled theirs: (pid, bytes).
+    pub grown: Vec<(u64, i64)>,
 }
 
 /// What each witness reports, in the order of [`WITNESSES`].
@@ -223,9 +287,13 @@ pub fn switch_problems(procs: &[Proc]) -> Vec<String> {
 
 /// `re.search(r"--no-sandbox(?![\w-])", cmd)`: the switch, not followed by a word character or a dash.
 fn no_sandbox(cmd: &str) -> bool {
-    const SWITCH: &str = "--no-sandbox";
-    cmd.match_indices(SWITCH).any(|(i, _)| {
-        cmd[i + SWITCH.len()..]
+    carries(cmd, "--no-sandbox")
+}
+
+/// The command line carries `switch`, not followed by a word character or a dash (`--x` is not `--x-y`).
+pub fn carries(cmd: &str, switch: &str) -> bool {
+    cmd.match_indices(switch).any(|(i, _)| {
+        cmd[i + switch.len()..]
             .chars()
             .next()
             .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-'))
@@ -525,6 +593,199 @@ pub fn control_problems(seen: &Seen, found: &Found) -> Vec<String> {
         .collect()
 }
 
+// --- site isolation and the V8 sandbox (ROADMAP S.20): pure functions --------------------------------------------
+
+/// An amount of memory in whole MiB.
+pub fn mib(bytes: i64) -> String {
+    format!("{} MiB", bytes / MIB as i64)
+}
+
+/// An amount of address space in whole GiB.
+pub fn gib(bytes: u64) -> String {
+    format!("{} GiB", bytes / GIB)
+}
+
+/// The processes that carry a switch that puts sites together.
+pub fn isolation_switch_problems(procs: &[Proc]) -> Vec<String> {
+    let mut out = Vec::new();
+    for p in procs {
+        for switch in SITE_ISOLATION_OFF {
+            if carries(&p.cmd, switch) {
+                out.push(format!("{} runs with {switch}", who_p(p)));
+            }
+        }
+    }
+    out
+}
+
+/// The modes chrome://process-internals lists ("Site Per Process, Isolate Origins" is two).
+pub fn isolation_modes(mode: &str) -> Vec<String> {
+    mode.split(',')
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty())
+        .collect()
+}
+
+/// Full site isolation, as chrome://process-internals names it (the ads-excluded mode is not full isolation).
+pub fn full_isolation(mode: &str) -> bool {
+    isolation_modes(mode).iter().any(|m| m == FULL_ISOLATION)
+}
+
+pub const SHARED: &str = "share one process";
+pub const NOT_FULL: &str = "not Site Per Process";
+
+/// What Windows' memory counts say against site isolation: the renderer that grew most must hold the frame's
+/// memory alone, and another renderer the page's.
+pub fn isolation_system_problems(isolation: &Isolation) -> Vec<String> {
+    let (page, frame) = (PAGE_BYTES as i64, FRAME_BYTES as i64);
+    let mut grown = isolation.grown.clone();
+    // the most first; the same growth: the lower process number first
+    grown.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let Some(&(most, by)) = grown.first().filter(|(_, by)| *by >= frame * 3 / 4) else {
+        return vec![format!(
+            "no renderer grew by the {} the test page's cross-site frame filled: site isolation could not be checked",
+            mib(frame)
+        )];
+    };
+    if by >= frame + page * 3 / 4 {
+        return vec![format!(
+            "renderer {most} grew by {}, the memory of the test page and of its cross-site frame: they {SHARED}",
+            mib(by)
+        )];
+    }
+    if !grown[1..].iter().any(|(_, by)| *by >= page * 3 / 4) {
+        return vec![format!(
+            "no renderer but {most} (the cross-site frame's) grew by the {} the test page filled: the page's own \
+             process was not seen",
+            mib(page)
+        )];
+    }
+    Vec::new()
+}
+
+/// What chrome://process-internals says against full site isolation.
+pub fn isolation_page_problems(isolation: &Isolation) -> Vec<String> {
+    let mut out = Vec::new();
+    match &isolation.mode {
+        None => out.push("chrome://process-internals does not say the site isolation mode".to_string()),
+        Some(mode) if !full_isolation(mode) => out.push(format!(
+            "chrome://process-internals says the site isolation mode is \"{mode}\", {NOT_FULL} (full site isolation)"
+        )),
+        Some(_) => {}
+    }
+    match isolation.oopifs {
+        None => out.push("chrome://process-internals does not say how many out-of-process frames there are".into()),
+        Some(0) => out.push(
+            "chrome://process-internals counts no out-of-process frame, though the test page holds a cross-site one"
+                .into(),
+        ),
+        Some(_) => {}
+    }
+    out
+}
+
+/// The problems each witness reports against full site isolation (all empty: every site has its own process).
+pub fn judge_isolation(seen: &Seen) -> Found {
+    Found {
+        switch: isolation_switch_problems(&seen.procs),
+        system: isolation_system_problems(&seen.isolation),
+        pages: isolation_page_problems(&seen.isolation),
+    }
+}
+
+/// The site isolation's negative control: every witness must have reported the browser started with
+/// --disable-site-isolation-trials, and for the right reason (the page and its frame in one process, a mode that
+/// is not full isolation), not because it saw nothing.
+pub fn isolation_control_problems(found: &Found) -> Vec<String> {
+    let noticed = [
+        ("switch", !found.switch.is_empty()),
+        ("system", found.system.iter().any(|r| r.contains(SHARED))),
+        ("pages", found.pages.iter().any(|r| r.contains(NOT_FULL))),
+    ];
+    noticed
+        .iter()
+        .filter(|(_, yes)| !yes)
+        .map(|(name, _)| {
+            format!("negative control: the {name} witness did not notice a browser started with {ISOLATION_CONTROL}")
+        })
+        .collect()
+}
+
+/// What Windows' map of the address space says against the V8 sandbox: every renderer holds its reservation, and
+/// the GPU process, which runs no JavaScript, holds none so large (else the witness cannot tell the two apart).
+pub fn v8_problems(procs: &[Proc]) -> Vec<String> {
+    let mut out = Vec::new();
+    if !procs.iter().any(|p| p.kind == "renderer") {
+        out.push("no renderer process found, so the V8 sandbox could not be checked".to_string());
+    }
+    for p in procs {
+        let Some(facts) = &p.facts else {
+            if p.kind == "renderer" {
+                out.push(format!("{}: its address space could not be read", who_p(p)));
+            }
+            continue;
+        };
+        if p.kind == "renderer" && facts.reserved < V8_SANDBOX_BYTES {
+            out.push(format!(
+                "{} holds no V8 sandbox: its longest reservation is {}, the sandbox and its guard regions take {}",
+                who_p(p),
+                gib(facts.reserved),
+                gib(V8_SANDBOX_BYTES)
+            ));
+        }
+        if p.kind == "gpu" && facts.reserved >= V8_SANDBOX_BYTES {
+            out.push(format!(
+                "{} runs no JavaScript but holds a reservation of {}: the V8 sandbox cannot be told from other memory",
+                who_p(p),
+                gib(facts.reserved)
+            ));
+        }
+    }
+    out
+}
+
+/// One observed browser's site isolation and V8 sandbox as text.
+pub fn describe_runtime(seen: &Seen) -> String {
+    let i = &seen.isolation;
+    let mut lines = vec!["  site isolation:".to_string()];
+    lines.push(format!(
+        "    chrome://process-internals shows: mode {}, out-of-process frames {}",
+        i.mode
+            .as_deref()
+            .map_or_else(|| "not said".to_string(), |m| format!("\"{m}\"")),
+        i.oopifs.map_or_else(|| "not said".to_string(), |n| n.to_string())
+    ));
+    let grown: Vec<String> = i
+        .grown
+        .iter()
+        .filter(|(_, by)| by.abs() >= 16 * MIB as i64)
+        .map(|(pid, by)| format!("renderer {pid} by {}", mib(*by)))
+        .collect();
+    lines.push(format!(
+        "    Windows: while the page filled {} and its cross-site frame {}, {}",
+        mib(PAGE_BYTES as i64),
+        mib(FRAME_BYTES as i64),
+        if grown.is_empty() {
+            "no renderer grew".to_string()
+        } else {
+            format!("grew: {}", grown.join(", "))
+        }
+    ));
+    lines.push("  V8 sandbox (the longest reservation of private address space, Windows):".into());
+    for p in seen
+        .procs
+        .iter()
+        .filter(|p| matches!(p.kind.as_str(), "renderer" | "gpu"))
+    {
+        let said = p
+            .facts
+            .as_ref()
+            .map_or_else(|| "not read".to_string(), |f| gib(f.reserved));
+        lines.push(format!("    {}: {said}", who_p(p)));
+    }
+    lines.join("\n")
+}
+
 pub fn notes(seen: &Seen) -> Vec<String> {
     let mut out: Vec<String> = seen
         .procs
@@ -606,11 +867,42 @@ pub fn describe(title: &str, seen: &Seen) -> String {
             Some(false) => "false",
         }
     ));
+    lines.push(describe_runtime(seen));
     lines.extend(notes(seen).into_iter().map(|n| format!("  note: {n}")));
     lines.join("\n")
 }
 
 // --- what Windows says about one process -------------------------------------------------------------------------
+
+pub const MEM_FREE: u32 = 0x1_0000;
+pub const MEM_PRIVATE: u32 = 0x2_0000;
+
+/// One region of a process's address space as VirtualQueryEx gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Region {
+    pub base: u64,
+    pub size: u64,
+    pub state: u32,
+    pub kind: u32,
+}
+
+/// The longest unbroken run of private address space that is reserved or in use, in bytes. V8 reserves its sandbox
+/// as placeholders that it splits as it uses them, so the sandbox is many regions side by side, not one allocation;
+/// mapped memory (MEM_MAPPED, such as the Control Flow Guard bitmap of 2 TiB) does not count.
+pub fn longest_reserved(regions: &[Region]) -> u64 {
+    let (mut longest, mut run, mut end) = (0u64, 0u64, None::<u64>);
+    for r in regions {
+        if r.state == MEM_FREE || r.kind != MEM_PRIVATE {
+            run = 0;
+            end = None;
+            continue;
+        }
+        run = if end == Some(r.base) { run + r.size } else { r.size };
+        end = r.base.checked_add(r.size);
+        longest = longest.max(run);
+    }
+    longest
+}
 
 /// Integrity level, token restrictions, job and mitigation policies of a process, or None.
 #[cfg(windows)]
@@ -623,6 +915,7 @@ pub fn windows_facts(pid: u64) -> Option<Facts> {
         fn CloseHandle(handle: Handle) -> i32;
         fn IsProcessInJob(process: Handle, job: Handle, result: *mut i32) -> i32;
         fn GetProcessMitigationPolicy(process: Handle, policy: i32, buffer: *mut c_void, length: usize) -> i32;
+        fn VirtualQueryEx(process: Handle, address: *const c_void, buffer: *mut c_void, length: usize) -> usize;
     }
     #[link(name = "advapi32")]
     extern "system" {
@@ -694,6 +987,36 @@ pub fn windows_facts(pid: u64) -> Option<Facts> {
                 flags.push((policy, word));
             }
         }
+        // the address space, region by region: MEMORY_BASIC_INFORMATION of a 64-bit process is six 8-byte words
+        // (base, allocation base, allocation protection, size, state and protection, type)
+        let mut regions = Vec::new();
+        let mut address = 0u64;
+        loop {
+            let mut info = [0u64; 6];
+            // SAFETY: `process` is open; `info` holds the 48 bytes asked for and lives through the call.
+            let got = unsafe {
+                VirtualQueryEx(
+                    process,
+                    address as usize as *const c_void,
+                    info.as_mut_ptr().cast(),
+                    std::mem::size_of_val(&info),
+                )
+            };
+            if got == 0 {
+                break;
+            }
+            let region = Region {
+                base: info[0],
+                size: info[3],
+                state: (info[4] & 0xFFFF_FFFF) as u32,
+                kind: (info[5] & 0xFFFF_FFFF) as u32,
+            };
+            regions.push(region);
+            match region.base.checked_add(region.size) {
+                Some(next) if next > address => address = next,
+                _ => break,
+            }
+        }
         Some(Facts {
             integrity: None,
             restricted,
@@ -701,6 +1024,7 @@ pub fn windows_facts(pid: u64) -> Option<Facts> {
             privileges: held,
             in_job: in_job != 0,
             mitigations: mitigation_names(&flags),
+            reserved: longest_reserved(&regions),
         })
     };
     let found = read();
@@ -756,11 +1080,139 @@ fn read_page(port: u16, url: &str, expression: &str, ready: impl Fn(&str) -> boo
     read
 }
 
+/// The test page of site isolation: it builds its frame on the other site, at the port it was served from, and
+/// fills its memory when asked; the frame fills its own when the page asks it.
+pub const ISOLATION_PAGE: &str = "<!doctype html><title>site isolation</title><body><script>\n\
+var held = [];\nwindow.frameReady = false;\nwindow.filled = false;\n\
+addEventListener('message', (e) => { if (e.data === 'ready') frameReady = true; if (e.data === 'filled') filled = true; });\n\
+function fill() { const a = new Uint8Array(PAGE_BYTES); a.fill(1); held.push(a); frames[0].postMessage('fill', '*'); return true; }\n\
+const frame = document.createElement('iframe');\n\
+frame.src = 'http://ISOLATED_HOST:' + location.port + '/frame';\n\
+document.body.appendChild(frame);\n</script></body>";
+pub const ISOLATION_FRAME: &str = "<!doctype html><title>frame</title><script>\nvar held = [];\n\
+addEventListener('message', (e) => { if (e.data === 'fill') { const a = new Uint8Array(FRAME_BYTES); a.fill(2); \
+held.push(a); parent.postMessage('filled', '*'); } });\nparent.postMessage('ready', '*');\n</script>";
+
+/// The test page and its frame, served at /isolation and /frame on 127.0.0.1.
+fn isolation_server() -> Result<thoron_qa::http::Server> {
+    let page = ISOLATION_PAGE
+        .replace("PAGE_BYTES", &PAGE_BYTES.to_string())
+        .replace("ISOLATED_HOST", ISOLATED_HOST);
+    let frame = ISOLATION_FRAME.replace("FRAME_BYTES", &FRAME_BYTES.to_string());
+    Ok(thoron_qa::http::Server::start(move |request, reply| {
+        let body = if request.path.starts_with("/frame") {
+            &frame
+        } else {
+            &page
+        };
+        reply.send_response(200);
+        reply.send_header("Content-Type", "text/html; charset=utf-8");
+        reply.send_header("Content-Length", &body.len().to_string());
+        if reply.end_headers().is_ok() {
+            let _ = reply.write(body.as_bytes());
+        }
+    })?)
+}
+
+/// Wait until `expression` gives true in the tab (false: it did not in `wait` seconds).
+fn wait_for(ws: &mut thoron_qa::cdp::WebSocket, expression: &str, wait: f64) -> Result<bool> {
+    let deadline = py::monotonic() + wait;
+    loop {
+        let reply = util::evaluate(ws, expression)?;
+        if util::value_or_empty(&reply)? == json!(true) {
+            return Ok(true);
+        }
+        if py::monotonic() > deadline {
+            return Ok(false);
+        }
+        py::sleep(0.5);
+    }
+}
+
+/// The private memory of each renderer of the browser's tree.
+fn renderer_memory(root: u64) -> Result<Vec<(u64, u64)>> {
+    Ok(soak::process_tree(root)?
+        .into_iter()
+        .filter(|p| p.pid != root && soak::process_type(&p.cmd) == "renderer")
+        .map(|p| (p.pid, p.private))
+        .collect())
+}
+
+/// How much each renderer grew from `before` to `after` (a new renderer grew from nothing).
+pub fn growth(before: &[(u64, u64)], after: &[(u64, u64)]) -> Vec<(u64, i64)> {
+    after
+        .iter()
+        .map(|(pid, now)| {
+            let was = before.iter().find(|(p, _)| p == pid).map_or(0, |(_, b)| *b);
+            (*pid, *now as i64 - was as i64)
+        })
+        .collect()
+}
+
+/// Site isolation as the system and chrome://process-internals see it: the test page is opened, the renderers'
+/// memory is read before and after the page and its frame fill theirs, and chrome://process-internals is read
+/// while the page is still open.
+fn observe_isolation(port: u16, root: u64, server: &thoron_qa::http::Server) -> Result<Isolation> {
+    let mut ws = util::open_tab(port, &format!("{}/isolation", server.base()))?;
+    let grown = (|| -> Result<Vec<(u64, i64)>> {
+        if !wait_for(&mut ws, "window.frameReady === true", 30.0)? {
+            return Ok(Vec::new());
+        }
+        py::sleep(1.0);
+        let before = renderer_memory(root)?;
+        util::evaluate(&mut ws, "fill()")?;
+        if !wait_for(&mut ws, "window.filled === true", 30.0)? {
+            return Ok(Vec::new());
+        }
+        py::sleep(1.0);
+        Ok(growth(&before, &renderer_memory(root)?))
+    })();
+    let said = read_page(
+        port,
+        "chrome://process-internals",
+        ISOLATION_JS,
+        |text| {
+            py::loads(text)
+                .ok()
+                .and_then(Value::into_list)
+                .is_some_and(|l| l.len() == 2 && l.iter().all(|v| !matches!(v.as_str(), None | Some("" | "unknown"))))
+        },
+        30.0,
+    );
+    ws.close();
+    let (grown, said) = (grown?, said?);
+    let items = py::loads(&said).ok().and_then(Value::into_list).unwrap_or_default();
+    let text = |i: usize| {
+        items
+            .get(i)
+            .and_then(Value::as_str)
+            .filter(|t| !t.is_empty() && *t != "unknown")
+            .map(String::from)
+    };
+    Ok(Isolation {
+        mode: text(0),
+        oopifs: text(1).and_then(|t| t.parse().ok()),
+        grown,
+    })
+}
+
 /// Start the browser, open a local page and the two pages, and collect what the system and the pages say.
 pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, extra: &[String]) -> Result<Seen> {
     let profile = files::mkdtemp("sandbox-", work)?;
     let mut server = PingServer::new()?;
-    let mut proc = soak::launch(browser, &profile, extra)?;
+    let mut isolation_server = isolation_server()?;
+    // the launch's own rules, with the test page's other site mapped to 127.0.0.1 (the last of a switch counts)
+    let mut switches = vec![format!(
+        "--host-resolver-rules=MAP {ISOLATED_HOST} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"
+    )];
+    switches.extend(extra.iter().cloned());
+    let mut proc = match soak::launch(browser, &profile, &switches) {
+        Ok(proc) => proc,
+        Err(e) => {
+            isolation_server.shutdown();
+            return Err(e);
+        }
+    };
     let mut port = None;
     let seen = (|| -> Result<Seen> {
         let found = devtools_port(&profile)?;
@@ -806,6 +1258,7 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
                 cmd: p.cmd,
             })
             .collect();
+        let isolation = observe_isolation(found, root, &isolation_server)?;
         let version = soak::get(found, "version")?;
         Ok(Seen {
             procs,
@@ -813,10 +1266,13 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
             features: parse_features(&py::text_for_re(&raw)?),
             gpu,
             browser: py::get_of(&version, "Browser")?.cloned().unwrap_or_else(|| json!("")),
+            isolation,
         })
     })();
-    soak::stop(&mut proc, port, &profile, &soak::HOOKS)?;
+    let stopped = soak::stop(&mut proc, port, &profile, &soak::HOOKS);
     server.shutdown();
+    isolation_server.shutdown();
+    stopped?;
     seen
 }
 
@@ -863,13 +1319,56 @@ pub fn run(
         counts.join(", ")
     ));
     problems.extend(missed);
+    // ROADMAP S.20: site isolation and the V8 sandbox of the browser as it starts, then site isolation's control
+    let isolated = judge_isolation(&seen);
+    let mut isolation: Vec<String> = WITNESSES.iter().flat_map(|name| isolated.get(name).to_vec()).collect();
+    let v8 = v8_problems(&seen.procs);
+    for (name, found) in [("site isolation", &isolation), ("the V8 sandbox", &v8)] {
+        say(&format!(
+            "{}  {name}: {}",
+            if found.is_empty() { "PASS" } else { "FAIL" },
+            if found.is_empty() {
+                "no witness reports a problem".to_string()
+            } else {
+                format!("{} problem(s)", found.len())
+            }
+        ));
+    }
+    let control = observe(&[ISOLATION_CONTROL.to_string()])?;
+    let caught = judge_isolation(&control);
+    let missed = isolation_control_problems(&caught);
+    text.push(describe(
+        &format!("Negative control, started with {ISOLATION_CONTROL}"),
+        &control,
+    ));
+    say(&text[2]);
+    let counts: Vec<String> = WITNESSES
+        .iter()
+        .map(|name| format!("{name} {} report(s)", caught.get(name).len()))
+        .collect();
+    say(&format!(
+        "{}  site isolation's negative control: {}",
+        if missed.is_empty() { "PASS" } else { "FAIL" },
+        counts.join(", ")
+    ));
+    isolation.extend(missed);
+    problems.extend(isolation.iter().cloned());
+    problems.extend(v8.iter().cloned());
     text.push(if problems.is_empty() {
-        "No witness reports a problem with the sandbox on, and every witness reported the browser started with \
-         --no-sandbox."
-            .to_string()
+        format!(
+            "No witness reports a problem with the sandbox on, and every witness reported the browser started with \
+             --no-sandbox. Every site has its own process, and every witness reported the browser started with \
+             {ISOLATION_CONTROL}. Every renderer holds its V8 sandbox."
+        )
     } else {
         problems.join("\n")
     });
+    let verdict = |found: &[String]| if found.is_empty() { "PASSED" } else { "FAILED" };
+    text.push(format!(
+        "{ISOLATION_VERDICT}: {}\n{V8_VERDICT}: {}",
+        verdict(&isolation),
+        verdict(&v8)
+    ));
     Ok((problems, text.join("\n\n")))
 }
 

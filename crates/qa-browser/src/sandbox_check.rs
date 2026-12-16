@@ -876,6 +876,11 @@ pub fn describe(title: &str, seen: &Seen) -> String {
 
 pub const MEM_FREE: u32 = 0x1_0000;
 pub const MEM_PRIVATE: u32 = 0x2_0000;
+pub const MEM_MAPPED: u32 = 0x4_0000;
+/// The largest mapped view a run of reserved address space goes on through: Chromium maps shared memory into the V8
+/// sandbox (an ArrayBuffer over shared memory, a WebGPU buffer), so such a view sits inside the sandbox; the Control
+/// Flow Guard bitmap of 2 TiB is far above this and still ends a run.
+pub const MAPPED_IN_RUN_MOST: u64 = 64 * GIB;
 
 /// One region of a process's address space as VirtualQueryEx gives it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -888,11 +893,13 @@ pub struct Region {
 
 /// The longest unbroken run of private address space that is reserved or in use, in bytes. V8 reserves its sandbox
 /// as placeholders that it splits as it uses them, so the sandbox is many regions side by side, not one allocation;
-/// mapped memory (MEM_MAPPED, such as the Control Flow Guard bitmap of 2 TiB) does not count.
+/// a mapped view (MEM_MAPPED) up to [`MAPPED_IN_RUN_MOST`] inside a run keeps it going, as shared memory V8 put into
+/// its sandbox does, but never starts one; a larger one (such as the Control Flow Guard bitmap of 2 TiB) ends it.
 pub fn longest_reserved(regions: &[Region]) -> u64 {
     let (mut longest, mut run, mut end) = (0u64, 0u64, None::<u64>);
     for r in regions {
-        if r.state == MEM_FREE || r.kind != MEM_PRIVATE {
+        let mapped_inside = r.kind == MEM_MAPPED && r.size <= MAPPED_IN_RUN_MOST && run > 0 && end == Some(r.base);
+        if r.state == MEM_FREE || (r.kind != MEM_PRIVATE && !mapped_inside) {
             run = 0;
             end = None;
             continue;
@@ -902,6 +909,14 @@ pub fn longest_reserved(regions: &[Region]) -> u64 {
         longest = longest.max(run);
     }
     longest
+}
+
+#[cfg(all(windows, not(target_pointer_width = "64")))]
+compile_error!("sandbox-check reads MEMORY_BASIC_INFORMATION as a 64-bit process lays it out");
+
+/// A renderer whose address space showed no V8 sandbox (yet).
+fn young_renderer(p: &Proc) -> bool {
+    p.kind == "renderer" && p.facts.as_ref().is_some_and(|f| f.reserved < V8_SANDBOX_BYTES)
 }
 
 /// Integrity level, token restrictions, job and mitigation policies of a process, or None.
@@ -988,6 +1003,7 @@ pub fn windows_facts(pid: u64) -> Option<Facts> {
             }
         }
         // the address space, region by region: MEMORY_BASIC_INFORMATION of a 64-bit process is six 8-byte words
+        // (this tool is built for 64-bit Windows only; see the compile_error below)
         // (base, allocation base, allocation protection, size, state and protection, type)
         let mut regions = Vec::new();
         let mut address = 0u64;
@@ -1003,6 +1019,11 @@ pub fn windows_facts(pid: u64) -> Option<Facts> {
                 )
             };
             if got == 0 {
+                // past the top of the address space; at the very first region, the address space could not be
+                // read at all, which is no fact about V8's sandbox
+                if regions.is_empty() {
+                    return None;
+                }
                 break;
             }
             let region = Region {
@@ -1258,6 +1279,15 @@ pub fn observe(browser: &Path, work: &Path, facts: fn(u64) -> Option<Facts>, ext
                 cmd: p.cmd,
             })
             .collect();
+        // a renderer started a moment ago (the spare one Chromium keeps ready) may not have set up V8 yet: such a
+        // renderer is read once more after 2 s before its reservation counts
+        let mut procs: Vec<Proc> = procs;
+        if procs.iter().any(young_renderer) {
+            py::sleep(2.0);
+            for p in procs.iter_mut().filter(|p| young_renderer(p)) {
+                p.facts = facts(p.pid);
+            }
+        }
         let isolation = observe_isolation(found, root, &isolation_server)?;
         let version = soak::get(found, "version")?;
         Ok(Seen {

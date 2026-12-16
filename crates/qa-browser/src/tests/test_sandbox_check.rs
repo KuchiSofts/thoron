@@ -875,6 +875,19 @@ fn test_the_longest_reservation() {
     let mut mapped = sandbox.to_vec();
     mapped[2].kind = MAPPED;
     assert_eq!(sc::longest_reserved(&mapped), 288 * g);
+    // shared memory V8 put into its sandbox (an ArrayBuffer over shared memory): a small mapped view inside keeps
+    // the run whole
+    let mut shared = sandbox.to_vec();
+    shared[2] = region(0x250 * g, 500 * g, sc::MEM_PRIVATE);
+    shared.insert(3, region(0x250 * g + 500 * g, 2 * g, MAPPED));
+    shared.insert(4, region(0x250 * g + 502 * g, 506 * g, sc::MEM_PRIVATE));
+    assert_eq!(sc::longest_reserved(&shared), sc::V8_SANDBOX_BYTES);
+    // but a mapped view never starts a run, and one larger than the limit ends it
+    assert_eq!(sc::longest_reserved(&[region(0, 4 * g, MAPPED)]), 0);
+    let mut big = shared.clone();
+    big[3].size = sc::MAPPED_IN_RUN_MOST + g;
+    big[4].base = big[3].base + big[3].size;
+    assert!(sc::longest_reserved(&big) < sc::V8_SANDBOX_BYTES);
     assert_eq!(sc::longest_reserved(&[]), 0);
     // a region at the very top of the address space does not overflow
     assert_eq!(sc::longest_reserved(&[region(u64::MAX - 10, 11, sc::MEM_PRIVATE)]), 11);

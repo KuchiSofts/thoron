@@ -26,6 +26,7 @@ last one is Chromium's own last number times 100, plus the number of the rebuild
 | 159.0.8154.13 | 159.0.8154.1300 | The first Thoron build on that Chromium version |
 | 159.0.8154.34 | 159.0.8154.3400 | The first Thoron build on that Chromium version |
 | 159.0.8154.34 | 159.0.8154.3401 | A rebuild of the same Chromium version |
+| 160.0.8195.19 | 160.0.8195.1900 | The first Thoron build on that Chromium version (Thoron 0.1.9) |
 
 It stays Chromium-based because websites, extensions, Chromium's component updates and the installer's
 upgrade order rely on it. Websites and extensions see the Chromium version, as they expect.
@@ -45,7 +46,8 @@ Open the About page, or `chrome://version`. When you report a bug, give the vers
 
 The browser's source is pinned to one upstream commit and one Chromium version, named in
 [source/UPSTREAM.json](https://github.com/KuchiSofts/thoron/blob/main/source/UPSTREAM.json). Today that is
-Chromium 159.0.8154.34, which the first release is built on. A new Chromium version, or a security update of
+Chromium 160.0.8195.19, which Thoron 0.1.9 is built on (the first release, 0.1.5, was built on
+Chromium 159.0.8154.34). A new Chromium version, or a security update of
 it, comes as a new Thoron release ([Privacy and security](Privacy-and-security#upstream-changes)).
 
 ## Supported versions

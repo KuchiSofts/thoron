@@ -635,7 +635,12 @@ fn test_every_label_of_the_changelog_that_names_tooling_is_folded() {
             .unwrap();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../CHANGELOG.md");
     let text = crate::py::read_text(&path, false).unwrap();
-    let (_, changes) = cl::release_changes(&text, None).unwrap();
+    // what waits under [Unreleased], or right after a release, the newest release's section
+    let newest = Regex::new(r"(?m)^## \[(\d[^\]]*)\]").unwrap();
+    let version = newest.captures(&text).map(|c| c[1].to_string());
+    let (_, changes) = cl::release_changes(&text, None)
+        .or_else(|_| cl::release_changes(&text, version.as_deref()))
+        .unwrap();
     let mut labels: Vec<String> = changes
         .iter()
         .flat_map(|(_, lines)| lines.iter().map(|l| cl::label_of(l)))

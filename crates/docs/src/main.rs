@@ -48,7 +48,7 @@ Rewrites only the text between <!-- roadmap:start --> and <!-- roadmap:end --> i
     thoron-docs roadmap [--root REPO] [--check]";
 
 const NAMES: &str = "\
-Count the places of the repository that still say Thorium (ROADMAP B.8): Thoron is the name everywhere.
+Count the places of the repository that still say Thorium: Thoron is the name everywhere.
 
 Kept, because the law or a fact needs them: CREDITS.md, NOTICE, LICENSE, docs/legal and tools/legal,
 copyright lines, the Origin and Author headers of inherited patches, links to the upstream repositories,

@@ -55,12 +55,12 @@ fn test_parse_sections_tasks_and_states() {
 #[test]
 fn test_render_has_overall_and_per_section_progress() {
     let block = render(&parse_roadmap(ROADMAP), "2026-11-07");
-    assert!(block.contains("2 of 5 tasks done (40%)"));
-    assert!(block.contains("[P0 - Foundation](ROADMAP.md#p0---foundation)"));
-    assert!(block.contains("1/2"));
-    assert!(block.contains("- [ ] P0.2: Write the docs")); // full task list
-    assert!(!block.contains("**P0.2**")); // task numbers are plain text
-    assert!(block.split("What's next").nth(1).unwrap().contains("P1.1")); // next open tasks are listed
+    assert!(block.starts_with("### 40% complete\n"));
+    assert!(block.contains("**2 of 5** tasks done"));
+    assert!(block.contains("**P0** [Foundation](ROADMAP.md#p0---foundation)"));
+    assert!(block.contains("| 1 / 2 |"));
+    assert!(block.contains("- \u{1f504} **P0.2** Write the docs")); // under way, and in the folded list
+    assert!(block.split("#### Up next").nth(1).unwrap().contains("P1.1")); // next open tasks are listed
 }
 
 #[test]
@@ -114,53 +114,80 @@ fn test_tasks_of_the_rust_track_are_counted() {
 
 // --- what the Rust program does itself -----------------------------------------------------
 
-/// The whole section, as the Python tool renders it for ROADMAP above.
-const RENDERED: &str = "**Overall:** `\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2591}\u{2591}\
-\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}` 2 of 5 tasks done (40%) \u{b7} roadmap \
-updated 2026-11-07
+/// The whole section for ROADMAP above.
+const RENDERED: &str = "### 40% complete
 
-| Area | Progress | Done | Status |
-|---|---|---|---|
-| [P0 - Foundation](ROADMAP.md#p0---foundation) | `\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\
-\u{2588}\u{2588}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}` | 1/2 | In progress |
-| [P1 - Build environment](ROADMAP.md#p1---build-environment) | `\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\
-\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}` | 0/2 | \
-Not started, with a blocked task |
-| [Security (S)](ROADMAP.md#security-s) | `\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\
-\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}` | 1/1 | Done |
+`\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}` **2 of 5** tasks done \u{b7} 1 in progress \u{b7} updated 2026-11-07
 
-**What's next**
+#### Phases
 
-- P0.2: Write the docs (in progress)
-- P1.1: Toolchain
-- P1.2: Blocked thing
+| | Area | Progress | Done |
+|:-:|---|---|--:|
+| \u{1f504} | **P0** [Foundation](ROADMAP.md#p0---foundation) | `\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}` 50% | 1 / 2 |
+| \u{26d4} | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}` 0% | 0 / 2 |
+
+#### Tracks
+
+| | Area | Progress | Done |
+|:-:|---|---|--:|
+| \u{2705} | **S** [Security](ROADMAP.md#security-s) | `\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}` 100% | 1 / 1 |
+
+#### Now
+
+- \u{1f504} **P0.2** Write the docs
+
+#### Up next
+
+- \u{2b1c} **P1.1** Toolchain
+- \u{26d4} **P1.2** Blocked thing
+
+#### Every task
+
+Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its condition of done and its record.
 
 <details>
-<summary><b>Full task list</b> (generated from <a href=\"ROADMAP.md\">ROADMAP.md</a>)</summary>
+<summary>\u{1f504} <b>P0 \u{b7} Foundation</b> \u{b7} 1 / 2</summary>
 
-**P0 - Foundation**
+- \u{2705} **P0.1** Set up the repo
+- \u{1f504} **P0.2** Write the docs
 
-- [x] P0.1: Set up the repo
-- [ ] P0.2: Write the docs
+</details>
+<details>
+<summary>\u{26d4} <b>P1 \u{b7} Build environment</b> \u{b7} 0 / 2</summary>
 
-**P1 - Build environment**
+- \u{2b1c} **P1.1** Toolchain
+- \u{26d4} **P1.2** Blocked thing
 
-- [ ] P1.1: Toolchain
-- [ ] P1.2: Blocked thing
+</details>
+<details>
+<summary>\u{2705} <b>S \u{b7} Security</b> \u{b7} 1 / 1</summary>
 
-**Security (S)**
-
-- [x] S.1: Audit
+- \u{2705} **S.1** Audit
 
 </details>
 ";
 
 #[test]
-fn the_section_is_the_python_tool_s_byte_for_byte() {
+fn the_section_is_rendered_byte_for_byte() {
     assert_eq!(render(&parse_roadmap(ROADMAP), "2026-11-07"), RENDERED);
     assert_eq!(
         render_badge(&parse_roadmap(ROADMAP)),
         "[![Roadmap progress](https://img.shields.io/badge/roadmap-40%25-7B2FF7?style=flat-square)](#roadmap)\n"
+    );
+}
+
+#[test]
+fn short_titles_stop_at_the_first_sentence_and_a_long_one_at_its_colon() {
+    assert_eq!(short_title("Ship it. Then more"), "Ship it");
+    let long = format!("Keep sign-ins: {}", "x".repeat(100));
+    assert_eq!(short_title(&long), "Keep sign-ins");
+    assert_eq!(
+        short_title("Packaging: installer and zip"),
+        "Packaging: installer and zip"
+    );
+    assert_eq!(
+        code_and_name("Quality & performance (Q)"),
+        ("Q".to_string(), "Quality & performance".to_string())
     );
 }
 
@@ -174,8 +201,8 @@ fn ties_round_to_even_as_python_rounds() {
             .collect::<String>()
     );
     let block = render(&parse_roadmap(&text), "unknown");
-    assert!(block.contains("1 of 8 tasks done (12%)"), "{block}");
-    assert!(block.starts_with("**Overall:** `\u{2588}\u{2588}\u{2591}"), "{block}");
+    assert!(block.starts_with("### 12% complete"), "{block}");
+    assert!(block.contains("`\u{2588}\u{2588}\u{2591}"), "{block}");
 }
 
 #[test]

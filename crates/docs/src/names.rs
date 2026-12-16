@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! `thoron-docs names`: every line of the repository that still says Thorium (ROADMAP B.8). The product, the code
+//! `thoron-docs names`: every line of the repository that still says Thorium. The product, the code
 //! and the docs are Thoron; the name stays only where the law or a fact needs it, and those places are kept here:
 //! the licence and credits files (and the legal folders), the copyright lines and the Origin and Author headers of inherited patches, links
 //! to the upstream repositories code came from, and the released entries of the changelog (history). CI runs it

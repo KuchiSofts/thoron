@@ -1,73 +1,66 @@
 # Thoron Roadmap
 
-Thoron aims to be the fastest, smartest and most secure Thorium-based browser. **Windows comes first**
-(the owner's decision of 2026-11-12); **Ubuntu** and **ARM64** follow once Windows releases run smoothly.
-Thoron is:
-- built from traceable source;
-- updated quickly and safely with signed delta updates;
-- never touching user data;
-- with full credit to everyone it builds on.
+Thoron is a Chromium browser built to be the fastest, the lightest and the most secure, measured on every
+change. **Windows** comes first; **Ubuntu Linux** and **ARM64** follow once Windows releases run smoothly.
 
-**Last updated:** 2026-12-16
-**Status legend:** ⬜ todo · 🔄 in progress · ✅ done · ⛔ blocked
+- Built from traceable source, with full credit to everyone it builds on.
+- Updated quickly and safely, with signed full and delta updates.
+- Never touches your data.
 
-Design (the "why" behind every item): [`docs/design/2026-11-07-thoron-design.md`](docs/design/2026-11-07-thoron-design.md) ·
+**Last updated:** 2026-12-16 · **Legend:** ⬜ todo · 🔄 in progress · ✅ done · ⛔ blocked ·
+**Progress at a glance:** [README](README.md#roadmap)
+
+Design: [`docs/design/2026-11-07-thoron-design.md`](docs/design/2026-11-07-thoron-design.md) ·
 Changes: [`CHANGELOG.md`](CHANGELOG.md) · Credits: [`CREDITS.md`](CREDITS.md)
 
 ---
 
-## Now: the road to Thoron 0.1.5 (Windows x64)
+## Now
 
-The owner's direction of 2026-11-12, in the order it gets built. The tasks named here are listed below.
+| | Work | Tasks |
+|:-:|---|---|
+| 🔄 | **Thoron 0.1.9 on Chromium 160**: the security release; built and checked, in review | P2.30 |
+| 🔄 | **Measured speed**: page loads on real sites, memory with many tabs, video and graphics, JavaScript and CSS work | Q.11 - Q.15 |
+| 🔄 | **Hardening**: Chromium's own Rust parts turned on, exploit mitigations checked every release, parsers fuzzed | S.20, S.22, S.23 |
+| 🔄 | **Portable**: a launcher `.exe` that swaps in updates on start | P3.12 |
 
-1. **A clean, professional repository:** only our open source code, nothing that is not needed, protected
-   settings, a wiki (P2.25, P2.26, D.9, D.10).
-2. **Thoron versions:** every finished stage that changes the browser raises the version (the owner's rule of 2026-12-11), so a release is higher than the last one and may skip numbers; the first is at least `0.1.1` (P2.24).
-3. **Releases on GitHub:** built, checked, signed and published by one script, with a short changelog
-   (P2.11, P2.12, P2.13, L.1, L.2).
-4. **Updates from inside the browser:** it checks, downloads, verifies and installs the new version, and
-   never touches the profile (P3.20).
-5. **One installer for good:** a small `ThoronSetup.exe` that always installs the newest release (P3.19).
-6. **A first run that moves you in:** offers to bring everything from your other browser and to make
-   Thoron the default browser (P3.21, with P3.13 and P3.14).
+## Next
 
-Linux and ARM64 stay on the roadmap and continue after that.
+| | Work | Tasks |
+|:-:|---|---|
+| ⬜ | **Updates from one release to the next**: ThoronSetup and in-browser updates, tested from 0.1.9 | P3.19, P3.20 |
+| ⬜ | **Every Google sign-in kept across an update** | P3.25 |
+| ⬜ | **Release-to-release speed report** | Q.9 |
+| ⬜ | **Linux beta packages and their updates** | P3.23 |
 
-## What is left after 0.1.5
+## Later
 
-Thoron 0.1.5, the first public release, was published on 2026-12-15
-([release page](https://github.com/KuchiSofts/thoron/releases/tag/v0.1.5)). This is a short index of what is
-still open; the sections below stay the full record. Most of it waits on the owner, on the next release, or on
-a real device.
+| | Work | Tasks |
+|:-:|---|---|
+| ⬜ | **ARM64 on real devices**: Windows on ARM and ARM64 Linux, beta label removed | P2b.4, P2b.5 |
+| ⬜ | **Portable passphrase lock**, after an independent review | P4.9, S.2 |
+| ⬜ | **Build docs followed on a clean PC** | P1.9 |
 
-**Owner's items, not blockers**
-- S.8: a code-signing certificate for Windows.
-- B.4: the social preview image, uploaded in the repository settings.
-- D.6, L.7: the GitHub Support request (fork network, cached views, and the removed binaries still in old history).
-- P5.81, P5.82: the owner checks the M-Notifier account order and its settings page with their own accounts.
-- L.4, L.5: the courtesy note to the Thorium authors, and the owner's own search of the trademark registers for the name and logo.
+## Waiting on
 
-**With the next release**
+Open items that wait on something outside the code. The sections below keep the full record.
 
-These need a second release to test against:
-- P3.19, P3.20: ThoronSetup and in-browser updates on Windows from 0.1.5 to the next release.
-- P3.23: in-browser updates on Linux once Linux beta packages publish (after Windows updates carry one release to the next).
-- P5.23: the first signed update of the ad blocker's resources.
-- R.2, R.3: the first published release made with the Rust release tools, carrying the tools archive, its signatures checked by the browser.
-- Q.9: the first release-to-release speed report.
-- S.9: a security-release drill that ends in a real draft on GitHub (the daily Chrome Releases watch is already live).
-
-**Needs a device or outside testers**
-- P1.9: the build docs followed on a clean Windows PC.
-- P2.8, P3.12: the portable package on a real USB drive, speed included.
-- P2.29, P2b.4, P2b.5: ARM64 (`ThoronSetup-arm64.exe` on a real Windows-on-ARM PC, beta tester reports, an ARM64 Linux device).
-- P5.3, P5.7: the CPU spike and the video frame drops, on PCs with Intel graphics and with the display on AMD graphics.
-- P5.12: VA-API decoding on an Intel and an AMD machine with Ubuntu 25.10 or later.
-- P5.8: password saving on the specific sites reported upstream (needs accounts on those sites).
-- P5.77: M-Notifier for Outlook/Hotmail and Proton Mail, which needs an app registration and a real Bridge.
-- Q.1: start-up timing within 3 % on a quiet test PC.
-- P4.9, S.2: an independent review of the portable passphrase lock.
-- P5.5: only when an AVX-512 build is planned. None ships now.
+| Waiting on | Tasks |
+|---|---|
+| **The owner**: a Windows code-signing certificate | S.8 |
+| **The owner**: the social preview image in the repository settings | B.4 |
+| **The owner**: the GitHub Support request (fork network, cached views, removed binaries in old history) | D.6, L.7 |
+| **The owner**: the M-Notifier account order and settings page, with their own accounts | P5.81, P5.82 |
+| **The owner**: the courtesy note to the upstream authors and a trademark register search | L.4, L.5 |
+| **The next release**: the first signed ad blocker resource update; the Rust release tools' first release | P5.23, R.2, R.3 |
+| **The next release**: a security-release drill that ends in a real draft | S.9 |
+| **A device**: the portable package on a real USB drive | P2.8 |
+| **A device**: ARM64 Setup on a Windows-on-ARM PC | P2.29 |
+| **A device**: CPU spike and video frame drops on Intel graphics and on AMD displays | P5.3, P5.7 |
+| **A device**: VA-API decoding on Intel and AMD with Ubuntu 25.10 or later | P5.12 |
+| **Accounts or testers**: password saving on the reported sites; M-Notifier for Outlook and Proton Mail | P5.8, P5.77 |
+| **A quiet test PC**: start-up timing within 3 % | Q.1 |
+| **A plan for AVX-512**: none ships now | P5.5 |
 
 ## How this roadmap works
 
@@ -407,7 +400,6 @@ long term.
 - [x] **B.5** File type icons: Thoron's own icons for the files it opens (PDF, HTML and HTM, XHTML, SHTML, SVG, WEBP, MHTML and the other types it registers), one professional set drawn with the Thoron icon, each type recognisable at a glance and sharp at every size Windows and Linux show (16 to 256 px, high-DPI screens, light and dark) - *Role:* Docs maintainer / Chromium engineer · *Depends:* B.6 · *Done when:* the installer, the portable copy and the Linux packages register them, and previews at every size are checked · done 2026-12-12: `thoron-branding file-icons` draws the set from the logo (`branding/thoron/file-icons/`: a page with the mark and a band in the type's colour with its name, the name left out up to 32 px; HTML, SHTML, XHTML, MHTML, SVG, WEBP, PDF), looked at on light and dark at every size; the identity step puts the icons in thoron.exe (HTML and PDF in Chromium's places, the others at 7 to 11), and `ks-file-type-icons.patch` gives SHTML, XHTML, MHTML, SVG and WebP a ProgID of their own each (ThoronSHT, ThoronXHT, ThoronMHT, ThoronSVG, ThoronWEBP, with the user's suffix in a per-user install) with that icon; a type set to Thoron before keeps its HTML ProgID listed (the HTML icon until Thoron is picked for it again). In Windows Sandbox (`thoron-qa sandbox-install-check`, now with a file types step) the 0.1.3 installer registered every type with its icon and listed it, per user and for every user, and the uninstall left none of it; the installer's unit tests (`ShellUtil*`, 44) pass. The portable copy carries the icons in thoron.exe and registers nothing, by design (it writes nothing to the registry). The Linux packages register no icons of their own: on Linux a file's icon comes from the desktop's icon theme by MIME type, shared by every program, and replacing it system-wide would change other programs' files too · ✅ 2026-12-12
 - [x] **B.6** A new Thoron icon: a deeper indigo, a look of its own, top quality, clear on every device, resolution and screen (16 to 1024 px, 100 to 400 % scaling, light and dark backgrounds, taskbar, Start menu, desktop, tabs); it uses the whole of its square where the system allows it (on the desktop it fills all the space it can, with no wasted margin) - *Role:* Owner / Docs maintainer · *Depends:* B.1, B.2 · *Done when:* the owner has chosen it from new concepts, B.2's pipeline makes every asset from it, and B.3's places show it · 2026-12-11: three concepts in a deeper indigo that use their whole square, drawn from the Vortex (A, the Vortex in indigo to the edge; B, white blades on a full indigo tile; C, indigo blades around a deep band and a glowing core), with every size from 256 to 16 px on light and dark (`branding/thoron/concepts/2026-12-11/preview.png`, `branding/thoron/README.md`); open: the owner's choice, then B.2's pipeline and B.3's places · done 2026-12-11: the owner chose A, "Indigo Vortex"; B.2's pipeline made every asset from it (colour, small, one-colour and white SVG, PNG 16 to 512, tiles, `.ico`, wordmarks, social preview and release banner, its background moved to indigo too), each looked at on light and dark; the identity step put the 35 icon files in B.3's places, in Thoron 0.1.3 (build 159.0.8154.3403) · ✅ 2026-12-11
 - [x] **B.7** The Thoron icon as the loading animation: while a page loads, its tab shows the Thoron icon turning, smooth and sharp at every scale, instead of Chromium's spinner; the system's reduce-motion setting is followed - *Role:* Chromium engineer · *Depends:* B.6 · *Done when:* it shows on every tab at 1x to 4x in light and dark themes, and Q.1 finds no extra CPU while pages load · done 2026-12-12: `ks-tab-loading-icon.patch` draws the logo's three blades (its SVG paths, with Skia) turning once in 1.4 s with the core in the middle, or the page's own icon once it has one; the indigo is lighter on a dark tab and kept at a minimum contrast; with reduced motion the mark stands still and fades in and out once in 2 s. Seen in the 0.1.3 build on a page that loads for 40 s: dark at 1x, light at 2x and 4x, active and background tabs, and with `--force-prefers-reduced-motion` (no turn, the brightness going 131, 110, 109, 126). CPU of the whole browser over 20 s while a page loads, 4 runs each against 0.1.1 with Chromium's spinner: 1.71 s both on average (0.1.3 1.47 to 1.88, 0.1.1 1.47 to 2.13), and with no page loading 0.31 s against 0.47 s · ✅ 2026-12-12
-- [ ] **B.8** 100% Thoron: no "Thorium" left in the product, the code or the docs; the name stays only where the law or a fact needs it (CREDITS.md, NOTICE, LICENSE, the legal folders, copyright lines, the Origin and Author headers of inherited patches, links to upstream, released changelog entries) - *Role:* Chromium engineer / Docs maintainer · *Depends:* B.3 · *Done when:* `thoron-docs names` counts 0 and CI holds it there; a name an installed copy or a user's settings depend on (flags and switches, registry keys, the profile folder, build arguments) is renamed with a migration, checked by an update from the release before · 2026-12-16: the owner's rule (100% Thoron); `thoron-docs names` counts what is left, 4,023 places (3,974 lines and 49 file names: 1,876 in the inherited patches, 566 in the identity step that finds and renames the name), and CI fails when the count goes up; open: (1) our own code and docs, wording only; (2) the inherited patches, their identifiers and their 44 file names, with a build; (3) the names an install depends on, each with a migration · 🔄
 
 ---
 

@@ -93,11 +93,16 @@ fn bench_main(argv: &[String]) -> ExitCode {
         Opt::new("--label", Kind::Text),
         Opt::new("--out", Kind::Text).required(),
         Opt::new("--md", Kind::Text),
+        Opt::new("--browser-arg", Kind::List).help(
+            "a switch for every browser started, as --browser-arg=--enable-features=X (repeat for more): one build \
+             measured with a feature on and off",
+        ),
     ];
     let a = match read("thoron-qa bench", texts::BENCH_DOC, &opts, argv, None) {
         Ok(a) => a,
         Err(code) => return code,
     };
+    let _ = bench::BROWSER_ARGS.set(a.list("--browser-arg"));
     let options = bench::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),

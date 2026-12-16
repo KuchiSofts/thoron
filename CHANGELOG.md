@@ -6,6 +6,14 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+### Added
+
+- **Security:** [`docs/security/RUST_PARTS.md`](docs/security/RUST_PARTS.md) lists the parts of Chromium 160 that read untrusted data and have a Rust replacement, whether each is on, and what Thoron does with it; `thoron-qa bench --browser-arg` measures one build with a switch on and off (ROADMAP S.23).
+
+### Fixed
+
+- **QA:** the portable launcher and update checks accept a scratch folder written with forward slashes; they compared it with the backslashes the browser shows and failed a good update.
+
 ## [0.1.9] - 2026-12-16
 
 ### Added

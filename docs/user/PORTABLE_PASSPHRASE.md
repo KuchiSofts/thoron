@@ -64,7 +64,7 @@ All on `chrome://thoron-portable` in the unlocked copy:
 - The lock lives in the file `Thoron Portable Key` in the copy's `User Data` folder. Keep it
   with the copy and in your backups of it. If it is missing or damaged, Thoron says so at start and does not
   carry on as if nothing happened; if it was changed by someone who could not open it, Thoron refuses it.
-- To take over an upstream Thorium portable folder, which keeps passwords unprotected (ROADMAP P4.10):
+- To take over a Thorium portable folder, which keeps passwords unprotected (ROADMAP P4.10):
   with Thoron's portable copy closed and its `User Data` empty, run
   `thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>` (the program is
   in each release's tools file, `thoron-<version>-win-x64-tools.zip`, as [IMPORT.md](IMPORT.md#1-before-you-start)

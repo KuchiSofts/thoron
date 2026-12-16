@@ -137,5 +137,5 @@ cargo run -q -p thoron-audit -- binary-policy   # no prebuilt or proprietary bin
 
 Contributions are welcome.
 [CONTRIBUTING.md](https://github.com/KuchiSofts/thoron/blob/main/CONTRIBUTING.md) covers the commit style, the
-definition of done, copyright and attribution, and the content standards. The original Thorium build guides
+definition of done, copyright and attribution, and the content standards. The original upstream build guides
 are in the [Thorium repository](https://github.com/Alex313031/thorium/tree/main/docs).

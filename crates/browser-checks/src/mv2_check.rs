@@ -382,7 +382,7 @@ pub fn browser_args(
     url: &str,
     mode: Mode,
 ) -> Vec<OsString> {
-    // --disable-default-apps: Thorium's default apps install uBlock Origin from the Web Store into
+    // --disable-default-apps: the inherited default apps install uBlock Origin from the Web Store into
     // every new profile, which would put a blocker into the control run.
     // Fully offline: only the ad host (mapped to the local server) and 127.0.0.1 resolve.
     // headed: a real window, placed off-screen so it does not disturb the person using the PC

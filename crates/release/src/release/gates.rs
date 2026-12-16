@@ -475,7 +475,7 @@ pub fn read_contributors(path: &Path) -> Result<Vec<Value>, Error> {
     }
 }
 
-/// The contributors of upstream Thorium as GitHub lists them: from a saved list, or asked now with gh. Asking only
+/// The upstream contributors as GitHub lists them: from a saved list, or asked now with gh. Asking only
 /// reads; nothing is written there.
 pub fn upstream_contributors(saved: Option<&Path>, hooks: &Hooks) -> Result<Vec<Value>, Error> {
     if let Some(saved) = saved {

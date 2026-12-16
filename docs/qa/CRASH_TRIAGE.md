@@ -109,9 +109,9 @@ the frames as module and offset.
    reporter is asked to use private reporting ([`SECURITY.md`](../../SECURITY.md)), and a bug that
    Chromium of the same version shares goes to the Chromium project.
 3. Reproduce on a throwaway profile, never on a real one. For a crash at start, `thoron-browser-checks smoke` is the
-   shortest way. Try the same steps in Chromium and in upstream Thorium of the same version.
-4. Find whose code it is and set one `origin-` label: Thoron's own code or patches, an upstream
-   Thorium patch, Chromium, or something outside the browser.
+   shortest way. Try the same steps in Chromium and in Thorium of the same version.
+4. Find whose code it is and set one `origin-` label: Thoron's own code or patches, an inherited
+   upstream patch, Chromium, or something outside the browser.
 5. Decide: fix it in Thoron with a test that fails before the fix; report it to Thorium or
    Chromium and link the report; or record it as a known issue of the next release, with the reason.
 6. Close: a `Fixed` line in [`CHANGELOG.md`](../../CHANGELOG.md), the row of the
@@ -136,7 +136,7 @@ All triage labels below are created in the repository (`bug` and `arm64` alongsi
 | `needs-stack` | There is no readable stack yet |
 | `cannot-reproduce` | Not reproduced on a new profile after a real try |
 | `origin-thoron` | Thoron's own code or patches |
-| `origin-thorium` | An upstream Thorium patch |
+| `origin-thorium` | An inherited upstream patch |
 | `origin-chromium` | Chromium of the same version does it too |
 | `origin-third-party` | A driver, a module another program injects, or an extension |
 | `regression` | It did not happen in the previous Thoron release |

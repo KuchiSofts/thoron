@@ -296,8 +296,8 @@ The C++ tests are in `thoron_update_unittests` (the `*_unittest.cc` files of
    review". Proposed: someone who did not write the code, for both.
 
 A note for the builder, not a question: the manifest is `update-manifest.json` in the design (7.2) and
-`update.json` in the release program (section 3), and the snapshot folder is still called
-`Thorium Snapshots` in the design (7.6). **P3.1** and **P3.7** fix the names.
+`update.json` in the release program (section 3), and the snapshot folder of the design (7.6)
+had an upstream name. **P3.1** and **P3.7** fix the names.
 
 ## 10. Review record
 

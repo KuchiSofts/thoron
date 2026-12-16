@@ -337,7 +337,7 @@ fn version_of(value: &Value) -> Vec<i64> {
 ///
 /// For one user, Chromium's in-use update: the running browser is left alone, new_thoron.exe waits beside
 /// thoron.exe (status 30) and is swapped in when the browser closes. For every user of the PC
-/// (--system-level), Thorium's installer patch (other/mini_installer.patch) ends the running browser and
+/// (--system-level), the inherited installer patch (other/mini_installer.patch) ends the running browser and
 /// updates in place (status 2): such an install has no Google Update to finish the swap later. Either way
 /// Thoron must start again on the newer version with the profile kept.
 pub fn update_problems(r: &Results) -> Vec<String> {

@@ -220,6 +220,6 @@ so they run on Linux.
 `thoron-qa linux-package-check` (install, names, coexistence with upstream's package, `chrome://sandbox`, lintian,
 upgrade; `--online` Widevine; `--netlog` the hosts a fresh profile contacts), and the commands of `thoron-qa-linux`:
 `linux-portable-check`, `linux-dark-mode-check`, `linux-keyring-check`, `linux-settings-import-check` (Settings'
-import from upstream Thorium, with GNOME's keyring), `linux-arm64-smoke-check` and `linux-sse4-smoke-check`. What
+import from an installed Thorium, with GNOME's keyring), `linux-arm64-smoke-check` and `linux-sse4-smoke-check`. What
 runs inside a machine is the Linux build of the same programs, which each check copies in from `--linux-tools`.
 

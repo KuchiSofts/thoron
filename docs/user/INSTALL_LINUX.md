@@ -51,7 +51,7 @@ The two x64 packages exclude each other, so an update never swaps one for the ot
   `thoron-browser`.
 - Your profile is `~/.config/thoron`. It stays when you install a newer version and when you remove
   Thoron.
-- It installs beside upstream Thorium (`thorium-browser`), which keeps its own profile in
+- It installs beside Thorium (`thorium-browser`), which keeps its own profile in
   `~/.config/thorium`; neither touches the other's.
 - Ubuntu 23.10 and later let only programs named in an AppArmor profile use the user namespaces the
   browser's sandbox needs. The package brings its own profile (`/etc/apparmor.d/thoron-browser`), so the

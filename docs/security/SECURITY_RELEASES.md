@@ -43,7 +43,7 @@ Decide on the day the notice arrives, and write the decision down.
 | C | A Chrome stable update with Critical or High fixes, none known to be exploited | Proposed: the next release, 14 days at most | Section 3, with nothing deferred |
 | D | A Chrome stable update with Medium or Low fixes only | The next regular release | The normal release |
 | E | A vulnerability in Thoron's own code: updater, import, Thoron adblock, Thoron M-Notifier, packaging, Thoron's patches | An answer within 72 hours, a fix within 90 days at the latest (`SECURITY.md`). Proposed: the speed of class A when a web page or the network can trigger it | A private advisory until the release is out; section 3 |
-| F | A vulnerability in something Thoron takes from others: a Thorium patch, a vendored crate, the pinned uBlock Origin package | By severity, as A, C or D | Coordinate with its authors (`SECURITY.md`, "What goes where"), then section 3 |
+| F | A vulnerability in something Thoron takes from others: an inherited patch, a vendored crate, the pinned uBlock Origin package | By severity, as A, C or D | Coordinate with its authors (`SECURITY.md`, "What goes where"), then section 3 |
 
 Questions that decide the class:
 
@@ -104,7 +104,7 @@ Commands are run from the repository root in the build window of
 
    Proposed: a patch that cannot be refreshed in time, and that neither security nor people's data
    depends on, is left out of this release and named under "Known issues".
-6. Take nothing else from upstream in a fast track. If a Thorium change must come in, audit it first
+6. Take nothing else from upstream in a fast track. If an upstream change must come in, audit it first
    and have a person review every finding (ROADMAP **S.1**):
 
    ```powershell
@@ -129,7 +129,7 @@ Commands are run from the repository root in the build window of
    series: each patch on temporary indexes, three-way merged against the older Chromium where it does not
    apply; a conflict is resolved by hand and the run goes on (as in `docs/build/M159_REBASE.md`). The setup
    (`thoron-build setup`, upstream's `setup.py` written again in Rust) stops at the first patch that does not
-   apply, before its last two steps: upstream's string step (the product's name and Thorium's translations in
+   apply, before its last two steps: upstream's string step (the product's name and upstream's translations in
    the string files) and the copies of the processor profile. After patches fixed by hand, run them with
    `thoron-build setup-resume --chromium-src <src> --thorium-root <tree> --avx2`, then Thoron's identity step (`thoron-identity`), which refuses a tree
    where upstream's string step has not run. A change made later in the built tree goes into its patch with
@@ -295,7 +295,7 @@ Commands are run from the repository root in the build window of
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
 | The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
-| Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no Thorium-named file; no profile data in the portable package |
+| Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no upstream-named file; no profile data in the portable package |
 | A real profile survives the update (ROADMAP **Q.7**) | `thoron-qa-portable profile-rehearsal` on a copy of a real profile | The last line says the new build kept everything |
 | Signature | `thoron-release release prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
 | Update manifest | `thoron-release release prepare --manifest-key`, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
@@ -422,7 +422,7 @@ What the drill showed:
   browser whose English strings do not name Thoron, or that trusts the updater's test key.
 - An install for every user of the PC (`--system-level`), updated while it ran, seemed to hang in the
   clean Windows. The hang was the check's own registry read; the update itself took 16 s and works as
-  Thorium's installer patch intends: it ends the running Thoron and updates in place
+  the inherited installer patch intends: it ends the running Thoron and updates in place
   ([INSTALLER.md](../release/INSTALLER.md), section 1).
 
 ### The update of 2026-11-25

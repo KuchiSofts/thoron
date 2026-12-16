@@ -76,7 +76,7 @@ mod smoke_tests {
     // SandboxReportTests
 
     fn report(children: Vec<Proc>, levels: &[(i64, u32)]) -> Vec<String> {
-        let mut procs = vec![p(1, 0, "thorium.exe --headless=new")];
+        let mut procs = vec![p(1, 0, "thoron.exe --headless=new")];
         procs.extend(children);
         let levels: HashMap<i64, u32> = levels.iter().copied().collect();
         smoke::sandbox_report(1, &|| Ok(procs.clone()), &|pid| levels.get(&pid).copied()).unwrap()
@@ -85,9 +85,9 @@ mod smoke_tests {
     #[test]
     fn test_low_or_untrusted_renderers_pass() {
         let kids = vec![
-            p(2, 1, "thorium.exe --type=renderer"),
-            p(3, 1, "thorium.exe --type=gpu-process"),
-            p(4, 2, "thorium.exe --type=renderer"),
+            p(2, 1, "thoron.exe --type=renderer"),
+            p(3, 1, "thoron.exe --type=gpu-process"),
+            p(4, 2, "thoron.exe --type=renderer"),
         ];
         assert_eq!(
             report(kids, &[(2, 0x0000), (4, 0x1000), (3, 0x2000)]),
@@ -97,7 +97,7 @@ mod smoke_tests {
 
     #[test]
     fn test_medium_integrity_renderer_fails() {
-        let kids = vec![p(2, 1, "thorium.exe --type=renderer")];
+        let kids = vec![p(2, 1, "thoron.exe --type=renderer")];
         let problems = report(kids, &[(2, 0x2000)]);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("Medium"), "{problems:?}");
@@ -106,8 +106,8 @@ mod smoke_tests {
     #[test]
     fn test_no_sandbox_switch_in_any_child_fails() {
         let kids = vec![
-            p(2, 1, "thorium.exe --type=renderer"),
-            p(3, 1, "thorium.exe --type=utility --no-sandbox"),
+            p(2, 1, "thoron.exe --type=renderer"),
+            p(3, 1, "thoron.exe --type=utility --no-sandbox"),
         ];
         assert!(report(kids, &[(2, 0)]).iter().any(|p| p.contains("--no-sandbox")));
     }
@@ -115,14 +115,14 @@ mod smoke_tests {
     #[test]
     fn test_unknown_level_or_no_renderer_fails() {
         assert!(!report(vec![], &[]).is_empty());
-        let kids = vec![p(2, 1, "thorium.exe --type=renderer")];
+        let kids = vec![p(2, 1, "thoron.exe --type=renderer")];
         assert!(!report(kids, &[]).is_empty());
     }
 
     #[test]
     fn test_processes_of_other_programs_are_ignored() {
         let kids = vec![
-            p(2, 1, "thorium.exe --type=renderer"),
+            p(2, 1, "thoron.exe --type=renderer"),
             p(9, 77, "other.exe --type=renderer --no-sandbox"),
         ];
         assert_eq!(report(kids, &[(2, 0)]), Vec::<String>::new());
@@ -145,7 +145,7 @@ mod smoke_tests {
     }
 
     fn linux_report(children: Vec<Proc>, info: Vec<(i64, ProcInfo)>) -> Vec<String> {
-        let mut procs = vec![p(1, 0, "thorium --headless=new")];
+        let mut procs = vec![p(1, 0, "thoron --headless=new")];
         procs.extend(children);
         let info: HashMap<i64, ProcInfo> = info.into_iter().collect();
         smoke::linux_sandbox_report(1, &|| Ok(procs.clone()), &|pid| info.get(&pid).cloned()).unwrap()
@@ -153,21 +153,21 @@ mod smoke_tests {
 
     #[test]
     fn test_seccomp_and_own_pid_namespace_pass() {
-        let kids = vec![p(2, 1, "thorium --type=zygote"), p(3, 2, "thorium --type=renderer")];
+        let kids = vec![p(2, 1, "thoron --type=zygote"), p(3, 2, "thoron --type=renderer")];
         let info = vec![(1, info(0, "pid:[100]")), (3, info(2, "pid:[200]"))];
         assert_eq!(linux_report(kids, info), Vec::<String>::new());
     }
 
     #[test]
     fn test_renderer_without_seccomp_fails() {
-        let kids = vec![p(3, 1, "thorium --type=renderer")];
+        let kids = vec![p(3, 1, "thoron --type=renderer")];
         let info = vec![(1, info(0, "pid:[100]")), (3, info(0, "pid:[200]"))];
         assert!(linux_report(kids, info).iter().any(|p| p.contains("seccomp")));
     }
 
     #[test]
     fn test_renderer_in_the_browser_pid_namespace_fails() {
-        let kids = vec![p(3, 1, "thorium --type=renderer")];
+        let kids = vec![p(3, 1, "thoron --type=renderer")];
         let info = vec![(1, info(0, "pid:[100]")), (3, info(2, "pid:[100]"))];
         assert!(linux_report(kids, info).iter().any(|p| p.contains("namespace")));
     }
@@ -175,7 +175,7 @@ mod smoke_tests {
     #[test]
     fn test_no_sandbox_switch_or_no_renderer_fails() {
         assert!(!linux_report(vec![], vec![(1, info(0, "pid:[100]"))]).is_empty());
-        let kids = vec![p(3, 1, "thorium --type=renderer --no-sandbox")];
+        let kids = vec![p(3, 1, "thoron --type=renderer --no-sandbox")];
         let info = vec![(1, info(0, "pid:[1]")), (3, info(2, "pid:[2]"))];
         assert!(linux_report(kids, info).iter().any(|p| p.contains("--no-sandbox")));
     }
@@ -444,7 +444,7 @@ mod mv2_tests {
         let args = args(4321, Some("ext"), "http://127.0.0.1:4321/test.html", Mode::default());
         assert!(!has(&args, "--no-sandbox"));
         assert!(has(&args, "--headless=new"));
-        // no default apps: Thorium installs uBlock Origin from the Web Store into every new profile,
+        // no default apps: the inherited default apps install uBlock Origin from the Web Store into every new profile,
         // which would turn the control run into a blocked run (found on the real M156 build)
         assert!(has(&args, "--disable-default-apps"));
         assert!(has(&args, "--user-data-dir=prof"));

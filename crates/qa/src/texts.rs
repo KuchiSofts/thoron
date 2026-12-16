@@ -73,7 +73,7 @@ program inside it (thoron-qa-sandbox-inside, which the check copies in from --to
                (Chromium's in-use update, status 30): new_thoron.exe waits beside thoron.exe; after the window
                is closed and Thoron started again it runs from the newer version folder, new_thoron.exe is
                gone and the profile is kept. For every user of the PC the installer ends the running browser
-               and updates in place instead (status 2; Thorium's installer patch)
+               and updates in place instead (status 2; the inherited installer patch)
     uninstall  runs Thoron's own uninstaller (`--uninstall --force-uninstall`, no question asked): the program,
                its entry and the file types' ProgIDs are gone, and the profile, with a file put into it, is kept, as it is by default
 

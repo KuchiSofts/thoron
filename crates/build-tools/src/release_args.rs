@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Thoron's release build configuration (ROADMAP P2.17): upstream Thorium's args file for the platform with
+//! Thoron's release build configuration (ROADMAP P2.17): upstream's args file for the platform with
 //! Thoron's deliberate choices applied. `compose` writes each choice's reason next to its value; `check` refuses an
 //! args file that differs from them or carries Google API keys. The full review is in docs/build/RELEASE_ARGS.md.
 
@@ -15,7 +15,7 @@ use thoron_common::pyargs::{Command, Opt, Parser};
 pub const DESCRIPTION: &str = "\
 Thoron's release build configuration (ROADMAP P2.17).
 
-The release `args.gn` is upstream Thorium's args file for the platform with Thoron's deliberate
+The release `args.gn` is upstream's args file for the platform with Thoron's deliberate
 choices applied. Every choice that touches privacy or network contact is listed in DECISIONS, with
 its reason; `compose` writes that reason next to the value, and `check` refuses an args file that
 differs from them or carries Google API keys. The full review is in `docs/build/RELEASE_ARGS.md`.

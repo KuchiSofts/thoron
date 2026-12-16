@@ -9,7 +9,7 @@ use super::{strings, write, Temp};
 use crate::py;
 use crate::release_args as ra;
 
-/// Excerpt of upstream Thorium's other/AVX2/win_AVX2_args.gn (gz83 efc0fff).
+/// Excerpt of upstream's other/AVX2/win_AVX2_args.gn (gz83 efc0fff).
 const UPSTREAM_WIN: &str = "thorium_x86_profile = \"avx2_fma\"
 target_os = \"win\"
 is_official_build = true

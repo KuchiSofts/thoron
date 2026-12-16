@@ -74,7 +74,7 @@ const SIMD: [(&str, &str, &str); 5] = [
     ("sse2", "SSE2", "wrapper-sse2"),
 ];
 
-/// A Thorium tree and a Chromium tree with what setup reads, as small as they can be.
+/// An upstream tree and a Chromium tree with what setup reads, as small as they can be.
 struct Trees {
     _tmp: Temp,
     root: PathBuf,
@@ -85,7 +85,7 @@ impl Trees {
     fn new() -> Trees {
         let tmp = Temp::new("thoron-test-");
         let base = py::resolve(tmp.path());
-        let (root, src) = (base.join("thorium"), base.join("chromium"));
+        let (root, src) = (base.join("upstream"), base.join("chromium"));
         for (path, text) in [
             ("src/chrome/a.txt", "chrome a"),
             ("src/chrome/deep/b.txt", "chrome b"),
@@ -202,7 +202,7 @@ fn test_a_first_setup_copies_runs_and_says_what_setup_py_did() {
 
     let (root, src) = (&trees.root, &trees.src);
     let output = src.join("out").join("thorium");
-    let mut expected = String::from("\nCopying Thorium source overlays over the Chromium tree\n");
+    let mut expected = String::from("\nCopying upstream source overlays over the Chromium tree\n");
     for component in ["chrome", "components", "content", "third_party", "ui"] {
         expected += &format!(
             "Copying directory {} -> {}\n",
@@ -239,12 +239,12 @@ fn test_a_first_setup_copies_runs_and_says_what_setup_py_did() {
         expected += &format!("Copying {} -> {}\n", show(&from), show(&to));
     }
     let commands = usual_commands(&trees);
-    expected += "\nApplying Thorium patch series\n";
+    expected += "\nApplying upstream patch series\n";
     expected += &format!("\n[{}] {}\n", show(root), setup::printable(&commands[0]));
-    expected += "\nApplying Thorium GRD/XTB rebase\n";
+    expected += "\nApplying upstream GRD/XTB rebase\n";
     expected += &format!("\n[{}] {}\n", show(root), setup::printable(&commands[1]));
     expected += &format!("\n[{}] {}\n", show(root), setup::printable(&commands[2]));
-    expected += "\nART\n\n\nDone!\n\nEnjoy Thorium!\n\n";
+    expected += "\nART\n\n\nDone!\n\nEnjoy Thoron!\n\n";
     assert_eq!(console.out, expected);
     assert_eq!(console.err, "");
 
@@ -361,7 +361,7 @@ fn test_each_profile_copies_its_own_files() {
         .contains("\nCopying Raspberry Pi ARM64 files\nCopying directory "));
     assert!(console
         .out
-        .ends_with("\nRASPI\n\n\nART\n\n\nDone!\n\nEnjoy Thorium!\n\n"));
+        .ends_with("\nRASPI\n\n\nART\n\n\nDone!\n\nEnjoy Thoron!\n\n"));
     assert_eq!(version(&trees), "version arm");
     assert_eq!(read(&wrapper(&trees)), "wrapper raspi");
     assert_eq!(
@@ -428,7 +428,7 @@ fn test_what_the_setup_before_wrote_and_this_one_does_not_is_taken_out() {
     };
     let start = format!(
         "\nCleaning files no longer published by thoron-build setup\nRemoving {}\n\n[{}] {}\n{wrapper}Removing \
-         {}\n\nCopying Thorium source overlays over the Chromium tree\n",
+         {}\n\nCopying upstream source overlays over the Chromium tree\n",
         show(&stale_shell),
         show(&trees.src),
         setup::printable(&restore),
@@ -508,7 +508,7 @@ fn test_what_setup_needs_is_checked_before_anything_is_written() {
     };
     check(
         &|t| fs::remove_dir_all(&t.root).unwrap(),
-        &|t| format!("Thorium directory does not exist: {}", show(&t.root)),
+        &|t| format!("upstream directory does not exist: {}", show(&t.root)),
         "default",
     );
     check(
@@ -535,7 +535,7 @@ fn test_what_setup_needs_is_checked_before_anything_is_written() {
         &|t| fs::remove_file(t.root.join("pak_src").join("OWNERS")).unwrap(),
         &|t| {
             format!(
-                "Thorium setup source file does not exist: {}",
+                "upstream setup source file does not exist: {}",
                 show(&t.root.join("pak_src").join("OWNERS"))
             )
         },
@@ -546,7 +546,7 @@ fn test_what_setup_needs_is_checked_before_anything_is_written() {
         &|t| fs::remove_dir_all(t.root.join("src").join("ui")).unwrap(),
         &|t| {
             format!(
-                "Thorium setup source directory directory does not exist: {}",
+                "upstream setup source directory directory does not exist: {}",
                 show(&t.root.join("src").join("ui"))
             )
         },
@@ -586,7 +586,7 @@ fn test_what_setup_needs_is_checked_before_anything_is_written() {
         &|t| fs::remove_file(t.root.join("logos").join("thorium_ascii_art.txt")).unwrap(),
         &|t| {
             format!(
-                "Thorium setup input does not exist: {}",
+                "upstream setup input does not exist: {}",
                 show(&t.root.join("logos").join("thorium_ascii_art.txt"))
             )
         },
@@ -822,7 +822,7 @@ fn test_the_program_ends_with_setup_pys_words_and_exit_statuses() {
         .starts_with("usage: thoron-build setup [-h] [--chromium-src PATH]"));
     assert!(console
         .out
-        .contains("\nCopy Thorium files and patches over the Chromium tree.\n"));
+        .contains("\nCopy upstream files and patches over the Chromium tree.\n"));
     assert!(console.out.contains("  --mac, --macos       prepare a macOS build\n"));
     assert!(console
         .out
@@ -866,7 +866,7 @@ fn test_the_folders_named_by_the_environment() {
         ("/work/cr", "/srv/me/th")
     };
     assert_eq!(setup::default_chromium_src(&env), Ok(PathBuf::from(src)));
-    assert_eq!(setup::default_thorium_root(&env), Ok(PathBuf::from(root)));
+    assert_eq!(setup::default_upstream_root(&env), Ok(PathBuf::from(root)));
 
     let plain = |name: &str| match name {
         "USERPROFILE" | "HOME" => Some(if cfg!(windows) { "C:\\profile" } else { "/srv/me" }.to_string()),
@@ -879,13 +879,13 @@ fn test_the_folders_named_by_the_environment() {
         ("/srv/me/chromium/src", "/srv/me/thorium")
     };
     assert_eq!(setup::default_chromium_src(&plain), Ok(PathBuf::from(src)));
-    assert_eq!(setup::default_thorium_root(&plain), Ok(PathBuf::from(root)));
+    assert_eq!(setup::default_upstream_root(&plain), Ok(PathBuf::from(root)));
 
     let nothing = |_: &str| None;
     // with no variable to say, Windows has no home; Linux finds this user's in /etc/passwd, as Python does
     if cfg!(windows) {
         assert_eq!(
-            setup::default_thorium_root(&nothing),
+            setup::default_upstream_root(&nothing),
             Err(Abort::Crash(py::Failure::new(
                 "RuntimeError",
                 "Could not determine home directory."
@@ -1075,12 +1075,12 @@ fn test_the_pipeline_runs_the_setup_with_real_git_and_python() {
     pipeline::apply_upstream(&trees.root, &trees.src, "avx2", Some(&log)).unwrap();
     let text = read(&log);
     assert!(text.starts_with("$ thoron-build setup --chromium-src "), "{text}");
-    assert!(text.ends_with("\nEnjoy Thorium!\n\n\nexit: 0\n"), "{text}");
+    assert!(text.ends_with("\nEnjoy Thoron!\n\n\nexit: 0\n"), "{text}");
     let at = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{needle} is not in {text}"));
     // the words of setup and of the scripts it starts come in the order they were written
-    assert!(at("Copying directory ") < at("\nApplying Thorium patch series\n"));
-    assert!(at("\nApplying Thorium patch series\n") < at("apply_series.py --thorium-root "));
-    assert!(at("to stderr") < at("\nApplying Thorium GRD/XTB rebase\n"));
+    assert!(at("Copying directory ") < at("\nApplying upstream patch series\n"));
+    assert!(at("\nApplying upstream patch series\n") < at("apply_series.py --thorium-root "));
+    assert!(at("to stderr") < at("\nApplying upstream GRD/XTB rebase\n"));
     assert!(at("sync_grd_strings.py ") < at("merge_thorium_xtb.py "));
     assert!(at("merge_thorium_xtb.py ") < at("\nCopying AVX2 build files\n"));
     assert!(
@@ -1144,13 +1144,13 @@ fn test_resume_runs_the_last_two_steps_as_setup_pys_functions_did() {
         usual_commands(&trees)[1..].to_vec(),
         "the string step alone, no series"
     );
-    assert!(console.out.starts_with("\nApplying Thorium GRD/XTB rebase\n"));
+    assert!(console.out.starts_with("\nApplying upstream GRD/XTB rebase\n"));
     assert!(console
         .out
         .contains("\nCopying Raspberry Pi ARM64 files\nCopying directory "));
     assert!(
         console.out.ends_with("\nRASPI\n\n"),
-        "no art of Thorium's own and no Done!: {}",
+        "no art of upstream's own and no Done!: {}",
         console.out
     );
     assert!(

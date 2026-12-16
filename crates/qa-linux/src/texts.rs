@@ -399,7 +399,7 @@ step done
 pub const DARK_MODE_DOC: &str = r#"Thoron on Linux follows the desktop's light and dark style while it runs (ROADMAP P2.22). Run on Windows.
 
 Chromium 158 reads the desktop's style from the XDG desktop portal (`org.freedesktop.appearance`
-`color-scheme`, what GNOME's and KDE's Settings write) and listens for its changes; Thorium's own patch for this
+`color-scheme`, what GNOME's and KDE's Settings write) and listens for its changes; the inherited patch for this
 was not carried over to 158. This check proves it on a clean Ubuntu test machine of thoron-qa wsl-test-vm:
 the .deb is installed with the portal and its GTK backend, and in a D-Bus session of the user `tester` on the
 machine's display (WSLg) Thoron is started with DevTools on 127.0.0.1 and a throwaway profile. Then the

@@ -43,7 +43,7 @@ Explanations live in the design docs under `docs/design/`.
 - **QA tools:** `sandbox_browser_update_check.py` checks, in a clean Windows, that an installed Thoron updates itself from its About page to the next build, relaunches into it and keeps its profile 1:1; with `--through-ntlm-proxy` behind a proxy that asks for a Windows sign-in.
 - **Release:** the APT repository is checked with Thoron's own signing key: apt on Ubuntu 26.04 accepts it and refuses a changed, expired or foreign index.
 - **QA:** the Windows SSE4 build is checked under Intel SDE emulating a processor without AVX: no process of it uses an instruction such a processor lacks.
-- **From Thorium:** the context menu searches a selected text with another of your search engines, and bookmark menus can show several columns (a flag, off by default).
+- **From upstream:** the context menu searches a selected text with another of your search engines, and bookmark menus can show several columns (a flag, off by default).
 - **Docs:** the install guides show how to check a download with Thoron's minisign key and `SHA256SUMS`, on Windows and on Linux.
 - **Release:** Thoron's release keys are made. The public keys are in the README and `docs/release/keys`; release builds hold the update and ad blocker keys, and a release is refused when a key it signs with is not the one the build holds.
 - **Release:** the key ceremony is ready: the four release keys made with no network (in a Windows Sandbox, or on an offline computer), kept in one encrypted backup, checked by a restore test that signs with each key, and unlocked only while a release is signed (`docs/release/KEYS.md`).
@@ -62,11 +62,11 @@ Explanations live in the design docs under `docs/design/`.
 - **Import on Linux:** Settings' import of Chromium-family browsers works on Linux too: Thorium, Chrome, Edge, Brave, Vivaldi, Opera and Chromium in `~/.config`, with bookmarks, history, saved passwords and cookies (encrypted with Chromium's fixed key or the key the browser keeps in the desktop's keyring, which is only read), search engines, form entries, the home page and startup pages, extensions and open tabs.
 - **Portable:** a portable copy can lock its saved passwords and sign-ins with a passphrase on `chrome://thoron-portable`: they open on any PC once it is typed into Thoron's own window at start, with a recovery key to write down and an optional "Remember this PC". Nothing is encrypted again, and the lock can be removed.
 - **Portable on Linux:** the Linux portable copy can be locked with a passphrase too. Its `thoron` file asks for it at start (a desktop dialog or the terminal) and hands it to Thoron without putting it on a command line. The first start after the lock encrypts the saved passwords and cookies again with the copy's own key, after a checked copy of each database that is wiped once every value reads back. "Remember this PC" uses the desktop's keyring. Removing the lock puts every value back under the desktop's keyring (or Chromium's fixed key where there is none) at the next start, checked the same way, before the key file goes.
-- **Portable:** `tools/migrate/adopt_portable.py` takes over an upstream Thorium portable folder, which keeps its passwords and cookies unprotected, into a Thoron portable copy: it copies and checks every file, leaves the original as it was, protects the key at once and checks that every saved password and cookie still opens; then lock the copy with a passphrase.
+- **Portable:** `tools/migrate/adopt_portable.py` takes over a Thorium portable folder, which keeps its passwords and cookies unprotected, into a Thoron portable copy: it copies and checks every file, leaves the original as it was, protects the key at once and checks that every saved password and cookie still opens; then lock the copy with a passphrase.
 - **Mail:** Thoron M-Notifier reads Proton Mail through Proton Mail Bridge on your computer. A Proton address fills in Bridge's server and port; Bridge's own certificate is trusted by its fingerprint, taken when you add the mailbox, and a different one later is shown instead of trusted.
 - **Mail:** Thoron M-Notifier can save its backup by itself into a folder you choose (your Google Drive folder, for one) whenever something in it changes, keeping only its newest files there. With a passphrase the backups are sealed and hold the passwords; without one they hold everything else.
 - **Import:** Settings' "Import bookmarks and settings" now lists Thorium, Chrome, Edge, Brave, Vivaldi, Opera and Chromium when they are in your Windows account, and brings over bookmarks, history, saved passwords, search engines, form entries, cookies (so you stay signed in to your sites), and the home page and startup pages. It asks you to close the other browser first and never closes it, works on copies of its files, and leaves out passwords and cookies that Chrome locks to itself. Each import leaves a short report in your profile folder with counts only.
-- **Linux:** Thoron for Linux x64 as a `.deb` (`thoron-browser`) that installs beside upstream Thorium, keeps its own profile in `~/.config/thoron` through upgrades and removal, follows the desktop's light and dark style while it runs and fetches Widevine when a site needs it; and as a portable `.tar.xz` that keeps its profile and crash reports in its own folder and updates itself (the new version is put in beside the old one, which stays for a rollback).
+- **Linux:** Thoron for Linux x64 as a `.deb` (`thoron-browser`) that installs beside an installed Thorium, keeps its own profile in `~/.config/thoron` through upgrades and removal, follows the desktop's light and dark style while it runs and fetches Widevine when a site needs it; and as a portable `.tar.xz` that keeps its profile and crash reports in its own folder and updates itself (the new version is put in beside the old one, which stays for a rollback).
 - **Import:** Settings' import can open the windows, tabs and tab groups you had open in Chrome, Edge, Brave, Vivaldi, Opera or another Chromium-family browser: tick **Open tabs and tab groups** and they open in new Thoron windows, the groups with their names and colours, each tab with its back and forward history. Only web pages come over, loaded fresh from their addresses.
 - **Import:** Settings' import can bring your extensions from Chrome, Edge, Brave, Vivaldi, Opera and the other Chromium-family browsers: tick **Extensions** and Thoron installs each one you got from the Chrome Web Store again from the store. One that wants access to your sites or tabs stays off until you accept that access. Nothing of the other browser's extension files is copied; unpacked extensions are left out and counted in the import's report.
 - **First start:** a welcome page offers to import from another browser and to make Thoron your default browser. Windows asks you to confirm the default on its own page; closing the tab skips both.
@@ -303,7 +303,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Legal:** `CREDITS.md` and `NOTICE` carry upstream credits and per-component licences; a tool lists contributors.
 - **Release tools:** `release.py` checks, names, checksums and signs a build and publishes only as a signed draft.
 - **Release tools:** `changelog.py` writes release notes from git and local files and credits upstream authors.
-- **Release tools:** `package_audit.py` rejects a package with Widevine, Thorium-named files or upstream-only extras.
+- **Release tools:** `package_audit.py` rejects a package with Widevine, upstream-named files or upstream-only extras.
 - **Release tools:** `version.py` sets build numbers: Chromium's version with the last part as `patch x 100 + rebuild`.
 - **Release tools:** `version.py rebuild` moves a build tree to the next rebuild of the same Chromium, never back.
 - **Release tools:** `version.py thoron` sets Thoron's own version; `check --new-thoron` refuses one not higher.
@@ -329,6 +329,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Docs:** the project wiki is written in `docs/wiki/` and published by `publish_wiki.py`.
 
 ### Changed
+- **Docs:** the docs, the roadmap and the Code of Conduct no longer give Thoron, its code or its inherited patches upstream's name; that name stays only where it is a fact: the browser Thoron is based on and credits, an installed copy a person imports from, and upstream file, patch, flag and registry names.
 - **Docs:** the roadmap's index of open work now starts from the published 0.1.5 release: "What is left after 0.1.5", with the owner's items, the work that needs the next release and the work that needs a device.
 - **Docs:** the update guides no longer say that no release is published; they say that an installed Thoron updated itself to the published 0.1.5.
 - **Docs:** the README is ready for the published release: a download button for `ThoronSetup.exe`, the release and download badges, and a chart of Thoron's speed and memory against Thorium and Chrome (light and dark), from the first release's report.
@@ -388,7 +389,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Install:** Thoron no longer shares Thorium's `App Paths` entry; `exe_rename.py` moves an older install over.
 - **Build:** work order is Windows first; the Linux build tasks are deferred and Ubuntu stays a target platform.
 - **Legal:** more patch sources and tools are credited, and `NOTICE` states that no patent licence is granted.
-- **Repository:** renamed to `KuchiSofts/thoron` (old links redirect); the Thorium README moves to `docs/upstream/`.
+- **Repository:** renamed to `KuchiSofts/thoron` (old links redirect); upstream's README moves to `docs/upstream/`.
 - **Docs:** the new README has the logo, badges and a roadmap section generated from `ROADMAP.md`.
 - **Docs:** house style allows only the plain hyphen; `check_docs` enforces it and validates heading anchors in links.
 - **Docs:** README and `SECURITY.md` separate what is in place from what is planned; the design background is neutral.
@@ -416,7 +417,7 @@ Explanations live in the design docs under `docs/design/`.
 - **QA tools:** the browser update check's stand-in update server, its sign-in proxy and the drive of the installed copy stop where the Python check raised (a file that cannot be read or written, a broken sign-in message, a lost connection), with Python's words, where they went on.
 - **Program rename:** `thoron-exe-rename` retargets taskbar pins too, as its guide said; the shortcuts in the hidden `User Pinned` folder were never reached before.
 - **QA tools:** the native messaging Sandbox check waits until its test page can send a native message before asking the hosts, and reports a question that failed instead of reading it as no answers (it could fail on a fast PC).
-- **Import:** a portable copy that takes over an upstream Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
+- **Import:** a portable copy that takes over a Thorium portable folder never writes the unprotected key to its drive, and a failed import of open tabs puts Thoron's own session back.
 - **Checks:** the ad blocking backup check stopped as its Python did where it could pass by mistake.
 - **Release:** a minisign key inside the repository, the build tree or the release folder is refused before anything is packaged, as the other keys already were.
 - **Import:** the import report said no database of the copy could be read when the destination's path held a `#` (such as `Backup #1`); it counts them now.
@@ -435,7 +436,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Portable passphrase (Windows):** a recovery key typed into the unlock window was left in memory as an unwiped copy; it is now read from memory that is wiped, and the field is overwritten and kept from input methods and text services. A new check searches the whole browser process for the passphrase and the recovery key after unlocking: nowhere.
 - **Updates on Linux:** a release lists, for Linux copies that update themselves, a `.zip` of the new version (`-update.zip`). It listed the `.tar.xz`, which the browser's updater cannot open, so every Linux update would have stopped with "the installer of the release failed".
 - **Thoron adblock:** the Settings note on restoring uBlock Origin's own backup is translated (Spanish, French, German, Portuguese, Russian).
-- **From Thorium:** the extensions menu's scrollbar, and HEVC video whose color space Chromium cannot manage is refused instead of played wrongly.
+- **From upstream:** the extensions menu's scrollbar, and HEVC video whose color space Chromium cannot manage is refused instead of played wrongly.
 - **Sessions:** a damaged session file could keep Thoron busy for minutes while it read the tabs to restore (Chromium's reader went on after its reads had failed); it now stops at the first one.
 - **Linux:** an update of a portable copy did not start the new version's updater: files the updater writes (its own copy, files made from a delta, files unpacked from a package) were made without the right to run them. Programs among them now keep it.
 - **Linux:** the updater's command line built on Windows only (it set a Windows-only launch option everywhere); the `.deb` lacked the copyright file Debian asks for and named its changelog wrongly; copying a Thorium profile into Thoron on Linux stopped at the browser's own lock links.
@@ -469,10 +470,10 @@ Explanations live in the design docs under `docs/design/`.
 
 - **Privacy:** the first start no longer opens Thorium's website.
 - **Build:** three patches whose author publishes no licence and that Thoron does not need; a part of a fourth.
-- **UI:** Thorium's hidden `chrome://eggs` and `chrome://robot` pages are gone; `chrome://authors` stays.
-- **Install:** the installer no longer ships Thorium-named files or content shell entries.
+- **UI:** the inherited hidden `chrome://eggs` and `chrome://robot` pages are gone; `chrome://authors` stays.
+- **Install:** the installer no longer ships upstream-named files or content shell entries.
 - **Build:** Android-only patches are not carried over to the Chromium 158 series.
-- **Repository:** the unused copy of the upstream Thorium M138 tree and the Sponsor button are gone; credits stay.
+- **Repository:** the unused copy of the upstream M138 tree and the Sponsor button are gone; credits stay.
 
 ### Security
 - **Chromium 160:** Thoron 0.1.9 is built on Chromium 160.0.8195.19 (build 160.0.8195.1900), the stable version that gets security fixes (issue #133). Thoron's flags file is read before Chromium 160's new check of `--disable-web-security`, so the file cannot get around it (`docs/build/M160_REBASE.md`).
@@ -484,7 +485,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Tools:** every Rust tool makes its temporary and private folders usable only by their owner, SYSTEM and the Administrators on Windows, as Python 3.12.4 and later do (CVE-2024-4030), and reads deflate, zip and gzip data with zlib's own checks, so damaged data is refused where zlib refuses it.
 - **Release:** combining and publishing a release verify its signed `SHA256SUMS` first, and a Linux package refuses member names that lead out of its folder.
 - **Chromium 159.0.8154.34** (from 159.0.8154.13): Chrome's stable update of 2026-11-25, taken the same day. Chrome's early-stable posts name no fixes; Chrome names them when 159 reaches its full stable post.
-- **Upstream:** Thorium's 37 commits after Thoron's base audited (`docs/security/UPSTREAM_AUDIT_M158_2.md`): nothing hidden; its GDI font rendering is left out because it weakens the renderer sandbox.
+- **Upstream:** upstream's 37 commits after Thoron's base audited (`docs/security/UPSTREAM_AUDIT_M158_2.md`): nothing hidden; its GDI font rendering is left out because it weakens the renderer sandbox.
 - **Portable passphrase:** fixes from a separate read of the lock's code. On Linux only someone who opened the copy can have its lock removed, cards and sign-in tokens are locked too, nothing saved while locked is lost when the lock goes, a value read with another PC's keyring key is never re-encrypted as garbage, a taken key file is noticed and "Forget this PC" deletes the keyring entry; on both systems a locked copy's crash reports stay off its drive (on Windows it writes none) and a damaged key file no longer costs the good copy beside it.
 
 - **Portable:** a portable copy no longer creates an empty `HKCU\Software\Google\Chrome\Extensions` key on the PC. Thoron still reads extensions that other programs register there when the key exists, and sees a key made later at its next start.

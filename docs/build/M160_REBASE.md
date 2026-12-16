@@ -2,7 +2,7 @@
 
 Chrome 160 is the stable version that gets security fixes, so Thoron's next release, 0.1.9, is built on
 Chromium 160.0.8195.19 (a Class B security release, `docs/security/SECURITY_RELEASES.md`, target 2026-12-23).
-Upstream Thorium is still on an older Chromium, so Thoron moved the series itself, as for 158 and 159
+Upstream is still on an older Chromium, so Thoron moved the series itself, as for 158 and 159
 ([M159_REBASE.md](M159_REBASE.md)).
 
 ## Method
@@ -24,7 +24,7 @@ Versions: Thoron 0.1.9, build 160.0.8195.1900.
 
 | Patch | Decision | Why |
 |---|---|---|
-| `windows-thorium-flags-conf` | resolved | 160 removes `--disable-web-security` unless the profile folder is a confirmed non-default one. Thorium's flags file is read first, so a switch the file adds goes through that check as well and cannot get around it. |
+| `windows-thorium-flags-conf` | resolved | 160 removes `--disable-web-security` unless the profile folder is a confirmed non-default one. The flags file is read first, so a switch the file adds goes through that check as well and cannot get around it. |
 | `multi-column-bookmarks` | resolved | 160 hit-tests long menus with a list of the visible items stacked top to bottom. A menu in columns is not one list, so it clears that list and uses the plain hit-testing; the visibility and layer notifications of 160 are kept beside the patch's. |
 | `windows-profile-shortcut-icon-version` | resolved | 160 raised the icon version to 11; Thoron on 159 used 12. Now 13, so a shortcut made by either is made again. |
 | `force-disable-tab-outlines` | resolved | 160 renamed the contrast constant (`kMinimumActiveTabContrastRatio`); the patch's switch kept. |
@@ -40,7 +40,7 @@ Versions: Thoron 0.1.9, build 160.0.8195.1900.
 | `thorium-linux-installer-packaging` | deferred | 160 changed the code the patch replaces: 77 lines of `installer.py`, 71 of `BUILD.gn`, 37 of the rpm builder and 12 of the Debian builder. That is a port, not a rewrite. Linux packages are not released yet, so it follows the Windows release (ROADMAP). |
 | `android-disable-signin-without-account-manager` | deferred | Android only, and Android is not a Thoron platform. |
 
-Checked again as on 159: Thorium's search engine data version stays one above Chromium's (160 is still at
+Checked again as on 159: upstream's search engine data version stays one above Chromium's (160 is still at
 216, the patch sets 217), so a profile takes Thoron's list.
 
 ## Found on the way to the build

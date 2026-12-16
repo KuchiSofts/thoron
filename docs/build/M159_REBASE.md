@@ -1,7 +1,7 @@
 # Rebase to Chromium 159 (ROADMAP P2.28)
 
 Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 gets no security fixes once a newer major is
-out, so Thoron's first release is built on 159. Upstream Thorium (gz83) was still on M158 (its last commit
+out, so Thoron's first release is built on 159. Upstream (gz83) was still on M158 (its last commit
 2026-11-20), so Thoron moved the series itself, as it did for 158 ([M158_REBASE.md](M158_REBASE.md)). When
 upstream publishes its own M159 series, it is audited like every upstream change and compared with this one
 patch by patch (`thoron-audit patch-delta`).
@@ -42,11 +42,11 @@ proxy (2026-11-23).
 | `disable-middle-click-paste-with-autoscroll`, `toolbar-avatar-button-visibility` | resolved to 159's code | 159 does the same itself now. |
 | `new-tab-to-left-context-menu`, `add-flag-for-right-click-close-tab`, `add-flag-for-tab-hover-cards`, `add-flag-to-hide-extensions-menu`, `disable-qr-code-generator`, `disable-background-mode-by-default` | resolved | the patch's line on 159's renamed or rewritten code (`IsSplit()`, `HoverCardUpdateType`, new includes, a new Linux autostart pref). |
 | `add-flag-for-open-bookmarks-in-new-tab` | resolved | 159 added a callback, an early return and the `ui::mojom::WindowOpenDisposition` names. |
-| `thorium-2024-ui-core` | resolved | the omnibox focus ring, installed outside the Thorium 2024 look only, keeps 159's new rule for the WebUI popup; the input indents keep Thorium's values for the 2024 look and 159's layout constants otherwise. |
+| `thorium-2024-ui-core` | resolved | the omnibox focus ring, installed outside the 2024 look only, keeps 159's new rule for the WebUI popup; the input indents keep upstream's values for the 2024 look and 159's layout constants otherwise. |
 | `restore_download_shelf` | resolved | 159 moved the password reuse dialog into `password_protection/`; the restored scanning dialogs added beside it. |
 | `open_in_same_tab`, `context-menu-other-search-engines`, `ks-native-adblock-hook` | context menu metrics renumbered | 159 took the value 174; "open link in this tab" 175, the search commands 176 and 177, Thoron adblock's items 178 to 181 (they only have to be unique; Thoron sends no metrics). Two strings the search patch had beside its own are gone from 159 and unused, so not added back. |
 | `multi-column-bookmarks` | resolved | 159 delays favicon updates and keeps a focused text field while scrolling; the columns' behaviour put on that code. |
-| `disable-thorium-icons` | resolved | includes; the find bar's icons are set by 159's `SetCommonButtonAttributes`, the close button keeps Thorium's icon; the flags warning takes 159's pass key; the sharing hub's back arrow is gone in 159, so that file is not changed. |
+| `disable-thorium-icons` | resolved | includes; the find bar's icons are set by 159's `SetCommonButtonAttributes`, the close button keeps upstream's icon; the flags warning takes 159's pass key; the sharing hub's back arrow is gone in 159, so that file is not changed. |
 | `disable-privacy-sandbox` | resolved to 159's code | 159 removed the Android feature it switched off. |
 | `thoriumos-sample-system-web-app`, `android-disable-signin-without-account-manager` | resolved | ChromeOS and Android only (not built); the patch's intent on 159's new arguments. |
 | `ks-native-adblock-hook` (Thoron's own) | resolved | its world ID after 159's two new ones; the import dialog's checkboxes and prefs on 159's template; the AI page's switch on 159's new condition; the address bar shield takes 159's resolved icon color; the settings menu item moved to `settings_menu.html.ts` (159 turned the menu into a Lit template); the on-device model list's gate (S.15) moved into 159's `ManifestProviderImpl`. |
@@ -69,8 +69,8 @@ proxy (2026-11-23).
 - `rebase_merge.py` wrote its copy of the series list at the top of its output; it now writes it to
   `patch_scripts/series/series`, where the tree keeps it.
 - A review of every merged, resolved and ported patch (the lines each adds on 158 against those it adds on 159)
-  found one change of meaning: Thorium's search engines patch sets the engine data version one above
-  Chromium's (215 to 216 on 158), so that a profile takes Thorium's list. Chromium 159 is at 216 itself, so the
+  found one change of meaning: the inherited search engines patch sets the engine data version one above
+  Chromium's (215 to 216 on 158), so that a profile takes upstream's list. Chromium 159 is at 216 itself, so the
   merge left the line alone, and a profile from Thoron on 158 (already 216) would never take 159's list. On 159
   the patch sets 217. Every other lost line is a metrics number moved, code 159 moved or now has itself, or a
   file 159 removed (as in the table above).
@@ -80,7 +80,7 @@ proxy (2026-11-23).
   (`SetBgColorOverride`) and the new folder of the advanced protection headers (`restore_download_shelf`);
   the tab 159 now passes to a tab menu command (`new-tab-to-left-context-menu`); and the sharing hub's
   title string, which 159 removed: the label is 159's own "Share" (`IDS_SAVE_AND_SHARE_MENU_SHARE`), so it
-  stays translated; and the two tab group tooltips of Thorium's hover card flag (`--tab-hover-cards=tooltip`),
+  stays translated; and the two tab group tooltips of the inherited hover card flag (`--tab-hover-cards=tooltip`),
   which 159 removed with their translations: back in `add-flag-for-tab-hover-cards`, with Chromium 158's
   translations in the languages Thoron translates into (Spanish, French, German, Portuguese and Russian,
   with their regional variants; a long dash some used is the English text's `-`); the others show the

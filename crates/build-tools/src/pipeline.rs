@@ -310,8 +310,8 @@ pub type SetupRun<'a> = &'a dyn Fn(&[String], &Path, &[(String, String)]) -> Res
 
 /// The setup.py of an upstream tree when it is another one than `thoron-build setup` was written from (an older or
 /// a newer upstream). None: the tree has none, or has one that ours does the work of.
-pub fn other_setup_script(thorium_tree: &Path) -> Option<PathBuf> {
-    let script = thorium_tree.join(setup::UPSTREAM_SCRIPT);
+pub fn other_setup_script(upstream_tree: &Path) -> Option<PathBuf> {
+    let script = upstream_tree.join(setup::UPSTREAM_SCRIPT);
     if !script.is_file() {
         return None;
     }
@@ -329,13 +329,13 @@ pub fn other_setup_script(thorium_tree: &Path) -> Option<PathBuf> {
 /// `thoron-build setup`, the work of upstream's setup.py. A tree that carries another setup.py than that one was
 /// written from has its own run instead, as every tree had before: an older upstream still applies as it did, and
 /// a newer one applies while its change is carried into `thoron-build setup`.
-pub fn apply_upstream(thorium_tree: &Path, src: &Path, profile: &str, log: Option<&Path>) -> Result<()> {
-    if let Some(script) = other_setup_script(thorium_tree) {
+pub fn apply_upstream(upstream_tree: &Path, src: &Path, profile: &str, log: Option<&Path>) -> Result<()> {
+    if let Some(script) = other_setup_script(upstream_tree) {
         let (python, first) = py::python();
         let mut shown = vec![python];
         shown.extend(first);
         shown.extend(["-I".to_string(), py::show(&script)]);
-        return apply_with(thorium_tree, src, profile, log, &shown, &|argv, tree, env| {
+        return apply_with(upstream_tree, src, profile, log, &shown, &|argv, tree, env| {
             let mut cmd = Command::new(&shown[0]);
             cmd.args(&shown[1..]).args(argv).current_dir(tree);
             for (key, value) in env {
@@ -346,7 +346,7 @@ pub fn apply_upstream(thorium_tree: &Path, src: &Path, profile: &str, log: Optio
     }
     // found first, so that a PC without Python ends as it did when setup was a Python program that could not start
     let python = setup::find_python()?;
-    apply_upstream_with(thorium_tree, src, profile, log, &|argv, tree, env| {
+    apply_upstream_with(upstream_tree, src, profile, log, &|argv, tree, env| {
         let mut console = setup::Merged::new(env.to_vec());
         let code = setup::run_program(
             SETUP_PROG,
@@ -379,19 +379,19 @@ fn run_merged(mut cmd: Command) -> Result<(i64, String)> {
 
 /// [`apply_upstream`] with the setup given (tests give a stand-in for `thoron-build setup`).
 pub fn apply_upstream_with(
-    thorium_tree: &Path,
+    upstream_tree: &Path,
     src: &Path,
     profile: &str,
     log: Option<&Path>,
     run_setup: SetupRun,
 ) -> Result<()> {
     let shown: Vec<String> = SETUP_PROG.split(' ').map(str::to_string).collect();
-    apply_with(thorium_tree, src, profile, log, &shown, run_setup)
+    apply_with(upstream_tree, src, profile, log, &shown, run_setup)
 }
 
 /// The setup run, logged and judged; `shown` is the start of its command line, as the log records it.
 fn apply_with(
-    thorium_tree: &Path,
+    upstream_tree: &Path,
     src: &Path,
     profile: &str,
     log: Option<&Path>,
@@ -402,7 +402,7 @@ fn apply_with(
         "--chromium-src".to_string(),
         py::show(src),
         "--thorium-root".into(),
-        py::show(thorium_tree),
+        py::show(upstream_tree),
         format!("--{profile}"),
     ];
     let mut cmd_line = shown.to_vec();
@@ -411,7 +411,7 @@ fn apply_with(
     let env = git_lf_env(&base)?;
     // the setup starts in the tree: Python's subprocess failed there before anything ran (Windows: CreateProcess's
     // own error, unnamed; elsewhere the folder it could not change to)
-    let errno = match std::fs::metadata(thorium_tree) {
+    let errno = match std::fs::metadata(upstream_tree) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(if cfg!(windows) { 267 } else { 2 }),
         Ok(m) if !m.is_dir() => Some(if cfg!(windows) { 267 } else { 20 }),
         _ => None,
@@ -421,11 +421,11 @@ fn apply_with(
         let named = if cfg!(windows) {
             cmd_line[0].clone()
         } else {
-            py::show(thorium_tree)
+            py::show(upstream_tree)
         };
         return Err(py::spawn_error(&error, &named));
     }
-    let (code, output) = run_setup(&argv, thorium_tree, &env)?;
+    let (code, output) = run_setup(&argv, upstream_tree, &env)?;
     if let Some(log) = log {
         if let Some(parent) = log.parent().filter(|p| !p.as_os_str().is_empty()) {
             py::mkdirs(parent)?;

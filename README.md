@@ -34,7 +34,7 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 ## What Thoron is
 
 Thoron is an independent browser based on [Thorium](https://github.com/Alex313031/thorium) by Alex313031,
-which is built on Chromium. It keeps Thorium's speed work and adds what a browser you use every day needs: an
+which is built on Chromium. It keeps the speed work it inherits and adds what a browser you use every day needs: an
 ad blocker inside the browser, a mail notifier, updates that are checked before they are installed, and an
 import that brings everything over from your old browser without changing it.
 
@@ -277,7 +277,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P0.3** Docs and privacy linter (`thoron-docs check`, `crates/docs`)
 - ✅ **P0.4** Contributor credits generator (`thoron-credits`, `crates/credits`)
 - ✅ **P0.5** `CREDITS.md` and `NOTICE`
-- ✅ **P0.6** Thoron README; original Thorium README preserved at `docs/upstream/`
+- ✅ **P0.6** Thoron README; upstream's original README preserved at `docs/upstream/`
 - ✅ **P0.7** This roadmap
 - ✅ **P0.8** `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`
 - ✅ **P0.9** Thoron icon concepts and the owner's choice (see B.1)
@@ -318,14 +318,14 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.13** `thoron-release changelog`: release notes generated from commit prefixes, upstream merges (author-credited), the Chromium version diff and security fixes (CVE and severity), patch changes, and issues
 - ✅ **P2.14** Version scheme for Thoron rebuilds of the same Chromium version (4-part numeric, Windows-installer compatible)
 - ✅ **P2.15** First draft release, Thoron 0.1.5 (Windows x64; first planned as 0.1.1 on 158.x for Windows and Linux x64)
-- ✅ **P2.16** No silent Web Store installs: Thorium's default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
+- ✅ **P2.16** No silent Web Store installs: the inherited default apps install uBlock Origin from the Chrome Web Store into every new profile, contacting Google when the profile is created; Thoron ships its bundled, SHA-256-pinned uBlock Origin instead and installs nothing from the network without the user's consent
 - ✅ **P2.17** Privacy review of the inherited build configuration, for example `enable_rlz = true` (Google's promotional RLZ library) and any other upstream GN arg that adds network contact or tracking
 - ✅ **P2.18** uBlock Origin runs on 158: check whether `chrome.storage.managed.get` also hangs in the release configuration and for normally installed extensions; fix it (patch or configuration); verify cosmetic filtering with a normally installed extension in a visible window
 - ✅ **P2.19** Thoron's own COM interface IDs (IElevator, tracing service): regenerate the checked-in MIDL output; needed before system-level installs, which register those interfaces
-- ✅ **P2.20** Program and installer file names: `thoron.exe` instead of `thorium.exe`, the installer name, and no Thorium updater remnants (`thor_ver`)
+- ✅ **P2.20** Program and installer file names: `thoron.exe` instead of `thorium.exe`, the installer name, and no upstream updater remnants (`thor_ver`)
 - ✅ **P2.21** Linux program and package names: `thoron` instead of `thorium` for the binary, the `.deb`/`.rpm` packages, the `.desktop` file and the icons; the developer test shell and the prebuilt `pak` tool are not packaged
-- ✅ **P2.22** Linux dark mode on 158: check whether Chromium 158 follows a GTK theme switch on its own; if not, write Thoron's own fix (the Thorium patch was not carried over, see `docs/build/M158_REBASE.md`)
-- ✅ **P2.23** Check the hand-ported UI patches in a running 158 build: tab search button on the right (default) and on the left (flag), Thorium 2024 UI, classic omnibox, rectangular tabs, custom tab width, open link in this tab
+- ✅ **P2.22** Linux dark mode on 158: check whether Chromium 158 follows a GTK theme switch on its own; if not, write Thoron's own fix (the inherited patch was not carried over, see `docs/build/M158_REBASE.md`)
+- ✅ **P2.23** Check the hand-ported UI patches in a running 158 build: tab search button on the right (default) and on the left (flag), the 2024 UI, classic omnibox, rectangular tabs, custom tab width, open link in this tab
 - ✅ **P2.24** Thoron's own version: `0.MINOR.PATCH`, starting at 0.1.1, shown on the About page, in `chrome://version`, in the installer and as the release tag (`v0.1.1`); the release script refuses a version that is not higher than the last release (it may skip numbers, since 2026-12-13); the four-part build version stays Chromium-based (`158.0.8127.<n>`), because websites, extensions, Chromium's component updates and the installer's upgrade order rely on it
 - ✅ **P2.25** The browser's source in `main`: the patch series for Chromium 158 was only on the build machine; publish it as an overlay on a pinned upstream commit, so that `main` holds everything a release is built from and nothing else
 - ✅ **P2.26** Repository hygiene and protection
@@ -487,7 +487,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
-- ✅ **S.3** Remove `'unsafe-inline'` from the Thorium authors WebUI page CSP
+- ✅ **S.3** Remove `'unsafe-inline'` from the authors WebUI page CSP (`chrome://authors`)
 - ✅ **S.4** Review every flag that weakens security (for example `allow-insecure-downloads`, `disable-web-security`, `disable-encryption`); each must stay opt-in and carry a warning
 - ✅ **S.5** Sandbox verification every release (Windows sandbox; Linux AppArmor and user namespaces)
 - ✅ **S.6** Enable GitHub Issues and private vulnerability reporting for the repository, before the docs that link to them go public (part of P0.11)
@@ -495,7 +495,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.8** Authenticode code signing once a certificate exists
 - 🔄 **S.9** Security-release process: watch Chrome Releases, triage, fast-track build within the G2 targets
 - ✅ **S.10** Publish the list of every network endpoint Thoron contacts and why (upstream #126)
-- ✅ **S.11** Remove Thorium's hidden Easter-egg WebUI pages (`chrome://eggs`, `chrome://robot`) from Thoron: a professional product with a smaller WebUI attack surface (pairs with S.3)
+- ✅ **S.11** Remove the inherited hidden Easter-egg WebUI pages (`chrome://eggs`, `chrome://robot`) from Thoron: a professional product with a smaller WebUI attack surface (pairs with S.3)
 - ✅ **S.12** Content standards: written policy in `CONTRIBUTING.md`, plus an automatic `adult_content` check in `tools/audit` (added text and file names, `--strict`)
 - ✅ **S.13** Inherited history cleaned: three inappropriate image files that upstream added in 2023 and later deleted were purged from every commit; the current tree is unchanged; they were verified absent from the M150 browser build
 - ✅ **S.14** Safe Browsing decision: without Google API keys the built-in Safe Browsing cannot query Google; choose between a key-free setup, another provider, or Google's service with the user's consent, and measure what it contacts
@@ -540,7 +540,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **D.5** Rebrand the GitHub issue and PR templates for Thoron (bug, feature, ARM beta report, security redirect)
 - 🔄 **D.6** Repository identity: renamed to `KuchiSofts/thoron` with Thoron description and topics; the owner asks GitHub Support to detach it from the Thorium fork network and to remove cached views and old pull-request references to purged history
 - ✅ **D.7** README shows the live roadmap: overall progress, per-phase bars, what's next and the full task list, generated from this file by `thoron-docs roadmap`; `check_docs` fails if it is stale, and validates every heading anchor
-- ✅ **D.8** Repository cleanup: remove the unused upstream Thorium M138 tree from `main` (sources, logos, infra, old build scripts, submodules, old docs, about 1,500 files) so `main` holds only Thoron's own work; keep Thorium's M138 `PATCHES.md` and README as licence evidence; drop the upstream Sponsor button; Thoron issue templates
+- ✅ **D.8** Repository cleanup: remove the unused upstream M138 tree from `main` (sources, logos, infra, old build scripts, submodules, old docs, about 1,500 files) so `main` holds only Thoron's own work; keep upstream's M138 `PATCHES.md` and README as licence evidence; drop the upstream Sponsor button; Thoron issue templates
 - ✅ **D.9** Project wiki: what Thoron is, install, update, import, privacy and security, versions, building, questions and answers; updated with every release
 - ✅ **D.10** Short changelog: one line per change under Added, Changed, Fixed, Removed and Security, per Thoron version; the long explanations stay in the design docs
 - ✅ **D.11** The README and the wiki show Thoron at work: GIFs and pictures recorded from a build by `thoron-demo` (a new profile, a made-up local site and mailbox, the browser's own windows only), small enough for GitHub

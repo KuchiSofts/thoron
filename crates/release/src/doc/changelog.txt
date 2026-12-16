@@ -1,7 +1,7 @@
 Release notes for a Thoron release (ROADMAP P2.13, D.4, D.10, design section 8).
 
 Sections, in this order: highlights (optional, written by hand), the Chromium version change and its
-security fixes, Thoron's changes, upstream Thorium commits credited by author, patches added, removed and
+security fixes, Thoron's changes, upstream commits credited by author, patches added, removed and
 refreshed, fixed issues, before-and-after performance report (when given, ROADMAP Q.9), downloads with
 SHA-256, the source and the licences (when given), credits.
 Everything comes from git and local files; nothing is fetched. Author names are used, never emails.

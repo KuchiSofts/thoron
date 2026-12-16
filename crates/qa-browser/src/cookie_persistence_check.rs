@@ -150,7 +150,10 @@ fn visit(browser: &Path, profile: &Path, path: &str, store: bool, site: &Site) -
             site.port
         ),
         // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
-        format!("--disable-features={}", thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST),
+        format!(
+            "--disable-features={}",
+            thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST
+        ),
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
         "about:blank".into(),

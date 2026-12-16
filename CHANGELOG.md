@@ -8,6 +8,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Added
 
+- **Release:** Thoron 0.1.9 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.19, signed with the release keys; the wiki names it.
 - **Security:** [`docs/security/RUST_PARTS.md`](docs/security/RUST_PARTS.md) lists the parts of Chromium 160 that read untrusted data and have a Rust replacement, whether each is on, and what Thoron does with it; `thoron-qa bench --browser-arg` measures one build with a switch on and off (ROADMAP S.23).
 
 ### Fixed

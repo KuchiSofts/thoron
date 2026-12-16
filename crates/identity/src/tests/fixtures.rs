@@ -644,17 +644,11 @@ pub const FLAG_ENTRIES: &str = concat!(
 );
 
 pub const VERSION_PAGE: &str = concat!(
-    "        <picture title=\"Thorium Banner\">\n",
-    "          <img alt=\"$i18n{logo_alt_text}\" src=\"chrome://theme/IDR_PRODUCT_LOGO\">\n",
-    "        <picture title=\"Thorium Banner\">\n",
-    "        <div id=\"company\"><a target=\"_blank\" rel=\"noopener\" href=\"https://github.com/Alex313031/thorium\">$i18n{company}</a></div>\n",
-    "          <div id=\"thor_version\"><a target=\"_self\" rel=\"noopener\" href=\"chrome://resources/text/thorium_version.txt\">THORIUM_VERSION.txt</a></div>\n",
-    "        <!-- Thorium Mascot. -->\n",
-    "        <picture title=\"Thorium Mascot\">\n",
-    "          <img alt=\"Thorium Mascot\" src=\"chrome://theme/IDR_PRODUCT_MASCOT\">\n",
-    "        <!-- Thorium Mascot. -->\n",
-    "        <picture title=\"Thorium Mascot\">\n",
-    "          <img alt=\"Thorium Mascot\" src=\"images/thorium_mascot.png\">\n",
+    "          <picture title=\"Thoron\">\n",
+    "            <img alt=\"$i18n{logo_alt_text}\" src=\"chrome://theme/IDR_PRODUCT_LOGO\"\n",
+    "            <a id=\"company\" target=\"_blank\" rel=\"noopener\"\n",
+    "                href=\"https://github.com/KuchiSofts/thoron\">$i18n{company}</a>\n",
+    "        <a id=\"thor_version\" href=\"chrome://resources/text/thorium_version.txt\">Build variant</a>\n",
 );
 
 /// Excerpts of the files as upstream's series leaves them.

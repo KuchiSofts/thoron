@@ -1,0 +1,818 @@
+Thoron: the chrome://version page in Thoron's own design.
+
+The version is the page's large element, with what it is based on below it and one button that copies
+the same version string as before. The facts follow in four groups (browser, system, files, start-up),
+in light and dark from the system, with the system font and no new images or scripts from outside.
+Every element the page's script fills in keeps its id; the copied text is unchanged.
+
+diff --git a/components/webui/version/resources/about_version.css b/components/webui/version/resources/about_version.css
+index 40ec7cec6a5f68736d56faa9fe6ebadc4b0227a7..254d3bc896f35414124a335608b320f151864852 100644
+--- a/components/webui/version/resources/about_version.css
++++ b/components/webui/version/resources/about_version.css
+@@ -1,137 +1,314 @@
+ /* Copyright 2026 The Chromium Authors and Alex313031
++ * Copyright 2026 KuchiSofts (Thoron's design of the page)
+  * Use of this source code is governed by a BSD-style license that can be
+  * found in the LICENSE file. */
+ 
++/* Thoron: one plate with the version on top, then the facts in groups. The
++ * system font only (nothing to download), the icon's indigo as the one
++ * accent, light and dark from the system. */
++
+ html {
+-  --google-grey-200-rgb: 232, 234, 237;
+-  --google-grey-200: rgb(var(--google-grey-200-rgb));
+-  --google-grey-900-rgb: 32, 33, 36;
+-  --google-grey-900: rgb(var(--google-grey-900-rgb));
+-  --primary-color: var(--google-grey-900);
+-  --active-background-color: rgba(var(--google-grey-900-rgb), .16);
+-  --hover-background-color: rgba(var(--google-grey-900-rgb), .1);
+-  --background-color: white;
+-  background: var(--background-color);
++  --paper: #f5f5fa;
++  --surface: #fff;
++  --ink: #1c1a35;
++  --quiet: #5d5a7c;
++  --accent: #4338ca;
++  --accent-ink: #fff;
++  --line: #e2e1ef;
++  --code-bg: #f0eff8;
++  --hover: rgba(67, 56, 202, .08);
++  --press: rgba(67, 56, 202, .16);
++  background: var(--paper);
++  color-scheme: light dark;
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   html {
+-    --primary-color: var(--google-grey-200);
+-    --active-background-color: rgba(var(--google-grey-200-rgb), .16);
+-    --hover-background-color: rgba(var(--google-grey-200-rgb), .1);
+-    --background-color: var(--google-grey-900);
+-    background: var(--background-color);
++    --paper: #100f1c;
++    --surface: #18172a;
++    --ink: #ecebfa;
++    --quiet: #a3a0c4;
++    --accent: #a9a4ff;
++    --accent-ink: #15132b;
++    --line: #2b2947;
++    --code-bg: #1f1d36;
++    --hover: rgba(169, 164, 255, .1);
++    --press: rgba(169, 164, 255, .2);
+   }
+ }
+ 
++[hidden] {
++  display: none !important;
++}
++
+ body {
+-  color: var(--primary-color);
+-  font-size: 100%;
++  color: var(--ink);
++  font-family: 'Segoe UI Variable Text', system-ui, sans-serif;
++  font-size: 15px;
++  line-height: 1.5;
+   margin: 0;
+ }
+ 
+ #outer {
+-  margin-inline-end: auto;
+-  margin-inline-start: auto;
+-  margin-top: 10px;
+-  min-width: 800px;
+-  width: 60%;
++  box-sizing: border-box;
++  margin: 0 auto;
++  max-width: 960px;
++  padding: 48px 32px 40px;
+ }
+ 
+-#inner {
+-  padding-top: 10px;
+-  word-break: break-word;
++/* The plate: the logo, the version as the page's one large element, and the
++ * copy button. */
++#plate {
++  align-items: center;
++  display: grid;
++  gap: 8px 28px;
++  grid-template-columns: auto 1fr auto;
++  padding-bottom: 36px;
+ }
+ 
+-.label {
+-  font-size: 0.9em;
+-  font-weight: bold;
+-  padding-inline-end: 5px;
+-  text-align: end;
+-  vertical-align: top;
+-  white-space: nowrap;
++#logo img {
++  display: block;
++  height: 72px;
++  width: auto;
+ }
+ 
+-.label::after {
+-  content: ':';
++#copy-content {
++  display: block;
+ }
+ 
+-#logo {
+-  float: right;
+-  margin-inline-start: 40px;
+-  text-align: end;
+-  width: 248px;
++.ver {
++  display: inline-block;
++  font-family: 'Segoe UI Variable Display', system-ui, sans-serif;
++  font-size: clamp(30px, 5vw, 46px);
++  font-variant-numeric: tabular-nums;
++  font-weight: 600;
++  letter-spacing: -0.02em;
++  line-height: 1.1;
++  margin-bottom: 6px;
++  width: 100%;
+ }
+ 
+-#company {
+-  font-size: 0.7em;
+-  text-align: end;
++.basis {
++  color: var(--ink);
++  font-size: 15px;
++  margin-inline-end: 6px;
+ }
+ 
+-#copyright {
+-  font-size: 0.7em;
+-  text-align: end;
++.build {
++  color: var(--quiet);
++  font-size: 15px;
++  white-space: normal;
+ }
+ 
+-#thor_version,
+-#thor_authors {
+-  font-size: 1.0em;
+-  text-align: end;
++#maker {
++  color: var(--quiet);
++  font-size: 13px;
++  margin-top: 6px;
+ }
+ 
+-#useragent {
+-  font-family: monospace;
++#copyright {
++  display: block;
+ }
+ 
+-.version {
+-  font-family: monospace;
+-  max-width: 430px;
+-  padding-inline-start: 5px;
+-  vertical-align: bottom;
++#company {
++  color: var(--accent);
++  font-weight: 600;
++  margin-inline-end: 10px;
++  text-decoration: none;
+ }
+ 
+-.version-wide {
+-  font-family: monospace;
+-  padding-inline-start: 5px;
+-  vertical-align: bottom;
++#company:hover {
++  text-decoration: underline;
+ }
+ 
++/* Copy buttons. */
+ .copy-button {
+-  background-color: var(--background-color);
+-  border: none;
+-  border-radius: 2px;
++  align-items: center;
++  background: transparent;
++  border: 1px solid var(--line);
++  border-radius: 8px;
++  color: var(--ink);
+   cursor: pointer;
++  display: inline-flex;
++  flex-shrink: 0;
++  font: inherit;
++  font-size: 13px;
++  gap: 8px;
++  height: 32px;
++  justify-content: center;
++  min-width: 32px;
++  padding: 0 8px;
++  white-space: nowrap;
++}
++
++.copy-button.primary {
++  background: var(--accent);
++  border-color: var(--accent);
++  color: var(--accent-ink);
++  font-weight: 600;
++  padding: 0 14px;
++}
++
++.copy-button:hover {
++  background: var(--hover);
++}
++
++.copy-button.primary:hover {
++  filter: brightness(1.08);
++  background: var(--accent);
+ }
+ 
+-#copy-to-clipboard-icon {
+-  -webkit-mask-image: url(chrome://resources/images/icon_copy_content_old.svg);
+-  -webkit-mask-size: cover;
+-  background: none;
+-  background-color: var(--primary-color);
++.copy-button:active {
++  background: var(--press);
++}
++
++.copy-button:focus-visible,
++a:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++}
++
++.copy-icon {
++  -webkit-mask: url(chrome://resources/images/icon_copy_content.svg) center / 16px no-repeat;
++  background-color: currentColor;
+   display: inline-block;
+-  height: 1em;
+-  padding: 0;
+-  position: relative;
+-  top: .2em;
+-  width: 1em;
++  height: 16px;
++  width: 16px;
+ }
+ 
+-html[webui-rounded-icons] #copy-to-clipboard-icon {
+-  -webkit-mask-image: url(chrome://resources/images/icon_copy_content.svg);
++/* The facts: one panel, a group per kind, a quiet label column. */
++#inner {
++  background: var(--surface);
++  border: 1px solid var(--line);
++  border-radius: 14px;
++  overflow: hidden;
+ }
+ 
+-@media (forced-colors: active) {
+-  #copy-to-clipboard-icon {
+-    background-color: ButtonText;
+-  }
++.group {
++  display: grid;
++  grid-template-columns: 112px 1fr;
+ }
+ 
+-.copy-button:hover {
+-  background-color: var(--hover-background-color);
++.group + .group {
++  border-top: 1px solid var(--line);
+ }
+ 
+-.copy-button:active {
+-  background-color: var(--active-background-color);
++.group h2 {
++  color: var(--accent);
++  font-size: 13px;
++  font-weight: 600;
++  margin: 0;
++  padding: 18px 0 18px 24px;
++}
++
++dl {
++  margin: 0;
++  min-width: 0;
++}
++
++.row {
++  display: grid;
++  gap: 4px 20px;
++  grid-template-columns: 150px 1fr;
++  padding: 14px 24px 14px 0;
++}
++
++.row + .row {
++  border-top: 1px solid var(--line);
++}
++
++dt {
++  color: var(--quiet);
++  font-size: 13px;
++  padding-top: 2px;
++}
++
++dd {
++  margin: 0;
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++
++.code {
++  font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace;
++  font-size: 13px;
++}
++
++.code.block {
++  background: var(--code-bg);
++  border-radius: 8px;
++  max-height: 220px;
++  overflow: auto;
++  padding: 10px 12px;
++  white-space: pre-wrap;
++}
++
++.with-action {
++  align-items: start;
++  display: flex;
++  gap: 8px;
++}
++
++.with-action .block {
++  flex: 1;
++  min-width: 0;
++}
++
++#links {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 4px 24px;
++  padding: 20px 4px 0;
++}
++
++#links a {
++  color: var(--quiet);
++  font-size: 13px;
++  text-decoration: none;
++}
++
++#links a:hover {
++  color: var(--accent);
++  text-decoration: underline;
++}
++
++/* Narrow windows: the label column goes above the values. */
++@media (max-width: 720px) {
++  #outer {
++    padding: 28px 16px;
++  }
++
++  #plate {
++    grid-template-columns: auto 1fr;
++  }
++
++  #copy-to-clipboard {
++    grid-column: 1 / -1;
++    justify-self: start;
++  }
++
++  #logo img {
++    height: 52px;
++  }
++
++  .group,
++  .row {
++    grid-template-columns: 1fr;
++  }
++
++  .group h2 {
++    padding: 16px 16px 0;
++  }
++
++  .row {
++    padding: 12px 16px;
++  }
++}
++
++@media (forced-colors: active) {
++  .copy-icon {
++    background-color: ButtonText;
++  }
+ }
+ 
+ #messages {
+diff --git a/components/webui/version/resources/about_version.html b/components/webui/version/resources/about_version.html
+index 3d0a96ad54efd4e16a72794c05fa0748bc4819dd..2b1630372060ae675641c221991fd7b7ec21f74e 100644
+--- a/components/webui/version/resources/about_version.html
++++ b/components/webui/version/resources/about_version.html
+@@ -28,204 +28,194 @@ about:version template page
+   </head>
+ 
+   <body>
+-    <div id="outer">
+-      <div id="logo">
++    <main id="outer">
++      <header id="plate">
++        <div id="logo">
+ <if expr="not is_android and not is_ios">
+-        <!-- Version for themes. -->
+-        <picture title="Thorium Banner">
+-          <source srcset="chrome://theme/IDR_PRODUCT_LOGO_WHITE,
+-                          chrome://theme/IDR_PRODUCT_LOGO_WHITE@2x 2x"
+-                  media="(prefers-color-scheme: dark)">
+-          <source srcset="chrome://theme/IDR_PRODUCT_LOGO,
+-                          chrome://theme/IDR_PRODUCT_LOGO@2x 2x"
+-                  media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)">
+-          <img alt="$i18n{logo_alt_text}" src="chrome://theme/IDR_PRODUCT_LOGO">
+-        </picture>
++          <picture title="Thoron">
++            <source srcset="chrome://theme/IDR_PRODUCT_LOGO_WHITE,
++                            chrome://theme/IDR_PRODUCT_LOGO_WHITE@2x 2x"
++                    media="(prefers-color-scheme: dark)">
++            <img alt="$i18n{logo_alt_text}" src="chrome://theme/IDR_PRODUCT_LOGO"
++                srcset="chrome://theme/IDR_PRODUCT_LOGO,
++                        chrome://theme/IDR_PRODUCT_LOGO@2x 2x">
++          </picture>
+ </if>
+ <if expr="is_ios or is_android">
+-        <picture title="Thorium Banner">
+-          <source srcset="images/product_logo_white.png" media="(prefers-color-scheme: dark)">
+-          <source srcset="images/product_logo.png" media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)">
+-          <img alt="$i18n{logo_alt_text}" src="images/product_logo.png">
+-        </picture>
+-</if>
+-        <div id="company"><a target="_blank" rel="noopener" href="https://github.com/Alex313031/thorium">$i18n{company}</a></div>
+-        <div id="copyright">$i18n{copyright}</div>
+-        <br/>
+-          <div id="thor_version"><a target="_self" rel="noopener" href="chrome://resources/text/thorium_version.txt">THORIUM_VERSION.txt</a></div>
+-          <div id="thor_authors"><a target="_self" rel="noopener" href="chrome://authors/">AUTHORS.txt</a></div>
+-        <br/>
+-<if expr="not is_android and not is_ios">
+-        <!-- Thorium Mascot. -->
+-        <picture title="Thorium Mascot">
+-          <source srcset="chrome://theme/IDR_PRODUCT_MASCOT,
+-                          chrome://theme/IDR_PRODUCT_MASCOT@2x 2x"
+-                  media="(prefers-color-scheme: dark)">
+-          <source srcset="chrome://theme/IDR_PRODUCT_MASCOT,
+-                          chrome://theme/IDR_PRODUCT_MASCOT@2x 2x"
+-                  media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)">
+-          <img alt="Thorium Mascot" src="chrome://theme/IDR_PRODUCT_MASCOT">
+-        </picture>
+-</if>
+-<if expr="is_ios or is_android">
+-        <br/>
+-        <!-- Thorium Mascot. -->
+-        <picture title="Thorium Mascot">
+-          <source srcset="images/thorium_mascot.png" media="(prefers-color-scheme: dark)">
+-          <source srcset="images/thorium_mascot.png" media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)">
+-          <img alt="Thorium Mascot" src="images/thorium_mascot.png">
+-        </picture>
+-</if>
+-      </div>
+-      <table id="inner" cellpadding="0" cellspacing="0" border="0">
+-        <tr><td class="label">$i18n{application_label}</td>
+-          <td class="version" id="version">
+-            <span id="copy-content">
+-              <span>$i18n{version}$i18n{version_suffix}</span>
+-              (<span>$i18n{official}</span>)
+-              <span>$i18n{version_modifier}</span>
+-              <span>$i18n{version_processor_variation}</span>
+-  <if expr="is_win">
+-              <span>$i18n{update_cohort_name}</span>
+-  </if>
+-            </span>
+-            <button id="copy-to-clipboard" class="copy-button" title="$i18n{copy_label}" aria-label="$i18n{copy_label}">
+-              <div id="copy-to-clipboard-icon"></div>
+-            </button>
+-          </td>
+-        </tr>
+-        <tr>
+-          <td class="label">$i18n{revision}</td>
+-          <td class="version">
+-            <span>$i18n{cl}</span>
+-          </td>
+-        </tr>
++          <picture title="Thoron">
++            <source srcset="images/product_logo_white.png" media="(prefers-color-scheme: dark)">
++            <img alt="$i18n{logo_alt_text}" src="images/product_logo.png">
++          </picture>
++</if>
++        </div>
++        <div id="version" class="plate-text">
++          <span id="copy-content"><span class="ver">$i18n{version}$i18n{version_suffix}</span>
++            <span class="build">(<span>$i18n{official}</span>)
++            <span>$i18n{version_modifier}</span>
++            <span>$i18n{version_processor_variation}</span>
++<if expr="is_win">
++            <span>$i18n{update_cohort_name}</span>
++</if>
++            </span></span>
++          <div id="maker">
++            <a id="company" target="_blank" rel="noopener"
++                href="https://github.com/KuchiSofts/thoron">$i18n{company}</a>
++            <span id="copyright">$i18n{copyright}</span>
++          </div>
++        </div>
++        <button id="copy-to-clipboard" class="copy-button primary"
++            title="$i18n{copy_label}" aria-label="$i18n{copy_label}">
++          <span class="copy-icon" aria-hidden="true"></span>
++          <span class="copy-text">$i18n{copy_label}</span>
++        </button>
++      </header>
++
++      <section id="inner" aria-label="$i18n{title}">
++        <div class="group">
++          <h2>Browser</h2>
++          <dl>
++            <div class="row">
++              <dt>$i18n{application_label}</dt>
++              <dd>$i18n{version}$i18n{version_suffix}</dd>
++            </div>
++            <div class="row">
++              <dt>$i18n{revision}</dt>
++              <dd class="code">$i18n{cl}</dd>
++            </div>
++<if expr="not is_ios">
++            <div class="row">
++              <dt>JavaScript</dt>
++              <dd id="js_engine"><span>$i18n{js_engine}</span> <span>$i18n{js_version}</span></dd>
++            </div>
++</if>
++            <div class="row">
++              <dt>$i18n{user_agent_name}</dt>
++              <dd class="code" id="useragent">$i18n{useragent}</dd>
++            </div>
++          </dl>
++        </div>
++
++        <div class="group">
++          <h2>System</h2>
++          <dl>
+ <if expr="not is_chromeos">
+-        <tr>
+-          <td class="label">$i18n{os_name}</td>
+-          <td class="version" id="os_type">
+-            <span id="copy-os-content">
+-              <span>$i18n{os_type}</span>
++            <div class="row">
++              <dt>$i18n{os_name}</dt>
++              <dd id="os_type">
++                <span id="copy-os-content">
++                  <span>$i18n{os_type}</span>
+ <if expr="is_android">
+-              <span>$i18n{os_version}</span>
++                  <span>$i18n{os_version}</span>
+ </if>
+ <if expr="is_win or is_macosx">
+-              <span id="os_version"></span>
++                  <span id="os_version"></span>
+ </if>
+-            </span>
+-          </td>
+-        </tr>
++                </span>
++              </dd>
++            </div>
+ </if>
+ <if expr="is_android">
+-        <tr>
+-          <td class="label">APK versionCode</td>
+-          <td class="version">$i18n{version_code}</td>
+-        </tr>
+-        <tr>
+-          <td class="label">APK targetSdkVersion</td>
+-          <td class="version">$i18n{target_sdk_version}</td>
+-        </tr>
+-        <tr>
+-          <td class="label">$i18n{gms_name}</td>
+-          <td class="version" id="gms_version">
+-            <span>$i18n{gms_version}</span>
+-          </td>
+-        </tr>
++            <div class="row"><dt>APK versionCode</dt><dd>$i18n{version_code}</dd></div>
++            <div class="row"><dt>APK targetSdkVersion</dt><dd>$i18n{target_sdk_version}</dd></div>
++            <div class="row"><dt>$i18n{gms_name}</dt><dd id="gms_version"><span>$i18n{gms_version}</span></dd></div>
+ <if expr="is_desktop_android">
+-        <tr>
+-          <td class="label">Desktop Android</td>
+-          <td class="version">true</td>
+-        </tr>
++            <div class="row"><dt>Desktop Android</dt><dd>true</dd></div>
+ </if>
+ </if>
+ <if expr="is_chromeos">
+-        <tr>
+-          <td class="label">$i18n{platform}</td>
+-          <td class="version" id="platform_type">
+-            <span id="platform_version"></span>
+-          </td>
+-        </tr>
+-        <tr>
+-          <td class="label">$i18n{firmware_version}</td>
+-          <td class="version">
+-            <span id="firmware_version"></span>
+-          </td>
+-        </tr>
+-        <tr id="customization_id_holder" hidden>
+-          <td class="label">$i18n{customization_id}</td>
+-          <td class="version">
+-            <span id="customization_id"></span>
+-          </td>
+-        </tr>
+-        <tr id="arc_holder"><td class="label">$i18n{arc_label}</td>
+-          <td class="version">
+-            <span id="arc_and_arc_android_sdk_versions"></span>
+-          </td>
+-        </tr>
+-</if>
+-<if expr="not is_ios">
+-        <tr><td class="label">JavaScript</td>
+-          <td class="version" id="js_engine">
+-            <span>$i18n{js_engine}</span>
+-            <span>$i18n{js_version}</span>
+-          </td>
+-        </tr>
+-</if>
+-        <tr><td class="label">$i18n{user_agent_name}</td>
+-          <td class="version" id="useragent">$i18n{useragent}</td>
+-        </tr>
+-        <tr><td class="label">$i18n{command_line_name}</td>
+-          <td class="version" id="command_line">$i18n{command_line}</td>
+-        </tr>
+-<if expr="not is_ios">
+-        <tr><td class="label">$i18n{executable_path_name}</td>
+-          <td class="version" id="executable_path">$i18n{executable_path}</td>
+-        </tr>
+-        <tr><td class="label">$i18n{profile_path_name}</td>
+-          <td class="version" id="profile_path">$i18n{profile_path}</td>
+-        </tr>
++            <div class="row">
++              <dt>$i18n{platform}</dt>
++              <dd id="platform_type"><span id="platform_version"></span></dd>
++            </div>
++            <div class="row">
++              <dt>$i18n{firmware_version}</dt>
++              <dd><span id="firmware_version"></span></dd>
++            </div>
++            <div class="row" id="customization_id_holder" hidden>
++              <dt>$i18n{customization_id}</dt>
++              <dd><span id="customization_id"></span></dd>
++            </div>
++            <div class="row" id="arc_holder">
++              <dt>$i18n{arc_label}</dt>
++              <dd><span id="arc_and_arc_android_sdk_versions"></span></dd>
++            </div>
+ </if>
+ <if expr="is_macosx">
+-        <tr id="linker-section">
+-          <td class="label">Linker</td>
+-          <td class="version" id="linker">$i18n{linker}</td>
+-        </tr>
++            <div class="row" id="linker-section">
++              <dt>Linker</dt>
++              <dd id="linker">$i18n{linker}</dd>
++            </div>
++</if>
++            <div class="row" id="sanitizer-section" hidden>
++              <dt>Sanitizer</dt>
++              <dd id="sanitizer">$i18n{sanitizer}</dd>
++            </div>
++          </dl>
++        </div>
++
++<if expr="not is_ios">
++        <div class="group">
++          <h2>Files</h2>
++          <dl>
++            <div class="row">
++              <dt>$i18n{executable_path_name}</dt>
++              <dd class="code" id="executable_path">$i18n{executable_path}</dd>
++            </div>
++            <div class="row">
++              <dt>$i18n{profile_path_name}</dt>
++              <dd class="code" id="profile_path">$i18n{profile_path}</dd>
++            </div>
++          </dl>
++        </div>
+ </if>
+-        <tr id="variations-source-section" hidden>
+-          <td class="label">$i18n{variations_source_name}</td>
+-          <td class="version" id="variations-source">$i18n{variations_source}</td>
+-        </tr>
+-        <tr id="variations-seed-section" hidden>
+-          <td class="label">$i18n{variations_seed_name}</td>
+-          <td class="version" id="variations-seed">$i18n{variations_seed}</td>
+-        </tr>
+-        <tr id="variations-cmd-section">
+-          <td class="label">$i18n{variations_cmd_name}</td>
+-          <td class="version-wide" id="variations-cmd"></td>
+-          <td>
+-            <button id="copy-variations-to-clipboard" class="copy-button"
+-                aria-label="$i18n{copy_variations_label}">
+-              <div id="copy-to-clipboard-icon"></div>
+-            </button>
+-          </td>
+-        </tr>
+-        <tr id="variations-section">
+-          <td class="label">$i18n{variations_name}</td>
+-          <td class="version" id="variations-list"></td>
+-          <td>
+-            <button id="copy-active-variations-to-clipboard" class="copy-button"
+-                aria-label="$i18n{copy_variations_label}">
+-              <div id="copy-to-clipboard-icon"></div>
+-            </button>
+-          </td>
+-        </tr>
+-        <tr id="sanitizer-section" hidden>
+-          <td class="label">Sanitizer</td>
+-          <td class="version" id="sanitizer">$i18n{sanitizer}</td>
+-        </tr>
+-      </table>
+-    </div>
+ 
++        <div class="group">
++          <h2>Start-up</h2>
++          <dl>
++            <div class="row wide">
++              <dt>$i18n{command_line_name}</dt>
++              <dd class="code block" id="command_line">$i18n{command_line}</dd>
++            </div>
++            <div class="row" id="variations-source-section" hidden>
++              <dt>$i18n{variations_source_name}</dt>
++              <dd id="variations-source">$i18n{variations_source}</dd>
++            </div>
++            <div class="row" id="variations-seed-section" hidden>
++              <dt>$i18n{variations_seed_name}</dt>
++              <dd id="variations-seed">$i18n{variations_seed}</dd>
++            </div>
++            <div class="row wide" id="variations-cmd-section">
++              <dt>$i18n{variations_cmd_name}</dt>
++              <dd class="with-action">
++                <div class="code block" id="variations-cmd"></div>
++                <button id="copy-variations-to-clipboard" class="copy-button"
++                    title="$i18n{copy_variations_label}"
++                    aria-label="$i18n{copy_variations_label}">
++                  <span class="copy-icon" aria-hidden="true"></span>
++                </button>
++              </dd>
++            </div>
++            <div class="row wide" id="variations-section">
++              <dt>$i18n{variations_name}</dt>
++              <dd class="with-action">
++                <div class="code block" id="variations-list"></div>
++                <button id="copy-active-variations-to-clipboard" class="copy-button"
++                    title="$i18n{copy_variations_label}"
++                    aria-label="$i18n{copy_variations_label}">
++                  <span class="copy-icon" aria-hidden="true"></span>
++                </button>
++              </dd>
++            </div>
++          </dl>
++        </div>
++      </section>
++
++      <footer id="links">
++        <a id="thor_version" href="chrome://resources/text/thorium_version.txt">Build variant</a>
++        <a id="thor_authors" href="chrome://authors/">Authors</a>
++        <a href="https://github.com/KuchiSofts/thoron/releases" target="_blank" rel="noopener">Release notes</a>
++      </footer>
++    </main>
+     <div id="messages" role="alert" aria-live="polite" aria-relevant="additions">
+     </div>
+   </body>
+diff --git a/components/webui/version/resources/about_version.ts b/components/webui/version/resources/about_version.ts
+index 105c2e28e6ecdab82246a67cca35a512681c4a1d..383cdebba298dcc64d0345618c32e3683ea465fa 100644
+--- a/components/webui/version/resources/about_version.ts
++++ b/components/webui/version/resources/about_version.ts
+@@ -175,7 +175,26 @@ function announceCopy(id: string) {
+ }
+ 
+ /* All the work we do onload. */
++/**
++ * Thoron: the version is shown large and what it is based on smaller, on a
++ * line of its own. The text stays one line, so the copied version is the same.
++ */
++function splitVersion() {
++  const version = document.querySelector<HTMLElement>('#copy-content .ver');
++  const text = version?.textContent || '';
++  const at = text.indexOf(' (');
++  if (!version || at <= 0) {
++    return;
++  }
++  version.textContent = text.slice(0, at);
++  const basis = document.createElement('span');
++  basis.className = 'basis';
++  basis.textContent = text.slice(at + 1);
++  version.after(' ', basis);
++}
++
+ function initialize() {
++  splitVersion();
+   // <if expr="is_win">
+   addWebUiListener('return-os-version', returnOsVersion);
+   // </if>

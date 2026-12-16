@@ -75,6 +75,7 @@ other/thorium-internal-url-scheme-alias.patch
 other/thorium-internal-url-scheme-branding.patch
 other/thorium-flags-page-branding.patch
 other/thorium-version-page-branding.patch
+other/ks-version-page-design.patch
 other/thorium-vector-icons.patch
 other/thorium-views-vector-icons.patch
 other/thorium-app-menu-icons.patch

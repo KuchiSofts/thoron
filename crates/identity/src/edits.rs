@@ -704,21 +704,12 @@ pub static OVERLAY_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                 ..Spec::default()
             },
         ),
-        // chrome://version: the link to the build variant file is labelled after Thorium (the file path stays), so
-        // are the tooltips of the two pictures, and the company line links to upstream's repository
+        // chrome://version: Thoron's own design of the page (ks-version-page-design.patch) names Thoron itself and
+        // links to Thoron's repository; Thorium's labels, tooltips and company link of the inherited page are gone
+        // with it, so this only makes sure none comes back (the build variant file keeps its path)
         (
             "components/webui/version/resources/about_version.html".into(),
             Spec {
-                replace: vec![
-                    r(">THORIUM_VERSION.txt</a>", ">BUILD_VARIANT.txt</a>", 1),
-                    r("title=\"Thorium Banner\"", "title=\"Thoron\"", 2),
-                    r("Thorium Mascot", "Thoron logo", 6),
-                    r(
-                        "href=\"https://github.com/Alex313031/thorium\">$i18n{company}",
-                        format!("href=\"{GH}\">$i18n{{company}}"),
-                        1,
-                    ),
-                ],
                 forbid: vec![plain(r"THORIUM_VERSION"), plain(r"Thorium")],
                 ..Spec::default()
             },

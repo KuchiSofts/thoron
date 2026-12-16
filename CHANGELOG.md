@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Version page:** `chrome://version` has Thoron's own design in 0.1.9: the version large at the top with what it is based on below it and a "Copy version string" button, then the facts in four groups (browser, system, files, start-up), light and dark from the system. It uses the system font and adds no image or script; the copied text is the same as before.
 - **QA:** `thoron-qa-browser page-load` measures how fast real pages load (first contentful paint, largest contentful paint, load event) in several browsers. The pages are recorded once and replayed from this PC, so the network does not decide the result; `page-load compare` refuses a build whose pages paint more than 5 % slower than the previous one. The DevTools connection of the QA tools now answers as soon as a reply arrives, instead of after a fixed 0.2 s.
 - **Roadmap:** new work for speed and security: page loads measured on real sites and made faster by default (Q.11, Q.12), less memory with many tabs (Q.13), video and graphics at the least processor (Q.14), less JavaScript and CSS work (Q.15), exploit mitigations checked on every release (S.20), HTTPS by default (S.21), Thoron's parsers fuzzed every week (S.22), and a Setup that tries the network again (P3.24).
 - **Release:** Thoron 0.1.5 is published on GitHub (Windows x64, AVX2 and SSE4: installers, portable packages, `ThoronSetup.exe` and the tools), signed with the release keys; its `ThoronSetup.exe` installed it on a clean Windows.

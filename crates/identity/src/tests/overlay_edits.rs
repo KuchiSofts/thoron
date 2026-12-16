@@ -115,35 +115,20 @@ mod version_page_tests {
     use super::*;
 
     #[test]
-    fn test_build_variant_link_is_not_named_after_thorium() {
-        let out = edit_overlay(VERSION_HTML, VERSION_PAGE).unwrap();
-        assert!(out.contains(">BUILD_VARIANT.txt</a>"));
-        assert!(!out.contains("THORIUM_VERSION"));
-        // the resource path stays
-        assert!(out.contains("chrome://resources/text/thorium_version.txt"));
-        assert_eq!(edit_overlay(VERSION_HTML, &out).unwrap(), out);
+    fn test_thorons_page_is_left_as_it_is() {
+        assert_eq!(edit_overlay(VERSION_HTML, VERSION_PAGE).unwrap(), VERSION_PAGE);
+        // the build variant file keeps its path
+        assert!(VERSION_PAGE.contains("chrome://resources/text/thorium_version.txt"));
     }
 
     #[test]
-    fn test_tooltips_and_the_company_link_are_thorons() {
-        let out = edit_overlay(VERSION_HTML, VERSION_PAGE).unwrap();
-        assert!(!out.contains("Thorium"));
-        assert_eq!(out.matches("title=\"Thoron\"").count(), 2);
-        assert_eq!(out.matches("alt=\"Thoron logo\"").count(), 2);
-        assert!(out.contains("href=\"https://github.com/KuchiSofts/thoron\">$i18n{company}</a>"));
-        // file names stay
-        assert!(out.contains("src=\"images/thorium_mascot.png\""));
-    }
-
-    #[test]
-    fn test_a_changed_page_raises() {
-        assert_refused(
-            edit_overlay(
-                VERSION_HTML,
-                &VERSION_PAGE.replace("title=\"Thorium Banner\"", "title=\"Thorium Wordmark\""),
-            ),
-            "about_version.html",
-        );
+    fn test_thoriums_name_coming_back_raises() {
+        for back in ["title=\"Thorium Banner\"", ">THORIUM_VERSION.txt</a>"] {
+            assert_refused(
+                edit_overlay(VERSION_HTML, &VERSION_PAGE.replace("title=\"Thoron\"", back)),
+                "about_version.html",
+            );
+        }
     }
 }
 

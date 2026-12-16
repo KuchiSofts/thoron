@@ -287,10 +287,19 @@ index d10d3915a0c83272fd95cb3e471339b11d14a49c..43e16794f40311e6964e8f6bad369284
       flag_descriptions::kEnableBenchmarkingDescription, kOsAll,
       MULTI_VALUE_TYPE(kEnableBenchmarkingChoices)},
 diff --git a/chrome/browser/browser_process_impl.cc b/chrome/browser/browser_process_impl.cc
-index 6e7068454ca0c473b88c54f89431e92895748aec..743e4e229d29ae2b714f597702e5a295004c1a70 100644
+index 6e7068454ca0c473b88c54f89431e92895748aec..d6f319af45d72affbd7dba07d2358bcc953ca4ae 100644
 --- a/chrome/browser/browser_process_impl.cc
 +++ b/chrome/browser/browser_process_impl.cc
-@@ -287,6 +287,8 @@
+@@ -173,6 +173,8 @@
+ #include "chrome/browser/os_crypt/app_bound_encryption_provider_win.h"
+ #include "chrome/installer/util/install_util.h"
+ #include "components/os_crypt/async/browser/dpapi_key_provider.h"
++#include "components/os_crypt/async/browser/thoron_portable_key_provider.h"
++#include "components/os_crypt/async/browser/thoron_profile_key.h"
+ #elif BUILDFLAG(IS_MAC)
+ #include "chrome/browser/chrome_browser_main_mac.h"
+ #include "chrome/browser/shutdown_watchdog_mac.h"
+@@ -287,6 +289,8 @@
  
  #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)
  #include "components/os_crypt/async/browser/posix_key_provider.h"
@@ -299,11 +308,11 @@ index 6e7068454ca0c473b88c54f89431e92895748aec..743e4e229d29ae2b714f597702e5a295
  #endif
  
  #if BUILDFLAG(IS_MAC)
-@@ -1688,6 +1690,19 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
+@@ -1688,6 +1692,31 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
            password_store, l10n_util::GetStringUTF8(IDS_PRODUCT_NAME), nullptr));
  #endif  // BUILDFLAG(IS_LINUX)
  
-+#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 +  // Thoron (ROADMAP P4.9): a portable copy's own key. While the copy is
 +  // locked (unlocked at the start) it comes first and every new value uses
 +  // it; once its lock was removed it only reads what is still under it.
@@ -314,7 +323,19 @@ index 6e7068454ca0c473b88c54f89431e92895748aec..743e4e229d29ae2b714f597702e5a295
 +        std::make_unique<os_crypt_async::ThoronPortableKeyProvider>(
 +            std::move(*key), os_crypt_async::IsThoronProfileLocked()));
 +  }
-+#endif  // BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_WIN)
++  // On Windows a removed lock's key is Local State's again: it reads the
++  // values still under the copy's tag, and Local State's own key encrypts.
++  else if (std::optional<std::vector<uint8_t>> read_only =
++               os_crypt_async::GetThoronReadOnlyKey();
++           read_only && !os_crypt_async::IsThoronProfileLocked()) {
++    providers.emplace_back(
++        /*precedence=*/20u,
++        std::make_unique<os_crypt_async::ThoronPortableKeyProvider>(
++            std::move(*read_only), /*use_for_encryption=*/false));
++  }
++#endif  // BUILDFLAG(IS_WIN)
++#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 +
  #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)
    // On other POSIX systems, this is the only key provider. On Linux, it is used
@@ -1957,7 +1978,7 @@ index ea4e17cea3c0591eec351d1c8bfe6dc1bec30284..e935c3ab9a9eb268b47383f33ae7edc3
  }
  
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 9a3e612b5203b112d7aa874489940a4b32c2bce7..ca54f19c60ed26e1cf3a7fab5160d0a3b977ffb3 100644
+index 9a3e612b5203b112d7aa874489940a4b32c2bce7..5ff54ab21271b4fbe04ac46ded5411f45fd0b526 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
 @@ -3,6 +3,7 @@
@@ -1968,7 +1989,7 @@ index 9a3e612b5203b112d7aa874489940a4b32c2bce7..ca54f19c60ed26e1cf3a7fab5160d0a3
  
  #include <array>
  #include <optional>
-@@ -1825,6 +1826,20 @@ std::string GetCountry() {
+@@ -1825,6 +1826,23 @@ std::string GetCountry() {
  }
  
  void RegisterLocalState(PrefRegistrySimple* registry) {
@@ -1986,10 +2007,13 @@ index 9a3e612b5203b112d7aa874489940a4b32c2bce7..ca54f19c60ed26e1cf3a7fab5160d0a3
 +  registry->RegisterStringPref("thoron_portable.remove_proof", std::string());
 +  // Thoron (ROADMAP P4.9, Linux): a removed lock's key, which only reads.
 +  registry->RegisterStringPref("thoron_portable.former_key", std::string());
++  // Thoron (ROADMAP P4.9, Windows): the keys from before a lock, sealed with
++  // the lock's key, while values under them wait to be encrypted again.
++  registry->RegisterStringPref("thoron_portable.pre_lock_keys", std::string());
    // Call outs to individual subsystems that register Local State (browser-wide)
    // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
    // keep this list alphabetized.
-@@ -2151,6 +2166,53 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+@@ -2151,6 +2169,53 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
                            const std::string& locale) {
    TRACE_EVENT0("browser", "chrome::RegisterProfilePrefs");
@@ -3403,25 +3427,29 @@ index 0000000000000000000000000000000000000000..2c3cfc70d223ce352e2e1e562b5f83be
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_LINUX_H_
 diff --git a/chrome/browser/thoron_portable/unlock_win.cc b/chrome/browser/thoron_portable/unlock_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb199b65839
+index 0000000000000000000000000000000000000000..63d7ccfc8f8de3ac016501b35ac570449e5cd2ed
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.cc
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,371 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/thoron_portable/unlock_win.h"
 +
++#include <algorithm>
 +#include <memory>
 +#include <optional>
 +#include <string>
 +#include <string_view>
 +#include <utility>
++#include <vector>
 +
++#include "base/containers/span.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/functional/bind.h"
++#include "base/logging.h"
 +#include "base/strings/cstring_view.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "chrome/browser/thoron_portable/unlock_dialog_win.h"
@@ -3433,6 +3461,7 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +#include "components/thoron_portable_key/local_state_key.h"
 +#include "components/thoron_portable_key/os_key_store.h"
 +#include "components/thoron_portable_key/recovery_key.h"
++#include "components/thoron_portable_key/reencrypt_linux.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
 +#include "sql/database.h"
 +#include "sql/statement.h"
@@ -3447,11 +3476,25 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +
 +inline constexpr sql::Database::Tag kDatabaseTag{"ThoronPortableKey"};
 +
++// Every profile folder of the copy: a folder of User Data with Preferences.
++std::vector<base::FilePath> ProfileFolders(const base::FilePath& user_data_dir) {
++  std::vector<base::FilePath> out;
++  base::FileEnumerator folders(user_data_dir, /*recursive=*/false,
++                               base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath folder = folders.Next(); !folder.empty();
++       folder = folders.Next()) {
++    if (base::PathExists(folder.Append(FILE_PATH_LITERAL("Preferences")))) {
++      out.push_back(folder);
++    }
++  }
++  return out;
++}
++
 +// True when a saved password or cookie of the copy is encrypted ("v10", the
-+// tag of Chromium's Windows key) while Local State keeps no key of its own:
-+// the values were made under a lock's key. A copy that was never locked keeps
-+// its key in Local State beside such values, and a new copy has none of
-+// them. Read only.
++// tag of Chromium's Windows key, or "t10", a lock's own key) while Local State
++// keeps no key of its own: the values were made under a lock's key. A copy
++// that was never locked keeps its key in Local State beside such values, and
++// a new copy has none of them. Read only.
 +bool HoldsLockedValues(const base::FilePath& user_data_dir,
 +                       PrefService* local_state) {
 +  if (!local_state->GetString(tpk::kLocalStateKeyPref).empty()) {
@@ -3464,18 +3507,12 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +  static constexpr Place kPlaces[] = {
 +      {FILE_PATH_LITERAL("Login Data"),
 +       "SELECT 1 FROM logins WHERE CAST(substr(password_value, 1, 3) AS TEXT)"
-+       " = 'v10' LIMIT 1"},
++       " IN ('v10', 't10') LIMIT 1"},
 +      {FILE_PATH_LITERAL("Network\\Cookies"),
 +       "SELECT 1 FROM cookies WHERE CAST(substr(encrypted_value, 1, 3) AS TEXT)"
-+       " = 'v10' LIMIT 1"},
++       " IN ('v10', 't10') LIMIT 1"},
 +  };
-+  base::FileEnumerator folders(user_data_dir, /*recursive=*/false,
-+                               base::FileEnumerator::DIRECTORIES);
-+  for (base::FilePath folder = folders.Next(); !folder.empty();
-+       folder = folders.Next()) {
-+    if (!base::PathExists(folder.Append(FILE_PATH_LITERAL("Preferences")))) {
-+      continue;
-+    }
++  for (const base::FilePath& folder : ProfileFolders(user_data_dir)) {
 +    for (const Place& place : kPlaces) {
 +      const base::FilePath file = folder.Append(place.file);
 +      if (!base::PathExists(file)) {
@@ -3531,6 +3568,7 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +  base::FilePath folder;
 +  tpk::KeyFile file;
 +  std::unique_ptr<tpk::OsKeyStore> store;
++  std::optional<tpk::SecretBytes> key;  // once it opened
 +  bool opened = false;
 +};
 +
@@ -3587,8 +3625,88 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +    tpk::WriteKeyFile(unlock->folder, tpk::SerializeKeyFile(unlock->file, *key));
 +  }
 +  os_crypt_async::SetThoronProfileKey(key->span());
++  unlock->key = std::move(key);
 +  unlock->opened = true;
 +  return std::u16string();
++}
++
++// The new key of a Windows lock (threat model, residual 10): every value of
++// the key the copy had before its lock is encrypted again with the lock's own
++// key, at the start, before anything reads a value. The keys from before the
++// lock are sealed with the lock's key in Local State (kPreLockKeysPref); the
++// page writes them to the drive before it writes the key file, so a lock
++// always finds them. Local State's own key is never taken as one of them (a
++// Local State from before the lock put back must not bring values in under
++// the lock's key); while locked it is only removed, when it is one this lock
++// knows. Once every database is done the keys from before the lock are
++// dropped; until then "v10" reads with the first of them, and the next start
++// tries again.
++void FinishNewKey(const base::FilePath& user_data_dir,
++                  PrefService* local_state,
++                  const tpk::SecretBytes& key) {
++  if (!local_state || key.size() != tpk::kProfileKeyBytes) {
++    return;
++  }
++  std::vector<tpk::SecretBytes> old_keys;
++  const std::string sealed = local_state->GetString(tpk::kPreLockKeysPref);
++  if (!sealed.empty()) {
++    // what this lock's key does not open was not sealed with it: no value of
++    // this lock needs it
++    if (std::optional<std::vector<tpk::SecretBytes>> opened =
++            tpk::OpenPreLockKeys(key, sealed)) {
++      old_keys = std::move(*opened);
++    }
++  }
++  // Local State's copy of a key this lock knows (the lock's own, in a copy
++  // locked before 2026-12-16 whose last write did not reach the drive, or the
++  // one from before the lock, written by a lock whose page ended before its
++  // last write) goes: it is the key residual 10 is about.
++  bool drop_local_state_key = false;
++  if (std::optional<tpk::SecretBytes> from_local_state =
++          tpk::UnprotectLocalStateKey(
++              local_state->GetString(tpk::kLocalStateKeyPref))) {
++    drop_local_state_key =
++        *from_local_state == key ||
++        std::ranges::any_of(old_keys, [&](const tpk::SecretBytes& old) {
++          return old == *from_local_state;
++        });
++  }
++  if (drop_local_state_key) {
++    local_state->ClearPref(tpk::kLocalStateKeyPref);
++  }
++  if (old_keys.empty()) {
++    if (!sealed.empty()) {
++      local_state->ClearPref(tpk::kPreLockKeysPref);
++    }
++    if (drop_local_state_key || !sealed.empty()) {
++      local_state->CommitPendingWrite();
++    }
++    return;
++  }
++  if (drop_local_state_key) {
++    local_state->CommitPendingWrite();
++  }
++  const base::span<const uint8_t, 32> new_key(key.span().first<32>());
++  bool finished = true;
++  tpk::ReencryptCounts counts;
++  for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
++    if (tpk::ReencryptProfileWithKeys(profile, old_keys, new_key, &counts) !=
++        tpk::ReencryptResult::kDone) {
++      finished = false;
++    }
++  }
++  if (finished) {
++    // No value an old key opens is left in the databases: the old keys go.
++    // What none of them opened stays as it was, readable by none.
++    local_state->ClearPref(tpk::kPreLockKeysPref);
++    local_state->CommitPendingWrite();
++    return;
++  }
++  LOG(WARNING) << "Thoron: " << counts.passwords << " password(s), "
++               << counts.cookies << " cookie(s) and " << counts.other
++               << " other value(s) are under this copy's new key; a database "
++                  "could not be done, and is tried again at the next start.";
++  os_crypt_async::SetThoronReadOnlyKey(old_keys.front().span());
 +}
 +
 +}  // namespace
@@ -3626,6 +3744,22 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +      }
 +      local_state->SetBoolean(kLockedPref, false);
 +    }
++    if (local_state) {
++      // Sealed with a lock's key that is gone with its key file (or a lock
++      // that was never finished): nothing opens it any more.
++      if (!local_state->GetString(tpk::kPreLockKeysPref).empty()) {
++        local_state->ClearPref(tpk::kPreLockKeysPref);
++        local_state->CommitPendingWrite();
++      }
++      // A removed lock's key is Local State's again: it also reads the values
++      // still under the copy's tag (browser_process_impl.cc).
++      if (install_static::IsThoronPortableCopy()) {
++        if (std::optional<tpk::SecretBytes> key = tpk::UnprotectLocalStateKey(
++                local_state->GetString(tpk::kLocalStateKeyPref))) {
++          os_crypt_async::SetThoronReadOnlyKey(key->span());
++        }
++      }
++    }
 +    return UnlockResult::kNotLocked;
 +  }
 +  os_crypt_async::SetThoronProfileLocked();
@@ -3642,6 +3776,7 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +  if (std::optional<tpk::SecretBytes> key =
 +          tpk::OpenOnThisPc(unlock.file, *unlock.store, &problem)) {
 +    os_crypt_async::SetThoronProfileKey(key->span());
++    FinishNewKey(user_data_dir, local_state, *key);
 +    return UnlockResult::kUnlocked;
 +  }
 +  if (problem == tpk::OpenProblem::kChanged) {
@@ -3653,10 +3788,12 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +                            !tpk::IsRememberedHere(unlock.file, *unlock.store);
 +  if (!RunUnlockDialog(can_remember,
 +                       base::BindRepeating(&Try, base::Unretained(&unlock))) ||
-+      !unlock.opened) {
++      !unlock.opened || !unlock.key) {
 +    g_quit = true;
 +    return UnlockResult::kQuit;
 +  }
++  FinishNewKey(user_data_dir, local_state, *unlock.key);
++  unlock.key.reset();
 +  return UnlockResult::kUnlocked;
 +}
 +
@@ -3667,10 +3804,10 @@ index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb1
 +}  // namespace thoron_portable
 diff --git a/chrome/browser/thoron_portable/unlock_win.h b/chrome/browser/thoron_portable/unlock_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d6e2cb314503f70e43c3b1371a3daf6dd5d914d
+index 0000000000000000000000000000000000000000..1582c3f5fbdd5dfd5d87a934e88f118dca606d72
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,44 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3702,7 +3839,9 @@ index 0000000000000000000000000000000000000000..4d6e2cb314503f70e43c3b1371a3daf6
 +// carries on without it, so nothing new is saved unprotected and no other key
 +// takes the profile key's place (threat model E2, E3). A copy that was locked
 +// (`local_state`'s kLockedPref) and has lost its key file starts only when the
-+// person chooses to start without its passwords and sign-ins.
++// person chooses to start without its passwords and sign-ins. Once opened, the
++// values still under the key the copy had before its lock are encrypted again
++// with the lock's own key (threat model, residual 10), before os_crypt starts.
 +UnlockResult UnlockIfLocked(const base::FilePath& user_data_dir,
 +                            PrefService* local_state);
 +
@@ -12463,15 +12602,16 @@ index 0000000000000000000000000000000000000000..4799c6d350ece531f3e38ba1be3ceb20
 +#endif  // CHROME_BROWSER_UI_WEBUI_THORON_MAIL_UI_H_
 diff --git a/chrome/browser/ui/webui/thoron_portable_ui.cc b/chrome/browser/ui/webui/thoron_portable_ui.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd985025b99e9f
+index 0000000000000000000000000000000000000000..2b5632010160a501222d75fdc6d10ac924c8d9ff
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_portable_ui.cc
-@@ -0,0 +1,916 @@
+@@ -0,0 +1,990 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/ui/webui/thoron_portable_ui.h"
 +
++#include <array>
 +#include <memory>
 +#include <optional>
 +#include <string>
@@ -12600,7 +12740,8 @@ index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd9850
 +  std::string problem;
 +  std::string message;
 +  std::string recovery;  // a recovery key to write down
-+  // removing the lock: the profile key to put back into Local State
++  // removing the lock: the profile key to put back into Local State; locking:
++  // the lock's new key, for Local State's seal of the key from before it
 +  std::optional<tpk::SecretBytes> key;
 +  // removing the lock on Linux: the proof for the next start (base64)
 +  std::string proof;
@@ -12698,9 +12839,14 @@ index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd9850
 +  const std::string problem =
 +      WriteAndCheck(folder, *file, key, std::move(again),
 +                    recovery ? &*recovery : nullptr, std::vector<uint8_t>());
-+  return WithState(folder, problem,
-+                   problem.empty() ? "This copy is locked with your passphrase."
-+                                   : "");
++  Result result = WithState(
++      folder, problem,
++      problem.empty() ? "This copy is locked with your passphrase." : "");
++  if (problem.empty()) {
++    // for Local State, on the UI thread (OnLocked)
++    result.key = std::move(key);
++  }
++  return result;
 +}
 +
 +// The key file opened with the passphrase, for a change to it. Blocking.
@@ -13179,8 +13325,30 @@ index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd9850
 +    std::optional<tpk::SecretBytes> key(std::in_place, fresh);
 +    tpk::Wipe(fresh);
 +#else
-+    std::optional<tpk::SecretBytes> key = tpk::UnprotectLocalStateKey(
-+        local_state->GetString(tpk::kLocalStateKeyPref));
++    // Windows: the lock gets a new random key (threat model, residual 10),
++    // so a Local State from before the lock and this Windows account open
++    // nothing the copy keeps once its values are encrypted again with it at
++    // the next start. The key from before the lock (Local State's, which must
++    // open here: the values are under it until then) is kept for that start
++    // only sealed with the new key.
++    if (local_state->GetBoolean(kLockedPref) ||
++        !local_state->GetString(tpk::kPreLockKeysPref).empty()) {
++      ShowProblem("This copy is locked already.");
++      return;
++    }
++    std::optional<tpk::SecretBytes> key;
++    std::optional<std::string> sealed;
++    if (std::optional<tpk::SecretBytes> before = tpk::UnprotectLocalStateKey(
++            local_state->GetString(tpk::kLocalStateKeyPref))) {
++      std::array<uint8_t, tpk::kProfileKeyBytes> fresh;
++      crypto::RandBytes(fresh);
++      key.emplace(fresh);
++      tpk::Wipe(fresh);
++      sealed = tpk::SealPreLockKeys(*key, base::span_from_ref(*before));
++    }
++    if (!sealed) {
++      key.reset();
++    }
 +#endif
 +    if (!key) {
 +      ShowProblem(
@@ -13188,11 +13356,26 @@ index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd9850
 +          "it here.");
 +      return;
 +    }
-+    tasks_->PostTaskAndReplyWithResult(
-+        FROM_HERE,
++    base::OnceCallback<Result()> lock =
 +        base::BindOnce(&Lock, folder_, std::move(*key), std::move(*passphrase),
 +                       std::exchange(pending_recovery_, std::nullopt),
-+                       args[1].is_bool() && args[1].GetBool()),
++                       args[1].is_bool() && args[1].GetBool());
++#if BUILDFLAG(IS_LINUX)
++    RunLock(std::move(lock));
++#else
++    // The sealed key is on the drive before the key file is: a lock never
++    // exists without it, whenever the browser ends (unlock_win.cc,
++    // FinishNewKey). A second lock waits for this one (kPreLockKeysPref).
++    local_state->SetString(tpk::kPreLockKeysPref, *sealed);
++    local_state->CommitPendingWrite(
++        base::BindOnce(&ThoronPortableHandler::RunLock,
++                       weak_factory_.GetWeakPtr(), std::move(lock)));
++#endif
++  }
++
++  void RunLock(base::OnceCallback<Result()> lock) {
++    tasks_->PostTaskAndReplyWithResult(
++        FROM_HERE, std::move(lock),
 +        base::BindOnce(&ThoronPortableHandler::OnLocked,
 +                       weak_factory_.GetWeakPtr()));
 +  }
@@ -13219,20 +13402,38 @@ index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd9850
 +    Show(std::move(result));
 +    return;
 +#else
-+    if (result.problem.empty() && result.locked) {
-+      PrefService* local_state = g_browser_process->local_state();
-+      std::optional<tpk::SecretBytes> key = tpk::UnprotectLocalStateKey(
-+          local_state->GetString(tpk::kLocalStateKeyPref));
-+      if (key) {
-+        os_crypt_async::SetThoronProfileKey(key->span());
-+      }
-+      local_state->SetBoolean(kLockedPref, true);
++    PrefService* local_state = g_browser_process->local_state();
++    // `result.key` is there once the key file was written and opened again
++    if (result.key) {
++      // The key file holds the new key and the sealed key from before the
++      // lock is on the drive: Local State's own copy goes. What is saved until
++      // the restart is still under the key from before the lock (os_crypt
++      // took its key at the start); "Remember this PC" signs with the lock's
++      // key.
++      os_crypt_async::SetThoronProfileKey(result.key->span());
 +      local_state->ClearPref(tpk::kLocalStateKeyPref);
++      local_state->SetBoolean(kLockedPref, true);
 +      local_state->CommitPendingWrite();
++      if (result.problem.empty()) {
++        result.message =
++            "This copy is locked with your passphrase and has a new key. "
++            "Close Thoron and start it again: it asks for the passphrase, "
++            "then encrypts this copy's saved passwords, cookies and cards "
++            "with the new key (a checked copy of each database is made first, "
++            "and removed once every value reads back). A copy of Local State "
++            "from before the lock then opens none of them.";
++      }
 +      if (IsJavascriptAllowed()) {
 +        CallJavascriptFunction("thoronPortableLocked");
 +      }
 +    }
++    if (!result.key) {
++      // No lock was made (the key file was put back as it was): the sealed
++      // key of this try is no one's.
++      local_state->ClearPref(tpk::kPreLockKeysPref);
++      local_state->CommitPendingWrite();
++    }
++    result.key.reset();
 +    Show(std::move(result));
 +#endif
 +  }
@@ -13301,6 +13502,18 @@ index 0000000000000000000000000000000000000000..d08b52b50b50411bbbf7bdb097dd9850
 +      ShowProblem(kWrongPassphrase);
 +      return;
 +    }
++#if BUILDFLAG(IS_WIN)
++    // Values still under the key from before the lock need it beside the
++    // lock's key, and an unlocked copy has room for one key of Chromium's.
++    if (!g_browser_process->local_state()
++             ->GetString(tpk::kPreLockKeysPref)
++             .empty()) {
++      ShowProblem(
++          "Thoron has not finished encrypting this copy's values with its new "
++          "key. Close Thoron, start it again, then remove the lock.");
++      return;
++    }
++#endif
 +    tasks_->PostTaskAndReplyWithResult(
 +        FROM_HERE,
 +        base::BindOnce(&OpenForRemoval, folder_, std::move(*passphrase)),
@@ -15558,7 +15771,7 @@ index cffb99d3e6a80cba76d355496703676e62aad87c..43b42219425d004ab11d2b3edf7c5e78
  // Enables the prediction of optimization targets.
  BASE_FEATURE(kOptimizationTargetPrediction, base::FEATURE_ENABLED_BY_DEFAULT);
 diff --git a/components/os_crypt/async/browser/BUILD.gn b/components/os_crypt/async/browser/BUILD.gn
-index 96537a4ea5fd146c88e4fe01d6d1d1c1c83217c3..3269805de5d09180bd9e197e1eade243a6e1c2b4 100644
+index 96537a4ea5fd146c88e4fe01d6d1d1c1c83217c3..1bde11b41771a8f7607face6dbda371680798a72 100644
 --- a/components/os_crypt/async/browser/BUILD.gn
 +++ b/components/os_crypt/async/browser/BUILD.gn
 @@ -8,6 +8,8 @@ component("browser") {
@@ -15570,7 +15783,18 @@ index 96537a4ea5fd146c88e4fe01d6d1d1c1c83217c3..3269805de5d09180bd9e197e1eade243
    ]
  
    public_deps = [
-@@ -100,6 +102,8 @@ if ((is_posix || is_fuchsia) && !is_apple) {
+@@ -81,6 +83,10 @@ if (is_win) {
+     sources = [
+       "dpapi_key_provider.cc",
+       "dpapi_key_provider.h",
++
++      # Thoron (ROADMAP P4.9): a Windows lock's own key, as on Linux.
++      "thoron_portable_key_provider.cc",
++      "thoron_portable_key_provider.h",
+     ]
+ 
+     deps = [
+@@ -100,6 +106,8 @@ if ((is_posix || is_fuchsia) && !is_apple) {
      sources = [
        "posix_key_provider.cc",
        "posix_key_provider.h",
@@ -15580,7 +15804,7 @@ index 96537a4ea5fd146c88e4fe01d6d1d1c1c83217c3..3269805de5d09180bd9e197e1eade243
      deps = [
        ":key_provider_interface",
 diff --git a/components/os_crypt/async/browser/dpapi_key_provider.cc b/components/os_crypt/async/browser/dpapi_key_provider.cc
-index f30ab94a148ccd931e4651b494d2f32c5d93f80b..e3ba28cb9af1b500097dae63a46b2f26839f42ee 100644
+index f30ab94a148ccd931e4651b494d2f32c5d93f80b..ec782125ef9d90e8e29e178e2157cacb848a2509 100644
 --- a/components/os_crypt/async/browser/dpapi_key_provider.cc
 +++ b/components/os_crypt/async/browser/dpapi_key_provider.cc
 @@ -16,6 +16,7 @@
@@ -15591,15 +15815,19 @@ index f30ab94a148ccd931e4651b494d2f32c5d93f80b..e3ba28cb9af1b500097dae63a46b2f26
  #include "components/os_crypt/async/common/algorithm.mojom.h"
  #include "components/prefs/pref_service.h"
  
-@@ -72,6 +73,22 @@ DPAPIKeyProvider::~DPAPIKeyProvider() = default;
+@@ -72,6 +73,26 @@ DPAPIKeyProvider::~DPAPIKeyProvider() = default;
  
  base::expected<Encryptor::Key, DPAPIKeyProvider::KeyStatus>
  DPAPIKeyProvider::GetKeyInternal() {
-+  // Thoron (ROADMAP P4.9): a locked portable copy gives the key it was
-+  // unlocked with (the same key its data was encrypted with), never one of
-+  // Local State's.
++  // Thoron (ROADMAP P4.9): a locked portable copy never reads Local State.
++  // "v10" reads what is still under the key from before its lock, until every
++  // value is encrypted again with the lock's own key ("t10", which encrypts);
++  // a copy locked before 2026-12-16 has that key as its lock's key.
 +  if (IsThoronProfileLocked()) {
-+    std::optional<std::vector<uint8_t>> key = GetThoronProfileKey();
++    std::optional<std::vector<uint8_t>> key = GetThoronReadOnlyKey();
++    if (!key) {
++      key = GetThoronProfileKey();
++    }
 +    if (!key || key->size() != Encryptor::Key::kAES256GCMKeySize) {
 +      if (key) {
 +        ::SecureZeroMemory(key->data(), key->size());
@@ -15690,7 +15918,7 @@ index 0000000000000000000000000000000000000000..c404266c32bd7cc661120e7e53838823
 +}  // namespace os_crypt_async
 diff --git a/components/os_crypt/async/browser/thoron_portable_key_provider.h b/components/os_crypt/async/browser/thoron_portable_key_provider.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab70e740a1496fe911f683f2f843bd5b79d03679
+index 0000000000000000000000000000000000000000..e87d4b0f98596f597597866bb47c24c92a6e026b
 --- /dev/null
 +++ b/components/os_crypt/async/browser/thoron_portable_key_provider.h
 @@ -0,0 +1,42 @@
@@ -15708,13 +15936,13 @@ index 0000000000000000000000000000000000000000..ab70e740a1496fe911f683f2f843bd5b
 +
 +namespace os_crypt_async {
 +
-+// Thoron (ROADMAP P4.9, Linux): the key of a portable copy locked with a
-+// passphrase, unlocked at the start (chrome/browser/thoron_portable). Its values
-+// are AES-256-GCM under the tag "t10" (components/thoron_portable_key/
-+// reencrypt_linux.h, kPortableKeyTag); while the copy is locked it is used for
-+// every new value, and the providers of Chromium's own Linux keys stay for
-+// reading what is not encrypted again. Once the lock was removed it stays only
-+// for reading the values still under it.
++// Thoron (ROADMAP P4.9, Linux, and Windows since 2026-12-16): the key of a
++// portable copy locked with a passphrase, unlocked at the start (chrome/
++// browser/thoron_portable). Its values are AES-256-GCM under the tag "t10"
++// (components/thoron_portable_key/reencrypt_linux.h, kPortableKeyTag); while
++// the copy is locked it is used for every new value, and the providers of
++// Chromium's own keys stay for reading what is not encrypted again. Once the
++// lock was removed it stays only for reading the values still under it.
 +class ThoronPortableKeyProvider : public KeyProvider {
 + public:
 +  // `use_for_encryption`: true while the copy is locked; after its lock was
@@ -15738,10 +15966,10 @@ index 0000000000000000000000000000000000000000..ab70e740a1496fe911f683f2f843bd5b
 +#endif  // COMPONENTS_OS_CRYPT_ASYNC_BROWSER_THORON_PORTABLE_KEY_PROVIDER_H_
 diff --git a/components/os_crypt/async/browser/thoron_profile_key.cc b/components/os_crypt/async/browser/thoron_profile_key.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a8e2cdf6435dde72735842a8fbb4edf2137b8e79
+index 0000000000000000000000000000000000000000..4c956f68f03380abb59df65e291a128014145704
 --- /dev/null
 +++ b/components/os_crypt/async/browser/thoron_profile_key.cc
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,91 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -15761,6 +15989,7 @@ index 0000000000000000000000000000000000000000..a8e2cdf6435dde72735842a8fbb4edf2
 +  base::Lock lock;
 +  bool locked = false;
 +  std::optional<std::vector<uint8_t>> key;
++  std::optional<std::vector<uint8_t>> read_only_key;
 +};
 +
 +State& GetState() {
@@ -15768,7 +15997,34 @@ index 0000000000000000000000000000000000000000..a8e2cdf6435dde72735842a8fbb4edf2
 +  return *state;
 +}
 +
++void WipeKey(std::optional<std::vector<uint8_t>>& key) {
++  if (key) {
++    std::fill(key->begin(), key->end(), 0);
++  }
++  key.reset();
++}
++
 +}  // namespace
++
++void SetThoronReadOnlyKey(base::span<const uint8_t> key) {
++  CHECK_EQ(key.size(), 32u);
++  State& state = GetState();
++  base::AutoLock hold(state.lock);
++  WipeKey(state.read_only_key);
++  state.read_only_key.emplace(key.begin(), key.end());
++}
++
++void ClearThoronReadOnlyKey() {
++  State& state = GetState();
++  base::AutoLock hold(state.lock);
++  WipeKey(state.read_only_key);
++}
++
++std::optional<std::vector<uint8_t>> GetThoronReadOnlyKey() {
++  State& state = GetState();
++  base::AutoLock hold(state.lock);
++  return state.read_only_key;
++}
 +
 +void SetThoronProfileLocked() {
 +  State& state = GetState();
@@ -15800,19 +16056,17 @@ index 0000000000000000000000000000000000000000..a8e2cdf6435dde72735842a8fbb4edf2
 +  State& state = GetState();
 +  base::AutoLock hold(state.lock);
 +  state.locked = false;
-+  if (state.key) {
-+    std::fill(state.key->begin(), state.key->end(), 0);
-+  }
-+  state.key.reset();
++  WipeKey(state.key);
++  WipeKey(state.read_only_key);
 +}
 +
 +}  // namespace os_crypt_async
 diff --git a/components/os_crypt/async/browser/thoron_profile_key.h b/components/os_crypt/async/browser/thoron_profile_key.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9feabff1d5c41393fc18875ee88da20b4d2c045
+index 0000000000000000000000000000000000000000..9eaf09231b070f3322192529deb84b386ac7ffd7
 --- /dev/null
 +++ b/components/os_crypt/async/browser/thoron_profile_key.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,55 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -15833,8 +16087,11 @@ index 0000000000000000000000000000000000000000..a9feabff1d5c41393fc18875ee88da20
 +// profile key in its own key file (components/thoron_portable_key), not in
 +// Local State. The browser marks such a copy as locked before Init(), and
 +// gives the key here once the person unlocked it. Init() then makes no key
-+// of its own, and the DPAPI key provider gives this key ("v10", the same key
-+// the copy's data was encrypted with) instead of reading Local State.
++// of its own, and the DPAPI key provider never reads Local State. Since
++// 2026-12-16 a Windows lock has a key of its own, as on Linux: every new
++// value is under it ("t10", ThoronPortableKeyProvider), and "v10" reads only
++// what is still under the key from before the lock (SetThoronReadOnlyKey), or,
++// for a copy locked before then, under the lock's key, which was that key.
 +
 +// The copy has a key file: never make or use a key of Local State's.
 +COMPONENT_EXPORT(OS_CRYPT_ASYNC) void SetThoronProfileLocked();
@@ -15846,6 +16103,18 @@ index 0000000000000000000000000000000000000000..a9feabff1d5c41393fc18875ee88da20
 +void SetThoronProfileKey(base::span<const uint8_t> key);
 +COMPONENT_EXPORT(OS_CRYPT_ASYNC)
 +std::optional<std::vector<uint8_t>> GetThoronProfileKey();
++
++// Windows (threat model, residual 10): a key (32 bytes) that only reads what
++// is still under it, never encrypts. While the copy is locked, the key Local
++// State held before the lock, until every value is encrypted again with the
++// lock's own key: the DPAPI key provider gives it for "v10". Once a lock was
++// removed, that lock's key (Local State's again), for the values still under
++// the copy's tag "t10".
++COMPONENT_EXPORT(OS_CRYPT_ASYNC)
++void SetThoronReadOnlyKey(base::span<const uint8_t> key);
++COMPONENT_EXPORT(OS_CRYPT_ASYNC) void ClearThoronReadOnlyKey();
++COMPONENT_EXPORT(OS_CRYPT_ASYNC)
++std::optional<std::vector<uint8_t>> GetThoronReadOnlyKey();
 +
 +// For tests: back to an unlocked, unmarked process.
 +COMPONENT_EXPORT(OS_CRYPT_ASYNC) void ResetThoronProfileKeyForTesting();
@@ -21967,10 +22236,10 @@ index 0000000000000000000000000000000000000000..439b57ba15ac7add9eaad2d691ad9cf9
 +#endif  // COMPONENTS_THORON_MAIL_MAIL_SOUNDS_H_
 diff --git a/components/thoron_portable_key/BUILD.gn b/components/thoron_portable_key/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..1f9ed16d91ad142b37be9b123fa4d7a80e51e59a
+index 0000000000000000000000000000000000000000..4ae6ce05f2eaaadfab5b444f1c7c056e4b1941be
 --- /dev/null
 +++ b/components/thoron_portable_key/BUILD.gn
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,135 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -21997,6 +22266,8 @@ index 0000000000000000000000000000000000000000..1f9ed16d91ad142b37be9b123fa4d7a8
 +    "recovery_key.h",
 +    "secret_bytes.cc",
 +    "secret_bytes.h",
++    "secret_service_blob.cc",
++    "secret_service_blob.h",
 +  ]
 +  deps = [
 +    "//base",
@@ -22018,8 +22289,9 @@ index 0000000000000000000000000000000000000000..1f9ed16d91ad142b37be9b123fa4d7a8
 +    ]
 +    deps += [ "//dbus" ]
 +  }
-+  if (is_linux) {
-+    # Thoron (ROADMAP P4.9): a locked Linux copy's values encrypted again.
++  if (is_linux || is_win) {
++    # Thoron (ROADMAP P4.9): a locked copy's values encrypted again with its
++    # own key (Linux; Windows since threat model residual 10 was closed).
 +    sources += [
 +      "reencrypt_linux.cc",
 +      "reencrypt_linux.h",
@@ -22055,6 +22327,17 @@ index 0000000000000000000000000000000000000000..1f9ed16d91ad142b37be9b123fa4d7a8
 +      "//sql",
 +    ]
 +  }
++  if (is_win) {
++    # Thoron (threat model, residual 10): a Windows lock's new key.
++    sources += [ "reencrypt_win_unittest.cc" ]
++    deps += [
++      "//components/os_crypt/async/browser",
++      "//components/os_crypt/async/browser:dpapi_key_provider",
++      "//components/os_crypt/async/browser:test_support",
++      "//components/os_crypt/async/common",
++      "//sql",
++    ]
++  }
 +}
 +
 +test("thoron_portable_key_unittests") {
@@ -22075,6 +22358,16 @@ index 0000000000000000000000000000000000000000..1f9ed16d91ad142b37be9b123fa4d7a8
 +  ]
 +}
 +
++# Coverage-guided fuzzing of the reader of "Remember this PC"'s Linux blob
++# (ROADMAP P4.9 and S.22, threat model E5), built on every system.
++fuzzer_test("thoron_portable_key_keyring_blob_fuzzer") {
++  sources = [ "secret_service_blob_fuzzer.cc" ]
++  deps = [
++    ":thoron_portable_key",
++    "//base",
++  ]
++}
++
 +group("thoron_portable_key_all") {
 +  testonly = true
 +  deps = [
@@ -22084,10 +22377,10 @@ index 0000000000000000000000000000000000000000..1f9ed16d91ad142b37be9b123fa4d7a8
 +}
 diff --git a/components/thoron_portable_key/DEPS b/components/thoron_portable_key/DEPS
 new file mode 100644
-index 0000000000000000000000000000000000000000..701e32ed8e28ada1f10cb4d684ed8b8351275c58
+index 0000000000000000000000000000000000000000..998eb4603c3009188415d2ce074919ab27d93a27
 --- /dev/null
 +++ b/components/thoron_portable_key/DEPS
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,18 @@
 +include_rules = [
 +  "+crypto",
 +  "+dbus",
@@ -22102,13 +22395,16 @@ index 0000000000000000000000000000000000000000..701e32ed8e28ada1f10cb4d684ed8b83
 +  "reencrypt_linux_unittest\.cc": [
 +    "+components/os_crypt/async",
 +  ],
++  "reencrypt_win_unittest\.cc": [
++    "+components/os_crypt/async",
++  ],
 +}
 diff --git a/components/thoron_portable_key/README.md b/components/thoron_portable_key/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..4aec38d136c65e476ddc18cbf4f94a9f7d632797
+index 0000000000000000000000000000000000000000..907048b9d46b3cd89e3bf043ae984cb244e1f599
 --- /dev/null
 +++ b/components/thoron_portable_key/README.md
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,53 @@
 +# Thoron portable key
 +
 +The passphrase of a portable copy of Thoron (ROADMAP P4.9; design 7.8; threat model section 6 of
@@ -22120,8 +22416,10 @@ index 0000000000000000000000000000000000000000..4aec38d136c65e476ddc18cbf4f94a9f
 +A portable copy keeps its saved passwords and cookies encrypted as Chromium does (`os_crypt`,
 +AES-256-GCM, values that start with `v10`) with one random 32-byte key, the profile key. An
 +installed copy keeps that key in `Local State`, protected by Windows (DPAPI) for one account on one
-+PC. A portable copy locked with a passphrase keeps it in `Thoron Portable Key` in its User Data
-+folder instead, sealed several times:
++PC. A portable copy locked with a passphrase has a key of its own instead (since 2026-12-16 on Windows
++too; the values are then `t10`, encrypted again from the old key at the first start after the lock by
++`reencrypt_linux.h`, and the old key is kept only sealed with the new one until that is done), kept in
++`Thoron Portable Key` in its User Data folder, sealed several times:
 +
 +| Lock | Opens with | Sealing key |
 +|---|---|---|
@@ -22145,13 +22443,20 @@ index 0000000000000000000000000000000000000000..4aec38d136c65e476ddc18cbf4f94a9f
 +  opened, and finishing an interrupted write when it is read.
 +- `os_key_store.h`: the system's store for "Remember this PC" (DPAPI on Windows).
 +- `secret_bytes.h`: bytes that are wiped when they go.
++- `reencrypt_linux.h`: a locked copy's values encrypted again with its own key, a database at a time, with a
++  checked copy first (Linux, and Windows: `ReencryptProfileWithKeys`).
++- `local_state_key.h`: the key Local State keeps on Windows, and the keys from before a lock sealed with the
++  lock's key.
 +
 +## Tests
 +
 +`thoron_portable_key_unittests` (`group("thoron_portable_key_all")`): the RFC 9106 Argon2id test
 +vector, the round trips (passphrase, recovery key, a remembered PC, a "new PC" with a fresh
 +store), every changed field of the file, locks added or removed, the cost floor, the format's
-+strictness, the passphrase's normal form, the pulled drive after every step of a write, and DPAPI.
++strictness, the passphrase's normal form, the pulled drive after every step of a write, and DPAPI; on
++Windows also the lock's new key (`reencrypt_win_unittest.cc`: every value turned and read back, values no
++old key opens left as they were, an end or a failure halfway, and a Local State from before the lock
++opening nothing afterwards).
 +`thoron_portable_key_file_fuzzer` fuzzes the reader (built only with `use_libfuzzer`).
 diff --git a/components/thoron_portable_key/argon2id.cc b/components/thoron_portable_key/argon2id.cc
 new file mode 100644
@@ -24199,10 +24504,10 @@ index 0000000000000000000000000000000000000000..8d64f9c8e695b7af9906e78e3c4a5b32
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/local_state_key.cc b/components/thoron_portable_key/local_state_key.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1dc98df59cbbe4286d65b9192dc1c496003af5ac
+index 0000000000000000000000000000000000000000..9618afb47373cdc0b1f12694a179a5df2df5029b
 --- /dev/null
 +++ b/components/thoron_portable_key/local_state_key.cc
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,192 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24219,6 +24524,8 @@ index 0000000000000000000000000000000000000000..1dc98df59cbbe4286d65b9192dc1c496
 +#include "components/thoron_portable_key/argon2id.h"
 +#include "components/thoron_portable_key/key_file.h"
 +#include "components/thoron_portable_key/key_store.h"
++#include "crypto/aead.h"
++#include "crypto/random.h"
 +
 +#if BUILDFLAG(IS_WIN)
 +#include <windows.h>
@@ -24232,12 +24539,73 @@ index 0000000000000000000000000000000000000000..1dc98df59cbbe4286d65b9192dc1c496
 +
 +constexpr std::string_view kDpapiPrefix = "DPAPI";
 +
++// kPreLockKeysPref: what the seal is bound to, so no other text sealed with
++// the lock's key (a value of the copy) is taken for it.
++constexpr std::string_view kPreLockKeysLabel = "Thoron pre-lock keys 1";
++constexpr size_t kPreLockNonceSize = 12;
++constexpr size_t kMostPreLockKeys = 8;
++
 +std::vector<base::FilePath> KeyFilePaths(const base::FilePath& folder) {
 +  const base::FilePath main = folder.Append(kKeyFileName);
 +  return {main, main.AddExtensionASCII("new"), main.AddExtensionASCII("old")};
 +}
 +
 +}  // namespace
++
++std::optional<std::string> SealPreLockKeys(const SecretBytes& lock_key,
++                                           base::span<const SecretBytes> keys) {
++  if (lock_key.size() != kProfileKeyBytes || keys.empty() ||
++      keys.size() > kMostPreLockKeys) {
++    return std::nullopt;
++  }
++  SecretBytes plain(keys.size() * kProfileKeyBytes);
++  for (size_t i = 0; i < keys.size(); ++i) {
++    if (keys[i].size() != kProfileKeyBytes) {
++      return std::nullopt;
++    }
++    plain.span()
++        .subspan(i * kProfileKeyBytes, kProfileKeyBytes)
++        .copy_from(keys[i].span());
++  }
++  std::array<uint8_t, kPreLockNonceSize> nonce;
++  crypto::RandBytes(nonce);
++  const std::vector<uint8_t> sealed =
++      crypto::aead::Seal(crypto::aead::AES_256_GCM, lock_key.span(),
++                         plain.span(), nonce, base::as_byte_span(kPreLockKeysLabel));
++  std::vector<uint8_t> out(nonce.begin(), nonce.end());
++  out.insert(out.end(), sealed.begin(), sealed.end());
++  return base::Base64Encode(out);
++}
++
++std::optional<std::vector<SecretBytes>> OpenPreLockKeys(
++    const SecretBytes& lock_key,
++    std::string_view sealed) {
++  std::optional<std::vector<uint8_t>> bytes = base::Base64Decode(sealed);
++  if (lock_key.size() != kProfileKeyBytes || !bytes ||
++      bytes->size() <= kPreLockNonceSize) {
++    return std::nullopt;
++  }
++  const base::span<const uint8_t> all(*bytes);
++  std::optional<std::vector<uint8_t>> plain = crypto::aead::Open(
++      crypto::aead::AES_256_GCM, lock_key.span(),
++      all.subspan(kPreLockNonceSize), all.first(kPreLockNonceSize),
++      base::as_byte_span(kPreLockKeysLabel));
++  if (!plain) {
++    return std::nullopt;
++  }
++  std::optional<std::vector<SecretBytes>> keys;
++  const size_t count = plain->size() / kProfileKeyBytes;
++  if (count > 0 && count <= kMostPreLockKeys &&
++      plain->size() % kProfileKeyBytes == 0) {
++    keys.emplace();
++    for (size_t i = 0; i < count; ++i) {
++      keys->emplace_back(
++          base::span(*plain).subspan(i * kProfileKeyBytes, kProfileKeyBytes));
++    }
++  }
++  Wipe(*plain);
++  return keys;
++}
 +
 +std::optional<SecretBytes> UnprotectLocalStateKey(
 +    std::string_view encrypted_key) {
@@ -24334,10 +24702,10 @@ index 0000000000000000000000000000000000000000..1dc98df59cbbe4286d65b9192dc1c496
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/local_state_key.h b/components/thoron_portable_key/local_state_key.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a46a7b31774e5b5a9f8556323f99744ca8c1f83
+index 0000000000000000000000000000000000000000..139d1aaeacd819bfbd7f4aac81474f9773743387
 --- /dev/null
 +++ b/components/thoron_portable_key/local_state_key.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,64 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24347,7 +24715,9 @@ index 0000000000000000000000000000000000000000..2a46a7b31774e5b5a9f8556323f99744
 +#include <optional>
 +#include <string>
 +#include <string_view>
++#include <vector>
 +
++#include "base/containers/span.h"
 +#include "base/files/file_path.h"
 +#include "base/time/time.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
@@ -24356,10 +24726,19 @@ index 0000000000000000000000000000000000000000..2a46a7b31774e5b5a9f8556323f99744
 +
 +// The key a copy that is not locked keeps in Local State, as Chromium writes it
 +// on Windows (os_crypt.encrypted_key): base64 of "DPAPI" and a DPAPI blob of
-+// the 32-byte profile key for this Windows account. Locking a copy takes the
-+// key from there (it stays the same key, so nothing is encrypted again);
-+// removing the lock puts it back.
++// the 32-byte profile key for this Windows account. Locking a copy gives it a
++// new random key (threat model, residual 10, closed 2026-12-16): the key from
++// here only reads the values still under it, kept in kPreLockKeysPref and
++// sealed with the new key, until every one is encrypted again with the new
++// key at the next start; Local State keeps no copy of it a Windows account
++// opens. Removing the lock puts the lock's key here.
 +inline constexpr char kLocalStateKeyPref[] = "os_crypt.encrypted_key";
++
++// Local State, Windows: the keys a locked copy's values were under before its
++// lock (the one Local State held, and any from an earlier lock), sealed with
++// the lock's key, while values under them wait to be encrypted again. Only the
++// opened copy reads it; it is cleared once every database is done.
++inline constexpr char kPreLockKeysPref[] = "thoron_portable.pre_lock_keys";
 +
 +// The profile key of `encrypted_key`, or nullopt (another account or PC, or
 +// not that format). Windows only; nullopt elsewhere.
@@ -24367,6 +24746,16 @@ index 0000000000000000000000000000000000000000..2a46a7b31774e5b5a9f8556323f99744
 +    std::string_view encrypted_key);
 +// `key` as Local State keeps it, or nullopt.
 +std::optional<std::string> ProtectLocalStateKey(const SecretBytes& key);
++
++// `keys` (32 bytes each, at least one) sealed with the lock's key `lock_key`
++// for kPreLockKeysPref: base64 of a 12-byte nonce and AES-256-GCM over the
++// keys one after the other, bound to what it is; or nullopt.
++std::optional<std::string> SealPreLockKeys(const SecretBytes& lock_key,
++                                           base::span<const SecretBytes> keys);
++// The keys again, or nullopt (another lock's key, a changed or cut text).
++std::optional<std::vector<SecretBytes>> OpenPreLockKeys(
++    const SecretBytes& lock_key,
++    std::string_view sealed);
 +
 +// How long one Argon2id at the floor takes on this PC, for Calibrate().
 +base::TimeDelta MeasureFloor();
@@ -24748,10 +25137,10 @@ index 0000000000000000000000000000000000000000..20c676fb74e8ac62f929e1d25352726e
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_OS_KEY_STORE_H_
 diff --git a/components/thoron_portable_key/os_key_store_linux.cc b/components/thoron_portable_key/os_key_store_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8560be088c323d8d17543bf7d2dd0815b3d3cca7
+index 0000000000000000000000000000000000000000..8347c58683439bb3788213eb299ea6f95b8cc6a5
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store_linux.cc
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,280 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24766,9 +25155,7 @@ index 0000000000000000000000000000000000000000..8560be088c323d8d17543bf7d2dd0815
 +
 +#include "base/memory/scoped_refptr.h"
 +#include "base/strings/string_number_conversions.h"
-+#include "base/strings/string_view_util.h"
 +#include "base/task/sequenced_task_runner.h"
-+#include "crypto/aead.h"
 +#include "crypto/random.h"
 +#include "dbus/bus.h"
 +#include "dbus/message.h"
@@ -24779,9 +25166,7 @@ index 0000000000000000000000000000000000000000..8560be088c323d8d17543bf7d2dd0815
 +
 +namespace {
 +
-+constexpr size_t kTagSize = 4;
-+constexpr size_t kNonceSize = 12;
-+constexpr size_t kItemKeySize = 32;
++constexpr size_t kItemKeySize = kSecretServiceItemKeySize;
 +
 +constexpr char kService[] = "org.freedesktop.secrets";
 +constexpr char kServicePath[] = "/org/freedesktop/secrets";
@@ -24792,11 +25177,6 @@ index 0000000000000000000000000000000000000000..8560be088c323d8d17543bf7d2dd0815
 +constexpr char kSessionInterface[] = "org.freedesktop.Secret.Session";
 +constexpr int kTimeoutMs = 5000;
 +
-+std::vector<uint8_t> AssociatedData(base::span<const uint8_t> id) {
-+  std::vector<uint8_t> out(kSecretServiceBlobTag, kSecretServiceBlobTag + kTagSize);
-+  out.insert(out.end(), id.begin(), id.end());
-+  return out;
-+}
 +
 +std::unique_ptr<dbus::Response> Call(dbus::ObjectProxy* proxy, dbus::MethodCall* call) {
 +  auto result = proxy->CallMethodAndBlock(call, kTimeoutMs);
@@ -25036,47 +25416,6 @@ index 0000000000000000000000000000000000000000..8560be088c323d8d17543bf7d2dd0815
 +
 +}  // namespace
 +
-+std::vector<uint8_t> SealForThisPc(base::span<const uint8_t, 32> item_key,
-+                                   base::span<const uint8_t, kSecretServiceIdSize> id,
-+                                   base::span<const uint8_t> secret) {
-+  std::array<uint8_t, kNonceSize> nonce;
-+  crypto::RandBytes(nonce);
-+  const std::vector<uint8_t> sealed =
-+      crypto::aead::Seal(crypto::aead::AES_256_GCM, item_key, secret, nonce, AssociatedData(id));
-+  std::vector<uint8_t> out = AssociatedData(id);
-+  out.insert(out.end(), nonce.begin(), nonce.end());
-+  out.insert(out.end(), sealed.begin(), sealed.end());
-+  return out;
-+}
-+
-+std::optional<std::array<uint8_t, kSecretServiceIdSize>> IdOfBlob(base::span<const uint8_t> blob) {
-+  if (blob.size() < kTagSize + kSecretServiceIdSize + kNonceSize + 16 ||
-+      base::as_string_view(blob.first(kTagSize)) != kSecretServiceBlobTag) {
-+    return std::nullopt;
-+  }
-+  std::array<uint8_t, kSecretServiceIdSize> id;
-+  std::ranges::copy(blob.subspan(kTagSize, kSecretServiceIdSize), id.begin());
-+  return id;
-+}
-+
-+std::optional<SecretBytes> OpenForThisPc(base::span<const uint8_t> item_key,
-+                                         base::span<const uint8_t> blob) {
-+  const std::optional<std::array<uint8_t, kSecretServiceIdSize>> id = IdOfBlob(blob);
-+  if (!id || item_key.size() != kItemKeySize) {
-+    return std::nullopt;
-+  }
-+  const size_t head = kTagSize + kSecretServiceIdSize;
-+  std::optional<std::vector<uint8_t>> plain = crypto::aead::Open(
-+      crypto::aead::AES_256_GCM, item_key, blob.subspan(head + kNonceSize), blob.subspan(head, kNonceSize),
-+      AssociatedData(*id));
-+  if (!plain) {
-+    return std::nullopt;
-+  }
-+  SecretBytes secret(*plain);
-+  Wipe(*plain);
-+  return secret;
-+}
-+
 +std::unique_ptr<OsKeyStore> CreateSecretServiceKeyStore() {
 +  return std::make_unique<SecretServiceKeyStore>();
 +}
@@ -25084,10 +25423,10 @@ index 0000000000000000000000000000000000000000..8560be088c323d8d17543bf7d2dd0815
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/os_key_store_linux.h b/components/thoron_portable_key/os_key_store_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..d5cba83aad2050f67bd7a104194dde0271ac1f41
+index 0000000000000000000000000000000000000000..a6c0ded4511b6241609bce81fcf52c381b88ce02
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store_linux.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,34 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25104,6 +25443,7 @@ index 0000000000000000000000000000000000000000..d5cba83aad2050f67bd7a104194dde02
 +#include "base/containers/span.h"
 +#include "components/thoron_portable_key/os_key_store.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
++#include "components/thoron_portable_key/secret_service_blob.h"
 +
 +// "Remember this PC" on Linux (ROADMAP P4.9; threat model E5): the desktop's
 +// keyring through the Secret Service (org.freedesktop.secrets: GNOME's keyring,
@@ -25113,24 +25453,8 @@ index 0000000000000000000000000000000000000000..d5cba83aad2050f67bd7a104194dde02
 +// id in the blob. The blob alone (in the key file on the drive) opens nothing.
 +namespace thoron_portable_key {
 +
-+inline constexpr char kSecretServiceBlobTag[] = "TSS1";
-+inline constexpr size_t kSecretServiceIdSize = 16;
-+
-+// The keyring's item: its "application" attribute, and the attribute that
-+// holds the blob's id in hex.
 +inline constexpr char kSecretServiceApplication[] = "thoron-portable";
 +inline constexpr char kSecretServiceIdAttribute[] = "thoron-copy";
-+
-+// The blob's format, apart from the keyring, for tests: the tag, the id, a
-+// nonce and `secret` sealed with AES-256-GCM under `item_key` (the tag and id
-+// as associated data).
-+std::vector<uint8_t> SealForThisPc(base::span<const uint8_t, 32> item_key,
-+                                   base::span<const uint8_t, kSecretServiceIdSize> id,
-+                                   base::span<const uint8_t> secret);
-+// The id a blob names, or nullopt for anything else (a Windows blob, say).
-+std::optional<std::array<uint8_t, kSecretServiceIdSize>> IdOfBlob(base::span<const uint8_t> blob);
-+std::optional<SecretBytes> OpenForThisPc(base::span<const uint8_t> item_key,
-+                                         base::span<const uint8_t> blob);
 +
 +std::unique_ptr<OsKeyStore> CreateSecretServiceKeyStore();
 +
@@ -25606,10 +25930,10 @@ index 0000000000000000000000000000000000000000..1e6b8e21f07ad5fbd5bbee8e60f56f21
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_linux.cc b/components/thoron_portable_key/reencrypt_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce5714e9eb
+index 0000000000000000000000000000000000000000..621bab72060d3e87aa07e5aa413f14118ca332e6
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux.cc
-@@ -0,0 +1,553 @@
+@@ -0,0 +1,610 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25779,9 +26103,10 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +  base::DeleteFile(path);
 +}
 +
-+base::FilePath SideFile(const base::FilePath& file, const char* suffix) {
-+  // SQLite's side files are named after the database with a suffix, no dot.
-+  return base::FilePath(file.value() + suffix);
++base::FilePath SideFile(const base::FilePath& file, std::string_view suffix) {
++  // SQLite's side files are named after the database with a suffix, no dot
++  // (ASCII, so the same on Windows, whose paths are UTF-16).
++  return base::FilePath(file.value() + base::FilePath::FromASCII(suffix).value());
 +}
 +
 +bool MakeBackup(const base::FilePath& file, const base::FilePath& backup) {
@@ -25800,7 +26125,7 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +  for (const char* suffix : {"-wal", "-shm", "-journal"}) {
 +    WipeAndDelete(SideFile(file, suffix));
 +  }
-+  const base::FilePath restored(file.value() + ".thoron-restore");
++  const base::FilePath restored = SideFile(file, ".thoron-restore");
 +  if (base::CopyFile(backup, restored) && !base::ReplaceFile(restored, file, nullptr)) {
 +    WipeAndDelete(restored);
 +  }
@@ -25819,6 +26144,9 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +  base::FunctionRef<std::optional<std::string>(base::span<const uint8_t>)> read;
 +  base::FunctionRef<std::string(std::string_view)> seal;
 +  base::FunctionRef<std::optional<std::string>(base::span<const uint8_t>)> open;
++  // `read` opens only what its key sealed (AES-GCM checks each value), so the
++  // plain text needs no check against its column.
++  bool authenticated = false;
 +};
 +
 +// The plain text of a value in the old form, when it reads and is what its
@@ -25829,7 +26157,7 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +                                       std::string_view host,
 +                                       bool hashed_cookies) {
 +  std::optional<std::string> plain = how.read(value);
-+  if (plain && !Plausible(column.kind, *plain, host, hashed_cookies)) {
++  if (plain && !how.authenticated && !Plausible(column.kind, *plain, host, hashed_cookies)) {
 +    WipeString(*plain);
 +    return std::nullopt;
 +  }
@@ -26006,7 +26334,7 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +      counts->unreadable += work->unreadable;
 +      continue;
 +    }
-+    const base::FilePath backup(file.value() + kBackupSuffix);
++    const base::FilePath backup = SideFile(file, kBackupSuffix);
 +    if (!MakeBackup(file, backup)) {
 +      WipeAndDelete(backup);
 +      result = ReencryptResult::kBackupFailed;
@@ -26031,33 +26359,49 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +
 +}  // namespace
 +
-+std::string EncryptWithPortableKey(base::span<const uint8_t, 32> key,
-+                                   std::string_view plaintext) {
++std::string EncryptAes256GcmValue(base::span<const uint8_t, 32> key,
++                                  std::string_view tag,
++                                  std::string_view plaintext) {
 +  std::array<uint8_t, kNonceSize> nonce = {};
 +  crypto::RandBytes(nonce);
 +  std::vector<uint8_t> sealed = crypto::aead::Seal(
 +      crypto::aead::AES_256_GCM, key, base::as_byte_span(plaintext), nonce, {});
-+  std::string out(kPortableKeyTag);
++  std::string out(tag);
 +  out.append(base::as_string_view(nonce));
 +  out.append(base::as_string_view(sealed));
 +  return out;
 +}
 +
-+std::optional<std::string> DecryptWithPortableKey(base::span<const uint8_t, 32> key,
-+                                                  base::span<const uint8_t> value) {
-+  if (!HasPortableTag(value) || value.size() < kTagSize + kNonceSize) {
++std::optional<std::string> DecryptAes256GcmValue(base::span<const uint8_t, 32> key,
++                                                 std::string_view tag,
++                                                 base::span<const uint8_t> value) {
++  if (value.size() < tag.size() + kNonceSize ||
++      base::as_string_view(value.first(tag.size())) != tag) {
 +    return std::nullopt;
 +  }
-+  const base::span<const uint8_t> nonce = value.subspan(kTagSize, kNonceSize);
++  const base::span<const uint8_t> nonce = value.subspan(tag.size(), kNonceSize);
 +  std::optional<std::vector<uint8_t>> plain =
 +      crypto::aead::Open(crypto::aead::AES_256_GCM, key,
-+                         value.subspan(kTagSize + kNonceSize), nonce, {});
++                         value.subspan(tag.size() + kNonceSize), nonce, {});
 +  if (!plain) {
 +    return std::nullopt;
 +  }
 +  std::string text(plain->begin(), plain->end());
 +  Wipe(*plain);
 +  return text;
++}
++
++std::string EncryptWithPortableKey(base::span<const uint8_t, 32> key,
++                                   std::string_view plaintext) {
++  return EncryptAes256GcmValue(key, kPortableKeyTag, plaintext);
++}
++
++std::optional<std::string> DecryptWithPortableKey(base::span<const uint8_t, 32> key,
++                                                  base::span<const uint8_t> value) {
++  if (!HasPortableTag(value)) {
++    return std::nullopt;
++  }
++  return DecryptAes256GcmValue(key, kPortableKeyTag, value);
 +}
 +
 +std::vector<base::FilePath> FilesWithPortableValues(const base::FilePath& profile) {
@@ -26091,9 +26435,9 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +  bool all = true;
 +  for (const base::FilePath& file : FilesWithPortableValues(profile)) {
 +    Checkpoint(file);
-+    base::FilePath aside(file.value() + kWithoutKeySuffix);
++    base::FilePath aside = SideFile(file, kWithoutKeySuffix);
 +    for (int n = 2; base::PathExists(aside) && n < 100; ++n) {
-+      aside = base::FilePath(file.value() + kWithoutKeySuffix + "-" + base::NumberToString(n));
++      aside = SideFile(file, std::string(kWithoutKeySuffix) + "-" + base::NumberToString(n));
 +    }
 +    if (!base::Move(file, aside)) {
 +      all = false;
@@ -26116,6 +26460,43 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +    return DecryptWithPortableKey(new_key, value);
 +  };
 +  return TransformProfile(profile, Transform{done, read_old, seal, open}, counts);
++}
++
++ReencryptResult ReencryptProfileWithKeys(const base::FilePath& profile,
++                                         base::span<const SecretBytes> old_keys,
++                                         base::span<const uint8_t, 32> new_key,
++                                         ReencryptCounts* counts) {
++  // Done: a value of the copy's tag that the new key opens. A value of that
++  // tag under an earlier lock's key is not done.
++  auto done = [new_key](base::span<const uint8_t> value) {
++    std::optional<std::string> plain = DecryptWithPortableKey(new_key, value);
++    if (!plain) {
++      return false;
++    }
++    WipeString(*plain);
++    return true;
++  };
++  auto read = [old_keys](base::span<const uint8_t> value) -> std::optional<std::string> {
++    for (const SecretBytes& key : old_keys) {
++      if (key.size() != 32) {
++        continue;
++      }
++      const base::span<const uint8_t, 32> old_key(key.span().first<32>());
++      // Chromium's Windows values (os_crypt's DPAPI key provider), then an
++      // earlier lock's
++      for (std::string_view tag : {std::string_view("v10"), std::string_view(kPortableKeyTag)}) {
++        if (std::optional<std::string> plain = DecryptAes256GcmValue(old_key, tag, value)) {
++          return plain;
++        }
++      }
++    }
++    return std::nullopt;
++  };
++  auto seal = [new_key](std::string_view plain) { return EncryptWithPortableKey(new_key, plain); };
++  auto open = [new_key](base::span<const uint8_t> value) {
++    return DecryptWithPortableKey(new_key, value);
++  };
++  return TransformProfile(profile, Transform{done, read, seal, open, /*authenticated=*/true}, counts);
 +}
 +
 +std::string EncryptForChromiumLinux(base::span<const uint8_t, 16> key,
@@ -26165,10 +26546,10 @@ index 0000000000000000000000000000000000000000..455add4d5ebba4e0d03997b73477e7ce
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_linux.h b/components/thoron_portable_key/reencrypt_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c595389f83413477b45e7b25eb3958c8b7572d13
+index 0000000000000000000000000000000000000000..33751a15a3b5ac00b66d90ea680205248aaba6bd
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux.h
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,149 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -26184,6 +26565,7 @@ index 0000000000000000000000000000000000000000..c595389f83413477b45e7b25eb3958c8
 +
 +#include "base/containers/span.h"
 +#include "base/functional/function_ref.h"
++#include "components/thoron_portable_key/secret_bytes.h"
 +
 +namespace base {
 +class FilePath;
@@ -26196,6 +26578,12 @@ index 0000000000000000000000000000000000000000..c595389f83413477b45e7b25eb3958c8
 +// with it (the owner's decision of 2026-11-21: with a backup first, each value
 +// read back). The new values are as Chromium's Encryptor writes them for an
 +// AES-256-GCM key: the tag kPortableKeyTag, a 12-byte nonce, the sealed text.
++//
++// Windows uses the same engine since 2026-12-16 (threat model, residual 10): a
++// Windows lock gives the copy a new random key as well, and every value of the
++// key Local State held before the lock ("v10", AES-256-GCM) is encrypted again
++// with it (ReencryptProfileWithKeys), so a Local State from before the lock and
++// the Windows account no longer open what the copy keeps.
 +
 +namespace thoron_portable_key {
 +
@@ -26240,6 +26628,31 @@ index 0000000000000000000000000000000000000000..c595389f83413477b45e7b25eb3958c8
 +                                 ReadOldValue read_old,
 +                                 base::span<const uint8_t, 32> new_key,
 +                                 ReencryptCounts* counts);
++
++// Windows: encrypts again, with `new_key`, every value of the same databases
++// that one of `old_keys` (32 bytes each: the key Local State held before the
++// lock, or an earlier lock's key) opens, Chromium's ("v10") or an earlier
++// lock's ("t10"); a value `new_key` opens already is counted and left alone.
++// AES-256-GCM checks every value it opens, so a value no old key opens is left
++// exactly as it was (counted unreadable) and nothing is ever sealed from a
++// wrong reading; for the same reason the plain text is not checked against
++// its column as on Linux. Each database as ReencryptProfile does it: a checked
++// copy first, one transaction with each new value read back, the copy put
++// back on any problem and wiped at the end.
++ReencryptResult ReencryptProfileWithKeys(const base::FilePath& profile,
++                                         base::span<const SecretBytes> old_keys,
++                                         base::span<const uint8_t, 32> new_key,
++                                         ReencryptCounts* counts);
++
++// A value as Chromium's Encryptor writes it for an AES-256-GCM key under `tag`
++// ("v10" on Windows, kPortableKeyTag): the tag, a 12-byte nonce, the sealed
++// text; and its plain text again, or nothing.
++std::string EncryptAes256GcmValue(base::span<const uint8_t, 32> key,
++                                  std::string_view tag,
++                                  std::string_view plaintext);
++std::optional<std::string> DecryptAes256GcmValue(base::span<const uint8_t, 32> key,
++                                                 std::string_view tag,
++                                                 base::span<const uint8_t> value);
 +
 +// The way back, when the lock is removed: every value of the copy's key
 +// encrypted again with one of Chromium's own Linux keys, `chromium_key` (16
@@ -26639,6 +27052,455 @@ index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50
 +
 +}  // namespace
 +}  // namespace thoron_portable_key
+diff --git a/components/thoron_portable_key/reencrypt_win_unittest.cc b/components/thoron_portable_key/reencrypt_win_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..919f3626129585711c45df64397b66ba9da0bec5
+--- /dev/null
++++ b/components/thoron_portable_key/reencrypt_win_unittest.cc
+@@ -0,0 +1,443 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// A Windows lock's new key (threat model, residual 10): the values of the key
++// Local State held before the lock are encrypted again with the lock's own key,
++// a database at a time, and a Local State from before the lock opens nothing
++// the copy keeps afterwards.
++
++#include <array>
++#include <memory>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file_enumerator.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/run_loop.h"
++#include "base/strings/cstring_view.h"
++#include "base/strings/string_view_util.h"
++#include "base/test/bind.h"
++#include "base/test/task_environment.h"
++#include "components/os_crypt/async/browser/dpapi_key_provider.h"
++#include "components/os_crypt/async/browser/os_crypt_async.h"
++#include "components/os_crypt/async/browser/thoron_portable_key_provider.h"
++#include "components/os_crypt/async/browser/thoron_profile_key.h"
++#include "components/os_crypt/async/common/encryptor.h"
++#include "components/thoron_portable_key/local_state_key.h"
++#include "components/thoron_portable_key/reencrypt_linux.h"
++#include "components/thoron_portable_key/secret_bytes.h"
++#include "crypto/hash.h"
++#include "sql/database.h"
++#include "sql/statement.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace thoron_portable_key {
++namespace {
++
++inline constexpr sql::Database::Tag kTag{"ThoronPortableKey"};
++
++class ThoronWindowsNewKeyTest : public ::testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(dir_.CreateUniqueTempDir());
++    old_key_.fill(3);
++    new_key_.fill(9);
++    other_key_.fill(5);
++  }
++
++  // A value as Chromium writes it on Windows with the key Local State held.
++  std::string Old(std::string_view plain) { return EncryptAes256GcmValue(old_key_, "v10", plain); }
++  std::string New(std::string_view plain) { return EncryptWithPortableKey(new_key_, plain); }
++
++  std::vector<SecretBytes> OldKeys() {
++    std::vector<SecretBytes> keys;
++    keys.emplace_back(old_key_);
++    return keys;
++  }
++
++  ReencryptResult Run(ReencryptCounts* counts) {
++    const std::vector<SecretBytes> keys = OldKeys();
++    return ReencryptProfileWithKeys(dir_.GetPath(), keys, new_key_, counts);
++  }
++
++  base::FilePath Make(const char* name, const std::vector<std::string>& statements) {
++    const base::FilePath file = dir_.GetPath().AppendASCII(name);
++    EXPECT_TRUE(base::CreateDirectory(file.DirName()));
++    sql::Database db(sql::DatabaseOptions(), kTag);
++    EXPECT_TRUE(db.Open(file));
++    for (const std::string& s : statements) {
++      EXPECT_TRUE(db.Execute(s)) << s;
++    }
++    return file;
++  }
++
++  void Insert(const base::FilePath& file, base::cstring_view sql, const std::string& value) {
++    sql::Database db(sql::DatabaseOptions(), kTag);
++    ASSERT_TRUE(db.Open(file));
++    sql::Statement s(db.GetUniqueStatement(sql));
++    s.BindBlob(0, base::as_byte_span(value));
++    ASSERT_TRUE(s.Run());
++  }
++
++  void Execute(const base::FilePath& file, base::cstring_view sql) {
++    sql::Database db(sql::DatabaseOptions(), kTag);
++    ASSERT_TRUE(db.Open(file));
++    ASSERT_TRUE(db.Execute(sql)) << sql;
++  }
++
++  std::vector<std::string> Values(const base::FilePath& file, base::cstring_view sql) {
++    sql::Database db(sql::DatabaseOptions(), kTag);
++    EXPECT_TRUE(db.Open(file));
++    sql::Statement s(db.GetUniqueStatement(sql));
++    std::vector<std::string> out;
++    while (s.Step()) {
++      out.emplace_back(base::as_string_view(s.ColumnBlob(0)));
++    }
++    return out;
++  }
++
++  // The plain text the new key gives for each value, "(other)" for one it
++  // does not open.
++  std::vector<std::string> Opened(const std::vector<std::string>& values) {
++    std::vector<std::string> out;
++    for (const std::string& v : values) {
++      std::optional<std::string> p = DecryptWithPortableKey(new_key_, base::as_byte_span(v));
++      out.push_back(p ? *p : "(other)");
++    }
++    return out;
++  }
++
++  base::FilePath Login() {
++    return Make("Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)",
++                               "CREATE TABLE password_notes (id INTEGER PRIMARY KEY, value BLOB)"});
++  }
++
++  base::FilePath Cookies() {
++    return Make("Network/Cookies",
++                {"CREATE TABLE meta (key LONGVARCHAR NOT NULL UNIQUE PRIMARY KEY, value LONGVARCHAR)",
++                 "INSERT INTO meta VALUES ('version', '24')",
++                 "CREATE TABLE cookies (host_key TEXT, encrypted_value BLOB)"});
++  }
++
++  // A cookie's plain text as Chromium keeps it from version 24 on.
++  static std::string CookiePlain(std::string_view host, std::string_view value) {
++    const auto hash = crypto::hash::Sha256(base::as_byte_span(host));
++    return std::string(base::as_string_view(hash)) + std::string(value);
++  }
++
++  // Every file under the profile, and whether any holds `needle`.
++  bool AnyFileHolds(std::string_view needle) {
++    base::FileEnumerator files(dir_.GetPath(), /*recursive=*/true, base::FileEnumerator::FILES);
++    for (base::FilePath f = files.Next(); !f.empty(); f = files.Next()) {
++      std::string bytes;
++      EXPECT_TRUE(base::ReadFileToString(f, &bytes));
++      if (bytes.find(needle) != std::string::npos) {
++        return true;
++      }
++    }
++    return false;
++  }
++
++  bool AnyCopyLeft() {
++    base::FileEnumerator files(dir_.GetPath(), /*recursive=*/true, base::FileEnumerator::FILES);
++    for (base::FilePath f = files.Next(); !f.empty(); f = files.Next()) {
++      if (f.value().find(FILE_PATH_LITERAL(".thoron-")) != base::FilePath::StringType::npos) {
++        return true;
++      }
++    }
++    return false;
++  }
++
++  base::ScopedTempDir dir_;
++  std::array<uint8_t, 32> old_key_;
++  std::array<uint8_t, 32> new_key_;
++  std::array<uint8_t, 32> other_key_;
++};
++
++TEST_F(ThoronWindowsNewKeyTest, EveryValueOfTheOldKeyIsUnderTheNewKeyAndReadsBack) {
++  const base::FilePath login = Login();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("hunter2"));
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", New("done already"));
++  Insert(login, "INSERT INTO password_notes (value) VALUES (?)", Old("a note"));
++  const base::FilePath cookies = Cookies();
++  Insert(cookies, "INSERT INTO cookies VALUES ('example.com', ?)", Old(CookiePlain("example.com", "sid=1")));
++  const base::FilePath web = Make("Web Data", {"CREATE TABLE credit_cards (card_number_encrypted BLOB)",
++                                               "CREATE TABLE token_service (encrypted_token BLOB)"});
++  Insert(web, "INSERT INTO credit_cards VALUES (?)", Old("4111111111111111"));
++  Insert(web, "INSERT INTO token_service VALUES (?)", Old("refresh-token"));
++
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.passwords, 2);
++  EXPECT_EQ(counts.cookies, 1);
++  EXPECT_EQ(counts.other, 2);
++  EXPECT_EQ(counts.already, 1);
++  EXPECT_EQ(counts.unreadable, 0);
++
++  EXPECT_EQ(Opened(Values(login, "SELECT password_value FROM logins ORDER BY id")),
++            (std::vector<std::string>{"hunter2", "done already"}));
++  EXPECT_EQ(Opened(Values(login, "SELECT value FROM password_notes")), std::vector<std::string>{"a note"});
++  EXPECT_EQ(Opened(Values(cookies, "SELECT encrypted_value FROM cookies")),
++            std::vector<std::string>{CookiePlain("example.com", "sid=1")});
++  EXPECT_EQ(Opened(Values(web, "SELECT card_number_encrypted FROM credit_cards")),
++            std::vector<std::string>{"4111111111111111"});
++  EXPECT_EQ(Opened(Values(web, "SELECT encrypted_token FROM token_service")),
++            std::vector<std::string>{"refresh-token"});
++  EXPECT_FALSE(AnyCopyLeft());
++}
++
++// AES-GCM opens only what its key sealed: a value no old key opens is not
++// sealed from a wrong reading but stays exactly as it was.
++TEST_F(ThoronWindowsNewKeyTest, ValuesNoOldKeyOpensAreLeftByteForByte) {
++  // the form of Chromium's oldest values (a DPAPI blob, no tag)
++  static constexpr char kDpapiBlob[] = "\x01\x00\x00\x00 a DPAPI blob of old";
++  const base::FilePath login = Login();
++  const std::vector<std::string> kept = {
++      EncryptAes256GcmValue(other_key_, "v10", "another PC's"),
++      EncryptWithPortableKey(other_key_, "another lock's"),
++      "v20 app-bound, opened by nobody here",
++      std::string(kDpapiBlob, sizeof(kDpapiBlob) - 1),
++      "v10abc",
++      "",
++  };
++  for (const std::string& value : kept) {
++    Insert(login, "INSERT INTO logins (password_value) VALUES (?)", value);
++  }
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("hunter2"));
++
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.passwords, 1);
++  EXPECT_EQ(counts.unreadable, 5);  // the empty value is no value
++  std::vector<std::string> values = Values(login, "SELECT password_value FROM logins ORDER BY id");
++  ASSERT_EQ(values.size(), kept.size() + 1);
++  EXPECT_EQ(DecryptWithPortableKey(new_key_, base::as_byte_span(values.back())), "hunter2");
++  values.pop_back();
++  EXPECT_EQ(values, kept);
++}
++
++TEST_F(ThoronWindowsNewKeyTest, NothingToTurnLeavesTheDatabaseAlone) {
++  const base::FilePath login = Login();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", New("done"));
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)",
++         EncryptAes256GcmValue(other_key_, "v10", "not ours"));
++  std::string before;
++  ASSERT_TRUE(base::ReadFileToString(login, &before));
++
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.unreadable, 1);
++  std::string after;
++  ASSERT_TRUE(base::ReadFileToString(login, &after));
++  EXPECT_EQ(before, after);
++  EXPECT_FALSE(AnyCopyLeft());
++}
++
++// A value of an earlier lock ("t10" under a key that is old now: a lock
++// removed, then set again) is turned too.
++TEST_F(ThoronWindowsNewKeyTest, AnEarlierLocksValuesAreTurnedToo) {
++  const base::FilePath login = Login();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", EncryptWithPortableKey(old_key_, "older lock"));
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("before it"));
++
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.passwords, 2);
++  EXPECT_EQ(Opened(Values(login, "SELECT password_value FROM logins ORDER BY id")),
++            (std::vector<std::string>{"older lock", "before it"}));
++}
++
++// An end of the browser between two databases, or in the middle of the work,
++// leaves some values turned, the rest not, a copy and SQLite's journal: the
++// next start finishes it, and nothing the old key opens is left in any file.
++TEST_F(ThoronWindowsNewKeyTest, AnEndHalfwayIsFinishedByTheNextStart) {
++  const base::FilePath login = Login();
++  const std::string old_password = Old("MARKER-password");
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", New("turned before the end"));
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", old_password);
++  const base::FilePath cookies = Cookies();
++  const std::string old_cookie = Old(CookiePlain("example.com", "sid=2"));
++  Insert(cookies, "INSERT INTO cookies VALUES ('example.com', ?)", old_cookie);
++  // what the end left: a copy of the old database and a journal of zeros
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().AppendASCII("Login Data.thoron-before-lock"),
++                              "stale copy " + old_password));
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().AppendASCII("Login Data-journal"), std::string(512, '\0')));
++
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.passwords, 1);
++  EXPECT_EQ(counts.cookies, 1);
++  EXPECT_EQ(counts.already, 1);
++  EXPECT_EQ(Opened(Values(login, "SELECT password_value FROM logins ORDER BY id")),
++            (std::vector<std::string>{"turned before the end", "MARKER-password"}));
++  EXPECT_FALSE(AnyCopyLeft());
++  EXPECT_FALSE(AnyFileHolds(old_password));
++  EXPECT_FALSE(AnyFileHolds(old_cookie));
++
++  // and a start after that one finds nothing to do and writes nothing
++  std::string before;
++  ASSERT_TRUE(base::ReadFileToString(login, &before));
++  ReencryptCounts again;
++  ASSERT_EQ(Run(&again), ReencryptResult::kDone);
++  EXPECT_EQ(again.passwords + again.cookies + again.other, 0);
++  std::string after;
++  ASSERT_TRUE(base::ReadFileToString(login, &after));
++  EXPECT_EQ(before, after);
++}
++
++// A database whose writing fails halfway (here a CHECK rule refuses the second
++// cookie's new value; Chromium's databases run no triggers) is put back from its checked copy: every value as it was, readable
++// with the old key, which stays until the next start does it. The databases
++// before it are done; the ones after it are not touched.
++TEST_F(ThoronWindowsNewKeyTest, AFailureHalfwayPutsTheDatabaseBack) {
++  const base::FilePath login = Login();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("hunter2"));
++  const base::FilePath cookies =
++      Make("Network/Cookies",
++           {"CREATE TABLE meta (key LONGVARCHAR NOT NULL UNIQUE PRIMARY KEY, value LONGVARCHAR)",
++            "INSERT INTO meta VALUES ('version', '24')",
++            "CREATE TABLE cookies (host_key TEXT, encrypted_value BLOB, CHECK (host_key <> 'b' OR "
++            "substr(encrypted_value, 1, 3) <> CAST('t10' AS BLOB)))"});
++  for (const char* name : {"a", "b", "c"}) {
++    const std::string sql = std::string("INSERT INTO cookies VALUES ('") + name + "', ?)";
++    Insert(cookies, sql, Old(CookiePlain(name, "v")));
++  }
++  const std::vector<std::string> cookies_before = Values(cookies, "SELECT encrypted_value FROM cookies");
++  const base::FilePath web = Make("Web Data", {"CREATE TABLE credit_cards (card_number_encrypted BLOB)"});
++  const std::string card = Old("4111111111111111");
++  Insert(web, "INSERT INTO credit_cards VALUES (?)", card);
++
++  ReencryptCounts counts;
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_EQ(Opened(Values(login, "SELECT password_value FROM logins")), std::vector<std::string>{"hunter2"});
++  EXPECT_EQ(Values(cookies, "SELECT encrypted_value FROM cookies"), cookies_before);
++  for (const std::string& value : cookies_before) {
++    EXPECT_TRUE(DecryptAes256GcmValue(old_key_, "v10", base::as_byte_span(value)));
++  }
++  EXPECT_EQ(Values(web, "SELECT card_number_encrypted FROM credit_cards"), std::vector<std::string>{card});
++  EXPECT_FALSE(AnyCopyLeft());
++
++  // the next start, once the database can be written, finishes
++  Execute(cookies, "CREATE TABLE plain (host_key TEXT, encrypted_value BLOB)");
++  Execute(cookies, "INSERT INTO plain SELECT host_key, encrypted_value FROM cookies ORDER BY rowid");
++  Execute(cookies, "DROP TABLE cookies");
++  Execute(cookies, "ALTER TABLE plain RENAME TO cookies");
++  ReencryptCounts again;
++  ASSERT_EQ(Run(&again), ReencryptResult::kDone);
++  EXPECT_EQ(again.cookies, 3);
++  EXPECT_EQ(again.other, 1);
++  EXPECT_EQ(again.passwords, 0);  // done the first time, not touched again
++  EXPECT_EQ(Opened(Values(cookies, "SELECT encrypted_value FROM cookies ORDER BY host_key")),
++            (std::vector<std::string>{CookiePlain("a", "v"), CookiePlain("b", "v"), CookiePlain("c", "v")}));
++  EXPECT_FALSE(AnyCopyLeft());
++}
++
++// Residual 10 itself: a copy of Local State taken before the lock still gives
++// the key it held to this Windows account, but that key opens nothing the copy
++// keeps once its values are under the lock's key, neither what was there
++// before the lock nor what is saved after it.
++TEST_F(ThoronWindowsNewKeyTest, ALocalStateFromBeforeTheLockOpensNothingAfterIt) {
++  const std::optional<std::string> old_local_state = ProtectLocalStateKey(SecretBytes(old_key_));
++  ASSERT_TRUE(old_local_state);
++  const base::FilePath login = Login();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("saved before the lock"));
++  const base::FilePath cookies = Cookies();
++  Insert(cookies, "INSERT INTO cookies VALUES ('example.com', ?)", Old(CookiePlain("example.com", "before")));
++
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  // saved after the lock, as the browser does with the lock's key
++  Insert(cookies, "INSERT INTO cookies VALUES ('example.com', ?)", New(CookiePlain("example.com", "after")));
++
++  const std::optional<SecretBytes> stolen = UnprotectLocalStateKey(*old_local_state);
++  ASSERT_TRUE(stolen);
++  const base::span<const uint8_t, 32> stolen_key(stolen->span().first<32>());
++  std::vector<std::string> all = Values(login, "SELECT password_value FROM logins");
++  for (const std::string& v : Values(cookies, "SELECT encrypted_value FROM cookies")) {
++    all.push_back(v);
++  }
++  ASSERT_EQ(all.size(), 3u);
++  for (const std::string& value : all) {
++    EXPECT_FALSE(DecryptAes256GcmValue(stolen_key, "v10", base::as_byte_span(value)));
++    EXPECT_FALSE(DecryptWithPortableKey(stolen_key, base::as_byte_span(value)));
++    EXPECT_TRUE(DecryptWithPortableKey(new_key_, base::as_byte_span(value)));
++  }
++}
++
++TEST_F(ThoronWindowsNewKeyTest, KeysFromBeforeTheLockAreSealedWithTheLocksKey) {
++  const SecretBytes lock_key(new_key_);
++  std::vector<SecretBytes> keys;
++  keys.emplace_back(old_key_);
++  keys.emplace_back(other_key_);
++  const std::optional<std::string> sealed = SealPreLockKeys(lock_key, keys);
++  ASSERT_TRUE(sealed);
++  std::optional<std::vector<SecretBytes>> opened = OpenPreLockKeys(lock_key, *sealed);
++  ASSERT_TRUE(opened);
++  ASSERT_EQ(opened->size(), 2u);
++  EXPECT_TRUE((*opened)[0] == keys[0]);
++  EXPECT_TRUE((*opened)[1] == keys[1]);
++
++  // only the lock's key opens it
++  EXPECT_FALSE(OpenPreLockKeys(SecretBytes(old_key_), *sealed));
++  // a changed or cut text does not open
++  std::string changed = *sealed;
++  changed[changed.size() / 2] = changed[changed.size() / 2] == 'A' ? 'B' : 'A';
++  EXPECT_FALSE(OpenPreLockKeys(lock_key, changed));
++  EXPECT_FALSE(OpenPreLockKeys(lock_key, sealed->substr(0, 20)));
++  EXPECT_FALSE(OpenPreLockKeys(lock_key, "not base64 at all!"));
++  EXPECT_FALSE(OpenPreLockKeys(lock_key, ""));
++  // nothing to seal, a key of the wrong size or a lock key of the wrong size
++  EXPECT_FALSE(SealPreLockKeys(lock_key, {}));
++  std::vector<SecretBytes> short_key;
++  short_key.emplace_back(16);
++  EXPECT_FALSE(SealPreLockKeys(lock_key, short_key));
++  EXPECT_FALSE(SealPreLockKeys(SecretBytes(16), keys));
++  // two seals of the same keys differ (a new nonce each time)
++  EXPECT_NE(SealPreLockKeys(lock_key, keys), sealed);
++}
++
++// The browser's Encryptor as it is made at the start of a locked copy whose
++// values wait: Chromium's DPAPI provider reads "v10" with the key from before
++// the lock only, and the lock's key ("t10") encrypts every new value.
++TEST_F(ThoronWindowsNewKeyTest, TheBrowsersEncryptorReadsBothAndWritesOnlyTheNewKey) {
++  base::test::TaskEnvironment tasks;
++  // the process's key state back as it was, whatever the test's end
++  struct Reset {
++    ~Reset() { os_crypt_async::ResetThoronProfileKeyForTesting(); }
++  } reset;
++  os_crypt_async::SetThoronProfileLocked();
++  os_crypt_async::SetThoronProfileKey(new_key_);
++  os_crypt_async::SetThoronReadOnlyKey(old_key_);
++  std::vector<std::pair<size_t, std::unique_ptr<os_crypt_async::KeyProvider>>> providers;
++  providers.emplace_back(10u, std::make_unique<os_crypt_async::DPAPIKeyProvider>(nullptr));
++  providers.emplace_back(20u, std::make_unique<os_crypt_async::ThoronPortableKeyProvider>(
++                                  *os_crypt_async::GetThoronProfileKey(), os_crypt_async::IsThoronProfileLocked()));
++  os_crypt_async::OSCryptAsync crypt(std::move(providers));
++  scoped_refptr<os_crypt_async::Encryptor> encryptor;
++  base::RunLoop loop;
++  crypt.GetInstance(base::BindLambdaForTesting([&](scoped_refptr<os_crypt_async::Encryptor> e) {
++    encryptor = std::move(e);
++    loop.Quit();
++  }));
++  loop.Run();
++  ASSERT_TRUE(encryptor);
++  std::string plain;
++  ASSERT_TRUE(encryptor->DecryptString(Old("from before the lock"), &plain));
++  EXPECT_EQ(plain, "from before the lock");
++  ASSERT_TRUE(encryptor->DecryptString(New("turned at the start"), &plain));
++  EXPECT_EQ(plain, "turned at the start");
++  std::string sealed;
++  ASSERT_TRUE(encryptor->EncryptString("saved after the lock", &sealed));
++  EXPECT_EQ(sealed.substr(0, 3), kPortableKeyTag);
++  EXPECT_EQ(DecryptWithPortableKey(new_key_, base::as_byte_span(sealed)), "saved after the lock");
++  EXPECT_FALSE(DecryptWithPortableKey(old_key_, base::as_byte_span(sealed)));
++}
++
++}  // namespace
++}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/secret_bytes.cc b/components/thoron_portable_key/secret_bytes.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..b00056db4e6bd9934eb4c1ce0b487cbd9a5403d3
@@ -26769,6 +27631,198 @@ index 0000000000000000000000000000000000000000..dfd28c953c0c718c90b10617196d422f
 +}  // namespace thoron_portable_key
 +
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_SECRET_BYTES_H_
+diff --git a/components/thoron_portable_key/secret_service_blob.cc b/components/thoron_portable_key/secret_service_blob.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..40f0393db9ae89955cf1fabedba8d6fc69c5e946
+--- /dev/null
++++ b/components/thoron_portable_key/secret_service_blob.cc
+@@ -0,0 +1,68 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_portable_key/secret_service_blob.h"
++
++#include <algorithm>
++
++#include "base/strings/string_view_util.h"
++#include "crypto/aead.h"
++#include "crypto/random.h"
++
++namespace thoron_portable_key {
++
++namespace {
++
++constexpr size_t kTagSize = 4;
++constexpr size_t kNonceSize = 12;
++
++std::vector<uint8_t> AssociatedData(base::span<const uint8_t> id) {
++  std::vector<uint8_t> out(kSecretServiceBlobTag, kSecretServiceBlobTag + kTagSize);
++  out.insert(out.end(), id.begin(), id.end());
++  return out;
++}
++
++}  // namespace
++
++std::vector<uint8_t> SealForThisPc(base::span<const uint8_t, kSecretServiceItemKeySize> item_key,
++                                   base::span<const uint8_t, kSecretServiceIdSize> id,
++                                   base::span<const uint8_t> secret) {
++  std::array<uint8_t, kNonceSize> nonce;
++  crypto::RandBytes(nonce);
++  const std::vector<uint8_t> sealed =
++      crypto::aead::Seal(crypto::aead::AES_256_GCM, item_key, secret, nonce, AssociatedData(id));
++  std::vector<uint8_t> out = AssociatedData(id);
++  out.insert(out.end(), nonce.begin(), nonce.end());
++  out.insert(out.end(), sealed.begin(), sealed.end());
++  return out;
++}
++
++std::optional<std::array<uint8_t, kSecretServiceIdSize>> IdOfBlob(base::span<const uint8_t> blob) {
++  if (blob.size() < kTagSize + kSecretServiceIdSize + kNonceSize + 16 ||
++      base::as_string_view(blob.first(kTagSize)) != kSecretServiceBlobTag) {
++    return std::nullopt;
++  }
++  std::array<uint8_t, kSecretServiceIdSize> id;
++  std::ranges::copy(blob.subspan(kTagSize, kSecretServiceIdSize), id.begin());
++  return id;
++}
++
++std::optional<SecretBytes> OpenForThisPc(base::span<const uint8_t> item_key,
++                                         base::span<const uint8_t> blob) {
++  const std::optional<std::array<uint8_t, kSecretServiceIdSize>> id = IdOfBlob(blob);
++  if (!id || item_key.size() != kSecretServiceItemKeySize) {
++    return std::nullopt;
++  }
++  const size_t head = kTagSize + kSecretServiceIdSize;
++  std::optional<std::vector<uint8_t>> plain = crypto::aead::Open(
++      crypto::aead::AES_256_GCM, item_key, blob.subspan(head + kNonceSize), blob.subspan(head, kNonceSize),
++      AssociatedData(*id));
++  if (!plain) {
++    return std::nullopt;
++  }
++  SecretBytes secret(*plain);
++  Wipe(*plain);
++  return secret;
++}
++
++}  // namespace thoron_portable_key
+diff --git a/components/thoron_portable_key/secret_service_blob.h b/components/thoron_portable_key/secret_service_blob.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7d34c256774d8067ee4505806354bc64c94794a
+--- /dev/null
++++ b/components/thoron_portable_key/secret_service_blob.h
+@@ -0,0 +1,40 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef COMPONENTS_THORON_PORTABLE_KEY_SECRET_SERVICE_BLOB_H_
++#define COMPONENTS_THORON_PORTABLE_KEY_SECRET_SERVICE_BLOB_H_
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <array>
++#include <optional>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "components/thoron_portable_key/secret_bytes.h"
++
++// The blob "Remember this PC" keeps in the key file on Linux (ROADMAP P4.9;
++// os_key_store_linux.h): the tag, the id of the desktop keyring's item that
++// holds its key, a nonce and the secret sealed with AES-256-GCM under that
++// item's key (the tag and id as associated data). Its reader is built on every
++// system, so that its fuzzer runs in the weekly fuzzing run (ROADMAP S.22).
++namespace thoron_portable_key {
++
++inline constexpr char kSecretServiceBlobTag[] = "TSS1";
++inline constexpr size_t kSecretServiceIdSize = 16;
++inline constexpr size_t kSecretServiceItemKeySize = 32;
++
++std::vector<uint8_t> SealForThisPc(base::span<const uint8_t, kSecretServiceItemKeySize> item_key,
++                                   base::span<const uint8_t, kSecretServiceIdSize> id,
++                                   base::span<const uint8_t> secret);
++// The id a blob names, or nullopt for anything else (a Windows blob, say).
++std::optional<std::array<uint8_t, kSecretServiceIdSize>> IdOfBlob(base::span<const uint8_t> blob);
++// The secret of `blob`, or nullopt when it is no such blob or does not open
++// with `item_key` (another key, or a changed byte).
++std::optional<SecretBytes> OpenForThisPc(base::span<const uint8_t> item_key,
++                                         base::span<const uint8_t> blob);
++
++}  // namespace thoron_portable_key
++
++#endif  // COMPONENTS_THORON_PORTABLE_KEY_SECRET_SERVICE_BLOB_H_
+diff --git a/components/thoron_portable_key/secret_service_blob_fuzzer.cc b/components/thoron_portable_key/secret_service_blob_fuzzer.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e2aec08b0
+--- /dev/null
++++ b/components/thoron_portable_key/secret_service_blob_fuzzer.cc
+@@ -0,0 +1,66 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Coverage-guided fuzzing of the reader of "Remember this PC"'s Linux blob
++// (ROADMAP P4.9 and S.22, threat model E5): the blob sits in the key file on
++// the drive, which anyone who held the drive may have written. The reader
++// never reads outside the input, names an id only for a blob of the right
++// shape, and opens nothing without the item's key; a secret sealed with the
++// key opens again to the same bytes, and a single changed byte keeps it shut.
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <array>
++#include <optional>
++#include <vector>
++
++#include "base/check.h"
++#include "base/compiler_specific.h"
++#include "base/containers/span.h"
++#include "components/thoron_portable_key/secret_bytes.h"
++#include "components/thoron_portable_key/secret_service_blob.h"
++
++namespace {
++
++constexpr std::array<uint8_t, thoron_portable_key::kSecretServiceItemKeySize> kItemKey = {
++    0x54, 0x68, 0x6f, 0x72, 0x6f, 0x6e, 0x20, 0x66, 0x75, 0x7a, 0x7a, 0x20, 0x6b, 0x65, 0x79, 0x01,
++    0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11};
++
++}  // namespace
++
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
++  // SAFETY: libFuzzer gives `size` bytes at `data`.
++  const base::span<const uint8_t> bytes = UNSAFE_BUFFERS(base::span(data, size));
++
++  // The input as a blob found in a key file.
++  const std::optional<std::array<uint8_t, thoron_portable_key::kSecretServiceIdSize>> id =
++      thoron_portable_key::IdOfBlob(bytes);
++  const std::optional<thoron_portable_key::SecretBytes> opened =
++      thoron_portable_key::OpenForThisPc(kItemKey, bytes);
++  if (!id) {
++    CHECK(!opened);
++  }
++  // The input under a key of the wrong length opens nothing.
++  CHECK(!thoron_portable_key::OpenForThisPc(base::span(kItemKey).first<16>(), bytes));
++
++  // The input as a secret: sealed and opened again, it is the same bytes.
++  if (bytes.size() < thoron_portable_key::kSecretServiceIdSize) {
++    return 0;
++  }
++  const auto id_bytes = bytes.first<thoron_portable_key::kSecretServiceIdSize>();
++  const std::vector<uint8_t> blob = thoron_portable_key::SealForThisPc(kItemKey, id_bytes, bytes);
++  const std::optional<std::array<uint8_t, thoron_portable_key::kSecretServiceIdSize>> named =
++      thoron_portable_key::IdOfBlob(blob);
++  CHECK(named);
++  CHECK(base::span(*named) == id_bytes);
++  const std::optional<thoron_portable_key::SecretBytes> again =
++      thoron_portable_key::OpenForThisPc(kItemKey, blob);
++  CHECK(again);
++  CHECK(again->span() == bytes);
++  // A changed byte, chosen by the input, keeps the blob shut.
++  std::vector<uint8_t> changed = blob;
++  changed[bytes[0] % changed.size()] ^= 0x01;
++  CHECK(!thoron_portable_key::OpenForThisPc(kItemKey, changed));
++  return 0;
++}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
 index 0000000000000000000000000000000000000000..7a106b39be95d751b58ad20d2916f0766adb8b6d

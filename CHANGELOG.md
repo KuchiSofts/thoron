@@ -20,6 +20,7 @@ Explanations live in the design docs under `docs/design/`.
 ### Security
 
 - **Release tools:** the sandbox check of a running Thoron also proves full site isolation and the V8 sandbox, and a Windows release whose evidence does not show both passing is refused (older evidence too). Site isolation: a test page and its frame of another site must use two different processes, as Windows' memory counts show, and `chrome://process-internals` must say "Site Per Process"; a browser started with `--disable-site-isolation-trials` must be caught. The V8 sandbox: every renderer must hold V8's 1376 GiB address space reservation. Thoron 0.1.9's build passes. What each protects against: `docs/security/MITIGATIONS.md` (ROADMAP S.20).
+- **Portable passphrase:** locking a portable copy on Windows now gives it a new key. The first start after the lock encrypts its saved passwords, cookies, cards and sign-in tokens again with that key (a checked copy of each database first, each value read back, put back and tried again at the next start if anything fails), then drops the old key, so a backup of `Local State` from before the lock no longer opens what the copy keeps (threat model, residual 10). Close Thoron and start it again after locking. Thoron 0.1.10, build 160.0.8195.1901.
 
 ## [0.1.9] - 2026-12-16
 

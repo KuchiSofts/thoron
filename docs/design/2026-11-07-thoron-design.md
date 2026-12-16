@@ -437,6 +437,16 @@ The installer, and later Settings, shows **"Import from…"** with:
   `os_crypt.encrypted_key`, protected by Windows) and keeps it locked in the file `Thoron Portable Key` in the
   User Data folder instead; Local State's copy is then removed. Values stay in Chromium's `v10` format, so
   nothing is encrypted again, and removing the lock puts the key back into Local State.
+  **Changed 2026-12-16 (threat model, residual 10; Thoron 0.1.10):** the lock gives the copy a new random
+  key, as on Linux (7.8.2), because an old Local State and the Windows account still opened the moved key.
+  The key Local State held is kept only sealed with the new key (Local State `thoron_portable.pre_lock_keys`,
+  AES-256-GCM bound to its purpose, written before the key file), and the first start after the lock, before
+  os_crypt, encrypts every value it opens again with the new key under the tag `t10` with the engine of 7.8.2
+  (a checked copy of each
+  database, one transaction with each value read back, the copy put back on a failure, the next start tries
+  again); while values wait, the DPAPI key provider gives the old key for `v10` only to read, and the lock's
+  key provider (`t10`) encrypts. Once every database is done the sealed key is dropped. A removed lock's key
+  goes back into Local State and also reads `t10`; the lock cannot be removed while values still wait.
 - The key file (format 1, `components/thoron_portable_key/key_file.h`) holds one passphrase lock
   (Argon2id, RFC 9106, with its own cost and salt; at least 64 MiB, 3 passes, 4 lanes, at most 1 GiB, 32
   passes, 16 lanes; setup measures this PC and asks for up to 256 MiB), at most one recovery-key lock

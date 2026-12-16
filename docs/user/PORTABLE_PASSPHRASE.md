@@ -29,7 +29,11 @@ Windows keeps for **your Windows account** (DPAPI). So:
 4. Write down the recovery key shown (eight groups of four characters) and keep it apart from the drive.
    Type its last group to confirm, and choose **Lock this copy**.
 
-The copy keeps working at once; nothing else changes. From now on:
+The copy keeps working at once. Close Thoron and start it again soon: the lock gives the copy a new key, and
+that start (it asks for the passphrase) encrypts the saved passwords, cookies and cards again with it. Thoron
+first makes a copy of each database and checks it, reads each value back, and removes the copies once all is
+done; if anything fails, the database is put back and Thoron tries again at its next start. After that, a
+backup of the copy's `Local State` file from before the lock no longer opens them. From now on:
 
 - On another PC, Thoron shows its own small window before it opens anything: type the passphrase and
   choose **Unlock**. **Quit** closes Thoron without opening anything.
@@ -48,13 +52,12 @@ All on `chrome://thoron-portable` in the unlocked copy:
 - Remembering or forgetting this PC (**Remember this PC**, **Forget this PC**) acts on the PC and Windows account
   you are on.
 - Removing the lock (**Remove the lock**) needs the passphrase. The passwords and sign-ins then open only on this PC and this
-  Windows account again, as in section 1.
+  Windows account again, as in section 1. Right after locking, start Thoron once more before you remove the lock.
 
 ## 4. What it covers, and what it does not
 
-- What Chromium encrypts is locked: saved passwords, cookies, cards and sign-in tokens (on Windows every
-  value under the copy's key; on Linux these are encrypted again at the first start after the lock, and every
-  value saved while locked uses the copy's key). History, bookmarks, open tabs, the cache, downloads and what
+- What Chromium encrypts is locked: saved passwords, cookies, cards and sign-in tokens (encrypted again with the
+  copy's new key at the first start after the lock, and every value saved while locked uses that key). History, bookmarks, open tabs, the cache, downloads and what
   sites keep in their own storage stay readable to whoever holds the folder, and some sites keep a sign-in there.
   For those, an encrypted drive is still needed.
 - A forgotten passphrase without the recovery key cannot be undone. Nobody, Thoron included, can open the

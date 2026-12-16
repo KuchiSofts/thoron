@@ -128,8 +128,10 @@ an independent security review is still to come.
 4. It shows a recovery key: eight groups of four characters. Write it down and keep it apart from the drive.
    Type its last group to confirm, and choose **Lock this copy**.
 
-The copy keeps working at once. From then on, on another PC, Thoron shows its own small window before it
-opens anything:
+The copy keeps working at once. Close Thoron and start it again soon: the lock gives the copy a new key,
+and that start encrypts the saved passwords, cookies and cards again with it (a checked copy of each database
+first; if anything fails, Thoron tries again at its next start). From then on, on another PC, Thoron shows its
+own small window before it opens anything:
 
 - Type the passphrase and choose **Unlock**. **Quit** closes Thoron without opening anything.
 - Tick **Remember this PC** there and you need not type it on that PC again. It is kept in the copy's
@@ -148,7 +150,7 @@ All on `chrome://thoron-portable` in the unlocked copy:
 - Remembering or forgetting this PC (**Remember this PC**, **Forget this PC**) acts on the PC and Windows
   account you are on.
 - Removing the lock (**Remove the lock**) needs the passphrase. The passwords and sign-ins then open only on
-  this PC and this Windows account again.
+  this PC and this Windows account again. Right after locking, start Thoron once more before you remove it.
 
 ### What it covers
 

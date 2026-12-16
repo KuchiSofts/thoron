@@ -112,16 +112,20 @@ pub fn token_hex(n: usize) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A local page that sets a cookie (/set) and shows the cookies it gets (/get).
+/// A local page that sets a cookie (/set), another one (/set-after: `thoronafter`, for what is saved after a lock)
+/// and shows the cookies it gets (/get).
 pub struct CookieServer {
     pub value: String,
+    pub after: String,
     server: Server,
 }
 
 impl CookieServer {
     pub fn new() -> Result<CookieServer> {
         let value = token_hex(12);
+        let after = token_hex(12);
         let cookie = value.clone();
+        let cookie_after = after.clone();
         let server = Server::start(move |request, reply| {
             if request.method != "GET" {
                 let message = format!("Unsupported method ({})", thoron_common::python::repr(&request.method));
@@ -140,13 +144,19 @@ impl CookieServer {
                     &format!("thoronportable={cookie}; Max-Age=864000; Path=/"),
                 );
             }
+            if request.path == "/set-after" {
+                reply.send_header(
+                    "Set-Cookie",
+                    &format!("thoronafter={cookie_after}; Max-Age=864000; Path=/"),
+                );
+            }
             reply.send_header("Content-Type", "text/plain");
             reply.send_header("Content-Length", &body.len().to_string());
             if reply.end_headers().is_ok() {
                 let _ = reply.write(&body);
             }
         })?;
-        Ok(CookieServer { value, server })
+        Ok(CookieServer { value, after, server })
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -317,13 +327,19 @@ pub fn dig<'a>(state: &'a Value, a: &str, b: &str) -> Result<Option<&'a Value>> 
 
 /// The cookie is in the profile's database, encrypted (v10), and its value is not there as it is.
 pub fn cookie_encrypted(user_data: &Path, value: &str) -> Result<bool> {
+    cookie_encrypted_as(user_data, "thoronportable", value, b"v10")
+}
+
+/// The cookie `name` is in the profile's database, encrypted under `tag` ("v10": Chromium's key from Local State;
+/// "t10": a lock's own key), and its value is not there as it is.
+pub fn cookie_encrypted_as(user_data: &Path, name: &str, value: &str, tag: &[u8]) -> Result<bool> {
     use thoron_common::sqlite::{immutable_rows as rows, Value as Cell};
     let db = user_data.join("Default").join("Network").join("Cookies");
     let copy = db.with_file_name("Cookies.check");
     fs::copy(&db, &copy)?;
     let found = rows(
         &copy,
-        "SELECT value, encrypted_value FROM cookies WHERE name = 'thoronportable'",
+        &format!("SELECT value, encrypted_value FROM cookies WHERE name = '{name}'"),
     );
     let _ = fs::remove_file(&copy);
     let rows = found.ok_or_else(|| Error::Os("the cookie database could not be read".into()))?;
@@ -344,7 +360,7 @@ pub fn cookie_encrypted(user_data: &Path, value: &str) -> Result<bool> {
         && rows.iter().all(|row| {
             let enc = row.get(1).map(bytes).unwrap_or_default();
             row.first().is_some_and(plain_empty)
-                && enc.starts_with(b"v10")
+                && enc.starts_with(tag)
                 && !enc.windows(needle.len().max(1)).any(|w| w == needle)
         }))
 }
@@ -427,6 +443,15 @@ impl Check<'_> {
     fn cookie_seen(&self, s: &mut Session) -> Result<bool> {
         let body = s.body(&self.cookies.url("/get"))?;
         py::in_of(&format!("thoronportable={}", self.cookies.value), &body)
+    }
+
+    /// Whether the page gets both cookies: the one of /set and the one of /set-after.
+    fn cookies_seen(&self, s: &mut Session) -> Result<(bool, bool)> {
+        let body = s.body(&self.cookies.url("/get"))?;
+        Ok((
+            py::in_of(&format!("thoronportable={}", self.cookies.value), &body)?,
+            py::in_of(&format!("thoronafter={}", self.cookies.after), &body)?,
+        ))
     }
 }
 
@@ -832,7 +857,159 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
         found.push("edited: Local State does not mark the copy as locked in one place".into());
     }
     c.report("edited", found, "an edited Local State did not skip the question");
+
+    // new-key (threat model, residual 10): the lock gets a key of its own and the next start encrypts the copy's
+    // values again with it
+    let found = new_key(c, session)?;
+    c.report(
+        "new-key",
+        found,
+        "a Local State from before the lock opens nothing saved after it, nor what was turned",
+    );
     Ok(())
+}
+
+/// A start that must not ask for a passphrase, and which of the two cookies the page then gets; None when it asked.
+fn start_and_read(c: &mut Check, session: &mut Option<Session>) -> Result<Option<(bool, bool)>> {
+    let mut proc = c.start()?;
+    if c.asks(&proc, 30.0)? {
+        proc.kill();
+        return Ok(None);
+    }
+    *session = Some(Session::new(proc, &c.user_data)?);
+    let seen = c.cookies_seen(session.as_mut().expect("just made"))?;
+    session.as_mut().expect("still open").close()?;
+    *session = None;
+    Ok(Some(seen))
+}
+
+/// The names of the files under `folder` (all levels) a re-encryption copy left (".thoron-before-lock").
+fn leftover_copies(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let Ok(entries) = fs::read_dir(folder) else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(leftover_copies(&path));
+        } else if path.to_string_lossy().contains(".thoron-before-lock") {
+            found.push(path.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        }
+    }
+    found
+}
+
+/// The copy (not locked) gets a cookie; its Local State and cookie database are kept as an old backup would keep
+/// them; it is locked; the next start opens it with the passphrase, which encrypts its values again with the lock's
+/// own key, and a second cookie is saved. Then the attack: the key file gone and the old Local State put back (this
+/// Windows account opens its key). Neither cookie may open. With the old cookie database put back too, the cookie of
+/// before the lock opens (that backup holds it, as the threat model says) and the one saved after it does not: the
+/// check of the attack is shown to read with the old key at all.
+fn new_key(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> {
+    let key_file = c.user_data.join(KEY_FILE);
+    let local_state_file = c.user_data.join("Local State");
+    let cookie_db = c.user_data.join("Default").join("Network").join("Cookies");
+    let root = c.user_data.parent().unwrap_or(&c.user_data).to_path_buf();
+    let mut found = Vec::new();
+
+    // before the lock
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    s.body(&c.cookies.url("/set"))?;
+    let seen = c.cookie_seen(s)?;
+    s.close()?;
+    *session = None;
+    if !seen {
+        found.push("new-key: the cookie was not set before the lock".into());
+    }
+    if !dig(&local_state(&c.user_data)?, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
+        found.push("new-key: Local State held no key before the lock".into());
+    }
+    let old_local_state = fs::read(&local_state_file)?;
+    let old_cookies = fs::read(&cookie_db)?;
+
+    // the lock
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    lock_on_page(session.as_mut().expect("just made"))?;
+    session.as_mut().expect("still open").close()?;
+    *session = None;
+    let state = local_state(&c.user_data)?;
+    if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
+        found.push("new-key: Local State still holds the key from before the lock".into());
+    }
+    if !dig(&state, "thoron_portable", "pre_lock_keys")?.is_some_and(py::truthy) {
+        found.push("new-key: the key from before the lock is not kept sealed for the next start".into());
+    }
+
+    // the first start after the lock: every value under the new key, then a cookie saved after the lock
+    let proc = c.start()?;
+    c.unlock(&proc, PASSPHRASE, false, false, "")?;
+    *session = Some(Session::new(proc, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    let before_readable = c.cookie_seen(s)?;
+    s.body(&c.cookies.url("/set-after"))?;
+    let (_, after_readable) = c.cookies_seen(s)?;
+    s.close()?;
+    *session = None;
+    if !before_readable {
+        found.push("new-key: the cookie from before the lock is not readable after it".into());
+    }
+    if !after_readable {
+        found.push("new-key: the cookie saved after the lock was not set".into());
+    }
+    let state = local_state(&c.user_data)?;
+    if dig(&state, "thoron_portable", "pre_lock_keys")?.is_some_and(py::truthy) {
+        found.push("new-key: the key from before the lock is still kept after the start".into());
+    }
+    if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
+        found.push("new-key: Local State holds a key again".into());
+    }
+    if !cookie_encrypted_as(&c.user_data, "thoronportable", &c.cookies.value, b"t10")? {
+        found.push("new-key: the cookie from before the lock is not under the lock's key (t10)".into());
+    }
+    if !cookie_encrypted_as(&c.user_data, "thoronafter", &c.cookies.after, b"t10")? {
+        found.push("new-key: the cookie saved after the lock is not under the lock's key (t10)".into());
+    }
+    let copies = leftover_copies(&c.user_data);
+    if !copies.is_empty() {
+        found.push(format!("new-key: copies of the old databases are left: {copies:?}"));
+    }
+
+    // the attack: the key file gone, the Local State from before the lock put back
+    fs::rename(&key_file, root.join("key file set aside"))?;
+    fs::write(&local_state_file, &old_local_state)?;
+    match start_and_read(c, session)? {
+        None => found.push("new-key: the start with the old Local State asked for a passphrase".into()),
+        Some((before, after)) => {
+            if before {
+                found.push("new-key: the old Local State opens the cookie from before the lock".into());
+            }
+            if after {
+                found.push("new-key: the old Local State opens the cookie saved after the lock".into());
+            }
+        }
+    }
+    // the control: with the old cookie database as well, the old key reads what that backup holds
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        let _ = fs::remove_file(cookie_db.with_file_name(format!("Cookies{suffix}")));
+    }
+    fs::write(&cookie_db, &old_cookies)?;
+    fs::write(&local_state_file, &old_local_state)?;
+    match start_and_read(c, session)? {
+        None => found.push("new-key: the start with the old backup asked for a passphrase".into()),
+        Some((before, after)) => {
+            if !before {
+                found.push(
+                    "new-key: control: the old backup did not open its own cookie, so the attack read nothing".into(),
+                );
+            }
+            if after {
+                found.push("new-key: the old backup opens the cookie saved after the lock".into());
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// Starts the copy, which must ask about its missing key file; Yes starts it without (so the next step finds a copy

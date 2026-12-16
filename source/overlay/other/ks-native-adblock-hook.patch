@@ -2582,10 +2582,10 @@ index 0000000000000000000000000000000000000000..588e111415a75da13e638fc86377b45e
 +}
 diff --git a/chrome/browser/thoron_portable/unlock_dialog_win.cc b/chrome/browser/thoron_portable/unlock_dialog_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f28ff650d8e82ac71dd5dff9b8008c608c12ecf
+index 0000000000000000000000000000000000000000..5125f5f6521048c235e2023bee6ecda5e7ee35f8
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_dialog_win.cc
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,310 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -2881,9 +2881,10 @@ index 0000000000000000000000000000000000000000..3f28ff650d8e82ac71dd5dff9b8008c6
 +      u"or damaged, and some of them cannot be opened without it:\n\n" +
 +      files +
 +      u"\n\nChoose No to quit and put the file back from a backup of this "
-+      u"copy.\n\nChoose Yes to start without them: these files are set aside "
-+      u"beside themselves (\".thoron-without-key\"), never deleted, and "
-+      u"the browser starts with new, empty ones.";
++      u"copy.\n\nChoose Yes to start without them: a whole copy of each of "
++      u"these files is kept beside it (\".thoron-without-key\"), never "
++      u"deleted, and only the values that cannot be opened are taken out of "
++      u"the one in use; everything else stays.";
 +  return ::MessageBoxW(nullptr, base::as_wcstr(text), kTitle,
 +                       MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING |
 +                           MB_SETFOREGROUND | MB_TOPMOST) == IDYES;
@@ -2897,10 +2898,10 @@ index 0000000000000000000000000000000000000000..3f28ff650d8e82ac71dd5dff9b8008c6
 +}  // namespace thoron_portable
 diff --git a/chrome/browser/thoron_portable/unlock_dialog_win.h b/chrome/browser/thoron_portable/unlock_dialog_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..e7e8937b629950c32bec2091668df8baeb38035d
+index 0000000000000000000000000000000000000000..8b5fccbf12be6eb074e237b23b77691035a6db11
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_dialog_win.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,53 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -2947,7 +2948,8 @@ index 0000000000000000000000000000000000000000..e7e8937b629950c32bec2091668df8ba
 +// A locked copy whose pre-lock file ("Thoron Portable Key.prelock") is
 +// missing, another lock's or damaged while `files` (paths below User Data)
 +// hold values no key the copy has opens: true when the person chooses to
-+// start with those databases set aside; quitting is the default.
++// start without those values (a copy of each database kept aside); quitting
++// is the default.
 +bool AskToStartWithoutPreLockFile(const std::u16string& files);
 +
 +}  // namespace thoron_portable
@@ -2955,10 +2957,10 @@ index 0000000000000000000000000000000000000000..e7e8937b629950c32bec2091668df8ba
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_DIALOG_WIN_H_
 diff --git a/chrome/browser/thoron_portable/unlock_linux.cc b/chrome/browser/thoron_portable/unlock_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3cbe0687d2d5f5bff2f8bb5e0e954cadffba0061
+index 0000000000000000000000000000000000000000..52b4f17c5ab159e8942fa5c9bfd82b42ec5c39a8
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_linux.cc
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,477 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3234,12 +3236,18 @@ index 0000000000000000000000000000000000000000..3cbe0687d2d5f5bff2f8bb5e0e954cad
 +    }
 +    fprintf(stderr, "Thoron: the key file could not be removed; the copy stays locked.\n");
 +  }
++  // a lock that ended between its key file and the rename of its pre-lock file
++  if (!tpk::PromotePendingPreLockFile(user_data_dir, key)) {
++    tpk::RemovePendingPreLockFile(user_data_dir);
++  }
 +  std::optional<tpk::PreLockKeys> pre_lock = tpk::ReadPreLockKeys(user_data_dir, key);
-+  if (!pre_lock) {
-+    // No pre-lock file of this lock (none, another lock's, damaged): values
-+    // of the copy's tag this key does not open were a removed lock's, and
-+    // without the file nothing opens them; Chromium drops the cookies it
-+    // cannot decrypt, so the person decides first.
++  if (!pre_lock && file.flags == tpk::kPreLockFlag) {
++    // The key file (signed) says this lock wrote a pre-lock file, and none
++    // of it opens (gone, another lock's, damaged): values of the copy's tag
++    // this key does not open were a removed lock's, and without the file
++    // nothing opens them; Chromium drops the cookies it cannot decrypt, so
++    // the person decides first. A lock made before Thoron 0.1.10 never wrote
++    // one and is not looked at so.
 +    const tpk::SecretBytes keys[] = {tpk::SecretBytes(key.span())};
 +    const std::string_view tags[] = {tpk::kPortableKeyTag};
 +    std::vector<base::FilePath> unopened;
@@ -3253,13 +3261,16 @@ index 0000000000000000000000000000000000000000..3cbe0687d2d5f5bff2f8bb5e0e954cad
 +        return Quit(kExitCannotUnlock,
 +                    "some of this copy's saved passwords and sign-ins are under the key it had before its lock, "
 +                    "and the file that keeps that key (\"Thoron Portable Key.prelock\") is missing or damaged. "
-+                    "Put it back from a backup of this copy, or start Thoron without those values: their "
-+                    "databases are then set aside, never deleted.");
++                    "Put it back from a backup of this copy, or start Thoron without those values: a whole "
++                    "copy of each database is then kept aside, never deleted, and only those values are taken "
++                    "out of the one in use.");
 +      }
-+      if (!tpk::SetAsideDatabases(unopened)) {
-+        return Quit(kExitCannotUnlock,
-+                    "a database with values that cannot be opened could not be set aside; Thoron quits so that "
-+                    "it is not changed.");
++      for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
++        if (!tpk::SetAsideUnopenedValues(profile, keys, tags)) {
++          return Quit(kExitCannotUnlock,
++                      "a database with values that cannot be opened could not be copied aside; Thoron quits so "
++                      "that it is not changed.");
++        }
 +      }
 +    }
 +  }
@@ -3334,6 +3345,8 @@ index 0000000000000000000000000000000000000000..3cbe0687d2d5f5bff2f8bb5e0e954cad
 +      local_state->SetBoolean(kReencryptPendingPref, false);
 +      local_state->CommitPendingWrite();
 +    }
++    // a lock that failed, or ended before its key file
++    tpk::RemovePendingPreLockFile(user_data_dir);
 +    // A removed lock's key only reads what is still under it.
 +    if (local_state) {
 +      std::string former;
@@ -3500,10 +3513,10 @@ index 0000000000000000000000000000000000000000..8cd8c67f504c65c14b5487069cd76476
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_LINUX_H_
 diff --git a/chrome/browser/thoron_portable/unlock_win.cc b/chrome/browser/thoron_portable/unlock_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c86f93b9553eabc74aa58661a44d41a802a40f3
+index 0000000000000000000000000000000000000000..b19903dea27519a6cf6c67a9048403c59b5eba71
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.cc
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,349 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3695,9 +3708,10 @@ index 0000000000000000000000000000000000000000..8c86f93b9553eabc74aa58661a44d41a
 +// the person chose to quit (a lost pre-lock file).
 +bool FinishNewKeyAtStart(const base::FilePath& user_data_dir,
 +                         PrefService* local_state,
-+                         const tpk::SecretBytes& key) {
-+  tpk::NewKeyOutcome outcome =
-+      tpk::FinishNewKey(user_data_dir, local_state, key);
++                         const tpk::SecretBytes& key,
++                         const tpk::KeyFile& file) {
++  tpk::NewKeyOutcome outcome = tpk::FinishNewKey(
++      user_data_dir, local_state, key, file.flags == tpk::kPreLockFlag);
 +  if (!outcome.unopened.empty()) {
 +    // Chromium drops the cookies it cannot decrypt: never carry on silently.
 +    std::u16string names;
@@ -3712,11 +3726,14 @@ index 0000000000000000000000000000000000000000..8c86f93b9553eabc74aa58661a44d41a
 +    if (!AskToStartWithoutPreLockFile(names)) {
 +      return false;
 +    }
-+    if (!tpk::SetAsideDatabases(outcome.unopened)) {
-+      ShowStartupProblem(
-+          u"A database with values that cannot be opened could not be set "
-+          u"aside; Thoron quits so that it is not changed.");
-+      return false;
++    const tpk::SecretBytes keys[] = {tpk::SecretBytes(key.span())};
++    for (const base::FilePath& profile : tpk::ProfileFolders(user_data_dir)) {
++      if (!tpk::SetAsideUnopenedValues(profile, keys, tpk::kLockedCopyTags)) {
++        ShowStartupProblem(
++            u"A database with values that cannot be opened could not be "
++            u"copied aside; Thoron quits so that it is not changed.");
++        return false;
++      }
 +    }
 +  }
 +  if (outcome.read_only_key) {
@@ -3769,6 +3786,10 @@ index 0000000000000000000000000000000000000000..8c86f93b9553eabc74aa58661a44d41a
 +      }
 +      local_state->SetBoolean(kLockedPref, false);
 +    }
++    if (install_static::IsThoronPortableCopy()) {
++      // a lock that failed, or ended before its key file
++      tpk::RemovePendingPreLockFile(user_data_dir);
++    }
 +    if (local_state && install_static::IsThoronPortableCopy()) {
 +      // A removed lock's key reads the values still under the copy's tag
 +      // (browser_process_impl.cc): kFormerLockKeyPref when the lock had a key
@@ -3811,7 +3832,7 @@ index 0000000000000000000000000000000000000000..8c86f93b9553eabc74aa58661a44d41a
 +  if (std::optional<tpk::SecretBytes> key =
 +          tpk::OpenOnThisPc(unlock.file, *unlock.store, &problem)) {
 +    os_crypt_async::SetThoronProfileKey(key->span());
-+    if (!FinishNewKeyAtStart(user_data_dir, local_state, *key)) {
++    if (!FinishNewKeyAtStart(user_data_dir, local_state, *key, unlock.file)) {
 +      g_quit = true;
 +      return UnlockResult::kQuit;
 +    }
@@ -3830,7 +3851,8 @@ index 0000000000000000000000000000000000000000..8c86f93b9553eabc74aa58661a44d41a
 +    g_quit = true;
 +    return UnlockResult::kQuit;
 +  }
-+  const bool start = FinishNewKeyAtStart(user_data_dir, local_state, *unlock.key);
++  const bool start =
++      FinishNewKeyAtStart(user_data_dir, local_state, *unlock.key, unlock.file);
 +  unlock.key.reset();
 +  if (!start) {
 +    g_quit = true;
@@ -12644,10 +12666,10 @@ index 0000000000000000000000000000000000000000..4799c6d350ece531f3e38ba1be3ceb20
 +#endif  // CHROME_BROWSER_UI_WEBUI_THORON_MAIL_UI_H_
 diff --git a/chrome/browser/ui/webui/thoron_portable_ui.cc b/chrome/browser/ui/webui/thoron_portable_ui.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec3b892d264401c598f40f9f4617df6934be7c8a
+index 0000000000000000000000000000000000000000..26fa82ca28fbf962d76001154bb7e31b9a7fbb17
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_portable_ui.cc
-@@ -0,0 +1,1112 @@
+@@ -0,0 +1,1122 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -12906,22 +12928,25 @@ index 0000000000000000000000000000000000000000..ec3b892d264401c598f40f9f4617df69
 +                     "Start Thoron once more, then lock it.",
 +                     "");
 +  }
-+  if (!before.empty()) {
-+    if (!tpk::WritePreLockKeys(folder, key, before, /*moved=*/false)) {
-+      tpk::RemovePreLockFile(folder);
-+      return WithState(folder, kWriteProblem, "");
-+    }
-+  } else {
-+    // one an earlier lock left is no key's this lock knows
-+    tpk::RemovePreLockFile(folder);
++  // Under a second name until the key file is written and checked: the
++  // pre-lock file a lock removed before its first start kept stays as it is
++  // whatever fails or ends here (its keys open values not moved yet).
++  tpk::RemovePendingPreLockFile(folder);
++  if (!before.empty() && !tpk::WritePendingPreLockKeys(folder, key, before)) {
++    tpk::RemovePendingPreLockFile(folder);
++    return WithState(folder, kWriteProblem, "");
 +  }
 +  const tpk::Argon2Params params = tpk::Calibrate(tpk::MeasureFloor());
 +  tpk::SecretBytes again(passphrase.span());
 +  std::optional<tpk::KeyFile> file = tpk::NewKeyFile(
 +      key, std::move(passphrase), params, recovery ? &*recovery : nullptr);
 +  if (!file) {
++    tpk::RemovePendingPreLockFile(folder);
 +    return WithState(folder, kMemoryProblem, "");
 +  }
++  // signed with the rest: a start of this lock that finds no pre-lock file
++  // of it knows one is missing (unlock_win.cc, unlock_linux.cc)
++  file->flags = before.empty() ? 0 : tpk::kPreLockFlag;
 +  std::unique_ptr<tpk::OsKeyStore> store = tpk::CreateOsKeyStore();
 +  if (remember) {
 +    tpk::RememberThisPc(*file, key, *store);
@@ -12930,6 +12955,13 @@ index 0000000000000000000000000000000000000000..ec3b892d264401c598f40f9f4617df69
 +      WriteAndCheck(folder, *file, key, std::move(again),
 +                    recovery ? &*recovery : nullptr, std::vector<uint8_t>());
 +  if (!problem.empty()) {
++    tpk::RemovePendingPreLockFile(folder);
++  } else if (!before.empty()) {
++    // When this does not happen, the lock's next start renames it
++    // (PromotePendingPreLockFile).
++    tpk::CommitPendingPreLockFile(folder);
++  } else {
++    // one an earlier lock left is no key's this lock knows
 +    tpk::RemovePreLockFile(folder);
 +  }
 +  Result result = WithState(
@@ -22432,10 +22464,10 @@ index 0000000000000000000000000000000000000000..439b57ba15ac7add9eaad2d691ad9cf9
 +#endif  // COMPONENTS_THORON_MAIL_MAIL_SOUNDS_H_
 diff --git a/components/thoron_portable_key/BUILD.gn b/components/thoron_portable_key/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..22011c9335e31fadbef914864de5f9f048ec2af2
+index 0000000000000000000000000000000000000000..f535b7e2f57d8709b147ea2e1191d3300da7cc1c
 --- /dev/null
 +++ b/components/thoron_portable_key/BUILD.gn
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,157 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -22504,6 +22536,7 @@ index 0000000000000000000000000000000000000000..22011c9335e31fadbef914864de5f9f0
 +
 +source_set("unit_tests") {
 +  testonly = true
++  data = [ "pre_lock_fuzzer_corpus/" ]
 +  sources = [
 +    "argon2id_unittest.cc",
 +    "key_file_unittest.cc",
@@ -22576,6 +22609,9 @@ index 0000000000000000000000000000000000000000..22011c9335e31fadbef914864de5f9f0
 +# keys it seals (threat model, residual 10; ROADMAP S.22).
 +fuzzer_test("thoron_portable_key_prelock_fuzzer") {
 +  sources = [ "pre_lock_file_fuzzer.cc" ]
++  # valid files sealed with the fuzzer's all-zero key, "pending" and "moved",
++  # so mutations reach the opener
++  seed_corpus = "pre_lock_fuzzer_corpus"
 +  deps = [
 +    ":thoron_portable_key",
 +    "//base",
@@ -22616,10 +22652,10 @@ index 0000000000000000000000000000000000000000..70faba78260e4e9118351ee7415dfa6e
 +}
 diff --git a/components/thoron_portable_key/README.md b/components/thoron_portable_key/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..f24752364ec3ad06d90431ebcc28244f1ac1572f
+index 0000000000000000000000000000000000000000..b264938b9fb59c83b95cdfdf34b7bb118b6dc35a
 --- /dev/null
 +++ b/components/thoron_portable_key/README.md
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +# Thoron portable key
 +
 +The passphrase of a portable copy of Thoron (ROADMAP P4.9; design 7.8; threat model section 6 of
@@ -22636,8 +22672,9 @@ index 0000000000000000000000000000000000000000..f24752364ec3ad06d90431ebcc28244f
 +`reencrypt_linux.h`, and the old key is kept only sealed with the new one, in `Thoron Portable Key.prelock`,
 +for reading what Chromium keeps elsewhere; the file's "pending" or "moved" is bound to the seal, a lock
 +removed before its first start keeps the file until the next start has moved its keys' values to the removed
-+lock's key (`new_key_win.h`, FinishMoveAfterRemoval), and a locked copy whose file is lost while values still
-+need it asks at the start), kept in
++lock's key (`new_key_win.h`, FinishMoveAfterRemoval), a lock writes it under a second name until its key
++file is checked, and a locked copy whose key file says its lock wrote one (format 2, `kPreLockFlag`) and whose
++file is lost while values still need it asks at the start), kept in
 +`Thoron Portable Key` in its User Data folder, sealed several times:
 +
 +| Lock | Opens with | Sealing key |
@@ -22973,10 +23010,10 @@ index 0000000000000000000000000000000000000000..15482d1f575b4237aaaf18c0f85bb71e
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/key_file.cc b/components/thoron_portable_key/key_file.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..876e9716417c91b124ad649afd13859e2f235102
+index 0000000000000000000000000000000000000000..21462443190b07f5816e5f915ecaf499dcf9f3f7
 --- /dev/null
 +++ b/components/thoron_portable_key/key_file.cc
-@@ -0,0 +1,533 @@
+@@ -0,0 +1,543 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -23129,15 +23166,19 @@ index 0000000000000000000000000000000000000000..876e9716417c91b124ad649afd13859e
 +  if (!reader.ReadU8LittleEndian(format)) {
 +    return std::nullopt;
 +  }
-+  if (format != kFormat) {
-+    *problem = format > kFormat ? ReadProblem::kNewerFormat
-+                                : ReadProblem::kDamaged;
++  if (format != kFormat && format != kFormatWithFlags) {
++    *problem = format > kFormatWithFlags ? ReadProblem::kNewerFormat
++                                         : ReadProblem::kDamaged;
++    return std::nullopt;
++  }
++  KeyFile file;
++  if (format == kFormatWithFlags &&
++      (!reader.ReadU8LittleEndian(file.flags) || file.flags != kPreLockFlag)) {
 +    return std::nullopt;
 +  }
 +  if (!reader.ReadU8LittleEndian(count) || count < 1 || count > kMostLocks) {
 +    return std::nullopt;
 +  }
-+  KeyFile file;
 +  // the order of the kinds: passphrase, recovery, remembered PCs
 +  uint8_t last_kind = 0;
 +  for (uint8_t i = 0; i < count; ++i) {
@@ -23210,7 +23251,13 @@ index 0000000000000000000000000000000000000000..876e9716417c91b124ad649afd13859e
 +  CHECK_LE(file.remembered_pcs.size(), kMostRememberedPcs);
 +  std::vector<uint8_t> out;
 +  Append(out, base::as_byte_span(kMagic));
-+  out.push_back(kFormat);
++  CHECK(file.flags == 0 || file.flags == kPreLockFlag);
++  if (file.flags == 0) {
++    out.push_back(kFormat);
++  } else {
++    out.push_back(kFormatWithFlags);
++    out.push_back(file.flags);
++  }
 +  out.push_back(base::checked_cast<uint8_t>(
 +      1 + (file.recovery ? 1 : 0) + file.remembered_pcs.size()));
 +  auto lock = [&out](uint8_t kind, base::span<const uint8_t> head,
@@ -23512,10 +23559,10 @@ index 0000000000000000000000000000000000000000..876e9716417c91b124ad649afd13859e
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/key_file.h b/components/thoron_portable_key/key_file.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a5c49ea97e6174d2e5825798f691b71050e9e23
+index 0000000000000000000000000000000000000000..34262f726269e2462f8425b82e72b9e2e7ad5596
 --- /dev/null
 +++ b/components/thoron_portable_key/key_file.h
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,217 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -23574,6 +23621,14 @@ index 0000000000000000000000000000000000000000..5a5c49ea97e6174d2e5825798f691b71
 +//   mac         32 bytes: HMAC-SHA256 of everything before it
 +//
 +// Nothing else is accepted: no other kind, no other order, no trailing byte.
++//
++// Format 2 (Thoron 0.1.10 on, only for a file with a flag set) is format 1
++// with the format byte 2 and one byte of flags after it, before the count:
++//   flags       1 byte, kPreLockFlag (no other bit, never 0)
++// The MAC covers it like the rest, so it cannot be cleared without the
++// profile key. A lock's seals bind format 1 in both (AssociatedData), so the
++// flag can come and go without sealing again. A file without flags is written
++// as format 1, byte for byte as before.
 +
 +inline constexpr size_t kProfileKeyBytes = 32;
 +// The shortest passphrase taken, in characters (Unicode code points).
@@ -23586,6 +23641,12 @@ index 0000000000000000000000000000000000000000..5a5c49ea97e6174d2e5825798f691b71
 +inline constexpr size_t kSealedBytes = kProfileKeyBytes + 16;
 +inline constexpr size_t kMacBytes = 32;
 +inline constexpr uint8_t kFormat = 1;
++inline constexpr uint8_t kFormatWithFlags = 2;
++// The lock wrote a pre-lock file (local_state_key.h) before this key file:
++// the values the copy had before the lock are under keys only that file
++// keeps, so a start that finds no such file of this lock must not carry on
++// as if there were none. A lock made before Thoron 0.1.10 never has it.
++inline constexpr uint8_t kPreLockFlag = 1;
 +
 +struct PassphraseLock {
 +  Argon2Params params;
@@ -23619,6 +23680,8 @@ index 0000000000000000000000000000000000000000..5a5c49ea97e6174d2e5825798f691b71
 +  PassphraseLock passphrase;
 +  std::optional<RecoveryLock> recovery;
 +  std::vector<RememberedPcLock> remembered_pcs;
++  // kPreLockFlag (format 2) or 0 (format 1)
++  uint8_t flags = 0;
 +  std::array<uint8_t, kMacBytes> mac = {};
 +};
 +
@@ -23766,10 +23829,10 @@ index 0000000000000000000000000000000000000000..2581e26d32d4a17cd033038000f79dd5
 +}
 diff --git a/components/thoron_portable_key/key_file_unittest.cc b/components/thoron_portable_key/key_file_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6af89325f760d7c7000648ef8608a7c13005764c
+index 0000000000000000000000000000000000000000..7dd5f407ef0f3bacf3480cb1f70cbb500f67137d
 --- /dev/null
 +++ b/components/thoron_portable_key/key_file_unittest.cc
-@@ -0,0 +1,545 @@
+@@ -0,0 +1,581 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24103,11 +24166,47 @@ index 0000000000000000000000000000000000000000..6af89325f760d7c7000648ef8608a7c1
 +  bytes[kFormatAt] = 0;
 +  EXPECT_FALSE(ParseKeyFile(bytes, &read));
 +  EXPECT_EQ(read, ReadProblem::kDamaged);
-+  bytes[kFormatAt] = 2;
++  bytes[kFormatAt] = 3;
 +  EXPECT_FALSE(ParseKeyFile(bytes, &read));
 +  EXPECT_EQ(read, ReadProblem::kNewerFormat);
 +  EXPECT_FALSE(ParseKeyFile({}, &read));
 +  EXPECT_EQ(read, ReadProblem::kNotAKeyFile);
++}
++
++// Format 2: the pre-lock flag. A file with it reads back with it and opens;
++// one without it is format 1 byte for byte; the flag cannot be taken out or
++// put in without the profile key, and no other flag is read.
++TEST_F(ThoronKeyFileTest, ThePreLockFlagIsSignedWithTheRest) {
++  KeyFile flagged = file_;
++  flagged.flags = kPreLockFlag;
++  const std::vector<uint8_t> bytes = SerializeKeyFile(flagged, key_);
++  ASSERT_EQ(bytes.size(), bytes_.size() + 1);
++  EXPECT_EQ(bytes[kFormatAt], kFormatWithFlags);
++  EXPECT_EQ(bytes[kFormatAt + 1], kPreLockFlag);
++  ReadProblem read = ReadProblem::kNone;
++  std::optional<KeyFile> parsed = ParseKeyFile(bytes, &read);
++  ASSERT_TRUE(parsed);
++  EXPECT_EQ(parsed->flags, kPreLockFlag);
++  EXPECT_EQ(OpenBytes(bytes), OpenProblem::kNone);
++  EXPECT_EQ(SerializeKeyFile(file_, key_), bytes_);
++
++  // the flag taken out, the MAC left: a format 1 file that does not hold
++  std::vector<uint8_t> cleared(bytes);
++  cleared.erase(cleared.begin() + kFormatAt + 1);
++  cleared[kFormatAt] = kFormat;
++  EXPECT_EQ(OpenBytes(cleared), OpenProblem::kChanged);
++  // and put into a file without it
++  std::vector<uint8_t> added(bytes_);
++  added.insert(added.begin() + kFormatAt + 1, kPreLockFlag);
++  added[kFormatAt] = kFormatWithFlags;
++  EXPECT_EQ(OpenBytes(added), OpenProblem::kChanged);
++  // no other flag, and format 2 never without one
++  for (uint8_t other : {0, 2, 3, 0x81}) {
++    std::vector<uint8_t> changed(bytes);
++    changed[kFormatAt + 1] = other;
++    EXPECT_FALSE(ParseKeyFile(changed, &read)) << int{other};
++    EXPECT_EQ(read, ReadProblem::kDamaged);
++  }
 +}
 +
 +// The MAC binds the locks together: a lock removed or added by someone without
@@ -24727,10 +24826,10 @@ index 0000000000000000000000000000000000000000..8d64f9c8e695b7af9906e78e3c4a5b32
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/local_state_key.cc b/components/thoron_portable_key/local_state_key.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f5ac63188e9f0e4a1fde2e0b555357ffd1313170
+index 0000000000000000000000000000000000000000..8ec6a180480a0d77e8dd5c277e46fca1703c1c24
 --- /dev/null
 +++ b/components/thoron_portable_key/local_state_key.cc
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,320 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24869,6 +24968,56 @@ index 0000000000000000000000000000000000000000..f5ac63188e9f0e4a1fde2e0b555357ff
 +  return OpenPreLockKeys(lock_key, file->sealed);
 +}
 +
++namespace {
++
++bool WritePreLockFileAt(const base::FilePath& path, const PreLockFile& file) {
++  const std::string text = SerializePreLockFile(file);
++  if (!base::ImportantFileWriter::WriteFileAtomically(path, text)) {
++    return false;
++  }
++  std::string back;
++  return base::ReadFileToStringWithMaxSize(path, &back, kMostPreLockFileBytes) &&
++         back == text;
++}
++
++std::optional<PreLockFile> ReadPreLockFileAt(const base::FilePath& path) {
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(path, &text, kMostPreLockFileBytes)) {
++    return std::nullopt;
++  }
++  return ParsePreLockFile(text);
++}
++
++}  // namespace
++
++bool WritePendingPreLockKeys(const base::FilePath& folder,
++                             const SecretBytes& lock_key,
++                             base::span<const SecretBytes> keys) {
++  std::optional<std::string> sealed =
++      SealPreLockKeys(lock_key, keys, /*moved=*/false);
++  return sealed && WritePreLockFileAt(folder.Append(kPendingPreLockFileName),
++                                      {*sealed, false});
++}
++
++bool CommitPendingPreLockFile(const base::FilePath& folder) {
++  return base::ReplaceFile(folder.Append(kPendingPreLockFileName),
++                           folder.Append(kPreLockFileName), nullptr);
++}
++
++void RemovePendingPreLockFile(const base::FilePath& folder) {
++  base::DeleteFile(folder.Append(kPendingPreLockFileName));
++}
++
++bool PromotePendingPreLockFile(const base::FilePath& folder,
++                               const SecretBytes& key) {
++  std::optional<PreLockFile> pending =
++      ReadPreLockFileAt(folder.Append(kPendingPreLockFileName));
++  if (!pending || !OpenPreLockKeys(key, pending->sealed)) {
++    return false;
++  }
++  return CommitPendingPreLockFile(folder);
++}
++
 +std::string SerializePreLockFile(const PreLockFile& file) {
 +  std::string text(kPreLockFileHeader);
 +  text += file.says_moved ? "\nmoved\n" : "\npending\n";
@@ -24896,23 +25045,11 @@ index 0000000000000000000000000000000000000000..f5ac63188e9f0e4a1fde2e0b555357ff
 +}
 +
 +bool WritePreLockFile(const base::FilePath& folder, const PreLockFile& file) {
-+  const std::string text = SerializePreLockFile(file);
-+  const base::FilePath path = folder.Append(kPreLockFileName);
-+  if (!base::ImportantFileWriter::WriteFileAtomically(path, text)) {
-+    return false;
-+  }
-+  std::string back;
-+  return base::ReadFileToStringWithMaxSize(path, &back, kMostPreLockFileBytes) &&
-+         back == text;
++  return WritePreLockFileAt(folder.Append(kPreLockFileName), file);
 +}
 +
 +std::optional<PreLockFile> ReadPreLockFile(const base::FilePath& folder) {
-+  std::string text;
-+  if (!base::ReadFileToStringWithMaxSize(folder.Append(kPreLockFileName),
-+                                         &text, kMostPreLockFileBytes)) {
-+    return std::nullopt;
-+  }
-+  return ParsePreLockFile(text);
++  return ReadPreLockFileAt(folder.Append(kPreLockFileName));
 +}
 +
 +bool RemovePreLockFile(const base::FilePath& folder) {
@@ -25015,10 +25152,10 @@ index 0000000000000000000000000000000000000000..f5ac63188e9f0e4a1fde2e0b555357ff
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/local_state_key.h b/components/thoron_portable_key/local_state_key.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0828b15c6aa38ebbb5af1657f20b34228830c3e7
+index 0000000000000000000000000000000000000000..0e6fe997c7987bab3dd68b0203c51e4ef020d817
 --- /dev/null
 +++ b/components/thoron_portable_key/local_state_key.h
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,142 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25084,6 +25221,25 @@ index 0000000000000000000000000000000000000000..0828b15c6aa38ebbb5af1657f20b3422
 +std::optional<PreLockFile> ReadPreLockFile(const base::FilePath& folder);
 +// Removes it; true when it is gone.
 +bool RemovePreLockFile(const base::FilePath& folder);
++
++// A lock's pre-lock file waits under this name until its key file is written
++// and checked, so a lock that fails or ends halfway never replaces the one a
++// lock removed before its first start kept (FinishMoveAfterRemoval).
++inline constexpr base::FilePath::CharType kPendingPreLockFileName[] =
++    FILE_PATH_LITERAL("Thoron Portable Key.prelock.new");
++// Writes the pending one, sealed with the new lock's key, "pending".
++bool WritePendingPreLockKeys(const base::FilePath& folder,
++                             const SecretBytes& lock_key,
++                             base::span<const SecretBytes> keys);
++// The pending one renamed over the pre-lock file; true when it is there.
++bool CommitPendingPreLockFile(const base::FilePath& folder);
++// Removes the pending one (a lock that failed, or never got its key file).
++void RemovePendingPreLockFile(const base::FilePath& folder);
++// At the start of a locked copy: a pending file `key` opens is this lock's
++// (the lock ended after its key file and before the rename) and is renamed
++// over the pre-lock file. True when it was.
++bool PromotePendingPreLockFile(const base::FilePath& folder,
++                               const SecretBytes& key);
 +
 +// The profile key of `encrypted_key`, or nullopt (another account or PC, or
 +// not that format). Windows only; nullopt elsewhere.
@@ -25213,10 +25369,10 @@ index 0000000000000000000000000000000000000000..cc4b210662965521ecfbd3340124acbe
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/new_key_win.cc b/components/thoron_portable_key/new_key_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..47bb358c1fefbeeae803a58a3af623bf506d88f6
+index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b561546e00
 --- /dev/null
 +++ b/components/thoron_portable_key/new_key_win.cc
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,184 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25297,10 +25453,14 @@ index 0000000000000000000000000000000000000000..47bb358c1fefbeeae803a58a3af623bf
 +
 +NewKeyOutcome FinishNewKey(const base::FilePath& user_data_dir,
 +                           PrefService* local_state,
-+                           const SecretBytes& key) {
++                           const SecretBytes& key,
++                           bool lock_wrote_pre_lock) {
 +  NewKeyOutcome outcome;
 +  if (!local_state || key.size() != kProfileKeyBytes) {
 +    return outcome;
++  }
++  if (!PromotePendingPreLockFile(user_data_dir, key)) {
++    RemovePendingPreLockFile(user_data_dir);
 +  }
 +  // what this lock's key does not open is not this lock's
 +  std::optional<PreLockKeys> pre_lock = ReadPreLockKeys(user_data_dir, key);
@@ -25325,13 +25485,15 @@ index 0000000000000000000000000000000000000000..47bb358c1fefbeeae803a58a3af623bf
 +    }
 +  }
 +  if (!pre_lock) {
-+    // A copy locked before 2026-12-16 has values of its own key under both
-+    // tags and no pre-lock file; any other value means the file was lost.
-+    const SecretBytes keys[] = {SecretBytes(key.span())};
-+    const std::string_view tags[] = {"v10", kPortableKeyTag};
-+    for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
-+      for (base::FilePath& file : FilesNoKeyOpens(profile, keys, tags)) {
-+        outcome.unopened.push_back(std::move(file));
++    // The key file says this lock wrote one: a value its key does not open
++    // means the file was lost.
++    if (lock_wrote_pre_lock) {
++      const SecretBytes keys[] = {SecretBytes(key.span())};
++      for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
++        for (base::FilePath& file :
++             FilesNoKeyOpens(profile, keys, kLockedCopyTags)) {
++          outcome.unopened.push_back(std::move(file));
++        }
 +      }
 +    }
 +    if (changed) {
@@ -25373,6 +25535,8 @@ index 0000000000000000000000000000000000000000..47bb358c1fefbeeae803a58a3af623bf
 +  if (!local_state || former.size() != kProfileKeyBytes) {
 +    return false;
 +  }
++  // a lock that failed, or ended before its key file
++  RemovePendingPreLockFile(user_data_dir);
 +  std::optional<PreLockKeys> pre_lock = ReadPreLockKeys(user_data_dir, former);
 +  if (!pre_lock) {
 +    return !base::PathExists(user_data_dir.Append(kPreLockFileName));
@@ -25395,10 +25559,10 @@ index 0000000000000000000000000000000000000000..47bb358c1fefbeeae803a58a3af623bf
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/new_key_win.h b/components/thoron_portable_key/new_key_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a063497b29e77efe03328b0bc5e89137a269ecbe
+index 0000000000000000000000000000000000000000..b43029af9b3cceedab27d1f00e53ccd91ea48f21
 --- /dev/null
 +++ b/components/thoron_portable_key/new_key_win.h
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,92 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25406,6 +25570,7 @@ index 0000000000000000000000000000000000000000..a063497b29e77efe03328b0bc5e89137
 +#define COMPONENTS_THORON_PORTABLE_KEY_NEW_KEY_WIN_H_
 +
 +#include <optional>
++#include <string_view>
 +#include <vector>
 +
 +#include "base/files/file_path.h"
@@ -25426,6 +25591,9 @@ index 0000000000000000000000000000000000000000..a063497b29e77efe03328b0bc5e89137
 +// again, and must keep opening. It encrypts nothing.
 +
 +namespace thoron_portable_key {
++
++// The tags of a Windows copy's values: Chromium's and a lock's.
++inline constexpr std::string_view kLockedCopyTags[] = {"v10", kPortableKeyTag};
 +
 +// Every profile folder of the copy: a folder of User Data with Preferences.
 +std::vector<base::FilePath> ProfileFolders(const base::FilePath& user_data_dir);
@@ -25457,12 +25625,20 @@ index 0000000000000000000000000000000000000000..a063497b29e77efe03328b0bc5e89137
 +//    yet; once every profile is done the file says so (it is not read again
 +//    for that), and kNewKeyProblemPref is cleared. Otherwise
 +//    kNewKeyProblemPref names what failed, and the next start tries again.
-+//  - Without a pre-lock file this key opens, `unopened` names the databases
-+//    with values neither `key` nor any other opens; nothing is moved.
++//  - A pending pre-lock file `key` opens (the lock ended between its key
++//    file and the rename) becomes the pre-lock file; any other is removed.
++//  - Without a pre-lock file this key opens, while the key file says the
++//    lock wrote one (`lock_wrote_pre_lock`, kPreLockFlag, signed), `unopened`
++//    names the databases with values `key` does not open; nothing is moved.
++//    A lock made before Thoron 0.1.10 never wrote one and is never looked
++//    at so: its copy may hold rows of a key long gone (a copy used on
++//    another PC before it was locked), which Chromium already could not
++//    read.
 +// `local_state` may be null (then nothing is done).
 +NewKeyOutcome FinishNewKey(const base::FilePath& user_data_dir,
 +                           PrefService* local_state,
-+                           const SecretBytes& key);
++                           const SecretBytes& key,
++                           bool lock_wrote_pre_lock);
 +
 +// For an unlocked copy whose lock was removed before its first start had
 +// moved every value (the removal keeps the pre-lock file then, when it holds
@@ -26342,6 +26518,42 @@ index 0000000000000000000000000000000000000000..58b4b608879cbad11739dbe67dc6e91a
 +  }
 +  return 0;
 +}
+diff --git a/components/thoron_portable_key/pre_lock_fuzzer_corpus/moved_eight b/components/thoron_portable_key/pre_lock_fuzzer_corpus/moved_eight
+new file mode 100644
+index 0000000000000000000000000000000000000000..54cf5b372d414f65cfcd3b13ac8152eab8afb881
+--- /dev/null
++++ b/components/thoron_portable_key/pre_lock_fuzzer_corpus/moved_eight
+@@ -0,0 +1,3 @@
++Thoron pre-lock keys 1
++moved
++AAECAwQFBgcICQoLickwVgX7iPHLclnp8A3RHEV+u46qi5ju1tH/F5ArEE/N1Z+BaUEW1BH65qaDk2EyBcakztK7uuaVw2Z/L7SM5sF2qZfWBl3kD5Hi2bwW82cup7RU+1ODGG6I9DFxgN52wGLYRbHVebl2znRbiFoZSg8s8X2mXef/GIwcN9/fQWbxEOa33aZg5xru8TturyvlafVrxu4u1ByLDx71bWWJzXuNKS3yrtHQNrnMX7RO57/8Hfj8P53vCBa6/cQgi+SlMlNvdU3DdZ+w9Hg+S6Y/IXnfsdAhRYozt1QREFtW1jlAyOzOMWC8Pknv9MBrk7navlcZC84G4yQtkfQcJyP+gdH4g+3btyIXgxNs0bRwjmg=
+diff --git a/components/thoron_portable_key/pre_lock_fuzzer_corpus/moved_one b/components/thoron_portable_key/pre_lock_fuzzer_corpus/moved_one
+new file mode 100644
+index 0000000000000000000000000000000000000000..bfd0b87f9ef0469b79d9dc9b1dd06297d7bf6cb1
+--- /dev/null
++++ b/components/thoron_portable_key/pre_lock_fuzzer_corpus/moved_one
+@@ -0,0 +1,3 @@
++Thoron pre-lock keys 1
++moved
++AAECAwQFBgcICQoLickwVgX7iPHLclnp8A3RHEV+u46qi5ju1tH/F5ArEE9j0/zJKqYiBydpzhteTC4C
+diff --git a/components/thoron_portable_key/pre_lock_fuzzer_corpus/pending_one b/components/thoron_portable_key/pre_lock_fuzzer_corpus/pending_one
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcccab272fcbf6777bc56280fead217d5caaf205
+--- /dev/null
++++ b/components/thoron_portable_key/pre_lock_fuzzer_corpus/pending_one
+@@ -0,0 +1,3 @@
++Thoron pre-lock keys 1
++pending
++AAECAwQFBgcICQoLickwVgX7iPHLclnp8A3RHEV+u46qi5ju1tH/F5ArEE+4IBte2E/chu0A9FVb7X8H
+diff --git a/components/thoron_portable_key/pre_lock_fuzzer_corpus/pending_two b/components/thoron_portable_key/pre_lock_fuzzer_corpus/pending_two
+new file mode 100644
+index 0000000000000000000000000000000000000000..1a1b8a5be57d02664708789c7f07fb2908a3438d
+--- /dev/null
++++ b/components/thoron_portable_key/pre_lock_fuzzer_corpus/pending_two
+@@ -0,0 +1,3 @@
++Thoron pre-lock keys 1
++pending
++AAECAwQFBgcICQoLickwVgX7iPHLclnp8A3RHEV+u46qi5ju1tH/F5ArEE/N1Z+BaUEW1BH65qaDk2EyBcakztK7uuaVw2Z/L7SM5srrX9/k4LB6SkfrVLCdUdc=
 diff --git a/components/thoron_portable_key/recovery_key.cc b/components/thoron_portable_key/recovery_key.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..302b1f71d1ff0bd7c3dc1aa7be99f705fee3e873
@@ -26622,10 +26834,10 @@ index 0000000000000000000000000000000000000000..1e6b8e21f07ad5fbd5bbee8e60f56f21
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_linux.cc b/components/thoron_portable_key/reencrypt_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2aeeffc8cef13755ef752de5867b460350fe26c1
+index 0000000000000000000000000000000000000000..f9ad6921945734567bc4f14ee790ebbeed02d36b
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux.cc
-@@ -0,0 +1,867 @@
+@@ -0,0 +1,970 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -26634,6 +26846,7 @@ index 0000000000000000000000000000000000000000..2aeeffc8cef13755ef752de5867b4603
 +#include <algorithm>
 +#include <array>
 +#include <string_view>
++#include <utility>
 +#include <vector>
 +
 +#include "base/base64.h"
@@ -27349,20 +27562,122 @@ index 0000000000000000000000000000000000000000..2aeeffc8cef13755ef752de5867b4603
 +  return SetAsideDatabases(FilesWithPortableValues(profile));
 +}
 +
++namespace {
++
++// A free name beside `file` for what is set aside, or an empty path when the
++// 99 names are taken (nothing is ever written over).
++base::FilePath FreeAsideName(const base::FilePath& file) {
++  base::FilePath aside = SideFile(file, kWithoutKeySuffix);
++  for (int n = 2; base::PathExists(aside); ++n) {
++    if (n >= 100) {
++      return base::FilePath();
++    }
++    aside = SideFile(file, std::string(kWithoutKeySuffix) + "-" + base::NumberToString(n));
++  }
++  return aside;
++}
++
++bool OpensWithAny(base::span<const SecretBytes> keys, std::string_view tag, base::span<const uint8_t> value) {
++  return std::ranges::any_of(keys, [&](const SecretBytes& key) {
++    if (key.size() != 32) {
++      return false;
++    }
++    std::optional<std::string> plain = DecryptAes256GcmValue(key.span().first<32>(), tag, value);
++    if (!plain) {
++      return false;
++    }
++    WipeString(*plain);
++    return true;
++  });
++}
++
++}  // namespace
++
 +bool SetAsideDatabases(base::span<const base::FilePath> files) {
 +  bool all = true;
 +  for (const base::FilePath& file : files) {
-+    Checkpoint(file);
-+    base::FilePath aside = SideFile(file, kWithoutKeySuffix);
-+    for (int n = 2; base::PathExists(aside) && n < 100; ++n) {
-+      aside = SideFile(file, std::string(kWithoutKeySuffix) + "-" + base::NumberToString(n));
-+    }
-+    if (!base::Move(file, aside)) {
++    // a database that does not open (SQLite rolls a hot journal back when it
++    // does) is left as it is, journal and all
++    const base::FilePath aside = FreeAsideName(file);
++    if (aside.empty() || !Checkpoint(file) || !base::Move(file, aside)) {
 +      all = false;
 +      continue;
 +    }
 +    for (const char* suffix : {"-wal", "-shm", "-journal"}) {
 +      base::DeleteFile(SideFile(file, suffix));
++    }
++  }
++  return all;
++}
++
++bool SetAsideUnopenedValues(const base::FilePath& profile,
++                            base::span<const SecretBytes> keys,
++                            base::span<const std::string_view> tags) {
++  bool all = true;
++  for (const Place& place : Places()) {
++    const base::FilePath file = profile.Append(place.file);
++    if (!base::PathExists(file)) {
++      continue;
++    }
++    // the rows of each column whose value no key opens
++    std::vector<std::pair<const Column*, std::vector<int64_t>>> rows;
++    {
++      sql::Database db(sql::DatabaseOptions(), kDatabaseTag);
++      if (!db.Open(file)) {
++        all = false;
++        continue;
++      }
++      for (const Column& column : place.columns) {
++        if (!HasColumn(db, column)) {
++          continue;
++        }
++        std::vector<int64_t> unopened;
++        for (std::string_view tag : tags) {
++          sql::Statement each(db.GetUniqueStatement(std::string("SELECT rowid, ") + column.column + " FROM " +
++                                                    column.table + " WHERE CAST(substr(" + column.column +
++                                                    ", 1, 3) AS TEXT) = ?"));
++          each.BindString(0, tag);
++          while (each.Step()) {
++            if (!OpensWithAny(keys, tag, each.ColumnBlob(1))) {
++              unopened.push_back(each.ColumnInt64(0));
++            }
++          }
++        }
++        if (!unopened.empty()) {
++          rows.emplace_back(&column, std::move(unopened));
++        }
++      }
++    }
++    if (rows.empty()) {
++      continue;
++    }
++    // the whole database first, checked, then only those rows go
++    const base::FilePath aside = FreeAsideName(file);
++    if (aside.empty() || !MakeBackup(file, aside)) {
++      base::DeleteFile(aside);
++      all = false;
++      continue;
++    }
++    sql::Database db(sql::DatabaseOptions(), kDatabaseTag);
++    if (!db.Open(file)) {
++      all = false;
++      continue;
++    }
++    sql::Transaction transaction(&db);
++    bool done = transaction.Begin();
++    for (const auto& [column, ids] : rows) {
++      for (int64_t id : ids) {
++        if (!done) {
++          break;
++        }
++        sql::Statement remove(
++            db.GetUniqueStatement(std::string("DELETE FROM ") + column->table + " WHERE rowid = ?"));
++        remove.BindInt64(0, id);
++        done = remove.Run();
++      }
++    }
++    if (!done || !transaction.Commit()) {
++      all = false;
 +    }
 +  }
 +  return all;
@@ -27495,10 +27810,10 @@ index 0000000000000000000000000000000000000000..2aeeffc8cef13755ef752de5867b4603
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_linux.h b/components/thoron_portable_key/reencrypt_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d7a64f6951981210a4a5bdcab6a80140d693d12
+index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df626240b86
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux.h
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,184 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -27645,9 +27960,21 @@ index 0000000000000000000000000000000000000000..0d7a64f6951981210a4a5bdcab6a8014
 +                                            base::span<const SecretBytes> keys,
 +                                            base::span<const std::string_view> tags);
 +
-+// `files` moved aside ("<name>.thoron-without-key"), as SetAsideLockedDatabases
-+// does it. False when one stays.
++// `files` moved aside ("<name>.thoron-without-key", or "-2" to "-99" after
++// it; never over one), as SetAsideLockedDatabases does it. A database that
++// does not open, or has no free name, stays. False when one stays.
 +bool SetAsideDatabases(base::span<const base::FilePath> files);
++
++// For a start that goes on without a lost pre-lock file: in each database of
++// `profile` (the places FilesNoKeyOpens looks at) that holds a value under one
++// of `tags` none of `keys` opens, a copy of the whole database is set aside
++// first (named as SetAsideDatabases names it, checked byte for byte), then
++// only the rows of those values are deleted, in one transaction; every value
++// that opens stays where it is. False when a database could not be done (it
++// is then left as it was).
++bool SetAsideUnopenedValues(const base::FilePath& profile,
++                            base::span<const SecretBytes> keys,
++                            base::span<const std::string_view> tags);
 +
 +// A value of Chromium's Linux keys ("v10"/"v11" and AES-128-CBC), and its plain
 +// text again, or nothing.
@@ -28026,10 +28353,10 @@ index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_win_unittest.cc b/components/thoron_portable_key/reencrypt_win_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c2684187e6b
+index 0000000000000000000000000000000000000000..7adb62d19ac6fa331ed0fbe1c83598d5ae4e40c4
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_win_unittest.cc
-@@ -0,0 +1,1013 @@
+@@ -0,0 +1,1135 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -28044,6 +28371,7 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +#include <optional>
 +#include <string>
 +#include <string_view>
++#include <tuple>
 +#include <utility>
 +#include <vector>
 +
@@ -28052,6 +28380,7 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
++#include "base/path_service.h"
 +#include "base/run_loop.h"
 +#include "base/strings/cstring_view.h"
 +#include "base/strings/string_number_conversions.h"
@@ -28071,6 +28400,7 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +#include "components/os_crypt/async/browser/thoron_portable_key_provider.h"
 +#include "components/os_crypt/async/browser/thoron_profile_key.h"
 +#include "components/os_crypt/async/common/encryptor.h"
++#include "components/thoron_portable_key/key_file.h"
 +#include "components/thoron_portable_key/local_state_key.h"
 +#include "components/thoron_portable_key/new_key_win.h"
 +#include "components/thoron_portable_key/reencrypt_linux.h"
@@ -28563,6 +28893,28 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +  EXPECT_TRUE(RemovePreLockFile(dir_.GetPath()));  // gone already
 +}
 +
++// The pre-lock fuzzer's seeds are valid files its all-zero key opens, so its
++// mutations reach the opener.
++TEST_F(ThoronWindowsNewKeyTest, ThePreLockFuzzersSeedsOpen) {
++  base::FilePath root;
++  ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
++  const base::FilePath corpus =
++      root.AppendASCII("components/thoron_portable_key/pre_lock_fuzzer_corpus");
++  const SecretBytes zero(std::vector<uint8_t>(kProfileKeyBytes, 0));
++  for (const auto& [name, moved, count] : {std::tuple("pending_one", false, 1u), std::tuple("pending_two", false, 2u),
++                                           std::tuple("moved_one", true, 1u), std::tuple("moved_eight", true, 8u)}) {
++    std::string text;
++    ASSERT_TRUE(base::ReadFileToString(corpus.AppendASCII(name), &text)) << name;
++    std::optional<PreLockFile> file = ParsePreLockFile(text);
++    ASSERT_TRUE(file) << name;
++    EXPECT_EQ(file->says_moved, moved) << name;
++    std::optional<PreLockKeys> opened = OpenPreLockKeys(zero, file->sealed);
++    ASSERT_TRUE(opened) << name;
++    EXPECT_EQ(opened->moved, moved) << name;
++    EXPECT_EQ(opened->keys.size(), count) << name;
++  }
++}
++
 +// FinishNewKey(), the start of a locked copy, with Local State as a pref
 +// service: User Data in `dir_`, one profile folder "Default".
 +class ThoronFinishNewKeyTest : public ThoronWindowsNewKeyTest {
@@ -28611,7 +28963,11 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +    return stored.value_or(std::string());
 +  }
 +
-+  NewKeyOutcome Finish() { return FinishNewKey(dir_.GetPath(), &local_state_, SecretBytes(new_key_)); }
++  // A start of a lock made by Thoron 0.1.10 on (its key file says it wrote a
++  // pre-lock file), or of an older one.
++  NewKeyOutcome Finish(bool lock_wrote_pre_lock = true) {
++    return FinishNewKey(dir_.GetPath(), &local_state_, SecretBytes(new_key_), lock_wrote_pre_lock);
++  }
 +
 +  base::FilePath profile_;
 +  TestingPrefServiceSimple local_state_;
@@ -28781,10 +29137,103 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +  EXPECT_FALSE(outcome.read_only_key);
 +  ASSERT_EQ(outcome.unopened.size(), 1u);
 +  EXPECT_EQ(outcome.unopened[0].NormalizePathSeparators(), cookies);
-+  ASSERT_TRUE(SetAsideDatabases(outcome.unopened));
-+  EXPECT_FALSE(base::PathExists(cookies));
-+  EXPECT_TRUE(base::PathExists(cookies.AddExtensionASCII("thoron-without-key")));
++  // Yes: a whole copy aside, then only the row no key opens goes
++  const SecretBytes keys[] = {SecretBytes(new_key_)};
++  ASSERT_TRUE(SetAsideUnopenedValues(profile_, keys, kLockedCopyTags));
++  const base::FilePath aside = cookies.AddExtensionASCII("thoron-without-key");
++  ASSERT_TRUE(base::PathExists(aside));
++  EXPECT_EQ(Values(aside, "SELECT encrypted_value FROM cookies").size(), 2u);
++  EXPECT_EQ(Opened(Values(cookies, "SELECT encrypted_value FROM cookies")),
++            std::vector<std::string>{CookiePlain("example.com", "d")});
++  // Login Data: every value opens with the lock's key, nothing taken out
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins").size(), 2u);
++  EXPECT_FALSE(base::PathExists(login.AddExtensionASCII("thoron-without-key")));
 +  EXPECT_TRUE(Finish().unopened.empty());
++}
++
++// A healthy copy locked by Thoron 0.1.9 (no pre-lock file, its key file
++// without the flag) whose oldest rows are under a key long gone (used
++// unlocked on another PC, where Chromium made a new key, before the lock):
++// the start goes on, nothing is named and nothing changes.
++TEST_F(ThoronFinishNewKeyTest, AnOlderLockWithRowsOfADeadKeyStartsAsBefore) {
++  const base::FilePath login = ProfileLogin();
++  const std::string dead = EncryptAes256GcmValue(other_key_, "v10", "dead");
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", dead);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)",
++         EncryptAes256GcmValue(new_key_, "v10", "pw"));
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", New("pw2"));
++  const std::vector<std::string> before = Values(login, "SELECT password_value FROM logins");
++
++  NewKeyOutcome outcome = Finish(/*lock_wrote_pre_lock=*/false);
++  EXPECT_TRUE(outcome.unopened.empty());
++  EXPECT_FALSE(outcome.read_only_key);
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins"), before);
++  // the same copy locked by 0.1.10 with its pre-lock file lost is named
++  EXPECT_EQ(Finish(/*lock_wrote_pre_lock=*/true).unopened.size(), 1u);
++}
++
++// A lock's pre-lock file waits under its pending name until the key file is
++// there: the start of that lock takes it (an end before the rename), an
++// unlocked start drops it (a lock that failed), and a kept pre-lock file of
++// an earlier removed lock is never touched by either.
++TEST_F(ThoronFinishNewKeyTest, APendingPreLockFileIsTakenOnlyByItsLock) {
++  std::array<uint8_t, 32> removed;
++  removed.fill(7);
++  // kept by a removal before the first start, sealed with the removed lock's key
++  ASSERT_TRUE(WritePreLockKeys(dir_.GetPath(), SecretBytes(removed), Keys({old_key_, other_key_}), false));
++  const std::optional<PreLockFile> kept = ReadPreLockFile(dir_.GetPath());
++  ASSERT_TRUE(kept);
++  // a lock with `new_key_` that failed after writing its pending file
++  ASSERT_TRUE(WritePendingPreLockKeys(dir_.GetPath(), SecretBytes(new_key_), Keys({old_key_, removed})));
++  const base::FilePath pending = dir_.GetPath().Append(kPendingPreLockFileName);
++  ASSERT_TRUE(base::PathExists(pending));
++  // the unlocked start drops it and moves the kept file's values as before
++  EXPECT_TRUE(FinishMoveAfterRemoval(dir_.GetPath(), &local_state_, SecretBytes(removed)));
++  EXPECT_FALSE(base::PathExists(pending));
++
++  // a lock that ended between its key file and the rename: its start takes it
++  ASSERT_TRUE(WritePreLockKeys(dir_.GetPath(), SecretBytes(removed), Keys({old_key_, other_key_}), false));
++  ASSERT_TRUE(WritePendingPreLockKeys(dir_.GetPath(), SecretBytes(new_key_), Keys({old_key_, removed})));
++  NewKeyOutcome outcome = Finish();
++  EXPECT_FALSE(base::PathExists(pending));
++  ASSERT_TRUE(outcome.read_only_key);
++  EXPECT_TRUE(*outcome.read_only_key == SecretBytes(old_key_));
++  ASSERT_TRUE(PreLock());
++  EXPECT_EQ(PreLock()->keys.size(), 2u);
++
++  // a pending file another key sealed is not this lock's: removed, the
++  // pre-lock file left as it is
++  ASSERT_TRUE(WritePendingPreLockKeys(dir_.GetPath(), SecretBytes(other_key_), Keys({old_key_})));
++  const std::optional<PreLockFile> mine = ReadPreLockFile(dir_.GetPath());
++  Finish();
++  EXPECT_FALSE(base::PathExists(pending));
++  EXPECT_EQ(ReadPreLockFile(dir_.GetPath())->sealed, mine->sealed);
++}
++
++// Setting databases aside never writes over an earlier one, and leaves a
++// database that does not open where it is (with what SQLite left of its
++// journal: nothing is deleted after a move that did not happen).
++TEST_F(ThoronFinishNewKeyTest, SettingAsideNeverOverwritesAndSkipsWhatDoesNotOpen) {
++  const base::FilePath login = ProfileLogin();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", New("pw"));
++  ASSERT_TRUE(base::WriteFile(login.AddExtensionASCII("thoron-without-key"), "first"));
++  for (int n = 2; n < 100; ++n) {
++    ASSERT_TRUE(base::WriteFile(
++        base::FilePath(login.value() +
++                       base::FilePath::FromASCII(".thoron-without-key-" + base::NumberToString(n)).value()),
++        "taken"));
++  }
++  EXPECT_FALSE(SetAsideDatabases(std::vector<base::FilePath>{login}));
++  EXPECT_TRUE(base::PathExists(login));
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(login.AddExtensionASCII("thoron-without-key"), &text));
++  EXPECT_EQ(text, "first");
++
++  const base::FilePath broken = profile_.AppendASCII("Web Data");
++  ASSERT_TRUE(base::WriteFile(broken, std::string(4096, 'x')));
++  EXPECT_FALSE(SetAsideDatabases(std::vector<base::FilePath>{broken}));
++  EXPECT_TRUE(base::PathExists(broken));
++  EXPECT_FALSE(base::PathExists(broken.AddExtensionASCII("thoron-without-key")));
 +}
 +
 +// Owner's scenario of round 2: lock, start, remove, lock again, remove with
@@ -28844,7 +29293,7 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +
 +  // Lock K3 (seals K0 and K2), its first start: every value under K3.
 +  ASSERT_TRUE(WritePreLockKeys(dir_.GetPath(), SecretBytes(k3), Keys({k0, k2}), false));
-+  NewKeyOutcome outcome = FinishNewKey(dir_.GetPath(), &local_state_, SecretBytes(k3));
++  NewKeyOutcome outcome = FinishNewKey(dir_.GetPath(), &local_state_, SecretBytes(k3), true);
 +  EXPECT_TRUE(outcome.moved);
 +  EXPECT_TRUE(outcome.unopened.empty());
 +  for (const std::string& v : Values(login, "SELECT password_value FROM logins")) {
@@ -28885,7 +29334,7 @@ index 0000000000000000000000000000000000000000..4e85da03c848a05a4f1c0f57deaa8c26
 +  ASSERT_EQ(before.size(), 3u);
 +  ASSERT_TRUE(WritePreLockKeys(dir_.GetPath(), SecretBytes(k3), before, false));
 +
-+  NewKeyOutcome outcome = FinishNewKey(dir_.GetPath(), &local_state_, SecretBytes(k3));
++  NewKeyOutcome outcome = FinishNewKey(dir_.GetPath(), &local_state_, SecretBytes(k3), true);
 +  EXPECT_TRUE(outcome.moved);
 +  EXPECT_EQ(outcome.counts.passwords, 2);
 +  EXPECT_EQ(outcome.counts.unreadable, 0);

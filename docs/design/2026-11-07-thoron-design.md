@@ -471,6 +471,18 @@ The installer, and later Settings, shows **"Import from…"** with:
   so after a later lock's first start a removed lock's key no longer reads what Chromium keeps outside the
   moved stores.
 
+  **Third review, 2026-12-17:** the check for a lost pre-lock file runs only for a lock whose key file says it
+  wrote one: key file format 2 has a flags byte (`kPreLockFlag`) under the file's MAC, written by Thoron 0.1.10
+  on when the lock seals keys; a file without flags is still format 1, byte for byte. A lock made by 0.1.9 has
+  no pre-lock file and may hold rows of a key long gone (a copy used unlocked on another PC, where Chromium made
+  a new key, before the lock), so it is never checked that way. Starting without a lost file keeps a whole
+  checked copy of each database aside and takes out only the rows no key opens. A lock writes its pre-lock
+  file as `Thoron Portable Key.prelock.new` and renames it over `Thoron Portable Key.prelock` only once its
+  key file is written and checked, so a lock that fails or ends never replaces the one a lock removed before
+  its first start kept; the lock's start renames one it left, an unlocked start removes one a failed lock
+  left. Setting databases aside never writes over an earlier copy and leaves a database that does not open
+  where it is.
+
   Where Chromium (M160) keeps values with os_crypt in a portable copy, and what a lock does with them:
 
   | Values | Where | At the first start after a lock |
@@ -553,7 +565,8 @@ The installer, and later Settings, shows **"Import from…"** with:
   - the work is looked for at every start of a locked copy, and a database with nothing to turn is not touched;
   - after a removal the copy's key stays in Local State only to read what other stores still hold under it
     (Chromium encrypts sync, bookmarks, sessions and more with the same key), through Thoron's provider with
-    `UseForEncryption` false; a later lock takes that key again (threat model E6, residual 9);
+    `UseForEncryption` false; since 2026-12-17 a later lock makes a new key, seals that one with it in the
+    pre-lock file and moves its values at the first start (threat model E6, residual 9);
   - a lock's values with no key file, while Local State says unlocked, stop the start like a missing key file,
     and a start without the key file sets those databases aside (`<name>.thoron-without-key`), never deletes
     them;

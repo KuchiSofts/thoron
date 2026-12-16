@@ -60,8 +60,9 @@ All on `chrome://thoron-portable` in the unlocked copy:
   keeps, then removes it.
 - The file `Thoron Portable Key.prelock` beside the key file belongs to the lock: keep it with the key file in
   every backup. If it is missing or damaged while some saved values still need it, the start says so: **No**
-  quits, so you can put it back from a backup; **Yes** starts with those databases set aside beside
-  themselves (`.thoron-without-key`), never deleted.
+  quits, so you can put it back from a backup; **Yes** keeps a whole copy of each of those databases beside it
+  (`.thoron-without-key`), never deleted, and takes out only the values that cannot be opened. A copy locked
+  by Thoron 0.1.9 has no such file and is not asked.
 
 ## 4. What it covers, and what it does not
 

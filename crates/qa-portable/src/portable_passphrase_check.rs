@@ -942,6 +942,123 @@ fn relock_remove(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<Str
     Ok(found)
 }
 
+/// legacy-lock: a copy locked by Thoron 0.1.9 (`legacy`, its thoron.exe), whose key file has no pre-lock flag and
+/// which has no pre-lock file, and whose oldest cookie row is under a key long gone (as a copy used unlocked on
+/// another PC before its lock keeps): this build opens it with the passphrase and starts, asks nothing about a lost
+/// pre-lock file, sets nothing aside, and the copy's cookie opens. (Chromium itself then drops the dead row's site
+/// group, as 0.1.9 did: that row is on a site of its own.)
+fn legacy_lock(c: &mut Check, session: &mut Option<Session>, legacy: &Path, browser: &Path, work: &Path) -> Result<()> {
+    let (legacy_exe, legacy_data) = make_layout(legacy, work)?;
+    let root = legacy_data.parent().unwrap_or(&legacy_data).to_path_buf();
+    let exe = std::mem::replace(&mut c.exe, legacy_exe);
+    let user_data = std::mem::replace(&mut c.user_data, legacy_data);
+    let ran = legacy_steps(c, session, &root, browser);
+    close_quietly(session.take());
+    c.exe = exe;
+    c.user_data = user_data;
+    unlink_junction(&root.join("App").join("v"));
+    files::rmtree(&root);
+    let found = ran?;
+    c.report(
+        "legacy-lock",
+        found,
+        "a 0.1.9 lock with a dead key's oldest row starts as before",
+    );
+    Ok(())
+}
+
+fn legacy_steps(c: &mut Check, session: &mut Option<Session>, root: &Path, browser: &Path) -> Result<Vec<String>> {
+    use thoron_common::sqlite::{Connection, Value as Cell};
+    let mut found = Vec::new();
+    // locked by 0.1.9
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    s.body(&c.cookies.url("/set"))?;
+    lock_on_page(s)?;
+    s.close()?;
+    *session = None;
+    let key_file = fs::read(c.user_data.join(KEY_FILE))?;
+    if key_file.get(8) != Some(&1) {
+        found.push("legacy-lock: 0.1.9 did not write a format 1 key file".into());
+    }
+    if c.user_data.join(PRE_LOCK_FILE).exists() {
+        found.push("legacy-lock: 0.1.9 wrote a pre-lock file".into());
+    }
+    // the oldest row under a key long gone
+    let db = c.user_data.join("Default").join("Network").join("Cookies");
+    let mut dead = b"v10".to_vec();
+    dead.extend(token_hex(30).into_bytes());
+    {
+        let conn = Connection::open(&db, false).map_err(|e| Error::Os(thoron_common::sqlite::error_text(e)))?;
+        let sql = |e| Error::Os(thoron_common::sqlite::error_text(e));
+        conn.execute("CREATE TEMP TABLE dead AS SELECT * FROM cookies WHERE name = 'thoronportable'")
+            .map_err(sql)?;
+        conn.run(
+            // another site: Chromium drops the whole site group of a cookie it cannot decrypt, as 0.1.9 did
+            "UPDATE dead SET name = 'thorondead', host_key = 'dead.invalid', encrypted_value = ?",
+            &[Cell::from(dead.clone())],
+        )
+        .map_err(sql)?;
+        conn.execute("INSERT INTO cookies SELECT * FROM dead").map_err(sql)?;
+        conn.execute("UPDATE cookies SET rowid = -1 WHERE name = 'thorondead'")
+            .map_err(sql)?;
+    }
+    // this build
+    let v = root.join("App").join("v");
+    unlink_junction(&v);
+    junction(&v, browser.parent().unwrap_or(browser))?;
+    let mut proc = c.start()?;
+    c.unlock(&proc, PASSPHRASE, false, false, "")?;
+    let end = crate::util::now() + 60.0;
+    let mut asked = false;
+    while crate::util::now() < end {
+        if let Some(h) = c.win.dialogs(proc.pid()).into_iter().find(|h| c.win.has(*h, IDYES)) {
+            asked = true;
+            c.win.press(h, IDNO);
+            break;
+        }
+        if c.user_data.join("DevToolsActivePort").exists() {
+            break;
+        }
+        py::sleep(0.2);
+    }
+    if asked {
+        found.push("legacy-lock: the start asked about a lost pre-lock file".into());
+        let _ = proc.wait_timeout(60.0);
+        return Ok(found);
+    }
+    if !c.user_data.join("DevToolsActivePort").exists() {
+        proc.kill();
+        found.push("legacy-lock: the browser did not start".into());
+        return Ok(found);
+    }
+    *session = Some(Session::new(proc, &c.user_data)?);
+    if !c.cookie_seen(session.as_mut().expect("just made"))? {
+        found.push("legacy-lock: the cookie does not open".into());
+    }
+    session.as_mut().expect("still open").close()?;
+    *session = None;
+    if leftover_aside(&c.user_data) {
+        found.push("legacy-lock: a database was set aside".into());
+    }
+    Ok(found)
+}
+
+/// Whether anything under `folder` was set aside (".thoron-without-key").
+fn leftover_aside(folder: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            leftover_aside(&path)
+        } else {
+            path.to_string_lossy().contains(".thoron-without-key")
+        }
+    })
+}
+
 /// The state line of the pre-lock file ("pending" or "moved"); None when there is no such file.
 pub fn pre_lock_state(user_data: &Path) -> Option<String> {
     let text = fs::read_to_string(user_data.join(PRE_LOCK_FILE)).ok()?;
@@ -1116,7 +1233,7 @@ fn start_must_ask(c: &mut Check, step: &str) -> Result<Vec<String>> {
     Ok(found)
 }
 
-pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
+pub fn run(browser: &Path, work: &Path, legacy: Option<&Path>, out: &mut dyn Write) -> Result<Vec<String>> {
     if !cfg!(windows) {
         return Ok(vec!["this check runs on Windows only".into()]);
     }
@@ -1138,7 +1255,10 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         problems: Vec::new(),
     };
     let mut session = None;
-    let ran = steps(&mut c, &mut session);
+    let mut ran = steps(&mut c, &mut session);
+    if let (Ok(()), Some(legacy)) = (&ran, legacy) {
+        ran = legacy_lock(&mut c, &mut session, legacy, browser, work);
+    }
     let mut problems = std::mem::take(&mut c.problems);
     if let Err(e) = ran {
         if matches!(e, Error::Index(_) | Error::Bench(_)) {
@@ -1164,6 +1284,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--work", Kind::Text)
             .required()
             .help("scratch folder for the test copy"),
+        Opt::new("--legacy-browser", Kind::Text)
+            .help("thoron.exe of Thoron 0.1.9, for the legacy-lock step (skipped without it)"),
     ];
     let a = match crate::parse(PROG, crate::texts::PORTABLE_PASSPHRASE_CHECK, &opts, argv, out, err) {
         Ok(a) => a,
@@ -1174,7 +1296,13 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         return crate::crashed(&e.into(), err);
     }
     let browser = crate::resolve(a.get("--browser").unwrap_or_default());
-    let problems = match run(&browser, &crate::resolve(&work.to_string_lossy()), out) {
+    let legacy = a.get("--legacy-browser").map(crate::resolve);
+    let problems = match run(
+        &browser,
+        &crate::resolve(&work.to_string_lossy()),
+        legacy.as_deref(),
+        out,
+    ) {
         Ok(problems) => problems,
         Err(e) => return crate::crashed(&e, err),
     };

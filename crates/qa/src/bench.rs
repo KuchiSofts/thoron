@@ -364,6 +364,15 @@ pub fn processes() -> Result<Vec<Proc>> {
 }
 
 /// The command line [`launch`] starts.
+/// Extra switches for every browser the measurement starts (`--browser-arg`), set once from the command line:
+/// one build measured with a feature on and off, for example `--enable-features=RustyJpegFeature`.
+pub static BROWSER_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+fn with_browser_args(mut args: Vec<String>) -> Vec<String> {
+    args.extend(BROWSER_ARGS.get().into_iter().flatten().cloned());
+    args
+}
+
 pub fn launch_command(browser: &Path, profile: &Path, urls: &[String], devtools: bool) -> Vec<String> {
     let extra: Vec<String> = if devtools {
         vec![
@@ -383,7 +392,7 @@ pub fn launch_command(browser: &Path, profile: &Path, urls: &[String], devtools:
     ];
     args.extend(extra);
     args.extend(urls.iter().cloned());
-    args
+    with_browser_args(args)
 }
 
 /// Starts `args` with its output dropped; on Linux in a session of its own, so [`stop`] ends its whole group.
@@ -606,7 +615,7 @@ pub fn port_file(user_data: &Path, limit: f64) -> Result<u16> {
 }
 
 fn profile_command(browser: &Path, root: &Path, name: &str) -> Vec<String> {
-    vec![
+    with_browser_args(vec![
         browser.display().to_string(),
         "--headless=new".into(),
         format!("--user-data-dir={}", root.display()),
@@ -617,7 +626,7 @@ fn profile_command(browser: &Path, root: &Path, name: &str) -> Vec<String> {
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
         "about:blank".into(),
-    ]
+    ])
 }
 
 /// A folder of profiles with the four of [`PROFILES`], each made by a start of its own.
@@ -657,7 +666,7 @@ pub fn picker_ready(listing: &Value) -> Result<bool> {
 }
 
 fn picker_command(browser: &Path, profile: &Path) -> Vec<String> {
-    vec![
+    with_browser_args(vec![
         browser.display().to_string(),
         "--headless=new".into(),
         format!("--user-data-dir={}", profile.display()),
@@ -666,7 +675,7 @@ fn picker_command(browser: &Path, profile: &Path) -> Vec<String> {
         NO_PROXY.into(),
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
-    ]
+    ])
 }
 
 /// Polls the browser's target list until `ready` says yes: the time since `start` in ms.
@@ -729,7 +738,7 @@ pub fn run_startup_profiles_with(env: &Env, browser: &Path, work: &Path, runs: i
 }
 
 fn settings_command(browser: &Path, template: &Path, name: &str) -> Vec<String> {
-    vec![
+    with_browser_args(vec![
         browser.display().to_string(),
         "--headless=new".into(),
         format!("--user-data-dir={}", template.display()),
@@ -740,7 +749,7 @@ fn settings_command(browser: &Path, template: &Path, name: &str) -> Vec<String> 
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
         "about:blank".into(),
-    ]
+    ])
 }
 
 /// Each profile of `template` set, through its own Settings page, to open a page at start (Chromium does not
@@ -834,7 +843,7 @@ pub fn profile_windows_ready(listing: &Value) -> Result<bool> {
 }
 
 fn windows_command(browser: &Path, profile: &Path) -> Vec<String> {
-    vec![
+    with_browser_args(vec![
         browser.display().to_string(),
         format!("--user-data-dir={}", profile.display()),
         "--no-first-run".into(),
@@ -845,7 +854,7 @@ fn windows_command(browser: &Path, profile: &Path) -> Vec<String> {
         "--disable-component-update".into(),
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
-    ]
+    ])
 }
 
 /// Start-up with 4 profiles that open their windows at once (no picker): the time until the four windows' pages

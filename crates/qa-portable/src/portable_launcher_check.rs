@@ -168,15 +168,15 @@ fn repr_opt(text: &Option<String>) -> String {
     text.as_deref().map_or("None".into(), thoron_common::python::repr)
 }
 
+/// A path as Windows compares it: either slash, any case.
+fn comparable(path: &str) -> String {
+    path.replace('/', "\\").to_lowercase()
+}
+
 pub fn started_problems(step: &str, found: &Started, package: &Path, version: &str) -> Vec<String> {
-    let program = found.executable_path.as_deref().unwrap_or("").to_lowercase();
-    let profile = found.profile_path.as_deref().unwrap_or("").to_lowercase();
-    let want = package
-        .join("Application")
-        .join(version)
-        .display()
-        .to_string()
-        .to_lowercase();
+    let program = comparable(found.executable_path.as_deref().unwrap_or(""));
+    let profile = comparable(found.profile_path.as_deref().unwrap_or(""));
+    let want = comparable(&package.join("Application").join(version).display().to_string());
     let mut out = Vec::new();
     if !program.starts_with(&format!("{want}\\")) {
         out.push(format!(
@@ -184,7 +184,7 @@ pub fn started_problems(step: &str, found: &Started, package: &Path, version: &s
             repr_opt(&found.executable_path)
         ));
     }
-    if !profile.starts_with(&package.join("User Data").display().to_string().to_lowercase()) {
+    if !profile.starts_with(&comparable(&package.join("User Data").display().to_string())) {
         out.push(format!(
             "{step}: the profile is {}, not the package's User Data",
             repr_opt(&found.profile_path)

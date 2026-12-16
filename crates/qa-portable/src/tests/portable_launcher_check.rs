@@ -88,6 +88,20 @@ mod judges {
     }
 
     #[test]
+    fn test_the_browser_s_backslashes_match_a_folder_given_with_forward_slashes() {
+        // chrome://version names the paths with backslashes; --work may be given as C:/...
+        let shown = pl::Started {
+            executable_path: Some(format!(
+                "C:\\x\\a folder with spaces & more!\\ThoronPortable\\Application\\{}\\thoron.exe", // privacy-check: allow
+                pl::OLDER
+            )),
+            profile_path: Some("C:\\x\\a folder with spaces & more!\\ThoronPortable\\User Data\\Default".into()), // privacy-check: allow
+            ..pl::Started::default()
+        };
+        assert!(pl::started_problems("start", &shown, &package(), pl::OLDER).is_empty());
+    }
+
+    #[test]
     fn test_another_version_or_profile_is_named() {
         assert_eq!(
             pl::started_problems("update", &found(pl::OLDER), &package(), pl::NEWER).len(),

@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-85%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 84% complete
+### 85% complete
 
-`█████████████████░░░` **208 of 248** tasks done · 25 in progress · updated 2026-12-16
+`█████████████████░░░` **211 of 248** tasks done · 22 in progress · updated 2026-12-16
 
 #### Phases
 
@@ -235,15 +235,15 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 93% | 28 / 30 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` 76% | 19 / 25 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` 80% | 20 / 25 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
-| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 90% | 77 / 86 |
+| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 78 / 86 |
 
 #### Tracks
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
-| 🔄 | **S** [Security](ROADMAP.md#security-s) | `█████████████░░░░░░░` 65% | 15 / 23 |
+| 🔄 | **S** [Security](ROADMAP.md#security-s) | `██████████████░░░░░░` 70% | 16 / 23 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 60% | 9 / 15 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
@@ -346,7 +346,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 19 / 25</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 20 / 25</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -371,7 +371,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.21** First run on Windows: offers to import from the browsers it finds (P3.13, P3.14) and to make Thoron the default browser for web links and for the file types a browser opens; where Windows wants the person to confirm, it opens Windows' own page for it and takes nothing over silently
 - ✅ **P3.22** Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `thoron-sessions import` does, restored once at the next start), with its own checkbox
 - 🔄 **P3.23** Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
-- 🔄 **P3.24** `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
+- ✅ **P3.24** `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
 - ⬜ **P3.25** An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
 
 </details>
@@ -392,7 +392,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P5 · Quality</b> · 77 / 86</summary>
+<summary>🔄 <b>P5 · Quality</b> · 78 / 86</summary>
 
 - ✅ **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
 - ✅ **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
@@ -416,7 +416,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P5.20** Native ad blocking, scriptlets and site-specific cosmetic filtering: sent to the renderer with the document and applied at document start; trusted scriptlets only from uBlock Origin's own lists
 - ✅ **P5.21** Native ad blocking, generic cosmetic filtering: the page reports its classes and ids, the engine answers with the selectors to hide
 - ✅ **P5.22** Native ad blocking, the rest of the syntax: procedural cosmetic filters, `$removeparam`, `$csp`
-- 🔄 **P5.23** Native ad blocking, signed updates of scriptlets and resources between releases
+- ✅ **P5.23** Native ad blocking, signed updates of scriptlets and resources between releases
 - ✅ **P5.24** Native ad blocking, hand-over from uBlock Origin: new profiles no longer get the built-in uBlock Origin once native blocking is on by default; a one-time notice when both run; existing profiles untouched
 - ✅ **P5.25** Native ad blocking, redirect hops: a request that a server redirects is checked again at each hop, so a redirect to a blocked host is blocked and a redirect to an address with a `$removeparam` parameter is cleaned (uBlock Origin does both; found while building P5.22)
 - ✅ **P5.26** Native ad blocking, the filter syntax still missing: `$urlskip` (238 rules in the bundled lists), `$replace` (76, trusted lists only), `$header` (39), `$uritransform` (14), `$permissions` (11), `:shadow()` (2), HTML filtering
@@ -483,7 +483,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>S · Security</b> · 15 / 23</summary>
+<summary>🔄 <b>S · Security</b> · 16 / 23</summary>
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
@@ -493,7 +493,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **S.6** Enable GitHub Issues and private vulnerability reporting for the repository, before the docs that link to them go public (part of P0.11)
 - ✅ **S.7** Every patch carries `Origin:`, `Author:` and `License:` headers (with L.1)
 - 🔄 **S.8** Authenticode code signing once a certificate exists
-- 🔄 **S.9** Security-release process: watch Chrome Releases, triage, fast-track build within the G2 targets
+- ✅ **S.9** Security-release process: watch Chrome Releases, triage, fast-track build within the G2 targets
 - ✅ **S.10** Publish the list of every network endpoint Thoron contacts and why (upstream #126)
 - ✅ **S.11** Remove the inherited hidden Easter-egg WebUI pages (`chrome://eggs`, `chrome://robot`) from Thoron: a professional product with a smaller WebUI attack surface (pairs with S.3)
 - ✅ **S.12** Content standards: written policy in `CONTRIBUTING.md`, plus an automatic `adult_content` check in `tools/audit` (added text and file names, `--strict`)

@@ -75,7 +75,7 @@ to it.
   names. It is a safety net, not a replacement for review.
 - Thoron ships no hidden pages or Easter eggs (see ROADMAP **S.11**).
 
-## Merging upstream (Thorium or Chromium)
+## Merging upstream or Chromium
 
 Every upstream merge is audited first:
 

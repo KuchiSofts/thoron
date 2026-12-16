@@ -11,7 +11,7 @@ thoron-audit` puts it in `target/release`.
 | `thoron-audit patch-delta` | What changed **inside** upstream's patches? For every patch file that differs it says whether the patch still makes the same change (only context, offsets or index lines moved) or which lines it gained and lost. | `thoron-audit patch-delta . <old commit> <new commit> --show` |
 | `thoron-audit crx-id` | Is a bundled extension genuine? It verifies the CRX3 **RSA signature** and checks that the signing key matches the expected extension ID. | `thoron-audit crx-id uBlock0_1.75.0.chromium.crx --expect fkgkibajhfbepljeaefdnfnegdcjomkh` |
 | `thoron-audit binary-policy` | Does the repository carry only what it may? It fails on any prebuilt executable, library, package or archive (found by content, so renamed files are caught) that has no allowlist entry with its SHA-256, licence and source, and always on proprietary blobs such as the Widevine CDM. | `thoron-audit binary-policy` |
-| `thoron-audit compare-release` | Is an installed or extracted copy byte-identical to the published release ZIP? It warns about any extra executable, which could be DLL side-loading. | `thoron-audit compare-release Thorium_AVX2_x.zip "%LOCALAPPDATA%\Thorium\Application" --strict` |
+| `thoron-audit compare-release` | Is an installed or extracted copy byte-identical to the published release ZIP? It warns about any extra executable, which could be DLL side-loading. | `thoron-audit compare-release thoron-<version>-win-x64-avx2-portable.zip "%LOCALAPPDATA%\Thoron\Application" --strict` |
 
 ## `audit-diff`
 

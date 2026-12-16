@@ -294,7 +294,8 @@ pub fn render_issue_body(report: &WatchReport) -> String {
         String::new(),
         "## Next steps".into(),
         "- Confirm the triage class (A/B/C/D) using `docs/security/SECURITY_RELEASES.md` section 2.".into(),
-        "- Check upstream Thorium (`Alex313031/thorium`, `gz83/thorium`) and test whether the patch series applies cleanly.".into(),
+        "- Check upstream (`Alex313031/thorium`, `gz83/thorium`) and test whether the patch series applies cleanly."
+            .into(),
         "- Follow the fast-track checklist in `docs/security/SECURITY_RELEASES.md` section 3.".into(),
         String::new(),
     ]);

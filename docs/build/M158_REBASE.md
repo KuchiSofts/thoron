@@ -1,6 +1,6 @@
 # Rebase to Chromium 158 (ROADMAP P2.1)
 
-This records how the Thorium patch series was moved from Chromium 156 to **Chromium 158.0.8127.30**,
+This records how the inherited patch series was moved from Chromium 156 to **Chromium 158.0.8127.30**,
 and every decision taken on the way. The starting point was the report in
 [`M158_REBASE_REPORT.md`](M158_REBASE_REPORT.md) (95 applied, 21 fuzz, 33 rejected).
 
@@ -21,7 +21,7 @@ and every decision taken on the way. The starting point was the report in
 
 Every patch was applied in series order to Chromium 158 and committed on a local branch, cleanly or
 with a 3-way merge against the Chromium 156.0.8078.80 sources. Conflicts were resolved by hand,
-keeping Chromium 158's code and re-applying Thorium's change on top of it. The refreshed patches were
+keeping Chromium 158's code and re-applying upstream's change on top of it. The refreshed patches were
 then exported, and the new series was checked on an untouched 158 checkout with both
 `tools/build/rebase_report.py` and upstream's `apply_series.py`.
 
@@ -39,7 +39,7 @@ patches (`ks-native-gpc`, two small FFmpeg build fixes, `ks-remove-easter-egg-pa
 | `add-flag-for-auto-dark-mode` | not carried over | Linux GTK only; Chromium 158 rewrote the theme code it changes, and its code comes from an author who publishes no licence (L.1). Whether Linux still needs it is ROADMAP **P2.22**. |
 | `enable-ctrl-tab-mru` | dropped | Chromium 158 enables most-recently-used Ctrl+Tab by default. |
 | `fix-policy-templates` | rewritten | Chromium 158 already checks the Chromium branding first, so only the names are changed. This removes the code taken from chromium-win64, whose author publishes no licence (L.1). |
-| `tab-strip-combo-button-position` | ported | Chromium 158 always places the tab search button by hand. For Thorium's default right-hand position, the space after the window drag area is reserved and the button is placed there. |
+| `tab-strip-combo-button-position` | ported | Chromium 158 always places the tab search button by hand. For upstream's default right-hand position, the space after the window drag area is reserved and the button is placed there. |
 | `thorium-2024-ui-core`, `disable-thorium-icons`, `classic-omnibox`, `rectangular-tabs`, `custom-tab-width` | ported | Re-applied on top of 158's refactored code (new layout constants, icon helpers, tree view without model icons). |
 | `enable-sharing-hub-page-action` | ported | 158 moved the sharing policy code into `browser_command_controller.cc`. |
 | `open_in_same_tab` | ported | 158 took the context menu UMA values 36, 172 and 173; the new item uses 37 and 174. |
@@ -51,7 +51,7 @@ patches (`ks-native-gpc`, two small FFmpeg build fixes, `ks-remove-easter-egg-pa
 | `restore_download_shelf`, `open_in_same_tab`, `add-flag-for-open-bookmarks-in-new-tab`, `add-flag-for-open-omnibox-url-in-new-tab` | names updated | Chromium 158 turned `WindowOpenDisposition` into a mojom enum (`kNewForegroundTab` instead of `NEW_FOREGROUND_TAB`); ten added lines used the old names. |
 | `thorium-startup-logging` | include added | The startup log line uses `version_info::GetProductName()`; on 158 no other header brings in `base/version_info/version_info.h`. |
 | `enable-sharing-hub-page-action`, `disable-thorium-icons` | names and an include updated | Chromium 158 split `GetCleanTitleAndTooltipText` into `GetCleanTitleText` and `GetCleanTooltipText`, and `glic_selection_widget.cc` no longer gets `base/command_line.h` through another header. |
-| `thorium-build-config-and-simd` | Rust flag removed | The LLVM in 158's Rust toolchain no longer has `-fp-contract`, so rustc stopped. C and C++ keep Thorium's FMA contraction setting; Rust keeps its default (no contraction). |
+| `thorium-build-config-and-simd` | Rust flag removed | The LLVM in 158's Rust toolchain no longer has `-fp-contract`, so rustc stopped. C and C++ keep upstream's FMA contraction setting; Rust keeps its default (no contraction). |
 
 The licence inventory was regenerated for this series (`docs/legal/PATCH_LICENSES.md`): 0 unknown and
 6 not stated, down from 8 (details in `docs/legal/PATCH_ORIGINS.md`).
@@ -70,7 +70,7 @@ Chromium's 158 branch had moved from .30 to .65. Following `docs/security/SECURI
     author's checkout, which changes no file and no longer matched. They were taken out.
   - `thorium-linux-installer-packaging.patch`: upstream changed `chrome/installer/linux/rpm/build.py`
     (it now pins RPM's v4 package format, so that rpm 6 does not write packages other tools cannot unpack,
-    crbug.com/583945825). Refreshed by hand: Thorium's version of the script with upstream's fix in it
+    crbug.com/583945825). Refreshed by hand: the patch's version of the script with upstream's fix in it
     (the format pinned, the lead of the package checked, v4's dependencies expected).
   - `ks-native-adblock-hook.patch` (Thoron's): the translation files had changed around its strings;
     applied once with less context, then made again from the .65 tree by its generator.
@@ -83,7 +83,7 @@ Chromium's 158 branch had moved from .30 to .65. Following `docs/security/SECURI
   - The identity step expected the About page's credit to start as "The Thorium Authors"; on .65 it is
     Chromium's own "The Chromium Authors", which it now takes as well.
   - Upstream's `setup.py` had stopped at the patches that needed a refresh, so its string step (product
-    name and Thorium's translations) and the processor-profile copy never ran: the first .65 build called
+    name and upstream's translations) and the processor-profile copy never ran: the first .65 build called
     itself Chromium. Both were run afterwards from `setup.py` itself (4,374 translations merged in 486
     files), then the identity step again, and the browser built again. The identity step now refuses a
     tree where the string step has not run, and accepts the credit line that step renames.
@@ -97,6 +97,6 @@ Chromium's 158 branch had moved from .30 to .65. Following `docs/security/SECURI
   (JS, WebGL, H.264, HEVC, AV1, JPEG XL, sandbox proven on every renderer) and the installer audit
   passed. The build surfaced six 158 changes the series had to follow (recorded above). Still to do:
   the profile check and the browser UI review (ROADMAP **P2.23**).
-- Look at the ported UI patches in a running build (tab search position, Thorium 2024 UI, classic
+- Look at the ported UI patches in a running build (tab search position, the 2024 UI, classic
   omnibox): ROADMAP **P2.23**.
 - uBlock Origin on 158 (ROADMAP **P2.18**).

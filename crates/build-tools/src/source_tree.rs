@@ -18,7 +18,7 @@ use thoron_common::pyjson::{self, Style, Text, Value};
 pub const DESCRIPTION: &str = "\
 The browser's source as an overlay on one pinned upstream commit (ROADMAP P2.25).
 
-Thoron's changes to the browser are a patch series on top of Thorium's. `main` keeps them as
+Thoron's changes to the browser are a patch series on top of upstream's. `main` keeps them as
 
     source/UPSTREAM.json   the upstream repository, the pinned commit, the Chromium version, and the
                            git tree hash of the finished build tree

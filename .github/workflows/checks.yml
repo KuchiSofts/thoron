@@ -55,7 +55,7 @@ jobs:
         run: cargo run --locked -q -p thoron-docs -- check --private
       - name: Product name consistency
         if: runner.os == 'Windows'
-        run: cargo run --locked -q -p thoron-docs -- names --at-most 4030
+        run: cargo run --locked -q -p thoron-docs -- names --at-most 3809
       - name: No prebuilt or proprietary binaries
         if: runner.os == 'Windows'
         run: cargo run --quiet --locked -p thoron-audit -- binary-policy

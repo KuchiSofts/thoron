@@ -3,7 +3,7 @@
 //
 // The work of Thorium's setup.py (Copyright (c) 2026 Alex313031 and gz83), written again in Rust.
 
-//! Thorium's overlays copied over a Chromium tree, its patch series applied and its strings merged: what upstream's
+//! Upstream's overlays copied over a Chromium tree, its patch series applied and its strings merged: what upstream's
 //! setup.py did, with the same options, words, files and exit codes, and Thoron's own step in it (the translations
 //! of Thoron's messages merged after upstream's).
 //!
@@ -100,7 +100,7 @@ const PROFILE_OPTIONS: [(&str, &str); 10] = [
     ("--cros", "cros"),
 ];
 
-pub const DESCRIPTION: &str = "Copy Thorium files and patches over the Chromium tree.";
+pub const DESCRIPTION: &str = "Copy upstream files and patches over the Chromium tree.";
 pub const EPILOG: &str = "For optimized LLVM builds, run infra/build_llvm.py after this setup script and before \
                           building. Restore a clean Chromium tree with version.py before switching setup profiles.";
 
@@ -1006,8 +1006,8 @@ pub fn default_chromium_src(env: Env) -> Done<PathBuf> {
     Ok(home(env)?.join("chromium").join("src"))
 }
 
-/// Thorium's tree when none is given: THOR_DIR, or `~/thorium`.
-pub fn default_thorium_root(env: Env) -> Done<PathBuf> {
+/// Upstream's tree when none is given: THOR_DIR, or `~/thorium`.
+pub fn default_upstream_root(env: Env) -> Done<PathBuf> {
     if let Some(configured) = env("THOR_DIR").filter(|text| !text.is_empty()) {
         return environment_path(&configured, env);
     }
@@ -1021,19 +1021,19 @@ fn simd(profile: &str) -> Option<(&'static str, &'static str)> {
         .map(|(_, folder, wrapper)| (*folder, *wrapper))
 }
 
-fn thor_ver_source(thorium_root: &Path, profile: &str) -> PathBuf {
+fn thor_ver_source(upstream_root: &Path, profile: &str) -> PathBuf {
     if profile == "woa" {
-        return thorium_root.join("arm").join("thor_ver");
+        return upstream_root.join("arm").join("thor_ver");
     }
     if let Some((folder, _)) = simd(profile) {
-        return thorium_root.join("other").join(folder).join("thor_ver");
+        return upstream_root.join("other").join(folder).join("thor_ver");
     }
-    thorium_root.join("infra").join("thor_ver")
+    upstream_root.join("infra").join("thor_ver")
 }
 
-fn pak_source(thorium_root: &Path, profile: &str) -> PathBuf {
+fn pak_source(upstream_root: &Path, profile: &str) -> PathBuf {
     let name = if profile == "raspi" { "pak_arm64" } else { "pak" };
-    thorium_root.join("pak_src").join("binaries").join(name)
+    upstream_root.join("pak_src").join("binaries").join(name)
 }
 
 /// What is copied: single files, and whole folders, each (from, to).
@@ -1188,29 +1188,29 @@ fn read_art(console: &mut dyn Console, path: &Path) -> Done<()> {
 }
 
 /// What every profile copies.
-pub fn base_copy_plan(thorium_root: &Path, chromium_src: &Path, profile: &str) -> CopyPlan {
+pub fn base_copy_plan(upstream_root: &Path, chromium_src: &Path, profile: &str) -> CopyPlan {
     let output = chromium_src.join("out").join("thorium");
     let mut files = vec![
-        (pak_source(thorium_root, profile), output.join("pak")),
-        (thor_ver_source(thorium_root, profile), output.join("thor_ver")),
+        (pak_source(upstream_root, profile), output.join("pak")),
+        (thor_ver_source(upstream_root, profile), output.join("thor_ver")),
     ];
     let pak_metadata = chromium_src.join("third_party").join("pak");
     files.extend(
         PAK_METADATA_FILES
             .iter()
-            .map(|name| (thorium_root.join("pak_src").join(name), pak_metadata.join(name))),
+            .map(|name| (upstream_root.join("pak_src").join(name), pak_metadata.join(name))),
     );
     let mut directories: Vec<(PathBuf, PathBuf)> = OVERLAY_COMPONENTS
         .iter()
-        .map(|component| (thorium_root.join("src").join(component), chromium_src.join(component)))
+        .map(|component| (upstream_root.join("src").join(component), chromium_src.join(component)))
         .collect();
-    directories.push((thorium_root.join("thorium_shell"), output.clone()));
-    directories.push((thorium_root.join("pak_src").join("binaries").join("pak-win"), output));
+    directories.push((upstream_root.join("thorium_shell"), output.clone()));
+    directories.push((upstream_root.join("pak_src").join("binaries").join("pak-win"), output));
     CopyPlan { files, directories }
 }
 
 /// What the chosen profile copies on top.
-pub fn profile_copy_plan(profile: &str, thorium_root: &Path, chromium_src: &Path) -> Done<ProfilePlan> {
+pub fn profile_copy_plan(profile: &str, upstream_root: &Path, chromium_src: &Path) -> Done<ProfilePlan> {
     let version_destination = ["ui", "webui", "resources", "text", "thorium_version.txt"]
         .iter()
         .fold(chromium_src.to_path_buf(), |path, part| path.join(part));
@@ -1220,7 +1220,7 @@ pub fn profile_copy_plan(profile: &str, thorium_root: &Path, chromium_src: &Path
     let version_of = |folder: &[&str]| {
         folder
             .iter()
-            .fold(thorium_root.to_path_buf(), |path, part| path.join(part))
+            .fold(upstream_root.to_path_buf(), |path, part| path.join(part))
             .join("thorium_version.txt")
     };
     let only_version = |message: &str, folder: &[&str]| ProfilePlan {
@@ -1244,16 +1244,16 @@ pub fn profile_copy_plan(profile: &str, thorium_root: &Path, chromium_src: &Path
                 files: vec![
                     (version_of(&["arm"]), version_destination),
                     (
-                        thorium_root.join("other").join("thor_ver_linux").join("wrapper-raspi"),
+                        upstream_root.join("other").join("thor_ver_linux").join("wrapper-raspi"),
                         linux_wrapper_destination,
                     ),
                 ],
                 directories: vec![(
-                    thorium_root.join("arm").join("third_party").join("widevine"),
+                    upstream_root.join("arm").join("third_party").join("widevine"),
                     chromium_src.join("third_party").join("widevine"),
                 )],
             },
-            art: Some(thorium_root.join("logos").join("raspi_ascii_art.txt")),
+            art: Some(upstream_root.join("logos").join("raspi_ascii_art.txt")),
         });
     }
     if profile == "woa" {
@@ -1263,7 +1263,7 @@ pub fn profile_copy_plan(profile: &str, thorium_root: &Path, chromium_src: &Path
         let mut files = vec![(version_of(&["other", folder]), version_destination)];
         if cfg!(target_os = "linux") {
             files.push((
-                thorium_root.join("other").join("thor_ver_linux").join(wrapper),
+                upstream_root.join("other").join("thor_ver_linux").join(wrapper),
                 linux_wrapper_destination,
             ));
         }
@@ -1703,11 +1703,11 @@ fn execute_copy_plan(console: &mut dyn Console, plan: &CopyPlan) -> Done<()> {
 fn apply_patch_series(
     console: &mut dyn Console,
     python: &str,
-    thorium_root: &Path,
+    upstream_root: &Path,
     chromium_src: &Path,
     profile: &str,
 ) -> Done<()> {
-    let script = thorium_root
+    let script = upstream_root
         .join("patch_scripts")
         .join("series")
         .join("apply_series.py");
@@ -1715,7 +1715,7 @@ fn apply_patch_series(
         python.to_string(),
         py::show(&script),
         "--thorium-root".to_string(),
-        py::show(thorium_root),
+        py::show(upstream_root),
         "--source-tree".to_string(),
         py::show(chromium_src),
         "--apply".to_string(),
@@ -1723,12 +1723,12 @@ fn apply_patch_series(
     if matches!(profile, "woa" | "raspi" | "sse2") {
         command.extend(["--condition".to_string(), profile.to_string()]);
     }
-    say(console, "\nApplying Thorium patch series");
-    run(console, &command, thorium_root)
+    say(console, "\nApplying upstream patch series");
+    run(console, &command, upstream_root)
 }
 
-fn apply_grd_rebase(console: &mut dyn Console, python: &str, thorium_root: &Path, chromium_src: &Path) -> Done<()> {
-    let grd_rebase = thorium_root.join("patch_scripts").join("grd_rebase");
+fn apply_grd_rebase(console: &mut dyn Console, python: &str, upstream_root: &Path, chromium_src: &Path) -> Done<()> {
+    let grd_rebase = upstream_root.join("patch_scripts").join("grd_rebase");
     let config = grd_rebase.join("config");
     let sync_script = py::show(&grd_rebase.join("sync_grd_strings.py"));
     let merge_script = py::show(&grd_rebase.join("merge_thorium_xtb.py"));
@@ -1739,17 +1739,17 @@ fn apply_grd_rebase(console: &mut dyn Console, python: &str, thorium_root: &Path
         let list = with_moves(&config.join(filename), &moves, &lists)?;
         command.extend([option.to_string(), py::show(&list)]);
     }
-    say(console, "\nApplying Thorium GRD/XTB rebase");
-    run(console, &command, thorium_root)?;
+    say(console, "\nApplying upstream GRD/XTB rebase");
+    run(console, &command, upstream_root)?;
     let merge = vec![python.to_string(), merge_script, py::show(chromium_src)];
     let upstream_inventory = config.join("xtb_additions.tsv");
     let inventory = with_moves(&upstream_inventory, &moves, &lists)?;
     if inventory == upstream_inventory {
-        run(console, &merge, thorium_root)?;
+        run(console, &merge, upstream_root)?;
     } else {
         let mut moved = merge.clone();
         moved.extend(["--inventory".to_string(), py::show(&inventory)]);
-        run(console, &moved, thorium_root)?;
+        run(console, &moved, upstream_root)?;
     }
     // Thoron: the translations of its own messages, kept apart from upstream's inventory.
     let thoron_inventory = config.join("thoron_xtb_additions.tsv");
@@ -1757,7 +1757,7 @@ fn apply_grd_rebase(console: &mut dyn Console, python: &str, thorium_root: &Path
         let mut own = merge;
         let own_inventory = with_moves(&thoron_inventory, &moves, &lists)?;
         own.extend(["--inventory".to_string(), py::show(&own_inventory)]);
-        run(console, &own, thorium_root)?;
+        run(console, &own, upstream_root)?;
     }
     Ok(())
 }
@@ -1826,26 +1826,26 @@ fn execute_profile_plan(console: &mut dyn Console, plan: &ProfilePlan) -> Done<(
 }
 
 fn validate_inputs(
-    thorium_root: &Path,
+    upstream_root: &Path,
     chromium_src: &Path,
     base_plan: &CopyPlan,
     profile_plan: &ProfilePlan,
 ) -> Done<()> {
     require_checkout(chromium_src, "Chromium")?;
     require_file(&chromium_src.join("BUILD.gn"), "Chromium root BUILD.gn")?;
-    validate_copy_plan(base_plan, "Thorium setup source")?;
+    validate_copy_plan(base_plan, "upstream setup source")?;
     validate_copy_plan(&profile_plan.copies, "profile source")?;
     if let Some(art) = &profile_plan.art {
         require_file(art, "profile ASCII art")?;
     }
-    let scripts = thorium_root.join("patch_scripts");
+    let scripts = upstream_root.join("patch_scripts");
     for path in [
-        thorium_root.join("logos").join("thorium_ascii_art.txt"),
+        upstream_root.join("logos").join("thorium_ascii_art.txt"),
         scripts.join("series").join("apply_series.py"),
         scripts.join("grd_rebase").join("sync_grd_strings.py"),
         scripts.join("grd_rebase").join("merge_thorium_xtb.py"),
     ] {
-        require_file(&path, "Thorium setup input")?;
+        require_file(&path, "upstream setup input")?;
     }
     let config = scripts.join("grd_rebase").join("config");
     for (_, filename) in GRD_SYNC_CONFIG_OPTIONS {
@@ -1869,15 +1869,15 @@ fn resolved(path: &Path, cwd: Option<&Path>, env: Env) -> Done<PathBuf> {
 pub fn setup(
     console: &mut dyn Console,
     python: &str,
-    thorium_root: &Path,
+    upstream_root: &Path,
     chromium_src: &Path,
     profile: &str,
 ) -> Done<()> {
-    require_directory(thorium_root, "Thorium")?;
+    require_directory(upstream_root, "upstream")?;
     let output = chromium_src.join("out").join("thorium");
-    let base_plan = base_copy_plan(thorium_root, chromium_src, profile);
-    let selected_profile_plan = profile_copy_plan(profile, thorium_root, chromium_src)?;
-    validate_inputs(thorium_root, chromium_src, &base_plan, &selected_profile_plan)?;
+    let base_plan = base_copy_plan(upstream_root, chromium_src, profile);
+    let selected_profile_plan = profile_copy_plan(profile, upstream_root, chromium_src)?;
+    validate_inputs(upstream_root, chromium_src, &base_plan, &selected_profile_plan)?;
 
     mkdir_parents(&output).map_err(|(error, folder)| {
         failed(format!(
@@ -1912,20 +1912,20 @@ pub fn setup(
     }
     clean_stale_managed_files(console, chromium_src, &previous_files, &current_files)?;
 
-    say(console, "\nCopying Thorium source overlays over the Chromium tree");
+    say(console, "\nCopying upstream source overlays over the Chromium tree");
     execute_copy_plan(console, &base_plan)?;
 
-    apply_patch_series(console, python, thorium_root, chromium_src, profile)?;
-    apply_grd_rebase(console, python, thorium_root, chromium_src)?;
+    apply_patch_series(console, python, upstream_root, chromium_src, profile)?;
+    apply_grd_rebase(console, python, upstream_root, chromium_src)?;
 
     execute_profile_plan(console, &selected_profile_plan)?;
 
-    read_art(console, &thorium_root.join("logos").join("thorium_ascii_art.txt"))?;
+    read_art(console, &upstream_root.join("logos").join("thorium_ascii_art.txt"))?;
     if pending_files != current_files {
         write_setup_manifest(&manifest, &current_files)?;
     }
     say(console, "\nDone!");
-    say(console, "\nEnjoy Thorium!\n");
+    say(console, "\nEnjoy Thoron!\n");
     Ok(())
 }
 
@@ -1981,12 +1981,12 @@ pub const RESUME_DESCRIPTION: &str = "Run the last two steps of thoron-build set
 pub fn resume(
     console: &mut dyn Console,
     python: &str,
-    thorium_root: &Path,
+    upstream_root: &Path,
     chromium_src: &Path,
     profile: &str,
 ) -> Done<()> {
-    apply_grd_rebase(console, python, thorium_root, chromium_src)?;
-    let plan = profile_copy_plan(profile, thorium_root, chromium_src)?;
+    apply_grd_rebase(console, python, upstream_root, chromium_src)?;
+    let plan = profile_copy_plan(profile, upstream_root, chromium_src)?;
     execute_profile_plan(console, &plan)
 }
 
@@ -2006,7 +2006,7 @@ pub fn parser_for(work: Work, prog: &str, columns: i64) -> Parser {
             .help("Chromium src directory (default: CR_DIR or the platform default)"),
         Opt::value("--thorium-root")
             .metavar("PATH")
-            .help("Thorium repository root (default: THOR_DIR or ~/thorium)"),
+            .help("upstream repository root (default: THOR_DIR or ~/thorium)"),
         Opt::flag("--mac").aliases(&["--macos"]).help("prepare a macOS build"),
         Opt::flag("--raspi")
             .aliases(&["--arm64"])
@@ -2079,7 +2079,7 @@ fn program(
             return Ok(2);
         }
         // the defaults are worked out whether they are used or not, as argparse was given them
-        let (default_src, default_root) = (default_chromium_src(env)?, default_thorium_root(env)?);
+        let (default_src, default_root) = (default_chromium_src(env)?, default_upstream_root(env)?);
         let args = match parser_for(work, prog, pyargs::terminal_columns()).parse(argv) {
             Ok(args) => args,
             Err(stop) => {
@@ -2098,15 +2098,15 @@ fn program(
             Some(given) => environment_path(given, env)?,
             None => default_src,
         };
-        let thorium_root = match args.get("--thorium-root") {
+        let upstream_root = match args.get("--thorium-root") {
             Some(given) => environment_path(given, env)?,
             None => default_root,
         };
-        let thorium_root = resolved(&thorium_root, cwd, env)?;
+        let upstream_root = resolved(&upstream_root, cwd, env)?;
         let chromium_src = resolved(&chromium_src, cwd, env)?;
         match work {
-            Work::Setup => setup(console, &python.executable, &thorium_root, &chromium_src, profile)?,
-            Work::Resume => resume(console, &python.executable, &thorium_root, &chromium_src, profile)?,
+            Work::Setup => setup(console, &python.executable, &upstream_root, &chromium_src, profile)?,
+            Work::Resume => resume(console, &python.executable, &upstream_root, &chromium_src, profile)?,
         }
         Ok(0)
     })();

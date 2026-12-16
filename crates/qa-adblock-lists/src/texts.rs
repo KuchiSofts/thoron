@@ -389,8 +389,8 @@ pub const CONTEXT_MEDIA_LOG: &str = r#"(async () => { const {sendWithPromise} = 
 })()"#;
 
 /// The help of `thoron-qa-adblock-lists ui-look-check` (the Python check's docstring).
-pub const UI_LOOK_DOC: &str = r#"Pictures of the hand-ported Thorium UI options in a running build, beside the same in an older one
-(ROADMAP P2.23): the tab strip's combo button on the right (default) and on the left, the Thorium 2024 UI,
+pub const UI_LOOK_DOC: &str = r#"Pictures of the hand-ported upstream UI options in a running build, beside the same in an older one
+(ROADMAP P2.23): the tab strip's combo button on the right (default) and on the left, the 2024 UI,
 the classic omnibox, rectangular tabs, a custom tab width, and the link menu's "Open link in this tab".
 
 Each configuration starts the browser in a real window on the screen (a minute in all), with a throwaway

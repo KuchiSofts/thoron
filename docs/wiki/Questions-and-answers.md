@@ -4,7 +4,7 @@
 
 ### Why another browser?
 
-Thoron keeps what makes Thorium fast and adds a set of commitments that apply from its first release: every
+Thoron keeps the speed work it inherits and adds a set of commitments that apply from its first release: every
 release built from a tagged commit, signed update manifests and checksums, an updater that refuses anything
 unsigned, altered or older, updates and imports that never touch your profile, no telemetry, security fixes on
 a schedule, an audit of every upstream change, and credit for everyone it builds on. It also adds its own ad
@@ -145,7 +145,7 @@ Open an issue with the bug form in the [issues](https://github.com/KuchiSofts/th
   is installed or portable;
 - whether it also happens in a new profile: start Thoron with `--user-data-dir=<an empty folder>` and try
   again;
-- whether it also happens in Chromium or upstream Thorium of the same version.
+- whether it also happens in Chromium or in Thorium of the same version.
 
 Never attach files from your real profile or a crash dump (`.dmp`): they can contain passwords, cookies and
 history. Describe a crash in words. Check [Troubleshooting](Troubleshooting) first.

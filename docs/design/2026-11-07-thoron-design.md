@@ -43,7 +43,7 @@ small group of volunteers. Thoron builds on their work. A review of upstream in 
 The goal is **traceable builds, faster security updates and a built-in updater**. Upstream's code
 and its maintainers are not in question.
 
-**[owner]** The goal is the fastest, smartest and most secure Thorium: no memory leaks, no CPU
+**[owner]** The goal is the fastest, smartest and most secure Thoron: no memory leaks, no CPU
 hogging. Releases are built from public, audited source, ship with a full changelog, always
 credit upstream authors, never infringe copyright, and update themselves in small downloads
 without ever touching user data.
@@ -79,7 +79,7 @@ Debian/Ubuntu derivatives are best-effort.
   package fallback, background staging, swap on relaunch, automatic CPU-variant selection,
   pre-update profile snapshots, one-step rollback, signed manifests. **[owner]**: it must never
   remove user data, and full installers and portable packs stay downloadable.
-- G4 Full changelog every release [owner]: Chromium version and security fixes, Thorium
+- G4 Full changelog every release [owner]: Chromium version and security fixes, upstream
   patch changes, our changes, fixed issues, known issues, checksums, and credits.
 - G5 Credits and copyright [owner]: always credit; keep every copyright and license notice;
   never infringe.
@@ -97,7 +97,7 @@ Debian/Ubuntu derivatives are best-effort.
 - Any loss of user data, ever, including on update, rollback, uninstall or migration.
 - Any telemetry or phoning home beyond fetching the update manifest and packages.
 - Shipping a binary that cannot be traced to a public commit.
-- Taking over an existing upstream Thorium install without the user's explicit consent.
+- Taking over an existing Thorium install without the user's explicit consent.
 - Implying that Alex313031 or upstream maintainers endorse this fork.
 - Updates that need admin rights or a UAC prompt.
 - Personal or profile data ever entering the repository.
@@ -190,7 +190,7 @@ Debian/Ubuntu derivatives are best-effort.
 ## 7. Smart update system (installed and portable)
 
 ### 7.1 Architecture [call]
-- The updater is our own: a small `thorium_updater.exe` built inside the Chromium tree. It reuses
+- The updater is our own: a small `thoron_update.exe` built inside the Chromium tree. It reuses
   Chromium's Zucchini, BoringSSL (signature checks) and base libraries.
 - One engine for both modes. The same updater serves installed and portable builds.
 - No server. It reads a signed static manifest from GitHub Releases.
@@ -298,7 +298,7 @@ Linux has three install types, each with one updater (never both):
   - What: a snapshot of every profile's critical files: `Local State`, `Preferences`,
     `Secure Preferences`, `Bookmarks`, `Login Data*`, `Web Data`, `History`, `Cookies`,
     extension settings, and sessions.
-  - Where: stored next to `User Data`, never inside it: `Thorium Snapshots\<from>-<to>\`.
+  - Where: stored next to `User Data`, never inside it, one folder per update (`<from>-<to>`).
   - Verified: SHA-256 hashes plus an SQLite integrity check.
   - Kept: the last 2 snapshots.
   - Optionally, a full snapshot.
@@ -310,13 +310,13 @@ Linux has three install types, each with one updater (never both):
 
 ### 7.7 Own identity + import from existing Thorium **[owner: own identity + import]**
 
-The product has its **own identity** and never installs over upstream Thorium. That identity covers:
+The product has its **own identity** and never installs over an installed Thorium. That identity covers:
 - Windows: the product name, the install folder `%LOCALAPPDATA%\Thoron\`, the registry key
   `HKCU\Software\Thoron`, the app GUID in `chromium_install_modes.h`, ProgIDs, and the
   AppUserModelID.
 - Linux: the program `thoron`, the package `thoron-browser` in `/opt/kuchisofts/thoron`, the
   `.desktop` file, the app ID `org.kuchisofts.Thoron` and the profile directory `~/.config/thoron`.
-  The keyring entry is **not** renamed: Chromium 158 and upstream Thorium both store the Linux
+  The keyring entry is **not** renamed: Chromium 158 and Thorium both store the Linux
   password key as `Chromium Safe Storage` (app `chromium`), so a copied Thorium profile keeps every
   saved password readable without any key migration. Upstream's developer test shell and its
   prebuilt `pak` tool are not packaged.
@@ -324,11 +324,11 @@ The product has its **own identity** and never installs over upstream Thorium. T
 Upstream and ours can coexist on the same machine. Version numbers are independent of upstream's.
 
 **Importing on first run (or later from Settings)**
-- Detection: if an upstream Thorium profile exists, the browser offers to import it. Locations:
+- Detection: if a Thorium profile exists, the browser offers to import it. Locations:
   Windows `%LOCALAPPDATA%\Thorium\User Data`; Linux `~/.config/thorium`; or an upstream portable folder
   chosen by the user.
 - What happens:
-  1. Upstream Thorium must be closed.
+  1. Thorium must be closed.
   2. The whole profile is **copied, never moved**.
   3. The copy is verified: SHA-256 of every file plus SQLite integrity.
   4. Only then does our browser start on the copy.
@@ -342,7 +342,7 @@ Upstream and ours can coexist on the same machine. Version numbers are independe
     (`thoron-qa-linux linux-keyring-check`, GNOME's keyring and, with `--desktop kde`, KWallet 5 and 6).
 - Extensions: they come along in the copy. The frozen Chrome Web Store copy of uBlock Origin
   triggers the optional migration in §10.
-- Afterwards: the import never disables, modifies or uninstalls upstream Thorium or its updater.
+- Afterwards: the import never disables, modifies or uninstalls an installed Thorium or its updater.
   The user can remove upstream themselves once satisfied, and is told how.
 
 ### 7.7a Import from the browser the user selects - including tabs and tab groups **[owner]**
@@ -351,7 +351,7 @@ Upstream and ours can coexist on the same machine. Version numbers are independe
 
 The installer, and later Settings, shows **"Import from…"** with:
 - Every browser profile it detects, with each profile's name. Supported sources (P2):
-  - Chromium family: upstream Thorium, Chrome, Edge, Brave, Chromium, Vivaldi, Opera.
+  - Chromium family: Thorium, Chrome, Edge, Brave, Chromium, Vivaldi, Opera.
   - Firefox: later (P4).
 - A checkbox for each data type:
   - open windows, **tabs and tab groups** (group name, colour, collapsed state, pinned tabs, and each
@@ -394,7 +394,7 @@ The installer, and later Settings, shows **"Import from…"** with:
 
 | Source | Tabs + groups | Bookmarks, history, settings | Passwords | Cookies / logins |
 |---|---|---|---|---|
-| Upstream Thorium, Chromium, Brave, Vivaldi, Opera | ✅ | ✅ | ✅ (same OS user) | ✅ (same OS user) |
+| Thorium, Chromium, Brave, Vivaldi, Opera | ✅ | ✅ | ✅ (same OS user) | ✅ (same OS user) |
 | Edge | ✅ | ✅ | ✅ if not app-bound, else via guided export | ⚠ best-effort |
 | Chrome 127+ | ✅ | ✅ | ⚠ guided: Chrome's own "Export passwords" CSV, imported, then the CSV is securely deleted | ❌ Chrome's app-bound encryption blocks this by design, so sites need a fresh login |
 | Firefox (P4) | ✅ | ✅ (Chromium's existing Firefox importer) | ✅ (existing importer) | ❌ |
@@ -522,7 +522,7 @@ The installer, and later Settings, shows **"Import from…"** with:
   2. Chromium version change, with a link to the Chrome Releases post and the list of security fixes
      (CVE, severity).
   3. Our changes, grouped by category: security, performance, fixes, UI, build.
-  4. Upstream Thorium commits merged, **credited by author**.
+  4. Upstream commits merged, **credited by author**.
   5. Patches added, removed and refreshed.
   6. Fixed issues and known issues.
   7. Artifacts with sizes and SHA-256 checksums, plus how to verify signatures.
@@ -549,7 +549,7 @@ The installer, and later Settings, shows **"Import from…"** with:
   - myfreeer (pak tool).
   - Raymond Hill and the uBlock Origin contributors.
 - `NOTICE` lists each bundled component with its license. `chrome://credits` must remain complete.
-- GPL-licensed patches [call]: comply, don't strip. Some Thorium desktop patches come from GPLv3
+- GPL-licensed patches [call]: comply, don't strip. Some inherited desktop patches come from GPLv3
   sources (for example Bromite, as listed in `docs/PATCHES.md`). We keep those features and meet the
   GPLv3 obligations for the Windows binaries:
   - Every release links the exact source: our tag, the Chromium tag, and the patch series.
@@ -645,7 +645,7 @@ reproduced Thorium M156 build:
 - Cosmetic filtering could not be observed in headless runs on either version (no element
   hiding, even with highly generic EasyList rules); it needs a test with a normally installed
   extension in a visible window (**P2.18**).
-- Thorium's default apps install the Web Store copy of uBlock Origin into every new profile;
+- The inherited default apps install the Web Store copy of uBlock Origin into every new profile;
   Thoron replaces that with the bundled copy (**P2.16**).
 
 ## 11. Security program
@@ -656,7 +656,7 @@ reproduced Thorium M156 build:
   - suspicious patterns;
   - changes to security features.
 - `SECURITY.md` explains how to report vulnerabilities privately (GitHub private advisories).
-- Hardening backlog from the audit: remove `'unsafe-inline'` from the Thorium authors WebUI page,
+- Hardening backlog from the audit: remove `'unsafe-inline'` from the authors WebUI page (`chrome://authors`),
   and review every flag that weakens security so that it stays opt-in.
 - Privacy guard: the local pre-push privacy guard remains in place. The repository never contains
   profile data, keys or personal paths.
@@ -696,7 +696,7 @@ reproduced Thorium M156 build:
 | P1 Build environment | Reproduce upstream M156 AVX2 from source on the owner's PC (Windows) and in WSL2 Ubuntu (Linux); BUILDINFO; smoke tests; measure Manifest V2 / uBlock viability on Chromium 158; license inventory of patches |
 | P2 First release | Rebase to Chromium 158; our patches; signed manifest and checksums; Windows x64 installer and portable, Linux x64 `.deb` (signed APT repo) and portable; full changelog |
 | P2b ARM64 | Windows ARM64 and Linux ARM64 builds (cross-compiled), emulated smoke tests, published as "beta" until tested on real devices |
-| P3 Updater v1 + Import | Full-package updates, signed manifest, staging and swap, snapshots, rollback, About page; installed and portable. Import from upstream Thorium and other Chromium-family browsers, including tabs and tab groups |
+| P3 Updater v1 + Import | Full-package updates, signed manifest, staging and swap, snapshots, rollback, About page; installed and portable. Import from Thorium and other Chromium-family browsers, including tabs and tab groups |
 | P4 Updater v2 | Zucchini deltas, resumable downloads, automatic variant selection, freeze protection, updater self-update, Firefox import (tabs and groups included), portable passphrase encryption |
 | P5 Quality | uBlock migration, performance work, Windows bug fixes, ad-blocking Phase 2 decision |
 | Ongoing | Security releases on the G2 schedule |
@@ -763,7 +763,7 @@ previous one; the release script (P2.12) runs both.
 | Native ad blocking, three open calls (2026-11-11) | Left by the owner to the engineering judgment (whatever is faster, better and smarter). Decided: new profiles get no built-in uBlock Origin once native blocking is the default, existing profiles untouched; the bar for the default is "not worse than uBlock Origin on any measured axis" (met) plus correctness checks, not a fixed 10 %; scriptlets update with each build until signed updates exist (`docs/design/2026-11-09-native-adblock-design.md`, section 11) |
 | Google API keys (2026-11-09, decided 2026-12-12) | Upstream's patch compiled Google API keys and OAuth credentials into the browser; the owner decided that Thoron ships without them, so the patch is left out from Thoron 0.1.4 on: Google sign-in, sync, translation and Google's Safe Browsing are off, Thoron adblock's phishing list protects (ROADMAP **L.8**, S.14) |
 | Build options without a licence (2026-12-12) | The 36 lines of `thorium-build-config-and-simd.patch` from an author who publishes no licence are taken out instead of waiting for permission (owner's decision; at most a few per cent of Speedometer, `docs/perf/2026-11-26-l1-variant.md`; ROADMAP **L.1**) |
-| Repository layout (2026-11-09) | The old upstream Thorium M138 tree that `main` still carried (about 1,500 files the builds never used) is removed; `main` keeps only Thoron's own work, plus Thorium's M138 `PATCHES.md` and README under `docs/upstream/`. The upstream Sponsor button (`FUNDING.yml`) is removed; Alex313031 stays credited in README and CREDITS |
+| Repository layout (2026-11-09) | The old upstream M138 tree that `main` still carried (about 1,500 files the builds never used) is removed; `main` keeps only Thoron's own work, plus upstream's M138 `PATCHES.md` and README under `docs/upstream/`. The upstream Sponsor button (`FUNDING.yml`) is removed; Alex313031 stays credited in README and CREDITS |
 | Repository binaries (2026-11-07) | No prebuilt or proprietary binaries in the repository (ROADMAP **L.6**); purging them from history (**L.7**) waits for the owner's decision |
 | Safe Browsing (2026-11-16) | Both layers, never a dead switch: Thoron adblock gets a phishing list by default and is the protection every build has; Google's Safe Browsing stays as standard protection only, in a build with a key Thoron owns (ROADMAP **L.8**); a build without such a key starts with Safe Browsing off, because on without a key blocks nothing and saves programs without a question (measured); client-side phishing detection is dropped with the optimization guide's models (`docs/security/SAFE_BROWSING.md`, ROADMAP **S.14**) |
 | Google contacts of a fresh profile (2026-11-16) | A profile nobody signed in to Google with asks Google nothing on its own account: no optimization guide, no sign-in check, no time request, no connection ahead of a search, no AI model list; what belongs to a Google sign-in (the New Tab page's bar and doodle, suggestions fetched ahead, "AI Mode", Thoron M-Notifier's look at Gmail) works only while somebody is signed in to Google in the profile, so a signed-in person loses nothing (`docs/security/NETWORK_REDUCTION.md`, ROADMAP **S.15**) |

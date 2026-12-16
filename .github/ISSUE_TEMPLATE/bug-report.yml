@@ -70,4 +70,4 @@ body:
     id: more
     attributes:
       label: Anything else
-      description: Does it happen in Chromium or upstream Thorium of the same version? A screenshot of the problem (without personal details) helps.
+      description: Does it happen in Chromium or in Thorium of the same version? A screenshot of the problem (without personal details) helps.

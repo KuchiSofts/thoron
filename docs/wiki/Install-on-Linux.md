@@ -48,7 +48,7 @@ sudo apt install ./thoron-<version>-linux-x64-avx2.deb
 - The program goes to `/opt/kuchisofts/thoron`. Start it from the menu (**Thoron**) or with
   `thoron-browser`.
 - Your profile is `~/.config/thoron`. It stays when you install a newer version and when you remove Thoron.
-- Thoron installs beside upstream Thorium (`thorium-browser`), which keeps its own profile in
+- Thoron installs beside Thorium (`thorium-browser`), which keeps its own profile in
   `~/.config/thorium`. Neither touches the other's.
 - Ubuntu 23.10 and later let only programs named in an AppArmor profile use the user namespaces the
   browser's sandbox needs. The package brings its own profile (`/etc/apparmor.d/thoron-browser`), so the

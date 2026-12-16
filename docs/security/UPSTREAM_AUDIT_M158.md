@@ -1,6 +1,6 @@
 # Audit of upstream's changes for Chromium 158 (ROADMAP P2.2)
 
-Every change upstream Thorium made between the last audited commit and the commit Thoron's Chromium 158
+Every change upstream made between the last audited commit and the commit Thoron's Chromium 158
 series is built on, checked with [`tools/audit`](../../tools/audit/README.md) and then read by a person
 (ROADMAP **S.1**). The short form for the release notes is in [section 9](#9-for-the-release-notes).
 
@@ -114,7 +114,7 @@ since this audit.
 | 8 | `flags_switches`, 2 hits, and security-feature lines: `allow-offstore-extension-downloads` | `other/developer-crx-installation.patch` (the function `OffStoreInstallAllowedByUser` and its three callers), `thorium_flag_entries.h` (2 lines), upstream's `README.md` (1 line) | A new switch, off by default, that lets a `.crx` file downloaded from any website be installed while developer mode is on. Section 5 | **Needs a change in Thoron** | Carried. The flag has a warning in Thoron's form since 2026-11-16 (section 8, point 1) |
 | 9 | Security-feature lines: the rest of the 58 lines of the same patch | `other/developer-crx-installation.patch` | An "Install CRX file" button on the extensions page, shown in developer mode. It opens a file picker and installs through the same code as dropping a `.crx` file on that page, which Chromium allows in developer mode: off-store reason "from settings page", with the permission prompt. The patch adds checks to that code: the browser itself now refuses a dropped or picked file when developer mode is off, in Incognito and for supervised profiles; the picker needs a user gesture and accepts only a `.crx` name. The unpacker now names its working copy `extension.crx` instead of the file's own name; the copy is verified as before | Fine | Carried, without 14 lines for an Android page |
 | 10 | `flags_switches`, 1 hit: `disable-thorium-icons` | `other/disable-thorium-icons.patch` | An existing switch gets one more use: the Incognito new-tab page shows Thorium's or Chromium's icon. Both drawings are compiled-in resources (4 new entries in `browser_resources.grd`) and reach the page as data addresses; no network address, no file read while running | Fine | Carried, ported to Chromium 158 |
-| 11 | `flags_switches`, 1 hit: `instant-menu-show` | `other/views-menu-delay.patch`, `thorium_flag_entries.h` | Thorium had set the submenu delay to 1 ms for everyone and ignored the Windows setting. Chromium's values are back (400 ms, or the Windows setting), and the new feature `kThoriumInstantMenus`, off by default, brings the 1 ms back. Menu timing only | Fine | Carried unchanged |
+| 11 | `flags_switches`, 1 hit: `instant-menu-show` | `other/views-menu-delay.patch`, `thorium_flag_entries.h` | Upstream had set the submenu delay to 1 ms for everyone and ignored the Windows setting. Chromium's values are back (400 ms, or the Windows setting), and the new feature `kThoriumInstantMenus`, off by default, brings the 1 ms back. Menu timing only | Fine | Carried unchanged |
 | 12 | Security-feature lines, 3: `v8_control_flow_integrity` | `other/v8-linux-snapshot-toolchain.patch` | The patch keeps V8's control-flow integrity off in the program that writes V8's startup snapshot when a Linux x64 machine builds for ARM64 Windows. This range renames the patch and adds ARM64 macOS to the same condition. The patch's reason: those targets run with `arm_control_flow_integrity = "none"`, and a snapshot written with it on does not fit them. **Inferred** from the condition and its comment, not from a build: the browser that is shipped keeps the setting its target had before | Fine, with a note | Carried unchanged. No effect on today's builds: Windows x64 and Linux x64 are each built on their own system, and the condition needs a Linux machine building for ARM64 Windows or macOS. The note is in section 8 |
 | 13 | Security-feature lines, 3: "quarantine" twice, `--use-mock-keychain` | `infra/macos/README.md`, `smoke_test.py`, `browser_probe.mjs` | The test copies the app out of the disk image with its signature and quarantine marks kept, requires `codesign --verify --deep --strict` to pass, and starts the browser with a mock keychain so that it never touches the runner's real one | Fine | Not used |
 
@@ -251,7 +251,7 @@ Limits that remain, for the reviewer to cover by reading:
 
 Six lines a user can read. They are not wired into the release tools yet.
 
-- Built on Thorium's patch series as of 2026-11-08. Every change Thorium made since the version
+- Built on upstream's patch series as of 2026-11-08. Every change upstream made since the version
   audited before (18 commits, 66 files) was checked by Thoron's audit tools and read by a person.
 - Nothing hidden came in: no program files, no new update or tracking addresses, no keys or passwords.
 - No protection was switched off. The sandbox, certificate checks and the checks on extensions from
@@ -260,4 +260,4 @@ Six lines a user can read. They are not wired into the release tools yet.
   the flag "Allow Third-Party Extension Downloads". Leave that flag off unless you trust the site:
   with it on, any website can offer you an extension that the Web Store has not checked.
 - Two more new flags: "Instant Menu Show" (off) and "Show Full Download URLs" (on, as before).
-- Thorium's Android-only and macOS-only changes are not part of Thoron.
+- Upstream's Android-only and macOS-only changes are not part of Thoron.

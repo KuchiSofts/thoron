@@ -1,7 +1,7 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Rebase report: how an upstream Thorium patch series fits a newer Chromium (ROADMAP P1.8, P2.1).
+//! Rebase report: how an upstream patch series fits a newer Chromium (ROADMAP P1.8, P2.1).
 //!
 //! Each patch is applied, in series order, to a temporary git index of its repository, so the checkout's working
 //! tree and real index are never touched. Later patches see the effect of earlier ones, as in a real apply.
@@ -15,7 +15,7 @@ use crate::py::{self, Failure, Result};
 use thoron_common::pyargs::{Opt, Parser};
 
 pub const DESCRIPTION: &str = "\
-Rebase report: how an upstream Thorium patch series fits a newer Chromium (ROADMAP P1.8, P2.1).
+Rebase report: how an upstream patch series fits a newer Chromium (ROADMAP P1.8, P2.1).
 
 Each patch is applied, in series order, to a temporary git index of its repository, so the
 checkout's working tree and real index are never touched. Later patches see the effect of earlier
@@ -364,7 +364,7 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
             py::mkdirs(parent)?;
         }
-        let title = a.get("--title").unwrap_or("upstream Thorium patch series");
+        let title = a.get("--title").unwrap_or("upstream patch series");
         py::write_bytes(&out, render(&rows, title, a.get("--chromium").unwrap_or("")).as_bytes())?;
         println!("{} -> {}", counts(&rows), py::show(&out));
         let bad = rows.iter().any(|r| r.status == "rejected" || r.status == "missing");

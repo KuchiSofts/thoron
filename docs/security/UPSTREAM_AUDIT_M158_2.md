@@ -1,6 +1,6 @@
 # Audit of upstream's M158 work after Thoron's base (ROADMAP P2.27)
 
-Thoron's Chromium 158 series is built on upstream Thorium's commit `efc0fff` (audited in
+Thoron's Chromium 158 series is built on upstream's commit `efc0fff` (audited in
 [UPSTREAM_AUDIT_M158.md](UPSTREAM_AUDIT_M158.md)). Upstream went on: 37 commits to `b288286`, from
 2026-11-06 to 2026-11-20, 164 files. This is their audit (ROADMAP **S.1**), done 2026-11-23 with
 [`tools/audit`](../../tools/audit/README.md) and then read by a person, and the decision for each change.
@@ -77,11 +77,11 @@ passed the smoke test and the context-menu check of Thoron adblock (2026-11-23).
 
 Lines a person can read; `thoron-release release prepare` puts them into the notes.
 
-- Built on Thorium's patch series as of 2026-11-20. Every change Thorium made after the version audited before
+- Built on upstream's patch series as of 2026-11-20. Every change upstream made after the version audited before
   (37 commits, 164 files) was checked by Thoron's audit tools and read by a person.
 - Nothing hidden came in: no program files, no new update or tracking addresses, no keys or passwords.
-- Taken from Thorium: HDR videos in HEVC (BT.2020 with PQ or HLG) play; a selected text can be searched with another
+- Taken from upstream: HDR videos in HEVC (BT.2020 with PQ or HLG) play; a selected text can be searched with another
   of your search engines from the context menu; bookmark menus can show several columns (a flag, off by default);
   a scrollbar fix in the extensions menu.
-- Left out: Thorium's GDI font rendering (text drawn by Windows' GDI, for tools such as MacType), because with it on,
+- Left out: upstream's GDI font rendering (text drawn by Windows' GDI, for tools such as MacType), because with it on,
   web pages run with a weaker sandbox.

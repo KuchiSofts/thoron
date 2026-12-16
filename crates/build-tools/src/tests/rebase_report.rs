@@ -61,7 +61,7 @@ struct Report {
 impl Report {
     fn new() -> Report {
         let src = GitRepo::new(); // stands in for the Chromium checkout
-        let tree = GitRepo::new(); // stands in for the upstream Thorium tree
+        let tree = GitRepo::new(); // stands in for the upstream tree
         src.write("f.txt", base().as_bytes());
         src.write("g.txt", base().as_bytes());
         src.commit("base");
@@ -181,7 +181,7 @@ fn test_render_summarises_and_lists_every_patch() {
         row("other/a.patch", ".", "applied", ""),
         row("other/b.patch", "v8", "rejected", "error: patch failed: x.cc:3"),
     ];
-    let text = rr::render(&rows, "Thorium M156 series", "158.0.8127.30");
+    let text = rr::render(&rows, "upstream M156 series", "158.0.8127.30");
     assert!(text.contains("applied: 1"));
     assert!(text.contains("rejected: 1"));
     assert!(text.contains("`other/b.patch`"));

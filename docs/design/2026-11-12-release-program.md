@@ -95,7 +95,7 @@ The full installer stays available in every release for people who install witho
 ## 7. The source in the repository
 
 `main` holds everything a release is built from and nothing else: the build and release tools, the docs,
-the brand assets, and the browser's source changes. Those are a patch series on top of Thorium's, so they
+the brand assets, and the browser's source changes. Those are a patch series on top of upstream's, so they
 are kept as an overlay on one pinned upstream commit:
 
 - `source/UPSTREAM.json`: the upstream repository, the commit, the Chromium version and the hash of the

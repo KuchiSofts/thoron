@@ -43,7 +43,7 @@ Open the About page, or `chrome://version`. When you report a bug, give the vers
 
 ## Which Chromium
 
-The browser's source is pinned to one upstream Thorium commit and one Chromium version, named in
+The browser's source is pinned to one upstream commit and one Chromium version, named in
 [source/UPSTREAM.json](https://github.com/KuchiSofts/thoron/blob/main/source/UPSTREAM.json). Today that is
 Chromium 159.0.8154.34, which the first release is built on. A new Chromium version, or a security update of
 it, comes as a new Thoron release ([Privacy and security](Privacy-and-security#upstream-changes)).

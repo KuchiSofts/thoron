@@ -49,7 +49,7 @@ ROADMAP P3.20).
 - Every release is built from a tagged commit, with build details in `BUILDINFO.json`.
 - `SHA256SUMS` and the update manifest are signed (Ed25519). The updater verifies the signature before
   reading anything, refuses older (downgrade) or expired manifests, and verifies every file's SHA-256.
-- Every upstream Thorium or Chromium change merged into Thoron is first audited with
+- Every upstream or Chromium change merged into Thoron is first audited with
   [`tools/audit`](tools/audit/README.md) (in place now). It checks:
   - added binaries (including executables disguised as images);
   - submodule changes;

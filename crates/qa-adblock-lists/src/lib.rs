@@ -17,7 +17,7 @@
 //! - [`adblock_i18n_check`]: the blocker's pages in the browser's language (P5.51);
 //! - [`adblock_icon_check`]: the shield in the address bar and the toolbar, Windows only (P5.52, P5.71-P5.73);
 //! - [`adblock_context_check`]: the context menu's items, Windows only (P5.41, P5.53, P5.64, P5.46);
-//! - [`ui_look_check`]: pictures of the hand-ported Thorium UI options, Windows only (P2.23);
+//! - [`ui_look_check`]: pictures of the hand-ported upstream UI options, Windows only (P2.23);
 //! - [`windows_security_check`]: Windows Security prompts brought to the front, Windows only (P5.74).
 //!
 //! Beside them: [`html`], Python's `html.unescape`; [`https`], an HTTPS client for the breakage check's site list

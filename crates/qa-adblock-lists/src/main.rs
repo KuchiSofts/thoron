@@ -131,7 +131,7 @@ const WHAT: [(&str, &str); 12] = [
     ("adblock-breakage", "breakage and load times on popular sites (online)"),
     (
         "ui-look-check",
-        "pictures of the hand-ported Thorium UI options (Windows)",
+        "pictures of the hand-ported upstream UI options (Windows)",
     ),
 ];
 

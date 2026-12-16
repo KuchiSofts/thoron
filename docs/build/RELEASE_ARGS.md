@@ -1,6 +1,6 @@
 # Release build configuration (ROADMAP P2.17)
 
-A Thoron release `args.gn` is upstream Thorium's args file for the platform
+A Thoron release `args.gn` is upstream's args file for the platform
 (`other/AVX2/win_AVX2_args.gn` on Windows, `other/AVX2/AVX2_args.gn` on Linux) with Thoron's
 deliberate choices applied by [`thoron-build release-args`](../../crates/build-tools/src/release_args.rs).
 The tool writes each reason as a `# Thoron:` comment on the line it sets, and `check` refuses an
@@ -12,14 +12,14 @@ thoron-build release-args compose --upstream <upstream>\other\AVX2\win_AVX2_args
 thoron-build release-args check --args out\<dir>\args.gn --platform win
 ```
 
-Reviewed on 2026-11-09 against Chromium 158.0.8127.30 with the upstream Thorium 156.0.8078.80
+Reviewed on 2026-11-09 against Chromium 158.0.8127.30 with upstream 156.0.8078.80
 args, using the values GN resolves for the release output folder (`gn args <out> --list=<name>`).
 
 ## Set by Thoron
 
 | Argument | Upstream | Thoron | Why |
 |---|---|---|---|
-| `enable_rlz` | `true` (Windows) | `false` | RLZ is Google's promotion-tracking library (install and first-search pings with a brand code). Chromium turns it on only for Google Chrome; no Thorium patch needs it. |
+| `enable_rlz` | `true` (Windows) | `false` | RLZ is Google's promotion-tracking library (install and first-search pings with a brand code). Chromium turns it on only for Google Chrome; no inherited patch needs it. |
 | `enable_cdm_storage_id` | `true` (Windows) | `false` | Gives DRM modules a per-device storage ID. It needs a private key that only Google Chrome has; with the empty key upstream uses, the ID is always empty, so the setting only made the browser read the machine ID. Chromium turns it off for non-Google builds. |
 | `bundle_widevine_cdm` | `true` | `false` | Google's proprietary Widevine module may not be redistributed. Chromium downloads it from Google's component updater when a site needs DRM (ROADMAP **P2.6**). |
 | `thoron_update_public_key` | Thoron's (empty) | Thoron's update key | The built-in updater takes only an `update.json` this key signed. Empty in a build made for testing, which then asks for no update ([KEYS.md](../release/KEYS.md), section 1a). |

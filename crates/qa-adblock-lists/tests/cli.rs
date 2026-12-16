@@ -42,7 +42,7 @@ const COMMANDS: [(&str, &str); 12] = [
         "adblock-breakage",
         "breakage on popular sites (ROADMAP P5.17; design section 9)",
     ),
-    ("ui-look-check", "Pictures of the hand-ported Thorium UI options"),
+    ("ui-look-check", "Pictures of the hand-ported upstream UI options"),
 ];
 
 fn run(args: &[&str]) -> Output {
@@ -118,7 +118,7 @@ const HELP: [(&str, usize, u64); 12] = [
     ("windows-security-check", 1266, 0x57d3b1fbbf61dc57),
     ("adblock-proof", 3484, 0x20d02c3563b1e4ad),
     ("adblock-breakage", 3707, 0xc059f029a7776086),
-    ("ui-look-check", 1289, 0x3a1628bbb3e2c28e),
+    ("ui-look-check", 1282, 0x48099115307c22b3),
 ];
 
 /// FNV-1a (64 bits): the help pinned byte for byte without holding all of it here.

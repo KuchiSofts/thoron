@@ -178,9 +178,9 @@ Remove-Item -Recurse -Force out\stock-check
 
 Expected: `Done. Made ... targets`.
 
-## 6. Upstream Thorium overlay and patches
+## 6. Upstream overlay and patches
 
-Phase P1 first reproduces upstream Thorium M156: tag `M156.0.8078.28` of
+Phase P1 first reproduces upstream M156: tag `M156.0.8078.28` of
 [gz83/thorium](https://github.com/gz83/thorium), commit `de9a1bc6`. Check it out into its own folder
 as a local worktree of your Thoron clone; nothing from it is ever pushed. Run these in the `win-env`
 window, so the patches keep their LF line endings:
@@ -202,7 +202,7 @@ into the local checkout. Thoron never bundles or redistributes them (ROADMAP **P
 
 ## 7. Thoron identity
 
-Turn the upstream Thorium tree into Thoron. The tool changes only what makes the browser its own
+Turn the upstream tree into Thoron. The tool changes only what makes the browser its own
 product (name, icons, program and installer file names, install and profile folder, registry, app
 ID, ProgIDs, COM class IDs) and stops without changing anything if an expected spot is missing.
 Running it again changes nothing.
@@ -225,7 +225,7 @@ pages, the first start, the address bar) and the dark-mode mark of the settings 
 carries Thorium's name on purpose, and how to check a finished build for the rest, is in
 [`IDENTITY_LEFT.md`](IDENTITY_LEFT.md).
 
-For a tree without Thorium's Linux installer patch, add `--without-linux-installer`: the step leaves
+For a tree without the inherited Linux installer patch, add `--without-linux-installer`: the step leaves
 `chrome/installer/linux` as Chromium has it and still requires every other change. Such a tree builds
 the Windows browser and installer, and no Linux package ([`M159_REBASE.md`](M159_REBASE.md)).
 
@@ -261,7 +261,7 @@ autoninja -j 12 -C $outDir chrome mini_installer
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 
 The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`.
-The installer installs no Thorium-named file: the Thorium updater's `thor_ver` marker, the Thorium
+The installer installs no upstream-named file: the upstream updater's `thor_ver` marker, the upstream
 icons and the content shell entries are left out, so nothing needs to be copied into the build
 folder first. The prebuilt `pak_mingw*.exe` tools that upstream's setup copies into `out\thorium`
 are not used either: they are unverified binaries (ROADMAP **L.6**) and the browser does not need
@@ -433,7 +433,7 @@ Every build also writes `BUILDINFO.json` next to its output with the exact versi
 
 ## 10. Building current Thoron (Chromium 159 from `source/`)
 
-Sections 5 through 9 above walk through the Phase P1 reproduction of upstream Thorium M156. To build the
+Sections 5 through 9 above walk through the Phase P1 reproduction of upstream M156. To build the
 current Thoron release from this repository's `source/` overlay instead, read the pinned Chromium version
 and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (today Chromium
 `159.0.8154.34` on `gz83/thorium` commit `efc0fffc`) and materialize the build tree:
